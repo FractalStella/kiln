@@ -1193,6 +1193,7 @@ dependencies = [
  "flate2",
  "glam",
  "image",
+ "naga",
  "rayon",
  "rfd",
  "rusqlite",
