@@ -1,0 +1,181 @@
+//! GPU layer compositor: every layer is drawn against a copy of the stage, so all blend modes, masks and clipping run on the GPU.
+use crate::model::Blend;
+use eframe::wgpu;
+use wgpu::util::DeviceExt;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue }
+
+pub struct GpuTex { pub tex: wgpu::Texture, pub view: wgpu::TextureView, pub w: u32, pub h: u32 }
+impl GpuTex {
+    pub fn rgba8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self { Self::make(g, w, h, wgpu::TextureFormat::Rgba8Unorm, 4, data) }
+    pub fn r8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self { Self::make(g, w, h, wgpu::TextureFormat::R8Unorm, 1, data) }
+    fn make(g: &Gpu, w: u32, h: u32, format: wgpu::TextureFormat, bpp: u32, data: &[u8]) -> Self {
+        let tex = g.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+        g.queue.write_texture(tex.as_image_copy(), data, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * bpp), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        let view = tex.create_view(&Default::default());
+        Self { tex, view, w, h }
+    }
+}
+
+/// A mask on the GPU, positioned in stage pixels.
+pub struct GpuMask { pub tex: GpuTex, pub x: i32, pub y: i32, pub init: f32 }
+
+/// Static geometry of a layer's grid mesh (uv + indices) and its per-frame vertex positions.
+pub struct LayerGeo { pub pos: wgpu::Buffer, pub uv: wgpu::Buffer, pub idx: wgpu::Buffer, pub n_idx: u32, pub n_vert: u32, pub cols: u32, pub rows: u32 }
+impl LayerGeo {
+    pub fn new(g: &Gpu, cols: u32, rows: u32) -> Self {
+        let (cols, rows) = (cols.max(1), rows.max(1)); let nv = ((cols + 1) * (rows + 1)) as usize;
+        let mut uv: Vec<f32> = Vec::with_capacity(nv * 2); for j in 0..=rows { for i in 0..=cols { uv.push(i as f32 / cols as f32); uv.push(j as f32 / rows as f32); } }
+        let mut idx: Vec<u32> = Vec::new();
+        for j in 0..rows { for i in 0..cols { let a = j * (cols + 1) + i; let (b, c, d) = (a + 1, a + cols + 1, a + cols + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+        let mk = |data: &[u8], usage| g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage });
+        Self { pos: g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (nv * 8) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+            uv: mk(bytemuck::cast_slice(&uv), wgpu::BufferUsages::VERTEX), idx: mk(bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX), n_idx: idx.len() as u32, n_vert: nv as u32, cols, rows }
+    }
+}
+pub struct DrawLayer<'a> {
+    pub color: &'a GpuTex, pub geo: &'a LayerGeo, pub positions: Vec<[f32; 2]>, pub src: [f32; 4], pub opacity: f32, pub blend: Blend, pub tint: [f32; 3],
+    pub masks: Vec<&'a GpuMask>, pub clip: Option<(&'a GpuTex, [f32; 4])>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LayerU { rect: [f32; 4], stage: [f32; 2], opacity: f32, mode: u32, tint: [f32; 4], m0: [f32; 4], m1: [f32; 4], m2: [f32; 4], mi: [f32; 4], clip: [f32; 4], flags: [u32; 4] }
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct BgU { color: [f32; 4], transparent: u32, _p: [u32; 3] }
+
+pub struct Compositor {
+    g: Gpu, pipe: wgpu::RenderPipeline, display_pipe: wgpu::RenderPipeline, bgl0: wgpu::BindGroupLayout, bgl1: wgpu::BindGroupLayout, bgl_disp: wgpu::BindGroupLayout,
+    samp: wgpu::Sampler, dummy_r8: GpuTex, dummy_rgba: GpuTex,
+    pub size: (u32, u32), stage: Option<wgpu::Texture>, scratch: Option<wgpu::Texture>, pub display: Option<wgpu::Texture>, pub display_view: Option<wgpu::TextureView>,
+}
+const STAGE_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const DISPLAY_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+impl Compositor {
+    pub fn new(g: &Gpu) -> Self {
+        let d = &g.device;
+        let sm = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("layer"), source: wgpu::ShaderSource::Wgsl(include_str!("layer.wgsl").into()) });
+        let tex_entry = |b: u32, vis: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry { binding: b, visibility: vis, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None };
+        let mut e0 = vec![
+            wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+            wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering), count: None },
+        ];
+        for b in 2..=6 { e0.push(tex_entry(b, wgpu::ShaderStages::FRAGMENT)); }
+        let bgl0 = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &e0 });
+        let bgl1 = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[tex_entry(0, wgpu::ShaderStages::FRAGMENT)] });
+        let bgl_disp = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[tex_entry(0, wgpu::ShaderStages::FRAGMENT), wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None }] });
+        let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&bgl0), Some(&bgl1)], immediate_size: 0 });
+        let pl_d = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&bgl_disp)], immediate_size: 0 });
+        let tgt = |f| [Some(wgpu::ColorTargetState { format: f, blend: None, write_mask: wgpu::ColorWrites::ALL })];
+        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("layer"), layout: Some(&pl),
+            vertex: wgpu::VertexState { module: &sm, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2] }), Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![1 => Float32x2] })] },
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs"), compilation_options: Default::default(), targets: &tgt(STAGE_FMT) }), multiview_mask: None, cache: None });
+        let display_pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("display"), layout: Some(&pl_d),
+            vertex: wgpu::VertexState { module: &sm, entry_point: Some("vs_full"), compilation_options: Default::default(), buffers: &[] },
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs_display"), compilation_options: Default::default(), targets: &tgt(DISPLAY_FMT) }), multiview_mask: None, cache: None });
+        let samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, ..Default::default() });
+        let dummy_r8 = GpuTex::r8(g, 1, 1, &[255]); let dummy_rgba = GpuTex::rgba8(g, 1, 1, &[255, 255, 255, 255]);
+        Self { g: g.clone(), pipe, display_pipe, bgl0, bgl1, bgl_disp, samp, dummy_r8, dummy_rgba, size: (0, 0), stage: None, scratch: None, display: None, display_view: None }
+    }
+
+    fn target(&self, w: u32, h: u32, format: wgpu::TextureFormat, extra: wgpu::TextureUsages) -> wgpu::Texture {
+        self.g.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST | extra, view_formats: &[] })
+    }
+    pub fn resize(&mut self, w: u32, h: u32) -> bool {
+        if self.size == (w, h) && self.stage.is_some() { return false; }
+        self.size = (w, h);
+        self.stage = Some(self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty())); self.scratch = Some(self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty()));
+        let disp = self.target(w, h, DISPLAY_FMT, wgpu::TextureUsages::empty()); self.display_view = Some(disp.create_view(&Default::default())); self.display = Some(disp);
+        true
+    }
+
+    /// Composite `layers` (bottom first) into the stage, then resolve to the display texture over `bg`.
+    pub fn compose<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool) {
+        let (w, h) = self.size; let (stage, scratch) = (self.stage.as_ref().unwrap(), self.scratch.as_ref().unwrap());
+        let d = &self.g.device;
+        let mut enc = d.create_command_encoder(&Default::default());
+        let sv = stage.create_view(&Default::default());
+        { let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("clear"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &sv, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None }); }
+        let back_view = scratch.create_view(&Default::default());
+        let bg1 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl1, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&back_view) }] });
+        for l in layers {
+            if l.positions.len() != l.geo.n_vert as usize || l.positions.is_empty() { continue; }
+            let (mut mnx, mut mny, mut mxx, mut mxy) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+            for p in &l.positions { mnx = mnx.min(p[0]); mny = mny.min(p[1]); mxx = mxx.max(p[0]); mxy = mxy.max(p[1]); }
+            let (x0, y0) = (mnx.floor().max(0.0) as u32, mny.floor().max(0.0) as u32);
+            let (x1, y1) = ((mxx.ceil().min(w as f32)).max(0.0) as u32, (mxy.ceil().min(h as f32)).max(0.0) as u32);
+            if x1 <= x0 || y1 <= y0 { continue; }
+            self.g.queue.write_buffer(&l.geo.pos, 0, bytemuck::cast_slice(&l.positions));
+            let m = |i: usize| -> Option<&'a GpuMask> { if l.masks.len() > i { Some(l.masks[l.masks.len() - 1 - i]) } else { None } };
+            let mrect = |m: Option<&GpuMask>| m.map(|m| [m.x as f32, m.y as f32, m.tex.w as f32, m.tex.h as f32]).unwrap_or([0.0; 4]);
+            let (m0, m1, m2) = (m(0), m(1), m(2));
+            let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
+            let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], 1.0], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
+                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, 0, 0, 0] };
+            let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
+            let dummy = &self.dummy_r8.view;
+            let cv = l.clip.map(|c| &c.0.view).unwrap_or(&self.dummy_rgba.view);
+            let bg0 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl0, entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&l.color.view) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(pick(m0, dummy)) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(pick(m1, dummy)) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(pick(m2, dummy)) }, wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(cv) } ] });
+            let ext = wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 };
+            let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
+            enc.copy_texture_to_texture(wgpu::TexelCopyTextureInfo { texture: stage, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, wgpu::TexelCopyTextureInfo { texture: scratch, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, ext);
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &sv, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+            p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+            p.set_pipeline(&self.pipe); p.set_bind_group(0, &bg0, &[]); p.set_bind_group(1, &bg1, &[]);
+            p.set_vertex_buffer(0, l.geo.pos.slice(..)); p.set_vertex_buffer(1, l.geo.uv.slice(..)); p.set_index_buffer(l.geo.idx.slice(..), wgpu::IndexFormat::Uint32); p.draw_indexed(0..l.geo.n_idx, 0, 0..1);
+        }
+        // resolve
+        let disp = self.display.as_ref().unwrap().create_view(&Default::default());
+        let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
+        let bb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&bgu), usage: wgpu::BufferUsages::UNIFORM });
+        let bgd = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl_disp, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&sv) }, wgpu::BindGroupEntry { binding: 1, resource: bb.as_entire_binding() }] });
+        { let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("display"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &disp, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+          p.set_pipeline(&self.display_pipe); p.set_bind_group(0, &bgd, &[]); p.draw(0..3, 0..1); }
+        self.g.queue.submit([enc.finish()]);
+    }
+
+    /// Read the display texture back as RGBA8 (for screenshots / export).
+    pub fn read_display(&self) -> Vec<u8> {
+        let (w, h) = self.size; let d = &self.g.device; let tex = self.display.as_ref().unwrap();
+        let bpr = (w * 4 + 255) / 256 * 256;
+        let buf = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        let mut enc = d.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        self.g.queue.submit([enc.finish()]);
+        let slice = buf.slice(..); let (tx, rx) = std::sync::mpsc::channel(); slice.map_async(wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
+        let _ = d.poll(wgpu::PollType::wait_indefinitely()); rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap(); let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h as usize { out.extend_from_slice(&data[y * bpr as usize..y * bpr as usize + (w * 4) as usize]); }
+        drop(data); buf.unmap(); out
+    }
+}
+pub fn arc<T>(t: T) -> Arc<T> { Arc::new(t) }
+
+fn pick<'x>(m: Option<&'x GpuMask>, d: &'x wgpu::TextureView) -> &'x wgpu::TextureView { m.map(|m| &m.tex.view).unwrap_or(d) }
+
+impl Gpu {
+    /// Read an RGBA8 / R8 texture back to the CPU (tightly packed).
+    pub fn read_tex(&self, t: &GpuTex, bpp: u32) -> Vec<u8> {
+        let bpr = (t.w * bpp + 255) / 256 * 256;
+        let buf = self.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * t.h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(t.tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(t.h) } }, wgpu::Extent3d { width: t.w, height: t.h, depth_or_array_layers: 1 });
+        self.queue.submit([enc.finish()]);
+        let slice = buf.slice(..); let (tx, rx) = std::sync::mpsc::channel(); slice.map_async(wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely()); rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap(); let mut out = Vec::with_capacity((t.w * t.h * bpp) as usize);
+        for y in 0..t.h as usize { out.extend_from_slice(&data[y * bpr as usize..y * bpr as usize + (t.w * bpp) as usize]); }
+        drop(data); buf.unmap(); out
+    }
+}

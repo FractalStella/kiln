@@ -1,0 +1,172 @@
+//! The open document: a layer tree whose pixels live on the GPU, plus the rig (bones, animations).
+use crate::gpu::*;
+use crate::model::*;
+use crate::rig::*;
+use std::{collections::HashMap, sync::Arc};
+
+pub type Id = usize;
+pub struct LayerData {
+    pub w: u32, pub h: u32, pub pivot: [f32; 2], pub src: [f32; 4], pub blend: Blend, pub tint: [f32; 3],
+    pub color: GpuTex, pub geo: LayerGeo, pub masks: Vec<Arc<GpuMask>>, pub clip: Option<Id>,
+    pub mesh: Mesh, pub bind: Option<Bind>, pub fx: Vec<Fx>,
+    pub pick: PickMask,
+}
+/// 1/8-resolution alpha of a layer, for click-picking without keeping pixels on the CPU.
+pub struct PickMask { pub w: u32, pub h: u32, pub a: Vec<u8> }
+impl PickMask {
+    pub fn from_rgba(w: u32, h: u32, rgba: &[u8]) -> Self {
+        let (pw, ph) = ((w + 7) / 8, (h + 7) / 8); let mut a = vec![0u8; (pw * ph) as usize];
+        for y in 0..h as usize { for x in 0..w as usize { let v = rgba[(y * w as usize + x) * 4 + 3]; let i = (y / 8) * pw as usize + x / 8; if v > a[i] { a[i] = v; } } }
+        Self { w: pw, h: ph, a }
+    }
+    pub fn hit(&self, u: f32, v: f32) -> bool { let (x, y) = (((u * self.w as f32) as i32).clamp(0, self.w as i32 - 1), ((v * self.h as f32) as i32).clamp(0, self.h as i32 - 1)); self.a[(y as u32 * self.w + x as u32) as usize] > 12 }
+}
+pub enum Kind { Group { children: Vec<Id> }, Layer(LayerData) }
+pub struct Node { pub name: String, pub parent: Option<Id>, pub hidden: bool, pub xf: Xf, pub kind: Kind }
+pub struct Doc {
+    pub width: u32, pub height: u32, pub nodes: Vec<Node>, pub roots: Vec<Id>, pub notes: Vec<String>,
+    pub bones: Vec<Bone>, pub anims: Vec<Anim>, pub next_id: u32,
+}
+
+fn rect_of(n: &ImpNode) -> [f32; 4] {   // doc px rect (x0, y0, x1, y1) of a node
+    match n {
+        ImpNode::Layer { x, y, w, h, .. } => [*x as f32, *y as f32, (*x + *w as i32) as f32, (*y + *h as i32) as f32],
+        ImpNode::Group { children, .. } => { let mut r = [f32::MAX, f32::MAX, f32::MIN, f32::MIN]; for c in children { let b = rect_of(c); r = [r[0].min(b[0]), r[1].min(b[1]), r[2].max(b[2]), r[3].max(b[3])]; } if r[0] > r[2] { [0.0; 4] } else { r } }
+    }
+}
+
+impl Doc {
+    pub fn new_id(&mut self) -> u32 { self.next_id += 1; self.next_id }
+    pub fn from_import(g: &Gpu, imp: ImpDoc) -> Doc {
+        let mut doc = Doc { width: imp.width, height: imp.height, nodes: vec![], roots: vec![], notes: imp.notes, bones: vec![], anims: vec![], next_id: 100 };
+        let mut masks: HashMap<*const Mask, Arc<GpuMask>> = HashMap::new();
+        let (cx, cy) = (imp.width as f32 / 2.0, imp.height as f32 / 2.0);
+        // world space is y-up around the document centre; groups put their origin at the centre of their children
+        doc.roots = doc.add_children(g, imp.nodes, None, [cx, cy], &mut masks);
+        doc
+    }
+    fn add_children(&mut self, g: &Gpu, nodes: Vec<ImpNode>, parent: Option<Id>, origin: [f32; 2], masks: &mut HashMap<*const Mask, Arc<GpuMask>>) -> Vec<Id> {
+        let mut ids: Vec<Id> = Vec::new();
+        for n in nodes {
+            let r = rect_of(&n); let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+            // doc px (y down) -> local to the parent origin (y up)
+            let local = |p: [f32; 2]| [p[0] - origin[0], -(p[1] - origin[1])];
+            match n {
+                ImpNode::Group { name, opacity, hidden, children } => {
+                    let id = self.nodes.len(); let l = local(c);
+                    self.nodes.push(Node { name, parent, hidden, xf: Xf { x: l[0], y: l[1], alpha: opacity, ..Default::default() }, kind: Kind::Group { children: vec![] } });
+                    let kids = self.add_children(g, children, Some(id), c, masks);
+                    self.nodes[id].kind = Kind::Group { children: kids }; ids.push(id);
+                }
+                ImpNode::Layer { name, opacity, hidden, blend, x, y, w, h, rgba, masks: ms, clip_base } => {
+                    let gm: Vec<Arc<GpuMask>> = ms.iter().map(|m| masks.entry(Arc::as_ptr(m)).or_insert_with(|| Arc::new(GpuMask { tex: GpuTex::r8(g, m.w, m.h, &m.a), x: m.x, y: m.y, init: m.init as f32 / 255.0 })).clone()).collect();
+                    let id = self.nodes.len(); let l = local(c);
+                    let (cols, rows) = (((w as f32 / 48.0).round() as u32).clamp(2, 12), ((h as f32 / 48.0).round() as u32).clamp(2, 12));
+                    let clip = clip_base.and_then(|i| ids.get(i).copied());
+                    self.nodes.push(Node { name, parent, hidden, xf: Xf { x: l[0], y: l[1], alpha: opacity, ..Default::default() }, kind: Kind::Layer(LayerData {
+                        w, h, pivot: [0.5, 0.5], src: [x as f32, y as f32, w as f32, h as f32], blend, tint: [1.0; 3], color: GpuTex::rgba8(g, w, h, &rgba), geo: LayerGeo::new(g, cols, rows), masks: gm, clip,
+                        mesh: Mesh { cols, rows, off: vec![] }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &rgba) }) });
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    }
+    pub fn layer(&self, id: Id) -> Option<&LayerData> { if let Kind::Layer(l) = &self.nodes[id].kind { Some(l) } else { None } }
+    pub fn layer_mut(&mut self, id: Id) -> Option<&mut LayerData> { if let Kind::Layer(l) = &mut self.nodes[id].kind { Some(l) } else { None } }
+    pub fn children(&self, id: Id) -> &[Id] { if let Kind::Group { children } = &self.nodes[id].kind { children } else { &[] } }
+
+    /// Layers bottom -> top, deformed + posed, mapped into target pixels by `to_px`.
+    pub fn draw_list(&self, anim: Option<&Anim>, t: f32, with_fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2]) -> (Vec<DrawLayer<'_>>, Pose) {
+        let pose = self.eval_pose(anim, t);
+        let mut out = Vec::new();
+        fn go<'a>(d: &'a Doc, ids: &[Id], pose: &Pose, anim: Option<&Anim>, t: f32, fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2], out: &mut Vec<DrawLayer<'a>>) {
+            for &id in ids {
+                if pose.nodes[id].hidden { continue; }
+                match &d.nodes[id].kind {
+                    Kind::Group { children } => go(d, children, pose, anim, t, fx, to_px, out),
+                    Kind::Layer(l) => {
+                        let def = d.deform(id, anim, t, pose, fx);
+                        let clip = l.clip.and_then(|c| d.layer(c).map(|b| (&b.color, b.src)));
+                        let mut tint = l.tint; if let Some((c, a)) = def.tint { for k in 0..3 { tint[k] *= 1.0 + (c[k] - 1.0) * a; } }
+                        out.push(DrawLayer { color: &l.color, geo: &l.geo, positions: def.world.iter().map(|p| to_px(*p)).collect(), src: l.src, opacity: def.alpha, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip });
+                    }
+                }
+            }
+        }
+        go(self, &self.roots, &pose, anim, t, with_fx, to_px, &mut out);
+        (out, pose)
+    }
+    /// Resize a layer's grid mesh (drops rest offsets, deform keys and skin weights, which no longer fit).
+    pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {
+        if let Some(l) = self.layer_mut(id) { l.mesh = Mesh { cols: cols.clamp(1, 60), rows: rows.clamp(1, 60), off: vec![] }; l.geo = LayerGeo::new(g, l.mesh.cols, l.mesh.rows); l.bind = None; }
+        for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.ffd.clear(); } }
+    }
+}
+
+// ---------------------------------------------------------------- undo snapshots
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LayerS { pivot: [f32; 2], blend: u32, tint: [f32; 3], mesh: Mesh, bind: Option<Bind>, fx: Vec<Fx>, clip: Option<Id> }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct NodeS { name: String, parent: Option<Id>, hidden: bool, xf: Xf, children: Option<Vec<Id>>, layer: Option<LayerS> }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct State { nodes: Vec<NodeS>, roots: Vec<Id>, bones: Vec<Bone>, anims: Vec<Anim>, next_id: u32 }
+impl Doc {
+    pub fn snapshot(&self) -> String {
+        let nodes = self.nodes.iter().map(|n| NodeS { name: n.name.clone(), parent: n.parent, hidden: n.hidden, xf: n.xf,
+            children: if let Kind::Group { children } = &n.kind { Some(children.clone()) } else { None },
+            layer: if let Kind::Layer(l) = &n.kind { Some(LayerS { pivot: l.pivot, blend: l.blend.index(), tint: l.tint, mesh: l.mesh.clone(), bind: l.bind.clone(), fx: l.fx.clone(), clip: l.clip }) } else { None } }).collect();
+        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id }).unwrap_or_default()
+    }
+    pub fn restore(&mut self, g: &Gpu, snap: &str) {
+        let Ok(st) = serde_json::from_str::<State>(snap) else { return };
+        for (i, ns) in st.nodes.into_iter().enumerate() {
+            let Some(n) = self.nodes.get_mut(i) else { continue };
+            n.name = ns.name; n.parent = ns.parent; n.hidden = ns.hidden; n.xf = ns.xf;
+            if let (Kind::Group { children }, Some(c)) = (&mut n.kind, ns.children) { *children = c; }
+            if let (Kind::Layer(l), Some(ls)) = (&mut n.kind, ns.layer) {
+                l.pivot = ls.pivot; l.blend = Blend::ALL[(ls.blend as usize).min(19)]; l.tint = ls.tint; l.bind = ls.bind; l.fx = ls.fx; l.clip = ls.clip;
+                if l.geo.cols != ls.mesh.cols || l.geo.rows != ls.mesh.rows { l.geo = LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows); }
+                l.mesh = ls.mesh;
+            }
+        }
+        self.roots = st.roots; self.bones = st.bones; self.anims = st.anims; self.next_id = st.next_id;
+        bump_rev();
+    }
+}
+
+// ---------------------------------------------------------------- project files
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LayerMeta { src: [f32; 4], masks: Vec<usize> }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct MaskMeta { x: i32, y: i32, w: u32, h: u32, init: f32 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Project { width: u32, height: u32, notes: Vec<String>, state: serde_json::Value, layers: HashMap<Id, LayerMeta>, masks: Vec<MaskMeta> }
+pub struct LoadedMask { pub w: u32, pub h: u32, pub a: Vec<u8> }
+
+impl Doc {
+    /// JSON describing the whole document; layer pixels / masks are stored separately (indices into `masks_out`).
+    pub fn project_json(&self, masks_out: &mut Vec<Arc<GpuMask>>) -> String {
+        let mut layers = HashMap::new(); let mut meta = Vec::new();
+        for (id, n) in self.nodes.iter().enumerate() { if let Kind::Layer(l) = &n.kind {
+            let mut ix = vec![]; for m in &l.masks { let pos = masks_out.iter().position(|x| Arc::ptr_eq(x, m)).unwrap_or_else(|| { masks_out.push(m.clone()); masks_out.len() - 1 }); ix.push(pos); }
+            layers.insert(id, LayerMeta { src: l.src, masks: ix }); } }
+        for m in masks_out.iter() { meta.push(MaskMeta { x: m.x, y: m.y, w: m.tex.w, h: m.tex.h, init: m.init }); }
+        let state: serde_json::Value = serde_json::from_str(&self.snapshot()).unwrap_or_default();
+        serde_json::to_string(&Project { width: self.width, height: self.height, notes: self.notes.clone(), state, layers, masks: meta }).unwrap_or_default()
+    }
+    pub fn from_project(g: &Gpu, json: &str, tex: &dyn Fn(Id) -> Option<(u32, u32, Vec<u8>)>, mask: &dyn Fn(usize) -> Option<LoadedMask>) -> anyhow::Result<Doc> {
+        let p: Project = serde_json::from_str(json)?; let st: State = serde_json::from_value(p.state)?;
+        let masks: Vec<Option<Arc<GpuMask>>> = p.masks.iter().enumerate().map(|(i, m)| mask(i).map(|d| Arc::new(GpuMask { tex: GpuTex::r8(g, d.w, d.h, &d.a), x: m.x, y: m.y, init: m.init }))).collect();
+        let mut nodes = Vec::new();
+        for (id, ns) in st.nodes.into_iter().enumerate() {
+            let kind = if let Some(ls) = ns.layer {
+                let lm = p.layers.get(&id).ok_or_else(|| anyhow::anyhow!("missing layer meta {id}"))?; let (w, h, rgba) = tex(id).ok_or_else(|| anyhow::anyhow!("missing pixels for layer {id}"))?;
+                Kind::Layer(LayerData { w, h, pivot: ls.pivot, src: lm.src, blend: Blend::ALL[(ls.blend as usize).min(19)], tint: ls.tint, color: GpuTex::rgba8(g, w, h, &rgba), geo: LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows),
+                    masks: lm.masks.iter().filter_map(|i| masks.get(*i).cloned().flatten()).collect(), clip: ls.clip, mesh: ls.mesh, bind: ls.bind, fx: ls.fx, pick: PickMask::from_rgba(w, h, &rgba) })
+            } else { Kind::Group { children: ns.children.unwrap_or_default() } };
+            nodes.push(Node { name: ns.name, parent: ns.parent, hidden: ns.hidden, xf: ns.xf, kind });
+        }
+        Ok(Doc { width: p.width, height: p.height, nodes, roots: st.roots, notes: p.notes, bones: st.bones, anims: st.anims, next_id: st.next_id })
+    }
+}

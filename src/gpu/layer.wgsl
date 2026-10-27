@@ -1,0 +1,100 @@
+// One layer composited over the accumulated stage (premultiplied, gamma-space like Photoshop). Reads a copy of the stage as `backdrop`.
+struct U {
+  rect: vec4<f32>,          // layer's ORIGINAL rect (x, y, w, h) in document px — masks / clip are looked up here, so they follow the layer
+  stage: vec2<f32>,
+  opacity: f32,
+  mode: u32,
+  tint: vec4<f32>,
+  m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,   // mask rect x,y,w,h
+  mi: vec4<f32>,            // init0, init1, init2, clip enabled
+  clip: vec4<f32>,          // clip base rect
+  flags: vec4<u32>,         // mask enabled bits (x), unused
+};
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var color_tex: texture_2d<f32>;
+@group(0) @binding(3) var mask0: texture_2d<f32>;
+@group(0) @binding(4) var mask1: texture_2d<f32>;
+@group(0) @binding(5) var mask2: texture_2d<f32>;
+@group(0) @binding(6) var clip_tex: texture_2d<f32>;
+@group(1) @binding(0) var backdrop: texture_2d<f32>;
+
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) doc: vec2<f32> };
+@vertex fn vs(@location(0) p: vec2<f32>, @location(1) uv: vec2<f32>) -> VOut {
+  var o: VOut;
+  o.pos = vec4(p.x / u.stage.x * 2.0 - 1.0, 1.0 - p.y / u.stage.y * 2.0, 0.0, 1.0);
+  o.uv = uv; o.doc = u.rect.xy + uv * u.rect.zw;
+  return o;
+}
+
+fn mask_at(t: texture_2d<f32>, r: vec4<f32>, init: f32, enabled: bool, p: vec2<f32>) -> f32 {
+  if (!enabled) { return 1.0; }
+  let q = p - r.xy;
+  if (q.x < 0.0 || q.y < 0.0 || q.x >= r.z || q.y >= r.w) { return init; }
+  return textureLoad(t, vec2<i32>(q), 0).r;
+}
+fn b_screen(b: f32, s: f32) -> f32 { return b + s - b * s; }
+fn b_hard(b: f32, s: f32) -> f32 { if (s <= 0.5) { return b * 2.0 * s; } return b_screen(b, 2.0 * s - 1.0); }
+fn b_soft(b: f32, s: f32) -> f32 {
+  var d: f32; if (b <= 0.25) { d = ((16.0 * b - 12.0) * b + 4.0) * b; } else { d = sqrt(b); }
+  if (s <= 0.5) { return b - (1.0 - 2.0 * s) * b * (1.0 - b); }
+  return b + (2.0 * s - 1.0) * (d - b);
+}
+fn b_dodge(b: f32, s: f32) -> f32 { if (b <= 0.0) { return 0.0; } if (s >= 1.0) { return 1.0; } return min(1.0, b / (1.0 - s)); }
+fn b_burn(b: f32, s: f32) -> f32 { if (b >= 1.0) { return 1.0; } if (s <= 0.0) { return 0.0; } return 1.0 - min(1.0, (1.0 - b) / s); }
+fn ch(b: f32, s: f32, mode: u32) -> f32 {
+  switch mode {
+    case 1u: { return b * s; }
+    case 2u: { return b_screen(b, s); }
+    case 3u: { return b_hard(s, b); }
+    case 4u: { return b_soft(b, s); }
+    case 5u: { return b_hard(b, s); }
+    case 6u: { return b_dodge(b, s); }
+    case 7u: { return b_burn(b, s); }
+    case 8u: { return min(1.0, b + s); }
+    case 9u: { return max(0.0, b + s - 1.0); }
+    case 10u: { return min(b, s); }
+    case 11u: { return max(b, s); }
+    case 12u: { return abs(b - s); }
+    case 13u: { return b + s - 2.0 * b * s; }
+    case 14u: { return max(0.0, b - s); }
+    case 15u: { if (s <= 0.0) { return 1.0; } return min(1.0, b / s); }
+    case 16u: { if (s < 0.5) { return b_burn(b, 2.0 * s); } return b_dodge(b, 2.0 * (s - 0.5)); }
+    case 17u: { return clamp(b + 2.0 * s - 1.0, 0.0, 1.0); }
+    case 18u: { if (s < 0.5) { return min(b, 2.0 * s); } return max(b, 2.0 * (s - 0.5)); }
+    case 19u: { if (b + s >= 1.0) { return 1.0; } return 0.0; }
+    default: { return s; }
+  }
+}
+@fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
+  let c = textureSample(color_tex, samp, in.uv);
+  var a = c.a * u.opacity;
+  a = a * mask_at(mask0, u.m0, u.mi.x, (u.flags.x & 1u) != 0u, in.doc);
+  a = a * mask_at(mask1, u.m1, u.mi.y, (u.flags.x & 2u) != 0u, in.doc);
+  a = a * mask_at(mask2, u.m2, u.mi.z, (u.flags.x & 4u) != 0u, in.doc);
+  if ((u.flags.x & 8u) != 0u) {
+    let q = in.doc - u.clip.xy;
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= u.clip.z || q.y >= u.clip.w) { a = 0.0; } else { a = a * textureLoad(clip_tex, vec2<i32>(q), 0).a; }
+  }
+  let bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
+  let ab = bd.a;
+  var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
+  let cs = c.rgb * u.tint.rgb;
+  let bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
+  let cs2 = (1.0 - ab) * cs + ab * bl;
+  return vec4<f32>(a * cs2 + (1.0 - a) * bd.rgb, a + ab * (1.0 - a));
+}
+
+// ---- stage -> display (over a solid background, opaque) ----
+struct BgU { color: vec4<f32>, transparent: u32, p0: u32, p1: u32, p2: u32 };
+@group(0) @binding(0) var stage_tex: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> bg: BgU;
+@vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2(-1., -1.), vec2(3., -1.), vec2(-1., 3.));
+  return vec4(p[i], 0.0, 1.0);
+}
+@fragment fn fs_display(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+  let t = textureLoad(stage_tex, vec2<i32>(pos.xy), 0);
+  if (bg.transparent != 0u) { return t; }
+  return vec4<f32>(t.rgb + bg.color.rgb * (1.0 - t.a), 1.0);
+}

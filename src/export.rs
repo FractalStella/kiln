@@ -1,0 +1,170 @@
+//! Exporters: glTF (.glb: skeleton + skinned meshes + baked effect frames as morph targets + clips), sprite sheets (+ Godot SpriteFrames), PNG frames.
+use crate::{doc::*, gpu::*, rig::*};
+use anyhow::{bail, Result};
+use rayon::prelude::*;
+use serde_json::{json, Value};
+
+fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> { let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(rgba, w, h, image::ExtendedColorType::Rgba8)?; Ok(o) }
+use image::ImageEncoder;
+
+struct Bin { data: Vec<u8>, views: Vec<Value>, accs: Vec<Value> }
+impl Bin {
+    fn view(&mut self, bytes: &[u8], target: Option<u32>) -> usize {
+        while self.data.len() % 4 != 0 { self.data.push(0); }
+        let off = self.data.len(); self.data.extend_from_slice(bytes);
+        let mut v = json!({"buffer": 0, "byteOffset": off, "byteLength": bytes.len()}); if let Some(t) = target { v["target"] = json!(t); }
+        self.views.push(v); self.views.len() - 1
+    }
+    fn acc(&mut self, bytes: &[u8], target: Option<u32>, comp: u32, count: usize, ty: &str, minmax: Option<([f32; 3], [f32; 3])>, norm: bool) -> usize {
+        let bv = self.view(bytes, target); let mut a = json!({"bufferView": bv, "componentType": comp, "count": count, "type": ty});
+        if let Some((mn, mx)) = minmax { a["min"] = json!(mn); a["max"] = json!(mx); } if norm { a["normalized"] = json!(true); }
+        self.accs.push(a); self.accs.len() - 1
+    }
+    fn f32s(&mut self, v: &[f32], ty: &str, count: usize, minmax: Option<([f32; 3], [f32; 3])>) -> usize { self.acc(bytemuck::cast_slice(v), None, 5126, count, ty, minmax, false) }
+}
+fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect(); if r.is_empty() { "unnamed".into() } else { r } }
+
+pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
+    let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
+    let rest = doc.eval_pose(None, 0.0);
+    let mut nodes: Vec<Value> = vec![]; let mut names = std::collections::HashSet::<String>::new();
+    let mut uniq = |base: &str| { let b = slug(base); let mut n = b.clone(); let mut i = 2; while !names.insert(n.clone()) { n = format!("{b}_{i}"); i += 1; } n };
+    let quat = |rot: f32| { let h = rot.to_radians() / 2.0; [0.0, 0.0, h.sin(), h.cos()] };
+    // skeleton
+    let skel = nodes.len(); nodes.push(json!({"name": "Skeleton2D", "children": []}));
+    let mut bone_node = std::collections::HashMap::new(); let mut bone_name = std::collections::HashMap::new();
+    for b in &doc.bones { let n = uniq(&b.name); bone_node.insert(b.id, nodes.len()); bone_name.insert(b.id, n.clone()); nodes.push(json!({"name": n, "translation": [b.x * k, b.y * k, 0.0], "rotation": quat(b.rot), "scale": [b.sx, b.sy, 1.0], "children": [], "extras": {"kiln_length": b.len * k}})); }
+    for b in &doc.bones { let me = bone_node[&b.id]; let parent = b.parent.and_then(|p| bone_node.get(&p).copied()).unwrap_or(skel);
+        nodes[parent]["children"].as_array_mut().unwrap().push(json!(me)); }
+    // groups
+    let mut node_of: std::collections::HashMap<Id, usize> = std::collections::HashMap::new(); let mut gname = std::collections::HashMap::new();
+    fn walk(doc: &Doc, ids: &[Id], parent_node: Option<usize>, nodes: &mut Vec<Value>, node_of: &mut std::collections::HashMap<Id, usize>, gname: &mut std::collections::HashMap<Id, String>, uniq: &mut dyn FnMut(&str) -> String, k: f32, scene_roots: &mut Vec<usize>, rest: &Pose) {
+        for &id in ids { if rest.nodes[id].hidden { continue; } if let Kind::Group { children } = &doc.nodes[id].kind {
+            let x = doc.nodes[id].xf; let n = uniq(&doc.nodes[id].name); let me = nodes.len(); let h = x.rot.to_radians() / 2.0;
+            nodes.push(json!({"name": n, "translation": [x.x * k, x.y * k, 0.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "scale": [x.sx, x.sy, 1.0], "children": []}));
+            node_of.insert(id, me); gname.insert(id, n);
+            match parent_node { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
+            walk(doc, children, Some(me), nodes, node_of, gname, uniq, k, scene_roots, rest);
+        } }
+    }
+    let mut scene_roots = vec![skel];
+    walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &rest);
+    // layers
+    let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
+    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)> }
+    let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let mut order = 0f32;
+    fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => out.push(i) } } }
+    let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids);
+    // encode all layer textures in parallel
+    let pngs: Vec<Option<Vec<u8>>> = layer_ids.iter().map(|&i| { let l = doc.layer(i).unwrap(); (i, g.read_tex(&l.color, 4), l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(_, px, w, h)| if rest.nodes[0].hidden && false { None } else { png(w, h, &px).ok() }).collect();
+    for (li, &id) in layer_ids.iter().enumerate() {
+        if rest.nodes[id].hidden { continue; } let l = doc.layer(id).unwrap(); let z = order * 0.002; order += 1.0;
+        let bound = doc.is_bound(id); let m0 = rest.nodes[id].world; let v = doc.rest_local(id); let n = v.len();
+        let pos: Vec<f32> = v.iter().flat_map(|p| { let q = if bound { apply(&m0, p[0], p[1]) } else { *p }; [q[0] * k, q[1] * k, z] }).collect();
+        let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
+        let (cols, rows) = (l.mesh.cols as usize, l.mesh.rows as usize);
+        let uv: Vec<f32> = (0..n).flat_map(|i| [(i % (cols + 1)) as f32 / cols as f32, (i / (cols + 1)) as f32 / rows as f32]).collect();
+        let mut idx: Vec<u32> = vec![]; for j in 0..rows { for i in 0..cols { let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+        let mut attrs = json!({}); attrs["POSITION"] = json!(bin.f32s(&pos, "VEC3", n, Some((mn, mx)))); attrs["TEXCOORD_0"] = json!(bin.f32s(&uv, "VEC2", n, None));
+        let ia = bin.acc(bytemuck::cast_slice(&idx), Some(34963), 5125, idx.len(), "SCALAR", None, false);
+        let mut skin_ix: Option<usize> = None;
+        if bound { let bd = l.bind.as_ref().unwrap();
+            attrs["JOINTS_0"] = json!(bin.acc(&bd.idx, None, 5121, n, "VEC4", None, false)); attrs["WEIGHTS_0"] = json!(bin.f32s(&bd.wt, "VEC4", n, None));
+            let ibm: Vec<f32> = bd.bones.iter().flat_map(|b| { let w = rest.bones[b].world; let m = [w[0], w[1], 0.0, 0.0, w[2], w[3], 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, w[4] * k, w[5] * k, 0.0, 1.0]; // inverse of the bone's rest world matrix
+                let iv = inv(&[w[0], w[1], w[2], w[3], w[4] * k, w[5] * k]); let _ = m; vec![iv[0], iv[1], 0.0, 0.0, iv[2], iv[3], 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, iv[4], iv[5], 0.0, 1.0] }).collect();
+            let ibma = bin.f32s(&ibm, "MAT4", bd.bones.len(), None);
+            skins.push(json!({"inverseBindMatrices": ibma, "joints": bd.bones.iter().map(|b| bone_node[b]).collect::<Vec<_>>(), "skeleton": skel})); skin_ix = Some(skins.len() - 1); }
+        // baked deformation: one relative morph target per frame of every clip
+        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty()));
+        let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
+        if deforms { let total: usize = doc.anims.iter().map(|a| a.frames()).sum();
+            if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
+                for a in &doc.anims { ranges.push((a.id, tnames.len(), a.frames()));
+                    let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true);
+                        dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
+                    for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
+        let mut prim = json!({"attributes": attrs, "indices": ia, "material": materials.len(), "mode": 4}); if !targets.is_empty() { prim["targets"] = json!(targets); }
+        let mut mesh = json!({"primitives": [prim]}); if !tnames.is_empty() { mesh["weights"] = json!(vec![0.0; tnames.len()]); mesh["extras"] = json!({"targetNames": tnames}); }
+        let Some(pngb) = &pngs[li] else { continue };
+        let bv = bin.view(pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
+        let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if cutout { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
+        if cutout { mat["alphaCutoff"] = json!(0.5); } materials.push(mat);
+        meshes.push(mesh);
+        let nm = uniq(&doc.nodes[id].name); let me = nodes.len(); let mut node = json!({"name": nm, "mesh": meshes.len() - 1, "children": []});
+        if let Some(s) = skin_ix { node["skin"] = json!(s); }
+        if !bound { let x = doc.nodes[id].xf; let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = json!([x.sx, x.sy, 1.0]); }
+        nodes.push(node);
+        match (if bound { None } else { doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied()) }) { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
+        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges });
+    }
+    // animations (everything baked at the clip fps)
+    let mut anims: Vec<Value> = vec![];
+    for a in &doc.anims {
+        let nf = a.frames(); let times: Vec<f32> = (0..nf).map(|f| f as f32 / a.fps).collect(); let poses: Vec<Pose> = times.par_iter().map(|t| doc.eval_pose(Some(a), *t)).collect();
+        let t_acc = bin.f32s(&times, "SCALAR", nf, Some(([0.0; 3], [a.length, 0.0, 0.0])));
+        let (mut samplers, mut channels): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+        let mut trs_channels = |bin: &mut Bin, node: usize, get: &dyn Fn(&Pose) -> (f32, f32, f32, f32, f32)| {
+            let (mut p, mut r, mut s) = (vec![], vec![], vec![]);
+            for pose in &poses { let (x, y, rot, sx, sy) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); }
+            for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4"), ("scale", s, "VEC3")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": path}})); } };
+        for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy) }); } }
+        for (&nid, &gn) in node_of.iter() { let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()); let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; (x.x, x.y, x.rot, x.sx, x.sy) }); } }
+        for m in &infos { if m.tnames.is_empty() { continue; } let Some(&(_, at, cnt)) = m.ranges.iter().find(|r| r.0 == a.id) else { continue }; let tn = m.tnames.len();
+            let mut w = vec![0f32; nf * tn]; for f in 0..cnt.min(nf) { w[f * tn + at + f] = 1.0; }
+            let o = bin.f32s(&w, "SCALAR", nf * tn, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}})); }
+        let _ = gname.len(); let _ = &names;
+        if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
+    }
+    for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
+    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
+    if !images.is_empty() { root["images"] = json!(images); root["textures"] = json!(textures); root["samplers"] = json!([{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]); }
+    if !skins.is_empty() { root["skins"] = json!(skins); } if !anims.is_empty() { root["animations"] = json!(anims); }
+    let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } while bin.data.len() % 4 != 0 { bin.data.push(0); }
+    let total = 12 + 8 + js.len() + 8 + bin.data.len(); let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
+    out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
+    out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
+    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}", doc.bones.len(), meshes.len(), anims.len(), if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
+}
+
+// ---------------------------------------------------------------- sprite sheets
+fn crc32(data: &[u8]) -> u32 { let mut t = [0u32; 256]; for n in 0..256 { let mut c = n as u32; for _ in 0..8 { c = if c & 1 != 0 { 0xedb88320 ^ (c >> 1) } else { c >> 1 }; } t[n] = c; } let mut c = 0xffffffffu32; for b in data { c = t[((c ^ *b as u32) & 255) as usize] ^ (c >> 8); } c ^ 0xffffffff }
+fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let (mut out, mut central) = (Vec::new(), Vec::new());
+    for (name, data) in files { let off = out.len() as u32; let crc = crc32(data); let nb = name.as_bytes();
+        out.extend_from_slice(&[0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0, 0]); out.extend_from_slice(&crc.to_le_bytes()); out.extend_from_slice(&(data.len() as u32).to_le_bytes()); out.extend_from_slice(&(data.len() as u32).to_le_bytes()); out.extend_from_slice(&(nb.len() as u16).to_le_bytes()); out.extend_from_slice(&[0, 0]); out.extend_from_slice(nb); out.extend_from_slice(data);
+        central.extend_from_slice(&[0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0, 0]); central.extend_from_slice(&crc.to_le_bytes()); central.extend_from_slice(&(data.len() as u32).to_le_bytes()); central.extend_from_slice(&(data.len() as u32).to_le_bytes()); central.extend_from_slice(&(nb.len() as u16).to_le_bytes()); central.extend_from_slice(&[0; 12]); central.extend_from_slice(&off.to_le_bytes()); central.extend_from_slice(nb); }
+    let cd = out.len() as u32; out.extend_from_slice(&central);
+    out.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(central.len() as u32).to_le_bytes()); out.extend_from_slice(&cd.to_le_bytes()); out.extend_from_slice(&[0, 0]); out
+}
+
+pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {
+    let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames();
+    // bounds over every frame
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for f in 0..nf { let t = f as f32 / a.fps; let pose = doc.eval_pose(Some(a), t); for (id, n) in doc.nodes.iter().enumerate() { if matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { for p in doc.deform(id, Some(a), t, &pose, true).world { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } } } }
+    if x0 > x1 { bail!("nothing to render"); }
+    let pad = 8.0; let (x0, y0, x1, y1) = ((x0 - pad).floor(), (y0 - pad).floor(), (x1 + pad).ceil(), (y1 + pad).ceil());
+    let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
+    let cols = (nf as f32).sqrt().ceil() as usize; let rows = (nf + cols - 1) / cols;
+    if !frames_only && (cols as u32 * fw > 16384 || rows as u32 * fh > 16384) { bail!("sheet would be {}×{}px — lower the scale or fps", cols as u32 * fw, rows as u32 * fh); }
+    c.resize(fw, fh); let _ = g;
+    let mut sheet_px = vec![0u8; if frames_only { 0 } else { cols * fw as usize * rows * fh as usize * 4 }]; let mut files: Vec<(String, Vec<u8>)> = vec![]; let base = slug(&a.name);
+    for f in 0..nf {
+        let (list, _) = doc.draw_list(Some(a), f as f32 / a.fps, true, &|p| [(p[0] - x0) * scale, (y1 - p[1]) * scale]);
+        c.compose(&list, [0.0; 3], true); let mut px = c.read_display();
+        for p in px.chunks_mut(4) { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } }   // premultiplied -> straight
+        if frames_only { files.push((format!("{base}_{f:04}.png"), png(fw, fh, &px)?)); }
+        else { let (cx, cy) = ((f % cols) * fw as usize, (f / cols) * fh as usize); for y in 0..fh as usize { let d = ((cy + y) * cols * fw as usize + cx) * 4; sheet_px[d..d + fw as usize * 4].copy_from_slice(&px[y * fw as usize * 4..(y + 1) * fw as usize * 4]); } }
+    }
+    c.size = (0, 0);
+    if frames_only { return Ok((format!("{base}_frames.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px"))); }
+    let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
+    let frames: Vec<Value> = (0..nf).map(|f| json!({"name": format!("{base}_{f:04}"), "x": (f % cols) as u32 * fw, "y": (f / cols) as u32 * fh, "w": fw, "h": fh})).collect();
+    let meta = serde_json::to_string_pretty(&json!({"frames": frames, "meta": {"image": format!("{base}.png"), "size": {"w": sw, "h": sh}, "fps": a.fps, "loop": a.looping, "frame": {"w": fw, "h": fh}}}))?;
+    let sub: String = (0..nf).map(|f| format!("[sub_resource type=\"AtlasTexture\" id=\"f{f}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {fw}, {fh})\n\n", (f % cols) as u32 * fw, (f / cols) as u32 * fh)).collect();
+    let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
+    let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
+    files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes())); files.push((format!("{base}.tres"), tres.into_bytes()));
+    Ok((format!("{base}_sheet.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px, sheet {sw}×{sh}")))
+}
