@@ -18,6 +18,8 @@ impl Shared {
     }
     /// Replace the pixels of an existing texture (bumps `rev` so consumers re-upload).
     pub fn update_texture(&mut self, id: u32, w: u32, h: u32, rgba: Vec<u8>) { if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) { t.w = w; t.h = h; t.rgba = Arc::new(rgba); t.rev += 1; } }
+    pub fn remove_texture(&mut self, id: u32) { self.textures.retain(|t| t.id != id); }
+    pub fn rename_texture(&mut self, id: u32, name: &str) { if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) { t.name = name.to_string(); } }
     pub fn texture(&self, id: u32) -> Option<&SharedTex> { self.textures.iter().find(|t| t.id == id) }
 }
 
