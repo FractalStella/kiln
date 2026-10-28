@@ -1,0 +1,158 @@
+{
+"comment": "Attach: draw a bone, multi-select 3 layers, Ctrl+click the bone, press 'Attach all to bone', then ANIMATE and rotate the bone: the layers follow (2540x1385, fractions, aniz.clip).",
+"coords": "fraction",
+"events": [
+{
+"frame": 5,
+"event": {
+"type": "pointer_move",
+"x": 0.5,
+"y": 0.5
+}
+},
+{
+"frame": 8,
+"event": {
+"type": "key",
+"key": "B"
+}
+},
+{
+"frame": 50,
+"event": {
+"type": "drag",
+"from": [
+0.51,
+0.66
+],
+"to": [
+0.51,
+0.5
+],
+"steps": 8
+}
+},
+{
+"frame": 100,
+"event": {
+"type": "key",
+"key": "Escape"
+}
+},
+{
+"frame": 110,
+"event": {
+"type": "key",
+"key": "Escape"
+}
+},
+{
+"frame": 150,
+"event": {
+"type": "click",
+"x": 0.13,
+"y": 0.2017
+}
+},
+{
+"frame": 200,
+"event": {
+"type": "click",
+"x": 0.13,
+"y": 0.1797,
+"modifiers": [
+"ctrl"
+]
+}
+},
+{
+"frame": 250,
+"event": {
+"type": "click",
+"x": 0.13,
+"y": 0.1572,
+"modifiers": [
+"ctrl"
+]
+}
+},
+{
+"frame": 340,
+"event": {
+"type": "click",
+"x": 0.08,
+"y": 0.293,
+"modifiers": [
+"ctrl"
+]
+}
+},
+{
+"frame": 390,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/att2.png"
+}
+},
+{
+"frame": 400,
+"event": {
+"type": "click",
+"x": 0.849,
+"y": 0.2906
+}
+},
+{
+"frame": 450,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/att3.png"
+}
+},
+{
+"frame": 460,
+"event": {
+"type": "pointer_move",
+"x": 0.6,
+"y": 0.5
+}
+},
+{
+"frame": 465,
+"event": {
+"type": "key",
+"key": "Tab"
+}
+},
+{
+"frame": 500,
+"event": {
+"type": "click",
+"x": 0.08,
+"y": 0.293
+}
+},
+{
+"frame": 550,
+"event": {
+"type": "drag",
+"from": [
+0.51,
+0.658
+],
+"to": [
+0.62,
+0.62
+],
+"steps": 10
+}
+},
+{
+"frame": 620,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/att4.png"
+}
+}
+]
+}

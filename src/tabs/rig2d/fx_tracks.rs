@@ -25,6 +25,7 @@ fn stack_of(app: &Rig2d, id: usize) -> Option<&FxStack> { let d = app.doc.as_ref
 
 /// (label, min, max) of an animated name.
 fn info(app: &Rig2d, id: usize, name: &str) -> (String, f32, f32) {
+    if let Some(i) = super::scene_tracks::info(name) { return i; }
     let pre = rigdoc::prefix(id); let rest = name.strip_prefix(&pre).unwrap_or(name);
     let (uid, key) = rest.split_once(':').unwrap_or(("0", rest)); let uid: u32 = uid.parse().unwrap_or(0);
     let it = stack_of(app, id).and_then(|s| s.items.iter().find(|i| i.uid == uid));
@@ -44,9 +45,10 @@ fn keyed(app: &Rig2d, id: usize) -> Vec<String> {
 
 /// Rows to append to the dope sheet (empty when the selection has no effect stack).
 pub fn rows(app: &Rig2d) -> Vec<FxRow> {
-    let Some(id) = sel_node(app) else { return vec![] }; if stack_of(app, id).is_none() { return vec![]; }
+    let mut env = super::scene_tracks::rows(app);   // keyed wind / gravity rows come first
+    let Some(id) = sel_node(app) else { return env }; if stack_of(app, id).is_none() { return env; }
     let exp = EXPANDED.with(|e| e.get()); let names = keyed(app, id);
-    let mut v = vec![FxRow { label: format!("{} Effects ({})", if exp { "v" } else { ">" }, names.len()), name: None }];
+    let mut v = std::mem::take(&mut env); v.push(FxRow { label: format!("{} Effects ({})", if exp { "v" } else { ">" }, names.len()), name: None });
     if exp { if names.is_empty() { v.push(FxRow { label: "  (press key next to a slider, ANIMATE mode)".into(), name: None }); } for n in names { v.push(FxRow { label: format!("  {}", info(app, id, &n).0), name: Some(n) }); } }
     v
 }

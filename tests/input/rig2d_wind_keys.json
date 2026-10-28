@@ -1,0 +1,13 @@
+{"comment":"Wind keys: ANIMATE, open the Wind popover, drag Wind strength, move the playhead and drag again: a 'Scene: Wind strength' row with keys appears in the dope sheet (2540x1385, fractions, aniz.clip).",
+ "coords":"fraction","events":[
+{"frame":5,"event":{"type":"pointer_move","x":0.5,"y":0.5}},
+{"frame":8,"event":{"type":"key","key":"Tab"}},
+{"frame":40,"event":{"type":"click","x":0.1825,"y":0.0201}},
+{"frame":80,"event":{"type":"drag","from":[0.226,0.1027],"to":[0.268,0.1027],"steps":8}},
+{"frame":130,"event":{"type":"click","x":0.5,"y":0.93}},
+{"frame":150,"event":{"type":"click","x":0.45,"y":0.79}},
+{"frame":170,"event":{"type":"click","x":0.1825,"y":0.0201}},
+{"frame":210,"event":{"type":"drag","from":[0.268,0.1027],"to":[0.232,0.1027],"steps":8}},
+{"frame":260,"event":{"type":"click","x":0.5,"y":0.93}},
+{"frame":300,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/wk1.png"}}
+]}

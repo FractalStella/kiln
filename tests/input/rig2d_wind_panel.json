@@ -1,0 +1,155 @@
+{
+"comment": "Wind: draw a 3-bone chain, open the Wind & gravity popover (2540x1385, fractions, aniz.clip).",
+"coords": "fraction",
+"events": [
+{
+"frame": 5,
+"event": {
+"type": "pointer_move",
+"x": 0.5,
+"y": 0.5
+}
+},
+{
+"frame": 8,
+"event": {
+"type": "key",
+"key": "B"
+}
+},
+{
+"frame": 50,
+"event": {
+"type": "drag",
+"from": [
+0.51,
+0.5
+],
+"to": [
+0.56,
+0.58
+],
+"steps": 8
+}
+},
+{
+"frame": 100,
+"event": {
+"type": "drag",
+"from": [
+0.56,
+0.58
+],
+"to": [
+0.6,
+0.66
+],
+"steps": 8
+}
+},
+{
+"frame": 150,
+"event": {
+"type": "drag",
+"from": [
+0.6,
+0.66
+],
+"to": [
+0.63,
+0.74
+],
+"steps": 8
+}
+},
+{
+"frame": 200,
+"event": {
+"type": "key",
+"key": "Escape"
+}
+},
+{
+"frame": 210,
+"event": {
+"type": "key",
+"key": "Escape"
+}
+},
+{
+"frame": 250,
+"event": {
+"type": "click",
+"x": 0.1825,
+"y": 0.0201
+}
+},
+{
+"frame": 300,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/wind1.png"
+}
+},
+{
+"frame": 320,
+"event": {
+"type": "click",
+"x": 0.202,
+"y": 0.3932
+}
+},
+{
+"frame": 370,
+"event": {
+"type": "drag",
+"from": [
+0.226,
+0.1027
+],
+"to": [
+0.268,
+0.1027
+],
+"steps": 8
+}
+},
+{
+"frame": 430,
+"event": {
+"type": "click",
+"x": 0.244,
+"y": 0.3932
+}
+},
+{
+"frame": 480,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/wind2.png"
+}
+},
+{
+"frame": 490,
+"event": {
+"type": "click",
+"x": 0.7,
+"y": 0.9
+}
+},
+{
+"frame": 540,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/wind3.png"
+}
+},
+{
+"frame": 640,
+"event": {
+"type": "shot",
+"path": "/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/wind4.png"
+}
+}
+]
+}

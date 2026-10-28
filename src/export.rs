@@ -1,5 +1,5 @@
 //! Exporters: glTF (.glb: skeleton + skinned meshes + baked effect frames as morph targets + clips), sprite sheets (+ Godot SpriteFrames), PNG frames.
-use crate::{doc::*, gpu::*, rig::*};
+use crate::{doc::*, gpu::*, rig::{*, scene::CamView}};
 use anyhow::{bail, Result};
 use rayon::prelude::*;
 use serde_json::{json, Value};
@@ -24,6 +24,13 @@ impl Bin {
 }
 fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect(); if r.is_empty() { "unnamed".into() } else { r } }
 
+/// rest transform of an attached node relative to its bone node (translation, rotation, scale) + that bone's glTF node index
+type AttMap = std::collections::HashMap<Id, (usize, [f32; 5])>;
+fn att_xf(att: &AttMap, id: Id, base: Xf) -> Xf { att.get(&id).map_or(base, |(_, v)| Xf { x: v[0], y: v[1], rot: v[2], sx: v[3], sy: v[4], alpha: 1.0 }) }
+/// local transform of an attached node in its bone's frame at one pose (None when not attached)
+fn att_local(doc: &Doc, p: &Pose, id: Id) -> Option<[f32; 5]> { let at = doc.attach_of(id)?; let b = p.bones.get(&at.bone)?; let d = decompose(&mul(&inv(&b.world), &p.nodes[id].world)); Some([d.x, d.y, d.rot, d.sx, d.sy]) }
+fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { (Some(x), Some(y)) => x.iter().zip(y).any(|(p, q)| (p - q).abs() > 1e-3), _ => false } }
+
 pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let rest = doc.eval_pose(None, 0.0);
@@ -41,19 +48,21 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     for b in &doc.bones { let n = uniq(&b.name); bone_node.insert(b.id, nodes.len()); bone_name.insert(b.id, n.clone()); nodes.push(json!({"name": n, "translation": [b.x * k, b.y * k, 0.0], "rotation": quat(b.rot), "scale": [b.sx, b.sy, 1.0], "children": [], "extras": {"kiln_length": b.len * k}})); }
     for b in &doc.bones { let me = bone_node[&b.id]; let parent = b.parent.and_then(|p| bone_node.get(&p).copied()).unwrap_or(skel);
         nodes[parent]["children"].as_array_mut().unwrap().push(json!(me)); }
+    // layers / groups attached to a bone become children of that bone's node (rigid, no skinning)
+    let att: AttMap = (0..doc.nodes.len()).filter_map(|id| att_local(doc, &rest, id).map(|v| (id, (bone_node[&doc.attach_of(id).unwrap().bone], v)))).collect();
     // groups
     let mut node_of: std::collections::HashMap<Id, usize> = std::collections::HashMap::new(); let mut gname = std::collections::HashMap::new();
-    fn walk(doc: &Doc, ids: &[Id], parent_node: Option<usize>, nodes: &mut Vec<Value>, node_of: &mut std::collections::HashMap<Id, usize>, gname: &mut std::collections::HashMap<Id, String>, uniq: &mut dyn FnMut(&str) -> String, k: f32, scene_roots: &mut Vec<usize>, ever: &[bool], hid: &[bool]) {
-        for &id in ids { if !ever[id] { continue; } if let Kind::Group { children } = &doc.nodes[id].kind {
-            let x = doc.nodes[id].xf; let n = uniq(&doc.nodes[id].name); let me = nodes.len(); let h = x.rot.to_radians() / 2.0;
+    fn walk(doc: &Doc, ids: &[Id], parent_node: Option<usize>, nodes: &mut Vec<Value>, node_of: &mut std::collections::HashMap<Id, usize>, gname: &mut std::collections::HashMap<Id, String>, uniq: &mut dyn FnMut(&str) -> String, k: f32, scene_roots: &mut Vec<usize>, ever: &[bool], hid: &[bool], att: &AttMap) {
+        for &id in ids { if !ever[id] || doc.ext.scene.cameras.contains_key(&id) { continue; } if let Kind::Group { children } = &doc.nodes[id].kind {
+            let x = att_xf(att, id, doc.nodes[id].xf); let n = uniq(&doc.nodes[id].name); let me = nodes.len(); let h = x.rot.to_radians() / 2.0;
             nodes.push(json!({"name": n, "translation": [x.x * k, x.y * k, 0.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "scale": if hid[id] { [0.0, 0.0, 0.0] } else { [x.sx, x.sy, 1.0] }, "children": []}));
             node_of.insert(id, me); gname.insert(id, n);
-            match parent_node { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
-            walk(doc, children, Some(me), nodes, node_of, gname, uniq, k, scene_roots, ever, hid);
+            match att.get(&id).map(|a| a.0).or(parent_node) { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
+            walk(doc, children, Some(me), nodes, node_of, gname, uniq, k, scene_roots, ever, hid, att);
         } }
     }
     let mut scene_roots = vec![skel];
-    walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &ever, &hid_rest);
+    walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &ever, &hid_rest, &att);
     // layers
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
     struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize> }
@@ -99,15 +108,24 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         let Some(pngb) = &pngs[li] else { continue };
         let bv = bin.view(pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
         let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if cutout { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
-        if cutout { mat["alphaCutoff"] = json!(0.5); } materials.push(mat);
+        if cutout { mat["alphaCutoff"] = json!(0.5); }
+        { let al = rest.nodes[id].eff_alpha.clamp(0.0, 1.0); if al < 0.999 { mat["pbrMetallicRoughness"]["baseColorFactor"] = json!([1.0, 1.0, 1.0, al]); } }   // the layer's (rest) opacity; glTF cannot animate it
+        materials.push(mat);
         meshes.push(mesh);
         let nm = uniq(&doc.nodes[id].name); let me = nodes.len(); let mut node = json!({"name": nm, "mesh": meshes.len() - 1, "children": []});
         if let Some(s) = skin_ix { node["skin"] = json!(s); }
-        if !bound { let x = doc.nodes[id].xf; let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = if hid_rest[id] { json!([0.0, 0.0, 0.0]) } else { json!([x.sx, x.sy, 1.0]) }; }
+        if !bound { let x = att_xf(&att, id, doc.nodes[id].xf); let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = if hid_rest[id] { json!([0.0, 0.0, 0.0]) } else { json!([x.sx, x.sy, 1.0]) }; }
         nodes.push(node);
-        match (if bound { None } else { doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied()) }) { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
+        match (if bound { None } else { att.get(&id).map(|a| a.0).or_else(|| doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied())) }) { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
         node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix });
     }
+    // cameras: orthographic glTF cameras looking down -Z at the XY plane (the layers sit at small +z), active camera first
+    let mut cams_json: Vec<Value> = vec![]; let mut cam_nodes: Vec<(Id, usize, usize)> = vec![]; let mut uses_pointer = false;
+    { let mut cids: Vec<Id> = doc.ext.scene.cameras.keys().copied().filter(|i| doc.is_live(*i)).collect(); if let Some(ac) = doc.active_camera() { cids.sort_by_key(|i| if *i == ac { 0 } else { 1 }); }
+      for cid in cids { let cam = &doc.ext.scene.cameras[&cid]; let v = doc.camera_view_in(&rest, cid, cam, None, 0.0); let d = decompose(&v.world); let nm = uniq(&doc.nodes[cid].name); let me = nodes.len(); let h = d.rot.to_radians() / 2.0;
+        cams_json.push(json!({"type": "orthographic", "name": nm, "orthographic": {"xmag": v.w * k / 2.0, "ymag": v.h * k / 2.0, "znear": 0.1, "zfar": 100.0}}));
+        nodes.push(json!({"name": nm, "camera": cams_json.len() - 1, "translation": [d.x * k, d.y * k, 10.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "extras": {"kiln_resolution": [cam.w, cam.h], "kiln_active": doc.active_camera() == Some(cid)}}));
+        scene_roots.push(me); cam_nodes.push((cid, me, cams_json.len() - 1)); } }
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
     for (ai, a) in doc.anims.iter().enumerate() {
@@ -119,16 +137,24 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             for pose in poses { let (x, y, rot, sx, sy) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); }
             for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4"), ("scale", s, "VEC3")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": path}})); } };
         for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) || b.phys.active() || doc.ext.rigx.touches_bone(b.id) { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy) }); } }
-        for (&nid, &gn) in node_of.iter() { let vis_chg = poses.iter().any(|p| p.nodes[nid].hidden != hid_rest[nid]); let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()) || doc.ext.rigx.touches_node(nid) || vis_chg; let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; let h = p.nodes[nid].hidden; (x.x, x.y, x.rot, if h { 0.0 } else { x.sx }, if h { 0.0 } else { x.sy }) }); } }
+        for (&nid, &gn) in node_of.iter() { let vis_chg = poses.iter().any(|p| p.nodes[nid].hidden != hid_rest[nid]); let att_moves = att.contains_key(&nid) && { let r0 = att_local(doc, &rest, nid); poses.iter().any(|p| differs(&att_local(doc, p, nid), &r0)) }; let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()) || doc.ext.rigx.touches_node(nid) || vis_chg || att_moves; let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; let h = p.nodes[nid].hidden; let (px, py, pr, psx, psy) = match att_local(doc, p, nid) { Some(v) => (v[0], v[1], v[2], v[3], v[4]), None => (x.x, x.y, x.rot, x.sx, x.sy) }; (px, py, pr, if h { 0.0 } else { psx }, if h { 0.0 } else { psy }) }); } }
         for m in &infos { if m.tnames.is_empty() { continue; } let (at, cnt) = m.ranges.iter().find(|r| r.0 == a.id).map_or((0, 0), |r| (r.1, r.2)); let tn = m.tnames.len();
             let mut w = vec![0f32; nf * tn]; for f in 0..cnt.min(nf) { w[f * tn + at + f] = 1.0; }
             if let Some(h) = m.hide { for f in 0..nf { if poses[f].nodes[m.id].hidden { w[f * tn + h] = 1.0; } } }
             let o = bin.f32s(&w, "SCALAR", nf * tn, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}})); }
+        for &(cid, cn, ci) in &cam_nodes { let cam = &doc.ext.scene.cameras[&cid]; let views: Vec<CamView> = (0..nf).map(|f| doc.camera_view_in(&poses[f], cid, cam, Some(a), f as f32 / a.fps)).collect(); let r0 = &views[0];
+            let moves = views.iter().any(|v| (v.world[4] - r0.world[4]).abs() > 1e-3 || (v.world[5] - r0.world[5]).abs() > 1e-3 || (v.world[0] - r0.world[0]).abs() > 1e-5 || (v.world[1] - r0.world[1]).abs() > 1e-5);
+            if moves { let (mut p, mut r) = (vec![], vec![]); for v in &views { let d = decompose(&v.world); p.extend_from_slice(&[d.x * k, d.y * k, 10.0]); let h = d.rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); }
+                for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": cn, "path": path}})); } }
+            if views.iter().any(|v| (v.w - r0.w).abs() > 1e-3) { uses_pointer = true;   // zoom: the orthographic size is animated through KHR_animation_pointer (viewers without it just see the rest zoom)
+                for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)] { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
+                    samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/cameras/{ci}/orthographic/{axis}")}}}})); } } }
         let _ = gname.len(); let _ = &names;
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
     for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
+    if !cams_json.is_empty() { root["cameras"] = json!(cams_json); } if uses_pointer { root["extensionsUsed"].as_array_mut().unwrap().push(json!("KHR_animation_pointer")); }
     if !images.is_empty() { root["images"] = json!(images); root["textures"] = json!(textures); root["samplers"] = json!([{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]); }
     if !skins.is_empty() { root["skins"] = json!(skins); } if !anims.is_empty() { root["animations"] = json!(anims); }
     let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } while bin.data.len() % 4 != 0 { bin.data.push(0); }
@@ -136,7 +162,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
     out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
-    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}", doc.bones.len(), meshes.len(), anims.len(), if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
+    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
 }
 
 // ---------------------------------------------------------------- sprite sheets
@@ -151,7 +177,11 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 }
 
 /// Stage rectangle (x0, y0, x1, y1 in world units, y up) covering every frame of `a`, padded; None when nothing is visible.
+/// The camera every frame export renders through (the active camera, unless exports were switched back to auto bounds).
+pub fn export_camera(doc: &Doc) -> Option<Id> { if doc.ext.scene.cam_export { doc.active_camera() } else { None } }
 pub fn anim_bounds(doc: &Doc, a: &Anim) -> Option<(f32, f32, f32, f32)> {
+    // with an active camera the frame is the camera's resolution (the rectangle's size is the output size at scale 1; the position is not used, see `render_frames`)
+    if let Some(c) = export_camera(doc) { if let Some(cam) = doc.ext.scene.cameras.get(&c) { return Some((0.0, 0.0, cam.w as f32, cam.h as f32)); } }
     // Screen FX effect layers work in stage coordinates (light position, vignette...): render the whole document frame so they look as in the editor
     if doc.fx.any_effect_active(doc) { let (w, h) = (doc.width as f32, doc.height as f32); return Some((-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)); }
     let nf = a.frames(); let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -169,10 +199,12 @@ pub fn fit_scale(doc: &Doc, a: &Anim, want: f32, frames: usize, max_sheet: f32) 
 /// straight-alpha RGBA frame (`fw x fh`) to `sink` (frame index, pixels). `frames` limits how many frames are rendered (looping clips drop the duplicate end frame for GIF/APNG).
 pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
     let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
-    let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
+    let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32); let cam = export_camera(doc);
     c.resize(fw, fh);
     for f in 0..frames {
-        let (list, _) = doc.draw_list(Some(a), f as f32 / a.fps, true, &|p| [(p[0] - x0) * scale, (y1 - p[1]) * scale]);
+        // through the camera at this frame's time (pan / zoom / rotate / shake / follow), or the fixed auto-bounds window
+        let t = f as f32 / a.fps; let cv = cam.and_then(|c| doc.camera_view(c, Some(a), t)); let ow = fw as f32;
+        let (list, _) = doc.draw_list(Some(a), t, true, &|p| match &cv { Some(v) => v.to_px(p, ow), None => [(p[0] - x0) * scale, (y1 - p[1]) * scale] });
         c.compose(&list, [0.0; 3], true); let mut px = c.read_display();
         px.par_chunks_mut(4).for_each(|p| { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } });   // premultiplied -> straight
         sink(f, px)?;

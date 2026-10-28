@@ -1,0 +1,14 @@
+{"comment":"Bone chain: B, drag three bones one after another (auto-parent, head snaps to previous tail), hover shows the dotted anchor, Esc ends the chain, next bone is a new root (2540x1385, fractions, aniz.clip).",
+ "coords":"fraction","events":[
+{"frame":5,"event":{"type":"pointer_move","x":0.5,"y":0.5}},
+{"frame":8,"event":{"type":"key","key":"B"}},
+{"frame":50,"event":{"type":"drag","from":[0.51,0.66],"to":[0.51,0.55],"steps":8}},
+{"frame":100,"event":{"type":"drag","from":[0.513,0.56],"to":[0.56,0.46],"steps":8}},
+{"frame":150,"event":{"type":"drag","from":[0.56,0.46],"to":[0.62,0.40],"steps":8}},
+{"frame":190,"event":{"type":"pointer_move","x":0.66,"y":0.5}},
+{"frame":220,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/chain1.png"}},
+{"frame":230,"event":{"type":"key","key":"Escape"}},
+{"frame":270,"event":{"type":"drag","from":[0.35,0.60],"to":[0.35,0.50],"steps":8}},
+{"frame":320,"event":{"type":"pointer_move","x":0.4,"y":0.45}},
+{"frame":350,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/chain2.png"}}
+]}

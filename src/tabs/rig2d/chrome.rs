@@ -41,7 +41,7 @@ impl Rig2d {
             cluster(ui, "TOOLS", |ui| {
                 for (t, g, title, key, desc) in [
                     (Tool::Select, "select", "Select", "Q", "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to move; handles rotate and scale."),
-                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. Start on a bone's tip to chain a child. SETUP mode only."),
+                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, Alt+drag draws unparented. SETUP mode only."),
                     (Tool::Mesh, "mesh", "Mesh", "M", "Edit the selected layer's mesh: drag vertex dots to bend the picture (soft radius shown live)."),
                     (Tool::Weights, "weights", "Weights", "W", "Paint how strongly each bone moves the selected skinned layer."),
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
@@ -50,6 +50,15 @@ impl Rig2d {
                 ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive", "", "Drive controls: sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
+            });
+            vsep(ui);
+            cluster(ui, "SCENE", |ui| {
+                let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in ANIMATE mode.");
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
+                let r = theme::tool_button(ui, "camera", false, "Camera", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.camera_panel(ui));
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).clicked() {
+                    if self.doc.as_ref().is_some_and(|d| d.active_camera().is_some()) { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; } else { self.status = "Add a camera first (Camera button)".into(); } }
             });
             vsep(ui);
             cluster(ui, "MODE", |ui| {
@@ -117,7 +126,7 @@ impl Rig2d {
             Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
                 1 => "Drag to move. Round handle rotates, square handle scales. Ctrl+click adds more, Del deletes, Ctrl+G groups, Ctrl+D duplicates.".to_string(),
                 _ => format!("{n} selected: drag moves them all, the gizmo rotates and scales around the common pivot. Ctrl+click toggles, Ctrl+G groups, Del deletes.") },
-            Tool::Bone => "Drag in the view to draw a bone. Start from a bone's tip to chain a child. Esc returns to Select.".into(),
+            Tool::Bone => if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone (chain: just keep dragging out bones). Esc ends the chain, Alt+drag draws an unparented bone.".into() } else { "Drag to draw a root bone. The next bone you draw auto-parents to the selected one, so a chain is just drag, drag, drag. Esc ends the chain, Alt+drag draws unparented.".into() },
             Tool::Mesh => "Select a layer, then drag its vertex dots to bend it. Tune the grid in the inspector (Mesh & skin).".into(),
             Tool::Weights => "Click a bone to pick it, then paint over a skinned layer. Bind layers to bones in the inspector first.".into(),
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),

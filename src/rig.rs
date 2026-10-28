@@ -17,7 +17,7 @@ pub fn decompose(m: &Aff) -> Trs { let sx = m[0].hypot(m[1]).max(1e-9); let sy0 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug)]
 pub struct Xf { pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub alpha: f32 }
 impl Default for Xf { fn default() -> Self { Xf { x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, alpha: 1.0 } } }
-pub mod curve; pub mod meshgen; pub mod phys; pub mod drive;
+pub mod curve; pub mod meshgen; pub mod phys; pub mod drive; pub mod scene;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bone { pub id: u32, pub name: String, pub parent: Option<u32>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32, #[serde(default)] pub phys: phys::BonePhys }
 /// A layer's triangle mesh. Grid meshes are described by `cols` x `rows`; contour ("tight") meshes carry their own rest vertices (`rest`, layer-local px, y up) and triangles (`tris`).
@@ -181,7 +181,7 @@ pub struct Deformed { pub world: Vec<V2>, pub alpha: f32, pub tint: Option<([f32
 use crate::doc::{Doc, Id, Kind};
 
 thread_local! { static SIM: RefCell<HashMap<(Id, u32, u32), Sim>> = RefCell::new(HashMap::new()); }
-pub fn bump_rev() { SIM.with(|s| s.borrow_mut().clear()); phys::clear(); }
+pub fn bump_rev() { SIM.with(|s| s.borrow_mut().clear()); phys::clear(); scene::clear_follow(); }
 struct Sim { d: Vec<V2>, tip: V2, vel: V2, i: usize, key: [f32; 3] }
 
 impl Doc {
@@ -211,19 +211,21 @@ impl Doc {
         let dev = anim.and_then(|a| self.phys_dev(a, t));
         let bones = self.eval_bones(anim, t, dev.as_ref());
         let mut nodes: Vec<Option<NodePose>> = (0..self.nodes.len()).map(|_| None).collect();
-        fn node(d: &Doc, id: Id, anim: Option<&Anim>, t: f32, drv: &drive::DriveEval, out: &mut Vec<Option<NodePose>>) {
+        fn node(d: &Doc, id: Id, anim: Option<&Anim>, t: f32, drv: &drive::DriveEval, bones: &HashMap<u32, BonePose>, out: &mut Vec<Option<NodePose>>) {
             if out[id].is_some() { return; }
             let n = &d.nodes[id]; let tr = anim.and_then(|a| a.nodes.get(&id));
             let s = |f: fn(&Track) -> &Vec<Key>, def: f32| tr.map_or(def, |tr| sample_keys(f(tr), t, def));
             let xf = Xf { x: s(|t| &t.x, n.xf.x) + drv.node(id, Chan::X), y: s(|t| &t.y, n.xf.y) + drv.node(id, Chan::Y), rot: s(|t| &t.rot, n.xf.rot) + drv.node(id, Chan::Rot), sx: s(|t| &t.sx, n.xf.sx) + drv.node(id, Chan::Sx), sy: s(|t| &t.sy, n.xf.sy) + drv.node(id, Chan::Sy), alpha: (s(|t| &t.alpha, n.xf.alpha) + drv.node(id, Chan::Alpha)).max(0.0) };
             let hid = d.own_hidden(id, anim, t, drv) || d.switch_hides(id, anim, t, drv);
-            let (pw, pa, ph) = match n.parent { Some(p) => { node(d, p, anim, t, drv, out); let pp = out[p].as_ref().unwrap(); (pp.world, pp.eff_alpha, pp.hidden) } None => (IDENT, 1.0, false) };
+            let (mut pw, pa, ph) = match n.parent { Some(p) => { node(d, p, anim, t, drv, bones, out); let pp = out[p].as_ref().unwrap(); (pp.world, pp.eff_alpha, pp.hidden) } None => (IDENT, 1.0, false) };
+            if let Some(at) = d.attach_of(id) { if let Some(b) = bones.get(&at.bone) { pw = scene::attach_frame(&b.world, at); } }   // rigid attachment to a bone: the bone's frame replaces the parent's
             let world = mul(&pw, &trs(xf.x, xf.y, xf.rot, xf.sx, xf.sy));
             out[id] = Some(NodePose { xf, parent_world: pw, world, eff_alpha: xf.alpha * pa, hidden: hid || ph });
         }
         let drv = self.drive_eval(anim, t);
-        for id in 0..self.nodes.len() { node(self, id, anim, t, &drv, &mut nodes); }
-        Pose { bones, nodes: nodes.into_iter().map(|n| n.unwrap()).collect() }
+        for id in 0..self.nodes.len() { node(self, id, anim, t, &drv, &bones, &mut nodes); }
+        let mut nodes: Vec<NodePose> = nodes.into_iter().map(|n| n.unwrap()).collect(); self.apply_camera_follow(anim, t, &mut nodes);
+        Pose { bones, nodes }
     }
 
     pub fn layer_bounds(&self, id: Id) -> Bounds {

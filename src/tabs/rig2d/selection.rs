@@ -124,6 +124,7 @@ impl Rig2d {
     // ------------------------------------------------------------------------------------------------ canvas picking
     pub(super) fn hit_item(&self, origin: Pos2, p: Pos2, w: V2) -> Option<Sel> {
         if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { return Some(Sel::Bone(b)); } }
+        if let Some(c) = self.camera_hit(origin, p) { return Some(Sel::Node(c)); }
         self.pick(w).map(Sel::Node)
     }
     /// Plain click on the canvas: select / Shift or Ctrl add / Ctrl toggle.
@@ -262,9 +263,11 @@ impl Rig2d {
             let mut stack = vec![i]; while let Some(x) = stack.pop() { gone.push(x); if let Kind::Group { children } = &doc.nodes[x].kind { stack.extend(children.iter().copied()); } }
         }
         let mut gone_b: Vec<u32> = bones.clone(); loop { let more: Vec<u32> = doc.bones.iter().filter(|x| x.parent.is_some_and(|p| gone_b.contains(&p)) && !gone_b.contains(&x.id)).map(|x| x.id).collect(); if more.is_empty() { break; } gone_b.extend(more); }
+        { let orphans: Vec<Id> = doc.ext.scene.attach.iter().filter(|(k, a)| gone_b.contains(&a.bone) && !gone.contains(k)).map(|(k, _)| *k).collect(); if !orphans.is_empty() { doc.set_attach(&orphans, None); } }   // layers riding a deleted bone stay where they are
         doc.bones.retain(|x| !gone_b.contains(&x.id));
         for a in &mut doc.anims { for g in &gone { a.nodes.remove(g); } for g in &gone_b { a.bones.remove(g); } }
         for n in &mut doc.nodes { if let Kind::Layer(l) = &mut n.kind { if l.bind.as_ref().is_some_and(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { l.bind = None; } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
+        for g in &gone { doc.ext.scene.attach.remove(g); doc.ext.scene.cameras.remove(g); if doc.ext.scene.active_cam == Some(*g) { doc.ext.scene.active_cam = None; } }
         for g in &gone { doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); } for g in &gone_b { doc.ext.locked_bones.remove(g); }
         doc.ext.masks.retain(|m| !gone.contains(&m.target));
         let count = tops.len() + bones.len(); self.set_items(vec![], vec![], None); self.x.ksel.clear();

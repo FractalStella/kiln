@@ -16,9 +16,11 @@ pub struct BonePhys {
     /// 0 = the bone reacts to its parent's animated motion only, 1 = it follows its parent's simulated (physical) motion
     pub chain: f32,
     pub limit: bool, pub lim_min: f32, pub lim_max: f32,
+    /// how strongly the global wind (Scene / Environment) pushes this bone; 0 = unaffected
+    pub wind_mul: f32,
 }
 impl Default for BonePhys {
-    fn default() -> Self { BonePhys { on: false, pin: false, stiffness: 60.0, damping: 5.0, mass: 1.0, gravity: 0.0, gravity_dir: -90.0, wind: 0.0, wind_dir: 0.0, wind_speed: 0.8, turbulence: 0.4, chain: 0.7, limit: false, lim_min: -60.0, lim_max: 60.0 } }
+    fn default() -> Self { BonePhys { on: false, pin: false, stiffness: 60.0, damping: 5.0, mass: 1.0, gravity: 0.0, gravity_dir: -90.0, wind: 0.0, wind_dir: 0.0, wind_speed: 0.8, turbulence: 0.4, chain: 0.7, limit: false, lim_min: -60.0, lim_max: 60.0, wind_mul: 1.0 } }
 }
 impl BonePhys { pub fn active(&self) -> bool { self.on && !self.pin } }
 
@@ -66,8 +68,11 @@ impl Doc {
     fn phys_sig(&self, a: &Anim) -> u64 {
         let mut h = Fnv(0xcbf29ce484222325); h.u(a.id as u64); h.f(a.length); h.u(a.looping as u64);
         for b in &self.bones { h.u(b.id as u64); h.u(b.parent.map_or(u64::MAX, |p| p as u64)); for v in [b.x, b.y, b.rot, b.sx, b.sy, b.len] { h.f(v); }
-            let p = &b.phys; h.u(p.on as u64 | (p.pin as u64) << 1 | (p.limit as u64) << 2); for v in [p.stiffness, p.damping, p.mass, p.gravity, p.gravity_dir, p.wind, p.wind_dir, p.wind_speed, p.turbulence, p.chain, p.lim_min, p.lim_max] { h.f(v); }
+            let p = &b.phys; h.u(p.on as u64 | (p.pin as u64) << 1 | (p.limit as u64) << 2); for v in [p.stiffness, p.damping, p.mass, p.gravity, p.gravity_dir, p.wind, p.wind_dir, p.wind_speed, p.turbulence, p.chain, p.lim_min, p.lim_max, p.wind_mul] { h.f(v); }
             if let Some(tr) = a.bones.get(&b.id) { for ch in Chan::ALL { for k in tr.chan(ch) { for v in [k.t, k.v, k.hl[0], k.hl[1], k.hr[0], k.hr[1]] { h.f(v); } h.u(k.e as u64 | (k.ht as u64) << 8); } } } }
+        for v in self.ext.scene.env.fields() { h.f(v); }
+        let mut env_keys: Vec<(&String, &Vec<Key>)> = a.params.iter().filter(|(k, _)| k.starts_with("env:")).collect(); env_keys.sort_by(|x, y| x.0.cmp(y.0));
+        for (n, ks) in env_keys { for c in n.bytes() { h.u(c as u64); } for k in ks { for v in [k.t, k.v, k.hl[0], k.hl[1], k.hr[0], k.hr[1]] { h.f(v); } h.u(k.e as u64 | (k.ht as u64) << 8); } }
         h.0
     }
     /// Simulated local rotation offsets (degrees) of every active physics bone at time `t`, or None when no bone has physics.
@@ -103,7 +108,8 @@ impl Doc {
                     let g = ph.gravity_dir.to_radians(); let cross_g = cs * g.sin() - sn * g.cos();
                     let w = ph.wind_dir.to_radians(); let cross_w = cs * w.sin() - sn * w.cos();
                     let wf = ph.wind * wind_amp(ph.wind_speed, ph.turbulence, seed_of(id), tt, if looping { Some(l) } else { None });
-                    let alpha = (ph.stiffness * wrap(target - phi) - ph.damping * om + wf * cross_w) / m + ph.gravity * cross_g;
+                    let env = self.ext.scene.env.at(Some(a), tt); let (we, ge) = env.forces(phi, tt, if looping { Some(l) } else { None }, ph.wind_mul); let gmul = if env.on { env.gravity_mul } else { 1.0 };   // global wind + gravity (Scene / Environment)
+                    let alpha = (ph.stiffness * wrap(target - phi) - ph.damping * om + wf * cross_w + we) / m + ph.gravity * gmul * cross_g + ge;
                     om += alpha * DT; phi += om * DT;
                     let mut dev = wrap(phi - target);
                     if ph.limit { let (lo, hi) = (ph.lim_min.min(ph.lim_max).to_radians(), ph.lim_min.max(ph.lim_max).to_radians()); if dev < lo { dev = lo; om = 0.0; } else if dev > hi { dev = hi; om = 0.0; } phi = target + dev; }
@@ -168,6 +174,24 @@ mod tests {
         let mut d = doc(); { let b = d.bones.iter_mut().find(|b| b.id == 2).unwrap(); b.phys = BonePhys { on: true, stiffness: 5.0, gravity: 300.0, limit: true, lim_min: -10.0, lim_max: 10.0, ..Default::default() }; }
         let a = d.anims[0].clone(); for i in 0..20 { let t = i as f32 * 0.1; let p = d.eval_pose(Some(&a), t); let dev = p.bones[&2].rot - p.bones[&2].prot; assert!(dev.abs() <= 10.5, "t {t}: dev {dev}"); }
         d.bones.iter_mut().find(|b| b.id == 2).unwrap().phys.pin = true; assert!(d.phys_dev(&a, 0.3).is_none());
+    }
+    #[test] fn global_wind_pushes_simulated_bones_only_and_respects_the_multiplier() {
+        let mut d = doc(); for id in [2, 3] { d.bones.iter_mut().find(|b| b.id == id).unwrap().phys = BonePhys { on: true, ..Default::default() }; }
+        let a = d.anims[0].clone(); let calm = d.eval_pose(Some(&a), 1.2).bones[&3].world;
+        d.ext.scene.env.strength = 200.0; d.ext.scene.env.dir = 90.0; clear();
+        let windy = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert!((windy[5] - calm[5]).abs() > 1.0, "wind must move the tip: {calm:?} vs {windy:?}");
+        clear(); let again = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert_eq!(windy, again, "deterministic");
+        for id in [2, 3] { d.bones.iter_mut().find(|b| b.id == id).unwrap().phys.wind_mul = 0.0; } clear();
+        let immune = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert!((immune[5] - calm[5]).abs() < 1e-3, "wind_mul 0 ignores the global wind");
+        d.bones.iter_mut().find(|b| b.id == 2).unwrap().phys.wind_mul = 1.0; d.ext.scene.env.on = false; clear();
+        let off = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert!((off[5] - calm[5]).abs() < 1e-3, "global switch off");
+        // a keyed strength track replaces the base value: constant keys give exactly the un-keyed result, and the tracks take part in the cache signature
+        d.ext.scene.env.on = true; d.bones.iter_mut().find(|b| b.id == 2).unwrap().phys.wind_mul = 1.0; d.ext.scene.env.strength = 300.0; clear();
+        let plain = d.eval_pose(Some(&a), 1.0).bones[&3].world; d.ext.scene.env.strength = 0.0;
+        d.anims[0].params.insert("env:strength".into(), vec![Key::new(0.0, 300.0, Ease::Linear), Key::new(2.0, 300.0, Ease::Linear)]); let a2 = d.anims[0].clone();
+        let keyed = d.eval_pose(Some(&a2), 1.0).bones[&3].world; for i in 0..6 { assert!((plain[i] - keyed[i]).abs() < 1e-2, "{plain:?} vs {keyed:?}"); }
+        d.anims[0].params.insert("env:strength".into(), vec![Key::new(0.0, 0.0, Ease::Linear), Key::new(2.0, 0.0, Ease::Linear)]); let a3 = d.anims[0].clone();
+        let none = d.eval_pose(Some(&a3), 1.0).bones[&3].world; assert!((none[5] - plain[5]).abs() > 1.0, "editing the keys invalidates the cached simulation");
     }
     #[test] fn old_bones_deserialize() { let b: Bone = serde_json::from_str(r#"{"id":1,"name":"a","parent":null,"x":0,"y":0,"rot":0,"sx":1,"sy":1,"len":10}"#).unwrap(); assert!(!b.phys.on && b.phys.stiffness > 0.0); }
 }

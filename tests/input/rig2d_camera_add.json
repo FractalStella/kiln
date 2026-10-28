@@ -1,0 +1,9 @@
+{"comment":"Camera: add a 16:9 camera from the popover, see the dimmed frame, then Camera view (2540x1385, fractions, aniz.clip).",
+ "coords":"fraction","events":[
+{"frame":10,"event":{"type":"click","x":0.1955,"y":0.0201}},
+{"frame":50,"event":{"type":"click","x":0.199,"y":0.0825}},
+{"frame":90,"event":{"type":"click","x":0.7,"y":0.93}},
+{"frame":130,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/cam2.png"}},
+{"frame":140,"event":{"type":"click","x":0.208,"y":0.0201}},
+{"frame":200,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/cam3.png"}}
+]}

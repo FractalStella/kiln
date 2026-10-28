@@ -1,0 +1,8 @@
+{"comment":"Opacity: drag the row values of the big layers down to ~40% (the character fades); then ANIMATE, key opacity 100% -> 0% over the clip with the inspector slider (2540x1385, fractions, aniz.clip).",
+ "coords":"fraction","events":[
+{"frame":5,"event":{"type":"click","x":0.13,"y":0.2017}},
+{"frame":30,"event":{"type":"drag","from":[0.085,0.2017],"to":[0.045,0.2017],"steps":10}},
+{"frame":80,"event":{"type":"click","x":0.13,"y":0.2246}},
+{"frame":110,"event":{"type":"drag","from":[0.085,0.2246],"to":[0.045,0.2246],"steps":10}},
+{"frame":160,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/fade1.png"}}
+]}

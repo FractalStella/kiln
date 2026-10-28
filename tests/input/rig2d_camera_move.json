@@ -1,0 +1,9 @@
+{"comment":"Camera handles: add a 16:9 camera, drag the frame edge to move it, drag the square corner handle to zoom, drag the round handle to roll (2540x1385, fractions, aniz.clip).",
+ "coords":"fraction","events":[
+{"frame":10,"event":{"type":"click","x":0.1955,"y":0.0201}},
+{"frame":50,"event":{"type":"click","x":0.199,"y":0.0825}},
+{"frame":90,"event":{"type":"click","x":0.7,"y":0.93}},
+{"frame":130,"event":{"type":"drag","from":[0.3265,0.3877],"to":[0.3565,0.40],"steps":8}},
+{"frame":190,"event":{"type":"drag","from":[0.724,0.5775],"to":[0.65,0.5],"steps":10}},
+{"frame":250,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/cmv1.png"}}
+]}

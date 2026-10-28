@@ -1,0 +1,7 @@
+{"comment":"Opacity: select a layer, see the Opacity slider in the inspector, drag the compact value on the layer row (2540x1385, fractions, aniz.clip); then Ctrl+A and Opacity (all selected) slider.",
+ "coords":"fraction","events":[
+{"frame":5,"event":{"type":"click","x":0.13,"y":0.0678}},
+{"frame":30,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/op1.png"}},
+{"frame":40,"event":{"type":"drag","from":[0.085,0.0678],"to":[0.05,0.0678],"steps":10}},
+{"frame":90,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/op2.png"}}
+]}

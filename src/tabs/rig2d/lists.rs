@@ -1,6 +1,6 @@
 //! Layer tree rows (eye, padlock, multi-select clicks), the right-click selection menu, the multi-edit inspector summary and the ANIMATE-mode delete dialog.
 use super::*;
-use crate::theme;
+use crate::{rig::scene::Attach, theme};
 use super::chrome;
 
 impl Rig2d {
@@ -10,14 +10,16 @@ impl Rig2d {
             let (is_group, name, hidden, kids, blended) = { let n = &doc.nodes[id]; (matches!(n.kind, Kind::Group { .. }), n.name.clone(), n.hidden, if let Kind::Group { children } = &n.kind { children.clone() } else { vec![] }, matches!(&n.kind, Kind::Layer(l) if l.blend != Blend::Normal)) };
             let (own_lock, locked) = (doc.ext.locked.contains(&id), self.node_locked(id)); let selected = sn.contains(&id);
             let (is_fx, is_liq) = (doc.fx.is_effect(id), doc.ext.liquids.contains_key(&id)); let (in_switch, is_sw) = (doc.nodes[id].parent.is_some_and(|p| doc.is_switch(p)), doc.is_switch(id));
-            let label = format!("{}{}", fx_layers::decorate(doc, id, &name), if blended { "  (blend)" } else { "" });
+            let label = format!("{}{}{}", fx_layers::decorate(doc, id, &name), if blended { "  (blend)" } else { "" }, doc.attach_of(id).map_or(String::new(), |a| format!("  → {}", doc.bones.iter().find(|b| b.id == a.bone).map_or("?", |b| b.name.as_str()))));
+            let is_cam = doc.ext.scene.cameras.contains_key(&id);
             let mut row: Option<egui::Response> = None;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if in_switch || !selected || sn.len() <= 1 { self.tree_eye(ui, id); } else if theme::eye_toggle(ui, !hidden).clicked() { self.selection_set_hidden(sn, !hidden); }
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
+                self.tree_opacity(ui, id, selected, sn);
                 let tint = if hidden { theme::BONE3 } else if selected { theme::EMBER_HI } else { theme::BONE2 };
-                if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_group { "group" } else if is_fx { "effect" } else if is_liq { "liquid" } else { "box" }, tint); }
+                if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_cam { "camera" } else if is_group { "group" } else if is_fx { "effect" } else if is_liq { "liquid" } else { "box" }, tint); }
                 let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };
                 if is_group {
                     let resp = egui::CollapsingHeader::new(text).id_salt(id).default_open(true).show(ui, |ui| { self.layer_tree_ui(ui, kids, sn); });
@@ -44,6 +46,15 @@ impl Rig2d {
         if done { ui.close(); return; }
         ui.separator();
         if !nodes.is_empty() {
+            let blist: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
+            if let (false, Some(b)) = (bones.is_empty(), bones.first().copied()) {
+                if ui.button("Attach selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() { self.attach_nodes(&nodes, Some(Attach { bone: b, ..Default::default() })); ui.close(); return; }
+                if ui.button("Bind selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() { self.bind_nodes_to_chain(&nodes, b); ui.close(); return; }
+            }
+            let mut pick: Option<Option<u32>> = None;
+            if !blist.is_empty() { ui.menu_button("Attach to bone", |ui| { ui.label(egui::RichText::new("Rigid, no skinning").small().color(theme::BONE3)); if ui.button("(none)  detach").clicked() { pick = Some(None); ui.close(); } for (id, n) in &blist { if ui.button(n).on_hover_text(attach::ATTACH_TIP).clicked() { pick = Some(Some(*id)); ui.close(); } } }); }
+            if let Some(p) = pick { self.attach_nodes(&nodes, p.map(|bone| Attach { bone, ..Default::default() })); ui.close(); return; }
+            ui.menu_button("Opacity", |ui| { for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] { if ui.button(format!("{v:.0}%")).clicked() { self.set_opacity(&nodes, v); self.commit(); ui.close(); } } });
             if ui.button("Hide selected").clicked() { self.selection_set_hidden(&nodes, true); ui.close(); return; }
             if ui.button("Show selected").clicked() { self.selection_set_hidden(&nodes, false); ui.close(); return; }
             if ui.button("Group  (Ctrl+G)").clicked() { self.group_selection(); ui.close(); return; }
@@ -87,6 +98,7 @@ impl Rig2d {
                 if !nodes.is_empty() && ui.small_button("Duplicate").on_hover_text("Copy the selected layers / groups (Ctrl+D)").clicked() { self.duplicate_selection(); }
                 if ui.small_button("Delete").on_hover_text("Delete the whole selection (Del)").clicked() { self.request_delete(); }
             });
+            self.rig_selection_ui(ui, &nodes, &bones);
             if layers > 0 {
                 let cur = nodes.iter().find_map(|i| self.doc.as_ref().and_then(|d| d.layer(*i)).map(|l| l.blend)).unwrap_or(Blend::Normal); let mut b = cur; let mut pick = None;
                 egui::ComboBox::from_id_salt("multi_blend").selected_text(format!("Blend: {}", cur.label())).show_ui(ui, |ui| { for x in Blend::ALL { if ui.selectable_value(&mut b, x, x.label()).clicked() { pick = Some(x); } } });

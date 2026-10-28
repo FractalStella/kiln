@@ -6,6 +6,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mute
 use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
+ mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
  mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }
@@ -26,7 +27,7 @@ pub struct Rig2d {
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
     onion: bool, onion_n: u32, onion_a: f32, wp_bone: Option<u32>, wp_mode: u8, wp_radius: f32, wp_strength: f32,
     snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>, ext_ui: tools::ExtUi, multi: selection::Multi,
-    dr: drive_ui::DriveUi,
+    dr: drive_ui::DriveUi, sc: scene_ui::State,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -38,7 +39,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu); procs::init(&gpu);
         Self { gpu, rs, comp, tex_id: None, doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default() }
+            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -83,21 +84,25 @@ impl Rig2d {
     // ------------------------------------------------------------ rendering
     fn recompose(&mut self) {
         let Some(doc) = &self.doc else { return };
-        if self.comp.resize(doc.width, doc.height) {
+        let show = self.show_anim(); let anim_owned = if show { self.anim.and_then(|id| doc.anims.iter().find(|a| a.id == id).cloned()) } else { None }; let anim = anim_owned.as_ref(); let pt = self.pose_t();
+        // Camera view: the scene is rendered through the active camera (a different world -> pixel mapping), at a preview size capped to 1600 px wide
+        let camv = if self.sc.cam_view { doc.active_camera().and_then(|c| doc.camera_view(c, anim, pt)) } else { None };
+        let (tw, th) = match &camv { Some(v) => { let ow = (v.res.0 as f32).min(1600.0); (ow as u32, (ow * v.h / v.w).round().max(1.0) as u32) } None => (doc.width, doc.height) };
+        if self.comp.resize(tw, th) {
             let mut r = self.rs.renderer.write();
             if let Some(id) = self.tex_id.take() { r.free_texture(&id); }
             self.tex_id = Some(r.register_native_texture(&self.gpu.device, self.comp.display_view.as_ref().unwrap(), wgpu::FilterMode::Linear));
         }
-        let show = self.show_anim(); let anim_owned = if show { self.anim.and_then(|id| doc.anims.iter().find(|a| a.id == id).cloned()) } else { None }; let anim = anim_owned.as_ref();
-        let (dw, dh) = (doc.width as f32, doc.height as f32); let to_px = move |p: V2| [p[0] + dw / 2.0, dh / 2.0 - p[1]];
-        let pt = self.pose_t(); let (list, pose) = doc.draw_list(anim, pt, show && self.fx_on, &to_px);
+        let (dw, dh) = (doc.width as f32, doc.height as f32);
+        let to_px: Box<dyn Fn(V2) -> V2> = match camv { Some(v) => { let ow = tw as f32; Box::new(move |p: V2| v.to_px(p, ow)) } None => Box::new(move |p: V2| [p[0] + dw / 2.0, dh / 2.0 - p[1]]) };
+        let (list, pose) = doc.draw_list(anim, pt, show && self.fx_on, &*to_px);
         // onion skin: previous frames tinted red, next frames blue, drawn translucent underneath the current pose by the same compositor
         let mut ghosts: Vec<DrawLayer<'_>> = vec![]; doc.ext.frozen.store(true, std::sync::atomic::Ordering::Relaxed);
         if let (true, Some(a)) = (self.onion && self.mode == Mode::Animate && !self.playing, anim) {
             let step = (a.fps / 12.0).round().max(1.0) / a.fps.max(1.0);
             for k in (1..=self.onion_n as i32).rev() { for (dir, tint) in [(-1.0f32, [1.0, 0.35, 0.35]), (1.0, [0.35, 0.6, 1.0])] {
                 let t = self.t + dir * step * k as f32; if t < 0.0 || t > a.length + 1e-4 { continue; }
-                let (mut g, _) = doc.draw_list(Some(a), t, false, &to_px); let fade = self.onion_a * (1.0 - (k - 1) as f32 * 0.25).max(0.3);
+                let (mut g, _) = doc.draw_list(Some(a), t, false, &*to_px); let fade = self.onion_a * (1.0 - (k - 1) as f32 * 0.25).max(0.3);
                 for l in &mut g { l.opacity *= fade; for c in 0..3 { l.tint[c] *= tint[c]; } } ghosts.append(&mut g); } }
         }
         doc.ext.frozen.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -177,6 +182,7 @@ impl Rig2d {
     }
     /// screen positions of origin / rotate handle / scale handle for a node
     fn node_handles(&self, origin: Pos2, id: Id) -> Option<(Pos2, Pos2, Pos2)> {
+        if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) { return self.camera_handles(origin, id); }
         let p = self.pose.as_ref()?.nodes.get(id)?; let o = self.w2s(origin, [p.world[4], p.world[5]]); let r = p.world[1].atan2(p.world[0]);
         Some((o, o + vec2(-r.sin(), -r.cos()) * 64.0, o + vec2(r.cos(), -r.sin()) * 64.0))
     }
@@ -201,12 +207,14 @@ impl Rig2d {
     }
     fn reparent(&mut self, id: Id, new_parent: Option<Id>) {
         let Some(doc) = self.doc.as_mut() else { return };
+        if doc.ext.scene.attach.contains_key(&id) { doc.set_attach(&[id], None); }   // detach first (keeps the position) so the move below starts from the real parent frame
         let mut p = new_parent; while let Some(x) = p { if x == id { return; } p = doc.nodes[x].parent; }       // no cycles
         let rest = doc.eval_pose(None, 0.0); let old = rest.nodes[id].world;
         let pw = new_parent.map_or(IDENT, |p| rest.nodes[p].world); let d = decompose(&mul(&inv(&pw), &old));
         let oldp = doc.nodes[id].parent;
         let siblings = match oldp { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; siblings.retain(|x| *x != id);
         let target = match new_parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; target.push(id);
+        if doc.ext.scene.attach.contains_key(&id) { doc.ext.scene.attach.remove(&id); }   // moving a layer to another group ends its bone attachment (its position was already computed for the new parent)
         let n = &mut doc.nodes[id]; n.parent = new_parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy; self.commit();
     }
     fn ungroup(&mut self, id: Id) {
@@ -264,7 +272,7 @@ impl Rig2d {
             for (n, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9].into_iter().enumerate() { if k(key) && self.quick_switch(n + 1) { break; } }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { self.key_selected(); }
             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.xkey_delete() {} else { self.delete_pressed(); } }
-            if k(egui::Key::Escape) { if self.ext_cancel() {} else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
+            if k(egui::Key::Escape) { if self.sc.cam_view { self.sc.cam_view = false; self.dirty = true; } else if self.ext_cancel() {} else if self.tool == Tool::Bone && matches!(self.sel, Sel::Bone(_)) { self.sel_only(Sel::None); self.status = "Chain ended: the next bone you draw starts a new root (Esc again leaves the Bone tool)".into(); } else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
         }
         self.space = ctx.input(|i| i.key_down(egui::Key::Space));
         fx_layers::tick(self, ctx);
@@ -306,6 +314,7 @@ impl Rig2d {
         if std::env::var("KILN_EXT").is_ok() { self.scenario_ext(); }
         if std::env::var("KILN_WEIGHTS").is_ok() { self.scenario_weights(&all); }
         if std::env::var("KILN_ASSETS").is_ok() { self.scenario_assets(); }
+        if std::env::var("KILN_SCENE").is_ok() { self.scenario_scene(&all, &ids); }
         if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
             match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes — {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
@@ -373,6 +382,7 @@ impl Rig2d {
         if self.doc.is_none() { self.empty_state(ui); return; }
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; if resp.hovered() { self.multi.scene_hover = true; }
+        if self.camera_view_active() { self.camera_view_canvas(ui, &resp, &painter); return; }
         let Some(doc) = &self.doc else { return };
         let dsz = vec2(doc.width as f32, doc.height as f32);
         if self.fit_next { self.zoom = (rect.width() / dsz.x).min(rect.height() / dsz.y) * 0.95; self.pan = (rect.size() - dsz * self.zoom) / 2.0; self.fit_next = false; }
@@ -388,6 +398,7 @@ impl Rig2d {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
             if let (false, Some(p)) = (panning, ptr) { let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p); self.drag_begin(origin, p); } else { self.drag = Some(Drag::Pan); }
          } else if resp.double_clicked() && self.is_ext_tool() { self.ext_double_click(); } else if resp.clicked() && self.tool != Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { self.click(origin, p); } }
+          else if resp.clicked() && self.tool == Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { match self.hit_bone(origin, p) { Some(b) => self.sel_only(Sel::Bone(b)), None => self.sel_only(Sel::None) } } }
         if resp.dragged() && !fx_took { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
         if resp.drag_stopped() && !fx_took { self.drag_end(); }
 
@@ -408,10 +419,11 @@ impl Rig2d {
             if self.tool == Tool::Select { painter.line_segment([o, r], Stroke::new(1.0, col)); painter.line_segment([o, s], Stroke::new(1.0, col)); painter.circle_filled(r, 6.0, col); painter.rect_filled(Rect::from_center_size(s, vec2(10.0, 10.0)), 0.0, col); }
         } }
         if self.tool == Tool::Weights { if let Some(p) = resp.hover_pos().or(ptr) { painter.circle_stroke(p, self.wp_radius, Stroke::new(1.5, accent())); } }
-        if let Some(Drag::BoneDraw { head, tail, .. }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); }
+        if let Some(Drag::BoneDraw { head, tail, parent }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); self.chain_anchor_overlay(&painter, origin, *parent, Some(self.w2s(origin, *head))); }
+        else if self.tool == Tool::Bone && self.drag.is_none() { if let Sel::Bone(b) = self.sel { if !self.multi.mods.alt { self.chain_anchor_overlay(&painter, origin, Some(b), resp.hover_pos()); } } }
         fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
         let _ = pose;
-        self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin);
+        self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin); self.camera_overlay(&painter, origin);
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
     }
 
@@ -440,8 +452,9 @@ impl Rig2d {
         match self.tool {
             Tool::Liquid | Tool::Mask => self.ext_drag_begin(origin, p),
             Tool::Bone => { if self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; }
+                // auto-parent: a bone drawn while another bone is selected becomes its child (head snaps to the parent's tail when the drag starts near it); Alt = unparented; Esc ends the chain
                 let (mut head, mut parent) = (w, None);
-                if let Sel::Bone(b) = self.sel { if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 16.0 { head = t; parent = Some(b); } } }
+                if !self.multi.mods.alt { if let Sel::Bone(b) = self.sel { if self.bone_ends(b).is_some() { parent = Some(b); } if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 24.0 { head = t; } } } }
                 self.drag = Some(Drag::BoneDraw { head, tail: head, parent }); }
             Tool::Weights => {
                 if let Sel::Node(id) = self.sel { if self.wp_bone.is_some() && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some_and(|l| l.bind.is_some())) { self.drag = Some(Drag::Paint); self.paint_weights(origin, p); return; } }
@@ -468,6 +481,7 @@ impl Rig2d {
                     Sel::None => {}
                 }
                 if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel = Sel::Bone(b); return; } }
+                if let Some(cid) = self.camera_hit(origin, p) { self.sel = Sel::Node(cid); self.begin_move(Target::Node(cid), w); return; }
                 if let Some(id) = self.pick(w) {
                     self.sel = Sel::Node(id);
                     if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) { self.status = "This layer follows bones — select a bone to animate it".into(); return; }
@@ -537,6 +551,7 @@ impl Rig2d {
                 let mut name = bone.name.clone(); if ui.text_edit_singleline(&mut name).changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.name = name; } }
                 let t = Target::Bone(b); for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }); }
                 let mut len = bone.len; if ui.add(egui::DragValue::new(&mut len).speed(1.0).range(1.0..=10000.0).prefix("length ")).changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.len = len; } self.dirty = true; self.refresh_pose(); }
+                self.bone_attach_ui(ui, b);
                 self.bone_extras(ui, b);
             }
             Sel::Node(id) => self.node_inspector(ui, id),
@@ -556,6 +571,9 @@ impl Rig2d {
                 if ui.checkbox(&mut lk, "Locked").on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas; they stay editable here and in the lists").changed() { self.set_locks(&[id], &[], lk); }
             });
         }
+        let sn = { let (n, _) = self.sel_items(); if n.contains(&id) { n } else { vec![id] } };
+        if chrome::sec(ui, "opacity", if sn.len() > 1 { "Opacity (all selected)" } else { "Opacity" }, true) { self.opacity_slider(ui, &sn); }
+        self.camera_inspector(ui, id);
         if chrome::sec(ui, "xf", "Transform", true) { let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); } }
         // move between groups
         let groups: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && *i != id && self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some() && matches!(n.kind, Kind::Group { .. }) && *i != id).map(|(i, n)| (i, n.name.clone())).collect();
@@ -563,6 +581,7 @@ impl Rig2d {
         if hier { ui.horizontal(|ui| { ui.menu_button("Move to group...", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
             if ui.small_button("Up").on_hover_text("Move above its neighbour in the draw order").clicked() { self.move_in_parent(id, 1); } if ui.small_button("Down").on_hover_text("Move below its neighbour in the draw order").clicked() { self.move_in_parent(id, -1); }
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } }); }
+        if chrome::sec(ui, "attach", "Attach to bone", true) { self.attach_ui(ui, &[id]); }
         self.ext_inspector(ui, id);
         self.rigx_inspector(ui, id);
         if !is_layer { self.group_blend_ui(ui, id); return; }

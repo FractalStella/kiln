@@ -206,6 +206,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "grid" => { for k in [-4.0f32, 0.0, 4.0] { l((k, -7.0), (k, 7.0), thin); l((-7.0, k), (7.0, k), thin); } }
         "plus" => { l((0.0, -6.0), (0.0, 6.0), st); l((-6.0, 0.0), (6.0, 0.0), st); }
         "menu" => { for y in [-4.5f32, 0.0, 4.5] { l((-6.5, y), (6.5, y), st); } }
+        "wind" => { for (y, len) in [(-4.5f32, 12.0f32), (0.0, 15.0), (4.5, 10.0)] { p.add(Shape::line((0..=10).map(|i| { let t = i as f32 / 10.0; pt(-7.5 + len * t, y - (t * 5.0).sin() * 1.4) }).collect(), st)); } p.circle_filled(pt(6.0, -4.5), 1.1, col); }
+        "camera" => { p.rect_stroke(Rect::from_center_size(pt(-1.5, 0.0), vec2(11.0, 9.0)), 1.5, st, StrokeKind::Inside); p.add(Shape::convex_polygon(vec![pt(4.5, -1.5), pt(8.5, -4.0), pt(8.5, 4.0), pt(4.5, 1.5)], soft, thin)); p.circle_filled(pt(-1.5, 0.0), 1.7, col); }
+        "camview" => { for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { p.add(Shape::line(vec![pt(sx * 7.5, sy * 3.0), pt(sx * 7.5, sy * 5.5), pt(sx * 4.5, sy * 5.5)], st)); } p.circle_stroke(c, 2.0, thin); }
+        "anchor" => { p.circle_stroke(pt(0.0, -5.0), 2.0, st); l((0.0, -3.0), (0.0, 6.0), st); l((-3.0, -0.5), (3.0, -0.5), thin); p.add(Shape::line(arc(0.0, 1.0, 6.0, 0.2, PI - 0.2), st)); }
         _ => { p.circle_stroke(c, 5.0, st); }
     }
 }
