@@ -1,0 +1,111 @@
+//! Realtime audio: a dedicated audio thread (cpal output stream, or a silent "null" sink when there is no device) fed by a lock-free
+//! command queue (rtrb). Position / meters / mixer flow through atomics (`Shared`); nothing on the audio thread locks or allocates.
+use super::dsp::*;
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use rtrb::{Consumer, Producer, RingBuffer};
+use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc};
+
+pub enum Cmd { Play(Box<SongPlayer>), Stop, Audition(Arc<NoteEv>), StopAudition }
+enum Garbage { Player(Box<SongPlayer>) }
+
+const CAP: usize = 2048;
+struct Audio { rx: Consumer<Cmd>, garb: Producer<Garbage>, player: Option<Box<SongPlayer>>, aud: TrackSynth, shared: Arc<Shared>, l: Vec<f32>, r: Vec<f32>, sr: f32 }
+impl Audio {
+    fn drain(&mut self) {
+        while let Ok(c) = self.rx.pop() {
+            match c {
+                Cmd::Play(p) => { if let Some(old) = self.player.replace(p) { let _ = self.garb.push(Garbage::Player(old)); } self.shared.playing.store(true, Ordering::Relaxed); }
+                Cmd::Stop => { if let Some(old) = self.player.take() { let _ = self.garb.push(Garbage::Player(old)); } self.shared.playing.store(false, Ordering::Relaxed); }
+                Cmd::Audition(ev) => self.aud.trigger(&ev, 0, self.sr),
+                Cmd::StopAudition => { for v in self.aud.voices.iter_mut() { *v = Voice::free_voice(); } }
+            }
+        }
+    }
+    /// Fill `n <= CAP` frames into self.l / self.r.
+    fn process(&mut self, n: usize) {
+        self.drain();
+        let (l, r) = (&mut self.l[..n], &mut self.r[..n]); l.fill(0.0); r.fill(0.0);
+        let mut finished = false;
+        if let Some(p) = self.player.as_mut() { p.render(l, r); finished = p.done; }
+        if finished { if let Some(old) = self.player.take() { let _ = self.garb.push(Garbage::Player(old)); } self.shared.playing.store(false, Ordering::Relaxed); }
+        self.aud.render(0, n, self.sr);
+        for k in 0..n { l[k] = (l[k] + self.aud.l[k] * 0.9).clamp(-1.0, 1.0); r[k] = (r[k] + self.aud.r[k] * 0.9).clamp(-1.0, 1.0); }
+        self.shared.callbacks.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub struct Engine { tx: Producer<Cmd>, garb: Consumer<Garbage>, pub shared: Arc<Shared>, pub sample_rate: u32, pub device: Option<String>, pub note: String, stop: Arc<AtomicBool> }
+impl Engine {
+    /// `KILN_AUDIO=off` forces the silent sink (tests / CI). Falls back to it when no output device can be opened.
+    pub fn new() -> Engine {
+        let (tx, rx) = RingBuffer::<Cmd>::new(64); let (gtx, grx) = RingBuffer::<Garbage>::new(32);
+        let shared = Shared::new(); let stop = Arc::new(AtomicBool::new(false));
+        let (rtx, rrx) = mpsc::channel::<Result<(u32, String), String>>();
+        let (sh2, stop2) = (shared.clone(), stop.clone()); let force_null = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off");
+        // The stream is created, run and dropped on this one thread (cpal streams are not Send everywhere).
+        let h = std::thread::Builder::new().name("kiln-audio".into()).spawn(move || {
+            let mut rx = Some(rx); let mut gtx = Some(gtx);
+            if !force_null {
+                match open_stream(&mut rx, &mut gtx, &sh2) { Ok((stream, sr, name)) => { let _ = rtx.send(Ok((sr, name))); while !stop2.load(Ordering::Relaxed) { std::thread::sleep(std::time::Duration::from_millis(100)); } drop(stream); return; } Err(e) => { let _ = rtx.send(Err(e)); } }
+            } else { let _ = rtx.send(Err("KILN_AUDIO=off".into())); }
+            // silent fallback: same render path, paced like a 44.1k device
+            let mut a = Audio { rx: rx.take().unwrap(), garb: gtx.take().unwrap(), player: None, aud: TrackSynth::new(vec![], 32, CAP), shared: sh2, l: vec![0.0; CAP], r: vec![0.0; CAP], sr: 44100.0 };
+            let mut next = std::time::Instant::now(); let step = std::time::Duration::from_secs_f64(512.0 / 44100.0);
+            while !stop2.load(Ordering::Relaxed) { a.process(512); next += step; let now = std::time::Instant::now(); if next > now { std::thread::sleep(next - now); } else { next = now; } }
+        });
+        let (sample_rate, device, note) = match (h, rrx.recv_timeout(std::time::Duration::from_secs(5))) {
+            (Ok(_), Ok(Ok((sr, name)))) => (sr, Some(name.clone()), format!("Audio: {name} @ {sr} Hz")),
+            (_, Ok(Err(e))) => (44100, None, format!("No audio device ({e}) - silent mode")),
+            _ => (44100, None, "Audio thread failed to start - silent mode".to_string()),
+        };
+        Engine { tx, garb: grx, shared, sample_rate, device, note, stop }
+    }
+    pub fn send(&mut self, c: Cmd) -> bool { self.collect_garbage(); self.tx.push(c).is_ok() }
+    pub fn collect_garbage(&mut self) { while let Ok(Garbage::Player(p)) = self.garb.pop() { drop(p); } }
+    pub fn playing(&self) -> bool { self.shared.playing.load(Ordering::Relaxed) }
+    pub fn set_metronome(&self, on: bool) { self.shared.metro.store(on, Ordering::Relaxed); }
+}
+impl Drop for Engine { fn drop(&mut self) { self.stop.store(true, Ordering::Relaxed); } }
+
+type StreamOk = (cpal::Stream, u32, String);
+fn open_stream(rx: &mut Option<Consumer<Cmd>>, gtx: &mut Option<Producer<Garbage>>, shared: &Arc<Shared>) -> Result<StreamOk, String> {
+    let host = cpal::default_host();
+    let dev = host.default_output_device().ok_or("no default output device")?;
+    let cfg = dev.default_output_config().map_err(|e| e.to_string())?; let fmt = cfg.sample_format(); let sc: cpal::StreamConfig = cfg.into();
+    let name = dev.id().map(|i| i.to_string()).unwrap_or_else(|_| "default".into()); let sr = sc.sample_rate;
+    let audio = Audio { rx: rx.take().unwrap(), garb: gtx.take().unwrap(), player: None, aud: TrackSynth::new(vec![], 32, CAP), shared: shared.clone(), l: vec![0.0; CAP], r: vec![0.0; CAP], sr: sr as f32 };
+    let stream = match fmt {
+        cpal::SampleFormat::F32 => build::<f32>(&dev, sc, audio), cpal::SampleFormat::I16 => build::<i16>(&dev, sc, audio), cpal::SampleFormat::I32 => build::<i32>(&dev, sc, audio),
+        cpal::SampleFormat::U16 => build::<u16>(&dev, sc, audio), f => Err(format!("unsupported sample format {f}")),
+    }?;
+    stream.play().map_err(|e| e.to_string())?; Ok((stream, sr, name))
+}
+fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device, sc: cpal::StreamConfig, mut a: Audio) -> Result<cpal::Stream, String> {
+    let ch = sc.channels as usize;
+    dev.build_output_stream(sc, move |data: &mut [T], _| {
+        let frames = data.len() / ch; let mut done = 0;
+        while done < frames {
+            let n = (frames - done).min(CAP); a.process(n);
+            for k in 0..n { let o = (done + k) * ch; data[o] = T::from_sample(a.l[k]); if ch > 1 { data[o + 1] = T::from_sample(a.r[k]); for c in 2..ch { data[o + c] = T::from_sample(0.0f32); } } }
+            done += n;
+        }
+    }, |e| eprintln!("audio stream error: {e}"), None).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn engine_starts_and_plays_headless() {
+        // works with or without a real device: both paths run the same render callback
+        let mut e = Engine::new(); eprintln!("{}", e.note);
+        let insts = super::super::model::starter_instruments(); let song = super::super::model::demo_roll(&insts);
+        let rt = super::super::compile::Library::default().runtimes(&insts, &[], e.sample_rate); let comp = super::super::compile::compile_song(&song, &insts, &rt);
+        e.shared.set_mix(&song);
+        let p = SongPlayer::new(e.sample_rate as f32, comp.per_track(), comp.length, comp.loop_, comp.beat_len, e.shared.clone(), &PlayOpts { from: 0.0, looping: true, parallel: false, voices_per_track: 48, block: CAP, tail: 2.0 });
+        assert!(e.send(Cmd::Play(p)));
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        let pos = e.shared.position(); let cb = e.shared.callbacks.load(Ordering::Relaxed); let (pl, pr) = e.shared.peaks();
+        eprintln!("pos {pos:.3}s callbacks {cb} peak {pl:.3}/{pr:.3}"); assert!(e.playing()); assert!(pos > 0.3 && pos < 1.2, "pos {pos}"); assert!(cb > 5); assert!(pl.max(pr) > 0.01, "silence");
+        assert!(e.send(Cmd::Stop)); std::thread::sleep(std::time::Duration::from_millis(200)); assert!(!e.playing()); e.collect_garbage();
+    }
+}
