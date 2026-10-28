@@ -18,7 +18,7 @@ fn quad(vi: u32) -> vec2<f32> {
   let base = select(ca, cb, c.x > 0.0); let w = ol.p0.x;
   let off = (perp * c.y * w * 0.5 + d * c.x * w * 0.5) / (g.screen.xy * 0.5);
   o.p = vec4<f32>(base.xy + off * base.w, base.z + ol.p0.y * base.w, base.w);
-  o.col = select(vec4<f32>(0.62, 0.55, 0.42, 1.0), vec4<f32>(1.0, 0.42, 0.1, 1.0), inst == ol.ids.x);
+  o.col = select(vec4<f32>(0.76, 0.34, 0.12, 1.0), vec4<f32>(1.0, 0.42, 0.1, 1.0), inst == ol.ids.x);
   return o;
 }
 @fragment fn fs_ol(i: OOut) -> @location(0) vec4<f32> { return i.col; }

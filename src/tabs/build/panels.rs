@@ -4,6 +4,8 @@ use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
 thread_local! { static SHAPES: RefCell<HashMap<&'static str, ShapeThumb>> = RefCell::new(HashMap::new()); }
+fn thumb_area(p: &[egui::Pos2]) -> f32 { (0..p.len()).map(|i| { let (a, b) = (p[i], p[(i + 1) % p.len()]); a.x * b.y - b.x * a.y }).sum::<f32>().abs() * 0.5 }
+fn thumb_convex(p: &[egui::Pos2]) -> bool { let n = p.len(); let mut sg = 0.0f32; for i in 0..n { let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]); let cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x); if cr.abs() < 1e-6 { continue; } if sg == 0.0 { sg = cr.signum(); } else if cr.signum() != sg { return false; } } true }
 fn shape_thumb(key: &'static str) -> ShapeThumb {
     SHAPES.with(|c| c.borrow_mut().entry(key).or_insert_with(|| {
         let Some(mesh) = emesh::make_prim(key) else { return vec![] }; let (ya, xa) = (0.62f32, 0.5f32); let (cy, sy, cx, sx) = (ya.cos(), ya.sin(), xa.cos(), xa.sin());
@@ -13,6 +15,9 @@ fn shape_thumb(key: &'static str) -> ShapeThumb {
         let k = 1.9 / (mxx - mnx).max(mxy - mny).max(0.01); let (ox, oy) = ((mnx + mxx) / 2.0, (mny + mxy) / 2.0);
         let mut faces: Vec<(f32, Vec<egui::Pos2>, f32)> = mesh.faces.iter().map(|f| { let z: f32 = f.v.iter().map(|&i| pts[i as usize].2).sum::<f32>() / f.v.len() as f32; let n = mesh.face_normal(f); let nx = n.x * cy + n.z * sy; let nz0 = -n.x * sy + n.z * cy; let ny = n.y * cx - nz0 * sx; let nz = n.y * sx + nz0 * cx;
             (z, f.v.iter().map(|&i| { let p = pts[i as usize]; egui::pos2((p.0 - ox) * k, -(p.1 - oy) * k) }).collect(), (nx * -0.3 + ny * 0.7 + nz * 0.5).max(0.0)) }).collect();
+        // drop repeated points and degenerate faces: egui's feathered convex_polygon spikes on zero-length edges / zero area
+        for f in faces.iter_mut() { f.1.dedup_by(|a, b| (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3); while f.1.len() > 1 && (f.1[0].x - f.1[f.1.len() - 1].x).abs() < 1e-3 && (f.1[0].y - f.1[f.1.len() - 1].y).abs() < 1e-3 { f.1.pop(); } }
+        faces.retain(|f| f.1.len() >= 3 && thumb_area(&f.1) > 1e-3);
         faces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); faces.into_iter().map(|(_, p, l)| (p, l)).collect()
     }).clone())
 }
@@ -131,7 +136,8 @@ impl BuildTab {
         let (rect, r) = ui.allocate_exact_size(vec2(56.0, 50.0), egui::Sense::click_and_drag()); let p = ui.painter_at(rect);
         p.rect_filled(rect, 3.0, if r.hovered() { Color32::from_gray(52) } else { Color32::from_gray(36) });
         let c = rect.center() - vec2(0.0, 6.0);
-        if let Some(k) = prim { for (poly, l) in shape_thumb(k) { let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect(); p.add(egui::Shape::convex_polygon(pts, Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8), egui::Stroke::new(0.8, Color32::from_rgb(29, 26, 21)))); } }
+        if let Some(k) = prim { for (poly, l) in shape_thumb(k) { let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect(); let (fill, st) = (Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8), egui::Stroke::new(0.8, Color32::from_rgb(29, 26, 21)));
+            if thumb_convex(&pts) { p.add(egui::Shape::convex_polygon(pts, fill, st)); } else { for i in 1..pts.len() - 1 { p.add(egui::Shape::convex_polygon(vec![pts[0], pts[i], pts[i + 1]], fill, egui::Stroke::NONE)); } p.add(egui::Shape::closed_line(pts, st)); } } }
         else { let col = match ent { Some("spawn") => Color32::from_rgb(126, 224, 75), Some("empty") => Color32::from_rgb(111, 168, 255), _ => Color32::from_rgb(255, 210, 63) }; p.circle_filled(c, 9.0, col); p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, Color32::BLACK)); }
         p.text(rect.center_bottom() - vec2(0.0, 3.0), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(10.0), Color32::from_gray(200));
         if r.drag_started() { self.shelf_drag = Some(id.to_string()); }

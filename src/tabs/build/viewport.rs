@@ -239,7 +239,11 @@ impl BuildTab {
 
     // ------------------------------------------------------------ keyboard
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if ctx.egui_wants_keyboard_input() { return; }
+        if ctx.text_edit_focused() { return; }
+        // Tab (focus navigation) would otherwise park focus on the first button and kill every shortcut: drop non-text focus
+        if let Some(id) = ctx.memory(|m| m.focused()) { ctx.memory_mut(|m| m.surrender_focus(id)); }
+        // RMB held = fly mode: W/A/S/D/Q/E move the camera, they must not switch tools / select all
+        if ctx.input(|i| i.pointer.secondary_down()) { return; }
         let (m, pressed): (egui::Modifiers, Vec<Key>) = ctx.input(|i| (i.modifiers, i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e { Some(*key) } else { None }).collect()));
         let ctrl = m.command || m.ctrl;
         for k in pressed {

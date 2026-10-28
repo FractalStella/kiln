@@ -1,0 +1,7 @@
+[
+{"frame":3,"event":{"type":"click","x":1100,"y":700}},
+{"frame":10,"event":{"type":"key","key":"Tab"}},
+{"frame":16,"event":{"type":"shot","path":"/tmp/kq/bq_t1.png"}},
+{"frame":18,"event":{"type":"key","key":"Tab"}},
+{"frame":24,"event":{"type":"shot","path":"/tmp/kq/bq_t2.png"}}
+]

@@ -1,0 +1,13 @@
+{"coords":"fraction","events":[
+{"frame":2,"event":{"type":"click","x":0.8975,"y":0.033}},
+{"frame":10,"event":{"type":"drag","from":[0.8917,0.0758],"to":[0.3,0.6],"steps":10}},
+{"frame":26,"event":{"type":"drag","from":[0.940,0.112],"to":[0.55,0.55],"steps":10}},
+{"frame":44,"event":{"type":"click","x":0.29,"y":0.535}},
+{"frame":50,"event":{"type":"shot","path":"/tmp/kq/bq_a1.png"}},
+{"frame":53,"event":{"type":"click","x":0.545,"y":0.48,"modifiers":["shift"]}},
+{"frame":60,"event":{"type":"shot","path":"/tmp/kq/bq_a2.png"}},
+{"frame":62,"event":{"type":"click","x":0.75,"y":0.15}},
+{"frame":68,"event":{"type":"shot","path":"/tmp/kq/bq_a3.png"}},
+{"frame":70,"event":{"type":"drag","from":[0.12,0.35],"to":[0.62,0.95],"steps":10}},
+{"frame":86,"event":{"type":"shot","path":"/tmp/kq/bq_a4.png"}}
+]}

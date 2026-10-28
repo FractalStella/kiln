@@ -151,7 +151,8 @@ impl AnimateTab {
 
     // ------------------------------------------------------------ input
     fn handle_keys(&mut self, ctx: &egui::Context, s: &mut BuildScene) {
-        if ctx.egui_wants_keyboard_input() || self.gdrag.is_some() { return; }
+        if ctx.text_edit_focused() || self.gdrag.is_some() { return; }
+        if let Some(id) = ctx.memory(|m| m.focused()) { ctx.memory_mut(|m| m.surrender_focus(id)); }
         let (m, pressed, copy, paste): (egui::Modifiers, Vec<Key>, bool, bool) = ctx.input(|i| (i.modifiers, i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat, .. } = e { if *repeat && !matches!(key, Key::ArrowLeft | Key::ArrowRight) { None } else { Some(*key) } } else { None }).collect(),
             i.events.iter().any(|e| matches!(e, egui::Event::Copy)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))));
         let ctrl = m.command || m.ctrl; let fps = self.anim(s).map(|a| a.fps).unwrap_or(30.0); let len = self.anim(s).map(|a| a.length).unwrap_or(0.0);
