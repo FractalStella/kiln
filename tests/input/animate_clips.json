@@ -1,0 +1,10 @@
+{"coords":"fraction","events":[
+{"frame":20,"event":{"type":"click","x":0.102,"y":0.829}},
+{"frame":26,"event":{"type":"click","x":0.1505,"y":0.829}},
+{"frame":32,"event":{"type":"click","x":0.0685,"y":0.829}},
+{"frame":38,"event":{"type":"shot","path":"/tmp/kq/bq_q1.png"}},
+{"frame":40,"event":{"type":"key","key":"Escape"}},
+{"frame":44,"event":{"type":"click","x":0.1735,"y":0.829}},
+{"frame":50,"event":{"type":"click","x":0.0685,"y":0.829}},
+{"frame":56,"event":{"type":"shot","path":"/tmp/kq/bq_q2.png"}}
+]}

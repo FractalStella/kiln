@@ -311,7 +311,7 @@ impl Tab for BuildTab {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut guard = handle.write().unwrap(); let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
-        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
+        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
         egui::Panel::left("build_tools").exact_size(110.0).show(ui, |ui| self.tool_panel(ui, scene));
         egui::Panel::right("build_side").default_size(330.0).show(ui, |ui| self.side_panel(ui, scene, cx));
