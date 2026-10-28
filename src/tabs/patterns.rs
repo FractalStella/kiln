@@ -1,6 +1,6 @@
 //! PATTERNS: DESIGN (pixel motif editor with symmetry, wrap-around drawing and live GPU tiling) and GENERATE (parametric seamless patterns, motif scatter, texture filters).
 use super::*;
-use crate::texgen::{anim::QuickOpts, defs::{self, FilterDef, Group}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals}, Family, Lab, LabTex};
+use crate::texgen::{anim::QuickOpts, defs::{self, FilterDef, Group}, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals}, Family, Lab, LabTex};
 use serde::{Deserialize, Serialize};
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(PatternsTab::new(gpu, rs)) }
@@ -112,7 +112,7 @@ struct State { mode: Mode, design: DesignState, genr: GenSaved, quick_d: Option<
 struct GenState { sel: usize, size: u32, tiles: u32, layout: u32, rot: f32, pvals: Vec<Vals>, fvals: Vec<Vals>, name: String, linked: Option<u32>, src: Option<u32>, auto_update: bool, res: Option<LabTex>, dirty: bool, ms: f32 }
 
 struct PatternsTab {
-    gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, mode: Mode, d: Design, g: GenState, thumbs: Thumbs, anim_d: AnimPanel, anim_g: AnimPanel, sgpu: SharedGpu, pv_cell: Preview, pv_gen: Preview, status: String, rng: u64,
+    gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, mode: Mode, d: Design, g: GenState, thumbs: Thumbs, anim_d: AnimPanel, anim_g: AnimPanel, sgpu: SharedGpu, pv_cell: Preview, pv_gen: Preview, status: String, rng: u64, cube: CubePreview, cube_on: bool, cube_o: CubeOpts,
 }
 fn run_filter(lab: &Lab, f: &FilterDef, v: &Vals, src: &LabTex) -> LabTex {
     let (dw, dh) = match f.kind { defs::F_MIRROR => (src.w * 2, src.h * 2), defs::F_TRANSFORM if v.p[0].round() as i32 == 2 => (src.h, src.w), _ => (src.w, src.h) };
@@ -125,7 +125,7 @@ fn run_filter(lab: &Lab, f: &FilterDef, v: &Vals, src: &LabTex) -> LabTex {
 impl PatternsTab {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let g = GenState { sel: 0, size: 256, tiles: 2, layout: 0, rot: 0.0, pvals: defs::PATTERNS.iter().map(|d| Vals::new(d.params, d.colors)).collect(), fvals: defs::FILTERS.iter().map(|f| Vals::new(f.params, f.colors)).collect(), name: "stripes".into(), linked: None, src: None, auto_update: true, res: None, dirty: true, ms: 0.0 };
-        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), mode: Mode::Design, d: Design::new(), g, thumbs: Thumbs::default(), anim_d: AnimPanel::default(), anim_g: AnimPanel::default(), sgpu: SharedGpu::default(), pv_cell: Preview::default(), pv_gen: Preview::default(), status: String::new(), rng: ui::seed_from_time() }
+        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), mode: Mode::Design, d: Design::new(), g, thumbs: Thumbs::default(), anim_d: AnimPanel::default(), anim_g: AnimPanel::default(), sgpu: SharedGpu::default(), pv_cell: Preview::default(), pv_gen: Preview::default(), status: String::new(), rng: ui::seed_from_time(), cube: CubePreview::default(), cube_on: false, cube_o: CubeOpts::default() }
     }
     fn np(&self) -> usize { defs::PATTERNS.len() }
     fn sync_cell_tex(&mut self) {
@@ -218,13 +218,16 @@ impl PatternsTab {
             });
         }); });
         egui::Panel::top("pd_top").show(ui, |ui| { ui.horizontal(|ui| { ui.label("tiles"); egui::ComboBox::from_id_salt("pd_reps").selected_text(format!("{0}x{0}", self.d.reps)).show_ui(ui, |ui| { for n in 2..=6u32 { ui.selectable_value(&mut self.d.reps, n, format!("{n}x{n}")); } });
-            ui.label("rotate preview"); ui.add(egui::Slider::new(&mut self.d.rot, 0.0..=359.0)); ui.separator(); let n = self.d.n; ui.weak(format!("{n}x{n} cell - {} - wrap {}", SYMS[self.d.sym].1, if self.d.wrap { "on" } else { "off" })); }); });
+            ui.label("rotate preview"); ui.add(egui::Slider::new(&mut self.d.rot, 0.0..=359.0)); ui.checkbox(&mut self.cube_on, "3D cube"); ui.separator(); let n = self.d.n; ui.weak(format!("{n}x{n} cell - {} - wrap {}", SYMS[self.d.sym].1, if self.d.wrap { "on" } else { "off" })); }); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
-            let side = ((ui.available_width() / 2.0 - 12.0).min(ui.available_height() - 10.0)).max(64.0);
+            let cw = 260.0f32; let side = (((ui.available_width() - if self.cube_on { cw + 12.0 } else { 0.0 }) / 2.0 - 12.0).min(ui.available_height() - 10.0)).max(64.0);
+            let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_d.graph.clone(), self.anim_d.t, self.cube_on);
             ui.horizontal_centered(|ui| {
+                if on { if let Some(t) = &self.d.tex { cube.column(ui, &rs, &lab, t, graph.as_ref(), at, &mut o, cw); ui.add_space(8.0); } }
                 ui.vertical(|ui| { ui.weak("CELL - draw here"); self.canvas(ui, side); });
                 ui.vertical(|ui| { ui.weak("TILED PREVIEW"); if let Some(t) = &self.d.tex { self.pv_cell.show(ui, &self.rs, &self.lab, t, &PrevOpts { reps: self.d.reps, layout: self.d.layout, rot: self.d.rot, guides: true, ..Default::default() }, None, side); } });
             });
+            self.cube = cube; self.cube_o = o;
         });
     }
     fn canvas(&mut self, ui: &mut egui::Ui, side: f32) {
@@ -305,13 +308,19 @@ impl PatternsTab {
             if self.g.sel < np { ui.label("tile"); egui::ComboBox::from_id_salt("pg_size").selected_text(format!("{} px", self.g.size)).show_ui(ui, |ui| { for s in ui::SIZES { if ui.selectable_value(&mut self.g.size, *s, format!("{s} px")).clicked() { self.g.dirty = true; } } }); }
             ui.label("preview"); egui::ComboBox::from_id_salt("pg_tiles").selected_text(format!("{0}x{0}", self.g.tiles)).show_ui(ui, |ui| { for n in 1..=6u32 { ui.selectable_value(&mut self.g.tiles, n, format!("{n}x{n}")); } });
             ui.label("layout"); egui::ComboBox::from_id_salt("pg_layout").selected_text(LAYOUTS[self.g.layout as usize]).show_ui(ui, |ui| { for (i, s) in LAYOUTS.iter().enumerate() { ui.selectable_value(&mut self.g.layout, i as u32, *s); } });
-            ui.label("rotate"); ui.add(egui::Slider::new(&mut self.g.rot, 0.0..=359.0).max_decimals(0));
+            ui.label("rotate"); ui.add(egui::Slider::new(&mut self.g.rot, 0.0..=359.0).max_decimals(0)); ui.checkbox(&mut self.cube_on, "3D cube");
             ui.separator(); if let Some(r) = &self.g.res { ui.weak(format!("{}x{} tile - {:.1} ms GPU", r.w, r.h, self.g.ms)); }
         }); });
         if self.g.dirty { self.gen_render(cx); }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
-            let side = ui::fit_side(ui, 8.0);
-            ui.vertical_centered(|ui| { if let Some(t) = &self.g.res { self.pv_gen.show(ui, &self.rs, &self.lab, t, &PrevOpts { reps: self.g.tiles, layout: self.g.layout, rot: self.g.rot, guides: true, ..Default::default() }, None, side); } else { ui.add_space(60.0); ui.label("Choose a source texture on the right to preview this filter."); } });
+            let cw = 280.0f32; let mut side = ui::fit_side(ui, 8.0); if self.cube_on { side = side.min(ui.available_width() - cw - 24.0).max(96.0); }
+            let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_g.graph.clone(), self.anim_g.t, self.cube_on);
+            ui.horizontal_top(|ui| {
+                ui.add_space(((ui.available_width() - side - if on { cw + 16.0 } else { 0.0 }) / 2.0).max(0.0));
+                ui.vertical(|ui| { if let Some(t) = &self.g.res { self.pv_gen.show(ui, &rs, &lab, t, &PrevOpts { reps: self.g.tiles, layout: self.g.layout, rot: self.g.rot, guides: true, ..Default::default() }, None, side); } else { ui.add_space(60.0); ui.label("Choose a source texture on the right to preview this filter."); } });
+                if on { if let Some(t) = &self.g.res { ui.add_space(8.0); ui.vertical(|ui| { ui.add_space(((ui.available_height() - 240.0) / 2.0).max(0.0)); cube.column(ui, &rs, &lab, t, graph.as_ref(), at, &mut o, cw); }); } }
+            });
+            self.cube = cube; self.cube_o = o;
         });
     }
 }
@@ -362,6 +371,7 @@ impl Tab for PatternsTab {
         let t0 = std::time::Instant::now(); let b2 = run_filter(&self.lab, &defs::FILTERS[4], &Vals::new(defs::FILTERS[4].params, defs::FILTERS[4].colors), &big); self.lab.sync(); println!("bench: blur r3 at 2048x2048 {:.1} ms ({}x{})", t0.elapsed().as_secs_f32() * 1000.0, b2.w, b2.h);
         self.mode = Mode::Generate; self.g.sel = defs::PATTERNS.iter().position(|p| p.id == "hex").unwrap(); self.g.size = 512; self.g.tiles = 3; self.g.dirty = true; self.g.name = "hex".into();
         self.gen_render(cx); self.publish_gen(cx, true); self.anim_g.o.kind = "scroll".into(); self.anim_g.rebuild(); if let Some(id) = self.g.linked { self.anim_g.apply_to(id); }
+        self.cube_on = true; self.cube.yaw = 0.9;
         if std::env::var("KILN_PAT_MODE").is_ok_and(|v| v == "design") { self.mode = Mode::Design; }
     }
 }

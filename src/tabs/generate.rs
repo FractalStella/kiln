@@ -2,14 +2,14 @@
 //! The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
 use super::*;
 use serde::{Deserialize, Serialize};
-use crate::texgen::{anim::{self, QuickOpts}, defs::{self, Group}, post::PostFx, ui::{self, AnimPanel, Change, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
+use crate::texgen::{anim::{self, QuickOpts}, defs::{self, Group}, post::PostFx, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, Change, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
 
 #[derive(Serialize, Deserialize, Default)]
 struct State { gen_id: String, size: u32, seed: u32, vals: HashMap<String, Vals>, post: Option<PostFx>, tile: bool, name: String, linked: Option<u32>, auto_update: bool, quick: Option<QuickOpts>, flip: Option<FlipSettings> }
 
 pub struct GenerateTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>,
-    sel: usize, size: u32, seed: u32, vals: Vec<Vals>, post: PostFx, tile: bool,
+    sel: usize, size: u32, seed: u32, vals: Vec<Vals>, post: PostFx, tile: bool, cube: CubePreview, cube_on: bool, cube_o: CubeOpts,
     bufs: Option<[LabTex; 3]>, cur: usize, dirty: bool, preview: Preview, thumbs: Thumbs,
     name: String, auto_name: String, linked: Option<u32>, auto_update: bool, anim: AnimPanel, status: String, render_ms: f32, rng: u64, target: Option<u32>, show_post: bool,
 }
@@ -18,7 +18,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Ge
 impl GenerateTab {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let sel = 0;
-        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), sel, size: 512, seed: 1, vals: defs::GENS.iter().map(|d| Vals::new(d.params, d.colors)).collect(), post: PostFx::default(), tile: true,
+        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), sel, size: 512, seed: 1, vals: defs::GENS.iter().map(|d| Vals::new(d.params, d.colors)).collect(), post: PostFx::default(), tile: true, cube: CubePreview::default(), cube_on: false, cube_o: CubeOpts::default(),
             bufs: None, cur: 0, dirty: true, preview: Preview::default(), thumbs: Thumbs::default(), name: ui::slug(defs::GENS[sel].name), auto_name: ui::slug(defs::GENS[sel].name), linked: None, auto_update: true, anim: AnimPanel::default(), status: String::new(), render_ms: 0.0, rng: ui::seed_from_time(), target: None, show_post: false }
     }
     fn def(&self) -> &'static defs::Def { &defs::GENS[self.sel] }
@@ -111,13 +111,18 @@ impl GenerateTab {
         egui::Panel::top("gen_top").show(ui, |ui| { ui.horizontal(|ui| {
             ui.label("size"); egui::ComboBox::from_id_salt("gen_size").selected_text(format!("{0} x {0}", self.size)).show_ui(ui, |ui| { for s in ui::SIZES { if ui.selectable_value(&mut self.size, *s, format!("{s} x {s}")).clicked() { self.dirty = true; } } });
             ui.label("seed"); if ui.add(egui::DragValue::new(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
-            ui.checkbox(&mut self.tile, "Tile 3x3 preview");
+            ui.checkbox(&mut self.tile, "Tile 3x3 preview"); ui.checkbox(&mut self.cube_on, "3D cube");
             ui.separator(); let s = self.size; ui.weak(format!("{} - {s}x{s} - seed {} - {:.1} ms GPU", self.def().name, self.seed, self.render_ms));
         }); });
         if self.dirty { self.render(); }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
-            let side = ui::fit_side(ui, 8.0);
-            ui.vertical_centered(|ui| { ui.add_space(((ui.available_height() - side) / 2.0).max(0.0)); if let Some(b) = &self.bufs { let t = &b[self.cur]; self.preview.show(ui, &self.rs, &self.lab, t, &PrevOpts { reps: if self.tile { 3 } else { 1 }, ..Default::default() }, None, side); } });
+            let cw = 280.0f32; let mut side = ui::fit_side(ui, 8.0); if self.cube_on { side = side.min(ui.available_width() - cw - 24.0).max(96.0); }
+            let (cube, rs, lab, o) = (&mut self.cube, &self.rs, &self.lab, &mut self.cube_o); let (graph, at) = (self.anim.graph.as_ref(), self.anim.t); let on = self.cube_on;
+            ui.horizontal_top(|ui| {
+                ui.add_space(((ui.available_width() - side - if on { cw + 16.0 } else { 0.0 }) / 2.0).max(0.0));
+                ui.vertical(|ui| { ui.add_space(((ui.available_height() - side) / 2.0).max(0.0)); if let Some(b) = &self.bufs { let t = &b[self.cur]; self.preview.show(ui, rs, lab, t, &PrevOpts { reps: if self.tile { 3 } else { 1 }, ..Default::default() }, None, side); } });
+                if on { ui.add_space(8.0); if let Some(b) = &self.bufs { let t = &b[self.cur]; ui.vertical(|ui| { ui.add_space(((ui.available_height() - 240.0) / 2.0).max(0.0)); cube.column(ui, rs, lab, t, graph, at, o, cw); }); } }
+            });
         });
         if released && self.auto_update && self.linked.is_some() { if self.dirty { self.render(); } self.publish(cx, false); }
     }
@@ -166,6 +171,7 @@ impl Tab for GenerateTab {
         self.sel = defs::GENS.iter().position(|d| d.id == "f_leaves").unwrap(); self.size = 512; self.dirty = true; self.tile = true;
         self.post.steps.iter_mut().find(|s| s.id == "hsb").unwrap().on = false; self.render();
         self.sel = defs::GENS.iter().position(|d| d.id == "n_lava").unwrap(); self.dirty = true;
+        self.cube_on = true; self.cube.yaw = 0.9;
         println!("scenario: shared textures = {}", cx.shared.textures.len());
     }
 }
