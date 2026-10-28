@@ -21,30 +21,26 @@ pub struct Liquid {
     pub grow: f32, pub start: f32, pub loop_len: f32,
     /// How far (px) drops may fall below the lowest point of the path.
     pub fall: f32, pub seed: u32,
+    /// Mode (Pour / Jet), gravity direction, look, jet and splatter settings (see liquid2.rs)
+    #[serde(default)] pub v2: super::liquid2::LiquidV2,
 }
 impl Liquid {
     pub fn new(path: Vec<V2>, scale: f32) -> Self {
-        Liquid { path, color: [0.35, 0.78, 0.55], opacity: 0.85, gloss: 1.0, edge_dark: 0.45, thickness: 13.0 * scale, thick_var: 0.35, amount: 1.0, viscosity: 0.55, drips: 5, drip_speed: 1.0, gravity: 1.0, sag: 18.0 * scale, wobble: 0.5, grow: 1.5, start: 0.0, loop_len: 0.0, fall: 260.0 * scale, seed: 7 }
+        Liquid { path, color: [0.35, 0.78, 0.55], opacity: 0.85, gloss: 1.0, edge_dark: 0.45, thickness: 13.0 * scale, thick_var: 0.35, amount: 1.0, viscosity: 0.55, drips: 5, drip_speed: 1.0, gravity: 1.0, sag: 18.0 * scale, wobble: 0.5, grow: 1.5, start: 0.0, loop_len: 0.0, fall: 260.0 * scale, seed: 7, v2: super::liquid2::LiquidV2::scaled(scale) }
     }
     fn amt(&self) -> f32 { 0.55 + 0.45 * self.amount.max(0.0) }
     /// Ribbon radius scale including the amount of liquid.
     pub fn radius(&self) -> f32 { self.thickness.max(1.0) * self.amt() }
     pub fn path_len(&self) -> f32 { self.path.windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum() }
     /// Bounding box (x0, y0, x1, y1; local y up) of everything the effect can draw, padded.
-    pub fn bounds(&self) -> [f32; 4] {
-        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-        for p in &self.path { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); }
-        if x0 > x1 { return [-32.0, -32.0, 32.0, 32.0]; }
-        let r = self.radius(); let pad = r * 2.4 + 16.0 + self.wobble * r * 0.5;
-        [x0 - pad, y0 - self.sag.max(0.0) - self.fall.max(0.0) - pad, x1 + pad, y1 + pad]
-    }
+    pub fn bounds(&self) -> [f32; 4] { super::liquid2::bounds(self) }
     /// Pixel size of the layer texture.
     pub fn size(&self) -> (u32, u32) { let b = self.bounds(); (((b[2] - b[0]).ceil() as u32).clamp(8, 4096), ((b[3] - b[1]).ceil() as u32).clamp(8, 4096)) }
     /// Centre of the bounds in local coordinates; `recenter` moves the path so that this becomes the origin and returns the shift.
     pub fn centre(&self) -> V2 { let b = self.bounds(); [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] }
     pub fn recenter(&mut self) -> V2 { let c = self.centre(); for p in &mut self.path { p[0] -= c[0]; p[1] -= c[1]; } c }
     /// A time at which the drips are well developed (used for the still preview in SETUP mode and as the baked frame of formats without animation).
-    pub fn settled_t(&self) -> f32 { self.start + self.grow.max(0.0) + 2.4 }
+    pub fn settled_t(&self) -> f32 { super::liquid2::settled_t(self) }
     /// Time (s) after `start` at which the front of the ribbon has reached fraction `u` of the path.
     pub fn arrive(&self, u: f32) -> f32 { self.start + self.grow.max(0.0) * (1.0 - (1.0 - u.clamp(0.0, 1.0)).sqrt()) }
 }
@@ -161,8 +157,8 @@ pub fn sdf(prims: &[Prim], p: V2) -> f32 {
 }
 /// 1/8-resolution alpha of the settled liquid, for `PickMask`.
 pub fn pick_alpha(l: &Liquid, w: u32, h: u32) -> Vec<u8> {
-    let pr = prims(l, l.settled_t(), w as f32, h as f32); let (pw, ph) = ((w + 7) / 8, (h + 7) / 8);
-    (0..pw * ph).map(|k| { let (i, j) = (k % pw, k / pw); if sdf(&pr, [i as f32 * 8.0 + 4.0, j as f32 * 8.0 + 4.0]) < 4.0 { 255 } else { 0 } }).collect()
+    let pr = super::liquid2::prims(l, l.settled_t(), w as f32, h as f32); let (pw, ph) = ((w + 7) / 8, (h + 7) / 8);
+    (0..pw * ph).map(|k| { let (i, j) = (k % pw, k / pw); if super::liquid2::sdf(&pr, [i as f32 * 8.0 + 4.0, j as f32 * 8.0 + 4.0]) < 4.0 { 255 } else { 0 } }).collect()
 }
 
 #[cfg(test)]

@@ -78,12 +78,12 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             let ibma = bin.f32s(&ibm, "MAT4", bd.bones.len(), None);
             skins.push(json!({"inverseBindMatrices": ibma, "joints": bd.bones.iter().map(|b| bone_node[b]).collect::<Vec<_>>(), "skeleton": skel})); skin_ix = Some(skins.len() - 1); }
         // baked deformation: one relative morph target per frame of every clip
-        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty()));
+        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.ext.bends_touch(doc, id) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty()));
         let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
         if deforms { let total: usize = doc.anims.iter().map(|a| a.frames()).sum();
             if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
                 for a in &doc.anims { ranges.push((a.id, tnames.len(), a.frames()));
-                    let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true);
+                    let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (mut dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true); doc.ext.bend_local(doc, id, Some(a), f as f32 / a.fps, &rest.nodes[id].world, &mut dv);
                         dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
                     for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
         let mut prim = json!({"attributes": attrs, "indices": ia, "material": materials.len(), "mode": 4}); if !targets.is_empty() { prim["targets"] = json!(targets); }

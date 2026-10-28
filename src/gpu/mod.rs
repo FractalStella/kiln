@@ -4,6 +4,9 @@ use eframe::wgpu;
 use wgpu::util::DeviceExt;
 use std::sync::Arc;
 pub mod procs;
+pub mod maskmix;
+pub mod liq2;
+#[cfg(test)] mod blend_test;
 
 #[derive(Clone)]
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue }
@@ -63,7 +66,7 @@ struct BgU { color: [f32; 4], transparent: u32, _p: [u32; 3] }
 pub struct Compositor {
     g: Gpu, pipe: wgpu::RenderPipeline, display_pipe: wgpu::RenderPipeline, bgl0: wgpu::BindGroupLayout, bgl1: wgpu::BindGroupLayout, bgl_disp: wgpu::BindGroupLayout,
     samp: wgpu::Sampler, dummy_r8: GpuTex, dummy_rgba: GpuTex,
-    fxr: Option<crate::screenfx::render::FxRenderer>, pub size: (u32, u32), stage: Option<wgpu::Texture>, scratch: Option<wgpu::Texture>, pub display: Option<wgpu::Texture>, pub display_view: Option<wgpu::TextureView>,
+    fxr: Option<crate::screenfx::render::FxRenderer>, mmix: Option<maskmix::MaskMix>, pub size: (u32, u32), stage: Option<wgpu::Texture>, scratch: Option<wgpu::Texture>, pub display: Option<wgpu::Texture>, pub display_view: Option<wgpu::TextureView>,
 }
 const STAGE_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DISPLAY_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -77,7 +80,7 @@ impl Compositor {
             wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
             wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering), count: None },
         ];
-        for b in 2..=6 { e0.push(tex_entry(b, wgpu::ShaderStages::FRAGMENT)); }
+        for b in 2..=7 { e0.push(tex_entry(b, wgpu::ShaderStages::FRAGMENT)); }
         let bgl0 = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &e0 });
         let bgl1 = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[tex_entry(0, wgpu::ShaderStages::FRAGMENT)] });
         let bgl_disp = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[tex_entry(0, wgpu::ShaderStages::FRAGMENT), wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None }] });
@@ -94,7 +97,7 @@ impl Compositor {
             fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs_display"), compilation_options: Default::default(), targets: &tgt(DISPLAY_FMT) }), multiview_mask: None, cache: None });
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, ..Default::default() });
         let dummy_r8 = GpuTex::r8(g, 1, 1, &[255]); let dummy_rgba = GpuTex::rgba8(g, 1, 1, &[255, 255, 255, 255]);
-        Self { g: g.clone(), pipe, display_pipe, bgl0, bgl1, bgl_disp, samp, dummy_r8, dummy_rgba, fxr: None, size: (0, 0), stage: None, scratch: None, display: None, display_view: None }
+        Self { g: g.clone(), pipe, display_pipe, bgl0, bgl1, bgl_disp, samp, dummy_r8, dummy_rgba, fxr: None, mmix: None, size: (0, 0), stage: None, scratch: None, display: None, display_view: None }
     }
 
     fn target(&self, w: u32, h: u32, format: wgpu::TextureFormat, extra: wgpu::TextureUsages) -> wgpu::Texture {
@@ -120,7 +123,12 @@ impl Compositor {
         let back_view = scratch.create_view(&Default::default());
         let bg1 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl1, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&back_view) }] });
         for l in layers {
-            if let Some(fp) = l.fx.as_ref().filter(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) { fxr.adjust(&mut enc, stage, scratch, &sv, &back_view, fp, l.opacity, l.blend.index()); continue; }
+            if let Some(fp) = l.fx.as_ref().filter(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) {
+                fxr.adjust(&mut enc, stage, scratch, &sv, &back_view, fp, l.opacity, l.blend.index());
+                // masked effect layer: the effect only shows where the layer's (and its groups') runtime masks allow (`scratch` still holds the stage from before the effect)
+                if let Some(m) = l.rt_masks.first() { let g = self.g.clone(); self.mmix.get_or_insert_with(|| maskmix::MaskMix::new(&g)).apply(&g, &mut enc, stage, scratch, m); }
+                continue;
+            }
             if l.positions.len() != l.geo.n_vert as usize || l.positions.is_empty() { continue; }
             let (mut mnx, mut mny, mut mxx, mut mxy) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
             for p in &l.positions { mnx = mnx.min(p[0]); mny = mny.min(p[1]); mxx = mxx.max(p[0]); mxy = mxy.max(p[1]); }
@@ -133,11 +141,13 @@ impl Compositor {
             let m = |i: usize| -> Option<&GpuMask> { mm(i).map(|x| x.0) };
             let stage_space = |i: usize| mm(i).is_some_and(|x| x.1) as u32;
             let mrect = |m: Option<&GpuMask>| m.map(|m| [m.x as f32, m.y as f32, m.tex.w as f32, m.tex.h as f32]).unwrap_or([0.0; 4]);
+            let refr = liq2::refraction_for(l.color);
             let (m0, m1, m2) = (m(0), m(1), m(2));
             let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
-            let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], 1.0], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
-                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, 0, 0] };
+            let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], refr.as_ref().map_or(0.0, |r| r.1)], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
+                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, refr.is_some() as u32, 0] };
             let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
+            let rv = refr.as_ref().map(|r| &r.0.view).unwrap_or(&self.dummy_rgba.view);
             let fx_view = l.fx.as_ref().map(|fp| fxr.layer(&mut enc, fp, &l.color));
             let dummy = &self.dummy_r8.view;
             let cv = l.clip.map(|c| &c.0.view).unwrap_or(&self.dummy_rgba.view);
@@ -145,7 +155,7 @@ impl Compositor {
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(fx_view.as_ref().unwrap_or(&l.color.view)) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(pick(m0, dummy)) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(pick(m1, dummy)) },
-                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(pick(m2, dummy)) }, wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(cv) } ] });
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(pick(m2, dummy)) }, wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(cv) }, wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(rv) } ] });
             let ext = wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 };
             let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
             enc.copy_texture_to_texture(wgpu::TexelCopyTextureInfo { texture: stage, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, wgpu::TexelCopyTextureInfo { texture: scratch, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, ext);

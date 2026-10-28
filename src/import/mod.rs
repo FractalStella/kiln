@@ -1,4 +1,5 @@
 pub mod clip;
+pub mod groupclip;
 pub mod psd;
 use crate::model::*;
 use anyhow::{bail, Result};

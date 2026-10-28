@@ -17,6 +17,7 @@ struct U {
 @group(0) @binding(4) var mask1: texture_2d<f32>;
 @group(0) @binding(5) var mask2: texture_2d<f32>;
 @group(0) @binding(6) var clip_tex: texture_2d<f32>;
+@group(0) @binding(7) var refr_tex: texture_2d<f32>;
 @group(1) @binding(0) var backdrop: texture_2d<f32>;
 
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) doc: vec2<f32> };
@@ -76,7 +77,16 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     let q = in.doc - u.clip.xy;
     if (q.x < 0.0 || q.y < 0.0 || q.x >= u.clip.z || q.y >= u.clip.w) { a = 0.0; } else { a = a * textureLoad(clip_tex, vec2<i32>(q), 0).a; }
   }
-  let bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
+  var bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
+  if (u.flags.z != 0u) {   // liquid refraction: what is below the liquid is displaced along the surface normal
+    let rf = textureSample(refr_tex, samp, in.uv);
+    if (rf.a > 0.0) {
+      let off = (rf.xy * 2.0 - 1.0) * u.tint.w * (0.3 + rf.z);
+      let sz = vec2<i32>(textureDimensions(backdrop));
+      let q = clamp(vec2<i32>(in.pos.xy - off), vec2<i32>(0), sz - vec2<i32>(1));
+      bd = mix(bd, textureLoad(backdrop, q, 0), rf.a);
+    }
+  }
   let ab = bd.a;
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
   let cs = c.rgb * u.tint.rgb;
