@@ -244,7 +244,7 @@ impl Rig2d {
         let pw = parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |b| b.world); let iv = inv(&pw);
         let lh = apply(&iv, head[0], head[1]); let dir = [tail[0] - head[0], tail[1] - head[1]]; let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
         let id = doc.new_id(); let n = doc.bones.len() + 1;
-        doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6) });
+        doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
         self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose(); self.commit();
     }
     fn set_pivot(&mut self, id: Id, nx: f32, ny: f32) {

@@ -26,6 +26,12 @@ pub struct GpuMask { pub tex: GpuTex, pub x: i32, pub y: i32, pub init: f32 }
 pub struct LayerGeo { pub pos: wgpu::Buffer, pub uv: wgpu::Buffer, pub idx: wgpu::Buffer, pub n_idx: u32, pub n_vert: u32, pub cols: u32, pub rows: u32 }
 impl LayerGeo {
     pub fn new(g: &Gpu, cols: u32, rows: u32) -> Self { Self::with_cells(g, cols, rows, &[]) }
+    /// Arbitrary indexed triangle mesh: `uv` is 2 floats per vertex, `idx` a triangle list. `cols` / `rows` are only informational.
+    pub fn from_mesh(g: &Gpu, uv: &[f32], idx: &[u32], cols: u32, rows: u32) -> Self {
+        let nv = uv.len() / 2; let mk = |data: &[u8], usage| g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage });
+        Self { pos: g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (nv.max(1) * 8) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+            uv: mk(bytemuck::cast_slice(uv), wgpu::BufferUsages::VERTEX), idx: mk(bytemuck::cast_slice(if idx.is_empty() { &[0u32, 0, 0][..] } else { idx }), wgpu::BufferUsages::INDEX), n_idx: if idx.is_empty() { 0 } else { idx.len() as u32 }, n_vert: nv as u32, cols, rows }
+    }
     /// Grid mesh keeping only the cells where `keep[j * cols + i]` is true (empty slice = all cells; a mask that keeps nothing keeps everything).
     pub fn with_cells(g: &Gpu, cols: u32, rows: u32, keep: &[bool]) -> Self {
         let (cols, rows) = (cols.max(1), rows.max(1)); let keep = if keep.len() == (cols * rows) as usize && keep.iter().any(|k| *k) { keep } else { &[][..] }; let nv = ((cols + 1) * (rows + 1)) as usize;
