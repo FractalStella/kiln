@@ -350,7 +350,7 @@ impl Tab for PatternsTab {
         if let Some(st) = e.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) {
             self.mode = st.mode; let s = st.design; let d = &mut self.d;
             d.n = s.cell.clamp(4, 256); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.wrap = s.wrap; d.grid = s.grid; d.layout = s.layout.min(2); d.reps = s.reps.clamp(2, 6); d.rot = s.rot; d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
-            let gs = st.genr; let g = &mut self.g; g.sel = gs.sel.min(defs::PATTERNS.len() + defs::FILTERS.len() - 1); g.size = gs.size.clamp(16, 4096); g.tiles = gs.tiles.clamp(1, 6); g.layout = gs.layout.min(2); g.rot = gs.rot; g.name = gs.name; g.linked = gs.linked; g.src = gs.src; g.auto_update = gs.auto_update;
+            let gs = st.genr; let g = &mut self.g; g.sel = gs.sel.min(defs::PATTERNS.len() + defs::FILTERS.len() - 1); g.size = gs.size.clamp(16, 16384); g.tiles = gs.tiles.clamp(1, 6); g.layout = gs.layout.min(2); g.rot = gs.rot; g.name = gs.name; g.linked = gs.linked; g.src = gs.src; g.auto_update = gs.auto_update;
             for (i, p) in defs::PATTERNS.iter().enumerate() { if let Some(v) = gs.pvals.get(p.id) { let mut v = v.clone(); v.fit(p.params, p.colors); g.pvals[i] = v; } }
             for (i, f) in defs::FILTERS.iter().enumerate() { if let Some(v) = gs.fvals.get(f.id) { let mut v = v.clone(); v.fit(f.params, f.colors); g.fvals[i] = v; } }
             if let Some(q) = st.quick_d { self.anim_d.o = q; } if let Some(q) = st.quick_g { self.anim_g.o = q; } if let Some(f) = st.flip { self.anim_g.flip = f; }

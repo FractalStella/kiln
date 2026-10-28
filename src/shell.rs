@@ -199,12 +199,12 @@ impl eframe::App for Shell {
             ui.add_space(8.0);
             for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if crate::theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
             ui.add_space(14.0);
-            ui.vertical(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 5.0); ui.set_width(ui.available_width());
+            ui.vertical_centered(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for (label, tip) in [("Open", "Ctrl+O"), ("Save", "Ctrl+S"), ("Help", "F1")] {
-                    let b = ui.add_sized([118.0, 24.0], egui::Button::new(label).selected(label == "Help" && self.help)).on_hover_text(tip);
+                    let b = ui.add_sized([112.0, 26.0], egui::Button::new(label).selected(label == "Help" && self.help)).on_hover_text(tip);
                     if b.clicked() { match label { "Open" => self.open_dialog(), "Save" => self.save_project(false), _ => self.help = !self.help } }
                 } });
-            ui.add_space(10.0); ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(crate::theme::BONE3));
+            ui.add_space(10.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(crate::theme::BONE3)); });
         });
         if !self.status.is_empty() { egui::Panel::bottom("shell_status").show(ui, |ui| { ui.label(&self.status); }); }
         self.frame += 1;

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
 pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
-pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
 
 /// What happened to a parameter widget this frame. `released` = value is final (slider let go / typed) - the moment to publish or read back.
 #[derive(Clone, Copy, Default)]
