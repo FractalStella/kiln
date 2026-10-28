@@ -58,7 +58,8 @@ pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
 pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     let p = rfd::FileDialog::new().set_file_name(format!("{name}.{ext}")).save_file()?; std::fs::write(&p, text).ok().map(|_| p.display().to_string())
 }
-pub fn slug(s: &str) -> String { let r: String = s.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect(); r.trim_matches('_').to_string() }
+pub fn slug(s: &str) -> String { let mut r = String::new(); for c in s.to_lowercase().chars() { if c.is_ascii_alphanumeric() { r.push(c); } else if !r.ends_with('_') { r.push('_'); } } let r = r.trim_matches('_'); if r.is_empty() { "texture".into() } else { r.into() } }
+#[cfg(test)] mod slug_tests { #[test] fn slug_collapses_runs() { assert_eq!(super::slug("Clouds / fbm"), "clouds_fbm"); assert_eq!(super::slug("  "), "texture"); assert_eq!(super::slug("Leaf cluster (bush / canopy)"), "leaf_cluster_bush_canopy"); } }
 
 /// Straight-alpha "source over destination" for overlay generators.
 pub fn alpha_over(dst: &mut [u8], src: &[u8]) {

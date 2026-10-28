@@ -1,0 +1,10 @@
+{"coords":"fraction","events":[
+{"frame":3,"event":{"type":"click","x":0.0525,"y":0.096}},
+{"frame":10,"event":{"type":"drag","from":[0.9055,0.088],"to":[0.96,0.088],"steps":10}},
+{"frame":30,"event":{"type":"click","x":0.943,"y":0.298}},
+{"frame":36,"event":{"type":"click","x":0.909,"y":0.242}},
+{"frame":45,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/g1.png"}},
+{"frame":50,"event":{"type":"click","x":0.2775,"y":0.009}},
+{"frame":60,"event":{"type":"drag","from":[0.75,0.5],"to":[0.8,0.45],"steps":10}},
+{"frame":80,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/g2.png"}}
+]}
