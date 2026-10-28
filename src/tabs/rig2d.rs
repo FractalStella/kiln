@@ -337,6 +337,10 @@ impl Rig2d {
         println!("weight brush on bone {}: total weight before {:.2}, after add {:.2}, after subtract {:.2}, after smooth {:.2}, all vertices normalised: {}", all[1], s0, s1, s2, s3, normalised(self));
         self.wp_mode = 0; for _ in 0..4 { self.paint_weights(origin, c); } self.commit(); self.recompose();
         match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) { Ok((_, b, note)) => println!("glb with tight + painted layer: {} bytes - {note}", b.len()), Err(e) => println!("glb failed: {e}") }
+        // contour mesh + bone physics: the baked glb must still build, and the clip must contain the physics bones' channels
+        let g = self.gpu.clone(); let r = self.doc.as_mut().unwrap().set_contour(&g, big, 3.0, 0.0, 2.0); println!("contour mesh: {:?}", r.as_ref().map(|c| *c).map_err(|e| e.to_string()));
+        self.apply_phys_preset(all[0], "Hair / tail"); self.recompose();
+        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) { Ok((_, b, note)) => println!("glb with contour mesh + physics: {} bytes - {note}", b.len()), Err(e) => println!("glb failed: {e}") }
     }
     fn scenario_assets(&self) {
         let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);

@@ -33,3 +33,10 @@ Samples decode wav/ogg/mp3/flac (symphonia). Song files are web compatible: `.km
 Source layout: `src/shell.rs` (window/rail/project IO), `src/tabs/*` (one module per tab), `src/texgen/` (shared GPU texture lab), `src/gpu/` + `src/doc.rs` + `src/rig.rs` (Rig 2D engine).
 
 Theme: `src/theme.rs` ("Forge": charcoal + ember, Chakra Petch / JetBrains Mono under assets/fonts, OFL). It styles every egui widget globally; tabs should not hard-code colours — use the `theme::*` constants.
+
+## Rig 2D: meshes, weights, physics, keys, curves
+- **Mesh tool (M)**: select a layer, drag its vertex dots (soft radius + smooth/linear/sharp falloff drawn live). Inspector `Mesh & skin`: `Grid` (cell px) or `Tight` (contour-fitted triangles around the opaque pixels: detail / density / margin sliders, generated on the CPU with rayon, `src/rig/meshgen.rs`). Meshes are indexed triangle meshes (`Mesh.rest/tris`), skin, deform keys and glTF export work for both.
+- **Weights tool (W)**: auto-skins the layer to all bones on first use, shows a heat-map, add/subtract/smooth brush, `bend preview` slider to see the deformation live in SETUP.
+- **Bones**: drag a bone row onto another to re-parent (world position kept, cycles refused), or use the Parent dropdown. Bone inspector has Physics (jiggle spring, gravity, wind, chain, limits, pin) and presets; simulation in `src/rig/phys.rs`, baked into every export through `eval_pose`. Top-bar `phys` toggles the preview.
+- **Timeline**: click / Shift-click / marquee / Ctrl+A (Ctrl+Shift+A = all targets) select keys; drag moves the group (frame snapped); Copy/Paste, `time x` scale, ease, `Loop keys (ping-pong)`, `Loop first`. `Curves` tab: Bezier handles (Auto/Linear/Step/Free), presets (ease, back, bounce, elastic), copy/paste curve, pan (middle/right drag), zoom (wheel, Ctrl+wheel for values), Fit (H). Pure key logic: `src/tabs/rig2d/keyops.rs`.
+- Test scripts (window 1265x1385, fractions): `tests/input/rig2d_{mesh_tight,weights,keys_select,bones_physics,curves}.json`.
