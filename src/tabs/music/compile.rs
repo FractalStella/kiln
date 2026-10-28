@@ -117,6 +117,29 @@ pub fn roll_to_tracker(song: &Song, insts: &[Instrument], rpb: u32) -> TrackerDa
 }
 
 // ---------------------------------------------------------------- asset library
+/// Decode any supported sample file (wav, ogg/vorbis, mp3, flac) to mono f32 + sample rate. Plain RIFF/WAVE takes the fast in-house path.
+pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
+    if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" { if let Ok(r) = decode_wav(b) { return Ok(r); } }
+    use symphonia::core::{audio::sample::Sample, codecs::audio::AudioDecoderOptions, errors::Error, formats::{probe::Hint, FormatOptions, TrackType}, io::MediaSourceStream, meta::MetadataOptions};
+    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(b.to_vec())), Default::default());
+    let mut format = symphonia::default::get_probe().probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default()).map_err(|e| format!("unsupported audio file ({e})"))?;
+    let track = format.default_track(TrackType::Audio).ok_or("no audio track")?; let track_id = track.id;
+    let params = track.codec_params.as_ref().and_then(|c| c.audio()).ok_or("no audio parameters")?;
+    let mut dec = symphonia::default::get_codecs().make_audio_decoder(params, &AudioDecoderOptions::default()).map_err(|e| format!("no decoder ({e})"))?;
+    let (mut out, mut rate, mut tmp): (Vec<f32>, u32, Vec<f32>) = (vec![], 0, vec![]);
+    loop {
+        let packet = match format.next_packet() { Ok(Some(p)) => p, Ok(None) => break, Err(Error::ResetRequired) => break, Err(_) => break };
+        if packet.track_id != track_id { continue; }
+        match dec.decode(&packet) {
+            Ok(buf) => { let ch = buf.spec().channels().count().max(1); rate = buf.spec().rate(); tmp.resize(buf.samples_interleaved(), f32::MID); buf.copy_to_slice_interleaved(&mut tmp);
+                for f in tmp.chunks_exact(ch) { out.push(f.iter().sum::<f32>() / ch as f32); } }
+            Err(Error::DecodeError(_)) => {}
+            Err(_) => break,
+        }
+    }
+    if out.is_empty() || rate == 0 { return Err("could not decode any audio".into()); }
+    Ok((out, rate as f32))
+}
 pub fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" { return Err("Only .wav samples are supported (RIFF/WAVE)".into()); }
     let (mut fmt, mut data): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None); let mut o = 12;
@@ -149,7 +172,7 @@ impl Library {
     }
     pub fn sample(&mut self, hash: &str) -> Result<(Arc<Vec<f32>>, f32), String> {
         if let Some(r) = self.samples.get(hash) { return r.clone(); }
-        let r = match self.bytes.get(hash) { Some(b) => decode_wav(b).map(|(d, r)| (Arc::new(d), r)), None => Err("Sample data missing".into()) };
+        let r = match self.bytes.get(hash) { Some(b) => decode_audio(b).map(|(d, r)| (Arc::new(d), r)), None => Err("Sample data missing".into()) };
         self.samples.insert(hash.to_string(), r.clone()); r
     }
     pub fn sfx_pcm(&mut self, p: &sfx::SfxParams, sr: u32) -> Arc<Vec<f32>> {
@@ -172,6 +195,14 @@ impl Library {
 
 #[cfg(test)]
 mod tests {
+    #[test] fn decodes_ogg_mp3_flac() {
+        for (f, rate) in [("tone.ogg", 22050.0), ("tone.flac", 22050.0), ("tone.mp3", 22050.0)] {
+            let b = std::fs::read(format!("{}/tests/data/{f}", env!("CARGO_MANIFEST_DIR"))).unwrap(); let (pcm, r) = decode_audio(&b).unwrap_or_else(|e| panic!("{f}: {e}"));
+            assert_eq!(r, rate, "{f}"); assert!((pcm.len() as i64 - 11025).abs() < 2500, "{f} len {}", pcm.len());
+            let rms = (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32).sqrt(); assert!(rms > 0.03, "{f} rms {rms}");
+        }
+        assert!(decode_audio(b"not audio at all, just some text").is_err());
+    }
     use super::*;
     fn rt(insts: &[Instrument]) -> Vec<Arc<InstRt>> { let mut l = Library::default(); l.runtimes(insts, &[], 44100) }
     #[test] fn tracker_compile_timing_and_loop() {

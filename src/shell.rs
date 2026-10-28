@@ -124,7 +124,7 @@ impl Shell {
 
     fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new("Help - shortcuts").open(&mut open).default_width(560.0).default_height(520.0).collapsible(false).show(ctx, |ui| {
+        egui::Window::new("Help - shortcuts").open(&mut open).default_width(560.0).default_height(520.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Everywhere"); ui.monospace("Ctrl+O - open project / file      Ctrl+S - save (Shift: save as)\nF1 - this help      Drop files onto the window to import them (all of them)");
                 ui.label("Projects autosave every 2 minutes; unsaved work is offered back after a crash.");
