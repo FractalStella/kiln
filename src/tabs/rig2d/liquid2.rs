@@ -19,13 +19,31 @@ pub struct Look {
     pub sss_col: [f32; 3], pub sss: f32, pub fresnel: f32, pub fresnel_pow: f32,
     pub spec_pow: f32, pub light_dir: f32, pub light_h: f32, pub refract: f32,
     pub foam: f32, pub streaks: f32, pub noise: f32, pub noise_scale: f32, pub edge_soft: f32, pub profile: f32,
-    pub outline: f32, pub outline_col: [f32; 3], pub glow: f32, pub glow_col: [f32; 3],
+    pub outline: f32, pub outline_col: [f32; 3],
+    /// Glow: strength, colour (used when `glow_follow` is off, else the liquid's own colour), halo radius px, falloff (higher = tighter), blend over the backdrop
+    pub glow: f32, pub glow_col: [f32; 3], pub glow_follow: bool, pub glow_radius: f32, pub glow_falloff: f32, pub glow_blend: GlowBlend,
     pub tex: Option<u32>, pub tex_scale: f32, pub tex_strength: f32,
+    pub style: Style,
+    /// contact shadow, broad sheen, environment reflection, diffuse wrap, meniscus rim, cartoon bands, bulge (surface steepness), shine size, painterly grain
+    pub shadow: f32, pub sheen: f32, pub env: f32, pub wrap: f32, pub meniscus: f32, pub bands: f32, pub bulge: f32, pub shine: f32, pub grain: f32,
 }
+/// Rendering style of the liquid surface (distinct from the content presets, which pick a style plus colours and parameters).
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
+pub enum Style { #[default] Gel, Water, Milky, Cartoon, Anime, Ink, Glow }
+impl Style {
+    pub const ALL: [Style; 7] = [Style::Gel, Style::Water, Style::Milky, Style::Cartoon, Style::Anime, Style::Ink, Style::Glow];
+    pub fn label(self) -> &'static str { match self { Style::Gel => "Realistic gel / gloss", Style::Water => "Water / clear", Style::Milky => "Milky / thick", Style::Cartoon => "Cartoon / cel", Style::Anime => "Anime gloss", Style::Ink => "Ink / paint", Style::Glow => "Glow goo" } }
+    pub fn hint(self) -> &'static str { match self { Style::Gel => "Thickness-based shading: fresnel, soft diffuse, tight specular + sheen, subsurface tint, reflection, meniscus rim, contact shadow, refraction", Style::Water => "Mostly transparent: refraction, caustic highlights, fresnel rim", Style::Milky => "Creamy and opaque: soft shading, strong subsurface, no refraction", Style::Cartoon => "Flat colour in 2-4 bands, bold outline, crisp shine blobs and streaks", Style::Anime => "Flat base, sharp white specular shapes, soft gradient and rim light", Style::Ink => "Matte opaque paint with a painterly edge and grain", Style::Glow => "Emissive core with a soft bloom" } }
+    pub fn index(self) -> u32 { Style::ALL.iter().position(|s| *s == self).unwrap_or(0) as u32 }
+}
+/// How the glow is laid over what is below the liquid.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
+pub enum GlowBlend { #[default] Add, Screen }
 impl Default for Look {
     fn default() -> Self { Look { edge_col: [0.1, 0.3, 0.2], edge_mix: 0.0, hl_col: [1.0, 1.0, 1.0], drip_col: [0.35, 0.78, 0.55], drip_mix: 0.0, falloff: 0.42, sss_col: [0.5, 1.0, 0.7], sss: 0.0, fresnel: 0.0, fresnel_pow: 3.0,
         spec_pow: 38.0, light_dir: 125.0, light_h: 0.64, refract: 0.0, foam: 0.0, streaks: 0.0, noise: 0.0, noise_scale: 40.0, edge_soft: 1.0, profile: 1.0, outline: 0.0, outline_col: [0.05, 0.1, 0.08], glow: 0.0, glow_col: [0.4, 1.0, 0.6],
-        tex: None, tex_scale: 1.0, tex_strength: 0.0 } }
+        glow_follow: false, glow_radius: 24.0, glow_falloff: 1.0, glow_blend: GlowBlend::Add,
+        tex: None, tex_scale: 1.0, tex_strength: 0.0, style: Style::Gel, shadow: 0.3, sheen: 1.0, env: 1.0, wrap: 0.5, meniscus: 0.5, bands: 3.0, bulge: 1.0, shine: 1.0, grain: 0.4 } }
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
@@ -68,22 +86,59 @@ impl LiquidV2 {
     pub fn scaled(scale: f32) -> Self { let mut v = LiquidV2::default(); v.splat.speed *= scale; v.splat.size *= scale; v.splat.puddle *= scale; v.splat.puddle_r *= scale; v.splat.floor *= scale; v.jet.ambient_speed *= scale; v }
 }
 
-/// Look presets.
-pub const PRESETS: [&str; 8] = ["Classic", "Water", "Milk", "Honey", "Slime", "Blood", "Oil", "Glow-goo"];
+/// Content presets: each picks a style plus colours and parameters (see `set_style` for the style defaults).
+pub const PRESETS: [&str; 12] = ["Classic", "Water", "Milk", "Honey", "Slime", "Blood", "Oil", "Glow-goo", "Cartoon", "Anime", "Paint", "Ink"];
+fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
+fn mul3(a: [f32; 3], k: f32) -> [f32; 3] { [a[0] * k, a[1] * k, a[2] * k] }
+fn sat3(a: [f32; 3]) -> [f32; 3] { [a[0].clamp(0.0, 1.0), a[1].clamp(0.0, 1.0), a[2].clamp(0.0, 1.0)] }
+/// Switch the rendering style and load its good defaults: the base colour, texture overlay and the geometry / motion settings are kept, every other
+/// look parameter (and the derived edge / subsurface / outline / glow colours) is reset for the style.
+pub fn set_style(l: &mut Liquid, st: Style) {
+    let c = l.color; let old = l.v2.look.clone();
+    let mut k = Look::default(); k.tex = old.tex; k.tex_scale = old.tex_scale; k.tex_strength = old.tex_strength; k.style = st;
+    k.drip_col = c; k.edge_col = mul3(c, 0.35); k.sss_col = sat3(mix3(mul3(c, 1.35), [1.0; 3], 0.12)); k.outline_col = mul3(c, 0.16); k.glow_col = sat3(mix3(mul3(c, 1.4), [1.0; 3], 0.15));
+    match st {
+        Style::Gel => { k.falloff = 0.32; k.sss = 0.35; k.fresnel = 0.25; k.spec_pow = 70.0; k.refract = 6.0; k.shadow = 0.35; k.meniscus = 0.6; k.edge_mix = 0.4; l.opacity = 0.88; l.gloss = 1.2; l.edge_dark = 0.28; }
+        Style::Water => { k.falloff = 0.8; k.sss = 0.2; k.fresnel = 0.6; k.spec_pow = 100.0; k.refract = 10.0; k.shadow = 0.2; k.env = 1.1; k.sheen = 0.8; k.meniscus = 0.4; k.edge_col = sat3(mix3(c, [1.0; 3], 0.55)); k.edge_mix = 0.35; l.opacity = 0.55; l.gloss = 1.4; l.edge_dark = 0.08; }
+        Style::Milky => { k.falloff = 0.05; k.sss = 0.7; k.spec_pow = 22.0; k.refract = 0.0; k.shadow = 0.35; k.wrap = 0.9; k.sheen = 1.1; k.edge_col = sat3(mix3(c, [0.9, 0.8, 0.82], 0.5)); k.edge_mix = 0.5; k.sss_col = sat3(mix3(c, [1.0, 0.82, 0.7], 0.6)); l.opacity = 0.97; l.gloss = 0.6; l.edge_dark = 0.14; }
+        Style::Cartoon => { k.falloff = 0.0; k.outline = 3.0; k.bands = 3.0; k.shine = 1.0; k.shadow = 0.25; k.edge_soft = 1.0; k.refract = 0.0; k.outline_col = mul3(c, 0.14); l.opacity = 1.0; l.gloss = 1.0; l.edge_dark = 0.0; }
+        Style::Anime => { k.falloff = 0.0; k.outline = 0.0; k.shine = 1.0; k.shadow = 0.2; k.edge_col = sat3(mix3(mul3(c, 0.7), [0.4, 0.2, 0.6], 0.35)); k.edge_mix = 0.5; k.refract = 0.0; l.opacity = 0.98; l.gloss = 1.0; l.edge_dark = 0.0; }
+        Style::Ink => { k.falloff = 0.0; k.grain = 0.6; k.spec_pow = 30.0; k.shadow = 0.3; k.refract = 0.0; l.opacity = 1.0; l.gloss = 0.3; l.edge_dark = 0.35; }
+        Style::Glow => { k.falloff = 0.25; k.glow = 1.0; k.glow_radius = 30.0; k.glow_follow = true; k.sss = 0.6; k.spec_pow = 50.0; k.shadow = 0.0; k.refract = 0.0; l.opacity = 0.88; l.gloss = 0.6; l.edge_dark = 0.2; }
+    }
+    l.v2.look = k;
+}
 pub fn apply_preset(l: &mut Liquid, name: &str) {
-    let keep = (l.v2.look.tex, l.v2.look.tex_scale); let mut k = Look::default(); k.tex = keep.0; k.tex_scale = keep.1;
-    let (col, op, gloss, edge, visc): ([f32; 3], f32, f32, f32, f32) = match name {
-        "Water" => { k.edge_col = [0.5, 0.8, 1.0]; k.edge_mix = 0.5; k.fresnel = 0.8; k.refract = 8.0; k.falloff = 0.7; k.spec_pow = 60.0; k.foam = 0.15; k.sss = 0.2; k.sss_col = [0.3, 0.7, 1.0]; ([0.45, 0.72, 0.95], 0.45, 1.4, 0.15, 0.1) }
-        "Milk" => { k.edge_col = [0.85, 0.88, 0.95]; k.edge_mix = 0.6; k.falloff = 0.05; k.sss = 0.35; k.sss_col = [1.0, 0.95, 0.9]; k.spec_pow = 24.0; k.noise = 0.1; ([0.97, 0.97, 0.95], 0.97, 0.7, 0.1, 0.35) }
-        "Honey" => { k.edge_col = [0.55, 0.25, 0.02]; k.edge_mix = 0.7; k.sss = 0.6; k.sss_col = [1.0, 0.65, 0.1]; k.fresnel = 0.3; k.refract = 5.0; k.falloff = 0.5; k.spec_pow = 50.0; k.streaks = 0.2; ([0.95, 0.62, 0.1], 0.88, 1.3, 0.3, 0.92) }
-        "Slime" => { k.edge_col = [0.1, 0.45, 0.1]; k.edge_mix = 0.6; k.sss = 0.5; k.sss_col = [0.7, 1.0, 0.3]; k.foam = 0.5; k.noise = 0.25; k.drip_col = [0.5, 1.0, 0.3]; k.drip_mix = 0.5; k.spec_pow = 30.0; ([0.4, 0.85, 0.2], 0.9, 1.1, 0.4, 0.75) }
-        "Blood" => { k.edge_col = [0.25, 0.0, 0.02]; k.edge_mix = 0.8; k.sss = 0.35; k.sss_col = [0.9, 0.05, 0.05]; k.drip_col = [0.5, 0.0, 0.03]; k.drip_mix = 0.4; k.falloff = 0.2; k.spec_pow = 70.0; k.streaks = 0.15; ([0.62, 0.02, 0.05], 0.95, 1.2, 0.35, 0.55) }
-        "Oil" => { k.edge_col = [0.05, 0.03, 0.08]; k.edge_mix = 0.8; k.fresnel = 1.0; k.hl_col = [0.8, 0.9, 1.0]; k.refract = 6.0; k.falloff = 0.15; k.spec_pow = 90.0; k.noise = 0.3; k.noise_scale = 18.0; k.sss = 0.25; k.sss_col = [0.3, 0.9, 0.6]; ([0.07, 0.06, 0.08], 0.92, 1.8, 0.1, 0.8) }
-        "Glow-goo" => { k.edge_col = [0.0, 0.5, 0.35]; k.edge_mix = 0.6; k.sss = 0.8; k.sss_col = [0.3, 1.0, 0.7]; k.glow = 0.9; k.glow_col = [0.3, 1.0, 0.65]; k.foam = 0.25; k.fresnel = 0.5; k.falloff = 0.3; ([0.2, 0.95, 0.6], 0.8, 0.9, 0.1, 0.7) }
-        _ => ([0.35, 0.78, 0.55], 0.85, 1.0, 0.45, 0.55),
+    let (col, visc, st): ([f32; 3], f32, Style) = match name {
+        "Water" => ([0.45, 0.72, 0.95], 0.1, Style::Water),
+        "Milk" => ([0.97, 0.96, 0.93], 0.35, Style::Milky),
+        "Honey" => ([0.95, 0.6, 0.08], 0.92, Style::Gel),
+        "Slime" => ([0.4, 0.85, 0.2], 0.75, Style::Gel),
+        "Blood" => ([0.55, 0.02, 0.04], 0.55, Style::Gel),
+        "Oil" => ([0.06, 0.05, 0.07], 0.8, Style::Gel),
+        "Glow-goo" => ([0.1, 0.9, 0.55], 0.7, Style::Glow),
+        "Cartoon" => ([0.25, 0.7, 0.95], 0.5, Style::Cartoon),
+        "Anime" => ([1.0, 0.45, 0.7], 0.5, Style::Anime),
+        "Paint" => ([0.9, 0.25, 0.15], 0.7, Style::Ink),
+        "Ink" => ([0.04, 0.04, 0.06], 0.6, Style::Ink),
+        _ => ([0.35, 0.78, 0.55], 0.55, Style::Gel),
     };
+    l.color = col; l.viscosity = visc; set_style(l, st);
+    let k = &mut l.v2.look;
+    match name {
+        "Water" => { k.foam = 0.1; k.sss_col = [0.3, 0.7, 1.0]; }
+        "Honey" => { k.edge_col = [0.5, 0.2, 0.0]; k.edge_mix = 0.6; k.sss = 0.8; k.sss_col = [1.0, 0.65, 0.1]; k.refract = 5.0; k.falloff = 0.4; k.spec_pow = 60.0; k.streaks = 0.15; l.gloss = 1.3; l.opacity = 0.9; }
+        "Slime" => { k.edge_col = [0.1, 0.45, 0.1]; k.edge_mix = 0.55; k.sss = 0.6; k.sss_col = [0.7, 1.0, 0.3]; k.foam = 0.3; k.noise = 0.2; k.drip_col = [0.5, 1.0, 0.3]; k.drip_mix = 0.5; k.spec_pow = 45.0; k.falloff = 0.25; l.opacity = 0.93; l.gloss = 1.1; }
+        "Blood" => { k.edge_col = [0.22, 0.0, 0.02]; k.edge_mix = 0.7; k.sss = 0.45; k.sss_col = [0.9, 0.06, 0.05]; k.drip_col = [0.45, 0.0, 0.03]; k.drip_mix = 0.4; k.falloff = 0.15; k.spec_pow = 100.0; k.streaks = 0.12; l.opacity = 0.96; l.gloss = 1.4; }
+        "Oil" => { k.edge_col = [0.05, 0.03, 0.08]; k.edge_mix = 0.6; k.fresnel = 1.0; k.env = 1.7; k.hl_col = [0.85, 0.92, 1.0]; k.refract = 5.0; k.falloff = 0.1; k.spec_pow = 130.0; k.noise = 0.2; k.noise_scale = 22.0; k.sss = 0.3; k.sss_col = [0.25, 0.85, 0.65]; l.gloss = 1.8; l.opacity = 0.95; l.edge_dark = 0.05; }
+        "Glow-goo" => { k.edge_col = [0.0, 0.5, 0.35]; k.sss_col = [0.3, 1.0, 0.7]; k.glow_col = [0.3, 1.0, 0.65]; k.foam = 0.2; k.noise = 0.0; }
+        "Cartoon" => { k.outline_col = [0.04, 0.12, 0.2]; }
+        "Anime" => { k.outline = 1.5; k.outline_col = [0.45, 0.1, 0.3]; k.sss_col = [1.0, 0.8, 0.9]; }
+        "Paint" => { k.grain = 0.7; k.edge_col = [0.5, 0.1, 0.05]; }
+        "Ink" => { k.hl_col = [0.8, 0.85, 1.0]; l.gloss = 0.5; k.spec_pow = 60.0; k.edge_col = [0.0, 0.0, 0.0]; }
+        _ => {}
+    }
     k.drip_col = if k.drip_mix > 0.0 { k.drip_col } else { col };
-    l.color = col; l.opacity = op; l.gloss = gloss; l.edge_dark = edge; l.viscosity = visc; l.v2.look = k;
 }
 
 // ------------------------------------------------------------------ small helpers
@@ -132,11 +187,12 @@ pub fn bounds(l: &Liquid) -> [f32; 4] {
             ext = ext.max(down).min(2400.0);
         }
         if l.v2.jet.ambient > 0.0 { let v = l.v2.jet.ambient_speed * 1.6; pad += v * 0.9 + 40.0; ext = ext.max(0.5 * gs * 0.81 + v * 0.9 + 40.0); }
-        pad += l.v2.jet.turbulence * r * 1.2 + l.v2.look.glow * 24.0 + l.v2.look.outline;
-    } else { pad += l.v2.look.glow * 24.0 + l.v2.look.outline; }
+        pad += l.v2.jet.turbulence * r * 1.2 + glow_pad(&l.v2.look) + l.v2.look.outline;
+    } else { pad += glow_pad(&l.v2.look) + l.v2.look.outline; }
     let b = [x0 - pad, y0 - pad, x1 + pad, y1 + pad]; let moved = [b[0] + gu[0] * ext, b[1] + gu[1] * ext, b[2] + gu[0] * ext, b[3] + gu[1] * ext];
     union(b, moved)
 }
+fn glow_pad(k: &Look) -> f32 { if k.glow > 0.0 { k.glow_radius.clamp(1.0, 400.0) * 1.3 } else { 0.0 } }
 /// A time at which the effect is well developed (still preview / baked frame of formats without animation).
 pub fn settled_t(l: &Liquid) -> f32 { if l.v2.mode == Mode::Jet { l.start + l.v2.jet.travel + 0.55 } else { l.start + l.grow.max(0.0) + 2.4 } }
 /// Length of the preview scrubber.
@@ -303,9 +359,32 @@ fn jet(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
     out
 }
 
+// ------------------------------------------------------------------ robustness
+fn cl(x: &mut f32, lo: f32, hi: f32, def: f32) { if !x.is_finite() { *x = def; } *x = x.clamp(lo, hi); }
+fn cl3(c: &mut [f32; 3]) { for v in c.iter_mut() { cl(v, 0.0, 1.0, 0.5); } }
+/// Force every parameter into a range the solver and the shader handle (no NaN / inf, no zero divisors, bounded sizes). Called before rendering and after loading.
+pub fn sanitize(l: &mut Liquid) {
+    l.path.retain(|p| p[0].is_finite() && p[1].is_finite()); for p in &mut l.path { p[0] = p[0].clamp(-20000.0, 20000.0); p[1] = p[1].clamp(-20000.0, 20000.0); }
+    cl3(&mut l.color); cl(&mut l.opacity, 0.0, 1.0, 0.85); cl(&mut l.gloss, 0.0, 4.0, 1.0); cl(&mut l.edge_dark, 0.0, 1.0, 0.3);
+    cl(&mut l.thickness, 1.0, 400.0, 13.0); cl(&mut l.thick_var, 0.0, 1.0, 0.3); cl(&mut l.amount, 0.0, 2.0, 1.0); cl(&mut l.viscosity, 0.0, 1.0, 0.5);
+    l.drips = l.drips.min(super::liquid::MAX_DRIPS); cl(&mut l.drip_speed, 0.05, 8.0, 1.0); cl(&mut l.gravity, 0.05, 6.0, 1.0); cl(&mut l.sag, 0.0, 1000.0, 10.0); cl(&mut l.wobble, 0.0, 4.0, 0.5);
+    cl(&mut l.grow, 0.0, 60.0, 1.5); cl(&mut l.start, 0.0, 120.0, 0.0); cl(&mut l.loop_len, 0.0, 200.0, 0.0); if l.loop_len > 0.0 && l.loop_len < 0.2 { l.loop_len = 0.2; } cl(&mut l.fall, 0.0, 3000.0, 200.0);
+    let v = &mut l.v2; cl(&mut v.gravity_dir, -720.0, 720.0, -90.0); cl(&mut v.stretch, 0.1, 6.0, 1.0);
+    let k = &mut v.look; for c in [&mut k.edge_col, &mut k.hl_col, &mut k.drip_col, &mut k.sss_col, &mut k.outline_col, &mut k.glow_col] { cl3(c); }
+    cl(&mut k.edge_mix, 0.0, 1.0, 0.0); cl(&mut k.drip_mix, 0.0, 1.0, 0.0); cl(&mut k.falloff, 0.0, 0.95, 0.4); cl(&mut k.sss, 0.0, 3.0, 0.0); cl(&mut k.fresnel, 0.0, 3.0, 0.0); cl(&mut k.fresnel_pow, 0.5, 16.0, 3.0);
+    cl(&mut k.spec_pow, 2.0, 400.0, 38.0); cl(&mut k.light_dir, -720.0, 720.0, 125.0); cl(&mut k.light_h, 0.1, 2.0, 0.64); cl(&mut k.refract, 0.0, 80.0, 0.0);
+    cl(&mut k.foam, 0.0, 1.0, 0.0); cl(&mut k.streaks, 0.0, 1.0, 0.0); cl(&mut k.noise, 0.0, 2.0, 0.0); cl(&mut k.noise_scale, 2.0, 400.0, 40.0); cl(&mut k.edge_soft, 0.3, 30.0, 1.0); cl(&mut k.profile, 0.3, 3.0, 1.0);
+    cl(&mut k.outline, 0.0, 30.0, 0.0); cl(&mut k.glow, 0.0, 4.0, 0.0); cl(&mut k.glow_radius, 1.0, 400.0, 24.0); cl(&mut k.glow_falloff, 0.05, 8.0, 1.0); cl(&mut k.tex_scale, 0.02, 20.0, 1.0); cl(&mut k.tex_strength, 0.0, 1.0, 0.0);
+    cl(&mut k.shadow, 0.0, 1.0, 0.3); cl(&mut k.sheen, 0.0, 4.0, 1.0); cl(&mut k.env, 0.0, 4.0, 1.0); cl(&mut k.wrap, 0.0, 1.5, 0.5); cl(&mut k.meniscus, 0.0, 1.0, 0.5); cl(&mut k.bands, 2.0, 6.0, 3.0); cl(&mut k.bulge, 0.2, 4.0, 1.0); cl(&mut k.shine, 0.2, 3.0, 1.0); cl(&mut k.grain, 0.0, 1.0, 0.5);
+    let j = &mut v.jet; cl(&mut j.travel, 0.05, 20.0, 0.7); cl(&mut j.duration, 0.05, 60.0, 2.0); cl(&mut j.rate, 0.05, 20.0, 1.6); cl(&mut j.burst, 0.03, 5.0, 0.3); cl(&mut j.arc_height, -2000.0, 2000.0, 0.0);
+    cl(&mut j.taper, 0.0, 1.0, 0.3); cl(&mut j.bulb, 0.5, 3.0, 1.2); cl(&mut j.turbulence, 0.0, 4.0, 0.3); cl(&mut j.turb_freq, 0.05, 20.0, 2.0); cl(&mut j.breakup, 0.0, 1.0, 0.0); cl(&mut j.ambient, 0.0, 80.0, 0.0); cl(&mut j.ambient_speed, 0.0, 1000.0, 60.0);
+    let s = &mut v.splat; s.count = s.count.min(60); cl(&mut s.spread, 0.0, 360.0, 120.0); cl(&mut s.speed, 1.0, 3000.0, 260.0); cl(&mut s.size, 0.5, 200.0, 6.0); cl(&mut s.size_var, 0.0, 0.95, 0.6); cl(&mut s.life, 0.05, 10.0, 1.1); cl(&mut s.dir_offset, -720.0, 720.0, 0.0);
+    cl(&mut s.puddle, 0.0, 1000.0, 90.0); cl(&mut s.puddle_r, 0.5, 200.0, 9.0); s.puddle_drips = s.puddle_drips.min(8); cl(&mut s.puddle_fade, 0.0, 60.0, 0.0); s.stains = s.stains.min(30); cl(&mut s.stain_fade, 0.0, 120.0, 0.0); cl(&mut s.floor, -500.0, 2000.0, 30.0);
+}
+
 // ------------------------------------------------------------------ GPU packing
-pub const HEADER_VEC4: usize = 16;
-/// Uniform block for `liquid2.wgsl`: header of 16 vec4, then 2 vec4 per primitive. `refr_px` is the refraction strength in pixels.
+pub const HEADER_VEC4: usize = 24;
+/// Uniform block for `liquid2.wgsl`: header of 24 vec4, then 2 vec4 per primitive. `refr_px` is the refraction strength in pixels.
 pub fn pack(l: &Liquid, pr: &[P], size: (f32, f32), t: f32, blend_px: f32) -> Vec<f32> {
     let k = &l.v2.look; let n = pr.len().min(MAX_P); let mut v: Vec<f32> = Vec::with_capacity((HEADER_VEC4 + 2 * MAX_P) * 4);
     let g = gdir(l); let ld = k.light_dir.to_radians();
@@ -315,14 +394,17 @@ pub fn pack(l: &Liquid, pr: &[P], size: (f32, f32), t: f32, blend_px: f32) -> Ve
     v.extend_from_slice(&[k.hl_col[0], k.hl_col[1], k.hl_col[2], l.gloss]);
     v.extend_from_slice(&[k.drip_col[0], k.drip_col[1], k.drip_col[2], k.drip_mix]);
     v.extend_from_slice(&[k.sss_col[0], k.sss_col[1], k.sss_col[2], k.sss]);
-    v.extend_from_slice(&[k.glow_col[0], k.glow_col[1], k.glow_col[2], k.glow]);
+    let gc = if k.glow_follow { l.color } else { k.glow_col }; v.extend_from_slice(&[gc[0], gc[1], gc[2], k.glow.max(0.0)]);
     v.extend_from_slice(&[k.outline_col[0], k.outline_col[1], k.outline_col[2], k.outline]);
     v.extend_from_slice(&[blend_px, l.edge_dark, k.edge_soft.max(0.3), k.profile.clamp(0.3, 3.0)]);
     v.extend_from_slice(&[k.spec_pow.max(2.0), ld.cos(), -ld.sin(), k.light_h.clamp(0.1, 2.0)]);
     v.extend_from_slice(&[k.fresnel, k.fresnel_pow.max(0.5), k.falloff.clamp(0.0, 0.95), k.refract]);
     v.extend_from_slice(&[k.noise, k.noise_scale.max(2.0), k.foam, k.streaks]);
     v.extend_from_slice(&[k.tex_scale.max(0.02), k.tex_strength, t, l.seed as f32]);
-    v.extend_from_slice(&[g[0], g[1], 0.0, 0.0]); v.extend_from_slice(&[0.0; 8]);
+    v.extend_from_slice(&[g[0], g[1], k.glow_radius.clamp(1.0, 400.0), k.glow_falloff.clamp(0.05, 8.0)]);
+    v.extend_from_slice(&[k.style.index() as f32, k.shadow.clamp(0.0, 1.0), k.sheen.max(0.0), k.env.max(0.0)]);
+    v.extend_from_slice(&[k.wrap.clamp(0.0, 1.5), k.meniscus.clamp(0.0, 1.0), k.bands.clamp(2.0, 6.0).round(), k.bulge.clamp(0.2, 4.0)]);
+    v.extend_from_slice(&[k.shine.clamp(0.2, 3.0), k.grain.clamp(0.0, 1.0), 0.0, 0.0]);
     v.truncate(HEADER_VEC4 * 4); while v.len() < HEADER_VEC4 * 4 { v.push(0.0); }
     for p in pr.iter().take(n) { v.extend_from_slice(&[p.a[0], p.a[1], p.b[0], p.b[1], p.r0, p.r1, p.k, p.kind]); }
     v.resize((HEADER_VEC4 + 2 * MAX_P) * 4, 0.0); v
@@ -381,6 +463,59 @@ mod tests {
         let l = pourl(); let mut v = serde_json::to_value(&l).unwrap(); v.as_object_mut().unwrap().remove("v2"); let old: Liquid = serde_json::from_value(v).unwrap(); assert_eq!(old.v2, LiquidV2::default());
         let mut seen = vec![]; for n in PRESETS { let mut x = pourl(); apply_preset(&mut x, n); assert!(!seen.contains(&(x.color, x.v2.look.clone())), "{n}"); seen.push((x.color, x.v2.look.clone())); }
         assert_eq!(serde_json::from_str::<Liquid>(&serde_json::to_string(&jetl()).unwrap()).unwrap(), jetl());
+    }
+    /// Every preset x mode x extreme parameters (zero viscosity, zero drops, zero length, extreme gravity ...) must neither panic nor produce NaN / inf.
+    #[test] fn fuzz_presets_and_extremes_never_panic_or_nan() {
+        let paths: [Vec<V2>; 3] = [vec![[-200.0, 60.0], [200.0, -40.0]], vec![[5.0, 5.0], [5.0, 5.0]], vec![[0.0, 0.0], [0.5, 0.0], [90.0, 80.0], [-40.0, 200.0]]];
+        for mode in [Mode::Pour, Mode::Jet] { for name in PRESETS { for (pi, path) in paths.iter().enumerate() { for variant in 0..9u32 {
+            let mut l = Liquid::new(path.clone(), 1.0); l.v2.mode = mode; apply_preset(&mut l, name);
+            match variant {
+                1 => { l.viscosity = 0.0; l.drips = 0; l.amount = 0.0; l.thickness = 2.0; l.grow = 0.0; l.sag = 0.0; l.wobble = 0.0; }
+                2 => { l.gravity = 0.0; l.v2.splat.count = 0; l.v2.splat.puddle = 0.0; l.v2.splat.puddle_r = 0.0; l.v2.splat.size = 0.0; l.v2.jet.travel = 0.0; l.v2.jet.duration = 0.0; }
+                3 => { l.gravity = 6.0; l.viscosity = 1.0; l.drip_speed = 4.0; l.loop_len = 0.3; l.drips = 99; l.v2.stretch = 3.0; }
+                4 => { l.gravity = 1.0e6; l.viscosity = -3.0; l.drip_speed = 0.0; l.loop_len = 1.0e-4; l.v2.stretch = 0.0; l.v2.jet.rate = 0.0; l.v2.jet.pulses = true; }
+                5 => { l.thickness = 0.0; l.v2.look.edge_soft = 0.0; l.v2.look.spec_pow = 0.0; l.v2.look.profile = 0.0; l.v2.jet.taper = 1.0; l.v2.jet.breakup = 1.0; l.v2.jet.ambient = 40.0; }
+                6 => { l.v2.splat.count = 60; l.v2.splat.stains = 30; l.v2.splat.life = 4.0; l.v2.splat.speed = 1200.0; l.v2.splat.floor = -100.0; l.v2.jet.ambient = 40.0; l.v2.jet.pulses = true; l.v2.jet.rate = 8.0; l.v2.jet.duration = 12.0; }
+                7 => { l.v2.gravity_dir = 90.0; l.v2.jet.arc_height = -400.0; l.v2.jet.gravity_arc = false; }
+                8 => { l.thickness = 160.0; l.amount = 2.0; l.sag = 240.0; l.fall = 1500.0; l.v2.jet.turbulence = 2.0; l.v2.jet.turb_freq = 8.0; }
+                _ => {}
+            }
+            l.recenter(); let b = bounds(&l); assert!(b.iter().all(|v| v.is_finite()), "{name} {mode:?} {pi} v{variant}: bounds {b:?}");
+            let (w, h) = (((b[2] - b[0]).ceil() as u32).clamp(8, 4096) as f32, ((b[3] - b[1]).ceil() as u32).clamp(8, 4096) as f32);
+            for k in 0..60 { let t = k as f32 * 0.17 - 0.3; let pr = prims(&l, t, w, h); assert!(pr.len() <= MAX_P);
+                for p in &pr { assert!([p.a[0], p.a[1], p.b[0], p.b[1], p.r0, p.r1, p.k].iter().all(|v| v.is_finite()) && p.r0 >= 0.0 && p.r1 >= 0.0, "{name} {mode:?} {pi} v{variant} t={t}: {p:?}"); }
+                let v = pack(&l, &pr, (w, h), t, l.radius() * 0.9); assert!(v.iter().all(|x| x.is_finite()) && v.len() == (HEADER_VEC4 + 2 * MAX_P) * 4); }
+            let (sw, sh) = l.size(); let _ = crate::tabs::rig2d::liquid::pick_alpha(&l, sw.min(300), sh.min(300)); let _ = (l.settled_t(), preview_len(&l), arc_points(&l, 24));
+        } } } }
+    }
+    /// Regression for "app crashed when changing liquid preset": cycle every preset, style and mode on one live liquid (as the inspector does, resizing between each change)
+    /// and run the solver + packing + sanitiser each time; nothing may panic and sizes must stay inside texture limits.
+    #[test] fn cycling_presets_styles_and_modes_on_one_liquid() {
+        let mut l = pourl();
+        for round in 0..3 { for name in PRESETS { for mode in [Mode::Pour, Mode::Jet] {
+            l.v2.mode = mode; apply_preset(&mut l, name); l.recenter(); sanitize(&mut l);
+            for st in Style::ALL { set_style(&mut l, st); l.recenter(); let (w, h) = l.size(); assert!(w >= 8 && w <= 4096 && h >= 8 && h <= 4096);
+                for t in [0.0f32, 0.8, 2.5, 9.0] { let pr = prims(&l, t, w as f32, h as f32); let v = pack(&l, &pr, (w as f32, h as f32), t, l.radius() * 0.9); assert!(v.iter().all(|x| x.is_finite()), "{name} {st:?} {mode:?} round {round}"); } }
+        } } }
+    }
+    #[test] fn every_style_has_distinct_defaults_and_roundtrips() {
+        let mut seen = vec![]; for st in Style::ALL { let mut l = pourl(); set_style(&mut l, st); assert_eq!(l.v2.look.style, st); assert!(!seen.contains(&l.v2.look), "{st:?}"); seen.push(l.v2.look.clone());
+            let back: Liquid = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap(); assert_eq!(back, l); assert_eq!(st.index() as usize, Style::ALL.iter().position(|s| *s == st).unwrap()); }
+    }
+    #[test] fn old_look_json_without_style_or_glow_fields_loads() {
+        let l = pourl(); let mut v = serde_json::to_value(&l).unwrap(); let look = v["v2"]["look"].as_object_mut().unwrap();
+        for k in ["style", "glow_follow", "glow_radius", "glow_falloff", "glow_blend", "shadow", "sheen", "env", "wrap", "meniscus", "bands", "bulge", "shine", "grain"] { look.remove(k); }
+        let old: Liquid = serde_json::from_value(v).unwrap(); assert_eq!(old.v2.look.style, Style::Gel); assert_eq!(old.v2.look.glow_blend, GlowBlend::Add); assert!(old.v2.look.glow_radius > 0.0);
+    }
+    #[test] fn glow_colour_follows_liquid_or_custom() {
+        let mut l = pourl(); l.color = [0.1, 0.2, 0.3]; l.v2.look.glow = 1.0; l.v2.look.glow_col = [0.9, 0.8, 0.7];
+        let col = |l: &Liquid| { let v = pack(l, &[], (10.0, 10.0), 0.0, 5.0); [v[6 * 4], v[6 * 4 + 1], v[6 * 4 + 2], v[6 * 4 + 3]] };
+        assert_eq!(col(&l), [0.9, 0.8, 0.7, 1.0]); l.v2.look.glow_follow = true; assert_eq!(col(&l), [0.1, 0.2, 0.3, 1.0]);
+        let b0 = bounds(&l); l.v2.look.glow = 0.0; let b1 = bounds(&l); assert!(b0[2] - b0[0] > b1[2] - b1[0], "glow enlarges the texture bounds");
+    }
+    #[test] fn sanitize_clamps_garbage() {
+        let mut l = pourl(); l.viscosity = f32::NAN; l.thickness = -5.0; l.gravity = f32::INFINITY; l.drips = 9999; l.v2.look.spec_pow = 0.0; l.v2.look.glow_radius = 1.0e9; l.v2.splat.count = 1000; l.v2.jet.rate = 0.0; l.loop_len = 1.0e-6; l.path.push([f32::NAN, 1.0]);
+        sanitize(&mut l); assert!(l.viscosity.is_finite() && l.thickness >= 1.0 && l.gravity <= 6.0 && l.drips <= 24 && l.v2.look.spec_pow >= 2.0 && l.v2.look.glow_radius <= 400.0 && l.v2.splat.count <= 60 && l.v2.jet.rate >= 0.05 && l.loop_len >= 0.2 && l.path.len() == 2);
     }
     #[test] fn pack_layout() { let l = pourl(); let v = pack(&l, &[], (10.0, 10.0), 0.0, 5.0); assert_eq!(v.len(), (HEADER_VEC4 + 2 * MAX_P) * 4); assert_eq!(v[3 * 4 + 3], l.gloss); }
 }
