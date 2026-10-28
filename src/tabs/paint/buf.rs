@@ -1,0 +1,118 @@
+//! CPU pixel buffer with tile-based copy-on-write undo. Edits only touch (and save) the 64x64 tiles they hit, so undo memory and
+//! GPU uploads scale with what was painted, never with the canvas size.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
+impl Rect {
+    pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self { Self { x, y, w, h } }
+    pub fn contains(&self, x: i32, y: i32) -> bool { x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h }
+    pub fn union(&self, o: &Rect) -> Rect { let x0 = self.x.min(o.x); let y0 = self.y.min(o.y); let x1 = (self.x + self.w).max(o.x + o.w); let y1 = (self.y + self.h).max(o.y + o.h); Rect::new(x0, y0, x1 - x0, y1 - y0) }
+    pub fn clip(&self, w: i32, h: i32) -> Rect { let x0 = self.x.max(0); let y0 = self.y.max(0); let x1 = (self.x + self.w).min(w); let y1 = (self.y + self.h).min(h); Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0)) }
+    pub fn is_empty(&self) -> bool { self.w <= 0 || self.h <= 0 }
+}
+
+pub const TILE: i32 = 64;
+const UNDO_BUDGET: usize = 768 << 20;
+
+pub enum Entry { Tiles(Vec<(i32, i32, Vec<u8>)>), Full { w: i32, h: i32, px: Vec<u8> } }
+impl Entry { fn bytes(&self) -> usize { match self { Entry::Tiles(t) => t.iter().map(|x| x.2.len()).sum(), Entry::Full { px, .. } => px.len() } } }
+
+struct Stroke { tiles: Vec<(i32, i32, Vec<u8>)>, seen: Vec<bool> }
+
+pub struct PixBuf {
+    pub w: i32, pub h: i32, pub px: Vec<u8>,
+    /// Region changed since the last GPU upload.
+    pub dirty: Option<Rect>,
+    /// Size changed since the last GPU upload (texture must be recreated).
+    pub resized: bool,
+    /// Bumped on every content change (cheap change detection for thumbnails / shared publishing).
+    pub version: u64,
+    undo: Vec<Entry>, redo: Vec<Entry>, undo_bytes: usize, stroke: Option<Stroke>,
+}
+
+impl PixBuf {
+    pub fn new(w: i32, h: i32, px: Vec<u8>) -> Self { Self { w, h, px, dirty: Some(Rect::new(0, 0, w, h)), resized: true, version: 0, undo: vec![], redo: vec![], undo_bytes: 0, stroke: None } }
+    pub fn full(&self) -> Rect { Rect::new(0, 0, self.w, self.h) }
+    fn tiles_w(&self) -> i32 { (self.w + TILE - 1) / TILE }
+    fn tiles_h(&self) -> i32 { (self.h + TILE - 1) / TILE }
+    fn tile_rect(&self, tx: i32, ty: i32) -> Rect { Rect::new(tx * TILE, ty * TILE, TILE.min(self.w - tx * TILE), TILE.min(self.h - ty * TILE)) }
+    pub fn mark(&mut self, r: Rect) { let r = r.clip(self.w, self.h); if r.is_empty() { return; } self.dirty = Some(self.dirty.map_or(r, |d| d.union(&r))); self.version += 1; }
+    #[inline] pub fn get(&self, x: i32, y: i32) -> [u8; 4] { let i = ((y * self.w + x) * 4) as usize; [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]] }
+
+    pub fn begin(&mut self) { if self.stroke.is_none() { self.stroke = Some(Stroke { tiles: vec![], seen: vec![false; (self.tiles_w() * self.tiles_h()) as usize] }); } }
+    fn read_region(&self, r: Rect) -> Vec<u8> { let mut o = Vec::with_capacity((r.w * r.h * 4) as usize); for y in r.y..r.y + r.h { let i = ((y * self.w + r.x) * 4) as usize; o.extend_from_slice(&self.px[i..i + (r.w * 4) as usize]); } o }
+    fn write_region(&mut self, r: Rect, d: &[u8]) { for (j, y) in (r.y..r.y + r.h).enumerate() { let i = ((y * self.w + r.x) * 4) as usize; let n = (r.w * 4) as usize; self.px[i..i + n].copy_from_slice(&d[j * n..(j + 1) * n]); } }
+    fn save_tile(&mut self, tx: i32, ty: i32) {
+        let idx = (ty * self.tiles_w() + tx) as usize;
+        if self.stroke.is_none() { self.begin(); }
+        if self.stroke.as_ref().unwrap().seen[idx] { return; }
+        let data = self.read_region(self.tile_rect(tx, ty));
+        let s = self.stroke.as_mut().unwrap(); s.seen[idx] = true; s.tiles.push((tx, ty, data));
+    }
+    /// Save every tile overlapping `r` (call before bulk-writing into `r`) and mark it dirty.
+    pub fn touch(&mut self, r: Rect) {
+        let r = r.clip(self.w, self.h); if r.is_empty() { return; }
+        for ty in r.y / TILE..=(r.y + r.h - 1) / TILE { for tx in r.x / TILE..=(r.x + r.w - 1) / TILE { self.save_tile(tx, ty); } }
+        self.mark(r);
+    }
+    /// Write one pixel (must be inside the canvas); the tile is saved on first touch.
+    #[inline] pub fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
+        self.save_tile(x / TILE, y / TILE);
+        let i = ((y * self.w + x) * 4) as usize; self.px[i..i + 4].copy_from_slice(&c);
+        let d = self.dirty.get_or_insert(Rect::new(x, y, 1, 1)); let (x1, y1) = (d.x + d.w, d.y + d.h);
+        d.x = d.x.min(x); d.y = d.y.min(y); d.w = x1.max(x + 1) - d.x; d.h = y1.max(y + 1) - d.y; self.version += 1;
+    }
+    /// Finish the current stroke; returns whether anything was recorded.
+    pub fn end(&mut self) -> bool {
+        let Some(s) = self.stroke.take() else { return false };
+        if s.tiles.is_empty() { return false; }
+        self.redo.clear(); let e = Entry::Tiles(s.tiles); self.undo_bytes += e.bytes(); self.undo.push(e); self.trim(); true
+    }
+    fn trim(&mut self) { while self.undo.len() > 1 && (self.undo_bytes > UNDO_BUDGET || self.undo.len() > 100) { let e = self.undo.remove(0); self.undo_bytes -= e.bytes(); } }
+    /// Roll back everything painted in the current stroke (used to redraw shape previews); saved tiles are kept.
+    pub fn revert(&mut self) {
+        let Some(s) = self.stroke.take() else { return };
+        for (tx, ty, d) in &s.tiles { let r = self.tile_rect(*tx, *ty); self.write_region(r, d); self.mark(r); }
+        self.stroke = Some(s);
+    }
+    fn apply(&mut self, e: Entry) -> Entry {
+        match e {
+            Entry::Tiles(t) => Entry::Tiles(t.into_iter().map(|(tx, ty, d)| { let r = self.tile_rect(tx, ty); let cur = self.read_region(r); self.write_region(r, &d); self.mark(r); (tx, ty, cur) }).collect()),
+            Entry::Full { w, h, px } => { let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) }; self.w = w; self.h = h; self.resized = true; self.dirty = Some(self.full()); self.version += 1; old }
+        }
+    }
+    pub fn undo(&mut self) -> bool { self.end(); let Some(e) = self.undo.pop() else { return false }; self.undo_bytes -= e.bytes(); let r = self.apply(e); self.redo.push(r); true }
+    pub fn redo(&mut self) -> bool { self.end(); let Some(e) = self.redo.pop() else { return false }; let r = self.apply(e); self.undo_bytes += r.bytes(); self.undo.push(r); true }
+    pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
+    pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
+    /// Replace the whole image (possibly with a new size) as one undo step.
+    pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
+        self.end(); let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+        self.w = w; self.h = h; self.resized = true; self.dirty = Some(self.full()); self.version += 1;
+        self.redo.clear(); self.undo_bytes += old.bytes(); self.undo.push(old); self.trim();
+    }
+    /// Copy a region out.
+    pub fn crop(&self, r: Rect) -> super::ops::Img { let r = r.clip(self.w, self.h); super::ops::Img { w: r.w, h: r.h, d: self.read_region(r) } }
+    /// Write an image of the same footprint back into the canvas (tiles saved first).
+    pub fn write_img(&mut self, x: i32, y: i32, img: &super::ops::Img) { let r = Rect::new(x, y, img.w, img.h); self.touch(r); self.write_region(r, &img.d); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn undo_redo_roundtrip() {
+        let mut b = PixBuf::new(200, 100, vec![0; 200 * 100 * 4]);
+        b.begin(); b.put(5, 5, [1, 2, 3, 255]); b.put(150, 90, [9, 9, 9, 255]); assert!(b.end());
+        b.begin(); b.put(5, 5, [7, 7, 7, 255]); b.end();
+        assert_eq!(b.get(5, 5), [7, 7, 7, 255]);
+        assert!(b.undo()); assert_eq!(b.get(5, 5), [1, 2, 3, 255]);
+        assert!(b.undo()); assert_eq!(b.get(150, 90), [0; 4]);
+        assert!(b.redo()); assert!(b.redo()); assert_eq!(b.get(5, 5), [7, 7, 7, 255]); assert_eq!(b.get(150, 90), [9, 9, 9, 255]);
+    }
+    #[test] fn revert_restores_and_keeps_stroke() {
+        let mut b = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]); b.begin(); b.put(1, 1, [5; 4]); b.revert(); assert_eq!(b.get(1, 1), [0; 4]); b.put(2, 2, [6; 4]); assert!(b.end()); assert!(b.undo()); assert_eq!(b.get(2, 2), [0; 4]);
+    }
+    #[test] fn full_replace_undo() {
+        let mut b = PixBuf::new(4, 4, vec![1; 64]); b.replace_all(2, 2, vec![2; 16]); assert_eq!((b.w, b.h), (2, 2)); assert!(b.undo()); assert_eq!((b.w, b.h, b.px[0]), (4, 4, 1)); assert!(b.redo()); assert_eq!(b.w, 2);
+    }
+}
