@@ -76,6 +76,19 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
     if !meshes.is_empty() { root["meshes"] = json!(meshes); } if !textures.is_empty() { root["textures"] = json!(textures); root["images"] = json!(images); root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]); }
     if !cameras.is_empty() { root["cameras"] = json!(cameras); }
+    // ANIMATE tab clips -> glTF animations (see animate/export.rs; eased segments are baked, looping clips get the `-loop` suffix)
+    let clips = crate::tabs::animate::export::clips_out(scene, &|o| if o.is_mesh() && !o.mesh.faces.is_empty() { o.morphs.iter().filter(|mo| mo.verts.len() == o.mesh.verts.len()).map(|mo| (mo.name.clone(), mo.weight)).collect() } else { vec![] });
+    if !clips.is_empty() {
+        let mut anims = vec![];
+        for c in &clips { let (mut samplers, mut chans) = (vec![], vec![]);
+            for ch in &c.channels { let n = ch.times.len(); let tmax = ch.times.iter().cloned().fold(0.0f32, f32::max);
+                let input = { let bv = bin.view(bytemuck::cast_slice(&ch.times)); bin.accs.push(json!({"bufferView": bv, "componentType": 5126, "count": n, "type": "SCALAR", "min": [ch.times.first().copied().unwrap_or(0.0)], "max": [tmax]})); bin.accs.len() - 1 };
+                let output = bin.f32s(&ch.values, match (ch.path, ch.stride) { ("weights", _) => "SCALAR", (_, 4) => "VEC4", _ => "VEC3" }, ch.values.len() / match ch.path { "weights" => 1, _ => ch.stride }, None);
+                samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
+                chans.push(json!({"sampler": samplers.len() - 1, "target": {"node": node_of[&ch.obj], "path": ch.path}})); }
+            anims.push(json!({"name": c.name, "samplers": samplers, "channels": chans})); }
+        root["animations"] = json!(anims); root["accessors"] = json!(bin.accs); root["bufferViews"] = json!(bin.views); root["buffers"] = json!([{"byteLength": bin.data.len()}]); // refresh: animation data was appended after `root` was built
+    }
     let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); }
     if !used.is_empty() { root["extensionsUsed"] = json!(used); }
     let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } let mut b = bin.data; while b.len() % 4 != 0 { b.push(0); }

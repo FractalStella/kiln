@@ -26,6 +26,20 @@ struct VOut {
   return o;
 }
 
+// WORLD tab: tonemap (Godot modes) + an approximate glow (highlight lift, no blur) applied in game-lighting mode only.
+fn tonemap(c0: vec3<f32>) -> vec3<f32> {
+  var c = c0;
+  if (g.post.y > 0.0) { c = c + g.post.y * 0.6 * max(c - vec3<f32>(0.75), vec3<f32>(0.0)); }
+  let m = g.post.x;
+  if (m > 2.5) { // ACES (Narkowicz fit)
+    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+  } else if (m > 1.5) { // filmic (Hable)
+    let f = (c * (c * 0.15 + 0.05) + 0.004) / (c * (c * 0.15 + 0.5) + 0.06) - 0.0667;
+    let w = vec3<f32>(11.2); let ws = (w * (w * 0.15 + 0.05) + 0.004) / (w * (w * 0.15 + 0.5) + 0.06) - 0.0667;
+    c = f / ws * 1.6;
+  } else if (m > 0.5) { c = c / (c + vec3<f32>(1.0)) * 1.4; } // reinhard
+  return c;
+}
 @fragment fn fs(i: VOut, @builtin(front_facing) ff: bool) -> @location(0) vec4<f32> {
   if (g.counts.w > 0.5) { let fw = fwidth(i.bary); let e = min(min(i.bary.x / fw.x, i.bary.y / fw.y), i.bary.z / fw.z); if (e > 1.2) { discard; } }
   let psx = g.psx.x > 0.5;
@@ -61,6 +75,7 @@ struct VOut {
     if (g.fog_p.w > 0.5) { f = 1.0 - exp(-d * g.fog_p.z); }
     c = mix(c, g.fog_col.rgb, f);
   }
+  if (g.sun_dir.w > 0.5) { c = tonemap(c); }
   var o = srgb_enc(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)));
   if (psx) {
     let fc = floor(vec2<f32>(i.p.x % 4.0, i.p.y % 4.0));

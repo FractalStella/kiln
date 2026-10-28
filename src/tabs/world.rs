@@ -1,2 +1,166 @@
+//! WORLD workspace: level environment (fog, sky, ambient, sun, tonemap, glow) with a live game-lit preview of the Build scene.
+//!
+//! The environment is `BuildScene::env` (shared with Build / GLB export). The preview is Build's own renderer in game-lighting mode
+//! (see `preview.rs`); all env values are plain uniforms there, so slider drags cost one uniform write per frame - nothing scales with the scene.
+//! `Env` edits are pushed to Build's undo as one "external edit" when the pointer is released (`touch_xf`).
 use super::*;
-pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Placeholder { id: "world", title: "WORLD" }) }
+use crate::tabs::build::{self, camera::Cam, glb, helpers::HelperGeo, model::*, render, sel::Sel};
+use egui::{vec2, Color32, RichText};
+use std::sync::RwLock;
+
+pub mod preview;
+
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
+    let mut view = render::ViewOpts::default(); view.game = true; view.grid = false;
+    Box::new(WorldTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cam: Cam::default(), through: None, view, transient: HelperGeo::default(), sel: Sel::default(),
+        undo: vec![], undo_idx: 0, key: (0, 0), dirty: false, msg: String::new(), show_tres: false, framed: false })
+}
+
+pub struct WorldTab {
+    gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>, cam: Cam, through: Option<ObjId>, view: render::ViewOpts, transient: HelperGeo, sel: Sel,
+    undo: Vec<Env>, undo_idx: usize, key: (u64, u64), dirty: bool, msg: String, show_tres: bool, framed: bool,
+}
+
+fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0] }
+/// Ready-made looks (all editable afterwards).
+pub fn presets() -> Vec<(&'static str, Env)> {
+    let mk = |fog: (bool, u32, bool, f32, f32, f32), sky: (u32, u32, u32), amb: (u32, f32), sun: (bool, u32, f32, f32, f32), tone: &str, glow: bool| Env {
+        fog: Fog { on: fog.0, color: hex(fog.1), exp: fog.2, near: fog.3, far: fog.4, density: fog.5 }, sky: Sky { top: hex(sky.0), horizon: hex(sky.1), ground: hex(sky.2) }, ambient: hex(amb.0), ambient_energy: amb.1,
+        sun: Sun { on: sun.0, color: hex(sun.1), energy: sun.2, yaw: sun.3, pitch: sun.4 }, tonemap: tone.into(), glow, glow_intensity: 0.6 };
+    vec![
+        ("Dungeon (default)", Env::default()),
+        ("Noon", mk((false, 0xb8d4f0, false, 30.0, 120.0, 0.01), (0x4a86d6, 0xbcd8f2, 0x6b6a5c), (0xa8b8d0, 0.8), (true, 0xfff4e0, 1.3, 40.0, -55.0), "aces", false)),
+        ("Dusk", mk((true, 0x6a4a52, false, 10.0, 60.0, 0.02), (0x2b2f5e, 0xe08a5a, 0x2a2224), (0x8a7090, 0.55), (true, 0xff9a5a, 1.0, 250.0, -12.0), "filmic", true)),
+        ("Night", mk((true, 0x0a0f1c, true, 5.0, 30.0, 0.06), (0x03050c, 0x101a30, 0x05060a), (0x384a78, 0.35), (true, 0x8aa0ff, 0.25, 200.0, -35.0), "filmic", false)),
+        ("Swamp fog", mk((true, 0x44503c, true, 2.0, 25.0, 0.12), (0x30382c, 0x6a7a58, 0x20281c), (0x7a8a68, 0.7), (true, 0xd8e0a8, 0.5, 20.0, -40.0), "reinhard", false)),
+    ]
+}
+
+fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(label)); ui.color_edit_button_rgb(c).changed() }).inner }
+fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(egui::DragValue::new(v).speed(speed).range(range).max_decimals(3)).changed() }
+
+impl WorldTab {
+    fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) -> Action {
+        let mut act = Action::None; let cams: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect(); let e = &mut scene.env; let mut ch = false;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal(|ui| { ui.label("preset");
+                egui::ComboBox::from_id_salt("world_preset").selected_text("choose...").show_ui(ui, |ui| { for (n, p) in presets() { if ui.selectable_label(false, n).clicked() { *e = p; ch = true; } } }); });
+            egui::CollapsingHeader::new(RichText::new("Fog").strong()).default_open(true).show(ui, |ui| {
+                ch |= ui.checkbox(&mut e.fog.on, "enabled").changed(); ch |= color_row(ui, "color", &mut e.fog.color);
+                ui.horizontal(|ui| { ui.label("mode"); egui::ComboBox::from_id_salt("fogmode").selected_text(if e.fog.exp { "Exponential" } else { "Depth (PSX style)" }).show_ui(ui, |ui| {
+                    ch |= ui.selectable_value(&mut e.fog.exp, false, "Depth (PSX style)").changed(); ch |= ui.selectable_value(&mut e.fog.exp, true, "Exponential").changed(); }); });
+                if e.fog.exp { ui.horizontal(|ui| { ch |= drag(ui, "density", &mut e.fog.density, 0.002, 0.0..=1.0); }); }
+                else { ui.horizontal(|ui| { ch |= drag(ui, "near", &mut e.fog.near, 0.25, 0.0..=500.0); ch |= drag(ui, "far", &mut e.fog.far, 0.5, 0.1..=1000.0); if e.fog.far < e.fog.near + 0.1 { e.fog.far = e.fog.near + 0.1; } }); }
+            });
+            egui::CollapsingHeader::new(RichText::new("Sky").strong()).default_open(true).show(ui, |ui| {
+                ch |= color_row(ui, "top", &mut e.sky.top); ch |= color_row(ui, "horizon", &mut e.sky.horizon); ch |= color_row(ui, "ground", &mut e.sky.ground);
+                ui.small("Exports as a ProceduralSkyMaterial. With fog on the preview background is the fog colour (Godot's default: fog also covers the sky); turn fog off to see the gradient.");
+            });
+            egui::CollapsingHeader::new(RichText::new("Ambient + Sun").strong()).default_open(true).show(ui, |ui| {
+                ui.horizontal(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "E", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
+                ch |= ui.checkbox(&mut e.sun.on, "sun light").changed();
+                ui.horizontal(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "E", &mut e.sun.energy, 0.02, 0.0..=16.0); });
+                ui.horizontal(|ui| { ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0); ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0); });
+            });
+            egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
+                ui.horizontal(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
+                    for t in ["linear", "reinhard", "filmic", "aces"] { if ui.selectable_label(e.tonemap == t, t).clicked() { e.tonemap = t.into(); ch = true; } } }); });
+                ui.horizontal(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "I", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
+                ui.small("Preview glow is an approximation (highlight lift, no blur); Godot renders the real bloom.");
+            });
+            egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
+                ui.label("WORLD shows the level with game lighting + fog. The same settings are written to <name>_env.tres and <name>.tscn on export.");
+                ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)");
+                ui.horizontal_wrapped(|ui| { ui.label("camera"); if ui.selectable_label(self.through.is_none(), "free").clicked() { self.through = None; self.cam.through = None; }
+                    for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
+            });
+            ui.separator();
+            egui::CollapsingHeader::new(RichText::new("Export").strong()).default_open(true).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Save _env.tres...").clicked() { act = Action::SaveTres; }
+                    if ui.button("Godot bundle...").on_hover_text("GLB (with animations) + textures + environment + .tscn + post-import script").clicked() { act = Action::Bundle; }
+                    ui.checkbox(&mut self.show_tres, "show .tres");
+                });
+                if !self.msg.is_empty() { ui.small(&self.msg); }
+                if self.show_tres { let mut t = glb::env_tres(e); ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(12).interactive(false)); }
+            });
+        });
+        let _ = cx; if ch { self.dirty = true; } act
+    }
+}
+
+enum Action { None, SaveTres, Bundle }
+
+impl Tab for WorldTab {
+    fn id(&self) -> &'static str { "world" }
+    fn title(&self) -> &'static str { "WORLD" }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
+        if self.undo.is_empty() || (scene.sgen, scene.xgen) != self.key { self.undo = vec![scene.env.clone()]; self.undo_idx = 0; self.key = (scene.sgen, scene.xgen); }
+        if !self.framed && !scene.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, scene); }
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
+            let redo = ctx.input(|i| i.modifiers.shift);
+            if redo && self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; } else if !redo && self.undo_idx > 0 { self.undo_idx -= 1; } else { return; }
+            scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen);
+        }
+        let mut act = Action::None;
+        egui::Panel::right("world_side").default_size(320.0).show(ui, |ui| { act = self.env_panel(ui, scene, cx); });
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+            preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }
+            if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
+            preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
+            let e = &scene.env;
+            let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
+            let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());
+            let p = ui.painter_at(rect); let galley = p.layout_no_wrap(hud, egui::FontId::monospace(12.0), Color32::from_gray(235)); let r = egui::Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - galley.size().y), galley.size());
+            p.rect_filled(r.expand(4.0), 3.0, Color32::from_black_alpha(150)); p.galley(r.min, galley, Color32::WHITE);
+        });
+        // commit once the pointer is up: one undo step, one transform-counter bump (never per drag frame)
+        if self.dirty && !ctx.input(|i| i.pointer.any_down()) {
+            self.dirty = false;
+            let a = serde_json::to_string(&scene.env).unwrap_or_default(); let b = serde_json::to_string(&self.undo[self.undo_idx]).unwrap_or_default();
+            if a != b { self.undo.truncate(self.undo_idx + 1); self.undo.push(scene.env.clone()); self.undo_idx = self.undo.len() - 1; if self.undo.len() > 100 { self.undo.remove(0); self.undo_idx -= 1; } scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
+        }
+        let snapshot = if matches!(act, Action::None) { None } else { Some(scene.clone()) }; drop(g);
+        if let Some(s) = snapshot { self.export(act, &s, cx); }
+    }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        let c = &self.cam; vec![("view.json".into(), serde_json::to_vec(&serde_json::json!({"psx": self.view.psx, "target": c.target.to_array(), "yaw": c.yaw, "pitch": c.pitch, "dist": c.dist})).unwrap_or_default())]
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if let Some(v) = e.get("view.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
+            self.view.psx = v["psx"].as_bool().unwrap_or(false); let f = |k: &str| v[k].as_f64().map(|x| x as f32);
+            if let (Some(y), Some(p), Some(d), Some(t)) = (f("yaw"), f("pitch"), f("dist"), v["target"].as_array().filter(|a| a.len() == 3)) { self.cam.yaw = y; self.cam.pitch = p; self.cam.dist = d; self.cam.target = glam::Vec3::new(t[0].as_f64().unwrap_or(0.0) as f32, t[1].as_f64().unwrap_or(0.0) as f32, t[2].as_f64().unwrap_or(0.0) as f32); self.framed = true; }
+        }
+        self.undo.clear();
+    }
+    fn test_scenario(&mut self, cx: &mut TabCtx) {
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g;
+        if scene.objects.is_empty() { preview::demo_scene(scene, cx.shared); }
+        let which = std::env::var("KILN_WORLD").unwrap_or_default();
+        let mut env = presets().into_iter().find(|(n, _)| n.to_lowercase().starts_with(if which.is_empty() { "dusk" } else { &which })).map(|p| p.1).unwrap_or_default();
+        if std::env::var("KILN_NOFOG").is_ok() { env.fog.on = false; }
+        scene.env = env; scene.touch_xf(); self.dirty = true; self.framed = true; self.view.psx = std::env::var("KILN_PSX").is_ok();
+        preview::frame_all(&mut self.cam, scene); self.cam.yaw = 0.7; self.cam.pitch = 0.28; self.cam.dist *= 0.8;
+        // round-trip the export text: the .tres must reflect the edited environment
+        let t = glb::env_tres(&scene.env); assert!(t.contains(&format!("fog_enabled = {}", scene.env.fog.on)) && t.contains("tonemap_mode"));
+    }
+}
+
+impl WorldTab {
+    fn export(&mut self, act: Action, scene: &BuildScene, cx: &mut TabCtx) {
+        let base = glb::slug(&scene.name);
+        match act {
+            Action::SaveTres => { if let Some(p) = rfd::FileDialog::new().add_filter("Godot resource", &["tres"]).set_file_name(format!("{base}_env.tres")).save_file() {
+                self.msg = match std::fs::write(&p, glb::env_tres(&scene.env)) { Ok(_) => format!("Saved {}", p.display()), Err(e) => format!("Save failed: {e}") }; } }
+            Action::Bundle => { if let Some(dir) = rfd::FileDialog::new().set_title("Export Godot bundle into folder").pick_folder() {
+                let res = format!("res://levels/{base}");
+                self.msg = match glb::godot_bundle(scene, cx.shared, &res) {
+                    Ok(files) => { let n = files.len(); let r: std::io::Result<()> = files.into_iter().try_for_each(|(name, bytes)| { let p = dir.join(&name); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) });
+                        match r { Ok(_) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }
+                    Err(e) => format!("Export failed: {e}") }; } }
+            Action::None => {}
+        }
+    }
+}

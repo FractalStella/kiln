@@ -22,7 +22,9 @@ const MAX_LIGHTS: usize = 16;
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex { pub pos: [f32; 3], pub nrm: [f32; 3], pub uv: [f32; 2], pub col: [f32; 3] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Globals { view_proj: [f32; 16], inv_view_proj: [f32; 16], eye: [f32; 4], psx: [f32; 4], screen: [f32; 4], sun_dir: [f32; 4], sun_col: [f32; 4], amb_col: [f32; 4], fog_col: [f32; 4], fog_p: [f32; 4], counts: [f32; 4], lp: [[f32; 4]; MAX_LIGHTS], lc: [[f32; 4]; MAX_LIGHTS], ld: [[f32; 4]; MAX_LIGHTS] }
+struct Globals { view_proj: [f32; 16], inv_view_proj: [f32; 16], eye: [f32; 4], psx: [f32; 4], screen: [f32; 4], sun_dir: [f32; 4], sun_col: [f32; 4], amb_col: [f32; 4], fog_col: [f32; 4], fog_p: [f32; 4], counts: [f32; 4], lp: [[f32; 4]; MAX_LIGHTS], lc: [[f32; 4]; MAX_LIGHTS], ld: [[f32; 4]; MAX_LIGHTS],
+    // WORLD tab additions: post.x = tonemap (0 linear,1 reinhard,2 filmic,3 aces; game lighting only), post.y = glow intensity (0 = off), then the procedural sky colours.
+    post: [f32; 4], sky_top: [f32; 4], sky_hor: [f32; 4], sky_gnd: [f32; 4] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Inst { model: [f32; 16], nrm: [f32; 16] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -32,6 +34,8 @@ struct OvU { model: [f32; 16], p0: [f32; 4], hov: [u32; 4] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct BoxU { mvp: [f32; 16], rect: [f32; 4], n: [u32; 4] }
 
+/// Tonemap name (as stored in `Env::tonemap`) to the shader's mode number.
+pub fn tone_mode(name: &str) -> f32 { match name { "reinhard" => 1.0, "filmic" => 2.0, "aces" => 3.0, _ => 0.0 } }
 pub fn srgb_to_lin(c: f32) -> f32 { if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) } }
 pub fn lin3(c: [f32; 3]) -> [f32; 3] { [srgb_to_lin(c[0]), srgb_to_lin(c[1]), srgb_to_lin(c[2])] }
 
@@ -63,7 +67,7 @@ struct Target { w: u32, h: u32, msaa: u32, msaa_view: Option<wgpu::TextureView>,
 struct Pipes {
     scene: Vec<wgpu::RenderPipeline>, // [cull(0)/none(1)][opaque(0)/blend(1)] -> idx = cull*2 + blend
     h_lines: [wgpu::RenderPipeline; 2], h_tris: [wgpu::RenderPipeline; 2], // [depth off, depth on]
-    grid: wgpu::RenderPipeline, ov_pt: [wgpu::RenderPipeline; 2], ov_ln: [wgpu::RenderPipeline; 2], ov_tri: [wgpu::RenderPipeline; 2],
+    grid: wgpu::RenderPipeline, sky: wgpu::RenderPipeline, ov_pt: [wgpu::RenderPipeline; 2], ov_ln: [wgpu::RenderPipeline; 2], ov_tri: [wgpu::RenderPipeline; 2],
 }
 
 /// Everything the renderer needs to know about the view for one frame.
@@ -136,10 +140,13 @@ impl Renderer {
             let grid = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("grid"), layout: Some(&pl_g),
                 vertex: wgpu::VertexState { module: &m_help, entry_point: Some("vs_g"), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, true, 0), multisample: ms,
                 fragment: Some(wgpu::FragmentState { module: &m_help, entry_point: Some("fs_g"), compilation_options: Default::default(), targets: &tgt(alpha_blend) }), multiview_mask: None, cache: None });
+            let sky = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("sky"), layout: Some(&pl_g),
+                vertex: wgpu::VertexState { module: &m_help, entry_point: Some("vs_sky"), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, true, 0), multisample: ms,
+                fragment: Some(wgpu::FragmentState { module: &m_help, entry_point: Some("fs_sky"), compilation_options: Default::default(), targets: &tgt(None) }), multiview_mask: None, cache: None });
             let op = |vs: &str, fs: &str, test: bool, bias: i32| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("overlay"), layout: Some(&pl_ov),
                 vertex: wgpu::VertexState { module: &m_ov, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, test, bias), multisample: ms,
                 fragment: Some(wgpu::FragmentState { module: &m_ov, entry_point: Some(fs), compilation_options: Default::default(), targets: &tgt(alpha_blend) }), multiview_mask: None, cache: None });
-            Pipes { scene, h_lines: [hp(wgpu::PrimitiveTopology::LineList, false), hp(wgpu::PrimitiveTopology::LineList, true)], h_tris: [hp(wgpu::PrimitiveTopology::TriangleList, false), hp(wgpu::PrimitiveTopology::TriangleList, true)], grid,
+            Pipes { scene, sky, h_lines: [hp(wgpu::PrimitiveTopology::LineList, false), hp(wgpu::PrimitiveTopology::LineList, true)], h_tris: [hp(wgpu::PrimitiveTopology::TriangleList, false), hp(wgpu::PrimitiveTopology::TriangleList, true)], grid,
                 ov_pt: [op("vs_pt", "fs_pt", false, 0), op("vs_pt", "fs_pt", true, 0)], ov_ln: [op("vs_ln", "fs_ln", false, 0), op("vs_ln", "fs_ln", true, 0)], ov_tri: [op("vs_tri", "fs_tri", false, 0), op("vs_tri", "fs_tri", true, -2)] }
         };
         let pipes = [mk_pipes(1), mk_pipes(4)];
@@ -311,7 +318,8 @@ impl Renderer {
             psx: [view.psx as u32 as f32, tw as f32 * 0.5, th as f32 * 0.5, view.shading as f32], screen: [tw as f32, th as f32, scene.grid.max(0.0625), match fp.cam.view { ViewName::Front | ViewName::Back => 2.0, ViewName::Left | ViewName::Right => 0.0, _ => 1.0 }],
             sun_dir: if game { [sun.x, sun.y, sun.z, 1.0] } else { [headlight.x, headlight.y, headlight.z, 0.0] }, sun_col: [sc[0] * sunl, sc[1] * sunl, sc[2] * sunl, 0.0], amb_col: [ac[0] * env.ambient_energy * 1.6, ac[1] * env.ambient_energy * 1.6, ac[2] * env.ambient_energy * 1.6, 0.0],
             fog_col: [fc[0], fc[1], fc[2], (game && env.fog.on) as u32 as f32], fog_p: [env.fog.near, env.fog.far, env.fog.density, env.fog.exp as u32 as f32], counts: [if game { self.lights.len() as f32 } else { 0.0 }, view.grid as u32 as f32, fp.work_y, view.wire as u32 as f32],
-            lp: [[0.0; 4]; MAX_LIGHTS], lc: [[0.0; 4]; MAX_LIGHTS], ld: [[0.0; 4]; MAX_LIGHTS] };
+            lp: [[0.0; 4]; MAX_LIGHTS], lc: [[0.0; 4]; MAX_LIGHTS], ld: [[0.0; 4]; MAX_LIGHTS],
+            post: [tone_mode(&env.tonemap), if game && env.glow { env.glow_intensity } else { 0.0 }, 0.0, 0.0], sky_top: [env.sky.top[0], env.sky.top[1], env.sky.top[2], 0.0], sky_hor: [env.sky.horizon[0], env.sky.horizon[1], env.sky.horizon[2], 0.0], sky_gnd: [env.sky.ground[0], env.sky.ground[1], env.sky.ground[2], 0.0] };
         for (i, (p, c, d)) in self.lights.iter().enumerate() { gl.lp[i] = *p; gl.lc[i] = *c; gl.ld[i] = *d; }
         self.g.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&gl));
         if self.g0.as_ref().map(|g| g.1 != view.psx).unwrap_or(true) {
@@ -351,6 +359,7 @@ impl Renderer {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("build"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: color_view, depth_slice: None, resolve_target: resolve, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: bg_col[0], g: bg_col[1], b: bg_col[2], a: 1.0 }), store: wgpu::StoreOp::Store } })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
             let g0 = &self.g0.as_ref().unwrap().0;
+            if game && !env.fog.on { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); } // procedural sky gradient (fog on = fog colour, like Godot's default fog_sky_affect)
             if let Some(b) = &self.bundle { pass.execute_bundles([b]); }
             pass.set_bind_group(0, g0, &[]);
             if view.grid { pass.set_pipeline(&p.grid); pass.draw(0..3, 0..1); }

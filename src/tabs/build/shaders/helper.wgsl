@@ -39,3 +39,17 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
   let cp = g.view_proj * vec4<f32>(p, 1.0); out.d = clamp(cp.z / cp.w, 0.0, 1.0);
   return out;
 }
+
+// Procedural sky (Godot ProceduralSkyMaterial-like gradient), drawn at the far plane before the scene. Colours are display (sRGB) values.
+@vertex fn vs_sky(@builtin(vertex_index) vi: u32) -> GOut {
+  var q = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  var o: GOut; o.p = vec4<f32>(q[vi], 1.0, 1.0); o.ndc = q[vi]; return o;
+}
+@fragment fn fs_sky(i: GOut) -> @location(0) vec4<f32> {
+  let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0);
+  let d = normalize(b.xyz / b.w - a.xyz / a.w);
+  var c = g.sky_hor.rgb;
+  if (d.y >= 0.0) { c = mix(g.sky_hor.rgb, g.sky_top.rgb, 1.0 - pow(max(1.0 - d.y, 0.0), 1.0 / 0.15)); }
+  else { c = mix(g.sky_hor.rgb, g.sky_gnd.rgb, 1.0 - pow(max(1.0 + d.y, 0.0), 1.0 / 0.05)); }
+  return vec4<f32>(c, 1.0);
+}
