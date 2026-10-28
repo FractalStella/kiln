@@ -64,7 +64,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
         let (cols, rows) = (l.mesh.cols as usize, l.mesh.rows as usize);
         let uv: Vec<f32> = (0..n).flat_map(|i| [(i % (cols + 1)) as f32 / cols as f32, (i / (cols + 1)) as f32 / rows as f32]).collect();
-        let mut idx: Vec<u32> = vec![]; for j in 0..rows { for i in 0..cols { let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+        let mut idx: Vec<u32> = vec![]; for j in 0..rows { for i in 0..cols { if !l.mesh.kept(i, j) { continue; } let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
         let mut attrs = json!({}); attrs["POSITION"] = json!(bin.f32s(&pos, "VEC3", n, Some((mn, mx)))); attrs["TEXCOORD_0"] = json!(bin.f32s(&uv, "VEC2", n, None));
         let ia = bin.acc(bytemuck::cast_slice(&idx), Some(34963), 5125, idx.len(), "SCALAR", None, false);
         let mut skin_ix: Option<usize> = None;

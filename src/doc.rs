@@ -21,6 +21,18 @@ impl PickMask {
     }
     pub fn hit(&self, u: f32, v: f32) -> bool { let (x, y) = (((u * self.w as f32) as i32).clamp(0, self.w as i32 - 1), ((v * self.h as f32) as i32).clamp(0, self.h as i32 - 1)); self.a[(y as u32 * self.w + x as u32) as usize] > 12 }
 }
+impl LayerData {
+    /// Cells of the grid that touch the layer's non-transparent area (from the 1/8-res pick mask; no pixel readback).
+    pub fn tight_cells(&self) -> Vec<bool> {
+        let (cols, rows) = (self.mesh.cols as usize, self.mesh.rows as usize); let (pw, ph) = (self.pick.w as usize, self.pick.h as usize);
+        (0..rows * cols).map(|k| { let (i, j) = (k % cols, k / cols);
+            let (x0, x1) = (i * pw / cols, ((i + 1) * pw + cols - 1) / cols); let (y0, y1) = (j * ph / rows, ((j + 1) * ph + rows - 1) / rows);
+            (y0..y1.min(ph).max(y0 + 1).min(ph)).any(|y| (x0..x1.min(pw).max(x0 + 1).min(pw)).any(|x| self.pick.a[y * pw + x] > 0)) }).collect()
+    }
+    fn keep_cells(&self) -> Vec<bool> { if self.mesh.tight { self.tight_cells() } else { vec![] } }
+    /// Rebuild the GPU grid from `mesh` (cols, rows, tight).
+    pub fn rebuild_geo(&mut self, g: &Gpu) { self.mesh.keep = self.keep_cells(); self.geo = LayerGeo::with_cells(g, self.mesh.cols, self.mesh.rows, &self.mesh.keep); }
+}
 pub enum Kind { Group { children: Vec<Id> }, Layer(LayerData) }
 pub struct Node { pub name: String, pub parent: Option<Id>, pub hidden: bool, pub xf: Xf, pub kind: Kind }
 pub struct Doc {
@@ -65,7 +77,7 @@ impl Doc {
                     let clip = clip_base.and_then(|i| ids.get(i).copied());
                     self.nodes.push(Node { name, parent, hidden, xf: Xf { x: l[0], y: l[1], alpha: opacity, ..Default::default() }, kind: Kind::Layer(LayerData {
                         w, h, pivot: [0.5, 0.5], src: [x as f32, y as f32, w as f32, h as f32], blend, tint: [1.0; 3], color: GpuTex::rgba8(g, w, h, &rgba), geo: LayerGeo::new(g, cols, rows), masks: gm, clip,
-                        mesh: Mesh { cols, rows, off: vec![] }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &rgba) }) });
+                        mesh: Mesh { cols, rows, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &rgba) }) });
                     ids.push(id);
                 }
             }
@@ -99,7 +111,7 @@ impl Doc {
     }
     /// Resize a layer's grid mesh (drops rest offsets, deform keys and skin weights, which no longer fit).
     pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {
-        if let Some(l) = self.layer_mut(id) { l.mesh = Mesh { cols: cols.clamp(1, 60), rows: rows.clamp(1, 60), off: vec![] }; l.geo = LayerGeo::new(g, l.mesh.cols, l.mesh.rows); l.bind = None; }
+        if let Some(l) = self.layer_mut(id) { let tight = l.mesh.tight; l.mesh = Mesh { cols: cols.clamp(1, 60), rows: rows.clamp(1, 60), tight, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
         for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.ffd.clear(); } }
     }
 }
@@ -126,8 +138,8 @@ impl Doc {
             if let (Kind::Group { children }, Some(c)) = (&mut n.kind, ns.children) { *children = c; }
             if let (Kind::Layer(l), Some(ls)) = (&mut n.kind, ns.layer) {
                 l.pivot = ls.pivot; l.blend = Blend::ALL[(ls.blend as usize).min(19)]; l.tint = ls.tint; l.bind = ls.bind; l.fx = ls.fx; l.clip = ls.clip;
-                if l.geo.cols != ls.mesh.cols || l.geo.rows != ls.mesh.rows { l.geo = LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows); }
-                l.mesh = ls.mesh;
+                let rebuild = l.geo.cols != ls.mesh.cols || l.geo.rows != ls.mesh.rows || l.mesh.tight != ls.mesh.tight;
+                l.mesh = ls.mesh; if rebuild { l.rebuild_geo(g); } else { l.mesh.keep = l.keep_cells(); }
             }
         }
         self.roots = st.roots; self.bones = st.bones; self.anims = st.anims; self.next_id = st.next_id;
@@ -162,8 +174,8 @@ impl Doc {
         for (id, ns) in st.nodes.into_iter().enumerate() {
             let kind = if let Some(ls) = ns.layer {
                 let lm = p.layers.get(&id).ok_or_else(|| anyhow::anyhow!("missing layer meta {id}"))?; let (w, h, rgba) = tex(id).ok_or_else(|| anyhow::anyhow!("missing pixels for layer {id}"))?;
-                Kind::Layer(LayerData { w, h, pivot: ls.pivot, src: lm.src, blend: Blend::ALL[(ls.blend as usize).min(19)], tint: ls.tint, color: GpuTex::rgba8(g, w, h, &rgba), geo: LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows),
-                    masks: lm.masks.iter().filter_map(|i| masks.get(*i).cloned().flatten()).collect(), clip: ls.clip, mesh: ls.mesh, bind: ls.bind, fx: ls.fx, pick: PickMask::from_rgba(w, h, &rgba) })
+                { let mut ld = LayerData { w, h, pivot: ls.pivot, src: lm.src, blend: Blend::ALL[(ls.blend as usize).min(19)], tint: ls.tint, color: GpuTex::rgba8(g, w, h, &rgba), geo: LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows),
+                    masks: lm.masks.iter().filter_map(|i| masks.get(*i).cloned().flatten()).collect(), clip: ls.clip, mesh: ls.mesh, bind: ls.bind, fx: ls.fx, pick: PickMask::from_rgba(w, h, &rgba) }; if ld.mesh.tight { ld.rebuild_geo(g); } Kind::Layer(ld) }
             } else { Kind::Group { children: ns.children.unwrap_or_default() } };
             nodes.push(Node { name: ns.name, parent: ns.parent, hidden: ns.hidden, xf: ns.xf, kind });
         }
