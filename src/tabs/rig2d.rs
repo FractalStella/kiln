@@ -267,14 +267,17 @@ impl Rig2d {
         if self.loading.is_some() { ctx.request_repaint(); }
         if self.playing { self.advance(dt); ctx.request_repaint(); self.dirty = true; }
         ctx.input(|i| { if let Some(f) = i.raw.dropped_files.first().map(|f| f.path().to_path_buf()) { self.start_open(f); } });
-        let typing = ctx.egui_wants_keyboard_input();
+        // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
+        if let Some(id) = ctx.memory(|m| m.focused()) { if !ctx.text_edit_focused() { ctx.memory_mut(|m| m.surrender_focus(id)); } }
+        let typing = ctx.text_edit_focused();
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) { self.open_dialog(); }
         if !typing {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
             let k = |key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
             if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot }
-            if k(egui::Key::Tab) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
+            // egui's focus navigation consumes Tab from `events`; the raw event list still has it
+            if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { self.key_selected(); }
             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.key_sel.is_some() { self.delete_key() } else if self.mode == Mode::Setup { self.delete_sel() } }
             if k(egui::Key::Escape) { if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
@@ -640,7 +643,7 @@ impl Rig2d {
             else if let (Some(tr), None, Sel::Node(i)) = (tr, chan, self.sel) { for (ix, k) in tr.ffd.iter().enumerate() { add(k.t, KeyRef::Ffd(i, ix), true); } }
         }
         let px = t2x(self.t); painter.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 106, 26)));
-        if resp.drag_started() || resp.clicked() { if let Some(p) = resp.interact_pointer_pos() {
+        if resp.drag_started() || resp.clicked() { if let Some(p) = (if resp.drag_started() { ui.input(|i| i.pointer.press_origin()) } else { None }).or(resp.interact_pointer_pos()) {
             let hit = keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap());
             if let Some((kp, kr)) = hit { self.key_sel = Some(*kr); self.t = x2t(kp.x); self.drag = Some(Drag::Key); } else { self.key_sel = None; self.drag = Some(Drag::Pan); self.t = x2t(p.x); }
             self.dirty = true; self.refresh_pose();
@@ -731,7 +734,7 @@ impl Rig2d {
         for i in 0..n_fx {
             let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break }; let fx = &mut l.fx[i]; let Some(def) = fx_def(&fx.ty) else { continue };
             egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.horizontal(|ui| { changed |= ui.checkbox(&mut fx.on, "").changed(); committed |= changed; ui.label(egui::RichText::new(def.label).strong().color(accent())).on_hover_text(def.desc); if ui.small_button("x").clicked() { remove = Some(i); } });
+                ui.horizontal(|ui| { let on = ui.checkbox(&mut fx.on, "").changed(); changed |= on; committed |= on; ui.label(egui::RichText::new(def.label).strong().color(accent())).on_hover_text(def.desc); if ui.small_button("x").clicked() { remove = Some(i); } });
                 for p in def.params {
                     let mut v = fx.param(p.key);
                     if !p.choice.is_empty() { let mut ix = v as usize; egui::ComboBox::from_id_salt((id, i, p.key)).selected_text(p.choice[ix.min(p.choice.len() - 1)]).show_ui(ui, |ui| { for (k, c) in p.choice.iter().enumerate() { if ui.selectable_value(&mut ix, k, *c).changed() { committed = true; } } }); if ix as f32 != v { fx.p.insert(p.key.into(), ix as f32); changed = true; } }
