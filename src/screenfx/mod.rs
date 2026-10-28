@@ -94,3 +94,7 @@ pub fn demo_scene(w: u32, h: u32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timetests;
+#[cfg(test)]
+mod timetests2;

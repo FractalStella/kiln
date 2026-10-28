@@ -10,9 +10,19 @@ use super::lib::{PKind, Template};
 pub const PRELUDE: &str = r#"
 float sat(float v) { return clamp(v, 0.0, 1.0); }
 vec3 sat3(vec3 v) { return clamp(v, vec3(0.0), vec3(1.0)); }
-float hash11(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
-float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec2 hash22(vec2 p) { return vec2(hash21(p), hash21(p + vec2(17.3, 5.7))); }
+uint pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
+uint hash_u(int x, int y, int z) { return pcg(uint(x) + pcg(uint(y) + pcg(uint(z) + 1013904223u))); }
+float u2f(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+float hash31(vec3 p) { return u2f(hash_u(int(floor(p.x)), int(floor(p.y)), int(floor(p.z)))); }
+float hash21(vec2 p) { return u2f(hash_u(int(floor(p.x)), int(floor(p.y)), 0)); }
+float hash11(float n) { return u2f(hash_u(int(floor(n)), 0, 7)); }
+vec2 hash22(vec2 p) { uint h = hash_u(int(floor(p.x)), int(floor(p.y)), 1); return vec2(u2f(h), u2f(pcg(h ^ 2654435769u))); }
+float sinr(float x) { return sin(TAU * fract(x * 0.15915494)); }
+float cosr(float x) { return cos(TAU * fract(x * 0.15915494)); }
+vec4 gridp(vec2 p, vec2 t) { vec2 ti = floor(t); vec2 tf = t - ti; vec2 q = p - tf; vec2 c = floor(q); return vec4(c - ti, q - c); }
+float fitk(float rmax) { return min(1.0, 1.0 / max(rmax, 0.0001)); }
+float framei(float rate) { float f = floor(TIME * rate); if (LOOP > 0.0) { f = fmodf(f, max(floor(LOOP * rate + 0.5), 1.0)); } return f; }
+float reach(float rcells) { if (rcells > 0.45) { return 2.0; } return 1.0; }
 float vnoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (vec2(3.0) - 2.0 * f);
   float a = hash21(i); float b = hash21(i + vec2(1.0, 0.0)); float cc = hash21(i + vec2(0.0, 1.0)); float d = hash21(i + vec2(1.0, 1.0));
@@ -81,12 +91,12 @@ fn lex(src: &str) -> Vec<Tok> {
     }
     out
 }
-fn is_type(s: &str) -> bool { matches!(s, "float" | "int" | "bool" | "vec2" | "vec3" | "vec4") }
-fn wty(t: &str) -> String { match t { "float" => "f32".into(), "int" => "i32".into(), "bool" => "bool".into(), v => format!("{v}<f32>") } }
+fn is_type(s: &str) -> bool { matches!(s, "float" | "int" | "uint" | "bool" | "vec2" | "vec3" | "vec4") }
+fn wty(t: &str) -> String { match t { "float" => "f32".into(), "int" => "i32".into(), "uint" => "u32".into(), "bool" => "bool".into(), v => format!("{v}<f32>") } }
 
 /// Translate dialect text to WGSL (see [`wgsl_module`] for the full module).
 pub fn to_wgsl(src: &str, t: Option<&Template>) -> String {
-    let mut map: Vec<(String, String)> = [("RES", "u.res"), ("TIME", "u.time"), ("AMOUNT", "u.amount"), ("LIGHT", "u.light"), ("BLENDMODE", "u.bm.x"), ("MASKMODE", "u.bm.y")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    let mut map: Vec<(String, String)> = [("RES", "u.res"), ("TIME", "g_time"), ("LOOP", "u.lp.x"), ("AMOUNT", "u.amount"), ("LIGHT", "u.light"), ("BLENDMODE", "u.bm.x"), ("MASKMODE", "u.bm.y")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
     if let Some(t) = t {
         let (mut fi, mut ci) = (0usize, 0usize);
         for p in t.params { match p.kind { PKind::Color => { map.push((format!("c_{}", p.key), format!("u.col[{ci}].rgb"))); ci += 1; } _ => { map.push((format!("p_{}", p.key), format!("u.p[{}][{}]", fi / 4, fi % 4))); fi += 1; } } }
@@ -121,7 +131,7 @@ pub fn to_wgsl(src: &str, t: Option<&Template>) -> String {
                             }
                         }
                         Some(Tok::Other(o)) if o == "(" => { // constructor / cast
-                            out.push_str(&match id.as_str() { "float" => "f32".to_string(), "int" => "i32".to_string(), v => format!("{v}<f32>") }); i += 1; continue;
+                            out.push_str(&match id.as_str() { "float" => "f32".to_string(), "int" => "i32".to_string(), "uint" => "u32".to_string(), v => format!("{v}<f32>") }); i += 1; continue;
                         }
                         _ => {}
                     }
@@ -138,8 +148,9 @@ pub fn to_wgsl(src: &str, t: Option<&Template>) -> String {
 const WGSL_HEAD: &str = r#"
 const PI: f32 = 3.14159265;
 const TAU: f32 = 6.28318531;
-struct U { res: vec2<f32>, time: f32, amount: f32, light: vec2<f32>, _pad: vec2<f32>, bm: vec4<f32>, col: array<vec4<f32>, 2>, p: array<vec4<f32>, 6> };
+struct U { res: vec2<f32>, time: f32, amount: f32, light: vec2<f32>, lp: vec2<f32>, bm: vec4<f32>, col: array<vec4<f32>, 2>, p: array<vec4<f32>, 6> };
 @group(0) @binding(0) var<uniform> u: U;
+var<private> g_time: f32;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var src_t: texture_2d<f32>;
 @group(0) @binding(3) var base_t: texture_2d<f32>;
@@ -157,7 +168,9 @@ struct VOut { @builtin(position) pos: vec4<f32> };
   var o: VOut; o.pos = vec4<f32>(p[i], 0.0, 1.0); return o;
 }
 @fragment fn fs(v: VOut) -> @location(0) vec4<f32> {
-  let uv = v.pos.xy / u.res; let c = tex(uv); let r = effect(uv, c);
+  let uv = v.pos.xy / u.res; let c = tex(uv);
+  g_time = u.time; var r = effect(uv, c);
+  XFADE
   return outc(combine(c, r));
 }
 @fragment fn fs_comp(v: VOut) -> @location(0) vec4<f32> {
@@ -170,8 +183,14 @@ pub const IDENTITY: &str = "vec4 effect(vec2 uv, vec4 c) { return c; }";
 /// Complete WGSL module (entry points `vs`, `fs`, `fs_comp`) of one template.
 pub fn wgsl_module(t: Option<&Template>) -> String {
     let body = t.map(|t| t.code).unwrap_or(IDENTITY);
-    format!("{WGSL_HEAD}\n{}\n{}\n{WGSL_TAIL}", to_wgsl(PRELUDE, None), to_wgsl(body, t))
+    let tail = WGSL_TAIL.replace("XFADE", if loop_native(body) { "" } else { XFADE_WGSL });
+    format!("{WGSL_HEAD}\n{}\n{}\n{tail}", to_wgsl(PRELUDE, None), to_wgsl(body, t))
 }
+/// Templates that reference `LOOP` themselves wrap their own frame/phase indices; all others get a generic end-of-loop crossfade.
+pub fn loop_native(code: &str) -> bool { code.contains("LOOP") || code.contains("framei(") }
+/// Fraction of the loop (at its end) over which the loop crossfades back into the start.
+pub const XFADE_FRAC: f32 = 0.3;
+const XFADE_WGSL: &str = "if (u.lp.x > 0.0) { let xf = u.lp.x * 0.3; let w = clamp((u.time - (u.lp.x - xf)) / xf, 0.0, 1.0); if (w > 0.0) { g_time = u.time - u.lp.x; let r2 = effect(uv, c); r = mix(r, r2, w * w * (3.0 - 2.0 * w)); } }";
 
 /// Godot 4 `canvas_item` shader (screen-texture based: put it on a full-rect `ColorRect` in a `CanvasLayer`).
 /// `values` (item) bakes the current parameter values in as uniform defaults.
@@ -182,19 +201,20 @@ pub fn godot_shader(t: &Template, item: &super::stack::FxItem, title: &str) -> S
     s.push_str(&format!("uniform float fx_amount : hint_range(0.0, 1.0) = {};\n", f(item.amount)));
     s.push_str(&format!("uniform float fx_blend : hint_range(0.0, 8.0, 1.0) = {};  // 0 normal 1 add 2 screen 3 multiply 4 overlay 5 soft light 6 lighten 7 darken 8 difference\n", f(item.blend as f32)));
     s.push_str(&format!("uniform float fx_mask : hint_range(0.0, 2.0, 1.0) = {};  // 0 everywhere, 1 only on content, 2 only behind content\n", f(item.mask as f32)));
+    s.push_str(&format!("uniform float fx_play : hint_range(0.0, 1.0, 1.0) = {};  // 1 = animate with TIME, 0 = hold the frame at fx_offset\nuniform float fx_speed : hint_range(0.0, 8.0) = {};  // animation speed multiplier\nuniform float fx_offset = {};  // time offset in seconds\nuniform float fx_loop : hint_range(0.0, 120.0) = {};  // loop length in seconds (0 = no loop; time wraps, unlike Kiln exports there is no end crossfade here)\n", f(item.play as u32 as f32), f(item.tspeed), f(item.toffset), f(item.tloop)));
     let l = item.light.unwrap_or(t.light);
     s.push_str(&format!("uniform vec2 light_pos = vec2({}, {});\n", f(l[0]), f(l[1])));
     for p in t.params { match p.kind {
         PKind::Color => { let c = item.colors.get(p.key).copied().unwrap_or(p.color); s.push_str(&format!("uniform vec3 c_{} : source_color = vec3({}, {}, {});  // {}\n", p.key, f(c[0]), f(c[1]), f(c[2]), p.label)); }
         _ => { let v = item.params.get(p.key).copied().unwrap_or(p.def); s.push_str(&format!("uniform float p_{} : hint_range({}, {}) = {};  // {}\n", p.key, f(p.min), f(p.max), f(v), p.label)); }
     } }
-    s.push_str("\nvec2 fx_res() { return vec2(textureSize(fx_screen, 0)); }\n");
+    s.push_str("\nfloat fx_clock() { float t = TIME * fx_speed * fx_play + fx_offset; if (fx_loop > 0.0) { t = mod(t, fx_loop); } return t; }\n#define g_time fx_clock()\nvec2 fx_res() { return vec2(textureSize(fx_screen, 0)); }\n");
     s.push_str("vec4 tex(vec2 uv) { vec4 c = textureLod(fx_screen, uv, 0.0); return vec4(c.rgb * c.a, c.a); }\n");
     s.push_str("vec4 tex_base(vec2 uv) { return tex(uv); }\nfloat angle2(float y, float x) { return atan(y, x); }\nfloat fmodf(float x, float y) { return x - y * floor(x / y); }\n\n");
-    let tok = |src: &str| -> String { let mut o = String::new(); for t in lex(src) { match t { Tok::Id(x) => o.push_str(match x.as_str() { "RES" => "fx_res()", "AMOUNT" => "fx_amount", "LIGHT" => "light_pos", "BLENDMODE" => "fx_blend", "MASKMODE" => "fx_mask", y => y }), Tok::Other(x) | Tok::Ws(x) => o.push_str(&x) } } o };
+    let tok = |src: &str| -> String { let mut o = String::new(); for t in lex(src) { match t { Tok::Id(x) => o.push_str(match x.as_str() { "RES" => "fx_res()", "TIME" => "g_time", "LOOP" => "fx_loop", "AMOUNT" => "fx_amount", "LIGHT" => "light_pos", "BLENDMODE" => "fx_blend", "MASKMODE" => "fx_mask", y => y }), Tok::Other(x) | Tok::Ws(x) => o.push_str(&x) } } o };
     s.push_str(tok(PRELUDE).trim_start());
     s.push('\n'); s.push_str(&tok(t.code)); s.push('\n');
-    s.push_str("\nvoid fragment() {\n\tvec2 uv = SCREEN_UV;\n\tvec4 c = tex(uv);\n\tvec4 r = effect(uv, c);\n\tvec4 o = combine(c, r);\n\tCOLOR = vec4(o.rgb / max(o.a, 0.0001), o.a);\n}\n");
+    s.push_str(&format!("\nvoid fragment() {{\n\tvec2 uv = SCREEN_UV;\n\tvec4 c = tex(uv);\n\tvec4 r = effect(uv, c);\n\tvec4 o = combine(c, r);\n\tCOLOR = vec4(o.rgb / max(o.a, 0.0001), o.a);\n}}\n"));
     s
 }
 fn f(v: f32) -> String { if v.fract() == 0.0 { format!("{v:.1}") } else { format!("{v}") } }
