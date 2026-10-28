@@ -1,2 +1,194 @@
+//! ANIM NODES: node-graph editor (time / wave / math nodes -> UV, colour, alpha, flipbook outputs) for texture animation, with a live GPU preview
+//! (the graph is compiled to WGSL), flipbook baking and Godot shader export. Graphs are attached to shared textures (see `texgen::anim` store).
 use super::*;
-pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Placeholder { id: "nodes", title: "ANIM NODES" }) }
+use super::generate::texgen::{anim::{self, Graph, Ty, ADDABLE, OUT_ID, OUT_PORTS}, ui::{self, PrevOpts, Preview, SharedGpu, FlipSettings}, Lab};
+use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
+use serde::{Deserialize, Serialize};
+
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(NodesTab::new(gpu, rs)) }
+
+const NODE_W: f32 = 190.0; const ROW: f32 = 24.0; const HEAD: f32 = 24.0;
+const PRESETS: &[(&str, &str)] = &[("scroll", "Scroll"), ("diagonal", "Diagonal scroll"), ("water", "Water"), ("pulse", "Pulse glow"), ("flicker", "Flicker"), ("flipbook", "Flipbook"), ("spin", "Spin"), ("blink", "Blink"), ("empty", "Empty")];
+
+#[derive(Serialize, Deserialize, Default)]
+struct Saved { graphs: Vec<(u32, Graph)>, selected: Option<u32>, flip: Option<FlipSettings> }
+
+struct Link { from: u32, to: Pos2 }
+struct NodesTab {
+    gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, sel_tex: Option<u32>, sel_node: Option<u32>, scene: Rect, link: Option<Link>, playing: bool, speed: f32, t: f32,
+    pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>,
+}
+fn node_rows(g: &Graph, id: u32) -> (usize, usize, bool, usize) {
+    // (input rows, other rows, has plot, total rows)
+    let n = g.node(id).unwrap(); let d = anim::ndef(n.ty);
+    let bound: Vec<usize> = d.inputs.iter().filter_map(|i| if let anim::Dflt::Param(j) = i.d { Some(j) } else { None }).collect();
+    let free = d.params.len() - bound.len(); let sel = (!d.sels.is_empty()) as usize; let extra = if n.ty == Ty::Out { 3 } else { 0 };
+    (d.inputs.len(), sel + free + extra, n.ty == Ty::Wave, d.inputs.len() + sel + free + extra)
+}
+fn node_h(g: &Graph, id: u32) -> f32 { let (_, _, plot, total) = node_rows(g, id); HEAD + total as f32 * ROW + if plot { 48.0 } else { 0.0 } + 6.0 }
+fn in_pos(g: &Graph, id: u32, port: usize) -> Pos2 { let n = g.node(id).unwrap(); pos2(n.x, n.y + HEAD + port as f32 * ROW + ROW / 2.0) }
+fn out_pos(g: &Graph, id: u32) -> Pos2 { let n = g.node(id).unwrap(); pos2(n.x + NODE_W, n.y + HEAD / 2.0) }
+fn wire(painter: &egui::Painter, a: Pos2, b: Pos2, st: Stroke) { let dx = ((b.x - a.x).abs() * 0.5).max(50.0); painter.add(egui::epaint::CubicBezierShape::from_points_stroke([a, a + vec2(dx, 0.0), b - vec2(dx, 0.0), b], false, Color32::TRANSPARENT, st)); }
+
+impl NodesTab {
+    fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
+        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), sel_tex: None, sel_node: None, scene: Rect::ZERO, link: None, playing: true, speed: 1.0, t: 0.0, pv: Preview::default(), sgpu: SharedGpu::default(), status: String::new(), flip: FlipSettings::default(), fit_for: None }
+    }
+    fn graph(&self) -> Option<Graph> { self.sel_tex.and_then(anim::store_get) }
+    fn set_graph(&self, g: Option<Graph>) { if let Some(id) = self.sel_tex { anim::store_set(id, g); } }
+
+    fn editor(&mut self, ui: &mut egui::Ui, g: &mut Graph) -> bool {
+        let mut changed = false; let t = self.t;
+        let rect = if self.scene.is_positive() && self.fit_for == self.sel_tex { self.scene } else {
+            let mut r = Rect::NOTHING; for n in &g.nodes { r = r.union(Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id)))); } self.fit_for = self.sel_tex; r.expand(30.0) };
+        self.scene = rect;
+        let sc = egui::containers::Scene::new().zoom_range(0.25..=1.5).max_inner_size(vec2(6000.0, 6000.0)).scroll_zooms(false);
+        let mut scene = self.scene; let mut link = self.link.take(); let mut sel = self.sel_node;
+        sc.show(ui, &mut scene, |ui| {
+            let ptr = ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
+            // wires first
+            for n in &g.nodes { let ty = n.ty; for port in 0..anim::ndef(ty).inputs.len() { if let Some(s) = n.inp[port] { if g.node(s).is_some() { wire(ui.painter(), out_pos(g, s), in_pos(g, n.id, port), Stroke::new(3.0, Color32::from_rgb(190, 180, 160))); } } } }
+            if let (Some(l), Some(p)) = (&link, ptr) { wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT)); }
+            let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect(); let mut remove = None; let mut connect: Option<(u32, usize, u32)> = None; let mut cut: Option<(u32, usize)> = None; let mut start: Option<u32> = None;
+            for id in ids {
+                let (n_in, _, plot, _) = node_rows(g, id); let h = node_h(g, id); let (x, y, ty) = { let n = g.node(id).unwrap(); (n.x, n.y, n.ty) }; let d = anim::ndef(ty);
+                let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
+                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, Color32::from_black_alpha(90)); ui.painter().rect_filled(r, 3.0, Color32::from_rgb(34, 30, 25));
+                let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
+                ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
+                ui.painter().rect_stroke(r, 3.0, Stroke::new(if sel == Some(id) { 3.0 } else { 1.5 }, if sel == Some(id) { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }), egui::StrokeKind::Outside);
+                ui.painter().text(head.min + vec2(10.0, HEAD / 2.0), egui::Align2::LEFT_CENTER, d.label.to_uppercase(), egui::FontId::proportional(11.0), Color32::WHITE);
+                let hr = ui.interact(head, egui::Id::new(("nhead", id)), egui::Sense::click_and_drag());
+                if hr.clicked() || hr.drag_started() { sel = Some(id); }
+                if hr.dragged() { let dl = hr.drag_delta(); let n = g.node_mut(id).unwrap(); n.x += dl.x; n.y += dl.y; changed = true; }
+                if ty != Ty::Out {
+                    let xr = Rect::from_center_size(pos2(r.right() - 34.0, y + HEAD / 2.0), vec2(16.0, 16.0)); if ui.put(xr, egui::Button::new("x").small().frame(false)).on_hover_text("delete node").clicked() { remove = Some(id); }
+                    let o = out_pos(g, id); ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, Color32::BLACK));
+                    let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::new(("nout", id)), egui::Sense::drag()); if or.drag_started() { start = Some(id); }
+                }
+                // input rows
+                let mut row_y = y + HEAD;
+                for port in 0..n_in {
+                    let idef = &d.inputs[port]; let ip = in_pos(g, id, port); let linked = g.node(id).unwrap().inp[port].is_some_and(|s| g.node(s).is_some());
+                    ui.painter().circle(ip, 6.0, if linked { Color32::from_rgb(140, 200, 80) } else { Color32::from_rgb(90, 130, 60) }, Stroke::new(2.0, Color32::BLACK));
+                    let pr = ui.interact(Rect::from_center_size(ip, vec2(18.0, 18.0)), egui::Id::new(("nin", id, port)), egui::Sense::click_and_drag());
+                    if pr.drag_started() || pr.clicked() { if linked { cut = Some((id, port)); if let Some(s) = g.node(id).unwrap().inp[port] { if pr.drag_started() { start = Some(s); } } } }
+                    let label = if ty == Ty::Out { OUT_PORTS[port] } else { idef.label };
+                    let row = Rect::from_min_size(pos2(x + 12.0, row_y), vec2(NODE_W - 20.0, ROW));
+                    ui.painter().text(row.min + vec2(0.0, ROW / 2.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(11.0), Color32::from_gray(190));
+                    if !linked { match idef.d {
+                        anim::Dflt::Param(j) => { let pd = &d.params[j]; let mut v = g.node(id).unwrap().p[j]; let rr = Rect::from_min_size(pos2(row.right() - 76.0, row_y + 2.0), vec2(76.0, ROW - 4.0)); if ui.put(rr, egui::DragValue::new(&mut v).speed(pd.step as f64)).changed() { g.node_mut(id).unwrap().p[j] = v; changed = true; } }
+                        anim::Dflt::Time => { ui.painter().text(pos2(row.right(), row_y + ROW / 2.0), egui::Align2::RIGHT_CENTER, "TIME", egui::FontId::proportional(11.0), Color32::from_gray(120)); }
+                        anim::Dflt::Const(c) => { ui.painter().text(pos2(row.right(), row_y + ROW / 2.0), egui::Align2::RIGHT_CENTER, format!("{c}"), egui::FontId::proportional(11.0), Color32::from_gray(120)); } } }
+                    row_y += ROW;
+                }
+                // select + free params
+                if !d.sels.is_empty() { let mut s = g.node(id).unwrap().sel as usize; let rr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, ROW - 4.0));
+                    ui.put(rr, |ui: &mut egui::Ui| egui::ComboBox::from_id_salt(("nsel", id)).selected_text(format!("{}: {}", d.sel_label, d.sels[s])).width(NODE_W - 28.0).show_ui(ui, |ui| { for (k, o) in d.sels.iter().enumerate() { if ui.selectable_value(&mut s, k, *o).clicked() { changed = true; } } }).response);
+                    g.node_mut(id).unwrap().sel = s as u8; row_y += ROW; }
+                let bound: Vec<usize> = d.inputs.iter().filter_map(|i| if let anim::Dflt::Param(j) = i.d { Some(j) } else { None }).collect();
+                for (j, pd) in d.params.iter().enumerate() { if bound.contains(&j) { continue; }
+                    ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, pd.label, egui::FontId::proportional(11.0), Color32::from_gray(190));
+                    let mut v = g.node(id).unwrap().p[j]; let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0)); if ui.put(rr, egui::DragValue::new(&mut v).speed(pd.step as f64)).changed() { g.node_mut(id).unwrap().p[j] = v; changed = true; } row_y += ROW; }
+                if plot { let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0)); ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(20, 17, 13));
+                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect(); let (mut mn, mut mx) = (pts.iter().cloned().fold(f32::MAX, f32::min), pts.iter().cloned().fold(f32::MIN, f32::max)); if mx - mn < 1e-6 { mn -= 1.0; mx += 1.0; }
+                    let line: Vec<Pos2> = pts.iter().enumerate().map(|(i, v)| pos2(pr.left() + i as f32 / 80.0 * pr.width(), pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0))).collect(); ui.painter().add(egui::Shape::line(line, Stroke::new(1.5, Color32::from_rgb(255, 106, 26))));
+                    let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width(); ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, Color32::from_rgb(255, 210, 63))); row_y += 48.0; }
+                if ty == Ty::Out {
+                    ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, "flipbook", egui::FontId::proportional(11.0), Color32::from_gray(190));
+                    let (mut c, mut rw) = (g.cols, g.rows); ui.put(Rect::from_min_size(pos2(x + 78.0, row_y + 2.0), vec2(48.0, ROW - 4.0)), egui::DragValue::new(&mut c).range(1..=16).prefix("c ")); ui.put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(48.0, ROW - 4.0)), egui::DragValue::new(&mut rw).range(1..=16).prefix("r "));
+                    if c != g.cols || rw != g.rows { g.cols = c; g.rows = rw; changed = true; } row_y += ROW;
+                    ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, "glow color", egui::FontId::proportional(11.0), Color32::from_gray(190));
+                    let mut gc = g.glow; if ui.put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(40.0, ROW - 4.0)), |ui: &mut egui::Ui| ui.color_edit_button_srgb(&mut gc)).changed() { g.glow = gc; changed = true; } row_y += ROW;
+                    ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, "cols x rows > 1 = flipbook", egui::FontId::proportional(10.0), Color32::from_gray(120));
+                }
+            }
+            if let Some(i) = remove { g.remove(i); if sel == Some(i) { sel = None; } changed = true; }
+            if let Some((n, p)) = cut { if let Some(nn) = g.node_mut(n) { nn.inp[p] = None; changed = true; } }
+            if let Some(f) = start { link = Some(Link { from: f, to: Pos2::ZERO }); }
+            if let Some(l) = &link { if ui.input(|i| i.pointer.any_released()) {
+                if let Some(p) = ptr { for n in g.nodes.clone() { for port in 0..anim::ndef(n.ty).inputs.len() { if in_pos(g, n.id, port).distance(p) < 12.0 { connect = Some((n.id, port, l.from)); } } } }
+                link = None; } }
+            if let Some((to, port, from)) = connect { if !g.would_cycle(from, to) { g.node_mut(to).unwrap().inp[port] = Some(from); changed = true; } else { self.status = "That would make a loop".into(); } }
+        });
+        self.scene = scene; self.link = link; self.sel_node = sel; changed
+    }
+}
+
+impl Tab for NodesTab {
+    fn id(&self) -> &'static str { "nodes" }
+    fn title(&self) -> &'static str { "ANIM NODES" }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if self.sel_tex.is_some_and(|id| cx.shared.texture(id).is_none()) { self.sel_tex = None; }
+        if self.sel_tex.is_none() { self.sel_tex = cx.shared.textures.first().map(|t| t.id); }
+        let dt = ui.input(|i| i.stable_dt).min(0.1); if self.playing { self.t += dt * self.speed; ui.ctx().request_repaint(); }
+        let mut graph = self.graph();
+        egui::Panel::left("nd_left").default_size(240.0).show(ui, |ui| {
+            ui::section(ui, "1. Pick a texture", true, |ui| {
+                egui::ScrollArea::vertical().id_salt("nd_tex").max_height(260.0).show(ui, |ui| {
+                    for t in &cx.shared.textures { let has = anim::store_get(t.id).is_some(); if ui.selectable_label(self.sel_tex == Some(t.id), format!("{} ({}px){}", t.name, t.w, if has { "  [anim]" } else { "" })).clicked() { self.sel_tex = Some(t.id); self.sel_node = None; self.scene = Rect::ZERO; } }
+                    if cx.shared.textures.is_empty() { ui::hint(ui, "No textures yet - create one in GENERATE, PATTERNS or PAINT."); }
+                });
+            });
+            ui::section(ui, "2. Start from a preset", true, |ui| {
+                egui::Grid::new("nd_presets").num_columns(2).show(ui, |ui| { for (i, (k, l)) in PRESETS.iter().enumerate() {
+                    if ui.add_enabled(self.sel_tex.is_some(), egui::Button::new(*l)).clicked() { graph = Some(Graph::preset(k)); self.set_graph(graph.clone()); self.scene = Rect::ZERO; self.sel_node = None; }
+                    if i % 2 == 1 { ui.end_row(); } } });
+                if ui.add_enabled(graph.is_some(), egui::Button::new("Remove animation")).clicked() { graph = None; self.set_graph(None); }
+            });
+            ui::hint(ui, "Wire value nodes into the Output node. Time drives everything; waves turn it into motion. Drag from an orange dot to a green dot; click a green dot to disconnect.");
+        });
+        egui::Panel::right("nd_right").default_size(290.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui::section(ui, "Live preview (GPU)", true, |ui| {
+                ui.horizontal(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label("x"); ui.add(egui::DragValue::new(&mut self.speed).range(0.0..=8.0).speed(0.05)); });
+                let src = self.sel_tex.and_then(|id| self.sgpu.get(&self.lab, cx, id));
+                if let Some(s) = &src { let side = ui.available_width().min(260.0); self.pv.show(ui, &self.rs, &self.lab, s, &PrevOpts { reps: 3, t: self.t, guides: false, ..Default::default() }, graph.as_ref(), side); } else { ui::hint(ui, "Pick a texture."); }
+                if let Some(g) = &graph { ui.label(egui::RichText::new("Output values").small()); let o = g.eval(self.t).as_array(); egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| { for (i, n) in OUT_PORTS.iter().enumerate() { ui.weak(*n); ui.label(format!("{:.3}", o[i])); ui.end_row(); } }); }
+            });
+            ui::section(ui, "3. Export", true, |ui| {
+                let name = self.sel_tex.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone())).unwrap_or_default();
+                ui.horizontal(|ui| { ui.label("grid"); ui.add(egui::DragValue::new(&mut self.flip.cols).range(1..=16)); ui.label("x"); ui.add(egui::DragValue::new(&mut self.flip.rows).range(1..=16)); ui.label("px"); egui::ComboBox::from_id_salt("nd_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| { for n in [32, 64, 128, 256, 512] { ui.selectable_value(&mut self.flip.frame_px, n, n.to_string()); } }); });
+                ui.horizontal(|ui| { ui.label("loop seconds"); ui.add(egui::DragValue::new(&mut self.flip.duration).range(0.1..=30.0).speed(0.05)); });
+                if let (Some(g), Some(id)) = (&graph, self.sel_tex) {
+                    if let Some(s) = self.sgpu.get(&self.lab, cx, id) {
+                        if ui.button("Bake flipbook -> shared texture").clicked() { let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); let nid = cx.shared.add_texture(&format!("{name}_flipbook"), sh.w, sh.h, px); self.status = format!("Baked {}x{} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0); }
+                        if ui.button("Save sprite sheet PNG...").clicked() { let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); if let Some(p) = ui::save_png(sh.w, sh.h, &px, &format!("{}_sheet", ui::slug(&name))) { self.status = format!("Saved {p}"); } }
+                    }
+                    if ui.button("Save Godot shader...").clicked() { match g.godot_shader(&name) { Some(s) => { if let Some(p) = ui::save_text(&ui::slug(&name), "gdshader", &s) { self.status = format!("Saved {p}"); } } None => self.status = "Graph has a cycle".into() } }
+                } else { ui::hint(ui, "Pick a preset first."); }
+                if !self.status.is_empty() { ui::hint(ui, &self.status); }
+            });
+        }); });
+        egui::Panel::top("nd_tools").show(ui, |ui| { ui.horizontal_wrapped(|ui| {
+            if let Some(g) = &mut graph { let mut add = None; ui.label(egui::RichText::new("ADD").small().strong()); for ty in ADDABLE { if ui.small_button(anim::ndef(*ty).label).clicked() { add = Some(*ty); } }
+                if let Some(ty) = add { let c = self.scene.center(); let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0); self.sel_node = Some(id); self.set_graph(Some(g.clone())); }
+                if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } }
+                ui::hint(ui, "drag the header to move - Del removes - scroll/drag background to pan, ctrl+scroll zooms");
+            } else { ui::hint(ui, "Choose a texture and a preset to create an animation graph."); }
+        }); });
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(227, 216, 186).gamma_multiply(0.18))).show(ui, |ui| {
+            match graph.as_mut() {
+                Some(g) => { let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
+                None => { ui.centered_and_justified(|ui| { ui.label(if self.sel_tex.is_some() { "No animation on this texture yet. Pick a preset on the left, e.g. Scroll or Water." } else { "No texture. Create one in GENERATE or PATTERNS first." }); }); }
+            }
+        });
+    }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        serde_json::to_vec_pretty(&Saved { graphs: anim::store_all(), selected: self.sel_tex, flip: Some(self.flip.clone()) }).map(|b| vec![("graphs.json".to_string(), b)]).unwrap_or_default()
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if let Some(s) = e.get("graphs.json").and_then(|b| serde_json::from_slice::<Saved>(b).ok()) { anim::store_replace(s.graphs); self.sel_tex = s.selected; if let Some(f) = s.flip { self.flip = f; } self.scene = Rect::ZERO; }
+    }
+    fn test_scenario(&mut self, cx: &mut TabCtx) {
+        // a texture to animate, then build a graph by hand: Time -> Math(mul) -> offsets, wave -> glow
+        let n = 256u32; let mut px = vec![255u8; (n * n * 4) as usize];
+        for y in 0..n { for x in 0..n { let i = ((y * n + x) * 4) as usize; let c = if ((x / 32) + (y / 32)) % 2 == 0 { [220, 190, 120] } else { [60, 80, 120] }; px[i..i + 3].copy_from_slice(&c); } }
+        let id = cx.shared.add_texture("checker_demo", n, n, px); self.sel_tex = Some(id);
+        let mut g = Graph::preset("water"); let t = g.add(Ty::Time, 40.0, 560.0); let m = g.add(Ty::Math, 250.0, 580.0); { let nn = g.node_mut(m).unwrap(); nn.sel = 2; nn.p[1] = 0.1; nn.inp[0] = Some(t); } g.set_out(3, m);
+        let w = g.add(Ty::Wave, 210.0, 760.0); { let nn = g.node_mut(w).unwrap(); nn.p[0] = 0.5; nn.p[1] = 0.5; nn.p[3] = 0.5; } g.set_out(5, w);
+        println!("graph compile ok: {}", g.compile().is_some()); anim::store_set(id, Some(g.clone()));
+        let s = crate::tabs::generate::texgen::LabTex::from_rgba(&self.gpu, n, n, &cx.shared.texture(id).unwrap().rgba);
+        let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, &g, 4, 4, 256, 2.0); let px = sh.read(&self.gpu); println!("flipbook {}x{} baked+read {:.1} ms", sh.w, sh.h, t0.elapsed().as_secs_f32() * 1000.0);
+        cx.shared.add_texture("checker_demo_flipbook", sh.w, sh.h, px); self.t = 0.9; self.playing = false; self.scene = Rect::ZERO;
+    }
+}

@@ -1,0 +1,214 @@
+//! egui toolkit shared by the three texture workspaces: parameter sliders + colors, GPU thumbnails, tiled/animated preview, animation panel, PNG export.
+use super::{anim::{self, Graph, QuickOpts}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Family, Lab, LabTex}};
+use crate::tabs::TabCtx;
+use eframe::{egui, egui_wgpu::RenderState, wgpu};
+use egui::{vec2, Color32, RichText};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, sync::Arc};
+
+pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
+pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
+
+/// What happened to a parameter widget this frame. `released` = value is final (slider let go / typed) - the moment to publish or read back.
+#[derive(Clone, Copy, Default)]
+pub struct Change { pub changed: bool, pub released: bool }
+impl Change { pub fn or(self, o: Change) -> Change { Change { changed: self.changed || o.changed, released: self.released || o.released } }
+    pub fn of(r: &egui::Response) -> Change { Change { changed: r.changed(), released: r.drag_stopped() || (r.changed() && !r.dragged()) || r.lost_focus() && r.changed() } } }
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Vals { pub p: Vec<f32>, pub c: Vec<[u8; 3]> }
+impl Vals {
+    pub fn new(params: &[ParamDef], colors: &[ColorDef]) -> Self { Vals { p: params.iter().map(|d| d.def).collect(), c: colors.iter().map(|c| defs::hex_rgb(c.def)).collect() } }
+    /// make lengths match a definition after loading older data
+    pub fn fit(&mut self, params: &[ParamDef], colors: &[ColorDef]) { let d = Vals::new(params, colors); self.p.resize(d.p.len(), 0.0); self.c.resize(d.c.len(), [0; 3]); for (i, x) in d.p.iter().enumerate() { if i >= self.p.len() { self.p[i] = *x; } } }
+    pub fn randomize(&mut self, params: &[ParamDef], skip: &[&str], rng: &mut u64) {
+        for (i, d) in params.iter().enumerate() { if skip.contains(&d.key) { continue; } let r = rand01(rng); let x = d.min + r * (d.max - d.min); self.p[i] = if d.step > 0.0 { (((x - d.min) / d.step).round() * d.step + d.min).clamp(d.min, d.max) } else { x }; }
+    }
+}
+pub fn rand01(s: &mut u64) -> f32 { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; ((*s >> 11) as f32) / ((1u64 << 53) as f32) }
+pub fn seed_from_time() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(88172645463325252) | 1 }
+
+/// Colors then sliders for one generator / pattern / filter.
+pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v: &mut Vals) -> Change {
+    let mut ch = Change::default();
+    for (i, c) in colors.iter().enumerate() {
+        ui.horizontal(|ui| { let r = ui.color_edit_button_srgb(&mut v.c[i]); ch = ch.or(Change { changed: r.changed(), released: r.changed() }); ui.label(c.label); });
+    }
+    for (i, d) in params.iter().enumerate() { ch = ch.or(slider(ui, d.label, &mut v.p[i], d)); }
+    ch
+}
+pub fn slider(ui: &mut egui::Ui, label: &str, v: &mut f32, d: &ParamDef) -> Change {
+    ui.label(RichText::new(label).small());
+    ui.spacing_mut().slider_width = (ui.available_width() - 74.0).max(60.0);
+    let mut s = egui::Slider::new(v, d.min..=d.max); if d.step > 0.0 { s = s.step_by(d.step as f64); }
+    if d.step >= 1.0 { s = s.integer(); }
+    Change::of(&ui.add(s))
+}
+pub fn simple_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, min: f32, max: f32, step: f32) -> Change { slider(ui, label, v, &ParamDef { key: "", label: "", min, max, step, def: 0.0 }) }
+
+pub fn section(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
+    egui::CollapsingHeader::new(RichText::new(title).strong().color(ACCENT)).default_open(open).show(ui, body);
+}
+pub fn hint(ui: &mut egui::Ui, s: &str) { ui.label(RichText::new(s).small().weak()); }
+
+pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
+    let p = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")).save_file()?;
+    image::save_buffer(&p, rgba, w, h, image::ColorType::Rgba8).ok().map(|_| p.display().to_string())
+}
+pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
+    let p = rfd::FileDialog::new().set_file_name(format!("{name}.{ext}")).save_file()?; std::fs::write(&p, text).ok().map(|_| p.display().to_string())
+}
+pub fn slug(s: &str) -> String { let r: String = s.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect(); r.trim_matches('_').to_string() }
+
+/// Straight-alpha "source over destination" for overlay generators.
+pub fn alpha_over(dst: &mut [u8], src: &[u8]) {
+    use rayon::prelude::*;
+    dst.par_chunks_mut(4).zip(src.par_chunks(4)).for_each(|(d, s)| {
+        let sa = s[3] as f32 / 255.0; let da = d[3] as f32 / 255.0; let oa = sa + da * (1.0 - sa);
+        if oa <= 0.0 { return; }
+        for k in 0..3 { d[k] = ((s[k] as f32 * sa + d[k] as f32 * da * (1.0 - sa)) / oa).round() as u8; }
+        d[3] = (oa * 255.0).round() as u8;
+    });
+}
+
+// ---------------------------------------------------------------------- GPU thumbnails
+pub struct Thumbs { map: HashMap<String, (egui::TextureId, LabTex)>, budget: u32 }
+impl Default for Thumbs { fn default() -> Self { Self { map: HashMap::new(), budget: 0 } } }
+impl Thumbs {
+    pub fn new_frame(&mut self) { self.budget = 6; }
+    /// Thumbnail texture for `key`; `render` fills a 64x64 source on first use (a few per frame so the list never hitches).
+    pub fn get(&mut self, rs: &RenderState, lab: &Lab, key: &str, render: impl FnOnce(&LabTex)) -> Option<egui::TextureId> {
+        if let Some((id, _)) = self.map.get(key) { return Some(*id); }
+        if self.budget == 0 { return None; } self.budget -= 1;
+        let src = LabTex::new(&lab.gpu, 64, 64); render(&src);
+        let out = LabTex::new(&lab.gpu, 48, 48);
+        lab.draw_anim(&src, &out.view, &AnimDraw { rect: [0.0, 0.0, 48.0, 48.0], reps: 1.0, t: 0.0, layout: 0, rot: 0.0, raw: false, load: false }, None);
+        let id = rs.renderer.write().register_native_texture(&lab.gpu.device, &out.view, wgpu::FilterMode::Nearest);
+        self.map.insert(key.to_string(), (id, out)); Some(id)
+    }
+}
+/// One selectable row with a thumbnail.
+pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, selected: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
+    let vis = ui.style().visuals.clone();
+    if selected { ui.painter().rect_filled(rect, 3.0, ACCENT.gamma_multiply(0.35)); } else if resp.hovered() { ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill); }
+    let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
+    if let Some(t) = tex { ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE); } else { ui.painter().rect_filled(img, 2.0, Color32::from_gray(30)); }
+    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
+    ui.painter().text(rect.min + vec2(50.0, 22.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), if selected { Color32::WHITE } else { vis.text_color() });
+    resp
+}
+
+// ---------------------------------------------------------------------- tiled / animated preview
+#[derive(Clone, Copy)]
+pub struct PrevOpts { pub reps: u32, pub t: f32, pub layout: u32, pub rot: f32, pub guides: bool }
+impl Default for PrevOpts { fn default() -> Self { PrevOpts { reps: 1, t: 0.0, layout: 0, rot: 0.0, guides: true } } }
+
+#[derive(Default)]
+pub struct Preview { tgt: Option<LabTex>, id: Option<egui::TextureId> }
+impl Preview {
+    /// Render `src` (tiled / animated) into a texture exactly as large as the on-screen square and paint it. The GPU does all the work, every frame, in well under a millisecond.
+    pub fn show(&mut self, ui: &mut egui::Ui, rs: &RenderState, lab: &Lab, src: &LabTex, o: &PrevOpts, graph: Option<&Graph>, side_pts: f32) -> egui::Response {
+        let ppp = ui.ctx().pixels_per_point(); let px = (side_pts * ppp).round().clamp(8.0, 4096.0) as u32; let side = px as f32 / ppp;
+        let (rect, resp) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
+        if self.tgt.as_ref().map_or(true, |t| t.w != px) {
+            let t = LabTex::new(&lab.gpu, px, px); let mut r = rs.renderer.write();
+            if let Some(old) = self.id.take() { r.free_texture(&old); }
+            self.id = Some(r.register_native_texture(&lab.gpu.device, &t.view, wgpu::FilterMode::Nearest)); self.tgt = Some(t);
+        }
+        let t = self.tgt.as_ref().unwrap();
+        lab.draw_anim(src, &t.view, &AnimDraw { rect: [0.0, 0.0, px as f32, px as f32], reps: o.reps as f32, t: o.t, layout: o.layout, rot: o.rot, raw: false, load: false }, graph);
+        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        if o.guides && o.reps > 1 && o.rot == 0.0 && o.layout == 0 {
+            let st = egui::Stroke::new(1.0, Color32::from_white_alpha(46));
+            for i in 1..o.reps { let f = i as f32 / o.reps as f32; ui.painter().line_segment([rect.min + vec2(rect.width() * f, 0.0), rect.min + vec2(rect.width() * f, rect.height())], st); ui.painter().line_segment([rect.min + vec2(0.0, rect.height() * f), rect.min + vec2(rect.width(), rect.height() * f)], st); }
+            let c = o.reps as f32 / 2.0 - 0.5; let _ = c;
+        }
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+        resp
+    }
+    pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
+}
+/// The largest square that fits the remaining space (minus a footer).
+pub fn fit_side(ui: &egui::Ui, footer: f32) -> f32 { (ui.available_width().min(ui.available_height() - footer) - 6.0).max(32.0) }
+
+/// Shared-library texture cache on the GPU (id, rev) -> LabTex, used by filters and the NODES tab.
+#[derive(Default)]
+pub struct SharedGpu { map: HashMap<u32, (u32, Arc<LabTex>)> }
+impl SharedGpu {
+    pub fn get(&mut self, lab: &Lab, cx: &TabCtx, id: u32) -> Option<Arc<LabTex>> {
+        let t = cx.shared.texture(id)?;
+        if let Some((rev, g)) = self.map.get(&id) { if *rev == t.rev && g.w == t.w && g.h == t.h { return Some(g.clone()); } }
+        let g = Arc::new(LabTex::from_rgba(&lab.gpu, t.w, t.h, &t.rgba)); self.map.insert(id, (t.rev, g.clone())); Some(g)
+    }
+}
+
+// ---------------------------------------------------------------------- animate panel
+#[derive(Serialize, Deserialize, Clone)]
+pub struct FlipSettings { pub cols: u32, pub rows: u32, pub frame_px: u32, pub duration: f32 }
+impl Default for FlipSettings { fn default() -> Self { FlipSettings { cols: 4, rows: 4, frame_px: 128, duration: 2.0 } } }
+pub struct AnimPanel { pub o: QuickOpts, pub graph: Option<Graph>, pub flip: FlipSettings, prev: Preview, pub t: f32, pub playing: bool, pub status: String, pub target: Option<u32> }
+impl Default for AnimPanel { fn default() -> Self { AnimPanel { o: QuickOpts::default(), graph: None, flip: FlipSettings::default(), prev: Preview::default(), t: 0.0, playing: true, status: String::new(), target: None } } }
+impl AnimPanel {
+    pub fn rebuild(&mut self) { self.graph = anim::build_quick(&self.o); if let Some(id) = self.target { anim::store_set(id, self.graph.clone()); } }
+    /// This texture is now the animation target: adopt its stored animation, if any.
+    pub fn set_target(&mut self, id: Option<u32>) {
+        self.target = id;
+        if let Some(g) = id.and_then(anim::store_get) { if let Some(q) = &g.quick { self.o = q.clone(); } else { self.o = QuickOpts::default(); } self.graph = Some(g); } else if id.is_some() { self.rebuild(); }
+    }
+    pub fn apply_to(&mut self, id: u32) { self.target = Some(id); if self.graph.is_some() { anim::store_set(id, self.graph.clone()); } }
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, lab: &Lab, rs: &RenderState, src: Option<&LabTex>, name: &str) {
+        let mut changed = false;
+        ui.horizontal_wrapped(|ui| { for (k, label, desc) in anim::EFFECTS { if ui.selectable_label(self.o.kind == *k, *label).on_hover_text(*desc).clicked() { self.o.kind = (*k).into(); changed = true; } } });
+        hint(ui, anim::EFFECTS.iter().find(|e| e.0 == self.o.kind).map_or("", |e| e.2));
+        let k = self.o.kind.clone();
+        if k != "none" {
+            if k != "flipbook" { changed |= simple_slider(ui, "speed", &mut self.o.speed, 0.1, 4.0, 0.05).changed; }
+            if ["water", "pulse", "flicker", "blink", "breathe"].contains(&k.as_str()) { changed |= simple_slider(ui, "strength", &mut self.o.strength, 0.05, 1.0, 0.05).changed; }
+            if k == "scroll" {
+                ui.label(RichText::new("direction").small());
+                egui::Grid::new("qa_dir").spacing([2.0, 2.0]).show(ui, |ui| { for (i, (dx, dy, ch)) in [(-1, -1, "NW"), (0, -1, "N"), (1, -1, "NE"), (-1, 0, "W"), (0, 0, "."), (1, 0, "E"), (-1, 1, "SW"), (0, 1, "S"), (1, 1, "SE")].iter().enumerate() {
+                    if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy)).clicked() && (*dx != 0 || *dy != 0) { self.o.dir_x = *dx; self.o.dir_y = *dy; changed = true; }
+                    if i % 3 == 2 { ui.end_row(); } } });
+            }
+            if k == "spin" { ui.horizontal(|ui| { if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() { self.o.spin = 1.0; changed = true; } if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() { self.o.spin = -1.0; changed = true; } }); }
+            if k == "flipbook" {
+                ui.horizontal(|ui| { ui.label("cols"); changed |= ui.add(egui::DragValue::new(&mut self.o.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut self.o.rows).range(1..=16)).changed(); ui.label("fps"); changed |= ui.add(egui::DragValue::new(&mut self.o.fps).range(0.5..=60.0)).changed(); });
+                hint(ui, "Frames are read left-to-right, top-to-bottom from the texture (a sprite sheet).");
+            }
+        }
+        if changed { self.rebuild(); }
+        if let Some(s) = src {
+            ui.horizontal(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.weak(format!("t = {:.2}s", self.t)); });
+            if self.playing { self.t += ui.input(|i| i.stable_dt).min(0.1); if self.graph.is_some() { ui.ctx().request_repaint(); } }
+            let side = ui.available_width().min(230.0);
+            self.prev.show(ui, rs, lab, s, &PrevOpts { reps: 2, t: self.t, guides: false, ..Default::default() }, self.graph.as_ref(), side);
+        } else { hint(ui, "Create or select a texture to preview the animation."); }
+        let nm = self.target.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
+        match (&self.graph, &nm) { (None, Some(n)) => hint(ui, &format!("\"{n}\" is static.")), (Some(_), Some(n)) => hint(ui, &format!("Applied to \"{n}\" - editable in the NODES tab.")), (Some(_), None) => hint(ui, "Not applied yet: create the texture and the effect is attached automatically."), _ => {} }
+        if let (Some(g), Some(s)) = (self.graph.clone(), src) {
+            ui.separator(); ui.label(RichText::new("Export flipbook").strong());
+            ui.horizontal(|ui| { ui.label("grid"); ui.add(egui::DragValue::new(&mut self.flip.cols).range(1..=16)); ui.label("x"); ui.add(egui::DragValue::new(&mut self.flip.rows).range(1..=16)); ui.label("frame px"); egui::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| { for n in [32, 64, 128, 256, 512] { ui.selectable_value(&mut self.flip.frame_px, n, n.to_string()); } }); });
+            ui.horizontal(|ui| { ui.label("loop seconds"); ui.add(egui::DragValue::new(&mut self.flip.duration).range(0.1..=30.0).speed(0.05)); });
+            if ui.button("Bake flipbook texture").on_hover_text("Renders the animation on the GPU into a sprite sheet and publishes it as a shared texture").clicked() {
+                let t0 = std::time::Instant::now(); let sheet = lab.bake_flipbook(s, &g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sheet.read(&lab.gpu);
+                let id = cx.shared.add_texture(&format!("{}_flipbook", if name.is_empty() { "anim" } else { name }), sheet.w, sheet.h, px);
+                self.status = format!("Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}", self.flip.cols, self.flip.rows, sheet.w, sheet.h, t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            if !self.status.is_empty() { hint(ui, &self.status); }
+        }
+    }
+    pub fn free(&mut self, rs: &RenderState) { self.prev.free(rs); }
+}
+
+/// Shared "create texture" block: name field + Create / Update buttons. Returns (create_clicked, update_clicked).
+pub fn create_block(ui: &mut egui::Ui, name: &mut String, linked: Option<&str>, auto_update: &mut bool) -> (bool, bool) {
+    ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(name); });
+    let create = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(RichText::new("+ Create texture").strong()).fill(ACCENT.gamma_multiply(0.7))).clicked();
+    let mut update = false;
+    if let Some(l) = linked {
+        ui.horizontal(|ui| { update = ui.button(format!("Update \"{l}\"")).on_hover_text("Re-publish the current result into the linked shared texture").clicked(); });
+        ui.checkbox(auto_update, "update linked texture when a slider is released");
+    }
+    (create, update)
+}
