@@ -1,0 +1,137 @@
+//! Drawing tools operating on a `PixBuf` (symmetry, wrap, selection clipping, brush shapes, dither patterns, shapes, gradient, fill).
+use super::buf::{PixBuf, Rect};
+use super::ops::{self, Img};
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub enum Tool { Pencil, Eraser, Fill, Dither, Spray, Line, Rect, Ellipse, Gradient, Pick, Select }
+pub const TOOLS: [(Tool, &str, char); 11] = [
+    (Tool::Pencil, "Pencil", 'B'), (Tool::Eraser, "Eraser", 'E'), (Tool::Fill, "Fill", 'G'), (Tool::Dither, "Dither", 'D'), (Tool::Spray, "Spray", 'S'), (Tool::Line, "Line", 'L'),
+    (Tool::Rect, "Rect", 'R'), (Tool::Ellipse, "Ellipse", 'O'), (Tool::Gradient, "Gradient", 'J'), (Tool::Pick, "Picker", 'I'), (Tool::Select, "Select", 'M'),
+];
+pub fn hint(t: Tool) -> &'static str { match t {
+    Tool::Pencil => "LMB primary - RMB secondary - Alt = pick", Tool::Eraser => "Paints transparent", Tool::Fill => "Flood fill, tolerance in options", Tool::Dither => "Mixes primary/secondary with a pattern",
+    Tool::Spray => "Random scatter", Tool::Line => "Shift = 45 degree snap", Tool::Rect => "Shift = square", Tool::Ellipse => "Shift = circle", Tool::Gradient => "Drag primary to secondary (dither optional)",
+    Tool::Pick => "LMB = primary, RMB = secondary", Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears" } }
+pub fn is_brush(t: Tool) -> bool { matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) }
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub enum Dpat { Checker, Bayer, HLines, VLines }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Opts { pub size: i32, pub round: bool, pub fill_shape: bool, pub tol: f32, pub dpat: Dpat, pub density: f32, pub spray: f32, pub sym_x: bool, pub sym_y: bool, pub wrap: bool, pub grid: bool, pub tile: bool, pub gdither: bool }
+impl Default for Opts { fn default() -> Self { Self { size: 1, round: false, fill_shape: false, tol: 0.0, dpat: Dpat::Checker, density: 0.5, spray: 0.35, sym_x: false, sym_y: false, wrap: false, grid: true, tile: false, gdither: true } } }
+
+pub struct Ctx<'a> { pub o: &'a Opts, pub sel: Option<Rect>, pub rng: &'a mut u32 }
+impl Ctx<'_> { fn rand(&mut self) -> f32 { let mut x = *self.rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; *self.rng = x; (x >> 8) as f32 / (1 << 24) as f32 } }
+
+pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
+    let (w, h) = (b.w, b.h); let mut pts = [(x, y); 4]; let mut n = 1;
+    if !nosym { if c.o.sym_x { pts[n] = (w - 1 - x, y); n += 1; } if c.o.sym_y { pts[n] = (x, h - 1 - y); n += 1; } if c.o.sym_x && c.o.sym_y { pts[n] = (w - 1 - x, h - 1 - y); n += 1; } }
+    for &(mut px, mut py) in &pts[..n] {
+        if c.o.wrap { px = px.rem_euclid(w); py = py.rem_euclid(h); } else if px < 0 || py < 0 || px >= w || py >= h { continue; }
+        if c.sel.is_some_and(|s| !s.contains(px, py)) { continue; }
+        b.put(px, py, col);
+    }
+}
+fn stamp(b: &mut PixBuf, c: &mut Ctx, x: i32, y: i32, size: i32, round: bool, mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
+    let off = -((size - 1) / 2); let cr = (size - 1) as f32 / 2.0;
+    for j in 0..size { for i in 0..size {
+        if round && size > 2 && (i as f32 - cr).powi(2) + (j as f32 - cr).powi(2) > (size as f32 / 2.0).powi(2) - 0.2 { continue; }
+        let (px, py) = (x + off + i, y + off + j); if let Some(col) = f(c, px, py) { put(b, c, px, py, col, false); }
+    } }
+}
+fn pat_color(o: &Opts, px: i32, py: i32, a: [u8; 4], bb: [u8; 4]) -> [u8; 4] {
+    match o.dpat { Dpat::Checker => if (px + py) & 1 != 0 { bb } else { a }, Dpat::HLines => if py & 1 != 0 { bb } else { a }, Dpat::VLines => if px & 1 != 0 { bb } else { a }, Dpat::Bayer => if ops::bayer_t(px, py) < o.density { a } else { bb } }
+}
+pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8; 4], o: [u8; 4]) {
+    let (size, round) = (c.o.size, c.o.round);
+    match tool {
+        Tool::Pencil => stamp(b, c, x, y, size, round, |_, _, _| Some(a)),
+        Tool::Eraser => stamp(b, c, x, y, size, round, |_, _, _| Some([0; 4])),
+        Tool::Dither => stamp(b, c, x, y, size, round, |c, px, py| Some(pat_color(c.o, px, py, a, o))),
+        Tool::Spray => { let dens = c.o.spray * 0.5; stamp(b, c, x, y, (size * 3).max(3), true, |c, _, _| if c.rand() < dens { Some(a) } else { None }) }
+        _ => {}
+    }
+}
+/// Interpolated brush stroke between two pointer samples (no gaps however fast the pointer moves).
+pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4], o: [u8; 4]) {
+    let mut pts = vec![]; ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
+    for (i, &(x, y)) in pts.iter().enumerate() { if i == 0 && pts.len() > 1 { continue; } brush_at(b, c, tool, x, y, a, o); }
+}
+pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
+    if shift { let r = ops::constrain(tool == Tool::Line, x0, y0, x1, y1); x1 = r.0; y1 = r.1; }
+    let (size, round) = (c.o.size, c.o.round);
+    let mut pts: Vec<(i32, i32)> = vec![];
+    match tool {
+        Tool::Line => { ops::bresenham(x0, y0, x1, y1, |x, y| pts.push((x, y))); for (x, y) in pts { stamp(b, c, x, y, size, round, |_, _, _| Some(col)); } }
+        Tool::Rect => {
+            let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
+            if c.o.fill_shape { for y in ay..=by { for x in ax..=bx { put(b, c, x, y, col, false); } } }
+            else { for (p, q) in [((ax, ay), (bx, ay)), ((ax, by), (bx, by)), ((ax, ay), (ax, by)), ((bx, ay), (bx, by))] { ops::bresenham(p.0, p.1, q.0, q.1, |x, y| pts.push((x, y))); } for (x, y) in pts { stamp(b, c, x, y, size, round, |_, _, _| Some(col)); } }
+        }
+        Tool::Ellipse => { ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, |x, y| pts.push((x, y))); for (x, y) in pts { put(b, c, x, y, col, false); } }
+        _ => {}
+    }
+}
+/// Gradient over the selection (or whole canvas), written row-parallel.
+pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: [u8; 4], o: [u8; 4]) {
+    let r = c.sel.unwrap_or(b.full()).clip(b.w, b.h); if r.is_empty() { return; }
+    b.touch(r); let w = b.w as usize; let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32); let l2 = (dx * dx + dy * dy).max(1.0); let dith = c.o.gdither;
+    b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
+        for x in r.x..r.x + r.w {
+            let t = (((x - x0) as f32 * dx + (y as i32 - y0) as f32 * dy) / l2).clamp(0.0, 1.0);
+            let col = if dith { if ops::bayer_t(x, y as i32) < t { o } else { a } } else { [0, 1, 2, 3].map(|k| (a[k] as f32 + (o[k] as f32 - a[k] as f32) * t).round() as u8) };
+            row[x as usize * 4..x as usize * 4 + 4].copy_from_slice(&col);
+        }
+    });
+}
+pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
+    if x < 0 || y < 0 || x >= b.w || y >= b.h { return; }
+    if c.o.tol == 0.0 && b.get(x, y) == col { return; }
+    let spans = ops::flood_spans(&b.px, b.w, b.h, x, y, c.o.tol, c.sel); if spans.is_empty() { return; }
+    let (mut r0, mut r1) = (i32::MAX, i32::MIN); let (mut y0, mut y1) = (i32::MAX, i32::MIN);
+    for &(sy, a, z) in &spans { r0 = r0.min(a); r1 = r1.max(z); y0 = y0.min(sy); y1 = y1.max(sy); }
+    b.touch(Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1));
+    for (sy, a, z) in spans { for sx in a..=z { let i = ((sy * b.w + sx) * 4) as usize; b.px[i..i + 4].copy_from_slice(&col); } }
+}
+/// Copy `img` into the canvas at (x0,y0). `blend` skips transparent source pixels (paste); `wrap` tiles around the edges.
+pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
+    if wrap {
+        for j in 0..img.h { for i in 0..img.w { let q = ((j * img.w + i) * 4) as usize; if blend && img.d[q + 3] == 0 { continue; } b.put((x0 + i).rem_euclid(b.w), (y0 + j).rem_euclid(b.h), [img.d[q], img.d[q + 1], img.d[q + 2], img.d[q + 3]]); } }
+        return;
+    }
+    let r = Rect::new(x0, y0, img.w, img.h).clip(b.w, b.h); if r.is_empty() { return; } b.touch(r);
+    for y in r.y..r.y + r.h { for x in r.x..r.x + r.w {
+        let q = (((y - y0) * img.w + (x - x0)) * 4) as usize; if blend && img.d[q + 3] == 0 { continue; }
+        let i = ((y * b.w + x) * 4) as usize; b.px[i..i + 4].copy_from_slice(&img.d[q..q + 4]);
+    } }
+}
+pub fn clear_rect(b: &mut PixBuf, r: Rect) { let r = r.clip(b.w, b.h); if r.is_empty() { return; } b.touch(r); for y in r.y..r.y + r.h { let i = ((y * b.w + r.x) * 4) as usize; b.px[i..i + (r.w * 4) as usize].fill(0); } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn buf() -> PixBuf { PixBuf::new(32, 32, vec![0; 32 * 32 * 4]) }
+    #[test] fn fast_stroke_has_no_gaps() {
+        let o = Opts::default(); let mut rng = 1; let mut b = buf(); let mut c = Ctx { o: &o, sel: None, rng: &mut rng };
+        brush_at(&mut b, &mut c, Tool::Pencil, 0, 0, [255; 4], [0; 4]); brush_line(&mut b, &mut c, Tool::Pencil, (0, 0), (31, 20), [255; 4], [0; 4]);
+        let n = (0..32 * 32).filter(|i| b.px[i * 4 + 3] == 255).count(); assert_eq!(n, 32);
+    }
+    #[test] fn mirror_and_selection_clip() {
+        let mut o = Opts::default(); o.sym_x = true; let mut rng = 1; let mut b = buf();
+        { let mut c = Ctx { o: &o, sel: None, rng: &mut rng }; put(&mut b, &c, 2, 3, [9; 4], false); let _ = &mut c; }
+        assert_eq!(b.get(2, 3), [9; 4]); assert_eq!(b.get(29, 3), [9; 4]);
+        let c = Ctx { o: &o, sel: Some(Rect::new(0, 0, 10, 10)), rng: &mut rng }; put(&mut b, &c, 5, 5, [7; 4], false); assert_eq!(b.get(5, 5), [7; 4]); assert_eq!(b.get(26, 5), [0; 4]);
+    }
+    #[test] fn gradient_endpoints() {
+        let mut o = Opts::default(); o.gdither = false; let mut rng = 1; let mut b = buf(); let c = Ctx { o: &o, sel: None, rng: &mut rng };
+        gradient(&mut b, &c, 0, 0, 31, 0, [0, 0, 0, 255], [255, 255, 255, 255]); assert_eq!(b.get(0, 5)[0], 0); assert_eq!(b.get(31, 5)[0], 255); assert!(b.end());
+    }
+    #[test] fn fill_is_undoable() {
+        let o = Opts::default(); let mut rng = 1; let mut b = buf(); let c = Ctx { o: &o, sel: None, rng: &mut rng }; flood(&mut b, &c, 3, 3, [1, 2, 3, 255]); b.end();
+        assert_eq!(b.get(31, 31), [1, 2, 3, 255]); b.undo(); assert_eq!(b.get(31, 31), [0; 4]);
+    }
+}

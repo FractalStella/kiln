@@ -1,2 +1,618 @@
+//! PAINT: pixel-art texture painter. Textures live in `Shared`; this tab edits them through a CPU master copy (tile-based undo),
+//! displays them through a wgpu texture with sub-rect uploads, and publishes the result to `Shared` when a stroke settles.
 use super::*;
-pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Placeholder { id: "paint", title: "PAINT" }) }
+use egui::{pos2, vec2, Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke};
+use serde::{Deserialize, Serialize};
+use std::{cell::Cell, collections::HashMap, time::{Duration, Instant}};
+
+mod anim; mod buf; mod canvas; mod ops; mod tools;
+use anim::{Kind, QuickAnim};
+use buf::{PixBuf, Rect};
+use canvas::{DrawCb, GpuDoc, Pipes, U};
+use ops::Img;
+use tools::*;
+
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Paint::new(gpu, rs)) }
+
+const PUBLISH_DELAY: Duration = Duration::from_millis(120);
+
+struct Doc { id: u32, buf: PixBuf, gpu: GpuDoc, rev: u32, push_at: Cell<Option<Instant>> }
+
+struct Mv { sx: i32, sy: i32, copy: bool, fl: Img }
+struct Draw { tool: Tool, x0: i32, y0: i32, lx: i32, ly: i32, a: [u8; 4], o: [u8; 4], new_sel: bool, mv: Option<Mv> }
+enum Drag { Pan { start: Pos2, pan0: egui::Vec2 }, Pick(u8), Draw(Draw) }
+
+#[derive(Clone, Copy, PartialEq)] enum Fill { Clear, Primary, Secondary, Noise }
+#[derive(Clone, Copy, PartialEq)] enum ResizeMode { Scale, Crop }
+enum Dialog {
+    New { name: String, w: i32, h: i32, fill: Fill },
+    Resize { w: i32, h: i32, mode: ResizeMode },
+    Rename { id: u32, name: String },
+    Delete { id: u32 },
+    Import { name: String, img: Img, into: bool, w: i32, h: i32 },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Saved { opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, cur: Option<u32>, tool: Tool }
+fn default_palette() -> Vec<[u8; 3]> { ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect() }
+impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Pencil } } }
+
+struct Paint {
+    gpu: Gpu, srgb_target: bool,
+    docs: HashMap<u32, Doc>, cur: Option<u32>,
+    tool: Tool, opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, hex1: String, hex2: String,
+    zoom: f32, pan: egui::Vec2, fit_pending: bool, canvas_rect: ERect,
+    drag: Option<Drag>, sel: Option<Rect>, clip: Option<Img>, mouse: Option<(i32, i32)>, rng: u32,
+    adj: [f32; 4], extract_n: i32, quant_cols: i32, levels: i32, noise_amt: f32, off_xy: [i32; 2], seam_blend: f32,
+    anims: HashMap<u32, QuickAnim>, dialog: Option<Dialog>, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
+    status: String, start: Instant,
+}
+
+fn c32(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
+fn rgba(c: [u8; 3]) -> [u8; 4] { [c[0], c[1], c[2], 255] }
+fn is_img_ext(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) }
+
+impl Paint {
+    fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
+        rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
+        let s = Saved::default();
+        Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
+            hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+            drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now() }
+    }
+
+    // ------------------------------------------------------------ documents / shared textures
+    fn load_doc(&self, cx: &TabCtx, id: u32) -> Option<Doc> {
+        let t = cx.shared.texture(id)?;
+        Some(Doc { id, buf: PixBuf::new(t.w as i32, t.h as i32, t.rgba.to_vec()), gpu: GpuDoc::new(&self.gpu.device, t.w as i32, t.h as i32), rev: t.rev, push_at: Cell::new(None) })
+    }
+    fn publish(doc: &mut Doc, cx: &mut TabCtx) {
+        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, doc.buf.px.clone());
+        doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev); doc.push_at.set(None);
+    }
+    /// Reconcile docs with the shared library; publish settled edits. Returns the current doc (taken out of the map).
+    fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
+        let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
+        self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
+        self.anims.retain(|id, _| ids.contains(id));
+        if self.cur.is_none_or(|c| !ids.contains(&c)) { self.cur = ids.first().copied(); self.reset_view_state(); }
+        let id = self.cur?;
+        if !self.docs.contains_key(&id) { let d = self.load_doc(cx, id)?; self.docs.insert(id, d); self.fit_pending = true; }
+        let dragging = self.drag.is_some();
+        for d in self.docs.values_mut() { if let Some(t) = d.push_at.get() { if !dragging && t.elapsed() >= PUBLISH_DELAY { Self::publish(d, cx); } } }
+        self.docs.remove(&id)
+    }
+    fn reset_view_state(&mut self) { self.sel = None; self.adj = [0.0; 4]; self.drag = None; self.fit_pending = true; }
+    fn select_tex(&mut self, id: u32) { if self.cur != Some(id) { self.cur = Some(id); self.reset_view_state(); } }
+    fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 { let id = cx.shared.add_texture(name, w as u32, h as u32, px); self.select_tex(id); id }
+    fn mark_changed(doc: &Doc) { doc.push_at.set(Some(Instant::now())); }
+
+    fn thumbs(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+        self.thumbs.retain(|id, _| cx.shared.texture(*id).is_some());
+        for t in &cx.shared.textures {
+            if self.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) { continue; }
+            let s = (56.0 / t.w.max(t.h) as f32).min(1.0); let (tw, th) = (((t.w as f32 * s) as usize).max(1), ((t.h as f32 * s) as usize).max(1));
+            let mut px = Vec::with_capacity(tw * th * 4);
+            for y in 0..th { let sy = (y * t.h as usize / th).min(t.h as usize - 1); for x in 0..tw { let sx = (x * t.w as usize / tw).min(t.w as usize - 1); let i = (sy * t.w as usize + sx) * 4; px.extend_from_slice(&t.rgba[i..i + 4]); } }
+            let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
+            self.thumbs.insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
+        }
+    }
+
+    // ------------------------------------------------------------ view
+    fn fit(&mut self, doc: &Doc) {
+        let k = if self.opts.tile { 3.0 } else { 1.0 }; let r = self.canvas_rect; let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
+        self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
+        self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
+    }
+    fn to_texel(&self, p: Pos2) -> (i32, i32) { let o = self.canvas_rect.min + self.pan; (((p.x - o.x) / self.zoom).floor() as i32, ((p.y - o.y) / self.zoom).floor() as i32) }
+    fn zoom_at(&mut self, p: Pos2, f: f32) {
+        let nz = (self.zoom * f).clamp(0.02, 128.0); let m = p - self.canvas_rect.min; self.pan = m - (m - self.pan) * (nz / self.zoom); self.zoom = nz;
+    }
+
+    // ------------------------------------------------------------ colours
+    fn set_color(&mut self, n: u8, c: [u8; 3]) { if n == 2 { self.c2 = c; self.hex2 = ops::rgb2hex(c); } else { self.c1 = c; self.hex1 = ops::rgb2hex(c); } }
+    fn push_recent(&mut self, c: [u8; 3]) { self.recent.retain(|x| *x != c); self.recent.insert(0, c); self.recent.truncate(14); }
+    fn swap_colors(&mut self) { let (a, b) = (self.c1, self.c2); self.set_color(1, b); self.set_color(2, a); }
+
+    // ------------------------------------------------------------ pointer-driven drawing (also driven by the test scenario)
+    fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
+        if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); return; }
+        let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
+        let tool = self.tool; doc.buf.begin(); self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        let mut d = Draw { tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
+        let (sel, mut rng) = (self.sel, self.rng);
+        {
+            let mut c = Ctx { o: &self.opts, sel, rng: &mut rng };
+            match tool {
+                Tool::Select => {
+                    if let Some(s) = sel.filter(|s| s.contains(x, y)) { d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: doc.buf.crop(s) }); } else { self.sel = None; d.new_sel = true; }
+                }
+                Tool::Fill => { flood(&mut doc.buf, &c, x, y, a); }
+                t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
+                _ => {}
+            }
+        }
+        self.rng = rng; self.drag = Some(Drag::Draw(d));
+        if tool == Tool::Fill { self.end_draw(doc); }
+    }
+    fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
+        let (sel, mut rng) = (self.sel, self.rng); let wrap = self.opts.wrap;
+        let Some(Drag::Draw(d)) = &mut self.drag else { self.rng = rng; return };
+        let mut new_sel = None;
+        {
+            let mut c = Ctx { o: &self.opts, sel, rng: &mut rng };
+            match d.tool {
+                t if is_brush(t) => { brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o); d.lx = x; d.ly = y; }
+                Tool::Line | Tool::Rect | Tool::Ellipse => { doc.buf.revert(); shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift); }
+                Tool::Gradient => { doc.buf.revert(); gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o); }
+                Tool::Select => {
+                    if d.new_sel {
+                        let (w, h) = (doc.buf.w, doc.buf.h); let (ax, bx) = (d.x0.min(x).max(0), d.x0.max(x).min(w - 1)); let (ay, by) = (d.y0.min(y).max(0), d.y0.max(y).min(h - 1));
+                        new_sel = Some(Rect::new(ax, ay, bx - ax + 1, by - ay + 1));
+                    } else if let (Some(m), Some(s)) = (&d.mv, sel) {
+                        doc.buf.revert();
+                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
+                        if !m.copy { tools::clear_rect(&mut doc.buf, Rect::new(m.sx, m.sy, s.w, s.h)); }
+                        blit(&mut doc.buf, &m.fl, nx, ny, false, wrap);
+                        new_sel = Some(Rect::new(nx, ny, s.w, s.h));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.rng = rng; if new_sel.is_some() { self.sel = new_sel; }
+    }
+    fn end_draw(&mut self, doc: &mut Doc) {
+        let Some(d) = self.drag.take() else { return };
+        match d {
+            Drag::Draw(d) => {
+                if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) { self.sel = None; }
+                if doc.buf.end() { Self::mark_changed(doc); }
+            }
+            _ => {}
+        }
+    }
+    fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
+        if x < 0 || y < 0 || x >= doc.buf.w || y >= doc.buf.h { return; }
+        let p = doc.buf.get(x, y); let c = [p[0], p[1], p[2]]; self.set_color(button, c); self.push_recent(c);
+    }
+
+    // ------------------------------------------------------------ edits
+    fn undo(&mut self, doc: &mut Doc) { if doc.buf.undo() { self.after_history(doc); } }
+    fn redo(&mut self, doc: &mut Doc) { if doc.buf.redo() { self.after_history(doc); } }
+    fn after_history(&mut self, doc: &Doc) { self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()); Self::mark_changed(doc); }
+    fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
+        let r = if whole { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) }; let out = f(doc.buf.crop(r));
+        if out.w == r.w && out.h == r.h { doc.buf.begin(); doc.buf.write_img(r.x, r.y, &out); doc.buf.end(); }
+        else { doc.buf.replace_all(out.w, out.h, out.d); self.sel = None; self.fit_pending = true; }
+        Self::mark_changed(doc);
+    }
+    fn copy_sel(&mut self, doc: &Doc) { match self.sel { Some(s) => { self.clip = Some(doc.buf.crop(s)); self.status = "Copied".into(); } None => self.status = "Nothing selected".into() } }
+    fn clear_sel(&mut self, doc: &mut Doc) { if let Some(s) = self.sel { doc.buf.begin(); clear_rect(&mut doc.buf, s); if doc.buf.end() { Self::mark_changed(doc); } } }
+    fn paste(&mut self, doc: &mut Doc) {
+        let Some(c) = self.clip.clone() else { self.status = "Clipboard empty".into(); return };
+        let (x, y) = self.sel.map_or((0, 0), |s| (s.x, s.y)); doc.buf.begin(); blit(&mut doc.buf, &c, x, y, true, self.opts.wrap); doc.buf.end(); Self::mark_changed(doc);
+        self.sel = Some(Rect::new(x, y, c.w, c.h).clip(doc.buf.w, doc.buf.h));
+    }
+    fn apply_adj(&mut self, doc: &mut Doc) { let a = self.adj; if a == [0.0; 4] { return; } self.filter(doc, false, |mut i| { ops::hsbc(&mut i, a[0], a[1], a[2], a[3]); i }); self.adj = [0.0; 4]; }
+    fn export_png(&mut self, doc: &Doc, name: &str) {
+        let Some(p) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")).save_file() else { return };
+        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.buf.px, image::ExtendedColorType::Rgba8).and_then(|b| Ok(std::fs::write(&p, b)?)) { Ok(_) => self.status = format!("Exported {}", p.display()), Err(e) => self.status = format!("Export failed: {e}") }
+    }
+    fn start_import(&mut self, p: &std::path::Path) {
+        let Ok(b) = std::fs::read(p) else { self.status = format!("Could not read {}", p.display()); return };
+        let Some((w, h, d)) = crate::project::decode_rgba(&b) else { self.status = "Could not decode image".into(); return };
+        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
+        let (iw, ih) = (w.min(4096) as i32, h.min(4096) as i32);
+        self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: false, w: iw, h: ih });
+    }
+
+    fn draw_noise(w: i32, h: i32) -> Vec<u8> { let mut i = Img::new(w, h); i.d.chunks_mut(4).for_each(|p| p[3] = 255); i.d.chunks_mut(4).for_each(|p| p[..3].fill(128)); ops::add_noise(&mut i, 15.0, 7); i.d }
+
+    // ------------------------------------------------------------ UI
+    fn left_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.heading("Textures");
+            egui::ScrollArea::vertical().id_salt("texlist").max_height(210.0).show(ui, |ui| {
+                let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
+                for (id, name, w, h) in list {
+                    let sel = self.cur == Some(id);
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+                    let bg = if sel { Color32::from_rgb(70, 52, 30) } else if resp.hovered() { Color32::from_gray(44) } else { Color32::from_gray(30) };
+                    ui.painter().rect_filled(r, 3.0, bg);
+                    if let Some((_, th)) = self.thumbs.get(&id) { let s = th.size_vec2(); let k = (36.0 / s.x.max(s.y)).min(36.0 / s.x.max(s.y)); let ir = ERect::from_center_size(pos2(r.min.x + 22.0, r.center().y), s * k); ui.painter().rect_filled(ir, 0.0, Color32::from_gray(60)); ui.painter().image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+                    ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 5.0), egui::Align2::LEFT_TOP, &name, egui::FontId::proportional(13.0), Color32::from_gray(225));
+                    ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 22.0), egui::Align2::LEFT_TOP, format!("{w} x {h}"), egui::FontId::proportional(11.0), Color32::GRAY);
+                    if resp.clicked() { self.select_tex(id); }
+                    if resp.double_clicked() { self.dialog = Some(Dialog::Rename { id, name: name.clone() }); }
+                    resp.on_hover_text("Click to edit - double-click to rename");
+                }
+                if cx.shared.textures.is_empty() { ui.weak("No textures yet. Create one with + New or drop an image."); }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("+ New").clicked() { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
+                if ui.add_enabled(doc.is_some(), egui::Button::new("Duplicate")).clicked() { if let Some(d) = doc.as_ref() { let name = cx.shared.texture(d.id).map_or("texture".into(), |t| format!("{}_copy", t.name)); let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &name, w, h, px); } }
+                if ui.add_enabled(doc.is_some(), egui::Button::new("Resize")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); } }
+                if ui.add_enabled(doc.is_some(), egui::Button::new("Delete")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Delete { id: d.id }); } }
+            });
+            ui.separator(); ui.heading("Tools");
+            ui.horizontal_wrapped(|ui| { for (t, name, k) in TOOLS { if ui.selectable_label(self.tool == t, format!("{name} {k}")).clicked() { self.tool = t; } } });
+            ui.separator(); ui.heading("Brush & options");
+            let o = &mut self.opts; let t = self.tool;
+            if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
+                ui.horizontal(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=8)); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
+            }
+            if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
+            if t == Tool::Fill { ui.horizontal(|ui| { ui.label("Tolerance %"); ui.add(egui::DragValue::new(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
+            if t == Tool::Dither {
+                egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4 (density)", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker"); ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)"); ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines"); ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns"); });
+                if o.dpat == Dpat::Bayer { ui.add(egui::Slider::new(&mut o.density, 0.0..=1.0).step_by(0.0625).text("Density")); }
+            }
+            if t == Tool::Spray { ui.add(egui::Slider::new(&mut o.spray, 0.02..=1.0).text("Density")); }
+            if t == Tool::Gradient { ui.checkbox(&mut o.gdither, "Ordered dither"); }
+            if t == Tool::Select { if let Some(d) = doc.as_mut() {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Copy").clicked() { self.copy_sel(d); } if ui.button("Cut").clicked() { self.copy_sel(d); self.clear_sel(d); } if ui.button("Paste").clicked() { self.paste(d); }
+                    if ui.button("Clear").clicked() { self.clear_sel(d); } if ui.button("Select all").clicked() { self.sel = Some(d.buf.full()); } if ui.button("Deselect").clicked() { self.sel = None; }
+                });
+            } }
+            ui.weak(hint(t));
+            ui.separator(); ui.heading("Image file");
+            ui.horizontal(|ui| {
+                if ui.button("Import image...").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg"]).pick_file() { self.start_import(&p); } }
+                if ui.add_enabled(doc.is_some(), egui::Button::new("Export PNG")).clicked() { if let Some(d) = doc.as_ref() { let n = cx.shared.texture(d.id).map_or("texture".to_string(), |t| t.name.clone()); self.export_png(d, &n); } }
+            });
+            ui.weak("Drop an image onto the window to import it as a new texture.");
+        });
+    }
+
+    fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool) -> (Option<(u8, [u8; 3])>, Option<usize>) {
+        let mut pick = None; let mut rem = None; ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        ui.horizontal_wrapped(|ui| { for (i, c) in list.iter().enumerate() {
+            let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click()); ui.painter().rect_filled(r, 1.0, c32(*c)); resp.clone().on_hover_text(ops::rgb2hex(*c));
+            if resp.clicked() { if removable && ui.input(|i| i.modifiers.shift) { rem = Some(i); } else { pick = Some((1, *c)); } }
+            if resp.secondary_clicked() { pick = Some((2, *c)); }
+        } });
+        (pick, rem)
+    }
+
+    fn right_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::CollapsingHeader::new("Animate this texture").default_open(true).show(ui, |ui| self.anim_panel(ui, cx, doc.as_ref()));
+            egui::CollapsingHeader::new("Colour").default_open(true).show(ui, |ui| {
+                let mut c1 = self.c1; let mut c2 = self.c2;
+                ui.horizontal(|ui| { ui.label("Prim"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
+                    if ui.button("Swap (X)").clicked() { self.swap_colors(); } });
+                ui.horizontal(|ui| { ui.label("Sec "); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
+                ui.weak("Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); }
+            });
+            egui::CollapsingHeader::new("Palette").default_open(true).show(ui, |ui| {
+                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets...").show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
+                let (p, rem) = Self::swatches(ui, &self.palette.clone(), true); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); }
+                ui.weak("Click = primary - Right = secondary - Shift = remove");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("+ Primary").clicked() { self.palette.push(self.c1); } if ui.button("Clear").clicked() { self.palette.clear(); }
+                    if ui.button("Import...").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"]).pick_file() { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } } }
+                    if ui.button("Export...").clicked() { if let Some(p) = rfd::FileDialog::new().set_file_name("palette.hex").save_file() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); let _ = std::fs::write(p, t); } }
+                });
+                ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
+            });
+            egui::CollapsingHeader::new("Adjust colours").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
+        });
+    }
+
+    fn adjust_panel(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
+        for (i, (l, lo, hi)) in [("Hue", -180.0, 180.0), ("Saturation", -100.0, 100.0), ("Brightness", -100.0, 100.0), ("Contrast", -100.0, 100.0)].into_iter().enumerate() { ui.add(egui::Slider::new(&mut self.adj[i], lo..=hi).text(l).step_by(1.0)); }
+        let Some(d) = doc else { return };
+        ui.horizontal(|ui| { if ui.button("Apply").clicked() { self.apply_adj(d); } if ui.button("Reset").clicked() { self.adj = [0.0; 4]; } });
+        ui.separator();
+        macro_rules! b { ($ui:expr, $l:expr, $whole:expr, $f:expr) => { if $ui.button($l).clicked() { self.filter(d, $whole, $f); } }; }
+        ui.horizontal_wrapped(|ui| {
+            b!(ui, "Invert", false, |mut i| { ops::invert(&mut i); i }); b!(ui, "PSX 15-bit", false, |mut i| { ops::psx15(&mut i); i });
+            b!(ui, "Blur", false, |mut i| { ops::blur(&mut i); i }); b!(ui, "Sharpen", false, |mut i| { ops::sharpen(&mut i); i });
+            b!(ui, "Flip H", false, |mut i| { ops::flip_h(&mut i); i }); b!(ui, "Flip V", false, |i| ops::flip_v(&i)); b!(ui, "Rotate 90", true, |i| ops::rot90(&i));
+        });
+        let pal = self.palette.clone(); let (qc, lv, na, off, sb) = (self.quant_cols, self.levels, self.noise_amt, self.off_xy, self.seam_blend);
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.quant_cols).range(2..=256).prefix("Cols ")); b!(ui, "Quantize", false, move |mut i| { ops::quantize_median(&mut i, qc as usize); i }); });
+        b!(ui, "Snap to palette", false, move |mut i| { ops::quantize_palette(&mut i, &pal); i });
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.levels).range(2..=16).prefix("Lvl ")); b!(ui, "Dither", false, move |mut i| { ops::ordered_dither(&mut i, lv); i }); b!(ui, "Poster", false, move |mut i| { ops::posterize(&mut i, lv); i }); });
+        let seed = (self.start.elapsed().as_micros() & 0xffff_ffff) as u32;
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.noise_amt).range(0.0..=100.0).prefix("Amt ")); b!(ui, "Add noise", false, move |mut i| { ops::add_noise(&mut i, na, seed); i }); });
+        ui.separator();
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.off_xy[0]).prefix("dX ")); ui.add(egui::DragValue::new(&mut self.off_xy[1]).prefix("dY ")); });
+        ui.horizontal(|ui| { b!(ui, "Offset (wrap)", true, move |i| ops::offset_wrap(&i, off[0], off[1])); b!(ui, "Half", true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1)); });
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
+        ui.weak("Adjust ops act on the selection if one exists.");
+    }
+
+    fn anim_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: Option<&Doc>) {
+        let Some(d) = doc else { ui.weak("No texture selected."); return };
+        let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default(); let before = qa.clone();
+        ui.weak("Pick an effect. It plays here and travels with the project (paint/anims.json, plus a node graph).");
+        let side = ui.available_width().min(220.0); let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+        let ppp = ui.ctx().pixels_per_point(); let v = qa.eval(self.start.elapsed().as_secs_f64()); let (cols, rows) = qa.grid();
+        let (a, sc) = (v.rotate as f64 * std::f64::consts::TAU, v.scale.max(1e-4)); let (cs, sn) = ((a.cos() as f32) / sc, (a.sin() as f32) / sc);
+        let u = U { canvas_origin: [0.0; 2], zoom: 1.0, ppp, tex_size: [d.buf.w as f32, d.buf.h as f32], flags: if self.srgb_target { canvas::F_SRGB } else { 0 }, mode: 1, adj: [0.0; 4], sel: [0.0; 4],
+            m: [cs, -sn, sn, cs], p0: [v.off_x, v.off_y, v.bright, v.alpha], p1: [v.glow, v.frame, cols as f32, rows as f32], glow_col: [1.0, 0.812, 0.416, 1.0],
+            area: [rect.min.x * ppp, rect.min.y * ppp, rect.width() * ppp, rect.height() * ppp], reps: [2.0, 0.0, 0.0, 0.0] };
+        ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 1, u, view: d.gpu.view.clone() }));
+        ui.painter().rect_stroke(rect, 0.0, EStroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Outside);
+        if qa.kind != Kind::None { ui.ctx().request_repaint(); }
+        ui.horizontal_wrapped(|ui| { for (k, name, desc) in anim::KINDS { if ui.selectable_label(qa.kind == k, name).on_hover_text(desc).clicked() { qa.kind = k; } } });
+        ui.weak(anim::KINDS.iter().find(|k| k.0 == qa.kind).map_or("", |k| k.2));
+        let k = qa.kind;
+        if k != Kind::None && k != Kind::Flipbook { ui.add(egui::Slider::new(&mut qa.speed, 0.1..=4.0).text("speed")); }
+        if matches!(k, Kind::Water | Kind::Pulse | Kind::Flicker | Kind::Blink | Kind::Breathe) { ui.add(egui::Slider::new(&mut qa.strength, 0.05..=1.0).text("strength")); }
+        if k == Kind::Scroll { ui.horizontal(|ui| { ui.label("direction");
+            egui::Grid::new("dirpad").spacing([2.0, 2.0]).show(ui, |ui| { for (n, (dx, dy, ch)) in [(-1, -1, "NW"), (0, -1, "N"), (1, -1, "NE"), (-1, 0, "W"), (0, 0, "."), (1, 0, "E"), (-1, 1, "SW"), (0, 1, "S"), (1, 1, "SE")].into_iter().enumerate() {
+                if ui.add_sized([28.0, 20.0], egui::Button::new(ch).selected(qa.dir_x == dx && qa.dir_y == dy)).clicked() && (dx != 0 || dy != 0) { qa.dir_x = dx; qa.dir_y = dy; } if n % 3 == 2 { ui.end_row(); } } }); }); }
+        if k == Kind::Spin { ui.horizontal(|ui| { ui.label("turn"); if ui.selectable_label(qa.spin >= 0, "clockwise").clicked() { qa.spin = 1; } if ui.selectable_label(qa.spin < 0, "counter").clicked() { qa.spin = -1; } }); }
+        if k == Kind::Flipbook {
+            ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(egui::DragValue::new(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(egui::DragValue::new(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
+            ui.weak("Draw frames left to right, top to bottom on one sheet, then match columns x rows.");
+        }
+        if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
+        let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
+        ui.label(if qa.kind == Kind::None { format!("\"{name}\" is static.") } else { format!("Applied to \"{name}\".") });
+        if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the NODES tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.opts.grid, "Grid"); if ui.checkbox(&mut self.opts.tile, "Tile 3x3").changed() { self.fit_pending = true; }
+            ui.checkbox(&mut self.opts.wrap, "Wrap draw"); ui.checkbox(&mut self.opts.sym_x, "Mirror X"); ui.checkbox(&mut self.opts.sym_y, "Mirror Y");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(d) = doc.as_mut() {
+                    if ui.add_enabled(d.buf.can_redo(), egui::Button::new("Redo")).clicked() { self.redo(d); }
+                    if ui.add_enabled(d.buf.can_undo(), egui::Button::new("Undo")).clicked() { self.undo(d); }
+                    if ui.button("Fit").clicked() { self.fit_pending = true; }
+                    ui.label(format!("{}%  {}x{}", (self.zoom * 100.0).round(), d.buf.w, d.buf.h));
+                }
+            });
+        });
+    }
+
+    fn status_bar(&self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
+        ui.horizontal(|ui| {
+            let Some(d) = doc else { ui.label("No texture - create one with + New"); return };
+            ui.strong(cx.shared.texture(d.id).map_or("", |t| t.name.as_str())); ui.label(format!("{}x{}", d.buf.w, d.buf.h));
+            if let Some((x, y)) = self.mouse { if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h { let p = d.buf.get(x, y); ui.monospace(format!("{x},{y}  {}{}", ops::rgb2hex([p[0], p[1], p[2]]), if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() })); } }
+            if !self.status.is_empty() { ui.colored_label(Color32::from_rgb(232, 184, 106), &self.status); }
+        });
+    }
+
+    fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
+        let ctx = ui.ctx(); if ctx.egui_wants_keyboard_input() { return; }
+        let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers)); let mut copied = false;
+        for e in &events { match e {
+            egui::Event::Copy => { self.copy_sel(doc); copied = true; } egui::Event::Cut => { self.copy_sel(doc); self.clear_sel(doc); copied = true; }
+            egui::Event::Paste(_) => self.paste(doc),
+            egui::Event::Key { key, pressed: true, modifiers, repeat, .. } if !*repeat || matches!(key, egui::Key::OpenBracket | egui::Key::CloseBracket) => {
+                use egui::Key as K; let m = modifiers.command;
+                if m { match key { K::Z => { if modifiers.shift { self.redo(doc) } else { self.undo(doc) } } K::Y => self.redo(doc), K::A => self.sel = Some(doc.buf.full()),
+                    K::C if !copied => self.copy_sel(doc), K::X if !copied => { self.copy_sel(doc); self.clear_sel(doc); } _ => {} } continue; }
+                if let Some((t, ..)) = TOOLS.iter().find(|(_, _, c)| key.name().eq_ignore_ascii_case(&c.to_string())) { self.tool = *t; continue; }
+                match key { K::X => self.swap_colors(), K::OpenBracket => self.opts.size = (self.opts.size - 1).max(1), K::CloseBracket => self.opts.size = (self.opts.size + 1).min(8),
+                    K::H => self.opts.grid = !self.opts.grid, K::T => { self.opts.tile = !self.opts.tile; self.fit_pending = true; } K::Delete | K::Backspace => self.clear_sel(doc), K::Escape => { self.sel = None; self.adj = [0.0; 4]; } _ => {} }
+            }
+            _ => {}
+        } }
+        let _ = mods;
+    }
+
+    fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+        let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect;
+        let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+        let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(11, 10, 8));
+        let Some(d) = doc.as_mut() else { painter.text(rect.center(), egui::Align2::CENTER_CENTER, "Create a texture with + New (or drop an image)", egui::FontId::proportional(15.0), Color32::GRAY); return };
+        if self.fit_pending { self.fit(d); self.fit_pending = false; }
+        // ---- input
+        let ctx = ui.ctx().clone(); let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
+        if resp.hovered() {
+            let (scroll, zd, hp) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            if let Some(p) = hp { if scroll != 0.0 { self.zoom_at(p, (scroll * 0.004).exp()); } if zd != 1.0 { self.zoom_at(p, zd); } }
+        }
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.egui_wants_keyboard_input();
+        let events = ctx.input(|i| i.events.clone());
+        for e in events { match e {
+            egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. } if rect.contains(pos) && own(pos) && self.drag.is_none() => {
+                let (x, y) = self.to_texel(pos);
+                if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) { self.drag = Some(Drag::Pan { start: pos, pan0: self.pan }); }
+                else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary { if self.adj != [0.0; 4] { self.adj = [0.0; 4]; } self.begin_draw(d, x, y, if button == egui::PointerButton::Secondary { 2 } else { 1 }, modifiers.alt, modifiers.command); }
+            }
+            egui::Event::PointerButton { pressed: false, .. } => self.end_draw(d),
+            egui::Event::PointerMoved(pos) => {
+                let (x, y) = self.to_texel(pos); self.mouse = Some((x, y));
+                let shift = ctx.input(|i| i.modifiers.shift);
+                match &self.drag { Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start), Some(Drag::Pick(b)) => { let b = *b; self.pick_at(d, x, y, b); } Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift), None => {} }
+            }
+            egui::Event::PointerGone => { self.mouse = None; }
+            _ => {}
+        } }
+        // pan drag releases are handled by `end_draw` (take() clears any drag kind)
+        if !resp.hovered() && self.drag.is_none() { self.mouse = None; }
+        self.handle_keys(ui, d);
+        if resp.hovered() { ctx.set_cursor_icon(if space { egui::CursorIcon::Grab } else if self.tool == Tool::Pick { egui::CursorIcon::Copy } else { egui::CursorIcon::Crosshair }); }
+        // ---- GPU
+        d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
+        let ppp = ctx.pixels_per_point(); let o = rect.min + self.pan; let sel = self.sel.unwrap_or(d.buf.full());
+        let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 }; if self.opts.tile { flags |= canvas::F_TILE; } if self.opts.grid { flags |= canvas::F_GRID; } if self.adj != [0.0; 4] { flags |= canvas::F_ADJ; }
+        let u = U { canvas_origin: [o.x * ppp, o.y * ppp], zoom: self.zoom * ppp, ppp, tex_size: [d.buf.w as f32, d.buf.h as f32], flags, mode: 0, adj: self.adj, sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
+            m: [0.0; 4], p0: [0.0; 4], p1: [0.0; 4], glow_col: [0.0; 4], area: [0.0; 4], reps: [0.0; 4] };
+        painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
+        // ---- overlays (all O(1))
+        let z = self.zoom; let tp = |x: f32, y: f32| pos2(o.x + x * z, o.y + y * z); let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+        if self.opts.sym_x || self.opts.sym_y {
+            let st = EStroke::new(1.0, Color32::from_rgb(79, 209, 192));
+            if self.opts.sym_x { painter.extend(egui::Shape::dashed_line(&[tp(w / 2.0, 0.0) - vec2(0.0, 6.0), tp(w / 2.0, h) + vec2(0.0, 6.0)], st, 4.0, 4.0)); }
+            if self.opts.sym_y { painter.extend(egui::Shape::dashed_line(&[tp(0.0, h / 2.0) - vec2(6.0, 0.0), tp(w, h / 2.0) + vec2(6.0, 0.0)], st, 4.0, 4.0)); }
+        }
+        if let Some(s) = self.sel {
+            let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32)); let pts = [a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, Color32::BLACK), 5.0, 4.0)); painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, Color32::WHITE), &[5.0], &[4.0], 4.5));
+        }
+        if let (Some((mx, my)), None) = (self.mouse, &self.drag) { if resp.hovered() && !space {
+            let sz = if is_brush(self.tool) { if self.tool == Tool::Spray { (self.opts.size * 3).max(3) } else { self.opts.size } } else { 1 }; let off = -((sz - 1) / 2);
+            let r = ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
+            painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
+        } }
+        if self.drag.is_some() || d.push_at.get().is_some() { ctx.request_repaint(); }
+    }
+
+    fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let Some(dlg) = self.dialog.take() else { return }; let mut keep = true; let mut next: Option<Dialog> = None;
+        let win = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
+        let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
+            ui.horizontal(|ui| { ui.label("Width"); ui.add(egui::DragValue::new(w).range(8..=4096)); ui.label("Height"); ui.add(egui::DragValue::new(h).range(8..=4096)); });
+            ui.horizontal(|ui| { for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] { if ui.small_button(format!("{n}")).clicked() { *w = n; *h = n; } } });
+        };
+        match dlg {
+            Dialog::New { mut name, mut w, mut h, mut fill } => {
+                win("New texture").show(ctx, |ui| {
+                    ui.horizontal(|ui| { ui.label("Name"); ui.text_edit_singleline(&mut name); }); size_ui(ui, &mut w, &mut h);
+                    ui.horizontal(|ui| { ui.label("Fill"); for (f, l) in [(Fill::Clear, "Transparent"), (Fill::Primary, "Primary"), (Fill::Secondary, "Secondary"), (Fill::Noise, "Grey noise")] { ui.selectable_value(&mut fill, f, l); } });
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Create").clicked() {
+                        keep = false; let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
+                        let px = match fill { Fill::Clear => vec![0; (w * h * 4) as usize], Fill::Noise => Self::draw_noise(w, h), f => { let c = rgba(if f == Fill::Primary { self.c1 } else { self.c2 }); c.iter().copied().cycle().take((w * h * 4) as usize).collect() } };
+                        let id = self.add_tex(cx, name.trim(), w, h, px); self.docs.remove(&id); *doc = None;
+                    } });
+                });
+                if keep { next = Some(Dialog::New { name, w, h, fill }); }
+            }
+            Dialog::Resize { mut w, mut h, mut mode } => {
+                win("Resize texture").show(ctx, |ui| {
+                    size_ui(ui, &mut w, &mut h); ui.horizontal(|ui| { ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)"); ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad (top-left)"); });
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Resize").clicked() { keep = false;
+                        if let Some(d) = doc.as_mut() { let src = d.buf.crop(d.buf.full()); let out = if mode == ResizeMode::Scale { ops::resize_nearest(&src, w, h) } else { ops::crop_pad(&src, w, h) }; d.buf.replace_all(out.w, out.h, out.d); self.sel = None; self.fit_pending = true; Self::mark_changed(d); } } });
+                });
+                if keep { next = Some(Dialog::Resize { w, h, mode }); }
+            }
+            Dialog::Rename { id, mut name } => {
+                win("Rename texture").show(ctx, |ui| { let r = ui.text_edit_singleline(&mut name); r.request_focus();
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Rename").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { keep = false; if !name.trim().is_empty() { if let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id) { t.name = name.trim().to_string(); } } } }); });
+                if keep { next = Some(Dialog::Rename { id, name }); }
+            }
+            Dialog::Delete { id } => {
+                let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                win("Delete texture").show(ctx, |ui| { ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Delete").clicked() { keep = false; cx.shared.textures.retain(|t| t.id != id); self.docs.remove(&id); self.thumbs.remove(&id); self.anims.remove(&id); if doc.as_ref().is_some_and(|d| d.id == id) { *doc = None; } } }); });
+                if keep { next = Some(Dialog::Delete { id }); }
+            }
+            Dialog::Import { mut name, img, mut into, mut w, mut h } => {
+                win("Import image").show(ctx, |ui| {
+                    ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
+                    ui.horizontal(|ui| { ui.label("Name"); ui.text_edit_singleline(&mut name); });
+                    ui.horizontal(|ui| { ui.selectable_value(&mut into, false, "As new texture"); ui.add_enabled_ui(doc.is_some(), |ui| ui.selectable_value(&mut into, true, "Into current texture")); });
+                    size_ui(ui, &mut w, &mut h); if ui.button("Source size").clicked() { w = img.w.clamp(8, 4096); h = img.h.clamp(8, 4096); }
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Import").clicked() { keep = false;
+                        let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096)); let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
+                        match (into, doc.as_mut()) { (true, Some(d)) => { d.buf.replace_all(w, h, out.d); self.sel = None; self.fit_pending = true; Self::mark_changed(d); }
+                            _ => { let id = self.add_tex(cx, name.trim(), w, h, out.d); self.docs.remove(&id); *doc = None; } } } });
+                });
+                if keep { next = Some(Dialog::Import { name, img, into, w, h }); }
+            }
+        }
+        self.dialog = next;
+    }
+
+    // ------------------------------------------------------------ headless scenario
+    fn scenario(&mut self, cx: &mut TabCtx) {
+        if let Some(d) = self.sync(cx) { self.docs.insert(d.id, d); }
+        let id = self.add_tex(cx, "scenario_stone", 64, 64, { let mut px = Vec::with_capacity(64 * 64 * 4); for y in 0..64 { for x in 0..64 { let n = ((x * 7 + y * 13) % 5) as u8 * 6; px.extend_from_slice(&[0x5a + n, 0x52 + n, 0x48 + n, 255]); } } px });
+        let mut doc = self.load_doc(cx, id).unwrap(); let d = &mut doc;
+        let stroke = |s: &mut Self, d: &mut Doc, tool: Tool, pts: &[(i32, i32)], btn: u8| { s.tool = tool; s.begin_draw(d, pts[0].0, pts[0].1, btn, false, false); for p in &pts[1..] { s.move_draw(d, p.0, p.1, false); } s.end_draw(d); };
+        self.set_color(1, [0xe8, 0xb8, 0x6a]); self.set_color(2, [0x2e, 0x4a, 0x1e]);
+        self.opts.size = 2; stroke(self, d, Tool::Pencil, &[(4, 4), (40, 9), (58, 30)], 1);
+        self.opts.sym_x = true; self.opts.size = 1; stroke(self, d, Tool::Pencil, &[(6, 40), (14, 52), (20, 44)], 1); self.opts.sym_x = false;
+        self.opts.fill_shape = true; self.set_color(1, [0xc4, 0x2e, 0x2e]); stroke(self, d, Tool::Rect, &[(8, 12), (22, 24)], 1);
+        self.set_color(1, [0x4a, 0x6a, 0xc4]); stroke(self, d, Tool::Ellipse, &[(30, 36), (52, 58)], 1);
+        self.opts.fill_shape = false; self.opts.size = 1; self.opts.round = true; self.set_color(1, [0xff, 0xff, 0xff]); stroke(self, d, Tool::Line, &[(2, 60), (60, 56)], 1);
+        self.opts.dpat = Dpat::Bayer; self.opts.size = 3; stroke(self, d, Tool::Dither, &[(26, 6), (50, 16)], 1);
+        self.set_color(1, [0x5a, 0x8a, 0x2e]); stroke(self, d, Tool::Fill, &[(60, 2)], 1);
+        stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1); self.sel = Some(Rect::new(8, 12, 15, 13));
+        self.tool = Tool::Select; self.begin_draw(d, 12, 16, 1, false, true); self.move_draw(d, 40, 22, false); self.end_draw(d); self.sel = None;
+        self.opts.tile = true; self.opts.sym_x = true; self.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
+        if std::env::var("KILN_PAINT_VARIANT").is_ok() { self.opts.tile = false; self.opts.sym_x = false; self.sel = Some(Rect::new(10, 10, 30, 24)); self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() }); }
+        if std::env::var("KILN_PAINT_ADJ").is_ok() { self.adj = [30.0, 20.0, 0.0, 10.0]; }
+        let (undos, _) = (d.buf.can_undo(), 0); self.status = format!("scenario ok (undo available: {undos})");
+        Self::mark_changed(d); Self::publish(d, cx);
+        self.docs.insert(id, doc);
+        if std::env::var("KILN_PAINT_BENCH").is_ok() { self.bench(cx); }
+        self.cur = Some(id); self.fit_pending = true;
+    }
+    fn bench(&mut self, cx: &mut TabCtx) {
+        let t0 = Instant::now(); let n = 4096; let id = self.add_tex(cx, "bench_4096", n, n, vec![40; (n * n * 4) as usize]);
+        let mut d = self.load_doc(cx, id).unwrap(); d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf); eprintln!("bench: create+upload 4096^2 {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
+        self.opts.size = 4; self.tool = Tool::Pencil; self.set_color(1, [255, 200, 40]);
+        let t1 = Instant::now(); let mut frames = 0; let up0 = d.gpu.uploaded_bytes;
+        self.begin_draw(&mut d, 100, 100, 1, false, false);
+        for i in 0..2000 { let a = i as f32 * 0.05; self.move_draw(&mut d, (2048.0 + a.cos() * (200.0 + i as f32)) as i32, (2048.0 + a.sin() * (200.0 + i as f32 * 0.5)) as i32, false); if i % 8 == 0 { d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf); frames += 1; } }
+        self.end_draw(&mut d); d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
+        eprintln!("bench: 2000 stroke segments, {} frame-syncs: {:.1} ms total, {:.2} ms/segment, uploaded {:.1} MB (full texture = 64 MB per frame)", frames, t1.elapsed().as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3 / 2000.0, (d.gpu.uploaded_bytes - up0) as f64 / 1e6);
+        let t2 = Instant::now(); self.tool = Tool::Fill; self.opts.tol = 0.0; self.begin_draw(&mut d, 5, 5, 1, false, false); eprintln!("bench: flood fill 4096^2 {:.1} ms", t2.elapsed().as_secs_f64() * 1e3);
+        let t3 = Instant::now(); self.filter(&mut d, false, |mut i| { ops::blur(&mut i); i }); eprintln!("bench: blur 4096^2 (rayon) {:.1} ms", t3.elapsed().as_secs_f64() * 1e3);
+        let t4 = Instant::now(); self.undo(&mut d); eprintln!("bench: undo blur {:.1} ms", t4.elapsed().as_secs_f64() * 1e3);
+        let t5 = Instant::now(); Self::publish(&mut d, cx); eprintln!("bench: publish to shared (clone 64 MB) {:.1} ms", t5.elapsed().as_secs_f64() * 1e3);
+        cx.shared.textures.retain(|t| t.id != id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn saved_state_roundtrips() { let s = Saved::default(); let j = serde_json::to_vec(&s).unwrap(); let b: Saved = serde_json::from_slice(&j).unwrap(); assert_eq!(b.palette.len(), 16); assert_eq!(b.c1, s.c1); assert!(serde_json::from_slice::<Saved>(b"{}").is_ok()); }
+    #[test] fn palette_parsing() { assert_eq!(parse_palette("GIMP Palette\n255 0 0 red\n#00ff00\n0000ff\n").len(), 3); }
+}
+
+fn parse_palette(t: &str) -> Vec<[u8; 3]> {
+    let mut out = vec![];
+    for ln in t.lines() {
+        let l = ln.trim(); if l.is_empty() || l.starts_with("GIMP") || l.starts_with("Name") || l.starts_with("Columns") { continue; }
+        let nums: Vec<&str> = l.split_whitespace().take(3).collect();
+        if nums.len() == 3 && nums.iter().all(|n| n.parse::<u8>().is_ok()) { out.push([nums[0].parse().unwrap(), nums[1].parse().unwrap(), nums[2].parse().unwrap()]); continue; }
+        let h = l.trim_start_matches('#'); if h.len() >= 6 { if let Some(c) = ops::hex2rgb(&h[..6]) { out.push(c); } }
+    }
+    out
+}
+
+impl Tab for Paint {
+    fn id(&self) -> &'static str { "paint" }
+    fn title(&self) -> &'static str { "PAINT" }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone();
+        let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
+        egui::Panel::left("paint_left").default_size(250.0).show(ui, |ui| self.left_panel(ui, cx, &mut doc));
+        egui::Panel::right("paint_right").default_size(260.0).show(ui, |ui| self.right_panel(ui, cx, &mut doc));
+        egui::Panel::top("paint_top").show(ui, |ui| self.top_bar(ui, &mut doc));
+        egui::Panel::bottom("paint_status").show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc));
+        self.dialogs(&ctx, cx, &mut doc);
+        if let Some(d) = doc { self.docs.insert(d.id, d); }
+    }
+    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if is_img_ext(p) { self.start_import(p); true } else { false } }
+    fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        for d in self.docs.values() { if d.push_at.get().is_some() { cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, d.buf.px.clone()); d.push_at.set(None); } }
+        let saved = Saved { opts: self.opts.clone(), c1: self.c1, c2: self.c2, recent: self.recent.clone(), palette: self.palette.clone(), cur: self.cur, tool: self.tool };
+        let mut anims: Vec<serde_json::Value> = self.anims.iter().filter_map(|(id, a)| Some(serde_json::json!({"tex": id, "name": cx.shared.texture(*id)?.name, "quick": a, "graph": a.graph_json()}))).collect();
+        anims.sort_by_key(|v| v["tex"].as_u64());
+        vec![("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()), ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default())]
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        self.docs.clear(); self.thumbs.clear(); self.anims.clear(); self.reset_view_state();
+        if let Some(s) = e.get("state.json").and_then(|b| serde_json::from_slice::<Saved>(b).ok()) {
+            self.opts = s.opts; self.set_color(1, s.c1); self.set_color(2, s.c2); self.recent = s.recent; self.palette = s.palette; self.cur = s.cur; self.tool = s.tool;
+        }
+        if let Some(v) = e.get("anims.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
+            for a in v["animations"].as_array().cloned().unwrap_or_default() { if let (Some(id), Ok(q)) = (a["tex"].as_u64(), serde_json::from_value::<QuickAnim>(a["quick"].clone())) { self.anims.insert(id as u32, q); } }
+        }
+    }
+    fn ready(&self) -> bool { true }
+    fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
+}
