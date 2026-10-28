@@ -150,7 +150,7 @@ impl Tab for GenerateTab {
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let Some(st) = entries.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) else { return };
         if let Some(i) = defs::GENS.iter().position(|d| d.id == st.gen_id) { self.sel = i; }
-        self.size = if st.size >= 16 { st.size.min(4096) } else { 512 }; self.seed = st.seed.max(1); self.tile = st.tile; self.name = st.name; self.linked = st.linked; self.auto_update = st.auto_update;
+        self.size = if st.size >= 16 { st.size.min(16384) } else { 512 }; self.seed = st.seed.max(1); self.tile = st.tile; self.name = st.name; self.linked = st.linked; self.auto_update = st.auto_update;
         for (i, d) in defs::GENS.iter().enumerate() { if let Some(v) = st.vals.get(d.id) { let mut v = v.clone(); v.fit(d.params, d.colors); self.vals[i] = v; } }
         if let Some(mut p) = st.post { p.fix(); self.post = p; }
         if let Some(q) = st.quick { self.anim.o = q; } if let Some(f) = st.flip { self.anim.flip = f; }
