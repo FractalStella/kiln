@@ -1,0 +1,18 @@
+{"comment":"Rig 2D group transform (aniz.clip, fractions, 2540x1385): Ctrl+A, rotate with the gizmo's round handle, undo, drag a body to move all, undo, scale with the square handle, undo, Ctrl+G groups all, Ctrl+Z, Ctrl+D duplicates.",
+ "coords":"fraction","events":[
+{"frame":3,"event":{"type":"pointer_move","x":0.5,"y":0.4}},
+{"frame":5,"event":{"type":"key","key":"A","modifiers":["ctrl"]}},
+{"frame":20,"event":{"type":"drag","from":[0.519,0.464],"to":[0.60,0.50],"steps":10}},
+{"frame":45,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/xf_rot.png"}},
+{"frame":50,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}},
+{"frame":60,"event":{"type":"drag","from":[0.50,0.62],"to":[0.40,0.55],"steps":10}},
+{"frame":85,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/xf_move.png"}},
+{"frame":90,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}},
+{"frame":100,"event":{"type":"drag","from":[0.544,0.51],"to":[0.60,0.51],"steps":10}},
+{"frame":125,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/xf_scale.png"}},
+{"frame":130,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}},
+{"frame":140,"event":{"type":"key","key":"G","modifiers":["ctrl"]}},
+{"frame":155,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/xf_group.png"}},
+{"frame":160,"event":{"type":"key","key":"D","modifiers":["ctrl"]}},
+{"frame":180,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/xf_dup.png"}}
+]}

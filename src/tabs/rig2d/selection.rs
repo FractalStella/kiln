@@ -1,0 +1,349 @@
+//! Multi-selection for Rig 2D. `Rig2d::sel` stays the *primary* item (so every existing tool and inspector keeps working); `Multi` holds the full set
+//! (layers, groups and bones). If other code assigns `sel` directly the set collapses to that item, so nothing can get out of step.
+//! Also here: box (marquee) select, group move / rotate / scale around the common pivot, lock state, delete / group / duplicate for whole selections.
+use super::*;
+use crate::theme;
+
+#[derive(Clone, Copy)]
+pub struct GItem { t: Target, x0: f32, y0: f32, rot0: f32, sx0: f32, sy0: f32, pw: Aff, o0: V2 }
+#[derive(Clone, Copy)]
+pub enum GKind { Move { w0: V2 }, Rot { a0: f32 }, Scale { d0: f32 } }
+pub struct GroupDrag { items: Vec<GItem>, pivot: V2, kind: GKind }
+
+#[derive(Clone, Default)]
+pub struct Band { pub origin: Pos2, pub from: Pos2, pub to: Pos2, pub add: bool, pub inside: bool, pub base: (Vec<Id>, Vec<u32>) }
+
+#[derive(Default)]
+pub struct Multi {
+    pub nodes: Vec<Id>, pub bones: Vec<u32>, seen: Option<Sel>, pub anchor: Option<Sel>, pub band: Option<Band>,
+    /// ANIMATE-mode delete is confirmed in a small dialog.
+    pub confirm: bool, pub tl_hover: bool, pub scene_hover: bool, pub mods: egui::Modifiers,
+}
+
+// ------------------------------------------------------------------------------------------------ pure helpers (unit tested)
+pub fn toggle_in<T: PartialEq + Copy>(v: &mut Vec<T>, x: T) -> bool { if let Some(p) = v.iter().position(|y| *y == x) { v.remove(p); false } else { v.push(x); true } }
+/// Items of `order` between `a` and `b` inclusive (either way round); just `[b]` when `a` is not in the list.
+pub fn range_between<T: PartialEq + Copy>(order: &[T], a: T, b: T) -> Vec<T> {
+    let (Some(i), Some(j)) = (order.iter().position(|x| *x == a), order.iter().position(|x| *x == b)) else { return vec![b] };
+    order[i.min(j)..=i.max(j)].to_vec()
+}
+/// Drop every id that has an ancestor in `ids` (moving a group already moves its children).
+pub fn top_level(ids: &[usize], parent: impl Fn(usize) -> Option<usize>) -> Vec<usize> {
+    ids.iter().copied().filter(|&i| { let mut p = parent(i); let mut n = 0; while let Some(x) = p { if ids.contains(&x) { return false; } p = parent(x); n += 1; if n > 256 { break; } } true }).collect()
+}
+/// Does the segment a-b touch the rectangle (Liang-Barsky)?
+pub fn seg_hits_rect(a: Pos2, b: Pos2, r: Rect) -> bool {
+    let (mut t0, mut t1) = (0.0f32, 1.0f32); let d = b - a;
+    for (p, q) in [(-d.x, a.x - r.min.x), (d.x, r.max.x - a.x), (-d.y, a.y - r.min.y), (d.y, r.max.y - a.y)] {
+        if p == 0.0 { if q < 0.0 { return false; } } else { let t = q / p; if p < 0.0 { if t > t1 { return false; } t0 = t0.max(t); } else { if t < t0 { return false; } t1 = t1.min(t); } }
+    }
+    true
+}
+/// Rotate `p` around `c` by `deg` degrees (counter-clockwise, y up).
+pub fn rot_about(p: V2, c: V2, deg: f32) -> V2 { let (s, k) = deg.to_radians().sin_cos(); let (dx, dy) = (p[0] - c[0], p[1] - c[1]); [c[0] + dx * k - dy * s, c[1] + dx * s + dy * k] }
+/// Screen-space bounds of a vertex cloud.
+pub fn bounds_of(pts: impl Iterator<Item = Pos2>) -> Option<Rect> { let mut r: Option<Rect> = None; for p in pts { r = Some(match r { Some(b) => b.union(Rect::from_min_max(p, p)), None => Rect::from_min_max(p, p) }); } r }
+
+impl Rig2d {
+    // ------------------------------------------------------------------------------------------------ the selection set
+    /// (layers + groups, bones) currently selected; the primary is always a member.
+    pub(super) fn sel_items(&self) -> (Vec<Id>, Vec<u32>) {
+        if self.multi.seen == Some(self.sel) { return (self.multi.nodes.clone(), self.multi.bones.clone()); }
+        match self.sel { Sel::Node(i) => (vec![i], vec![]), Sel::Bone(b) => (vec![], vec![b]), Sel::None => (vec![], vec![]) }
+    }
+    pub(super) fn sel_count(&self) -> usize { let (n, b) = self.sel_items(); n.len() + b.len() }
+    /// Replace the selection. `prefer` (else the current primary, else the last item) becomes the primary.
+    pub(super) fn set_items(&mut self, nodes: Vec<Id>, bones: Vec<u32>, prefer: Option<Sel>) {
+        let has = |s: Sel| match s { Sel::Node(i) => nodes.contains(&i), Sel::Bone(b) => bones.contains(&b), Sel::None => false };
+        let primary = [prefer, Some(self.sel)].into_iter().flatten().find(|s| has(*s)).or_else(|| nodes.last().map(|i| Sel::Node(*i))).or_else(|| bones.last().map(|b| Sel::Bone(*b))).unwrap_or(Sel::None);
+        self.sel = primary; self.multi.nodes = nodes; self.multi.bones = bones; self.multi.seen = Some(primary);
+    }
+    pub(super) fn sel_only(&mut self, it: Sel) { match it { Sel::Node(i) => self.set_items(vec![i], vec![], Some(it)), Sel::Bone(b) => self.set_items(vec![], vec![b], Some(it)), Sel::None => self.set_items(vec![], vec![], None) } }
+    pub(super) fn sel_add(&mut self, it: Sel) { let (mut n, mut b) = self.sel_items(); match it { Sel::Node(i) => if !n.contains(&i) { n.push(i) }, Sel::Bone(x) => if !b.contains(&x) { b.push(x) }, Sel::None => {} } self.set_items(n, b, Some(it)); }
+    pub(super) fn sel_toggle(&mut self, it: Sel) { let (mut n, mut b) = self.sel_items(); let on = match it { Sel::Node(i) => toggle_in(&mut n, i), Sel::Bone(x) => toggle_in(&mut b, x), Sel::None => false }; self.set_items(n, b, if on { Some(it) } else { None }); }
+    pub(super) fn is_node_sel(&self, id: Id) -> bool { self.sel_items().0.contains(&id) }
+    /// Forget ids that no longer exist (undo / redo).
+    pub(super) fn prune_multi(&mut self) {
+        let Some(d) = &self.doc else { return }; let (n, b) = self.sel_items();
+        let n2: Vec<Id> = n.iter().copied().filter(|i| *i < d.nodes.len()).collect(); let b2: Vec<u32> = b.iter().copied().filter(|x| d.bones.iter().any(|y| y.id == *x)).collect();
+        if n2.len() != n.len() || b2.len() != b.len() { self.set_items(n2, b2, None); }
+    }
+    /// Click in a list (layer tree or bone list): plain = only, Ctrl = toggle, Shift = range from the anchor. `order` is the list's display order.
+    pub(super) fn list_click(&mut self, it: Sel, order: &[Sel]) {
+        let m = self.multi.mods;
+        if m.command { self.sel_toggle(it); self.multi.anchor = Some(it); }
+        else if m.shift {
+            let anchor = self.multi.anchor.filter(|a| std::mem::discriminant(a) == std::mem::discriminant(&it)).or(Some(self.sel).filter(|a| std::mem::discriminant(a) == std::mem::discriminant(&it))).unwrap_or(it);
+            let range = range_between(order, anchor, it); let (mut n, mut b) = self.sel_items();
+            match it { Sel::Node(_) => n = range.iter().filter_map(|s| if let Sel::Node(i) = s { Some(*i) } else { None }).collect(), Sel::Bone(_) => b = range.iter().filter_map(|s| if let Sel::Bone(i) = s { Some(*i) } else { None }).collect(), Sel::None => {} }
+            self.set_items(n, b, Some(it));
+        } else { self.sel_only(it); self.multi.anchor = Some(it); }
+    }
+    pub(super) fn select_all_layers(&mut self) {
+        let Some(d) = &self.doc else { return }; let mut out = vec![]; let mut stack: Vec<Id> = d.roots.iter().rev().copied().collect();
+        while let Some(i) = stack.pop() { if i >= d.nodes.len() { continue; } match &d.nodes[i].kind { Kind::Layer(_) => if !self.node_locked(i) { out.push(i) }, Kind::Group { children } => stack.extend(children.iter().rev().copied()) } }
+        let n = out.len(); self.set_items(out, vec![], None); self.status = format!("{n} layers selected (Ctrl+click to toggle, Del deletes)");
+    }
+    /// Layers and groups in paint order (bottom to top) over the live tree.
+    pub(super) fn paint_order(&self) -> Vec<Id> {
+        let Some(d) = &self.doc else { return vec![] }; let mut out = vec![]; fn walk(d: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { if i >= d.nodes.len() { continue; } out.push(i); if let Kind::Group { children } = &d.nodes[i].kind { walk(d, children, out); } } }
+        walk(d, &d.roots, &mut out); out
+    }
+    /// Display order of the layer tree (top of the list first).
+    pub(super) fn tree_order(&self) -> Vec<Sel> {
+        let Some(d) = &self.doc else { return vec![] }; let mut out = vec![]; fn walk(d: &Doc, ids: &[Id], out: &mut Vec<Sel>) { for &i in ids.iter().rev() { if i >= d.nodes.len() { continue; } out.push(Sel::Node(i)); if let Kind::Group { children } = &d.nodes[i].kind { walk(d, children, out); } } }
+        walk(d, &d.roots, &mut out); out
+    }
+
+    // ------------------------------------------------------------------------------------------------ locks
+    pub(super) fn node_locked(&self, id: Id) -> bool {
+        let Some(d) = &self.doc else { return false }; let mut p = Some(id); let mut n = 0;
+        while let Some(x) = p { if d.ext.locked.contains(&x) { return true; } p = d.nodes.get(x).and_then(|n| n.parent); n += 1; if n > 256 { break; } } false
+    }
+    pub(super) fn bone_locked(&self, id: u32) -> bool { self.doc.as_ref().is_some_and(|d| d.ext.locked_bones.contains(&id)) }
+    pub(super) fn set_locks(&mut self, nodes: &[Id], bones: &[u32], on: bool) {
+        let Some(d) = self.doc.as_mut() else { return };
+        for i in nodes { if on { d.ext.locked.insert(*i); } else { d.ext.locked.remove(i); } }
+        for b in bones { if on { d.ext.locked_bones.insert(*b); } else { d.ext.locked_bones.remove(b); } }
+        self.commit();
+    }
+    /// Click on a row's padlock: applies to the whole selection when the row is part of a multi-selection.
+    pub(super) fn toggle_lock_row(&mut self, it: Sel) {
+        let (n, b) = self.sel_items(); let member = match it { Sel::Node(i) => n.contains(&i), Sel::Bone(x) => b.contains(&x), Sel::None => false };
+        let on = match it { Sel::Node(i) => !self.doc.as_ref().is_some_and(|d| d.ext.locked.contains(&i)), Sel::Bone(x) => !self.bone_locked(x), Sel::None => return };
+        if member && n.len() + b.len() > 1 { self.set_locks(&n, &b, on); } else { match it { Sel::Node(i) => self.set_locks(&[i], &[], on), Sel::Bone(x) => self.set_locks(&[], &[x], on), Sel::None => {} } }
+        self.status = if on { "Locked: it can no longer be picked or moved on the canvas (still editable from the lists and the inspector)".into() } else { "Unlocked".into() };
+    }
+    pub(super) fn lock_all_others(&mut self) {
+        let keep = self.sel_items().0; let Some(d) = self.doc.as_ref() else { return }; let all = self.paint_order();
+        let others: Vec<Id> = all.into_iter().filter(|i| !keep.contains(i) && d.layer(*i).is_some()).collect();
+        let n = others.len(); self.set_locks(&others, &[], true); self.status = format!("{n} other layers locked");
+    }
+    pub(super) fn unlock_all(&mut self) { if let Some(d) = self.doc.as_mut() { d.ext.locked.clear(); d.ext.locked_bones.clear(); } self.commit(); self.status = "Everything unlocked".into(); }
+
+    // ------------------------------------------------------------------------------------------------ canvas picking
+    pub(super) fn hit_item(&self, origin: Pos2, p: Pos2, w: V2) -> Option<Sel> {
+        if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { return Some(Sel::Bone(b)); } }
+        self.pick(w).map(Sel::Node)
+    }
+    /// Plain click on the canvas: select / Shift or Ctrl add / Ctrl toggle.
+    pub(super) fn canvas_select(&mut self, hit: Option<Sel>) {
+        let m = self.multi.mods;
+        match hit {
+            None => if !(m.shift || m.command) { self.sel_only(Sel::None) },
+            Some(h) => { if m.command { self.sel_toggle(h) } else if m.shift { self.sel_add(h) } else { self.sel_only(h) } self.multi.anchor = Some(h); }
+        }
+    }
+    fn group_items(&self) -> Vec<GItem> {
+        let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return vec![] }; let (nodes, bones) = self.sel_items(); let animate = self.mode == Mode::Animate; let mut v = vec![];
+        for i in top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)) {
+            if i >= doc.nodes.len() || self.node_locked(i) || (animate && doc.is_bound(i)) { continue; } let Some(p) = pose.nodes.get(i) else { continue }; let t = Target::Node(i);
+            v.push(GItem { t, x0: p.xf.x, y0: p.xf.y, rot0: p.xf.rot, sx0: p.xf.sx, sy0: p.xf.sy, pw: p.parent_world, o0: [p.world[4], p.world[5]] });
+        }
+        for b in top_level(&bones.iter().map(|b| *b as usize).collect::<Vec<_>>(), |b| doc.bones.iter().find(|x| x.id as usize == b).and_then(|x| x.parent).map(|p| p as usize)) {
+            let b = b as u32; if self.bone_locked(b) { continue; } let (Some(pb), Some(bone)) = (pose.bones.get(&b), doc.bones.iter().find(|x| x.id == b)) else { continue };
+            let pw = bone.parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |q| q.world);
+            v.push(GItem { t: Target::Bone(b), x0: pb.x, y0: pb.y, rot0: pb.prot, sx0: pb.sx, sy0: pb.sy, pw, o0: apply(&pb.world, 0.0, 0.0) });
+        }
+        v
+    }
+    fn group_pivot(items: &[GItem]) -> V2 { let n = items.len().max(1) as f32; [items.iter().map(|i| i.o0[0]).sum::<f32>() / n, items.iter().map(|i| i.o0[1]).sum::<f32>() / n] }
+    /// (screen pivot, world pivot, items) of the multi-selection gizmo.
+    fn group_gizmo(&self, origin: Pos2) -> Option<(Pos2, V2, Vec<GItem>)> { let items = self.group_items(); if items.is_empty() { return None; } let wp = Self::group_pivot(&items); Some((self.w2s(origin, wp), wp, items)) }
+    /// Called first by `drag_begin` for the Select tool. Returns true when it consumed the press.
+    pub(super) fn multi_drag_begin(&mut self, origin: Pos2, p: Pos2, w: V2) -> bool {
+        if self.tool != Tool::Select { return false; }
+        let m = self.multi.mods; let additive = m.shift || m.command; let n = self.sel_count();
+        if n > 1 { if let Some((o, wp, items)) = self.group_gizmo(origin) {
+            let (r, s) = (o + vec2(0.0, -64.0), o + vec2(64.0, 0.0));
+            let kind = if (p - r).length() < 10.0 { Some(GKind::Rot { a0: (o.y - p.y).atan2(p.x - o.x) }) } else if (p - s).length() < 10.0 { Some(GKind::Scale { d0: (p - o).length().max(1.0) }) } else if (p - o).length() < 12.0 { Some(GKind::Move { w0: w }) } else { None };
+            if let Some(kind) = kind { self.drag = Some(Drag::Group(GroupDrag { items, pivot: wp, kind })); return true; }
+        } }
+        let hit = self.hit_item(origin, p, w);
+        if additive { let Some(h) = hit else { return false };
+            if m.command { self.sel_toggle(h) } else { self.sel_add(h) } self.multi.anchor = Some(h);
+            return self.begin_group_move(w) || true; }
+        if n > 1 { if let Some(h) = hit { let (nn, bb) = self.sel_items(); let member = match h { Sel::Node(i) => nn.contains(&i), Sel::Bone(b) => bb.contains(&b), Sel::None => false }; if member { return self.begin_group_move(w); } } }
+        false
+    }
+    fn begin_group_move(&mut self, w: V2) -> bool {
+        let items = self.group_items(); if items.is_empty() { self.drag = None; return false; }
+        if self.mode == Mode::Animate && self.sel_items().0.iter().any(|i| self.doc.as_ref().is_some_and(|d| *i < d.nodes.len() && d.is_bound(*i))) { self.status = "Layers that follow bones are skipped: animate the bones instead".into(); }
+        let pivot = Self::group_pivot(&items); self.drag = Some(Drag::Group(GroupDrag { items, pivot, kind: GKind::Move { w0: w } })); true
+    }
+    pub(super) fn group_drag_update(&mut self, g: &GroupDrag, origin: Pos2, p: Pos2) {
+        let w = self.s2w(origin, p); let po = self.w2s(origin, g.pivot);
+        for it in &g.items {
+            let (nw, rot, k) = match g.kind {
+                GKind::Move { w0 } => ([it.o0[0] + w[0] - w0[0], it.o0[1] + w[1] - w0[1]], None, None),
+                GKind::Rot { a0 } => { let a = (po.y - p.y).atan2(p.x - po.x); let da = wrap_deg((a - a0).to_degrees()); (rot_about(it.o0, g.pivot, da), Some(it.rot0 + da), None) }
+                GKind::Scale { d0 } => { let k = ((p - po).length() / d0).max(0.01); ([g.pivot[0] + (it.o0[0] - g.pivot[0]) * k, g.pivot[1] + (it.o0[1] - g.pivot[1]) * k], None, Some(k)) }
+            };
+            let l = apply(&inv(&it.pw), nw[0], nw[1]);
+            if !self.set_chan_nr(it.t, Chan::X, l[0]) { continue; } self.set_chan_nr(it.t, Chan::Y, l[1]);
+            if let Some(r) = rot { self.set_chan_nr(it.t, Chan::Rot, r); }
+            if let Some(k) = k { self.set_chan_nr(it.t, Chan::Sx, it.sx0 * k); self.set_chan_nr(it.t, Chan::Sy, it.sy0 * k); }
+        }
+        bump_rev(); self.dirty = true; self.refresh_pose();
+    }
+
+    // ------------------------------------------------------------------------------------------------ box select
+    pub(super) fn band_begin(&mut self, origin: Pos2, p: Pos2) {
+        let m = self.multi.mods; let add = m.shift || m.command; let base = if add { self.sel_items() } else { (vec![], vec![]) };
+        self.multi.band = Some(Band { origin, from: p, to: p, add, inside: m.alt, base }); self.drag = Some(Drag::Band);
+    }
+    pub(super) fn band_update(&mut self, p: Pos2) { let alt = self.multi.mods.alt; if let Some(b) = &mut self.multi.band { b.to = p; b.inside = alt; } }
+    /// Layers (and bones while the bones overlay is on) inside / touching the screen rectangle; locked and hidden ones are skipped.
+    pub(super) fn band_pick(&self, origin: Pos2, r: Rect, inside: bool) -> (Vec<Id>, Vec<u32>) {
+        let mut nodes = vec![]; let mut bones = vec![]; let Some(doc) = &self.doc else { return (nodes, bones) };
+        for (id, verts) in &self.layer_world { if self.node_locked(*id) { continue; }
+            let Some(bb) = bounds_of(verts.iter().map(|v| self.w2s(origin, *v))) else { continue };
+            if if inside { r.contains_rect(bb) } else { r.intersects(bb) } { nodes.push(*id); } }
+        nodes.sort_unstable();
+        if self.show_bones { for b in &doc.bones { if self.bone_locked(b.id) { continue; } let Some((h, t, _)) = self.bone_ends(b.id) else { continue }; let (a, c) = (self.w2s(origin, h), self.w2s(origin, t));
+            if if inside { r.contains(a) && r.contains(c) } else { seg_hits_rect(a, c, r) } { bones.push(b.id); } } }
+        (nodes, bones)
+    }
+    pub(super) fn band_end(&mut self) {
+        let Some(b) = self.multi.band.take() else { return }; let r = Rect::from_two_pos(b.from, b.to);
+        if r.width() < 3.0 && r.height() < 3.0 { if !b.add { self.sel_only(Sel::None); } return; }
+        let (mut n, mut bo) = self.band_pick(b.origin, r, b.inside);
+        if b.add { for i in &b.base.0 { if !n.contains(i) { n.push(*i); } } for x in &b.base.1 { if !bo.contains(x) { bo.push(*x); } } }
+        let cnt = n.len() + bo.len(); self.set_items(n, bo, None);
+        self.status = if cnt == 0 { "Nothing inside the box".into() } else { format!("{cnt} selected{}", if b.inside { " (fully inside the box)" } else { " (touching the box; hold Alt for fully inside)" }) };
+    }
+
+    // ------------------------------------------------------------------------------------------------ overlays
+    fn node_screen_bounds(&self, origin: Pos2, id: Id) -> Option<Rect> {
+        let doc = self.doc.as_ref()?; let mut stack = vec![id]; let mut pts: Vec<Pos2> = vec![];
+        while let Some(i) = stack.pop() { if i >= doc.nodes.len() { continue; } match &doc.nodes[i].kind { Kind::Group { children } => stack.extend(children.iter().copied()), Kind::Layer(_) => if let Some((_, v)) = self.layer_world.iter().find(|(x, _)| *x == i) { pts.extend(v.iter().map(|q| self.w2s(origin, *q))); } } }
+        bounds_of(pts.into_iter())
+    }
+    pub(super) fn selection_overlay(&self, painter: &egui::Painter, origin: Pos2) {
+        let (nodes, bones) = self.sel_items(); let multi = nodes.len() + bones.len() > 1;
+        for id in &nodes { let Some(bb) = self.node_screen_bounds(origin, *id) else { continue }; let prim = self.sel == Sel::Node(*id); let locked = self.node_locked(*id);
+            let col = if locked { theme::BONE3 } else if prim { theme::EMBER_HI } else { theme::EMBER };
+            painter.rect_stroke(bb, 0.0, Stroke::new(if prim { 1.6 } else { 1.0 }, col), egui::StrokeKind::Outside);
+            for c in [bb.left_top(), bb.right_top(), bb.left_bottom(), bb.right_bottom()] { painter.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, col); }
+            if locked { theme::glyph(painter, "lock", bb.right_top() + vec2(-11.0, 13.0), theme::BONE2); } }
+        if multi { if let Some((o, _, _)) = self.group_gizmo(origin) { if self.tool == Tool::Select {
+            let col = Color32::from_rgb(255, 200, 120); let (r, s) = (o + vec2(0.0, -64.0), o + vec2(64.0, 0.0));
+            painter.line_segment([o, r], Stroke::new(1.0, col)); painter.line_segment([o, s], Stroke::new(1.0, col)); painter.circle_filled(r, 6.0, col); painter.rect_filled(Rect::from_center_size(s, vec2(10.0, 10.0)), 0.0, col);
+            painter.circle_stroke(o, 7.0, Stroke::new(1.5, col)); painter.line_segment([o - vec2(11.0, 0.0), o + vec2(11.0, 0.0)], Stroke::new(1.0, col)); painter.line_segment([o - vec2(0.0, 11.0), o + vec2(0.0, 11.0)], Stroke::new(1.0, col));
+            painter.text(o + vec2(10.0, 12.0), egui::Align2::LEFT_TOP, format!("{} selected", nodes.len() + bones.len()), egui::FontId::proportional(11.0), theme::BONE);
+        } } }
+        if let Some(b) = &self.multi.band { let r = Rect::from_two_pos(b.from, b.to);
+            let (pn, pb) = self.band_pick(b.origin, r, b.inside);
+            for id in pn { if let Some(bb) = self.node_screen_bounds(origin, id) { painter.rect_stroke(bb, 0.0, Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Outside); } }
+            for id in pb { if let Some((h, t, _)) = self.bone_ends(id) { painter.line_segment([self.w2s(origin, h), self.w2s(origin, t)], Stroke::new(3.0, theme::EMBER_HI)); } }
+            painter.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 30)); painter.rect_stroke(r, 0.0, Stroke::new(1.2, theme::EMBER), egui::StrokeKind::Inside);
+            painter.text(r.right_bottom() + vec2(6.0, 4.0), egui::Align2::LEFT_TOP, if b.inside { "fully inside" } else { "touching (Alt: inside)" }, egui::FontId::proportional(10.5), theme::EMBER_HI); }
+    }
+
+    // ------------------------------------------------------------------------------------------------ delete / group / duplicate
+    /// Delete key (canvas, trees, lists): keys win while the timeline is hovered (or the pointer is off the scene); otherwise the whole selection.
+    pub(super) fn delete_pressed(&mut self) {
+        if !self.x.ksel.is_empty() && (self.multi.tl_hover || !self.multi.scene_hover) { self.delete_key(); return; }
+        self.request_delete();
+    }
+    pub(super) fn request_delete(&mut self) {
+        if self.tool == Tool::Mask { if let Some(mid) = self.ext_ui.sel_mask { if let Some(d) = self.doc.as_mut() { if d.ext.masks.iter().any(|m| m.id == mid) { d.ext.masks.retain(|m| m.id != mid); self.ext_ui.sel_mask = None; bump_rev(); self.dirty = true; self.status = "Mask deleted".into(); self.commit(); return; } } } }
+        if self.sel_count() == 0 { return; }
+        if self.mode == Mode::Animate { self.multi.confirm = true; } else { self.delete_selection(); }
+    }
+    pub(super) fn delete_selection(&mut self) {
+        let (nodes, bones) = self.sel_items(); let Some(doc) = self.doc.as_mut() else { return };
+        let nodes: Vec<Id> = nodes.into_iter().filter(|i| *i < doc.nodes.len()).collect();
+        let tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)); let mut gone: Vec<Id> = vec![];
+        for &i in &tops {
+            let parent = doc.nodes[i].parent;
+            let siblings = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { continue }, None => &mut doc.roots };
+            siblings.retain(|x| *x != i); doc.nodes[i].parent = None;
+            let mut stack = vec![i]; while let Some(x) = stack.pop() { gone.push(x); if let Kind::Group { children } = &doc.nodes[x].kind { stack.extend(children.iter().copied()); } }
+        }
+        let mut gone_b: Vec<u32> = bones.clone(); loop { let more: Vec<u32> = doc.bones.iter().filter(|x| x.parent.is_some_and(|p| gone_b.contains(&p)) && !gone_b.contains(&x.id)).map(|x| x.id).collect(); if more.is_empty() { break; } gone_b.extend(more); }
+        doc.bones.retain(|x| !gone_b.contains(&x.id));
+        for a in &mut doc.anims { for g in &gone { a.nodes.remove(g); } for g in &gone_b { a.bones.remove(g); } }
+        for n in &mut doc.nodes { if let Kind::Layer(l) = &mut n.kind { if l.bind.as_ref().is_some_and(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { l.bind = None; } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
+        for g in &gone { doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); } for g in &gone_b { doc.ext.locked_bones.remove(g); }
+        doc.ext.masks.retain(|m| !gone.contains(&m.target));
+        let count = tops.len() + bones.len(); self.set_items(vec![], vec![], None); self.x.ksel.clear();
+        self.status = format!("Deleted {count} item(s) (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.commit();
+    }
+    pub(super) fn group_selection(&mut self) {
+        let (nodes, _) = self.sel_items(); if nodes.len() < 2 { self.add_group(); return; }
+        let order = self.paint_order(); let Some(doc) = self.doc.as_mut() else { return };
+        let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)); tops.sort_by_key(|i| order.iter().position(|x| x == i).unwrap_or(usize::MAX));
+        let Some(&first) = tops.first() else { return }; let parent = doc.nodes[first].parent;
+        let rest = doc.eval_pose(None, 0.0); let pw = parent.map_or(IDENT, |p| rest.nodes[p].world); let ipw = inv(&pw);
+        let gid = doc.nodes.len(); doc.nodes.push(Node { name: format!("Group {gid}"), parent, hidden: false, xf: Xf::default(), kind: Kind::Group { children: vec![] } });
+        { let sib = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; let at = sib.iter().position(|x| *x == first).unwrap_or(sib.len()); sib.insert(at, gid); }
+        for id in &tops {
+            let old = rest.nodes[*id].world; let d = decompose(&mul(&ipw, &old)); let oldp = doc.nodes[*id].parent;
+            { let sib = match oldp { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { continue }, None => &mut doc.roots }; sib.retain(|x| x != id); }
+            if let Kind::Group { children } = &mut doc.nodes[gid].kind { children.push(*id); }
+            let n = &mut doc.nodes[*id]; n.parent = Some(gid); n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy;
+        }
+        self.set_items(vec![gid], vec![], None); self.status = format!("Grouped {} layers (Ctrl+Z undoes)", tops.len()); bump_rev(); self.dirty = true; self.commit();
+    }
+    pub(super) fn duplicate_selection(&mut self) {
+        let (nodes, _) = self.sel_items(); if nodes.is_empty() { self.status = "Duplicate: select a layer or group first".into(); return; }
+        let order = self.paint_order(); let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return };
+        let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)); tops.sort_by_key(|i| order.iter().position(|x| x == i).unwrap_or(usize::MAX));
+        let mut made = vec![]; for id in tops { if doc.fx.is_effect(id) { continue; } if let Some(n) = doc.duplicate_node(&g, id, doc.nodes[id].parent, Some(id), true) { made.push(n); } }
+        if made.is_empty() { self.status = "Nothing to duplicate (effect layers cannot be duplicated)".into(); return; }
+        let n = made.len(); self.set_items(made, vec![], None); self.status = format!("Duplicated {n} item(s), offset a little so the copy is visible"); bump_rev(); self.dirty = true; self.commit();
+    }
+    pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) { if let Some(d) = self.doc.as_mut() { for i in ids { if *i < d.nodes.len() { d.nodes[*i].hidden = hidden; } } } self.commit(); }
+    pub(super) fn selection_set_blend(&mut self, b: Blend) { let ids = self.sel_items().0; if let Some(d) = self.doc.as_mut() { for i in ids { if let Some(l) = d.layer_mut(i) { l.blend = b; } } } self.commit(); }
+}
+
+impl Doc {
+    /// Copy of a layer or whole group (textures, mesh, skin, effects, keys, liquid / fill / mask data), placed after `after` in `parent`.
+    pub fn duplicate_node(&mut self, g: &Gpu, id: Id, parent: Option<Id>, after: Option<Id>, top: bool) -> Option<Id> {
+        if id >= self.nodes.len() { return None; }
+        let n = &self.nodes[id]; let name = if top { format!("{} copy", n.name) } else { n.name.clone() }; let mut xf = n.xf; let hidden = n.hidden;
+        if top { xf.x += 28.0; xf.y -= 28.0; }
+        let new_id = self.nodes.len(); let kind = match &n.kind {
+            Kind::Layer(l) => {
+                let (w, h, pivot, src, blend, tint, clip, mesh, bind, fxs, masks) = (l.w, l.h, l.pivot, l.src, l.blend, l.tint, l.clip, l.mesh.clone(), l.bind.clone(), l.fx.clone(), l.masks.clone());
+                let pick = PickMask { w: l.pick.w, h: l.pick.h, a: l.pick.a.clone() };
+                let color = { let t = procs::rgba_target(g, w, h); copy_tex(g, &l.color, &t); t };
+                let mut ld = LayerData { w, h, pivot, src, blend, tint, color, geo: LayerGeo::new(g, mesh.cols, mesh.rows), masks, clip, mesh, bind, fx: vec![], pick };
+                ld.rebuild_geo(g); ld.fx = fxs.into_iter().map(|mut f| { f.id = self.new_id(); f }).collect(); Kind::Layer(ld)
+            }
+            Kind::Group { .. } => Kind::Group { children: vec![] },
+        };
+        let is_group = matches!(kind, Kind::Group { .. }); let kids: Vec<Id> = if is_group { self.children(id).to_vec() } else { vec![] };
+        self.nodes.push(Node { name, parent, hidden, xf, kind });
+        { let sib = match parent { Some(p) => if let Kind::Group { children } = &mut self.nodes[p].kind { children } else { return None }, None => &mut self.roots };
+          match after.and_then(|a| sib.iter().position(|x| *x == a)) { Some(i) => sib.insert(i + 1, new_id), None => sib.push(new_id) } }
+        for k in kids { self.duplicate_node(g, k, Some(new_id), None, false); }
+        if let Some(l) = self.ext.liquids.get(&id).cloned() { self.ext.liquids.insert(new_id, l); } if let Some(f) = self.ext.fills.get(&id).cloned() { self.ext.fills.insert(new_id, f); }
+        let ms: Vec<_> = self.ext.masks.iter().filter(|m| m.target == id).cloned().collect(); for mut m in ms { m.id = self.ext.next_mask_id(); m.target = new_id; self.ext.masks.push(m); }
+        for a in &mut self.anims { if let Some(t) = a.nodes.get(&id).cloned() { a.nodes.insert(new_id, t); } }
+        if self.ext.liquids.contains_key(&new_id) || self.ext.fills.contains_key(&new_id) { self.fix_procedural(g); self.update_src(new_id); }
+        Some(new_id)
+    }
+}
+fn copy_tex(g: &Gpu, from: &GpuTex, to: &GpuTex) {
+    let mut enc = g.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_texture(from.tex.as_image_copy(), to.tex.as_image_copy(), wgpu::Extent3d { width: from.w.min(to.w), height: from.h.min(to.h), depth_or_array_layers: 1 }); g.queue.submit([enc.finish()]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn toggle_adds_and_removes() { let mut v = vec![1, 2]; assert!(toggle_in(&mut v, 3)); assert_eq!(v, vec![1, 2, 3]); assert!(!toggle_in(&mut v, 2)); assert_eq!(v, vec![1, 3]); }
+    #[test] fn range_either_direction() { let o = [10, 20, 30, 40, 50]; assert_eq!(range_between(&o, 20, 40), vec![20, 30, 40]); assert_eq!(range_between(&o, 40, 20), vec![20, 30, 40]); assert_eq!(range_between(&o, 99, 30), vec![30]); }
+    #[test] fn top_level_drops_descendants() { let parent = |i: usize| match i { 2 => Some(1), 3 => Some(2), _ => None }; assert_eq!(top_level(&[1, 2, 3, 4], parent), vec![1, 4]); assert_eq!(top_level(&[3, 2], parent), vec![2]); assert_eq!(top_level(&[3], parent), vec![3]); }
+    #[test] fn segment_rect() {
+        let r = Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0));
+        assert!(seg_hits_rect(pos2(-5.0, 5.0), pos2(15.0, 5.0), r)); assert!(seg_hits_rect(pos2(2.0, 2.0), pos2(3.0, 3.0), r));
+        assert!(!seg_hits_rect(pos2(-5.0, -5.0), pos2(-1.0, 20.0), r)); assert!(!seg_hits_rect(pos2(11.0, 0.0), pos2(20.0, 10.0), r));
+        assert!(seg_hits_rect(pos2(-2.0, 8.0), pos2(8.0, -2.0), r));
+    }
+    #[test] fn rotate_about_pivot() { let p = rot_about([2.0, 0.0], [1.0, 0.0], 90.0); assert!((p[0] - 1.0).abs() < 1e-5 && (p[1] - 1.0).abs() < 1e-5); let q = rot_about([5.0, 5.0], [5.0, 5.0], 77.0); assert!((q[0] - 5.0).abs() < 1e-5 && (q[1] - 5.0).abs() < 1e-5); }
+    #[test] fn bounds_union() { let b = bounds_of([pos2(3.0, 4.0), pos2(-1.0, 9.0), pos2(2.0, 0.0)].into_iter()).unwrap(); assert_eq!((b.min, b.max), (pos2(-1.0, 0.0), pos2(3.0, 9.0))); assert!(bounds_of(std::iter::empty()).is_none()); }
+    #[test] fn locks_roundtrip_in_ext_json() { let mut e = ext::Ext::default(); e.locked.insert(3); e.locked.insert(1); e.locked_bones.insert(7); let s = serde_json::to_string(&e).unwrap(); let b: ext::Ext = serde_json::from_str(&s).unwrap(); assert!(b.locked.contains(&1) && b.locked.contains(&3) && b.locked_bones.contains(&7)); let old: ext::Ext = serde_json::from_str("{}").unwrap(); assert!(old.locked.is_empty()); }
+}

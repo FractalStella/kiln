@@ -133,13 +133,83 @@ fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, b
 }
 /// Eye toggle for visibility (open eye = visible).
 pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "visible", |p, c, hot| { let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 }; let st = Stroke::new(1.3, col);
+    icon_button(ui, "Show / hide", |p, c, hot| { let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 }; let st = Stroke::new(1.3, col);
         if on { let pts: Vec<Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y - (t * std::f32::consts::PI).sin() * 4.2) }).chain((0..=12).rev().map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y + (t * std::f32::consts::PI).sin() * 4.2) })).collect(); p.add(Shape::closed_line(pts, st)); p.circle_filled(c, 2.2, col); }
         else { p.line_segment([pos2(c.x - 7.0, c.y), pos2(c.x + 7.0, c.y)], st); p.line_segment([pos2(c.x - 5.0, c.y + 3.0), pos2(c.x + 5.0, c.y + 3.0)], Stroke::new(1.0, a(col, 120))); } })
 }
 /// Padlock toggle.
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
-    icon_button(ui, "lock", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }; let st = Stroke::new(1.3, col);
+    icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }; let st = Stroke::new(1.3, col);
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside); if on { p.rect_filled(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, a(col, 90)); }
         let top = if on { c.y - 5.5 } else { c.y - 6.5 }; p.line_segment([pos2(c.x - 2.8, c.y - 1.0), pos2(c.x - 2.8, top + 1.5)], st); p.line_segment([pos2(c.x + 2.8, c.y - 1.0), pos2(c.x + 2.8, if on { top + 1.5 } else { c.y - 3.5 })], st); p.line_segment([pos2(c.x - 2.8, top + 1.5), pos2(c.x + 2.8, top + 1.5)], st); })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// Toolbar glyphs (Rig 2D and friends): 16px vector icons drawn with the painter, same stroke language as the rail icons.
+// ---------------------------------------------------------------------------------------------------------------------------------------
+/// Draw the glyph `id` centred on `c` (about 16x16). Unknown ids draw a small ring.
+pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
+    let st = Stroke::new(1.5, col); let thin = Stroke::new(1.1, col); let soft = a(col, 70);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    let l = |p0: (f32, f32), p1: (f32, f32), s: Stroke| p.line_segment([pt(p0.0, p0.1), pt(p1.0, p1.1)], s);
+    let arc = |cx: f32, cy: f32, r: f32, a0: f32, a1: f32| -> Vec<Pos2> { (0..=16).map(|i| { let t = a0 + (a1 - a0) * i as f32 / 16.0; pt(cx + r * t.cos(), cy + r * t.sin()) }).collect() };
+    match id {
+        "select" => { p.add(Shape::convex_polygon(vec![pt(-4.5, -7.5), pt(-4.5, 5.5), pt(-1.2, 2.4), pt(1.2, 7.8), pt(3.4, 6.8), pt(1.0, 1.8), pt(5.6, 1.8)], soft, st)); }
+        "bone" | "bones" => { p.add(Shape::convex_polygon(vec![pt(-6.0, 6.0), pt(-2.2, 0.8), pt(6.0, -6.0), pt(0.8, 2.2)], soft, thin)); p.circle_filled(pt(-6.0, 6.0), 2.4, col); p.circle_stroke(pt(6.0, -6.0), 1.6, thin); }
+        "mesh" => { p.add(Shape::closed_line(vec![pt(0.0, -7.5), pt(7.5, 6.0), pt(-7.5, 6.0)], st)); l((-3.7, -0.8), (3.7, -0.8), thin); l((-3.7, -0.8), (0.0, 6.0), thin); l((3.7, -0.8), (0.0, 6.0), thin); for (x, y) in [(0.0, -7.5), (7.5, 6.0), (-7.5, 6.0)] { p.circle_filled(pt(x, y), 1.5, col); } }
+        "weights" => { p.circle_stroke(pt(0.0, 0.0), 7.0, thin); p.circle_filled(pt(0.0, 0.0), 4.6, a(col, 55)); p.circle_filled(pt(0.0, 0.0), 2.4, col); }
+        "pivot" => { p.circle_stroke(pt(0.0, 0.0), 4.0, st); l((0.0, -8.0), (0.0, -5.0), st); l((0.0, 5.0), (0.0, 8.0), st); l((-8.0, 0.0), (-5.0, 0.0), st); l((5.0, 0.0), (8.0, 0.0), st); p.circle_filled(pt(0.0, 0.0), 1.2, col); }
+        "liquid" => { let mut v = vec![pt(0.0, -8.0)]; v.extend(arc(0.0, 2.2, 5.2, -0.45, PI + 0.45).into_iter().rev()); p.add(Shape::convex_polygon(v, soft, st)); p.circle_filled(pt(-1.8, 3.2), 1.1, a(col, 160)); }
+        "mask" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.circle_filled(c, 4.2, soft); p.circle_stroke(c, 4.2, thin); }
+        "assets" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(vec![pt(-6.5, 4.0), pt(-2.5, -1.0), pt(0.5, 2.5), pt(3.0, 0.0), pt(6.5, 4.0)], thin)); p.circle_filled(pt(3.5, -2.8), 1.3, col); }
+        "onion" => { p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120))); p.circle_stroke(pt(3.0, 0.0), 5.2, st); }
+        "play" => { p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE)); }
+        "stop" => { p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col); }
+        "key" => { p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.5, 0.0), pt(0.0, 6.5), pt(-5.5, 0.0)], soft, st)); }
+        "loop" => { p.add(Shape::line(arc(0.0, 0.0, 5.6, -0.6, TAU - 1.0), st)); let e = pt(5.6 * (-0.6f32).cos(), 5.6 * (-0.6f32).sin()); p.add(Shape::convex_polygon(vec![e + vec2(-3.0, -2.6), e + vec2(3.2, -1.2), e + vec2(-0.6, 3.4)], col, Stroke::NONE)); }
+        "curve" => { p.add(Shape::line((0..=16).map(|i| { let t = i as f32 / 16.0; pt(-7.0 + 14.0 * t, 6.0 - 12.0 * (t * t * (3.0 - 2.0 * t))) }).collect(), st)); p.circle_filled(pt(-7.0, 6.0), 1.6, col); p.circle_filled(pt(7.0, -6.0), 1.6, col); }
+        "dope" => { for (i, y) in [-5.5f32, 0.0, 5.5].iter().enumerate() { l((-8.0, *y), (8.0, *y), Stroke::new(1.0, a(col, 90))); let x = [-3.5f32, 2.5, -0.5][i]; p.add(Shape::convex_polygon(vec![pt(x, y - 2.8), pt(x + 2.8, *y), pt(x, y + 2.8), pt(x - 2.8, *y)], col, Stroke::NONE)); } }
+        "lock" => { p.rect_filled(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, soft); p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st)); }
+        "eye" => { let top: Vec<Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pt(-8.0 + 16.0 * t, -(t * PI).sin() * 5.0) }).collect(); let bot: Vec<Pos2> = (0..=12).rev().map(|i| { let t = i as f32 / 12.0; pt(-8.0 + 16.0 * t, (t * PI).sin() * 5.0) }).collect(); p.add(Shape::closed_line(top.into_iter().chain(bot).collect(), thin)); p.circle_filled(c, 2.4, col); }
+        "group" => { p.add(Shape::convex_polygon(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)], soft, st)); }
+        "effect" => { p.add(Shape::convex_polygon(vec![pt(0.0, -8.0), pt(1.9, -1.9), pt(8.0, 0.0), pt(1.9, 1.9), pt(0.0, 8.0), pt(-1.9, 1.9), pt(-8.0, 0.0), pt(-1.9, -1.9)], soft, thin)); p.circle_filled(pt(5.5, -5.5), 1.2, col); }
+        "open" => { p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st)); p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin)); }
+        "fit" => { for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { p.add(Shape::line(vec![pt(sx * 7.0, sy * 3.0), pt(sx * 7.0, sy * 7.0), pt(sx * 3.0, sy * 7.0)], st)); } p.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, soft); }
+        "export" => { l((0.0, 3.5), (0.0, -7.0), st); p.add(Shape::line(vec![pt(-3.5, -3.5), pt(0.0, -7.2), pt(3.5, -3.5)], st)); p.add(Shape::line(vec![pt(-7.0, 1.0), pt(-7.0, 7.0), pt(7.0, 7.0), pt(7.0, 1.0)], st)); }
+        "import" => { l((0.0, -7.0), (0.0, 3.5), st); p.add(Shape::line(vec![pt(-3.5, 0.2), pt(0.0, 3.8), pt(3.5, 0.2)], st)); p.add(Shape::line(vec![pt(-7.0, 1.0), pt(-7.0, 7.0), pt(7.0, 7.0), pt(7.0, 1.0)], st)); }
+        "setup" => { p.circle_stroke(pt(0.0, -5.5), 2.4, st); l((0.0, -3.0), (0.0, 3.0), st); l((-5.0, -0.5), (5.0, -0.5), st); l((0.0, 3.0), (-3.5, 8.0), st); l((0.0, 3.0), (3.5, 8.0), st); }
+        "animate" => icon(p, "animate", c, col),
+        "undo" | "redo" => { let f = if id == "redo" { -1.0 } else { 1.0 }; let v: Vec<Pos2> = arc(0.0, 1.0, 5.5, -FRAC_PI_2 * 1.2, FRAC_PI_2 * 1.0).into_iter().map(|q| pos2(c.x + (q.x - c.x) * f, q.y)).collect(); p.add(Shape::line(v, st)); let tip = pt(-5.0 * f, -4.0); p.add(Shape::convex_polygon(vec![tip + vec2(2.0 * f, -3.2), tip + vec2(-2.2 * f, 0.4), tip + vec2(2.8 * f, 2.6)], col, Stroke::NONE)); }
+        "delete" => { l((-5.5, -3.5), (5.5, -3.5), st); l((-2.0, -5.5), (2.0, -5.5), st); p.add(Shape::closed_line(vec![pt(-4.5, -3.5), pt(-3.8, 7.0), pt(3.8, 7.0), pt(4.5, -3.5)], st)); l((-1.4, -1.0), (-1.2, 4.5), thin); l((1.4, -1.0), (1.2, 4.5), thin); }
+        "duplicate" => { p.rect_stroke(Rect::from_min_size(pt(-7.0, -7.0), vec2(9.5, 9.5)), 0.0, thin, StrokeKind::Inside); p.rect_filled(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, soft); p.rect_stroke(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, st, StrokeKind::Inside); }
+        "layers" => { for (k, o) in [4.0f32, 0.0, -4.0].iter().enumerate() { let cl = if k == 2 { col } else { a(col, 150) }; p.add(Shape::closed_line(vec![pt(0.0, o - 3.2), pt(7.5, *o), pt(0.0, o + 3.2), pt(-7.5, *o)], Stroke::new(1.2, cl))); } }
+        "box" => { p.rect_filled(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, a(col, 40)); p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, Stroke::new(1.3, col), StrokeKind::Inside); }
+        "physics" => { p.add(Shape::line((0..=14).map(|i| { let t = i as f32 / 14.0; pt(-7.0 + 14.0 * t, (t * 3.0 * PI).sin() * 4.5 * (1.0 - t * 0.5)) }).collect(), st)); }
+        "grid" => { for k in [-4.0f32, 0.0, 4.0] { l((k, -7.0), (k, 7.0), thin); l((-7.0, k), (7.0, k), thin); } }
+        "plus" => { l((0.0, -6.0), (0.0, 6.0), st); l((-6.0, 0.0), (6.0, 0.0), st); }
+        "menu" => { for y in [-4.5f32, 0.0, 4.5] { l((-6.5, y), (6.5, y), st); } }
+        _ => { p.circle_stroke(c, 5.0, st); }
+    }
+}
+
+/// Square icon button for toolbars. `selected` = ember underline + warm wash. Tooltip: title + shortcut, then a one-line description.
+pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let hot = resp.hovered(); let on = ui.is_enabled();
+    if selected { p.rect_filled(rect, 2.0, a(EMBER, 52)); p.rect_filled(Rect::from_min_max(pos2(rect.min.x + 3.0, rect.max.y - 2.5), pos2(rect.max.x - 3.0, rect.max.y - 0.5)), 0.0, EMBER_HI); p.rect_stroke(rect, 2.0, Stroke::new(1.0, EMBER_DIM), StrokeKind::Inside); }
+    else if hot && on { p.rect_filled(rect, 2.0, INK3); p.rect_stroke(rect, 2.0, Stroke::new(1.0, EMBER_DIM), StrokeKind::Inside); }
+    let col = if !on { BONE3 } else if selected { EMBER_HI } else if hot { Color32::WHITE } else { BONE2 };
+    glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
+    resp.on_hover_ui(|ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(FontId::new(13.5, semibold())).color(BONE)); if !shortcut.is_empty() { ui.label(egui::RichText::new(shortcut).monospace().color(EMBER_HI)); } }); if !desc.is_empty() { ui.label(egui::RichText::new(desc).small().color(BONE2)); } })
+}
+/// Icon + text toggle (mode switch, menu buttons). Same look as `tool_button` but wider.
+pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.5, semibold()), BONE); let w = 33.0 + gal.size().x;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click()); let p = ui.painter(); let hot = resp.hovered();
+    if selected { p.rect_filled(rect, 2.0, a(EMBER, 52)); p.rect_filled(Rect::from_min_max(pos2(rect.min.x + 3.0, rect.max.y - 2.5), pos2(rect.max.x - 3.0, rect.max.y - 0.5)), 0.0, EMBER_HI); p.rect_stroke(rect, 2.0, Stroke::new(1.0, EMBER_DIM), StrokeKind::Inside); }
+    else if hot { p.rect_filled(rect, 2.0, INK3); p.rect_stroke(rect, 2.0, Stroke::new(1.0, EMBER_DIM), StrokeKind::Inside); }
+    let col = if selected { EMBER_HI } else if hot { Color32::WHITE } else { BONE2 };
+    glyph(p, id, pos2(rect.min.x + 15.0, rect.center().y - 0.5), col);
+    p.text(pos2(rect.min.x + 28.0, rect.center().y), egui::Align2::LEFT_CENTER, text, FontId::new(12.5, semibold()), if selected { BONE } else { col });
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }

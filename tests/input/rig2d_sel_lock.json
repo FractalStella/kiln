@@ -1,0 +1,12 @@
+{"comment":"Rig 2D multi-select in the Layers list + locking (aniz.clip, fractions): click Layer 5, Shift+click Layer 3 (range), padlock on a selected row locks all four, click the canvas (locked layers are not picked), right-click menu, Lock all other / Unlock all.",
+ "coords":"fraction","events":[
+{"frame":10,"event":{"type":"click","x":0.095,"y":0.113}},
+{"frame":20,"event":{"type":"click","x":0.095,"y":0.18,"modifiers":["shift"]}},
+{"frame":40,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/lock_a.png"}},
+{"frame":50,"event":{"type":"click","x":0.07,"y":0.18}},
+{"frame":70,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/lock_b.png"}},
+{"frame":80,"event":{"type":"click","x":0.5,"y":0.55}},
+{"frame":100,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/lock_c.png"}},
+{"frame":110,"event":{"type":"click","x":0.095,"y":0.224,"button":"secondary"}},
+{"frame":130,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/lock_d.png"}}
+]}

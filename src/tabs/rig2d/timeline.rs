@@ -34,10 +34,10 @@ impl Rig2d {
     }
 
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
-        let typing = ui.ctx().text_edit_focused();
+        let typing = ui.ctx().text_edit_focused(); self.multi.tl_hover = ui.ui_contains_pointer();
         if !typing {
             let (ctrl_a, all, copy, paste) = ui.ctx().input(|i| (i.modifiers.command && i.key_pressed(egui::Key::A), i.modifiers.shift, i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(egui::Key::C)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || (i.modifiers.command && i.key_pressed(egui::Key::V))));
-            if ctrl_a { self.select_all_keys(all); } if copy { self.copy_keys_cmd(); } if paste { self.paste_keys_cmd(); }
+            if ctrl_a && self.multi.tl_hover { self.select_all_keys(all); } if copy { self.copy_keys_cmd(); } if paste { self.paste_keys_cmd(); }
         }
         ui.horizontal_wrapped(|ui| {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
@@ -47,7 +47,7 @@ impl Rig2d {
             if ui.button("Dup").on_hover_text("duplicate").clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } }
             if ui.button("Del").on_hover_text("delete").clicked() { if let (Some(aid), Some(d)) = (self.anim, self.doc.as_mut()) { d.anims.retain(|a| a.id != aid); self.anim = d.anims.first().map(|a| a.id); self.playing = false; self.commit(); } }
             ui.separator();
-            if ui.button(if self.playing { "Stop" } else { "Play" }).clicked() { self.toggle_play(); }
+            if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
             if ui.add(egui::DragValue::new(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).changed() { self.dirty = true; self.refresh_pose(); }
             if let Some(aid) = self.anim { let mut changed = false;

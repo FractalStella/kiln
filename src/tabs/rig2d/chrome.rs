@@ -1,0 +1,163 @@
+//! Rig 2D chrome: the icon toolbar (clustered and labelled), collapsible inspector sections with an ember marker, the coach line, the empty state and the Export menu.
+use super::*;
+use crate::theme;
+use egui::{Align2, FontId, RichText, Sense};
+
+/// Collapsible section header: ember marker bar, chevron, title. Returns whether the body should be drawn (state is remembered per id).
+pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool {
+    let key = ui.make_persistent_id(("rig2d_sec", id)); let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click()); let p = ui.painter();
+    p.rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK2 }); p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
+    let c = pos2(rect.min.x + 14.0, rect.center().y); let col = if resp.hovered() { theme::EMBER_HI } else { theme::BONE2 };
+    let tri = if open { vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)] };
+    p.add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
+    p.text(pos2(rect.min.x + 24.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(12.5, theme::semibold()), theme::BONE);
+    if resp.clicked() { open = !open; ui.data_mut(|d| d.insert_persisted(key, open)); }
+    ui.add_space(2.0); open
+}
+/// Small glyph inside a row (16px).
+pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) { let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover()); theme::glyph(ui.painter(), id, r.center(), col); }
+/// Full-width menu row with an icon.
+pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 24.0), Sense::click()); let p = ui.painter(); let hot = resp.hovered();
+    if hot { p.rect_filled(rect, 2.0, theme::INK3); p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside); }
+    theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { Color32::WHITE } else { theme::BONE2 });
+    p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(13.5), if hot { Color32::WHITE } else { theme::BONE });
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+pub fn chan_name(c: Chan) -> &'static str { match c { Chan::X => "Position X", Chan::Y => "Position Y", Chan::Rot => "Rotation °", Chan::Sx => "Scale X", Chan::Sy => "Scale Y", Chan::Alpha => "Opacity" } }
+pub fn chan_help(c: Chan) -> &'static str { match c { Chan::X => "Horizontal position relative to the parent (document units, right is positive)", Chan::Y => "Vertical position relative to the parent (up is positive)", Chan::Rot => "Rotation around the pivot in degrees (counter-clockwise is positive)", Chan::Sx => "Horizontal scale, 1 = original size (negative flips)", Chan::Sy => "Vertical scale, 1 = original size (negative flips)", Chan::Alpha => "Opacity, 1 = fully visible" } }
+
+fn cluster(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 1.0; ui.label(RichText::new(title).size(9.5).extra_letter_spacing(1.4).color(theme::BONE3)); ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); }); });
+}
+fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
+
+impl Rig2d {
+    pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let has = self.doc.is_some();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
+            cluster(ui, "TOOLS", |ui| {
+                for (t, g, title, key, desc) in [
+                    (Tool::Select, "select", "Select", "Q", "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to move; handles rotate and scale."),
+                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. Start on a bone's tip to chain a child. SETUP mode only."),
+                    (Tool::Mesh, "mesh", "Mesh", "M", "Edit the selected layer's mesh: drag vertex dots to bend the picture (soft radius shown live)."),
+                    (Tool::Weights, "weights", "Weights", "W", "Paint how strongly each bone moves the selected skinned layer."),
+                    (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
+                    (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path to create a glossy liquid layer that grows, sags and drips."),
+                    (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it."),
+                ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
+                if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
+            });
+            vsep(ui);
+            cluster(ui, "MODE", |ui| {
+                if theme::icon_text_button(ui, "setup", "SETUP", self.mode == Mode::Setup, "SETUP (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
+                if theme::icon_text_button(ui, "animate", "ANIMATE", self.mode == Mode::Animate, "ANIMATE (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
+            });
+            vsep(ui);
+            cluster(ui, "VIEW", |ui| {
+                if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() { self.fit_next = true; }
+                if theme::tool_button(ui, "bones", self.show_bones, "Bones overlay", "", "Show or hide the skeleton. While hidden, bones cannot be picked or box-selected.").clicked() { self.show_bones = !self.show_bones; }
+                if theme::tool_button(ui, "mesh", self.show_mesh, "Mesh overlay", "", "Show or hide the mesh wireframe of the selected layer.").clicked() { self.show_mesh = !self.show_mesh; }
+                if theme::tool_button(ui, "effect", self.fx_on, "Effects preview", "", "Preview layer effects and effect layers (wind, glow, rain, ...) in the view while playing or in ANIMATE mode.").clicked() { self.fx_on = !self.fx_on; self.dirty = true; }
+                if theme::tool_button(ui, "physics", self.x.phys_on, "Bone physics", "", "Simulate bone jiggle, gravity and wind in the preview. Exports always bake it in.").clicked() { self.x.phys_on = !self.x.phys_on; self.dirty = true; }
+                if theme::tool_button(ui, "onion", self.onion, "Onion skin", "", "Ghost the previous (red) and next (blue) frames while posing in ANIMATE mode.").clicked() { self.onion = !self.onion; self.dirty = true; }
+                if self.onion {
+                    if ui.add(egui::DragValue::new(&mut self.onion_n).range(1..=4).prefix("±").suffix(" fr")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
+                    if ui.add(egui::Slider::new(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; }
+                }
+            });
+            vsep(ui);
+            cluster(ui, "EDIT", |ui| {
+                if ui.add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "Undo the last edit.")).clicked() { self.do_undo(); }
+                if ui.add_enabled(!self.redo.is_empty(), |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "Redo the edit you just undid.")).clicked() { self.do_redo(); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).clicked() { self.duplicate_selection(); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In ANIMATE mode you are asked first.")).clicked() { self.request_delete(); }
+            });
+            vsep(ui);
+            cluster(ui, "IMPORT / EXPORT", |ui| {
+                if theme::icon_text_button(ui, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(); }
+                let r = theme::icon_text_button(ui, "import", "Import", false, "What to bring in the next time you open a file: masks, clipping groups, hidden layers, the paper layer.");
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
+                    ui.checkbox(&mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
+                    ui.checkbox(&mut self.opts.clip, "Clipping groups").on_hover_text("Keep clipping relationships (a layer drawn only where the one below is opaque)");
+                    ui.checkbox(&mut self.opts.hidden, "Hidden layers").on_hover_text("Also import layers that are switched off in the file");
+                    ui.checkbox(&mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
+                });
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "export", "Export", false, "Export the rig: Godot .glb model, sprite sheet, PNG frames, GIF, APNG or video."));
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_ui(ui); });
+            });
+        });
+    }
+
+    /// Everything export-related in one place: the toolbar's Export menu and the inspector's Export section.
+    pub(super) fn export_ui(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Model").small().color(theme::BONE3));
+        ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one Godot unit in the .glb"); ui.add(egui::DragValue::new(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
+        ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in Godot)");
+        if chrome_item(ui, "export", "Godot model (.glb)", "Skeleton, meshes and animation clips for Godot 4").clicked() { self.run_export(0); }
+        if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
+        ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
+        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
+        if chrome_item(ui, "dope", "Sprite sheet + .tres", "One sheet image plus a Godot SpriteFrames resource").clicked() { self.run_export(1); }
+        if chrome_item(ui, "layers", "PNG frames", "One PNG per frame").clicked() { self.run_export(2); }
+        if chrome_item(ui, "play", "Animated GIF", "Transparent, palette quantised in parallel").clicked() { self.run_export(3); }
+        if chrome_item(ui, "play", "Animated APNG", "Lossless, full alpha").clicked() { self.run_export(4); }
+        for (k, f, tip) in [(5u8, Format::Mp4, "H.264 (NVENC on the GPU when available), opaque over black"), (6, Format::Webm, "VP9 with alpha"), (7, Format::Mov, "ProRes 4444 with alpha, for video editors")] { if Format::video_available_ui(f) && chrome_item(ui, "play", &format!("Video {}", f.label()), tip).clicked() { self.run_export(k); } }
+    }
+
+    /// One line telling what the active tool does and what to do next.
+    pub(super) fn coach(&self) -> String {
+        if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait...".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
+        let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "ANIMATE: edits record keys at the playhead (I keys the selection). " } else { "" };
+        let tool = match self.tool {
+            Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
+                1 => "Drag to move. Round handle rotates, square handle scales. Ctrl+click adds more, Del deletes, Ctrl+G groups, Ctrl+D duplicates.".to_string(),
+                _ => format!("{n} selected: drag moves them all, the gizmo rotates and scales around the common pivot. Ctrl+click toggles, Ctrl+G groups, Del deletes.") },
+            Tool::Bone => "Drag in the view to draw a bone. Start from a bone's tip to chain a child. Esc returns to Select.".into(),
+            Tool::Mesh => "Select a layer, then drag its vertex dots to bend it. Tune the grid in the inspector (Mesh & skin).".into(),
+            Tool::Weights => "Click a bone to pick it, then paint over a skinned layer. Bind layers to bones in the inspector first.".into(),
+            Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
+            Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
+            Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options in the bar above).".into(),
+        };
+        format!("{mode}{tool}")
+    }
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("status").show(ui, |ui| {
+            ui.horizontal(|ui| { ui.label(RichText::new(">").strong().color(theme::EMBER_HI)); ui.label(RichText::new(self.coach()).color(theme::BONE2)); });
+            ui.horizontal(|ui| { ui.label(&self.status); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); let n = self.sel_count(); if n > 0 { ui.label(RichText::new(format!("{n} selected")).small().color(theme::EMBER_HI)); } }); });
+        });
+    }
+    /// Shown in the canvas while no file is loaded.
+    pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect(); let loading = self.loading.as_ref().map(|l| l.0.clone());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center() - vec2(0.0, 30.0), vec2(520.0f32.min(rect.width() - 24.0), 420.0))), |ui| {
+            egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("RIG 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
+                ui.add_space(10.0);
+                if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} ...", p.file_name().unwrap_or_default().to_string_lossy())); }); }
+                else {
+                    ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new(RichText::new("Open file...").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(); }
+                        ui.label(RichText::new("or drop a PSD, CLIP or PNG anywhere on this window").color(theme::BONE2));
+                    });
+                }
+                ui.add_space(12.0); ui.label(RichText::new("FIRST STEPS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                for (n, g, head, body) in [("1", "open", "Open a layered file", "Every layer of a PSD or CLIP becomes a movable part. A single PNG works too."),
+                    ("2", "bone", "Draw bones (B) in SETUP", "Drag in the view to draw a skeleton, then bind layers to bones in the inspector (Mesh & skin)."),
+                    ("3", "animate", "Switch to ANIMATE (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),
+                    ("4", "export", "Export", "Godot .glb model, sprite sheet + .tres, GIF, APNG or video from the Export menu.")] {
+                    ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
+                    ui.add_space(3.0);
+                }
+                ui.add_space(6.0); ui.label(RichText::new("Selecting: click, Shift/Ctrl+click for several, drag a box. Lock layers with the padlock; Del deletes.").small().color(theme::BONE3));
+            });
+        });
+    }
+}
+fn chrome_item(ui: &mut egui::Ui, g: &str, t: &str, tip: &str) -> egui::Response { menu_item(ui, g, t, tip) }
+fn chrome_glyph(ui: &mut egui::Ui, g: &str) { inline_glyph(ui, g, theme::EMBER_HI); }
