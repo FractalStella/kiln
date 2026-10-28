@@ -2,7 +2,8 @@ use super::{Tab, TabCtx};
 use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
-use std::{collections::HashSet, path::PathBuf, sync::mpsc};
+use std::{collections::HashSet, path::PathBuf, sync::{mpsc, Arc, Mutex}};
+use super::library;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Pivot }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -21,6 +22,7 @@ pub struct Rig2d {
     fx_on: bool, show_bones: bool, show_mesh: bool, opts: ImportOpts, status: String, loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
     drag: Option<Drag>, pose: Option<Pose>, layer_world: Vec<(Id, Vec<V2>)>, key_sel: Option<KeyRef>, soft: f32, bind_set: HashSet<u32>, sharp: f32,
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
+    snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -32,7 +34,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu);
         Self { gpu, rs, comp, tex_id: None, doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], key_sel: None, soft: 0.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false }
+            drag: None, pose: None, layer_world: vec![], key_sel: None, soft: 0.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, snap_cache: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -300,12 +302,17 @@ impl Rig2d {
         for (t, r) in [(0.0, 0.0), (1.0, 25.0), (2.0, 0.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Bone(all[1]), Chan::Rot, r); }
         self.t = 1.0; self.sel = Sel::Bone(all[1]); self.commit(); self.dirty = true; self.refresh_pose();
         self.status = format!("scenario: {} bones, bound layer {}, anim keys set", all.len(), top);
+        if std::env::var("KILN_ASSETS").is_ok() { self.scenario_assets(); }
         if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
             match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes — {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
             for fm in [Format::Gif, Format::Apng] { match export::anim_image(&mut self.comp, d, anim.as_ref(), 0.25, fm) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}{}", if fm == Format::Apng { ".png" } else { "" }), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("anim image failed: {e}") } }
             for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes — {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
         }
+    }
+    fn scenario_assets(&self) {
+        let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
+        for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
     fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Layered images", &["clip", "psd", "psb", "png", "jpg"]).pick_file() { self.start_open(p); } }
     fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; } self.tool = t; }
@@ -667,6 +674,29 @@ impl Rig2d {
 fn wrap_deg(a: f32) -> f32 { ((a + 540.0) % 360.0) - 180.0 }
 fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let d = b - a; let l2 = d.length_sq().max(1e-9); let t = (((p - a).x * d.x + (p - a).y * d.y) / l2).clamp(0.0, 1.0); (a + d * t - p).length() }
 
+/// Everything needed to rebuild the rig on a worker thread: the project JSON plus cloned GPU texture handles (cheap; pixels are read back lazily).
+pub struct RigSnap { gpu: Gpu, json: String, layers: Vec<(Id, GpuTex)>, masks: Vec<GpuTex>, doc: Mutex<Option<(Doc, Compositor)>> }
+fn clone_tex(t: &GpuTex) -> GpuTex { GpuTex { tex: t.tex.clone(), view: t.view.clone(), w: t.w, h: t.h } }
+impl RigSnap {
+    fn new(gpu: &Gpu, doc: &Doc) -> RigSnap {
+        let mut masks: Vec<Arc<GpuMask>> = vec![]; let json = doc.project_json(&mut masks);
+        let layers = doc.nodes.iter().enumerate().filter_map(|(i, n)| if let Kind::Layer(l) = &n.kind { Some((i, clone_tex(&l.color))) } else { None }).collect();
+        RigSnap { gpu: gpu.clone(), json, layers, masks: masks.iter().map(|m| clone_tex(&m.tex)).collect(), doc: Mutex::new(None) }
+    }
+    /// Re-load the document (once, on first use) and run `f` with it and a compositor.
+    fn with<R>(&self, f: impl FnOnce(&Gpu, &Doc, &mut Compositor) -> anyhow::Result<R>) -> anyhow::Result<R> {
+        let mut g = self.doc.lock().map_err(|_| anyhow::anyhow!("rig snapshot poisoned"))?;
+        if g.is_none() {
+            let gp = &self.gpu;
+            let d = Doc::from_project(gp, &self.json, &|id| self.layers.iter().find(|l| l.0 == id).map(|(_, t)| (t.w, t.h, gp.read_tex(t, 4))),
+                &|i| self.masks.get(i).map(|t| crate::doc::LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }))?;
+            *g = Some((d, Compositor::new(gp)));
+        }
+        let (d, c) = g.as_mut().unwrap(); f(&self.gpu, d, c)
+    }
+}
+fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
+
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
@@ -681,5 +711,27 @@ impl Tab for Rig2d {
         match project::from_entries(cx.gpu, e) { Ok(doc) => { self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot()); self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev(); self.status = "Rig loaded".into(); } Err(er) => self.status = format!("Could not load rig: {er}") }
     }
     fn ready(&self) -> bool { self.doc.is_some() && self.loading.is_none() }
+    /// The rig as Library assets: .glb on demand, and per clip a sprite sheet + SpriteFrames .tres and an animated GIF. Cheap to poll (the committed undo snapshot is the change token);
+    /// the heavy work (GPU readback, re-load, render, encode) happens inside the closures, when the Library actually exports.
+    fn assets(&self) -> Vec<library::Provided> {
+        let Some(doc) = &self.doc else { return vec![] }; let Some(token) = self.undo.last() else { return vec![] };
+        let h = hash_str(token);
+        let snap = { let mut c = self.snap_cache.borrow_mut(); if c.as_ref().map_or(true, |(k, _)| *k != h) { *c = Some((h, Arc::new(RigSnap::new(&self.gpu, doc)))); } c.as_ref().unwrap().1.clone() };
+        let tag = format!("#{:04x}", h & 0xffff); let src = "rig2d".to_string();
+        let mut v = vec![]; let (ppu, cutout) = (self.ppu, self.cutout);
+        let s = snap.clone(); v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Model, name: "Rig 2D character".into(), detail: format!("{} bones, glTF skeleton + meshes + clips {tag}", doc.bones.len()),
+            files: Arc::new(move || s.with(|g, d, _| export::glb(g, d, ppu, cutout)).map(|(n, b, _)| vec![(n, b)]).unwrap_or_default()) });
+        let scale = self.sheet_scale;
+        for a in &doc.anims {
+            let (aid, nm) = (a.id, a.name.clone()); let find = move |d: &Doc| d.anims.iter().find(|x| x.id == aid).cloned();
+            let s = snap.clone(); let f2 = find.clone();
+            v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Other, name: format!("{nm} sprite sheet + .tres"), detail: format!("{} frames at {} fps {tag}", a.frames(), a.fps),
+                files: Arc::new(move || s.with(|g, d, c| { let an = f2(d); let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, a.frames(), 8192.0)); export::sheet_files(g, c, d, an.as_ref(), sc, false).map(|(_, f, _)| f) }).unwrap_or_default()) });
+            let s = snap.clone();
+            v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Other, name: format!("{nm} animated GIF"), detail: format!("transparent, {} fps {tag}", a.fps),
+                files: Arc::new(move || s.with(|_, d, c| { let an = find(d); let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, 1, 512.0)); export::anim_image(c, d, an.as_ref(), sc, Format::Gif).map(|(n, b, _)| vec![(n, b)]) }).unwrap_or_default()) });
+        }
+        v
+    }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.scenario(); }
 }

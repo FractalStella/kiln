@@ -145,6 +145,12 @@ pub fn anim_bounds(doc: &Doc, a: &Anim) -> Option<(f32, f32, f32, f32)> {
     if x0 > x1 { return None; }
     let pad = 8.0; Some(((x0 - pad).floor(), (y0 - pad).floor(), (x1 + pad).ceil(), (y1 + pad).ceil()))
 }
+/// Largest scale <= `want` at which `frames` frames laid out in a grid stay within `max_sheet` px (use `frames = 1` to bound a single frame).
+pub fn fit_scale(doc: &Doc, a: &Anim, want: f32, frames: usize, max_sheet: f32) -> f32 {
+    let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { return want };
+    let cols = (frames as f32).sqrt().ceil().max(1.0); let rows = (frames as f32 / cols).ceil().max(1.0);
+    want.min(max_sheet / (cols * (x1 - x0)).max(1.0)).min(max_sheet / (rows * (y1 - y0)).max(1.0))
+}
 /// The one frame renderer behind every Rig 2D animation export (sprite sheet, PNG frames, GIF, APNG): composites frame after frame on the GPU and hands each
 /// straight-alpha RGBA frame (`fw x fh`) to `sink` (frame index, pixels). `frames` limits how many frames are rendered (looping clips drop the duplicate end frame for GIF/APNG).
 pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
@@ -170,6 +176,11 @@ pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32
 }
 
 pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {
+    let (base, files, note) = sheet_files(g, c, doc, anim, scale, frames_only)?;
+    Ok((format!("{base}_{}.zip", if frames_only { "frames" } else { "sheet" }), zip(&files), note))
+}
+/// Sprite sheet (png + json + Godot SpriteFrames .tres) or PNG frame sequence as separate files: (base name, files, note).
+pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<(String, Vec<u8>)>, String)> {
     let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames(); let _ = g;
     let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
@@ -184,7 +195,7 @@ pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale:
         Ok(())
     })?;
     if frames_only { flush(&mut pending, &mut files); }
-    if frames_only { return Ok((format!("{base}_frames.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px"))); }
+    if frames_only { return Ok((base, files, format!("{nf} frames of {fw}x{fh}px"))); }
     let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
     let frames: Vec<Value> = (0..nf).map(|f| json!({"name": format!("{base}_{f:04}"), "x": (f % cols) as u32 * fw, "y": (f / cols) as u32 * fh, "w": fw, "h": fh})).collect();
     let meta = serde_json::to_string_pretty(&json!({"frames": frames, "meta": {"image": format!("{base}.png"), "size": {"w": sw, "h": sh}, "fps": a.fps, "loop": a.looping, "frame": {"w": fw, "h": fh}}}))?;
@@ -192,5 +203,5 @@ pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale:
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
     let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
     files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes())); files.push((format!("{base}.tres"), tres.into_bytes()));
-    Ok((format!("{base}_sheet.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px, sheet {sw}×{sh}")))
+    Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}")))
 }
