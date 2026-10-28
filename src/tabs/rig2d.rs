@@ -286,7 +286,7 @@ impl Rig2d {
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
 
         egui::Panel::top("top").show(ui, |ui| { ui.horizontal(|ui| {
-            ui.strong("KILN"); if ui.button("Open…").clicked() { self.open_dialog(); }  if ui.button("Fit").clicked() { self.fit_next = true; }
+            if ui.button("Open…").clicked() { self.open_dialog(); }  if ui.button("Fit").clicked() { self.fit_next = true; }
             ui.separator();
             for (t, l, k) in [(Tool::Select, "Select", "Q"), (Tool::Bone, "Bone", "B"), (Tool::Mesh, "Mesh", "M"), (Tool::Weights, "Weights", "W"), (Tool::Pivot, "Pivot", "O")] { if ui.selectable_label(self.tool == t, format!("{l} ({k})")).clicked() { self.set_tool(t); } }
             ui.separator();

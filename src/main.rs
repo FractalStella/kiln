@@ -2,6 +2,7 @@ mod doc;
 mod inject;
 mod shell;
 mod tabs;
+mod theme;
 mod texgen;
 mod export;
 mod gpu;

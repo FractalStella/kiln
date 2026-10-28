@@ -1,0 +1,114 @@
+//! "Forge" theme: warm charcoal and clay with an ember accent, machined square corners, hard offset shadows, Chakra Petch type.
+//! `apply` styles every egui widget in every tab; `rail_button` / `logo` / `ember_line` draw the shell's custom pieces.
+use eframe::egui::{self, epaint::Shadow, pos2, vec2, Color32, CornerRadius, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle};
+
+pub const INK0: Color32 = Color32::from_rgb(14, 12, 9);
+pub const INK1: Color32 = Color32::from_rgb(21, 18, 14);
+pub const INK2: Color32 = Color32::from_rgb(29, 25, 20);
+pub const INK3: Color32 = Color32::from_rgb(40, 34, 26);
+pub const LINE: Color32 = Color32::from_rgb(58, 49, 38);
+pub const BONE: Color32 = Color32::from_rgb(232, 222, 196);
+pub const BONE2: Color32 = Color32::from_rgb(185, 173, 148);
+pub const BONE3: Color32 = Color32::from_rgb(138, 127, 104);
+pub const EMBER: Color32 = Color32::from_rgb(255, 106, 26);
+pub const EMBER_HI: Color32 = Color32::from_rgb(255, 154, 60);
+pub const EMBER_DIM: Color32 = Color32::from_rgb(138, 58, 16);
+pub const TEAL: Color32 = Color32::from_rgb(63, 184, 168);
+pub const MOSS: Color32 = Color32::from_rgb(185, 227, 75);
+pub const RUST: Color32 = Color32::from_rgb(217, 72, 43);
+
+fn a(c: Color32, alpha: u8) -> Color32 { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha) }
+pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
+
+pub fn apply(ctx: &egui::Context) {
+    // ---- fonts
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert("petch".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf")).into());
+    fonts.font_data.insert("petch-semi".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-SemiBold.ttf")).into());
+    fonts.font_data.insert("jbmono".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/JetBrainsMono.ttf")).into());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "petch".into());
+    fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "jbmono".into());
+    fonts.families.insert(semibold(), vec!["petch-semi".into(), "petch".into()]);
+    ctx.set_fonts(fonts);
+
+    // ---- text
+    let mut style = (*ctx.global_style()).clone();
+    style.text_styles = [
+        (TextStyle::Heading, FontId::new(15.0, semibold())), (TextStyle::Body, FontId::new(13.5, FontFamily::Proportional)), (TextStyle::Button, FontId::new(13.5, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace)),
+    ].into();
+    style.spacing.item_spacing = vec2(7.0, 5.0); style.spacing.button_padding = vec2(9.0, 4.0); style.spacing.interact_size = vec2(34.0, 23.0);
+    style.spacing.slider_width = 130.0; style.spacing.indent = 14.0; style.spacing.scroll.bar_width = 8.0; style.spacing.scroll.floating = false;
+
+    // ---- colour
+    let v = &mut style.visuals; *v = egui::Visuals::dark();
+    v.override_text_color = None; v.panel_fill = INK1; v.window_fill = INK2; v.extreme_bg_color = INK0; v.faint_bg_color = INK2; v.code_bg_color = INK0;
+    v.window_stroke = Stroke::new(1.0, EMBER_DIM); v.hyperlink_color = TEAL; v.warn_fg_color = EMBER_HI; v.error_fg_color = RUST;
+    v.window_corner_radius = CornerRadius::same(2); v.menu_corner_radius = CornerRadius::same(2);
+    v.window_shadow = Shadow { offset: [5, 5], blur: 0, spread: 0, color: Color32::from_black_alpha(170) }; v.popup_shadow = Shadow { offset: [4, 4], blur: 0, spread: 0, color: Color32::from_black_alpha(170) };
+    v.selection.bg_fill = a(EMBER, 95); v.selection.stroke = Stroke::new(1.0, EMBER_HI);
+    v.slider_trailing_fill = true; v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 0.45 };
+    v.weak_text_color = Some(BONE3); v.striped = false; v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
+    let r = CornerRadius::same(2);
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
+    w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = Stroke::new(1.0, LINE); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
+    w.hovered.bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.weak_bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.bg_stroke = Stroke::new(1.0, EMBER); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
+    w.active.bg_fill = EMBER; w.active.weak_bg_fill = EMBER; w.active.bg_stroke = Stroke::new(1.0, EMBER_HI); w.active.fg_stroke = Stroke::new(1.5, INK0); w.active.corner_radius = r; w.active.expansion = 0.0;
+    w.open.bg_fill = INK2; w.open.weak_bg_fill = INK2; w.open.bg_stroke = Stroke::new(1.0, EMBER_DIM); w.open.fg_stroke = Stroke::new(1.0, BONE); w.open.corner_radius = r;
+    ctx.set_global_style(style);
+}
+
+/// A thin ember glow line (used under the title and above the status bar).
+pub fn ember_line(ui: &egui::Ui, rect: Rect) {
+    let p = ui.painter(); let n = 48;
+    for i in 0..n { let t0 = i as f32 / n as f32; let t1 = (i + 1) as f32 / n as f32; let alpha = ((1.0 - t0).powf(1.6) * 230.0) as u8;
+        p.rect_filled(Rect::from_min_max(pos2(rect.min.x + rect.width() * t0, rect.min.y), pos2(rect.min.x + rect.width() * t1, rect.max.y)), 0.0, a(EMBER_HI, alpha)); }
+}
+
+/// Kiln arch with a flame, plus the wordmark.
+pub fn logo(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), egui::Sense::hover()); let p = ui.painter();
+    let c = pos2(rect.min.x + 26.0, rect.center().y + 3.0); let s = 1.0;
+    let mut arch = vec![pos2(c.x - 14.0 * s, c.y + 15.0 * s), pos2(c.x - 14.0 * s, c.y - 3.0 * s)];
+    for i in 0..=12 { let t = std::f32::consts::PI * (1.0 - i as f32 / 12.0); arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin())); }
+    arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
+    p.add(Shape::line(arch, Stroke::new(2.4, BONE2)));
+    for (r, al) in [(9.0, 25u8), (6.5, 50), (4.5, 90)] { p.circle_filled(pos2(c.x, c.y + 7.0), r, a(EMBER, al)); }                        // glow
+    p.add(Shape::convex_polygon(vec![pos2(c.x, c.y - 4.0), pos2(c.x + 5.0, c.y + 6.0), pos2(c.x + 2.5, c.y + 13.0), pos2(c.x - 2.5, c.y + 13.0), pos2(c.x - 5.0, c.y + 6.0)], EMBER, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![pos2(c.x, c.y + 3.0), pos2(c.x + 2.4, c.y + 8.0), pos2(c.x, c.y + 13.0), pos2(c.x - 2.4, c.y + 8.0)], EMBER_HI, Stroke::NONE));
+    p.text(pos2(rect.min.x + 48.0, rect.center().y), egui::Align2::LEFT_CENTER, "KILN", FontId::new(21.0, semibold()), BONE);
+}
+
+fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
+    let st = Stroke::new(1.6, col); let l = |a: (f32, f32), b: (f32, f32)| p.line_segment([pos2(c.x + a.0, c.y + a.1), pos2(c.x + b.0, c.y + b.1)], st);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    match id {
+        "rig2d" => { p.circle_stroke(pt(-6.0, 6.0), 3.0, st); p.circle_stroke(pt(6.0, -6.0), 2.4, st); l((-4.0, 4.0), (4.0, -4.0)); l((1.0, 8.0), (7.0, 4.0)); }
+        "build" => { p.add(Shape::closed_line(vec![pt(0.0, -9.0), pt(8.0, -4.5), pt(8.0, 4.5), pt(0.0, 9.0), pt(-8.0, 4.5), pt(-8.0, -4.5)], st)); l((0.0, 0.0), (0.0, 9.0)); l((0.0, 0.0), (8.0, -4.5)); l((0.0, 0.0), (-8.0, -4.5)); }
+        "world" => { p.circle_stroke(pt(0.0, 1.0), 4.2, st); for k in 0..8 { let t = k as f32 * std::f32::consts::FRAC_PI_4; l((t.cos() * 6.5, 1.0 + t.sin() * 6.5), (t.cos() * 9.0, 1.0 + t.sin() * 9.0)); } }
+        "animate" => { l((-9.0, 5.0), (9.0, 5.0)); for x in [-6.0f32, 0.0, 6.0] { p.add(Shape::convex_polygon(vec![pt(x, -4.0), pt(x + 3.0, -1.0), pt(x, 2.0), pt(x - 3.0, -1.0)], if x == 0.0 { col } else { a(col, 120) }, st)); } }
+        "paint" => { for (i, j, f) in [(0, 0, true), (1, 0, false), (2, 0, false), (0, 1, false), (1, 1, true), (2, 1, false), (0, 2, false), (1, 2, false), (2, 2, true)] { let r = Rect::from_min_size(pt(-8.0 + i as f32 * 6.0, -8.0 + j as f32 * 6.0), vec2(5.0, 5.0)); if f { p.rect_filled(r, 0.0, col); } else { p.rect_stroke(r, 0.0, Stroke::new(1.0, a(col, 150)), StrokeKind::Inside); } } }
+        "generate" => { let pts: Vec<Pos2> = (0..=16).map(|i| { let x = -9.0 + i as f32 * 1.125; pt(x, (i as f32 * 0.9).sin() * 4.0 * (1.0 - (i as f32 - 8.0).abs() / 12.0)) }).collect(); p.add(Shape::line(pts, st)); for (x, y) in [(-6.0, 7.0), (0.0, -8.0), (6.0, 7.0)] { p.circle_filled(pt(x, y), 1.4, col); } }
+        "patterns" => { for (i, j) in [(0, 0), (1, 1)] { p.rect_filled(Rect::from_min_size(pt(-8.0 + i as f32 * 8.5, -8.0 + j as f32 * 8.5), vec2(7.5, 7.5)), 0.0, col); } for (i, j) in [(1, 0), (0, 1)] { p.rect_stroke(Rect::from_min_size(pt(-8.0 + i as f32 * 8.5, -8.0 + j as f32 * 8.5), vec2(7.5, 7.5)), 0.0, st, StrokeKind::Inside); } }
+        "shaders" => { p.circle_stroke(pt(0.0, 0.0), 8.0, st); p.add(Shape::line((0..=6).map(|i| { let t = 3.6 + i as f32 * 0.35; pt(t.cos() * 5.0, t.sin() * 5.0) }).collect(), Stroke::new(1.4, col))); p.circle_filled(pt(-2.5, -2.5), 1.4, col); }
+        "nodes" => { p.rect_stroke(Rect::from_min_size(pt(-9.0, -8.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside); p.rect_stroke(Rect::from_min_size(pt(2.0, 3.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(vec![pt(-2.0, -5.5), pt(1.0, -5.5), pt(0.0, 5.5), pt(2.0, 5.5)], Stroke::new(1.2, col))); }
+        "dialogue" => { p.add(Shape::closed_line(vec![pt(-9.0, -7.0), pt(9.0, -7.0), pt(9.0, 3.0), pt(0.0, 3.0), pt(-5.0, 8.0), pt(-4.0, 3.0), pt(-9.0, 3.0)], st)); for x in [-4.0, 0.0, 4.0] { p.circle_filled(pt(x, -2.0), 1.1, col); } }
+        "music" => { p.add(Shape::ellipse_filled(pt(-3.0, 6.0), vec2(4.0, 3.0), col)); l((0.5, 6.0), (0.5, -8.0)); l((0.5, -8.0), (7.0, -4.0)); }
+        "library" => { for (i, (h, w)) in [(15.0, 4.5), (11.0, 4.5), (17.0, 4.5)].iter().enumerate() { let x = -8.0 + i as f32 * 6.0; p.rect_stroke(Rect::from_min_size(pt(x, 8.0 - h), vec2(*w, *h)), 0.0, st, StrokeKind::Inside); } }
+        _ => { p.circle_stroke(c, 7.0, st); }
+    }
+}
+
+/// Rail tab: vector icon + label; the selected tab gets a glowing ember bar and a warm wash.
+pub fn rail_button(ui: &mut egui::Ui, id: &str, label: &str, selected: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 33.0), egui::Sense::click());
+    let p = ui.painter(); let hot = resp.hovered();
+    if selected { for i in 0..24 { let t = i as f32 / 24.0; p.rect_filled(Rect::from_min_max(pos2(rect.min.x + rect.width() * t * 0.92, rect.min.y), pos2(rect.min.x + rect.width() * (t + 1.0 / 24.0) * 0.92, rect.max.y)), 0.0, a(EMBER, ((1.0 - t) * 62.0) as u8)); }
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, EMBER_HI); p.rect_filled(Rect::from_min_size(rect.min + vec2(3.0, 0.0), vec2(2.0, rect.height())), 0.0, a(EMBER, 70)); }
+    else if hot { p.rect_filled(rect, 0.0, INK2); p.rect_filled(Rect::from_min_size(rect.min, vec2(2.0, rect.height())), 0.0, EMBER_DIM); }
+    let col = if selected { EMBER_HI } else if hot { BONE } else { BONE3 };
+    icon(p, id, pos2(rect.min.x + 22.0, rect.center().y), col);
+    p.text(pos2(rect.min.x + 40.0, rect.center().y), egui::Align2::LEFT_CENTER, label, FontId::new(12.5, if selected { semibold() } else { FontFamily::Proportional }), if selected { BONE } else if hot { BONE } else { BONE2 });
+    resp
+}

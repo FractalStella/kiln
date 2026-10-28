@@ -43,7 +43,7 @@ impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
         let rs = cc.wgpu_render_state.clone().expect("wgpu backend");
         let gpu = Gpu { device: rs.device.clone(), queue: rs.queue.clone() };
-        let mut style = (*cc.egui_ctx.global_style()).clone(); style.visuals = egui::Visuals::dark(); style.spacing.item_spacing = vec2(6.0, 4.0); cc.egui_ctx.set_global_style(style);
+        crate::theme::apply(&cc.egui_ctx);
         let tabs: Vec<Box<dyn Tab>> = vec![
             Box::new(rig2d::Rig2d::new(&gpu, &rs)), build::new(&gpu, &rs), world::new(&gpu, &rs), animate::new(&gpu, &rs), paint::new(&gpu, &rs), generate::new(&gpu, &rs), patterns::new(&gpu, &rs),
             shaders::new(&gpu, &rs), nodes::new(&gpu, &rs), dialogue::new(&gpu, &rs), music::new(&gpu, &rs), library::new(&gpu, &rs),
@@ -192,14 +192,19 @@ impl eframe::App for Shell {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             if self.data_dir.is_some() && self.baseline.is_some() && self.dirty() { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.close_prompt = true; } else { self.allow_close = true; }
         }
-        egui::Panel::left("rail").exact_size(104.0).show(ui, |ui| {
-            ui.add_space(4.0); ui.heading("KILN");
-            for i in 0..self.tabs.len() { let t = self.tabs[i].title(); if ui.add_sized([92.0, 26.0], egui::Button::new(t).selected(self.cur == i)).clicked() { self.cur = i; } }
-            ui.add_space(8.0); ui.separator();
-            if ui.add_sized([92.0, 24.0], egui::Button::new("Open")).clicked() { self.open_dialog(); }
-            if ui.add_sized([92.0, 24.0], egui::Button::new("Save")).clicked() { self.save_project(false); }
-            if ui.add_sized([92.0, 24.0], egui::Button::new("Help (F1)").selected(self.help)).clicked() { self.help = !self.help; }
-            ui.add_space(8.0); ui.small(egui::RichText::new(self.rs.adapter.get_info().name).color(Color32::GRAY));
+        egui::Panel::left("rail").exact_size(138.0).frame(egui::Frame::NONE.fill(crate::theme::INK0).stroke(egui::Stroke::new(1.0, crate::theme::LINE))).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+            crate::theme::logo(ui);
+            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), egui::Sense::hover()); crate::theme::ember_line(ui, line);
+            ui.add_space(8.0);
+            for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if crate::theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
+            ui.add_space(14.0);
+            ui.vertical(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 5.0); ui.set_width(ui.available_width());
+                for (label, tip) in [("Open", "Ctrl+O"), ("Save", "Ctrl+S"), ("Help", "F1")] {
+                    let b = ui.add_sized([118.0, 24.0], egui::Button::new(label).selected(label == "Help" && self.help)).on_hover_text(tip);
+                    if b.clicked() { match label { "Open" => self.open_dialog(), "Save" => self.save_project(false), _ => self.help = !self.help } }
+                } });
+            ui.add_space(10.0); ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(crate::theme::BONE3));
         });
         if !self.status.is_empty() { egui::Panel::bottom("shell_status").show(ui, |ui| { ui.label(&self.status); }); }
         self.frame += 1;

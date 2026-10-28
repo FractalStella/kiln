@@ -31,3 +31,5 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
 Samples decode wav/ogg/mp3/flac (symphonia). Song files are web compatible: `.kmus.json` (`kilnMusic: 1`, sparse tracker channels, camelCase params) import and export; instruments (`.kinst.json`) and sounds (`.ksfx.json`) have native single-item files; a web project JSON with a `music` block opens too (embedded assets included). Songs and sounds appear in the Library (WAV + MIDI rendered lazily). Audio device and buffer size are chosen in MUSIC > EXPORT > Audio output. Dialogue imports `.kdlg` (drop it or Open) and takes dropped images as portraits when active. Paint pen pressure uses egui touch `force` (egui 0.37 has no tilt and no force for tablet-pen mouse events).
 
 Source layout: `src/shell.rs` (window/rail/project IO), `src/tabs/*` (one module per tab), `src/texgen/` (shared GPU texture lab), `src/gpu/` + `src/doc.rs` + `src/rig.rs` (Rig 2D engine).
+
+Theme: `src/theme.rs` ("Forge": charcoal + ember, Chakra Petch / JetBrains Mono under assets/fonts, OFL). It styles every egui widget globally; tabs should not hard-code colours — use the `theme::*` constants.
