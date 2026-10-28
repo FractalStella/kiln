@@ -80,7 +80,11 @@ impl Library {
         self.sel.retain(|k| self.index.contains_key(k)); if self.focus.is_some_and(|k| !self.index.contains_key(&k)) { self.focus = None; }
         self.refilter(); self.last_ms = t0.elapsed().as_secs_f32() * 1000.0;
     }
-    fn refilter(&mut self) { self.view = apply(&self.items, &self.filter); self.anchor = None; }
+    fn refilter(&mut self) {
+        self.view = apply(&self.items, &self.filter); self.anchor = None;
+        // never keep (and let Delete / Export act on) selected assets that the current filter hides
+        let vis: std::collections::HashSet<Key> = self.view.iter().map(|&i| self.items[i].key).collect(); self.sel.retain(|k| vis.contains(k)); if self.focus.is_some_and(|k| !vis.contains(&k)) { self.focus = None; }
+    }
     fn tex_at<'a>(&mut self, shared: &'a Shared, id: u32) -> Option<&'a SharedTex> {
         if let Some(t) = self.tex_pos.get(&id).and_then(|&i| shared.textures.get(i)).filter(|t| t.id == id) { return Some(t); }
         let i = shared.textures.iter().position(|t| t.id == id)?; self.tex_pos.insert(id, i); shared.textures.get(i)
