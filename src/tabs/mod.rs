@@ -1,15 +1,33 @@
 //! Workspace tabs. Every tab implements `Tab`; the shell owns the window, the rail, undo-free project IO and the shared texture library.
 use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
 pub mod animate; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; pub mod rig2d; pub mod shaders; pub mod world;
 
 /// A named RGBA8 image (straight alpha) visible to every tab: Paint / Generate / Patterns publish textures, Build / Shaders / Library consume them.
 #[derive(Clone)]
 pub struct SharedTex { pub id: u32, pub name: String, pub w: u32, pub h: u32, pub rgba: Arc<Vec<u8>>, pub rev: u32 }
+/// A change to the shared texture library, delivered through [`Shared::poll`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SharedEvent { Added(u32), Removed(u32), Renamed(u32), Updated(u32), /// the whole library was replaced (project opened)
+    Reset }
+
+/// The shared texture library; changes to it are logged process-wide (see below).
+///
+/// Change notifications: ANY mutation of `textures` (via the helper methods or directly) is detected by the shell, which diffs the
+/// library against a shadow copy before and after every tab `ui()` call and appends [`SharedEvent`]s to `log`. A tab that keeps
+/// texture ids (selection, caches, open documents ...) stores a `cursor: u64` (start at 0) and each frame does
+/// `for ev in cx.shared.poll(&mut self.cursor) { match ev { SharedEvent::Removed(id) => .., SharedEvent::Renamed(id) => .., .. } }`.
+/// Events a tab caused itself come back to it too; compare `SharedTex::rev` to ignore your own `Updated`.
 #[derive(Default)]
 pub struct Shared { pub textures: Vec<SharedTex>, pub next_id: u32 }
+#[derive(Default)]
+struct EvLog { log: Vec<(u64, SharedEvent)>, seq: u64, shadow: Vec<(u32, String, u32)>, focus: Option<u32> }
+impl EvLog { fn push(&mut self, e: SharedEvent) { self.seq += 1; let n = self.seq; self.log.push((n, e)); if self.log.len() > 1024 { self.log.drain(..256); } } }
+// The change log lives outside `Shared` so that `Shared { textures, next_id }` literals elsewhere keep compiling; there is one live library per process.
+static EVENTS: Mutex<EvLog> = Mutex::new(EvLog { log: Vec::new(), seq: 0, shadow: Vec::new(), focus: None });
+fn evlog() -> std::sync::MutexGuard<'static, EvLog> { EVENTS.lock().unwrap_or_else(|e| e.into_inner()) }
 impl Shared {
     pub fn add_texture(&mut self, name: &str, w: u32, h: u32, rgba: Vec<u8>) -> u32 {
         self.next_id += 1; let id = self.next_id; let mut n = name.to_string(); let mut i = 2;
@@ -20,16 +38,63 @@ impl Shared {
     pub fn update_texture(&mut self, id: u32, w: u32, h: u32, rgba: Vec<u8>) { if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) { t.w = w; t.h = h; t.rgba = Arc::new(rgba); t.rev += 1; } }
     pub fn remove_texture(&mut self, id: u32) { self.textures.retain(|t| t.id != id); }
     pub fn rename_texture(&mut self, id: u32, name: &str) { if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) { t.name = name.to_string(); } }
+    /// Replace the whole library (project open): clears textures, keeps the change log monotonic and emits `Reset`.
+    pub fn reset(&mut self) { self.textures.clear(); self.next_id = 0; let mut l = evlog(); l.shadow.clear(); l.push(SharedEvent::Reset); }
+    /// Newest event sequence number; initialise a `cursor` with this to ignore history.
+    pub fn cursor(&self) -> u64 { evlog().seq }
+    /// Events newer than `*cursor` (advances it).
+    pub fn poll(&self, cursor: &mut u64) -> Vec<SharedEvent> { let l = evlog(); let v = l.log.iter().filter(|(n, _)| n > cursor).map(|(_, e)| e.clone()).collect(); *cursor = l.seq; v }
+    /// Diff `textures` against the shadow copy and log what changed. Called by the shell around every tab `ui()`; cheap (no pixel access).
+    pub fn sync_events(&mut self) {
+        let mut l = evlog(); let mut ev = vec![];
+        for (id, name, rev) in &l.shadow { match self.textures.iter().find(|t| t.id == *id) { None => ev.push(SharedEvent::Removed(*id)), Some(t) => { if &t.name != name { ev.push(SharedEvent::Renamed(*id)); } if t.rev != *rev { ev.push(SharedEvent::Updated(*id)); } } } }
+        for t in &self.textures { if !l.shadow.iter().any(|(id, _, _)| *id == t.id) { ev.push(SharedEvent::Added(t.id)); } }
+        if ev.is_empty() { return; }
+        l.shadow = self.textures.iter().map(|t| (t.id, t.name.clone(), t.rev)).collect(); for e in ev { l.push(e); }
+    }
+    /// Ask the next consumer (Paint) to select this texture.
+    pub fn request_focus(&mut self, id: u32) { evlog().focus = Some(id); }
+    pub fn take_focus(&mut self) -> Option<u32> { evlog().focus.take() }
     pub fn texture(&self, id: u32) -> Option<&SharedTex> { self.textures.iter().find(|t| t.id == id) }
 }
 
+static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
+/// Ask the shell to switch to the tab with this id (e.g. `request_tab("paint")`). Honoured at the end of the current frame.
+pub fn request_tab(id: &str) { if let Ok(mut n) = TAB_REQ.lock() { *n = Some(id.to_string()); } }
+/// Shell side: the pending tab switch, from `request_tab` or the Library's `take_nav_request`.
+pub fn take_tab_request() -> Option<String> { TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request) }
+
+/// Cross-tab mailbox: `post("nodes", "graph", json)` from one tab, `take("nodes")` in the receiving tab's `ui()` (drain it every frame).
+/// `kind` is a short verb the receiver understands, `payload` a string (usually JSON). Used by Paint ("graph" -> nodes, "texture" -> generate) and Dialogue.
+pub mod mailbox {
+    use std::sync::Mutex;
+    static BOX: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
+    pub fn post(to_tab: &str, kind: &str, payload: String) { if let Ok(mut b) = BOX.lock() { b.push((to_tab.into(), kind.into(), payload)); } }
+    /// Remove and return every `(kind, payload)` addressed to `tab`.
+    pub fn take(tab: &str) -> Vec<(String, String)> {
+        let Ok(mut b) = BOX.lock() else { return vec![] }; let mut out = vec![]; b.retain(|(t, k, p)| if t == tab { out.push((k.clone(), p.clone())); false } else { true }); out
+    }
+}
+
+/// Lets `dyn Tab` be downcast: implemented for every `'static` type, used by the default `Tab::as_any_mut`.
+pub trait AsAnyMut { fn as_any_mut_(&mut self) -> &mut dyn Any; }
+impl<T: Any> AsAnyMut for T { fn as_any_mut_(&mut self) -> &mut dyn Any { self } }
+/// Reach a tab by concrete type: `tabs::tab_mut::<paint::Paint>(&mut tabs)`.
+pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> { tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>()) }
+
 pub struct TabCtx<'a> { pub gpu: &'a Gpu, pub rs: &'a egui_wgpu::RenderState, pub shared: &'a mut Shared, pub dt: f32 }
 
-pub trait Tab {
+pub trait Tab: AsAnyMut {
     fn id(&self) -> &'static str;
     fn title(&self) -> &'static str;
     /// Draw the whole workspace into `ui` (the area right of the rail). Use egui::Panel / CentralPanel inside it.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
+    /// Downcast hook (default works for every tab): `tab.as_any_mut().downcast_mut::<Paint>()`.
+    fn as_any_mut(&mut self) -> &mut dyn Any { self.as_any_mut_() }
+    /// Keyboard / mouse shortcuts shown in the Help overlay (F1), one per line: `Key - what it does`.
+    fn help(&self) -> &'static str { "" }
+    /// Like `open_path`, but only offered to the tab that is currently showing (lets a tab claim e.g. dropped images only while active). Defaults to `open_path`.
+    fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool { self.open_path(p, cx) }
     /// A file was opened / dropped. Return true if this tab took it.
     fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool { false }
     /// Project IO: named binary entries stored (namespaced by tab id) inside the `.kiln` zip.

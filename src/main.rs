@@ -1,4 +1,5 @@
 mod doc;
+mod inject;
 mod shell;
 mod tabs;
 mod texgen;
@@ -58,13 +59,18 @@ fn main() -> anyhow::Result<()> {
     let (mut open, mut auto, mut tab) = (None, None, None);
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() { match a.as_str() { "--auto-shot" => auto = it.next().map(std::path::PathBuf::from), "--tab" => tab = it.next().cloned(), _ => open = Some(std::path::PathBuf::from(a)) } }
+    let test_mode = auto.is_some() || std::env::var("KILN_INPUT").is_ok();
+    let data_dir = shell::data_dir(test_mode);
+    let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
-    options.viewport = eframe::egui::ViewportBuilder::default().with_inner_size([1600.0, 900.0]).with_title("Kiln");
+    let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(prefs.size.unwrap_or([1600.0, 900.0])).with_title("Kiln");
+    if let Some(p) = prefs.pos { vp = vp.with_position(p); }
+    options.viewport = vp;
     options.renderer = eframe::Renderer::Wgpu;
     let cfg = &mut options.wgpu_options;
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut cfg.wgpu_setup {
         c.power_preference = wgpu::PowerPreference::HighPerformance;
         c.device_descriptor = std::sync::Arc::new(|adapter| wgpu::DeviceDescriptor { label: Some("kiln"), required_limits: wgpu::Limits { max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d, ..wgpu::Limits::default() }, ..Default::default() });
     }
-    eframe::run_native("Kiln", options, Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), auto.clone()))))).map_err(|e| anyhow::anyhow!("{e}"))
+    eframe::run_native("Kiln", options, Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), auto.clone(), data_dir.clone()))))).map_err(|e| anyhow::anyhow!("{e}"))
 }
