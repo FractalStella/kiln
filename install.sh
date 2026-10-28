@@ -7,6 +7,7 @@ source "$HOME/.cargo/env" 2>/dev/null || true
 SHARE="$HOME/.local/share/kiln-native"
 rm -rf "$SHARE"; mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
 install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
+mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"; cp "$SRC/assets/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"
 cat > "$HOME/.local/bin/kiln-native" <<LAUNCH
 #!/usr/bin/env bash
 exec "$SHARE/kiln" "\$@"
