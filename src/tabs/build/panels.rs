@@ -160,11 +160,12 @@ impl BuildTab {
         egui::ScrollArea::vertical().id_salt("objlist").max_height(220.0).show_rows(ui, 18.0, order.len(), |ui, range| {
             for k in range { let (i, depth) = order[k]; let Some(o) = scene.objects.get(i) else { continue };
                 ui.horizontal(|ui| { ui.add_space(depth as f32 * 12.0);
-                    let icon = match o.kind { ObjKind::Mesh => "[]", ObjKind::Light => "*", ObjKind::Spawn => "v", ObjKind::Empty => "<>", ObjKind::Bone => "/", ObjKind::Camera => "[c]" };
-                    let r = ui.selectable_label(self.sel.objs.contains(&o.id), format!("{icon} {}", o.name)); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers.shift))); }
+                    let kind = match o.kind { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "empty", ObjKind::Bone => "bone", ObjKind::Camera => "camera" };
+                    crate::theme::kind_icon(ui, kind, if self.sel.objs.contains(&o.id) { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
+                    let r = ui.selectable_label(self.sel.objs.contains(&o.id), o.name.as_str()); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers.shift))); }
                     if o.is_mesh() && o.collision != Collision::None { ui.small("col"); }
-                    if ui.small_button(if o.visible { "V" } else { "-" }).on_hover_text("visible").clicked() { toggles.push((o.id, 0)); }
-                    if ui.small_button(if o.locked { "L" } else { "." }).on_hover_text("lock").clicked() { toggles.push((o.id, 1)); } }); } });
+                    if crate::theme::eye_toggle(ui, o.visible).clicked() { toggles.push((o.id, 0)); }
+                    if crate::theme::lock_toggle(ui, o.locked).clicked() { toggles.push((o.id, 1)); } }); } });
         if scene.objects.is_empty() { ui.weak("Empty - press B and drag in the viewport"); }
         for (id, shift) in clicks { if self.sel.mode != Mode::Object { self.set_mode(scene, Mode::Object); } let mut ids = if shift { self.sel.objs.clone() } else { vec![] }; ids.retain(|i| *i != id); ids.push(id); self.sel.set_objs(ids, scene); }
         for (id, k) in toggles { if let Some(o) = scene.obj_mut(id) { if k == 0 { o.visible = !o.visible; } else { o.locked = !o.locked; } } scene.touch(); self.commit(scene, if k == 0 { "visibility" } else { "lock" }); }

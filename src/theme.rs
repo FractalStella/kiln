@@ -54,7 +54,7 @@ pub fn apply(ctx: &egui::Context) {
     w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
     w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = Stroke::new(1.0, LINE); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
     w.hovered.bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.weak_bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.bg_stroke = Stroke::new(1.0, EMBER); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
-    w.active.bg_fill = EMBER; w.active.weak_bg_fill = EMBER; w.active.bg_stroke = Stroke::new(1.0, EMBER_HI); w.active.fg_stroke = Stroke::new(1.5, INK0); w.active.corner_radius = r; w.active.expansion = 0.0;
+    w.active.bg_fill = EMBER; w.active.weak_bg_fill = EMBER; w.active.bg_stroke = Stroke::new(1.0, EMBER_HI); w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.active.corner_radius = r; w.active.expansion = 0.0;
     w.open.bg_fill = INK2; w.open.weak_bg_fill = INK2; w.open.bg_stroke = Stroke::new(1.0, EMBER_DIM); w.open.fg_stroke = Stroke::new(1.0, BONE); w.open.corner_radius = r;
     ctx.set_global_style(style);
 }
@@ -111,4 +111,35 @@ pub fn rail_button(ui: &mut egui::Ui, id: &str, label: &str, selected: bool) -> 
     icon(p, id, pos2(rect.min.x + 22.0, rect.center().y), col);
     p.text(pos2(rect.min.x + 40.0, rect.center().y), egui::Align2::LEFT_CENTER, label, FontId::new(12.5, if selected { semibold() } else { FontFamily::Proportional }), if selected { BONE } else if hot { BONE } else { BONE2 });
     resp
+}
+
+/// 16px icon for an object kind (mesh / light / spawn / empty / bone / camera) drawn inline in lists.
+pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover()); let p = ui.painter(); let c = rect.center(); let st = Stroke::new(1.3, col);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    match kind {
+        "mesh" => { p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(5.6, -3.2), pt(5.6, 3.2), pt(0.0, 6.5), pt(-5.6, 3.2), pt(-5.6, -3.2)], st)); p.line_segment([pt(0.0, 0.0), pt(0.0, 6.5)], st); p.line_segment([pt(0.0, 0.0), pt(5.6, -3.2)], st); p.line_segment([pt(0.0, 0.0), pt(-5.6, -3.2)], st); }
+        "light" => { p.circle_filled(c, 2.6, col); for k in 0..8 { let t = k as f32 * std::f32::consts::FRAC_PI_4; p.line_segment([pt(t.cos() * 4.4, t.sin() * 4.4), pt(t.cos() * 6.8, t.sin() * 6.8)], st); } }
+        "spawn" => { p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.0, 6.0), pt(0.0, 3.0), pt(-5.0, 6.0)], a(col, 90), st)); }
+        "bone" => { p.circle_stroke(pt(-4.5, 4.5), 2.4, st); p.circle_stroke(pt(4.5, -4.5), 1.8, st); p.line_segment([pt(-3.0, 3.0), pt(3.2, -3.2)], st); }
+        "camera" => { p.rect_stroke(Rect::from_center_size(pt(-1.0, 0.0), vec2(9.0, 7.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::closed_line(vec![pt(3.5, -1.5), pt(7.0, -3.5), pt(7.0, 3.5), pt(3.5, 1.5)], st)); }
+        _ => { p.add(Shape::closed_line(vec![pt(0.0, -6.0), pt(6.0, 0.0), pt(0.0, 6.0), pt(-6.0, 0.0)], st)); }
+    }
+}
+fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click()); let hot = resp.hovered();
+    if hot { ui.painter().rect_filled(rect, 2.0, INK3); }
+    draw(ui.painter(), rect.center(), hot); resp.on_hover_text(tip)
+}
+/// Eye toggle for visibility (open eye = visible).
+pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "visible", |p, c, hot| { let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 }; let st = Stroke::new(1.3, col);
+        if on { let pts: Vec<Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y - (t * std::f32::consts::PI).sin() * 4.2) }).chain((0..=12).rev().map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y + (t * std::f32::consts::PI).sin() * 4.2) })).collect(); p.add(Shape::closed_line(pts, st)); p.circle_filled(c, 2.2, col); }
+        else { p.line_segment([pos2(c.x - 7.0, c.y), pos2(c.x + 7.0, c.y)], st); p.line_segment([pos2(c.x - 5.0, c.y + 3.0), pos2(c.x + 5.0, c.y + 3.0)], Stroke::new(1.0, a(col, 120))); } })
+}
+/// Padlock toggle.
+pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "lock", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }; let st = Stroke::new(1.3, col);
+        p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside); if on { p.rect_filled(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, a(col, 90)); }
+        let top = if on { c.y - 5.5 } else { c.y - 6.5 }; p.line_segment([pos2(c.x - 2.8, c.y - 1.0), pos2(c.x - 2.8, top + 1.5)], st); p.line_segment([pos2(c.x + 2.8, c.y - 1.0), pos2(c.x + 2.8, if on { top + 1.5 } else { c.y - 3.5 })], st); p.line_segment([pos2(c.x - 2.8, top + 1.5), pos2(c.x + 2.8, top + 1.5)], st); })
 }

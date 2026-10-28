@@ -693,7 +693,7 @@ impl Rig2d {
         let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); }
         // move between groups
         let groups: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && *i != id && self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some() && matches!(n.kind, Kind::Group { .. }) && *i != id).map(|(i, n)| (i, n.name.clone())).collect();
-        ui.horizontal(|ui| { ui.menu_button("Move to group ▾", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
+        ui.horizontal(|ui| { ui.menu_button("Move to group...", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
             if ui.small_button("up").clicked() { self.move_in_parent(id, 1); } if ui.small_button("down").clicked() { self.move_in_parent(id, -1); }
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } });
         if !is_layer { return; }
@@ -728,7 +728,7 @@ impl Rig2d {
             }
         });
         // effects
-        ui.separator(); ui.horizontal(|ui| { ui.strong("Effects"); ui.menu_button("+ Add effect ▾", |ui| { for g in FX_GROUPS { ui.label(egui::RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.commit(); ui.close(); } } } }); });
+        ui.separator(); ui.horizontal(|ui| { ui.strong("Effects"); ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(egui::RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.commit(); ui.close(); } } } }); });
         if !self.show_anim() { ui.weak("Effects preview while playing (Space) or in ANIMATE mode."); }
         let n_fx = self.doc.as_ref().unwrap().layer(id).map_or(0, |l| l.fx.len()); let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
         for i in 0..n_fx {
