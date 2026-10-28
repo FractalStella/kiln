@@ -4,7 +4,7 @@ use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mutex}};
 use super::library;
-  pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers;
+  pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod keyops; mod timeline; mod curves; mod meshui; mod bonesui;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }

@@ -1,0 +1,16 @@
+{"coords":"fraction","events":[
+{"frame":5,"event":{"type":"click","x":0.12,"y":0.032}},
+{"frame":30,"event":{"type":"click","x":0.402,"y":0.011}},
+{"frame":50,"event":{"type":"click","x":0.1045,"y":0.778}},
+{"frame":70,"event":{"type":"click","x":0.941,"y":0.678}},
+{"frame":80,"event":{"type":"click","x":0.9655,"y":0.723}},
+{"frame":95,"event":{"type":"click","x":0.5665,"y":0.83}},
+{"frame":110,"event":{"type":"drag","from":[0.8685,0.678],"to":[0.8525,0.678],"steps":8}},
+{"frame":125,"event":{"type":"drag","from":[0.8585,0.723],"to":[0.8800,0.723],"steps":8}},
+{"frame":150,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/k2.png"}},
+{"frame":160,"event":{"type":"click","x":0.1325,"y":0.83}},
+{"frame":175,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/k3.png"}},
+{"frame":185,"event":{"type":"click","x":0.206,"y":0.8}},
+{"frame":195,"event":{"type":"click","x":0.4,"y":0.778}},
+{"frame":215,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/k4.png"}}
+]}

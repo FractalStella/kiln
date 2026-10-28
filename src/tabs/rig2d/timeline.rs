@@ -76,6 +76,7 @@ impl Rig2d {
             if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste")).on_hover_text("At the playhead (a clipboard from one target can be pasted onto another selected bone / layer)").clicked() { self.paste_keys_cmd(); }
             if n > 0 { ui.add(egui::DragValue::new(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("time x ")); if ui.button("Scale").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
                 let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }
+            fx_tracks::toolbar(self, ui);
             ui.separator();
             if ui.button("Loop keys (ping-pong)").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key (the last key is not duplicated). Extends the clip.").clicked() { self.loop_cmd(true); }
             if ui.button("Loop first").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); }
@@ -87,14 +88,16 @@ impl Rig2d {
     fn dope(&mut self, ui: &mut egui::Ui) {
         let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet — switch to ANIMATE (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
         // rows
-        struct Row { label: String, target: Target, ch: Option<Chan>, head: bool }
+        struct Row { label: String, target: Target, ch: Option<Chan>, head: bool, fx: Option<String> }
         let mut rows: Vec<Row> = vec![];
-        if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true });
-            let tr = track_of(&a, tg).unwrap(); for c in Chan::ALL { if !tr.chan(c).is_empty() { rows.push(Row { label: format!("  {}", c.label()), target: tg, ch: Some(c), head: false }); } } if !tr.ffd.is_empty() { rows.push(Row { label: "  Deform".into(), target: tg, ch: None, head: false }); } } }
-        else if let Some(tg) = self.sel_target() { let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL }; for c in chans { rows.push(Row { label: c.label().into(), target: tg, ch: Some(*c), head: false }); } if matches!(tg, Target::Node(_)) { rows.push(Row { label: "Deform".into(), target: tg, ch: None, head: false }); } }
+        if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true, fx: None });
+            let tr = track_of(&a, tg).unwrap(); for c in Chan::ALL { if !tr.chan(c).is_empty() { rows.push(Row { label: format!("  {}", c.label()), target: tg, ch: Some(c), head: false, fx: None }); } } if !tr.ffd.is_empty() { rows.push(Row { label: "  Deform".into(), target: tg, ch: None, head: false, fx: None }); } } }
+        else if let Some(tg) = self.sel_target() { let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL }; for c in chans { rows.push(Row { label: c.label().into(), target: tg, ch: Some(*c), head: false, fx: None }); } if matches!(tg, Target::Node(_)) { rows.push(Row { label: "Deform".into(), target: tg, ch: None, head: false, fx: None }); } }
+        let fxr = fx_tracks::rows(self); let has_fx = !fxr.is_empty();
+        rows.extend(fxr.into_iter().map(|r| Row { label: r.label, target: Target::Node(usize::MAX), ch: None, head: r.name.is_none(), fx: r.name }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
-        let lw = if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
+        let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
         let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
         let vis = ((rect.height() - ruler) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
@@ -104,11 +107,13 @@ impl Rig2d {
         // frame ticks when zoomed in
         if pps / a.fps > 5.0 { for f in 0..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); painter.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
+        let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         for (r, row) in rows.iter().enumerate().skip(first) {
             let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y + 1.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
+            if row.target == Target::Node(usize::MAX) { if row.head { fx_header = Some(Rect::from_min_size(pos2(rect.min.x, y), vec2(lw, row_h))); } else if let Some(n) = &row.fx { fx_tracks::draw_row(self, &painter, y + row_h / 2.0, n, &t2x, &mut fx_px); } continue; }
             if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { continue };
             let mut add = |t: f32, ffd: bool, e: Ease| { let p = pos2(t2x(t), y + row_h / 2.0); let ks = KSel { target: row.target, ch: row.ch, t: tq(t) }; let on = sel_set.contains(&ks);
                 let col = if on { theme::EMBER_HI } else if ffd { Color32::from_rgb(229, 140, 255) } else if e == Ease::Bezier { theme::MOSS } else { theme::TEAL };
@@ -119,6 +124,7 @@ impl Rig2d {
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);
         let snap = |t: f32| (t * a.fps).round() / a.fps;
+        if fx_tracks::dope_interact(self, ui, &resp, &fx_px, fx_header, &x2t, a.fps, shift) { return; }
         if resp.drag_started() { if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
             if p.y < rect.min.y + ruler { self.x.tl_drag = TlDrag::Scrub; self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
             else if let Some(ks) = hit_at(p) { if !sel_set.contains(&ks) { if shift { self.x.ksel.push(ks); } else { self.x.ksel = vec![ks]; } } self.x.tl_drag = TlDrag::Move { anchor: ks.t as f32 / 1e4 }; }
