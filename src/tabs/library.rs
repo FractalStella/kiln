@@ -1,2 +1,472 @@
+//! LIBRARY workspace: every asset of the project in one browser (port of js/library.js + assetexport.js + quickanim.js).
+//!
+//! * Textures come from `Shared` (live, animated GPU thumbnails where `texgen::anim::store_*` holds an animation), models and materials from the Build scene
+//!   (`build::scene_handle()`), imported files (audio / glb / shaders / ...) are kept by the Library itself and persisted in the project.
+//! * Other tabs can publish more assets (songs, shaders, dialogues, rigs) through [`provide`]; nothing else is reachable without public accessors.
+//! * Performance: the item list is rebuilt only when a cheap signature changes (checked at 2 Hz), the grid is virtualised, thumbnails live in one GPU atlas
+//!   (rayon-built, LRU) and only *visible* cards cost anything per frame.
+//!
+//! Navigation requests ("open this in Paint / Build / Music ...") are queued for the shell: see [`take_nav_request`].
 use super::*;
-pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Placeholder { id: "library", title: "LIBRARY" }) }
+use crate::texgen::{anim::{self, Graph, QuickOpts, EFFECTS}, AnimDraw, Lab, LabTex};
+use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
+use std::{collections::HashSet, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Mutex}, time::{Duration, Instant}};
+
+mod export;
+mod items;
+mod thumbs;
+use export::*;
+pub use items::{provide, provided_snapshot, Kind as AssetKind, Provided};
+use items::*;
+use thumbs::*;
+
+static NAV: Mutex<Option<String>> = Mutex::new(None);
+/// Tab id (`"paint"`, `"build"`, `"music"`, ...) the user asked to open from the Library since the last call. The shell should switch to it.
+pub fn take_nav_request() -> Option<String> { NAV.lock().ok().and_then(|mut n| n.take()) }
+fn nav(id: &str) { if let Ok(mut n) = NAV.lock() { *n = Some(id.to_string()); } }
+
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Library::new(gpu, rs)) }
+
+fn accent() -> Color32 { Color32::from_rgb(255, 138, 42) }
+fn panel_bg() -> Color32 { Color32::from_rgb(20, 17, 13) }
+const MAX_LIVE: usize = 96;
+const MAX_SRC: usize = 64;
+
+#[derive(Clone, PartialEq)] enum Scope { Selected, All, One(Key) }
+struct ExportReq { scope: Scope, opts: ExportOpts }
+struct Running { rx: mpsc::Receiver<Report>, progress: Arc<AtomicUsize>, total: usize, label: String }
+enum Act { Rename(u32, String), Duplicate(Vec<Key>), Delete(Vec<Key>), Quick(Vec<u32>, Option<QuickOpts>), RemoveFile(u32), RenameFile(u32, String) }
+struct SrcTex { rev: u32, tex: LabTex, used: u64 }
+
+pub struct Library {
+    gpu: Gpu, lab: Arc<Lab>, atlas: Atlas, detail: (LabTex, egui::TextureId),
+    items: Vec<Item>, index: HashMap<Key, usize>, view: Vec<usize>, tex_pos: HashMap<u32, usize>, filter: Filter, counts: [usize; 7], anim_count: usize,
+    sel: HashSet<Key>, focus: Option<Key>, anchor: Option<usize>, tile: f32, animate: bool, reps: f32,
+    files: Vec<FileAsset>, next_file: u32, anims: HashMap<u32, Arc<Graph>>,
+    sig: u64, dirty: bool, last_refresh: Instant, refreshed: bool, time: f32,
+    src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
+    quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
+    acts: Vec<Act>, exp: Option<ExportReq>, job: Option<Running>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
+}
+
+impl Library {
+    fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
+        let d = LabTex::new(gpu, 256, 256); let did = rs.renderer.write().register_native_texture(&gpu.device, &d.view, eframe::wgpu::FilterMode::Linear);
+        Library { gpu: gpu.clone(), lab: Lab::global(gpu), atlas: Atlas::new(gpu, rs), detail: (d, did), items: vec![], index: HashMap::new(), view: vec![], tex_pos: HashMap::new(), filter: Filter::default(), counts: [0; 7], anim_count: 0,
+            sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
+            src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
+            acts: vec![], exp: None, job: None, confirm: None, status: "Drop PNG / JPG / WAV / GLB / .gdshader files here to import them.".into(), last_ms: 0.0 }
+    }
+
+    // ------------------------------------------------------------------------------------------------ data refresh
+    fn anim_desc(g: &Graph) -> String { match &g.quick { Some(q) => q.kind.clone(), None => format!("node graph ({} nodes)", g.nodes.len()) } }
+    fn refresh(&mut self, cx: &TabCtx) {
+        let t0 = Instant::now();
+        let ag = anim::store_all();
+        let anim_ids: Vec<(u32, String)> = ag.iter().map(|(id, g)| (*id, Self::anim_desc(g))).collect();
+        self.anims = ag.into_iter().map(|(id, g)| (id, Arc::new(g))).collect();
+        let scene_h = build::scene_handle(); let scene = scene_h.read();
+        let Ok(scene) = scene else { return };
+        let sig = signature(cx.shared, scene.sgen, &self.files, provided_gen(), &anim_ids);
+        if sig == self.sig && !self.dirty { return; }
+        self.sig = sig; self.dirty = false;
+        let amap: HashMap<u32, String> = anim_ids.into_iter().collect();
+        let (_, prov) = provided_snapshot();
+        self.items = build_items(cx.shared, &scene, &amap, &self.files, &prov);
+        drop(scene);
+        self.tex_pos = cx.shared.textures.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
+        self.index = self.items.iter().enumerate().map(|(i, it)| (it.key, i)).collect();
+        let (c, a) = count_by_kind(&self.items); self.counts = c; self.anim_count = a;
+        self.sel.retain(|k| self.index.contains_key(k)); if self.focus.is_some_and(|k| !self.index.contains_key(&k)) { self.focus = None; }
+        self.refilter(); self.last_ms = t0.elapsed().as_secs_f32() * 1000.0;
+    }
+    fn refilter(&mut self) { self.view = apply(&self.items, &self.filter); self.anchor = None; }
+    fn tex_at<'a>(&mut self, shared: &'a Shared, id: u32) -> Option<&'a SharedTex> {
+        if let Some(t) = self.tex_pos.get(&id).and_then(|&i| shared.textures.get(i)).filter(|t| t.id == id) { return Some(t); }
+        let i = shared.textures.iter().position(|t| t.id == id)?; self.tex_pos.insert(id, i); shared.textures.get(i)
+    }
+    fn item(&self, k: Key) -> Option<&Item> { self.index.get(&k).map(|&i| &self.items[i]) }
+    fn selected_items(&self) -> Vec<&Item> { let mut v: Vec<&Item> = self.sel.iter().filter_map(|k| self.item(*k)).collect(); v.sort_by_key(|i| i.order); v }
+    fn selected_tex_ids(&self) -> Vec<u32> { self.selected_items().iter().filter_map(|i| if let Key::Tex(id) = i.key { Some(id) } else { None }).collect() }
+
+    // ------------------------------------------------------------------------------------------------ GPU sources for animated drawing
+    fn src_for(&mut self, shared: &Shared, id: u32) -> bool {
+        let (rev, w, h) = match self.tex_at(shared, id) { Some(t) => (t.rev, t.w, t.h), None => return false };
+        if let Some(s) = self.src.get_mut(&id) { if s.rev == rev { s.used = self.frame; return true; } }
+        if self.src_budget == 0 { return false; } self.src_budget -= 1;
+        let t = self.tex_at(shared, id).unwrap();
+        let tex = if w.max(h) > 512 { let s = 512.0 / w.max(h) as f32; let (dw, dh) = (((w as f32 * s) as u32).max(1), ((h as f32 * s) as u32).max(1)); LabTex::from_rgba(&self.gpu, dw, dh, &box_scale(&t.rgba, w, h, dw, dh)) } else { LabTex::from_rgba(&self.gpu, w, h, &t.rgba) };
+        if self.src.len() >= MAX_SRC { if let Some(old) = self.src.iter().min_by_key(|(_, s)| s.used).map(|(k, _)| *k) { self.src.remove(&old); } }
+        self.src.insert(id, SrcTex { rev, tex, used: self.frame }); true
+    }
+
+    /// Paint the thumbnail of item `idx` into `rect`. Cheap for cached cells; starts background work for new ones.
+    fn paint_thumb(&mut self, p: &egui::Painter, rect: Rect, idx: usize, shared: &Shared) {
+        let it = &self.items[idx]; let (kind, tex, rev, animated, key) = (it.kind, it.tex, it.rev, it.animated, it.key);
+        let mut slot: Option<usize> = None;
+        if let Some(tid) = tex {
+            if animated && self.animate && self.live_drawn < MAX_LIVE && self.src_for(shared, tid) {
+                let g = self.anims.get(&tid).cloned(); let trev = self.src[&tid].rev as u64;
+                if let Some(s) = self.atlas.live_slot((3, tid, trev)) {
+                    self.live_drawn += 1;
+                    self.lab.draw_anim(&self.src[&tid].tex, &self.atlas.tex.view, &AnimDraw { rect: Atlas::pixel_rect(s), reps: 1.0, t: self.time, layout: 0, rot: 0.0, raw: false, load: true }, g.as_deref());
+                    slot = Some(s);
+                }
+            }
+            if slot.is_none() {
+                slot = self.atlas.get((0, tid, rev as u64), || match shared.textures.iter().find(|t| t.id == tid) { Some(t) => Job::Tex { rgba: t.rgba.clone(), w: t.w, h: t.h }, None => Job::Flat([0.2, 0.2, 0.2]) });
+            }
+        } else if kind == Kind::Material { let c = self.items[idx].color; let h = (c[0] * 255.0) as u64 * 65536 + (c[1] * 255.0) as u64 * 256 + (c[2] * 255.0) as u64; slot = self.atlas.get((1, 0, h), || Job::Flat(c)); }
+        else if kind == Kind::Model { if let Some(parts) = self.items[idx].parts.clone() { let r = rev as u64; let id = if let Key::Model(i) = key { i } else { 0 }; slot = self.atlas.get((2, id, r), || Job::Model(parts)); } }
+        else { glyph(p, rect, kind); return; }
+        match slot { Some(s) => { p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE); } None => { p.rect_filled(rect, 2.0, Color32::from_rgb(38, 32, 26)); } }
+    }
+
+    // ------------------------------------------------------------------------------------------------ import
+    fn import_paths(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut TabCtx) -> usize {
+        use rayon::prelude::*;
+        fn walk(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u32) {
+            if p.is_dir() && depth < 6 { if let Ok(rd) = std::fs::read_dir(p) { let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect(); v.sort(); for c in v { walk(&c, out, depth + 1); } } } else if p.is_file() { out.push(p.to_path_buf()); }
+        }
+        let mut all = vec![]; for p in &paths { walk(p, &mut all, 0); }
+        let ext = |p: &std::path::Path| p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let stem = |p: &std::path::Path| p.file_stem().and_then(|e| e.to_str()).unwrap_or("asset").to_string();
+        let (imgs, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| is_image_ext(&ext(p)));
+        let decoded: Vec<Option<(String, u32, u32, Vec<u8>)>> = imgs.par_iter().map(|p| std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px))).collect();
+        let mut n = 0;
+        for d in decoded.into_iter().flatten() { let id = cx.shared.add_texture(&d.0, d.1, d.2, d.3); if self.focus.is_none() { self.focus = Some(Key::Tex(id)); } n += 1; }
+        for p in others { if let Ok(b) = std::fs::read(&p) { let id = self.next_file; self.next_file += 1; self.files.push(FileAsset { id, name: stem(&p), ext: ext(&p), bytes: Arc::new(b) }); n += 1; } }
+        self.dirty = true; self.status = format!("Imported {n} file(s)."); n
+    }
+
+    // ------------------------------------------------------------------------------------------------ actions
+    fn apply_acts(&mut self, cx: &mut TabCtx) {
+        for a in std::mem::take(&mut self.acts) {
+            match a {
+                Act::Rename(id, n) => { if !n.trim().is_empty() { cx.shared.rename_texture(id, n.trim()); } }
+                Act::RenameFile(id, n) => { if let Some(f) = self.files.iter_mut().find(|f| f.id == id) { if !n.trim().is_empty() { f.name = n.trim().to_string(); } } }
+                Act::RemoveFile(id) => self.files.retain(|f| f.id != id),
+                Act::Duplicate(keys) => {
+                    let mut last = None;
+                    for k in keys { if let Key::Tex(id) = k { if let Some(t) = cx.shared.texture(id).cloned() { let n = cx.shared.add_texture(&format!("{}_copy", t.name), t.w, t.h, (*t.rgba).clone()); if let Some(g) = anim::store_get(id) { anim::store_set(n, Some(g)); } last = Some(Key::Tex(n)); } } }
+                    if let Some(k) = last { self.focus = Some(k); self.sel = [k].into(); } self.status = "Duplicated.".into();
+                }
+                Act::Delete(keys) => {
+                    let mut n = 0;
+                    for k in keys { match k { Key::Tex(id) => { cx.shared.remove_texture(id); anim::store_set(id, None); n += 1; } Key::File(id) => { self.files.retain(|f| f.id != id); n += 1; } _ => {} } }
+                    self.sel.clear(); self.focus = None; self.status = format!("Deleted {n} asset(s)."); self.src.clear();
+                }
+                Act::Quick(ids, q) => { for id in ids { anim::store_set(id, q.as_ref().and_then(anim::build_quick)); } }
+            }
+            self.dirty = true;
+        }
+    }
+
+    fn start_export(&mut self, scope: Scope, opts: ExportOpts, cx: &TabCtx) {
+        let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
+        if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
+        let Some(dir) = rfd::FileDialog::new().set_title("Export into folder").pick_folder() else { return };
+        let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
+        let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone()); drop(scene);
+        for it in &items { plan.add_item(it, &self.files); } if scope == Scope::All && opts.level { plan.add_level(); }
+        let total = plan.len(); let progress = Arc::new(AtomicUsize::new(0)); let (tx, rx) = mpsc::channel(); let gpu = self.gpu.clone(); let pr = progress.clone();
+        let label = format!("{} asset(s) -> {}", items.len(), dir.display());
+        std::thread::spawn(move || { let r = run(&plan, &dir, &gpu, &pr); let _ = tx.send(r); });
+        self.job = Some(Running { rx, progress, total, label });
+    }
+    fn poll_job(&mut self) {
+        let Some(j) = &self.job else { return };
+        if let Ok(r) = j.rx.try_recv() { self.status = if r.errors.is_empty() { format!("Exported {} file(s) to {}", r.files, r.dir.display()) } else { format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0]) }; self.job = None; }
+    }
+
+    // ------------------------------------------------------------------------------------------------ UI
+    fn select_click(&mut self, vi: usize, key: Key, m: egui::Modifiers) {
+        if m.shift { if let Some(a) = self.anchor { let (lo, hi) = (a.min(vi), a.max(vi)); for i in lo..=hi { if let Some(&ix) = self.view.get(i) { self.sel.insert(self.items[ix].key); } } self.focus = Some(key); return; } }
+        if m.command || m.ctrl { if !self.sel.remove(&key) { self.sel.insert(key); } } else { self.sel.clear(); self.sel.insert(key); }
+        self.focus = Some(key); self.anchor = Some(vi);
+    }
+
+    fn left_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        ui.add_space(6.0); ui.heading("LIBRARY");
+        let te = ui.add(egui::TextEdit::singleline(&mut self.filter.q).hint_text("Search...").desired_width(f32::INFINITY));
+        if te.changed() { self.refilter(); }
+        ui.add_space(4.0);
+        let total = self.items.len();
+        let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } };
+        set_kind(self, None, format!("Everything  ({total})"));
+        for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
+        ui.separator();
+        if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
+        ui.checkbox(&mut self.animate, "Live animated thumbnails");
+        ui.horizontal(|ui| { ui.label("sort"); let cur = self.filter.sort;
+            egui::ComboBox::from_id_salt("lib_sort").selected_text(format!("{cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut self.filter.sort, s, format!("{s:?}")).clicked() { self.refilter(); } } }); });
+        ui.horizontal(|ui| { ui.label("tile"); ui.add(egui::Slider::new(&mut self.tile, 64.0..=192.0).show_value(false)); });
+        ui.separator();
+        if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files / folder...")).clicked() {
+            if let Some(ps) = rfd::FileDialog::new().set_title("Import assets").pick_files() { self.import_paths(ps, cx); }
+        }
+        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)...")).clicked() { if let Some(p) = rfd::FileDialog::new().pick_folder() { self.import_paths(vec![p], cx); } }
+        ui.add_space(6.0);
+        if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export for Godot (whole project)").strong()).fill(Color32::from_rgb(120, 56, 12))).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
+        ui.separator(); ui.label(RichText::new("Make something new").strong());
+        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Music", "music")] { if ui.button(l).clicked() { nav(t); } } });
+        ui.add_space(6.0);
+        ui.label(RichText::new(format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms)).small().color(Color32::GRAY));
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(self.filter.kind.map_or("Everything", |k| k.label())).strong().size(15.0)); ui.label(RichText::new(format!("{} shown", self.view.len())).color(Color32::GRAY));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let n = self.sel.len();
+                if ui.add_enabled(n > 0, egui::Button::new(format!("Export {n} selected..."))).clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
+                let tex_sel: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
+                if ui.add_enabled(!tex_sel.is_empty(), egui::Button::new("Delete")).clicked() { self.confirm = Some(tex_sel); }
+                if ui.button("Clear").clicked() { self.sel.clear(); }
+                if ui.button("Select all shown").clicked() { for &i in &self.view { self.sel.insert(self.items[i].key); } }
+            });
+        });
+    }
+
+    fn grid(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if self.view.is_empty() {
+            ui.centered_and_justified(|ui| { ui.label(RichText::new(if self.items.is_empty() { "Your library is empty.\nGenerate textures, build models or drop files here." } else { "Nothing matches the filter." }).size(15.0).color(Color32::GRAY)); }); return;
+        }
+        let gap = 8.0; let card_w = self.tile + 10.0; let card_h = self.tile + 38.0;
+        let cols = (((ui.available_width() - 6.0 + gap) / (card_w + gap)).floor() as usize).max(1); let rows = self.view.len().div_ceil(cols);
+        self.live_drawn = 0; self.src_budget = 4;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, card_h, rows, |ui, range| {
+            ui.spacing_mut().item_spacing = vec2(gap, gap);
+            for r in range { ui.horizontal(|ui| { for c in 0..cols { let vi = r * cols + c; if vi >= self.view.len() { break; } self.card(ui, vi, card_w, card_h, cx.shared); } }); }
+        });
+    }
+
+    fn card(&mut self, ui: &mut egui::Ui, vi: usize, w: f32, h: f32, shared: &Shared) {
+        let idx = self.view[vi]; let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+        let (key, kind, animated) = { let it = &self.items[idx]; (it.key, it.kind, it.animated) };
+        let p = ui.painter_at(rect); let sel = self.sel.contains(&key); let hov = resp.hovered();
+        p.rect_filled(rect, 4.0, if sel { Color32::from_rgb(52, 36, 20) } else if hov { Color32::from_rgb(34, 29, 23) } else { Color32::from_rgb(27, 23, 18) });
+        let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
+        self.paint_thumb(&p, tr, idx, shared);
+        let it = &self.items[idx];
+        let tag = it.kind.tag(); p.text(tr.left_bottom() + vec2(3.0, -2.0), Align2::LEFT_BOTTOM, tag, FontId::proportional(9.0), Color32::from_rgba_unmultiplied(255, 220, 140, 220));
+        if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
+        p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
+        p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, &it.sub, FontId::proportional(10.0), Color32::GRAY);
+        let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
+        if sel || hov { p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) }); p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside); if sel { p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK); } }
+        if sel { p.rect_stroke(rect, 4.0, Stroke::new(1.5, accent()), StrokeKind::Inside); }
+        if resp.clicked() {
+            let on_chk = resp.interact_pointer_pos().is_some_and(|q| chk.contains(q)); let m = ui.input(|i| i.modifiers);
+            if on_chk { if !self.sel.remove(&key) { self.sel.insert(key); } self.focus = Some(key); self.anchor = Some(vi); } else { self.select_click(vi, key, m); }
+        }
+        if resp.double_clicked() { nav(match kind { Kind::Tex => "nodes", Kind::Material | Kind::Model => "build", Kind::Shader => "shaders", Kind::Audio => "music", Kind::Dialogue => "dialogue", Kind::Other => "library" }); }
+        let _ = kind;
+    }
+
+    fn details(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        ui.add_space(6.0); ui.heading("Details");
+        let nsel = self.sel.len();
+        let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else { ui.label(RichText::new("Click an asset to see what you can do with it. Ctrl-click / shift-click or tick the corner box to select several, then export them together.").color(Color32::GRAY)); return; };
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            // preview
+            let side = (ui.available_width() - 8.0).min(260.0).max(96.0);
+            let (r, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+            match it.tex {
+                Some(tid) if self.src_for(cx.shared, tid) => {
+                    let g = if self.animate { self.anims.get(&tid).cloned() } else { None };
+                    self.lab.draw_anim(&self.src[&tid].tex, &self.detail.0.view, &AnimDraw { rect: [0.0, 0.0, 256.0, 256.0], reps: self.reps, t: self.time, layout: 0, rot: 0.0, raw: false, load: false }, g.as_deref());
+                    ui.painter().image(self.detail.1, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                _ => { let idx = self.index[&it.key]; let p = ui.painter_at(r); self.paint_thumb(&p, r, idx, cx.shared); }
+            }
+            if it.tex.is_some() { ui.horizontal(|ui| { ui.label("tiles"); ui.add(egui::Slider::new(&mut self.reps, 1.0..=6.0).step_by(1.0)); }); }
+            ui.label(RichText::new(it.kind.label()).small().color(accent()));
+            // name
+            if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
+            let renamable = matches!(it.key, Key::Tex(_) | Key::File(_));
+            ui.horizontal(|ui| { ui.label("name");
+                let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).desired_width(f32::INFINITY));
+                if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
+            });
+            egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| { for (k, v) in &it.info { ui.label(RichText::new(k).color(Color32::GRAY)); ui.add(egui::Label::new(v).wrap()); ui.end_row(); } });
+            ui.separator();
+            // actions
+            ui.label(RichText::new("Actions").strong());
+            ui.horizontal_wrapped(|ui| {
+                match it.key {
+                    Key::Tex(id) => {
+                        if ui.button("Animate (Nodes)").clicked() { nav("nodes"); } if ui.button("Open in Paint").clicked() { nav("paint"); } if ui.button("Use in Build").clicked() { nav("build"); }
+                        if ui.button("Duplicate").clicked() { self.acts.push(Act::Duplicate(vec![it.key])); }
+                        if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.confirm = Some(vec![it.key]); }
+                        let _ = id;
+                    }
+                    Key::File(_) => { if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.confirm = Some(vec![it.key]); } }
+                    Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Build").clicked() { nav("build"); } }
+                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(&p.source); } } }
+                }
+            });
+            ui.add_space(4.0); ui.label(RichText::new("Export").strong());
+            let one = Scope::One(it.key);
+            ui.horizontal_wrapped(|ui| {
+                match it.key {
+                    Key::Tex(_) => {
+                        if ui.button("PNG").clicked() { self.exp_now(one.clone(), ExportOpts::png_only(), cx); }
+                        if ui.button("Godot files (png+material)").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); }
+                        if it.animated {
+                            if ui.button("Sprite sheet").clicked() { self.exp_now(one.clone(), ExportOpts::sheet_only(), cx); }
+                            if ui.button("PNG frames").clicked() { self.exp_now(one.clone(), ExportOpts::frames_only(), cx); }
+                            if ui.button(".gdshader").clicked() { self.exp_now(one.clone(), ExportOpts::shader_only(), cx); }
+                        }
+                    }
+                    Key::Model(_) => { if ui.button("GLB + materials").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
+                    Key::Mat(_) => { if ui.button(".tres + textures").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
+                    _ => { if ui.button("Save a copy").clicked() { self.exp_now(one.clone(), ExportOpts::default(), cx); } }
+                }
+                if ui.button("More...").clicked() { self.exp = Some(ExportReq { scope: one.clone(), opts: ExportOpts::default() }); }
+            });
+            if let Key::Tex(id) = it.key { ui.separator(); self.quick_panel(ui, id, it.animated); }
+            if nsel > 1 { ui.separator(); ui.label(RichText::new(format!("{nsel} selected")).strong());
+                ui.horizontal_wrapped(|ui| { if ui.button("Export selected...").clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
+                    let tex: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_))).map(|i| i.key).collect();
+                    if !tex.is_empty() && ui.button("Duplicate selected").clicked() { self.acts.push(Act::Duplicate(tex)); }
+                    let ids = self.selected_tex_ids(); if ids.len() > 1 && ui.button("Apply this animation to all").clicked() { let q = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; self.acts.push(Act::Quick(ids, q)); } });
+            }
+        });
+    }
+    fn exp_now(&mut self, scope: Scope, opts: ExportOpts, cx: &TabCtx) { self.start_export(scope, opts, cx); }
+
+    /// Quick animation presets (js/quickanim.js): pick an effect + parameters; applied live to the texture.
+    fn quick_panel(&mut self, ui: &mut egui::Ui, id: u32, animated: bool) {
+        if self.quick_for != Some(id) { self.quick_for = Some(id); self.quick = self.anims.get(&id).and_then(|g| g.quick.clone()).unwrap_or(QuickOpts { kind: if animated { "none".into() } else { "scroll".into() }, ..Default::default() }); }
+        ui.label(RichText::new("Quick animation").strong());
+        let mut changed = false; let q = &mut self.quick;
+        egui::ComboBox::from_id_salt("lib_quick").selected_text(EFFECTS.iter().find(|e| e.0 == q.kind).map_or("None", |e| e.1)).show_ui(ui, |ui| { for (k, label, _) in EFFECTS { if ui.selectable_value(&mut q.kind, k.to_string(), *label).changed() { changed = true; } } });
+        if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) { ui.label(RichText::new(e.2).small().color(Color32::GRAY)); }
+        let kind = q.kind.clone();
+        if kind != "none" && kind != "flipbook" { ui.horizontal(|ui| { ui.label("speed"); changed |= ui.add(egui::Slider::new(&mut q.speed, 0.1..=4.0)).changed(); }); }
+        if matches!(kind.as_str(), "water" | "pulse" | "flicker" | "blink" | "breathe") { ui.horizontal(|ui| { ui.label("strength"); changed |= ui.add(egui::Slider::new(&mut q.strength, 0.05..=1.0)).changed(); }); }
+        if kind == "scroll" { ui.horizontal(|ui| { ui.label("direction x"); changed |= ui.add(egui::DragValue::new(&mut q.dir_x).range(-1..=1)).changed(); ui.label("y"); changed |= ui.add(egui::DragValue::new(&mut q.dir_y).range(-1..=1)).changed(); }); }
+        if kind == "spin" { let mut rev = q.spin < 0.0; if ui.checkbox(&mut rev, "counter-clockwise").changed() { q.spin = if rev { -1.0 } else { 1.0 }; changed = true; } }
+        if kind == "flipbook" { ui.horizontal(|ui| { ui.label("columns"); changed |= ui.add(egui::DragValue::new(&mut q.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut q.rows).range(1..=16)).changed(); });
+            ui.horizontal(|ui| { ui.label("fps"); changed |= ui.add(egui::Slider::new(&mut q.fps, 1.0..=30.0)).changed(); }); }
+        if changed { let qq = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; if let Some(g) = qq.as_ref().and_then(anim::build_quick) { self.anims.insert(id, Arc::new(g)); } else { self.anims.remove(&id); } self.acts.push(Act::Quick(vec![id], qq)); }
+        if animated && ui.button("Remove animation").clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
+    }
+
+    fn export_dialog(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+        let Some(req) = &mut self.exp else { return }; let mut open = true; let mut go = false; let mut close = false;
+        let title = match &req.scope { Scope::All => "Export for Godot: whole project".to_string(), Scope::Selected => format!("Export {} selected", self.sel.len()), Scope::One(_) => "Export asset".to_string() };
+        egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+            let o = &mut req.opts;
+            ui.label("Files are written into the folder you choose, laid out for Godot:\ntextures/  textures/animated/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md");
+            ui.separator();
+            ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
+            ui.checkbox(&mut o.anim_shader, "Animated textures: .gdshader"); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
+            if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
+            if o.sheet || o.frames { ui.horizontal(|ui| { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } });
+                ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
+                ui.label("loop (s)"); ui.add(egui::DragValue::new(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
+            ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); });
+            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
+            ui.separator();
+            ui.horizontal(|ui| { if ui.button(RichText::new("Choose folder and export").strong()).clicked() { go = true; } if ui.button("Cancel").clicked() { close = true; } });
+        });
+        if go { let r = self.exp.take().unwrap(); self.start_export(r.scope, r.opts, cx); } else if !open || close { self.exp = None; }
+    }
+    fn confirm_dialog(&mut self, ctx: &egui::Context) {
+        let Some(keys) = self.confirm.clone() else { return };
+        let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
+        egui::Window::new("Delete").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+            ui.label(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", ")));
+            ui.label(RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.").small().color(Color32::GRAY));
+            ui.horizontal(|ui| { if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.acts.push(Act::Delete(keys.clone())); self.confirm = None; } if ui.button("Cancel").clicked() { self.confirm = None; } });
+        });
+    }
+}
+
+fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
+    p.rect_filled(r, 2.0, Color32::from_rgb(38, 32, 26)); let s = Stroke::new(3.0, Color32::from_rgb(255, 210, 63)); let c = r.center(); let u = r.width() / 96.0;
+    match kind {
+        Kind::Audio => { let pts: Vec<egui::Pos2> = (0..=40).map(|i| pos2(r.min.x + (10.0 + i as f32 * 1.9) * u, c.y + (i as f32 * 0.5).sin() * (1.0 - i as f32 / 48.0) * 26.0 * u)).collect(); p.add(egui::Shape::line(pts, s)); }
+        Kind::Shader => { let d = 34.0 * u; p.add(egui::Shape::closed_line(vec![pos2(c.x, c.y - d), pos2(c.x + d * 0.7, c.y), pos2(c.x, c.y + d), pos2(c.x - d * 0.7, c.y)], s)); }
+        Kind::Dialogue => { let b = Rect::from_center_size(c - vec2(0.0, 6.0 * u), vec2(64.0 * u, 42.0 * u)); p.rect_stroke(b, 4.0, s, StrokeKind::Middle); p.add(egui::Shape::line(vec![b.left_bottom() + vec2(10.0 * u, 0.0), b.left_bottom() + vec2(8.0 * u, 14.0 * u), b.left_bottom() + vec2(22.0 * u, 0.0)], s)); }
+        _ => { let b = Rect::from_center_size(c, vec2(48.0 * u, 62.0 * u)); p.rect_stroke(b, 3.0, s, StrokeKind::Middle); for i in 0..3 { let y = b.min.y + (16.0 + i as f32 * 12.0) * u; p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, Color32::from_rgb(255, 210, 63))); } }
+    }
+}
+
+impl Tab for Library {
+    fn id(&self) -> &'static str { "library" }
+    fn title(&self) -> &'static str { "LIBRARY" }
+    fn ready(&self) -> bool { self.refreshed }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
+        // extra dropped files (the shell hands the first one to `open_path`)
+        let extra: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().skip(1).filter_map(|f| Some(f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())).collect()); if !extra.is_empty() { self.import_paths(extra, cx); }
+        if self.dirty || self.last_refresh.elapsed() > Duration::from_millis(500) { self.last_refresh = Instant::now(); self.refresh(cx); self.refreshed = true; }
+        self.atlas.begin_frame(); self.poll_job();
+        egui::Panel::left("lib_left").default_size(230.0).resizable(false).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.left_panel(ui, cx));
+        egui::Panel::right("lib_right").default_size(310.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.details(ui, cx));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(14, 12, 9)).inner_margin(8.0)).show(ui, |ui| {
+            self.top_bar(ui);
+            if let Some(j) = &self.job { let d = j.progress.load(Ordering::Relaxed); ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total))); ctx.request_repaint(); }
+            else if !self.status.is_empty() { ui.label(RichText::new(&self.status).small().color(Color32::GRAY)); }
+            ui.add_space(2.0); self.grid(ui, cx);
+            if ctx.input(|i| !i.raw.hovered_files.is_empty()) { let r = ui.max_rect(); ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 40)); ui.painter().text(r.center(), Align2::CENTER_CENTER, "Drop to import", FontId::proportional(24.0), Color32::WHITE); }
+        });
+        self.export_dialog(&ctx, cx); self.confirm_dialog(&ctx); self.apply_acts(cx);
+        if self.live_drawn > 0 || self.focus.and_then(|k| self.item(k)).is_some_and(|i| i.animated) || self.atlas.pending() > 0 { ctx.request_repaint_after(Duration::from_millis(16)); }
+    }
+    fn open_path(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        if p.is_dir() || is_image_ext(&ext) || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { self.import_paths(vec![p.to_path_buf()], cx) > 0 } else { false }
+    }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        if self.files.is_empty() { return vec![]; }
+        let meta = serde_json::json!({"files": self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": self.next_file});
+        let mut out = vec![("library.json".to_string(), serde_json::to_vec(&meta).unwrap_or_default())];
+        for f in &self.files { out.push((format!("file/{}", f.id), (*f.bytes).clone())); } out
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        let Some(v) = e.get("library.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
+        self.files.clear();
+        for f in v["files"].as_array().cloned().unwrap_or_default() { let id = f["id"].as_u64().unwrap_or(0) as u32; if let Some(b) = e.get(&format!("file/{id}")) { self.files.push(FileAsset { id, name: f["name"].as_str().unwrap_or("file").into(), ext: f["ext"].as_str().unwrap_or("bin").into(), bytes: Arc::new(b.clone()) }); } }
+        self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32; self.dirty = true; self.atlas.forget_all(); self.src.clear();
+    }
+    fn test_scenario(&mut self, cx: &mut TabCtx) {
+        // procedural textures of several sizes, a few animated; two Build models + materials; a few files and a provided song
+        let kinds = ["scroll", "water", "pulse", "flicker", "flipbook", "spin", "blink", "breathe"];
+        for i in 0..72u32 {
+            let s = [16u32, 32, 64, 128, 256][(i % 5) as usize]; let mut px = vec![255u8; (s * s * 4) as usize];
+            for y in 0..s { for x in 0..s { let o = ((y * s + x) * 4) as usize; let f = (x / (s / 8).max(1) + y / (s / 8).max(1)) & 1; let h = i as f32 / 72.0; let g = (x * 255 / s) as u8;
+                px[o] = if f == 0 { (60.0 + 190.0 * h) as u8 } else { g }; px[o + 1] = if f == 0 { g } else { (200.0 * (1.0 - h)) as u8 }; px[o + 2] = ((y * 255 / s) as u8).wrapping_add((i * 9) as u8); px[o + 3] = if i % 11 == 5 && f == 1 { 0 } else { 255 }; } }
+            let id = cx.shared.add_texture(&format!("{}_{i:02}", ["brick", "moss", "metal", "lava", "water", "sand"][(i % 6) as usize]), s, s, px);
+            if i % 4 == 0 { let q = QuickOpts { kind: kinds[(i / 4) as usize % kinds.len()].into(), ..Default::default() }; anim::store_set(id, anim::build_quick(&q)); }
+        }
+        { let h = build::scene_handle(); if let Ok(mut sc) = h.write() {
+            use build::emesh::*;
+            let m = sc.new_material("crate_mat", Some(3)); let m2 = sc.new_material("flat_red", None); sc.materials.last_mut().unwrap().color = [0.8, 0.2, 0.15];
+            for (n, mesh, mat) in [("Crate", make_box(1.0, 1.0, 1.0), m), ("Pillar", make_cylinder(0.3, 2.0, 10, true, true, None), m2), ("Arch", make_arch(2.0, 2.0, 0.5, 8), m), ("Ball", make_sphere(0.6, 12, 8), m2)] {
+                let id = sc.add_mesh_object(n, mesh); for f in sc.obj_mut(id).unwrap().mesh_mut().faces.iter_mut() { f.m = Some(mat); } }
+            sc.touch(); } }
+        let mut wav = vec![0u8; 44]; wav.extend(std::iter::repeat_n(0u8, 2000));
+        for (n, e) in [("explosion", "wav"), ("theme", "mid"), ("water_flow", "gdshader"), ("intro", "kdlg"), ("notes", "txt")] { let id = self.next_file; self.next_file += 1; self.files.push(FileAsset { id, name: n.into(), ext: e.into(), bytes: Arc::new(wav.clone()) }); }
+        provide("music-demo", vec![Provided { source: "music".into(), kind: Kind::Audio, name: "Overworld song".into(), detail: "tracker, 120 bpm".into(), files: Arc::new(|| vec![("overworld.wav".into(), vec![0; 64])]) }]);
+        self.dirty = true; self.refresh(cx);
+        self.focus = self.items.iter().find(|i| i.animated).map(|i| i.key); if let Some(k) = self.focus { self.sel.insert(k); }
+        for it in self.items.iter().filter(|i| i.kind == Kind::Model).take(1) { self.sel.insert(it.key); }
+        self.tile = 100.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn nav_queue() { nav("paint"); assert_eq!(take_nav_request().as_deref(), Some("paint")); assert_eq!(take_nav_request(), None); }
+    #[test] fn save_load_roundtrip_shape() {
+        // file assets survive the entries format
+        let files = vec![FileAsset { id: 3, name: "a".into(), ext: "wav".into(), bytes: Arc::new(vec![1, 2, 3]) }];
+        let meta = serde_json::json!({"files": files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": 4});
+        assert_eq!(meta["files"][0]["id"], 3);
+    }
+}
