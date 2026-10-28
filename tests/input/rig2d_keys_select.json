@@ -1,0 +1,20 @@
+{"comment": "Rig 2D (aniz.clip, window 1265x1385; fractions). Draw a bone, Tab to ANIMATE (the tool must switch back to Select), key it at 0 / 1 / 2 s, Ctrl+A selects every key, drag the selection one key spacing to the left... then 'Loop keys (ping-pong)' and 'Loop first'. Shots: ks_a (selected keys), ks_b (after dragging the group), ks_c (after ping-pong), ks_d (after loop first).",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"key","key":"B"}},
+{"frame":6,"event":{"type":"drag","from":[0.52,0.62],"to":[0.52,0.50],"steps":8}},
+{"frame":40,"event":{"type":"key","key":"Tab"}},
+{"frame":50,"event":{"type":"key","key":"I"}},
+{"frame":60,"event":{"type":"click","x":0.575,"y":0.93}},
+{"frame":70,"event":{"type":"drag","from":[0.52,0.50],"to":[0.60,0.52],"steps":8}},
+{"frame":100,"event":{"type":"click","x":0.985,"y":0.93}},
+{"frame":110,"event":{"type":"drag","from":[0.52,0.50],"to":[0.45,0.52],"steps":8}},
+{"frame":140,"event":{"type":"key","key":"A","modifiers":["ctrl"]}},
+{"frame":150,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/ks_a.png"}},
+{"frame":160,"event":{"type":"drag","from":[0.575,0.965],"to":[0.40,0.965],"steps":12}},
+{"frame":200,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/ks_b.png"}},
+{"frame":210,"event":{"type":"click","x":0.439,"y":0.866}},
+{"frame":260,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/ks_c.png"}},
+{"frame":270,"event":{"type":"click","x":0.527,"y":0.866}},
+{"frame":330,"event":{"type":"pointer_move","x":0.3,"y":0.3}}
+]}

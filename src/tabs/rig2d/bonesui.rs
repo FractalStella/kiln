@@ -1,0 +1,79 @@
+//! Bone list with drag-and-drop re-parenting, the Parent dropdown, and the bone physics inspector (jiggle / gravity / wind / chain / limits / presets).
+use super::*;
+use crate::{rig::phys, theme};
+
+impl Rig2d {
+    /// Re-parent a bone keeping its world position (rest pose). Refuses cycles. Existing keys of the bone are re-expressed in the new parent's frame.
+    pub(super) fn reparent_bone(&mut self, id: u32, np: Option<u32>) -> bool {
+        let Some(doc) = self.doc.as_mut() else { return false }; let Some(b) = doc.bones.iter().find(|b| b.id == id).cloned() else { return false };
+        if np == Some(id) || b.parent == np { return false; }
+        if let Some(n) = np { if !doc.bones.iter().any(|x| x.id == n) { return false; } if doc.bone_descendants(id).iter().any(|(d, _)| *d == n) { self.status = "Cannot parent a bone to its own child".into(); return false; } }
+        let rest = doc.eval_bones(None, 0.0, None); let old_w = rest[&id].world;
+        let old_pw = b.parent.and_then(|p| rest.get(&p)).map_or(IDENT, |p| p.world); let new_pw = np.and_then(|p| rest.get(&p)).map_or(IDENT, |p| p.world);
+        let d = decompose(&mul(&inv(&new_pw), &old_w)); let m = mul(&inv(&new_pw), &old_pw); let drot = d.rot - b.rot;
+        for a in &mut doc.anims { let Some(tr) = a.bones.get_mut(&id) else { continue };
+            if !tr.x.is_empty() || !tr.y.is_empty() {
+                let mut times: Vec<f32> = tr.x.iter().chain(tr.y.iter()).map(|k| k.t).collect(); times.sort_by(|p, q| p.partial_cmp(q).unwrap()); times.dedup_by(|p, q| (*p - *q).abs() < 1e-4);
+                let pts: Vec<(f32, V2)> = times.iter().map(|t| { let p = apply(&m, sample_keys(&tr.x, *t, b.x), sample_keys(&tr.y, *t, b.y)); (*t, p) }).collect();
+                for (t, p) in pts { set_key(&mut tr.x, t, p[0]); set_key(&mut tr.y, t, p[1]); } }
+            for k in &mut tr.rot { k.v += drot; } }
+        if let Some(x) = doc.bones.iter_mut().find(|x| x.id == id) { x.parent = np; x.x = d.x; x.y = d.y; x.rot = d.rot; x.sx = d.sx; x.sy = d.sy; }
+        let name = |i: Option<u32>| i.and_then(|i| doc.bones.iter().find(|x| x.id == i)).map_or("(none)".to_string(), |x| x.name.clone());
+        self.status = format!("{} is now a child of {}", b.name, name(np));
+        bump_rev(); self.refresh_pose(); self.dirty = true; self.commit(); true
+    }
+    pub(super) fn bones_list(&mut self, ui: &mut egui::Ui) {
+        let Some(doc) = &self.doc else { return };
+        let bones: Vec<(u32, String, Option<u32>, bool)> = doc.bones.iter().map(|b| (b.id, b.name.clone(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)).collect();
+        if bones.is_empty() { ui.weak("Press B and drag in the view to draw bones."); return; }
+        let mut drop: Option<(u32, Option<u32>)> = None;
+        let root = ui.add(egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3)).sense(egui::Sense::hover()));
+        if root.dnd_hover_payload::<u32>().is_some() { ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
+        if let Some(p) = root.dnd_release_payload::<u32>() { drop = Some((*p, None)); }
+        fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>) {
+            for (id, name, p, ph) in bones { if *p != parent { continue; }
+                ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0);
+                    let txt = format!("{} {name}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" });
+                    let r = ui.add(egui::Button::new(txt).selected(app.sel == Sel::Bone(*id)).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent.");
+                    if r.clicked() { app.sel = Sel::Bone(*id); }
+                    r.dnd_set_drag_payload(*id);
+                    if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } }
+                    if let Some(dragged) = r.dnd_release_payload::<u32>() { *drop = Some((*dragged, Some(*id))); } });
+                walk(app, ui, bones, Some(*id), depth + 1, drop); }
+        }
+        walk(self, ui, &bones, None, 0, &mut drop);
+        if let Some((b, np)) = drop { self.reparent_bone(b, np); }
+    }
+    pub(super) fn bone_extras(&mut self, ui: &mut egui::Ui, b: u32) {
+        let Some(doc) = &self.doc else { return }; let Some(bone) = doc.bones.iter().find(|x| x.id == b).cloned() else { return };
+        let banned: Vec<u32> = doc.bone_descendants(b).into_iter().map(|(i, _)| i).chain(std::iter::once(b)).collect();
+        let cands: Vec<(u32, String)> = doc.bones.iter().filter(|x| !banned.contains(&x.id)).map(|x| (x.id, x.name.clone())).collect();
+        let cur = bone.parent.and_then(|p| doc.bones.iter().find(|x| x.id == p)).map_or("(none)".to_string(), |x| x.name.clone());
+        let mut pick: Option<Option<u32>> = None;
+        ui.horizontal(|ui| { ui.label("Parent"); egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() { pick = Some(None); } for (id, n) in &cands { if ui.selectable_label(bone.parent == Some(*id), n).clicked() { pick = Some(Some(*id)); } } }); });
+        if let Some(np) = pick { self.reparent_bone(b, np); }
+        ui.separator(); ui.label(egui::RichText::new("Physics").strong()); let mut ph = bone.phys.clone(); let (mut changed, mut done) = (false, false);
+        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "simulate"); changed |= r.changed(); done |= r.changed(); let r = ui.checkbox(&mut ph.pin, "pin").on_hover_text("Pinned bones stay on their animated pose (but can still anchor a chain)"); changed |= r.changed(); done |= r.changed(); });
+        if ph.on {
+            macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(egui::Slider::new(&mut $v, $r).text($t)).on_hover_text($tip); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+            sl!(ph.stiffness, 1.0..=400.0, "stiffness", "Spring strength pulling the bone back to its animated pose"); sl!(ph.damping, 0.0..=40.0, "damping", "Friction: higher settles faster"); sl!(ph.mass, 0.1..=10.0, "mass", "Heavier bones react slower to springs and wind");
+            sl!(ph.gravity, 0.0..=300.0, "gravity", "Pull strength; 0 = off"); sl!(ph.gravity_dir, -180.0..=180.0, "gravity dir °", "-90 = down");
+            sl!(ph.wind, 0.0..=300.0, "wind", "Wind force; 0 = off"); sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right"); sl!(ph.wind_speed, 0.05..=4.0, "wind speed", "Gusts per second (snapped to whole cycles per loop in looping clips)"); sl!(ph.turbulence, 0.0..=1.0, "turbulence", "Irregularity of the gusts");
+            sl!(ph.chain, 0.0..=1.0, "chain", "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)");
+            let r = ui.checkbox(&mut ph.limit, "rotation limits"); changed |= r.changed(); done |= r.changed();
+            if ph.limit { sl!(ph.lim_min, -180.0..=0.0, "min °", "Most the bone may swing backwards from its pose"); sl!(ph.lim_max, 0.0..=180.0, "max °", "Most the bone may swing forwards"); }
+        }
+        if changed { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.phys = ph; } bump_rev(); self.dirty = true; self.refresh_pose(); }
+        if done { self.commit(); }
+        ui.horizontal_wrapped(|ui| { for (name, tip) in phys::PRESETS { if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() { self.apply_phys_preset(b, name); } }
+            if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() { self.apply_phys_preset(b, ""); } });
+        if bone.phys.on && !self.show_anim() { ui.weak("Physics previews while playing (Space) or in ANIMATE mode, and is baked into exports."); }
+    }
+    pub(super) fn apply_phys_preset(&mut self, b: u32, name: &str) {
+        let Some(doc) = self.doc.as_mut() else { return }; let mut list = vec![(b, 0usize)]; list.extend(doc.bone_descendants(b));
+        for (id, depth) in &list { if let Some(x) = doc.bones.iter_mut().find(|x| x.id == *id) { x.phys = if name.is_empty() { Default::default() } else { phys::preset(name, *depth) }; } }
+        // a one-bone chain would have nothing to follow-through: the preset still works, it just reacts to the bone's own animation
+        self.status = if name.is_empty() { "physics cleared".into() } else { format!("'{name}' applied to {} bone(s) - play the animation (Space) to see it", list.len()) };
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+    }
+}

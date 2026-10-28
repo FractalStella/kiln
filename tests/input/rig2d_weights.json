@@ -1,0 +1,14 @@
+{"comment": "Rig 2D (aniz.clip; fractions): draw a two-bone chain, select the big layer, press W. The tool must auto-skin the layer, pick a paint bone and show the heat-map; then paint with the brush (add) over the upper body and drag the bend preview. Final shot: heat-map overlay with the painted area red and the layer visibly bent.",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"scroll","x":0.51,"y":0.49,"dx":0,"dy":300}},
+{"frame":10,"event":{"type":"key","key":"B"}},
+{"frame":14,"event":{"type":"drag","from":[0.52,0.62],"to":[0.52,0.50],"steps":8}},
+{"frame":40,"event":{"type":"drag","from":[0.52,0.50],"to":[0.52,0.38],"steps":8}},
+{"frame":70,"event":{"type":"key","key":"Q"}},
+{"frame":75,"event":{"type":"click","x":0.60,"y":0.56}},
+{"frame":120,"event":{"type":"key","key":"W"}},
+{"frame":170,"event":{"type":"drag","from":[0.50,0.40],"to":[0.60,0.44],"steps":16}},
+{"frame":220,"event":{"type":"drag","from":[0.757,0.708],"to":[0.83,0.708],"steps":10}},
+{"frame":260,"event":{"type":"pointer_move","x":0.66,"y":0.5}}
+]}

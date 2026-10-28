@@ -1,0 +1,202 @@
+//! Mesh tool (vertex drag with soft-select falloff), the mesh inspector (grid / tight contour regeneration), and the weight brush with its heat-map.
+use super::*;
+use crate::theme;
+
+#[derive(Default)]
+pub struct MeshUi { pub hover: Option<usize>, pub active: Option<usize> }
+pub struct MDrag { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, jinv: Vec<[f32; 4]>, animate: bool, vert: usize }
+pub const CURVES: [&str; 3] = ["smooth", "linear", "sharp"];
+/// Soft-select / brush falloff: `x` = distance / radius; 1 at the centre, 0 at and beyond the rim.
+pub fn falloff(curve: u8, x: f32) -> f32 { let s = (1.0 - x).clamp(0.0, 1.0); match curve { 1 => s, 2 => s * s * s, _ => s * s * (3.0 - 2.0 * s) } }
+fn inv2(m: [f32; 4]) -> [f32; 4] { let det = m[0] * m[3] - m[1] * m[2]; let det = if det.abs() < 1e-9 { 1e-9 } else { det }; [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det] }
+fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 { let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8; Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b())) }
+
+impl Rig2d {
+    // ------------------------------------------------------------ mesh tool
+    pub(super) fn nearest_vert(&self, origin: Pos2, p: Pos2, id: Id) -> Option<usize> {
+        let (_, v) = self.layer_world.iter().find(|(i, _)| *i == id)?; let (mut best, mut bd) = (None, 14.0f32);
+        for (k, q) in v.iter().enumerate() { let d = (self.w2s(origin, *q) - p).length(); if d < bd { bd = d; best = Some(k); } } best
+    }
+    pub(super) fn mesh_drag_begin(&mut self, origin: Pos2, p: Pos2) {
+        let w = self.s2w(origin, p);
+        let Sel::Node(id) = self.sel else { if let Some(i) = self.pick(w) { self.sel = Sel::Node(i); self.status = "Mesh: layer selected - drag a vertex".into(); } self.drag = Some(Drag::Pan); return };
+        let Some(best) = self.nearest_vert(origin, p, id) else {
+            if let Some(i) = self.pick(w) { if i != id { self.sel = Sel::Node(i); } } else { self.status = "Mesh: press on a vertex dot of the selected layer (or click another layer to select it)".into(); }
+            self.drag = Some(Drag::Pan); return };
+        let Some(&(_, ref v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
+        let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return };
+        let animate = self.mode == Mode::Animate; let n = v.len();
+        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
+        let wts: Vec<f32> = (0..n).map(|k| if k == best { 1.0 } else if soft > 0.0 { falloff(curve, ((v[k][0] - v[best][0]).hypot(v[k][1] - v[best][1])) * zoom / soft) } else { 0.0 }).collect();
+        let base: Vec<f32> = if animate { self.cur_anim().and_then(|a| a.nodes.get(&id)).and_then(|t| sample_vec(&t.ffd, self.t, n * 2)).unwrap_or_else(|| vec![0.0; n * 2]) } else { doc.layer(id).map(|l| if l.mesh.off.len() == n * 2 { l.mesh.off.clone() } else { vec![0.0; n * 2] }).unwrap_or_default() };
+        // world delta -> local delta: per-vertex inverse of d(world)/d(local), which includes the skin when the layer is bound
+        let jinv = jacobians(doc, pose, id, n);
+        if animate { self.ensure_anim(); }
+        self.x.mesh.active = Some(best);
+        self.drag = Some(Drag::Mesh(MDrag { node: id, base, wts, w0: w, jinv, animate, vert: best }));
+    }
+    pub(super) fn mesh_drag_move(&mut self, m: &MDrag, w: V2) {
+        let (dx, dy) = (w[0] - m.w0[0], w[1] - m.w0[1]); let mut v = m.base.clone();
+        for (i, k) in m.wts.iter().enumerate() { if *k != 0.0 { let j = m.jinv.get(i).copied().unwrap_or([1.0, 0.0, 0.0, 1.0]); v[i * 2] += (j[0] * dx + j[2] * dy) * k; v[i * 2 + 1] += (j[1] * dx + j[3] * dy) * k; } }
+        let (time, aid) = (self.t, self.anim);
+        if let Some(doc) = self.doc.as_mut() { if m.animate { if let Some(a) = aid.and_then(|aid| doc.anims.iter_mut().find(|a| a.id == aid)) { set_vkey(&mut a.nodes.entry(m.node).or_default().ffd, time, v); } } else if let Some(l) = doc.layer_mut(m.node) { l.mesh.off = v; } }
+        bump_rev(); self.dirty = true;
+    }
+    pub(super) fn mesh_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
+            if self.tool == Tool::Mesh { painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, "MESH: click a layer, then drag its vertex dots (soft radius in the inspector)", egui::FontId::proportional(13.0), theme::EMBER_HI); }
+            return };
+        let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return }; let Some(l) = doc.layer(id) else { return };
+        let mesh_tool = self.tool == Tool::Mesh; if !(self.show_mesh || mesh_tool) { return; }
+        let s: Vec<Pos2> = v.iter().map(|q| self.w2s(origin, *q)).collect(); let tris = l.tris();
+        // wire: every edge once; boundary edges (used by one triangle) in the accent colour
+        let mut edges: HashMap<(u32, u32), u8> = HashMap::new();
+        for t in tris.chunks_exact(3) { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1; } }
+        let wire = Stroke::new(1.0, theme::TEAL.gamma_multiply(0.62)); let edge = Stroke::new(1.5, theme::EMBER);
+        for ((a, b), n) in &edges { if *a as usize >= s.len() || *b as usize >= s.len() { continue; } painter.line_segment([s[*a as usize], s[*b as usize]], if *n == 1 { edge } else { wire }); }
+        if !mesh_tool { return; }
+        // active vertex: the one being dragged, else the hovered one
+        let hover_v = hover.and_then(|p| self.nearest_vert(origin, p, id));
+        let active = if matches!(self.drag, Some(Drag::Mesh(_))) { self.x.mesh.active } else { hover_v };
+        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
+        for (k, q) in s.iter().enumerate() {
+            let wgt = match active { Some(a) if a == k => 1.0, Some(a) if soft > 0.0 && a < v.len() => falloff(curve, ((v[k][0] - v[a][0]).hypot(v[k][1] - v[a][1])) * zoom / soft), _ => 0.0 };
+            if wgt > 0.0 { painter.circle_filled(*q, 2.5 + 4.0 * wgt, lerp_col(theme::TEAL, theme::EMBER_HI, wgt)); } else { painter.rect_filled(Rect::from_center_size(*q, vec2(4.0, 4.0)), 0.0, theme::BONE.gamma_multiply(0.8)); }
+        }
+        if let Some(a) = active { if a < s.len() { painter.circle_stroke(s[a], 8.0, Stroke::new(2.0, theme::BONE)); painter.circle_filled(s[a], 4.0, theme::EMBER_HI);
+            if soft > 0.0 { painter.circle(s[a], soft, theme::EMBER.gamma_multiply(0.08), Stroke::new(1.5, theme::EMBER_HI)); for f in [0.5f32, 0.25] { let _ = f; }
+                painter.text(s[a] + vec2(soft * 0.72, -soft * 0.72), egui::Align2::LEFT_BOTTOM, format!("soft {:.0}px · {}", soft, CURVES[curve as usize % 3]), egui::FontId::proportional(11.0), theme::EMBER_HI); } } }
+        else if let (Some(p), true) = (hover, soft > 0.0) { painter.circle_stroke(p, soft, Stroke::new(1.0, theme::EMBER_HI.gamma_multiply(0.5))); }
+        painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, format!("MESH · {} · {} vertices, {} triangles · {}", if self.mode == Mode::Animate { "ANIMATE: drags key a deform" } else { "SETUP: drags reshape the rest mesh" }, s.len(), tris.len() / 3, if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }), egui::FontId::proportional(12.0), theme::EMBER_HI);
+    }
+
+    // ------------------------------------------------------------ weight brush
+    /// Make the weights tool usable the moment it is picked: choose a paint bone and skin the layer to every bone when it has no skin yet.
+    pub(super) fn weights_prepare(&mut self) {
+        if self.tool != Tool::Weights { return; } let Sel::Node(id) = self.sel else { return };
+        let Some(doc) = &self.doc else { return }; if doc.layer(id).is_none() || doc.bones.is_empty() { return; }
+        let ids: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
+        if self.wp_bone.map_or(true, |b| !ids.contains(&b)) { self.wp_bone = Some(if let Sel::Bone(b) = self.sel { b } else { ids[0] }); }
+        if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let sh = self.sharp; if let Some(d) = self.doc.as_mut() { d.auto_bind(id, &ids, sh); } bump_rev(); self.status = format!("Weights: skinned the layer to {} bones with automatic weights - paint to refine", ids.len()); self.commit(); }
+    }
+    pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
+        let clip = painter.clip_rect();
+        let hint = |t: &str| painter.text(clip.left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, t, egui::FontId::proportional(13.0), theme::EMBER_HI);
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { hint("WEIGHTS: click a layer to paint its skin weights"); return };
+        if doc.bones.is_empty() { hint("WEIGHTS: draw bones first (B in SETUP), then skin and paint"); return; }
+        let Some(l) = doc.layer(id) else { hint("WEIGHTS: select a layer (not a group)"); return };
+        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { hint("WEIGHTS: pick a paint bone in the inspector"); return };
+        let Some(slot) = bd.bones.iter().position(|b| *b == bone) else { hint("WEIGHTS: this bone does not influence the layer yet - paint with add to give it weight"); return };
+        let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
+        let w_of = |k: usize| -> f32 { (0..4).filter(|m| bd.idx.get(k * 4 + m).copied().map(|x| x as usize) == Some(slot)).map(|m| bd.wt[k * 4 + m]).sum() };
+        let mut m = egui::Mesh::default(); let tris = l.tris();
+        for (k, q) in v.iter().enumerate() { let w = w_of(k); let c = heat(w); m.vertices.push(egui::epaint::Vertex { pos: self.w2s(origin, *q), uv: egui::epaint::WHITE_UV, color: Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 120 + (w * 70.0) as u8) }); }
+        m.indices = tris.iter().copied().collect(); painter.add(egui::Shape::mesh(m));
+        let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
+        hint(&format!("WEIGHTS · painting '{name}' · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
+    }
+    /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`); screen-space radius.
+    pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
+        let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
+        let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()) else { return };
+        let screen: Vec<Pos2> = verts.iter().map(|q| self.w2s(origin, *q)).collect();
+        let (r, strength, mode, curve) = (self.wp_radius.max(2.0), self.wp_strength, self.wp_mode, self.x.soft_curve);
+        let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { return };
+        let mut adj: Vec<Vec<usize>> = vec![vec![]; verts.len()];
+        if mode == 2 { for t in l.tris().chunks_exact(3) { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { let (a, b) = (a as usize, b as usize); if a < adj.len() && b < adj.len() { if !adj[a].contains(&b) { adj[a].push(b); } if !adj[b].contains(&a) { adj[b].push(a); } } } } }
+        let Some(bind) = l.bind.as_mut() else { return };
+        if bind.wt.len() != verts.len() * 4 || bind.idx.len() != verts.len() * 4 { return; }
+        let slot = match bind.bones.iter().position(|b| *b == bone) { Some(s) => s, None => { if bind.bones.len() >= 250 { return; } bind.bones.push(bone); bind.bones.len() - 1 } };
+        let nb = bind.bones.len(); let orig = bind.clone();
+        let dense = |v: usize| -> Vec<f32> { let mut d = vec![0.0f32; nb]; for k in 0..4 { let w = orig.wt[v * 4 + k]; if w > 0.0 { d[orig.idx[v * 4 + k] as usize] += w; } } d };
+        for v in 0..verts.len() {
+            let dist = (screen[v] - p).length(); if dist >= r { continue; }
+            let f = falloff(curve, dist / r) * strength; let mut d = dense(v);
+            match mode {
+                0 => d[slot] += f,
+                1 => d[slot] = (d[slot] - f).max(0.0),
+                _ => { let nbs = &adj[v]; if nbs.is_empty() { continue; } let mut avg = vec![0.0f32; nb]; for n in nbs { for (a, b) in avg.iter_mut().zip(dense(*n)) { *a += b / nbs.len() as f32; } }
+                    let k = (f * 2.0).min(1.0); for (x, a) in d.iter_mut().zip(avg) { *x += (a - *x) * k; } }
+            }
+            if d.iter().sum::<f32>() <= 1e-6 { continue; }
+            let mut order: Vec<usize> = (0..nb).collect(); order.sort_by(|a, b| d[*b].partial_cmp(&d[*a]).unwrap_or(std::cmp::Ordering::Equal)); order.truncate(4);
+            let ts: f32 = order.iter().map(|k| d[*k]).sum();
+            for k in 0..4 { if k < order.len() && d[order[k]] > 0.0 { bind.idx[v * 4 + k] = order[k] as u8; bind.wt[v * 4 + k] = d[order[k]] / ts; } else { bind.idx[v * 4 + k] = 0; bind.wt[v * 4 + k] = 0.0; } }
+        }
+        bump_rev(); self.dirty = true;
+    }
+
+    // ------------------------------------------------------------ inspector
+    fn mesh_apply(&mut self, id: Id, tight: bool) {
+        let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return }; let Some(l) = doc.layer(id) else { return };
+        let (m, w, h) = (l.mesh.clone(), l.w, l.h); let bound: Option<Vec<u32>> = l.bind.as_ref().map(|b| b.bones.clone());
+        if tight { match doc.set_contour(&g, id, m.detail, m.density, m.margin) { Ok((v, t)) => self.status = format!("Tight mesh: {v} vertices, {t} triangles"), Err(e) => self.status = format!("Tight mesh failed: {e}") } }
+        else { let cell = if m.density > 1.0 { m.density } else { 48.0 }; let (c, r) = (((w as f32 / cell).round() as u32).clamp(1, 120), ((h as f32 / cell).round() as u32).clamp(1, 120)); doc.set_grid(&g, id, c, r); if let Some(l) = doc.layer_mut(id) { l.mesh.density = m.density; l.mesh.detail = m.detail; l.mesh.margin = m.margin; }
+            if let Some(b) = bound { doc.auto_bind(id, &b, 2.0); } self.status = format!("Grid mesh {c}x{r}"); }
+        bump_rev(); self.dirty = true; self.commit();
+    }
+    pub(super) fn mesh_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
+        let Some(l) = self.doc.as_ref().and_then(|d| d.layer(id)) else { return };
+        let (mut cols, mut rows_n, contour, nv, nt, mut detail, mut density, mut margin, lw, lh) = (l.mesh.cols, l.mesh.rows, l.mesh.is_contour(), l.mesh.n_verts(), l.tris().len() / 3, l.mesh.detail, l.mesh.density, l.mesh.margin, l.w, l.h);
+        ui.separator(); ui.label(egui::RichText::new("Mesh & skin").strong()); (|ui: &mut egui::Ui| {
+            ui.horizontal(|ui| { ui.label("type"); if ui.selectable_label(!contour, "Grid").on_hover_text("Regular grid of quads").clicked() && contour { self.mesh_apply(id, false); } if ui.selectable_label(contour, "Tight").on_hover_text("Triangles fitted to the layer's opaque outline, with interior points").clicked() && !contour { self.mesh_apply(id, true); } });
+            ui.label(egui::RichText::new(format!("{nv} vertices · {nt} triangles")).color(theme::BONE2));
+            let mut set = |me: &mut Self, f: &dyn Fn(&mut Mesh)| { if let Some(l) = me.doc.as_mut().and_then(|d| d.layer_mut(id)) { f(&mut l.mesh); } };
+            if contour {
+                let a = ui.add(egui::Slider::new(&mut detail, 0.5..=24.0).text("detail px").logarithmic(true)).on_hover_text("Outline simplification tolerance: small = hugs the pixels with many boundary points");
+                let b = ui.add(egui::Slider::new(&mut density, 0.0..=400.0).text("density px")).on_hover_text("Spacing of interior points; 0 = automatic (smaller = more vertices)");
+                let c = ui.add(egui::Slider::new(&mut margin, -30.0..=80.0).text("margin px")).on_hover_text("Expand (+) or shrink (-) the outline");
+                if a.changed() || b.changed() || c.changed() { set(self, &|m| { m.detail = detail; m.density = density; m.margin = margin; }); }
+                if a.drag_stopped() || b.drag_stopped() || c.drag_stopped() || a.lost_focus() || b.lost_focus() || c.lost_focus() || ui.button("Regenerate").clicked() { self.mesh_apply(id, true); }
+            } else {
+                let cell = if density > 1.0 { density } else { (lw as f32 / cols.max(1) as f32).max(2.0) };
+                ui.horizontal(|ui| { let a = ui.add(egui::DragValue::new(&mut cols).range(1..=120).prefix("cols ")); let b = ui.add(egui::DragValue::new(&mut rows_n).range(1..=120).prefix("rows "));
+                    if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() { let g = self.gpu.clone(); let bound = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref().map(|b| b.bones.clone())); if let Some(d) = self.doc.as_mut() { if d.layer(id).is_some_and(|l| l.mesh.cols != cols || l.mesh.rows != rows_n) { d.set_grid(&g, id, cols, rows_n); if let Some(b) = bound { d.auto_bind(id, &b, 2.0); } } } bump_rev(); self.commit(); } });
+                let mut dd = cell; let r = ui.add(egui::Slider::new(&mut dd, 8.0..=(lw.max(lh) as f32 / 2.0).max(16.0)).text("cell px").logarithmic(true));
+                if r.changed() { set(self, &|m| m.density = dd); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, false); }
+            }
+            ui.horizontal(|ui| { if ui.button("Reset shape").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.commit(); } if ui.button("Mesh tool (M)").clicked() { self.tool = Tool::Mesh; } });
+            ui.separator(); ui.label(egui::RichText::new("Soft select (Mesh tool)").strong());
+            ui.add(egui::Slider::new(&mut self.soft, 0.0..=400.0).text("radius px")).on_hover_text("Screen-space radius: vertices inside it follow the dragged one");
+            ui.horizontal(|ui| { ui.label("falloff"); for (k, n) in CURVES.iter().enumerate() { ui.selectable_value(&mut self.x.soft_curve, k as u8, *n); } });
+            { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(220.0), 34.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
+              let pts: Vec<Pos2> = (0..=40).map(|i| { let x = i as f32 / 40.0; pos2(rect.min.x + 4.0 + x * (rect.width() - 8.0), rect.max.y - 4.0 - falloff(self.x.soft_curve, x) * (rect.height() - 8.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI))); }
+            ui.horizontal(|ui| { ui.label("pivot"); for (l, x, y) in [("ctr", 0.5, 0.5), ("bottom", 0.5, 0.0), ("top", 0.5, 1.0), ("left", 0.0, 0.5), ("right", 1.0, 0.5)] { if ui.small_button(l).clicked() { self.set_pivot(id, x, y); } } if ui.small_button("pick").clicked() { self.tool = Tool::Pivot; } });
+            let bones: Vec<(u32, String)> = self.doc.as_ref().unwrap().bones.iter().map(|b| (b.id, b.name.clone())).collect();
+            if bones.is_empty() { ui.weak("Draw bones (B) to skin this layer."); } else {
+                if self.bind_set.is_empty() { self.bind_set = bones.iter().map(|b| b.0).collect(); }
+                ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { let mut on = self.bind_set.contains(bid); if ui.checkbox(&mut on, bn).changed() { if on { self.bind_set.insert(*bid); } else { self.bind_set.remove(bid); } } } });
+                ui.add(egui::Slider::new(&mut self.sharp, 0.5..=8.0).text("sharpness"));
+                let bound = self.doc.as_ref().unwrap().layer(id).is_some_and(|l| l.bind.is_some());
+                ui.horizontal(|ui| { if ui.button(if bound { "Re-bind (auto weights)" } else { "Bind (auto weights)" }).clicked() { let set: Vec<u32> = bones.iter().map(|b| b.0).filter(|b| self.bind_set.contains(b)).collect(); let sh = self.sharp; if let Some(d) = self.doc.as_mut() { d.auto_bind(id, &set, sh); } bump_rev(); self.commit(); }
+                    if ui.button("Unbind").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.bind = None; } bump_rev(); self.commit(); } });
+                ui.separator(); ui.label(egui::RichText::new("Weight brush (W)").strong());
+                ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } });
+                ui.horizontal(|ui| { for (m, l) in [(0u8, "add"), (1, "subtract"), (2, "smooth")] { ui.selectable_value(&mut self.wp_mode, m, l); } });
+                ui.add(egui::Slider::new(&mut self.wp_radius, 5.0..=300.0).text("radius px")); ui.add(egui::Slider::new(&mut self.wp_strength, 0.02..=1.0).text("strength"));
+                let r = ui.add(egui::Slider::new(&mut self.x.wp_bend, -90.0..=90.0).text("bend preview °")).on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting (SETUP mode)"); if r.changed() { self.dirty = true; }
+                if ui.button("Weights tool (W)").clicked() { self.set_tool(Tool::Weights); }
+            }
+        })(ui);
+    }
+}
+/// per-vertex inverse of d(world)/d(local) for a layer in the current pose (2x2, column major [a b c d])
+fn jacobians(doc: &Doc, pose: &Pose, id: Id, n: usize) -> Vec<[f32; 4]> {
+    let lin = |m: &Aff| [m[0], m[1], m[2], m[3]]; let mul2 = |a: [f32; 4], b: [f32; 4]| [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3]];
+    if !doc.is_bound(id) { let j = inv2(lin(&pose.nodes[id].world)); return vec![j; n]; }
+    let Some(l) = doc.layer(id) else { return vec![[1.0, 0.0, 0.0, 1.0]; n] }; let Some(bind) = l.bind.as_ref() else { return vec![[1.0, 0.0, 0.0, 1.0]; n] };
+    let rest = doc.eval_pose(None, 0.0); let m0 = lin(&rest.nodes[id].world);
+    let sk: Vec<[f32; 4]> = bind.bones.iter().map(|b| lin(&mul(&pose.bones[b].world, &inv(&rest.bones[b].world)))).collect();
+    (0..n).map(|i| { let mut j = [0.0f32; 4]; let mut tw = 0.0; for k in 0..4 { let w = bind.wt.get(i * 4 + k).copied().unwrap_or(0.0); if w <= 0.0 { continue; } let s = sk[bind.idx[i * 4 + k] as usize]; for c in 0..4 { j[c] += w * s[c]; } tw += w; }
+        if tw < 1.0 { for (c, id) in [1.0, 0.0, 0.0, 1.0].iter().enumerate() { j[c] += (1.0 - tw) * id; } } inv2(mul2(j, m0)) }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn falloff_shapes() {
+        for c in 0..3u8 { assert!((falloff(c, 0.0) - 1.0).abs() < 1e-6 && falloff(c, 1.0).abs() < 1e-6 && falloff(c, 1.5).abs() < 1e-6); let mut last = 2.0; for i in 0..=10 { let f = falloff(c, i as f32 / 10.0); assert!(f <= last + 1e-6); last = f; } }
+        assert!(falloff(2, 0.5) < falloff(1, 0.5) && falloff(1, 0.5) < falloff(0, 0.5) + 1e-6, "sharp < linear <= smooth at the mid radius");
+    }
+    #[test] fn inverse_2x2() { let m = [2.0, 1.0, -1.0, 3.0]; let i = inv2(m); let p = [m[0] * i[0] + m[2] * i[1], m[1] * i[0] + m[3] * i[1]]; assert!((p[0] - 1.0).abs() < 1e-5 && p[1].abs() < 1e-5); }
+}

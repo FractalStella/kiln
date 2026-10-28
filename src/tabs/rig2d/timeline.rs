@@ -1,0 +1,144 @@
+//! Timeline panel: transport, multi-key selection (click / shift / marquee / Ctrl+A), group move with frame snapping, copy / paste,
+//! time scale, ease, loop keys, and the Dope-sheet <-> Curves switch.
+use super::{keyops::*, *};
+use crate::theme;
+
+#[derive(Clone, Debug)]
+pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: bool, base: Vec<KSel> } }
+pub struct Ext {
+    pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32,
+    pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
+}
+impl Default for Ext {
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None } }
+}
+
+impl Rig2d {
+    pub(super) fn sel_target(&self) -> Option<Target> { match self.sel { Sel::Node(i) => Some(Target::Node(i)), Sel::Bone(b) => Some(Target::Bone(b)), Sel::None => None } }
+    pub(super) fn tl_targets(&self) -> Vec<Target> { if self.x.tl_all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.sel_target().into_iter().collect() } }
+    pub(super) fn anim_mut(&mut self) -> Option<&mut Anim> { let id = self.anim?; self.doc.as_mut()?.anims.iter_mut().find(|a| a.id == id) }
+    fn target_name(&self, t: Target) -> String { let Some(d) = &self.doc else { return String::new() }; match t { Target::Node(i) => d.nodes.get(i).map_or("?".into(), |n| n.name.clone()), Target::Bone(b) => d.bones.iter().find(|x| x.id == b).map_or("?".into(), |x| format!("/{}", x.name)) } }
+    /// run an edit on the current clip with the key selection; commits when `f` returns true
+    pub(super) fn edit_keys(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>) -> bool) {
+        let mut sel = std::mem::take(&mut self.x.ksel); let ok = self.anim_mut().map_or(false, |a| f(a, &mut sel)); self.x.ksel = sel;
+        if ok { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); }
+    }
+    pub(super) fn delete_key(&mut self) { self.edit_keys(|a, sel| { let n = delete_keys(a, sel); sel.clear(); n > 0 }); }
+    pub(super) fn select_all_keys(&mut self, all: bool) { let t = if all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.tl_targets() }; let s = self.cur_anim().map(|a| select_all(a, &t)).unwrap_or_default(); self.status = format!("{} keys selected", s.len()); self.x.ksel = s; }
+    fn paste_keys_cmd(&mut self) { if self.x.clip.is_empty() { return; } let (clip, at, onto) = (self.x.clip.clone(), self.t, self.sel_target()); let mut ns = vec![]; self.edit_keys(|a, sel| { ns = paste_keys(a, &clip, onto, at); *sel = ns.clone(); true }); self.status = format!("pasted {} keys at {:.2}s", ns.len(), at); }
+    fn copy_keys_cmd(&mut self) { if let Some(a) = self.cur_anim() { let c = copy_keys(a, &self.x.ksel); self.status = format!("copied {} keys", c.len()); if !c.is_empty() { self.x.clip = c; } } }
+    fn loop_cmd(&mut self, pingpong: bool) {
+        let targets = self.tl_targets(); let (at_play, t, fps) = (self.x.loop_at_playhead, self.t, self.cur_anim().map_or(30.0, |a| a.fps)); let mut n = 0;
+        self.edit_keys(|a, _| { n = if pingpong { loop_pingpong(a, &targets) } else { let at = if at_play { (t * fps).round() / fps } else { a.length }; loop_first(a, &targets, at) }; n > 0 });
+        self.status = if n > 0 { format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }) } else { "nothing to loop: select a target with keys (or tick All targets)".into() };
+    }
+
+    pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
+        let typing = ui.ctx().text_edit_focused();
+        if !typing {
+            let (ctrl_a, all, copy, paste) = ui.ctx().input(|i| (i.modifiers.command && i.key_pressed(egui::Key::A), i.modifiers.shift, i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(egui::Key::C)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || (i.modifiers.command && i.key_pressed(egui::Key::V))));
+            if ctrl_a { self.select_all_keys(all); } if copy { self.copy_keys_cmd(); } if paste { self.paste_keys_cmd(); }
+        }
+        ui.horizontal_wrapped(|ui| {
+            let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
+            let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "— none —".into());
+            egui::ComboBox::from_id_salt("anim").selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.dirty = true; self.refresh_pose(); } } });
+            if ui.button("+").on_hover_text("new animation").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } }
+            if ui.button("Dup").on_hover_text("duplicate").clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } }
+            if ui.button("Del").on_hover_text("delete").clicked() { if let (Some(aid), Some(d)) = (self.anim, self.doc.as_mut()) { d.anims.retain(|a| a.id != aid); self.anim = d.anims.first().map(|a| a.id); self.playing = false; self.commit(); } }
+            ui.separator();
+            if ui.button(if self.playing { "Stop" } else { "Play" }).clicked() { self.toggle_play(); }
+            let len = self.cur_anim().map_or(0.0, |a| a.length);
+            if ui.add(egui::DragValue::new(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).changed() { self.dirty = true; self.refresh_pose(); }
+            if let Some(aid) = self.anim { let mut changed = false;
+                if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
+                    changed |= ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("len ").suffix(" s")).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=120.0).prefix("fps ")).changed();
+                    changed |= ui.checkbox(&mut a.looping, "loop").changed();
+                    let n = &mut a.name; ui.add(egui::TextEdit::singleline(n).desired_width(90.0));
+                }
+                if changed { bump_rev(); self.commit(); } }
+            if ui.button("Key (I)").clicked() { self.key_selected(); }
+            ui.separator();
+            if ui.selectable_label(!self.x.curves, "Dope sheet").clicked() { self.x.curves = false; } if ui.selectable_label(self.x.curves, "Curves").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }
+            ui.checkbox(&mut self.x.tl_all, "All targets").on_hover_text("Show / select / loop the keys of every animated bone and layer, not just the selection");
+        });
+        ui.horizontal_wrapped(|ui| {
+            let n = self.x.ksel.len(); ui.label(egui::RichText::new(format!("{n} selected")).color(if n > 0 { theme::EMBER_HI } else { theme::BONE3 }));
+            if ui.button("Select all (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); }
+            if ui.button("None").clicked() { self.x.ksel.clear(); }
+            let first = self.cur_anim().and_then(|a| self.x.ksel.first().and_then(|s| { let tr = track_of(a, s.target)?; s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e) }));
+            if n > 0 { let mut e = first.unwrap_or(Ease::Linear); let before = e;
+                egui::ComboBox::from_id_salt("ease").selected_text(format!("ease: {e:?}")).show_ui(ui, |ui| { for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] { ui.selectable_value(&mut e, x, format!("{x:?}")); } });
+                if e != before || (first.is_none() && e != Ease::Linear) { self.edit_keys(|a, sel| { set_ease(a, sel, e); true }); }
+                if ui.button("Delete").clicked() { self.delete_key(); }
+                if ui.button("Copy").clicked() { self.copy_keys_cmd(); } }
+            if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste")).on_hover_text("At the playhead (a clipboard from one target can be pasted onto another selected bone / layer)").clicked() { self.paste_keys_cmd(); }
+            if n > 0 { ui.add(egui::DragValue::new(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("time x ")); if ui.button("Scale").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
+                let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }
+            ui.separator();
+            if ui.button("Loop keys (ping-pong)").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key (the last key is not duplicated). Extends the clip.").clicked() { self.loop_cmd(true); }
+            if ui.button("Loop first").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); }
+            ui.checkbox(&mut self.x.loop_at_playhead, "at playhead").on_hover_text("Loop first: place the copy at the playhead instead of the clip end");
+        });
+        if self.x.curves { self.curves_view(ui); } else { self.dope(ui); }
+    }
+
+    fn dope(&mut self, ui: &mut egui::Ui) {
+        let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet — switch to ANIMATE (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
+        // rows
+        struct Row { label: String, target: Target, ch: Option<Chan>, head: bool }
+        let mut rows: Vec<Row> = vec![];
+        if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true });
+            let tr = track_of(&a, tg).unwrap(); for c in Chan::ALL { if !tr.chan(c).is_empty() { rows.push(Row { label: format!("  {}", c.label()), target: tg, ch: Some(c), head: false }); } } if !tr.ffd.is_empty() { rows.push(Row { label: "  Deform".into(), target: tg, ch: None, head: false }); } } }
+        else if let Some(tg) = self.sel_target() { let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL }; for c in chans { rows.push(Row { label: c.label().into(), target: tg, ch: Some(*c), head: false }); } if matches!(tg, Target::Node(_)) { rows.push(Row { label: "Deform".into(), target: tg, ch: None, head: false }); } }
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+        let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
+        let lw = if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
+        let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
+        let vis = ((rect.height() - ruler) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
+        if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
+        let first = self.x.tl_scroll.round() as usize;
+        let step = if pps > 160.0 { 0.1 } else if pps > 60.0 { 0.25 } else if pps > 28.0 { 0.5 } else { 1.0 };
+        let mut t = 0.0; while t <= a.length + 1e-4 { let x = t2x(t); painter.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); painter.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, format!("{t:.2}"), egui::FontId::proportional(10.0), theme::BONE3); t += step; }
+        // frame ticks when zoomed in
+        if pps / a.fps > 5.0 { for f in 0..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); painter.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
+        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
+        let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        for (r, row) in rows.iter().enumerate().skip(first) {
+            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y + 1.0 { break; }
+            painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
+            painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
+            if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { continue };
+            let mut add = |t: f32, ffd: bool, e: Ease| { let p = pos2(t2x(t), y + row_h / 2.0); let ks = KSel { target: row.target, ch: row.ch, t: tq(t) }; let on = sel_set.contains(&ks);
+                let col = if on { theme::EMBER_HI } else if ffd { Color32::from_rgb(229, 140, 255) } else if e == Ease::Bezier { theme::MOSS } else { theme::TEAL };
+                painter.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
+            match row.ch { Some(c) => for k in tr.chan(c) { add(k.t, false, k.e); }, None => for k in &tr.ffd { add(k.t, true, k.e); } }
+        }
+        let px = t2x(self.t); painter.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
+        let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+        let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);
+        let snap = |t: f32| (t * a.fps).round() / a.fps;
+        if resp.drag_started() { if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
+            if p.y < rect.min.y + ruler { self.x.tl_drag = TlDrag::Scrub; self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
+            else if let Some(ks) = hit_at(p) { if !sel_set.contains(&ks) { if shift { self.x.ksel.push(ks); } else { self.x.ksel = vec![ks]; } } self.x.tl_drag = TlDrag::Move { anchor: ks.t as f32 / 1e4 }; }
+            else { self.x.tl_drag = TlDrag::Marquee { from: p, add: shift, base: if shift { self.x.ksel.clone() } else { vec![] } }; }
+        } }
+        if resp.dragged() { if let Some(p) = resp.interact_pointer_pos() { match self.x.tl_drag.clone() {
+            TlDrag::Scrub => { self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
+            TlDrag::Move { anchor } => { let want = snap(x2t(p.x)); let dt = want - anchor; if dt.abs() > 1e-5 { let mut applied = 0.0; self.edit_keys_quiet(|a, sel| { applied = move_keys(a, sel, dt); }); self.x.tl_drag = TlDrag::Move { anchor: anchor + applied }; self.t = (anchor + applied).max(0.0); self.dirty = true; self.refresh_pose(); } }
+            TlDrag::Marquee { from, .. } => { painter.rect(Rect::from_two_pos(from, p), 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 28), Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
+            TlDrag::None => {} } } }
+        if resp.drag_stopped() { match std::mem::replace(&mut self.x.tl_drag, TlDrag::None) {
+            TlDrag::Move { .. } => { bump_rev(); self.commit(); }
+            TlDrag::Marquee { from, add, base } => { if let Some(p) = resp.interact_pointer_pos().or(ui.input(|i| i.pointer.latest_pos())) { let r = Rect::from_two_pos(from, p); let mut s = if add { base } else { vec![] }; for (k, ks) in &keys_px { if r.contains(*k) && !s.contains(ks) { s.push(*ks); } } self.status = format!("{} keys selected", s.len()); self.x.ksel = s; } }
+            _ => {} } }
+        else if resp.clicked() { if let Some(p) = resp.interact_pointer_pos() {
+            if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; } self.t = ks.t as f32 / 1e4; }
+            else { if !shift { self.x.ksel.clear(); } self.t = snap(x2t(p.x)); }
+            self.dirty = true; self.refresh_pose(); } }
+        if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }
+    }
+    /// like `edit_keys` but without committing (used while dragging)
+    pub(super) fn edit_keys_quiet(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>)) { let mut sel = std::mem::take(&mut self.x.ksel); if let Some(a) = self.anim_mut() { f(a, &mut sel); } self.x.ksel = sel; bump_rev(); }
+}
