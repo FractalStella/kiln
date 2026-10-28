@@ -316,6 +316,8 @@ impl Library {
                         if it.animated {
                             if ui.button("Sprite sheet").clicked() { self.exp_now(one.clone(), ExportOpts::sheet_only(), cx); }
                             if ui.button("PNG frames").clicked() { self.exp_now(one.clone(), ExportOpts::frames_only(), cx); }
+                            if ui.button("GIF").on_hover_text("Transparent animated GIF of one loop").clicked() { self.exp_now(one.clone(), ExportOpts::gif_only(), cx); }
+                            if ui.button("APNG").on_hover_text("Lossless animated PNG with full alpha").clicked() { self.exp_now(one.clone(), ExportOpts::apng_only(), cx); }
                             if ui.button(".gdshader").clicked() { self.exp_now(one.clone(), ExportOpts::shader_only(), cx); }
                         }
                     }
@@ -363,8 +365,10 @@ impl Library {
             ui.separator();
             ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
             ui.checkbox(&mut o.anim_shader, "Animated textures: .gdshader"); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
+            ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)");
             if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
-            if o.sheet || o.frames { ui.horizontal(|ui| { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } });
+            if o.gif || o.apng { ui.horizontal(|ui| { ui.label("GIF / APNG fps"); ui.add(egui::DragValue::new(&mut o.fps).range(1.0..=60.0)); }); }
+            if o.sheet || o.frames || o.gif || o.apng { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
                 ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
                 ui.label("loop (s)"); ui.add(egui::DragValue::new(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
             ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); });

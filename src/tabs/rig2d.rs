@@ -1,5 +1,5 @@
 use super::{Tab, TabCtx};
-use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*};
+use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::{collections::HashSet, path::PathBuf, sync::mpsc};
@@ -303,6 +303,7 @@ impl Rig2d {
         if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
             match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes — {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
+            for fm in [Format::Gif, Format::Apng] { match export::anim_image(&mut self.comp, d, anim.as_ref(), 0.25, fm) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}{}", if fm == Format::Apng { ".png" } else { "" }), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("anim image failed: {e}") } }
             for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes — {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
         }
     }
@@ -650,11 +651,12 @@ impl Rig2d {
         if ui.button("Export .glb (Godot)").clicked() { self.run_export(0); }
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("scale ")); });
         ui.horizontal(|ui| { if ui.button("Sprite sheet + .tres").clicked() { self.run_export(1); } if ui.button("PNG frames").clicked() { self.run_export(2); } });
+        ui.horizontal(|ui| { if ui.button("Animated GIF").on_hover_text("Transparent, palette quantised in parallel").clicked() { self.run_export(3); } if ui.button("Animated APNG").on_hover_text("Lossless, full alpha").clicked() { self.run_export(4); } });
     }
     fn run_export(&mut self, kind: u8) {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
+        let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif), 4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
         match res { Ok((name, bytes, note)) => {
             if let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() { match std::fs::write(&p, &bytes) { Ok(_) => self.status = format!("Exported {} — {}", p.display(), note), Err(e) => self.status = format!("Write failed: {e}") } } }
             Err(e) => self.status = format!("Export failed: {e}") }

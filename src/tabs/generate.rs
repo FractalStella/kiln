@@ -159,6 +159,8 @@ impl Tab for GenerateTab {
         self.o_quick("scroll");
         let g = self.anim.graph.clone().unwrap(); let src = self.result().unwrap(); let t0 = std::time::Instant::now();
         let sheet = self.lab.bake_flipbook(src, &g, 4, 4, 256, 2.0); let px = sheet.read(&self.gpu);
+        if let Ok(dir) = std::env::var("KILN_OUT") { for f in [crate::texgen::animenc::Format::Gif, crate::texgen::animenc::Format::Apng] { let t0 = std::time::Instant::now();
+            match crate::texgen::animenc::texture_anim_tex(&self.gpu, src, &g, 128, 12.0, 2.0, f) { Ok(b) => { let _ = std::fs::write(format!("{dir}/brick_scroll.{}", f.ext().replace("png", "apng.png")), &b); println!("{} export: {} bytes in {:.0} ms", f.label(), b.len(), t0.elapsed().as_secs_f32() * 1000.0); } Err(e) => println!("{} export failed: {e}", f.label()) } } }
         println!("flipbook 1024x1024 sheet baked + read in {:.1} ms ({} bytes)", t0.elapsed().as_secs_f32() * 1000.0, px.len());
         let id = cx.shared.add_texture("brick_scroll_flipbook", sheet.w, sheet.h, px); println!("flipbook shared id {id}");
         self.sel = defs::GENS.iter().position(|d| d.id == "f_leaves").unwrap(); self.size = 512; self.dirty = true; self.tile = true;
