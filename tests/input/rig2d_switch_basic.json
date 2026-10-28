@@ -1,0 +1,12 @@
+{"comment": "Rig 2D switch folder (aniz.clip, window 2540x1385, fractions): select Layer 2, tick 'sibs', '+ Switch' wraps every root layer as an option; key 3 picks option 3 (radio eyes in the tree + thumbnail strip); Tab to ANIMATE, click the timeline, key 5 records a stepped 'Switch' key with the option name label.",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.187}},
+{"frame":50,"event":{"type":"click","x":0.14,"y":0.032}},
+{"frame":90,"event":{"type":"click","x":0.1225,"y":0.032}},
+{"frame":140,"event":{"type":"key","key":"3"}},
+{"frame":180,"event":{"type":"key","key":"Tab"}},
+{"frame":220,"event":{"type":"click","x":0.50,"y":0.85}},
+{"frame":260,"event":{"type":"key","key":"5"}},
+{"frame":300,"event":{"type":"pointer_move","x":0.6,"y":0.4}}
+]}

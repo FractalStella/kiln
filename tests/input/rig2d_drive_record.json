@@ -1,0 +1,14 @@
+{"comment": "Rig 2D drive authoring with a real mouse (aniz.clip, window 2540x1385): select Layer 4, Drive window, + Slider, key position 1.00, Start posing, drag the inspector X value, Record binding (layer returns to neutral and the drive at 1.00 moves it), then drag the panel slider to ~0.5 (half the offset).",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.143}},
+{"frame":50,"event":{"type":"click","x":0.3665,"y":0.011}},
+{"frame":100,"event":{"type":"click","x":0.6055,"y":0.089}},
+{"frame":150,"event":{"type":"click","x":0.63,"y":0.249}},
+{"frame":200,"event":{"type":"click","x":0.611,"y":0.382}},
+{"frame":260,"event":{"type":"drag","from":[0.86,0.093],"to":[0.90,0.093],"steps":10}},
+{"frame":320,"event":{"type":"click","x":0.657,"y":0.339}},
+{"frame":380,"event":{"type":"drag","from":[0.645,0.154],"to":[0.62,0.154],"steps":8}},
+{"frame":440,"event":{"type":"click","x":0.6475,"y":0.384}},
+{"frame":500,"event":{"type":"pointer_move","x":0.3,"y":0.6}}
+]}

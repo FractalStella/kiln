@@ -5,7 +5,7 @@ use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mutex}};
 use super::library;
   pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers;
- mod keyops; mod timeline; mod curves; mod meshui; mod bonesui;
+ mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -25,6 +25,7 @@ pub struct Rig2d {
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
     onion: bool, onion_n: u32, onion_a: f32, wp_bone: Option<u32>, wp_mode: u8, wp_radius: f32, wp_strength: f32,
     snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>, ext_ui: tools::ExtUi,
+    dr: drive_ui::DriveUi,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -36,7 +37,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu); procs::init(&gpu);
         Self { gpu, rs, comp, tex_id: None, doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default() }
+            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), dr: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -62,6 +63,7 @@ impl Rig2d {
     fn cur_anim(&self) -> Option<&Anim> { let id = self.anim?; self.doc.as_ref()?.anims.iter().find(|a| a.id == id) }
     fn show_anim(&self) -> bool { self.mode == Mode::Animate || self.playing }
     fn commit(&mut self) {
+        if let Some(d) = self.doc.as_mut() { d.sync_switches(); }
         let Some(d) = &self.doc else { return }; let s = d.snapshot();
         if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); if self.undo.len() > 200 { self.undo.remove(0); } }
         self.dirty = true;
@@ -72,10 +74,10 @@ impl Rig2d {
         let Some(d) = &self.doc else { return };
         match self.sel { Sel::Node(i) if i >= d.nodes.len() => self.sel = Sel::None, Sel::Bone(b) if !d.bones.iter().any(|x| x.id == b) => self.sel = Sel::None, _ => {} }
         if let Some(a) = self.anim { if !d.anims.iter().any(|x| x.id == a) { self.anim = d.anims.first().map(|a| a.id); } }
-        self.x.ksel.clear();
+        self.x.ksel.clear(); self.dr.on_restore();
     }
     /// time used for posing: a negative time asks the engine for the weight-paint bend preview
-    fn pose_t(&self) -> f32 { if !self.show_anim() && self.tool == Tool::Weights && self.x.wp_bend != 0.0 && self.wp_bone.is_some() { -1.0 } else { self.t } }
+    fn pose_t(&self) -> f32 { if !self.show_anim() && self.tool == Tool::Weights && self.x.wp_bend != 0.0 && self.wp_bone.is_some() { -1.0 } else if !self.show_anim() && self.t <= 0.0 { 1e-5 } else { self.t } }   // (None, 0.0) is the undriven rest pose; the SETUP view must show drives
 
     // ------------------------------------------------------------ rendering
     fn recompose(&mut self) {
@@ -116,7 +118,8 @@ impl Rig2d {
     // ------------------------------------------------------------ values & keys
     fn cur_val(&self, t: Target, c: Chan) -> f32 {
         let (Some(pose), Some(doc)) = (&self.pose, &self.doc) else { return 0.0 };
-        match t { Target::Node(i) => pose.nodes.get(i).map_or(0.0, |p| match c { Chan::X => p.xf.x, Chan::Y => p.xf.y, Chan::Rot => p.xf.rot, Chan::Sx => p.xf.sx, Chan::Sy => p.xf.sy, Chan::Alpha => p.xf.alpha }),
+        let drv = doc.drive_eval(if self.show_anim() { self.cur_anim() } else { None }, self.pose_t()); let dd = match t { Target::Node(i) => drv.node(i, c), Target::Bone(b) => drv.bone(b, c) };   // keys / base values never include drive deltas
+        dd * -1.0 + match t { Target::Node(i) => pose.nodes.get(i).map_or(0.0, |p| match c { Chan::X => p.xf.x, Chan::Y => p.xf.y, Chan::Rot => p.xf.rot, Chan::Sx => p.xf.sx, Chan::Sy => p.xf.sy, Chan::Alpha => p.xf.alpha }),
             Target::Bone(b) => pose.bones.get(&b).map_or(0.0, |p| match c { Chan::X => p.x, Chan::Y => p.y, Chan::Rot => p.prot, Chan::Sx => p.sx, Chan::Sy => p.sy, Chan::Alpha => 1.0 }) }.max(if let Target::Node(_) = t { f32::MIN } else { f32::MIN }).min(if doc.nodes.is_empty() && doc.bones.is_empty() { 0.0 } else { f32::MAX })
     }
     fn ensure_anim(&mut self) -> Option<u32> {
@@ -270,15 +273,16 @@ impl Rig2d {
             if k(egui::Key::Enter) && self.is_ext_tool() { self.ext_enter(); }
             // egui's focus navigation consumes Tab from `events`; the raw event list still has it
             if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
+            for (n, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9].into_iter().enumerate() { if k(key) && self.quick_switch(n + 1) { break; } }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { self.key_selected(); }
-             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if !self.x.ksel.is_empty() { self.delete_key() } else if self.mode == Mode::Setup { self.delete_sel() } }
+             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.xkey_delete() {} else if !self.x.ksel.is_empty() { self.delete_key() } else if self.mode == Mode::Setup { self.delete_sel() } }
             if k(egui::Key::Escape) { if self.ext_cancel() {} else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
         }
         self.space = ctx.input(|i| i.key_down(egui::Key::Space));
         fx_layers::tick(self, ctx);
         { let posing = matches!(self.drag, Some(Drag::BoneHead { .. } | Drag::BoneTail { .. } | Drag::Move { t: Target::Bone(_), .. } | Drag::Rot { t: Target::Bone(_), .. })); let want = self.x.phys_on && !posing; if crate::rig::phys::enabled() != want { crate::rig::phys::set_enabled(want); self.dirty = true; }
           crate::rig::phys::set_pose_test(if self.pose_t() < 0.0 { self.wp_bone.map(|b| (b, self.x.wp_bend)) } else { None }); }
-        self.weights_prepare();
+        self.weights_prepare(); self.drive_tick();
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
 
         egui::Panel::top("top").show(ui, |ui| { ui.horizontal_wrapped(|ui| {
@@ -286,6 +290,7 @@ impl Rig2d {
             ui.separator();
             for (t, l, k) in [(Tool::Select, "Select", "Q"), (Tool::Bone, "Bone", "B"), (Tool::Mesh, "Mesh", "M"), (Tool::Weights, "Weights", "W"), (Tool::Pivot, "Pivot", "O"), (Tool::Liquid, "Liquid", "L"), (Tool::Mask, "Mask", "K")] { if ui.selectable_label(self.tool == t, format!("{l} ({k})")).clicked() { self.set_tool(t); } }
             if ui.selectable_label(self.ext_ui.assets_open, "Assets").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
+            if ui.selectable_label(self.dr.open, "Drive").on_hover_text("Drive controls: sliders / 2D handles that move many layers, bones and meshes at once").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
             ui.separator();
             if ui.selectable_label(self.mode == Mode::Setup, "SETUP").clicked() { self.set_mode(Mode::Setup); } if ui.selectable_label(self.mode == Mode::Animate, "ANIMATE").clicked() { self.set_mode(Mode::Animate); }
             ui.separator(); ui.checkbox(&mut self.show_bones, "bones"); ui.checkbox(&mut self.show_mesh, "mesh"); if ui.checkbox(&mut self.fx_on, "fx").changed() { self.dirty = true; } if ui.checkbox(&mut self.x.phys_on, "phys").on_hover_text("Bone physics (jiggle, gravity, wind) in preview").changed() { self.dirty = true; }
@@ -300,7 +305,7 @@ impl Rig2d {
         egui::Panel::left("layers").default_size(360.0).show(ui, |ui| self.layers_panel(ui));
         egui::Panel::right("inspector").default_size(300.0).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui)); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(20, 17, 14))).show(ui, |ui| self.canvas(ui));
-        self.assets_window(ctx);
+        self.assets_window(ctx); self.drive_window(ctx);
 
     }
 }
@@ -368,7 +373,7 @@ impl Rig2d {
     }
 
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| { ui.heading("Layers"); if ui.small_button("+ Group").clicked() { self.add_group(); } if ui.small_button("+ Effect").on_hover_text("Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); } if ui.small_button("Delete").clicked() { if let Sel::Node(_) = self.sel { self.delete_sel(); } } });
+        ui.horizontal(|ui| { ui.heading("Layers"); if ui.small_button("+ Group").clicked() { self.add_group(); } if ui.small_button("+ Switch").on_hover_text("Switch folder: wraps the selected layer / group (all its siblings with the checkbox) as options, only one shown. With nothing selected: an empty one").clicked() { let sibs = self.dr.wrap_sibs; self.new_switch(sibs); } ui.checkbox(&mut self.dr.wrap_sibs, "sibs").on_hover_text("+ Switch: make every layer next to the selected one an option"); if ui.small_button("+ Effect").on_hover_text("Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); } if ui.small_button("Delete").clicked() { if let Sel::Node(_) = self.sel { self.delete_sel(); } } });
         egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } });
         ui.separator(); ui.horizontal(|ui| { ui.heading("Bones"); if ui.small_button("Delete").clicked() { if let Sel::Bone(_) = self.sel { self.delete_sel(); } } });
         egui::ScrollArea::vertical().id_salt("bones_scroll").show(ui, |ui| {
@@ -379,10 +384,10 @@ impl Rig2d {
         for id in ids.into_iter().rev() {
             let (is_group, name, hidden, kids, blended) = { let n = &self.doc.as_ref().unwrap().nodes[id]; (matches!(n.kind, Kind::Group { .. }), n.name.clone(), n.hidden, if let Kind::Group { children } = &n.kind { children.clone() } else { vec![] }, matches!(&n.kind, Kind::Layer(l) if l.blend != Blend::Normal)) };
             ui.horizontal(|ui| {
-                let mut vis = !hidden;
-                if ui.checkbox(&mut vis, "").changed() { self.doc.as_mut().unwrap().nodes[id].hidden = !vis; self.commit(); }
+                let _ = hidden; self.tree_eye(ui, id);
                 if is_group {
-                    let resp = egui::CollapsingHeader::new(egui::RichText::new(format!("[+] {name}")).strong()).id_salt(id).default_open(true).show(ui, |ui| { self.layer_tree(ui, kids); });
+                    let is_sw = self.doc.as_ref().unwrap().is_switch(id); if is_sw { crate::theme::switch_icon(ui, if self.sel == Sel::Node(id) { crate::theme::EMBER_HI } else { crate::theme::TEAL }); }
+                    let resp = egui::CollapsingHeader::new(egui::RichText::new(if is_sw { name.to_string() } else { format!("[+] {name}") }).strong()).id_salt(id).default_open(true).show(ui, |ui| { self.layer_tree(ui, kids); });
                     if resp.header_response.clicked() { self.sel = Sel::Node(id); }
                 } else if ui.selectable_label(self.sel == Sel::Node(id), format!("{}{}", fx_layers::decorate(self.doc.as_ref().unwrap(), id, &name), if blended { "  (blend)" } else { "" })).clicked() { self.sel = Sel::Node(id); }
             });
@@ -402,7 +407,7 @@ impl Rig2d {
         if let Some(id) = self.tex_id { painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 
         // ---- interaction
-        let fx_took = fx_layers::light_interact(self, ui, &resp, origin);
+        let fx_took = fx_layers::light_interact(self, ui, &resp, origin) || self.drive_canvas_interact(ui, &resp, origin);
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if fx_took {} else if resp.drag_started() {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
@@ -428,7 +433,7 @@ impl Rig2d {
         } }
         if self.tool == Tool::Weights { if let Some(p) = resp.hover_pos().or(ptr) { painter.circle_stroke(p, self.wp_radius, Stroke::new(1.5, accent())); } }
         if let Some(Drag::BoneDraw { head, tail, .. }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); }
-        fx_layers::light_overlay(self, &painter, origin);
+        fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin);
         let _ = pose;
         self.ext_overlay(&painter, origin, resp.hover_pos());
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
@@ -566,13 +571,15 @@ impl Rig2d {
         let is_layer = doc.layer(id).is_some();
         let mut name = doc.nodes[id].name.clone(); let mut hidden = doc.nodes[id].hidden;
         if ui.text_edit_singleline(&mut name).changed() { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = name; } }
-        if ui.checkbox(&mut hidden, "hidden").changed() { if let Some(d) = self.doc.as_mut() { d.nodes[id].hidden = hidden; } self.commit(); }
+        if self.mode == Mode::Animate { hidden = !self.own_visible(id); }
+        if ui.checkbox(&mut hidden, "hidden").on_hover_text(if self.mode == Mode::Animate { "ANIMATE: records a stepped visibility key at the playhead" } else { "Base visibility" }).changed() { self.set_visible(id, !hidden); }
         let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); }
         // move between groups
         let groups: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && *i != id && self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some() && matches!(n.kind, Kind::Group { .. }) && *i != id).map(|(i, n)| (i, n.name.clone())).collect();
         ui.horizontal(|ui| { ui.menu_button("Move to group...", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
             if ui.small_button("up").clicked() { self.move_in_parent(id, 1); } if ui.small_button("down").clicked() { self.move_in_parent(id, -1); }
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } });
+        self.rigx_inspector(ui, id);
         self.ext_inspector(ui, id);
         if !is_layer { return; }
         if self.doc.as_ref().is_some_and(|d| d.fx.is_effect(id)) { fx_layers::effect_inspector(self, ui, id); return; }

@@ -27,6 +27,11 @@ fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanume
 pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let rest = doc.eval_pose(None, 0.0);
+    // every clip's poses (also tell which nodes are ever visible: switch options / visibility keys are baked, see below)
+    let anim_poses: Vec<Vec<Pose>> = doc.anims.iter().map(|a| { let nf = a.frames(); (0..nf).into_par_iter().map(|f| doc.eval_pose(Some(a), f as f32 / a.fps)).collect() }).collect();
+    let hid_rest: Vec<bool> = rest.nodes.iter().map(|n| n.hidden).collect();
+    let ever: Vec<bool> = (0..doc.nodes.len()).map(|i| !hid_rest[i] || anim_poses.iter().any(|ps| ps.iter().any(|p| !p.nodes[i].hidden))).collect();
+    let vis_baked = (0..doc.nodes.len()).filter(|i| ever[*i] && (hid_rest[*i] || anim_poses.iter().any(|ps| ps.iter().any(|p| p.nodes[*i].hidden)))).count();
     let mut nodes: Vec<Value> = vec![]; let mut names = std::collections::HashSet::<String>::new();
     let mut uniq = |base: &str| { let b = slug(base); let mut n = b.clone(); let mut i = 2; while !names.insert(n.clone()) { n = format!("{b}_{i}"); i += 1; } n };
     let quat = |rot: f32| { let h = rot.to_radians() / 2.0; [0.0, 0.0, h.sin(), h.cos()] };
@@ -38,20 +43,20 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         nodes[parent]["children"].as_array_mut().unwrap().push(json!(me)); }
     // groups
     let mut node_of: std::collections::HashMap<Id, usize> = std::collections::HashMap::new(); let mut gname = std::collections::HashMap::new();
-    fn walk(doc: &Doc, ids: &[Id], parent_node: Option<usize>, nodes: &mut Vec<Value>, node_of: &mut std::collections::HashMap<Id, usize>, gname: &mut std::collections::HashMap<Id, String>, uniq: &mut dyn FnMut(&str) -> String, k: f32, scene_roots: &mut Vec<usize>, rest: &Pose) {
-        for &id in ids { if rest.nodes[id].hidden { continue; } if let Kind::Group { children } = &doc.nodes[id].kind {
+    fn walk(doc: &Doc, ids: &[Id], parent_node: Option<usize>, nodes: &mut Vec<Value>, node_of: &mut std::collections::HashMap<Id, usize>, gname: &mut std::collections::HashMap<Id, String>, uniq: &mut dyn FnMut(&str) -> String, k: f32, scene_roots: &mut Vec<usize>, ever: &[bool], hid: &[bool]) {
+        for &id in ids { if !ever[id] { continue; } if let Kind::Group { children } = &doc.nodes[id].kind {
             let x = doc.nodes[id].xf; let n = uniq(&doc.nodes[id].name); let me = nodes.len(); let h = x.rot.to_radians() / 2.0;
-            nodes.push(json!({"name": n, "translation": [x.x * k, x.y * k, 0.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "scale": [x.sx, x.sy, 1.0], "children": []}));
+            nodes.push(json!({"name": n, "translation": [x.x * k, x.y * k, 0.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "scale": if hid[id] { [0.0, 0.0, 0.0] } else { [x.sx, x.sy, 1.0] }, "children": []}));
             node_of.insert(id, me); gname.insert(id, n);
             match parent_node { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
-            walk(doc, children, Some(me), nodes, node_of, gname, uniq, k, scene_roots, rest);
+            walk(doc, children, Some(me), nodes, node_of, gname, uniq, k, scene_roots, ever, hid);
         } }
     }
     let mut scene_roots = vec![skel];
-    walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &rest);
+    walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &ever, &hid_rest);
     // layers
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
-    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)> }
+    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize> }
     let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let mut order = 0f32;
     fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => if !doc.fx.is_effect(i) { out.push(i) } } } }
     let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids);
@@ -63,7 +68,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         (i, px, l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(_, px, w, h)| if rest.nodes[0].hidden && false { None } else { png(w, h, &px).ok() }).collect();
     warnings.extend(bake_notes);
     for (li, &id) in layer_ids.iter().enumerate() {
-        if rest.nodes[id].hidden { continue; } let l = doc.layer(id).unwrap(); let z = order * 0.002; order += 1.0;
+        if !ever[id] { continue; } let l = doc.layer(id).unwrap(); let z = order * 0.002; order += 1.0;
         let bound = doc.is_bound(id); let m0 = rest.nodes[id].world; let v = doc.rest_local(id); let n = v.len();
         let pos: Vec<f32> = v.iter().flat_map(|p| { let q = if bound { apply(&m0, p[0], p[1]) } else { *p }; [q[0] * k, q[1] * k, z] }).collect();
         let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
@@ -78,7 +83,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             let ibma = bin.f32s(&ibm, "MAT4", bd.bones.len(), None);
             skins.push(json!({"inverseBindMatrices": ibma, "joints": bd.bones.iter().map(|b| bone_node[b]).collect::<Vec<_>>(), "skeleton": skel})); skin_ix = Some(skins.len() - 1); }
         // baked deformation: one relative morph target per frame of every clip
-        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty()));
+        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty())) || doc.ext.rigx.touches_deform(id);
         let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
         if deforms { let total: usize = doc.anims.iter().map(|a| a.frames()).sum();
             if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
@@ -86,8 +91,11 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
                     let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true);
                         dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
                     for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
+        // a skinned layer ignores its node's scale: its visibility is baked into a far-away morph target instead
+        let mut hide_ix: Option<usize> = None;
+        if bound && (hid_rest[id] || anim_poses.iter().any(|ps| ps.iter().any(|p| p.nodes[id].hidden))) { let off: Vec<f32> = (0..n).flat_map(|_| [1.0e5f32, 1.0e5, 0.0]).collect(); hide_ix = Some(tnames.len()); targets.push(json!({"POSITION": bin.f32s(&off, "VEC3", n, None)})); tnames.push("hide".to_string()); }
         let mut prim = json!({"attributes": attrs, "indices": ia, "material": materials.len(), "mode": 4}); if !targets.is_empty() { prim["targets"] = json!(targets); }
-        let mut mesh = json!({"primitives": [prim]}); if !tnames.is_empty() { mesh["weights"] = json!(vec![0.0; tnames.len()]); mesh["extras"] = json!({"targetNames": tnames}); }
+        let mut mesh = json!({"primitives": [prim]}); if !tnames.is_empty() { let mut w0 = vec![0.0; tnames.len()]; if let (Some(h), true) = (hide_ix, hid_rest[id]) { w0[h] = 1.0; } mesh["weights"] = json!(w0); mesh["extras"] = json!({"targetNames": tnames}); }
         let Some(pngb) = &pngs[li] else { continue };
         let bv = bin.view(pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
         let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if cutout { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
@@ -95,25 +103,26 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         meshes.push(mesh);
         let nm = uniq(&doc.nodes[id].name); let me = nodes.len(); let mut node = json!({"name": nm, "mesh": meshes.len() - 1, "children": []});
         if let Some(s) = skin_ix { node["skin"] = json!(s); }
-        if !bound { let x = doc.nodes[id].xf; let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = json!([x.sx, x.sy, 1.0]); }
+        if !bound { let x = doc.nodes[id].xf; let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = if hid_rest[id] { json!([0.0, 0.0, 0.0]) } else { json!([x.sx, x.sy, 1.0]) }; }
         nodes.push(node);
         match (if bound { None } else { doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied()) }) { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
-        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges });
+        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix });
     }
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
-    for a in &doc.anims {
-        let nf = a.frames(); let times: Vec<f32> = (0..nf).map(|f| f as f32 / a.fps).collect(); let poses: Vec<Pose> = times.par_iter().map(|t| doc.eval_pose(Some(a), *t)).collect();
+    for (ai, a) in doc.anims.iter().enumerate() {
+        let nf = a.frames(); let times: Vec<f32> = (0..nf).map(|f| f as f32 / a.fps).collect(); let poses: &Vec<Pose> = &anim_poses[ai];
         let t_acc = bin.f32s(&times, "SCALAR", nf, Some(([0.0; 3], [a.length, 0.0, 0.0])));
         let (mut samplers, mut channels): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
         let mut trs_channels = |bin: &mut Bin, node: usize, get: &dyn Fn(&Pose) -> (f32, f32, f32, f32, f32)| {
             let (mut p, mut r, mut s) = (vec![], vec![], vec![]);
-            for pose in &poses { let (x, y, rot, sx, sy) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); }
+            for pose in poses { let (x, y, rot, sx, sy) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); }
             for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4"), ("scale", s, "VEC3")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": path}})); } };
-        for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) || b.phys.active() { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy) }); } }
-        for (&nid, &gn) in node_of.iter() { let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()); let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; (x.x, x.y, x.rot, x.sx, x.sy) }); } }
-        for m in &infos { if m.tnames.is_empty() { continue; } let Some(&(_, at, cnt)) = m.ranges.iter().find(|r| r.0 == a.id) else { continue }; let tn = m.tnames.len();
+        for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) || b.phys.active() || doc.ext.rigx.touches_bone(b.id) { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy) }); } }
+        for (&nid, &gn) in node_of.iter() { let vis_chg = poses.iter().any(|p| p.nodes[nid].hidden != hid_rest[nid]); let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()) || doc.ext.rigx.touches_node(nid) || vis_chg; let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; let h = p.nodes[nid].hidden; (x.x, x.y, x.rot, if h { 0.0 } else { x.sx }, if h { 0.0 } else { x.sy }) }); } }
+        for m in &infos { if m.tnames.is_empty() { continue; } let (at, cnt) = m.ranges.iter().find(|r| r.0 == a.id).map_or((0, 0), |r| (r.1, r.2)); let tn = m.tnames.len();
             let mut w = vec![0f32; nf * tn]; for f in 0..cnt.min(nf) { w[f * tn + at + f] = 1.0; }
+            if let Some(h) = m.hide { for f in 0..nf { if poses[f].nodes[m.id].hidden { w[f * tn + h] = 1.0; } } }
             let o = bin.f32s(&w, "SCALAR", nf * tn, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}})); }
         let _ = gname.len(); let _ = &names;
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
@@ -127,7 +136,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
     out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
-    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}", doc.bones.len(), meshes.len(), anims.len(), if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
+    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}", doc.bones.len(), meshes.len(), anims.len(), if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
 }
 
 // ---------------------------------------------------------------- sprite sheets

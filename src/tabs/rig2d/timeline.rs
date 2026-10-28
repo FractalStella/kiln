@@ -92,9 +92,11 @@ impl Rig2d {
         if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true });
             let tr = track_of(&a, tg).unwrap(); for c in Chan::ALL { if !tr.chan(c).is_empty() { rows.push(Row { label: format!("  {}", c.label()), target: tg, ch: Some(c), head: false }); } } if !tr.ffd.is_empty() { rows.push(Row { label: "  Deform".into(), target: tg, ch: None, head: false }); } } }
         else if let Some(tg) = self.sel_target() { let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL }; for c in chans { rows.push(Row { label: c.label().into(), target: tg, ch: Some(*c), head: false }); } if matches!(tg, Target::Node(_)) { rows.push(Row { label: "Deform".into(), target: tg, ch: None, head: false }); } }
+        // extra rows: stepped visibility / switch keys and drive values (see visib.rs)
+        let nreal = rows.len(); let xr = self.xrows(&a); for x in &xr { rows.push(Row { label: x.label.clone(), target: Target::Node(usize::MAX), ch: None, head: false }); }
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
-        let lw = if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
+        let lw = if self.x.tl_all || !xr.is_empty() { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
         let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
         let vis = ((rect.height() - ruler) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
@@ -104,12 +106,12 @@ impl Rig2d {
         // frame ticks when zoomed in
         if pps / a.fps > 5.0 { for f in 0..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); painter.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
-        let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         for (r, row) in rows.iter().enumerate().skip(first) {
             let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y + 1.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
-            if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { continue };
+            if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { if r >= nreal { visib::draw_row(&painter, &xr[r - nreal], y, row_h, &t2x, &self.dr.xsel, &mut xkeys_px); } continue };
             let mut add = |t: f32, ffd: bool, e: Ease| { let p = pos2(t2x(t), y + row_h / 2.0); let ks = KSel { target: row.target, ch: row.ch, t: tq(t) }; let on = sel_set.contains(&ks);
                 let col = if on { theme::EMBER_HI } else if ffd { Color32::from_rgb(229, 140, 255) } else if e == Ease::Bezier { theme::MOSS } else { theme::TEAL };
                 painter.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
@@ -121,6 +123,7 @@ impl Rig2d {
         let snap = |t: f32| (t * a.fps).round() / a.fps;
         if resp.drag_started() { if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
             if p.y < rect.min.y + ruler { self.x.tl_drag = TlDrag::Scrub; self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
+            else if let Some(xs) = self.xkey_hit(p, &xkeys_px, row_h) { self.xkey_start(xs, shift); }
             else if let Some(ks) = hit_at(p) { if !sel_set.contains(&ks) { if shift { self.x.ksel.push(ks); } else { self.x.ksel = vec![ks]; } } self.x.tl_drag = TlDrag::Move { anchor: ks.t as f32 / 1e4 }; }
             else { self.x.tl_drag = TlDrag::Marquee { from: p, add: shift, base: if shift { self.x.ksel.clone() } else { vec![] } }; }
         } }
@@ -128,13 +131,14 @@ impl Rig2d {
             TlDrag::Scrub => { self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
             TlDrag::Move { anchor } => { let want = snap(x2t(p.x)); let dt = want - anchor; if dt.abs() > 1e-5 { let mut applied = 0.0; self.edit_keys_quiet(|a, sel| { applied = move_keys(a, sel, dt); }); self.x.tl_drag = TlDrag::Move { anchor: anchor + applied }; self.t = (anchor + applied).max(0.0); self.dirty = true; self.refresh_pose(); } }
             TlDrag::Marquee { from, .. } => { painter.rect(Rect::from_two_pos(from, p), 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 28), Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
-            TlDrag::None => {} } } }
-        if resp.drag_stopped() { match std::mem::replace(&mut self.x.tl_drag, TlDrag::None) {
+            TlDrag::None => { self.xkey_drag(x2t(p.x), a.fps); } } } }
+        if resp.drag_stopped() { self.xkey_end(); match std::mem::replace(&mut self.x.tl_drag, TlDrag::None) {
             TlDrag::Move { .. } => { bump_rev(); self.commit(); }
             TlDrag::Marquee { from, add, base } => { if let Some(p) = resp.interact_pointer_pos().or(ui.input(|i| i.pointer.latest_pos())) { let r = Rect::from_two_pos(from, p); let mut s = if add { base } else { vec![] }; for (k, ks) in &keys_px { if r.contains(*k) && !s.contains(ks) { s.push(*ks); } } self.status = format!("{} keys selected", s.len()); self.x.ksel = s; } }
             _ => {} } }
         else if resp.clicked() { if let Some(p) = resp.interact_pointer_pos() {
-            if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; } self.t = ks.t as f32 / 1e4; }
+            if self.xkey_click(p, &xkeys_px, row_h, shift) {}
+            else if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; } self.t = ks.t as f32 / 1e4; }
             else { if !shift { self.x.ksel.clear(); } self.t = snap(x2t(p.x)); }
             self.dirty = true; self.refresh_pose(); } }
         if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }

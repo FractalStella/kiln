@@ -1,0 +1,8 @@
+{"comment": "Rig 2D drive controls (aniz.clip, window 2540x1385, fractions): select Layer 4, open the Drive window, add a slider.",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.143}},
+{"frame":50,"event":{"type":"click","x":0.3665,"y":0.011}},
+{"frame":100,"event":{"type":"click","x":0.6055,"y":0.089}},
+{"frame":150,"event":{"type":"pointer_move","x":0.3,"y":0.6}}
+]}

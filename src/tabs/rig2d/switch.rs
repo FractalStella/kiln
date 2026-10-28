@@ -1,0 +1,98 @@
+//! Switch folders (like Moho): a group whose children are alternatives, exactly one shown. Creation, selection (inspector dropdown, thumbnail strip,
+//! radio eyes in the layer tree, number keys), stepped keying in ANIMATE mode, option reorder / rename / sync.
+use super::*;
+use crate::{rig::drive::*, theme};
+
+fn first_layer(d: &Doc, id: Id, depth: usize) -> Option<Id> {
+    if d.layer(id).is_some() { return Some(id); } if depth > 8 { return None; }
+    d.children(id).iter().find_map(|c| first_layer(d, *c, depth + 1))
+}
+
+impl Rig2d {
+    /// New switch folder wrapping the selected layer / group (and, when `siblings`, everything next to it); with nothing selected an empty one.
+    pub(super) fn new_switch(&mut self, siblings: bool) {
+        let Some(doc) = self.doc.as_mut() else { return };
+        let (parent, sel) = match self.sel { Sel::Node(i) if i < doc.nodes.len() => (doc.nodes[i].parent, Some(i)), _ => (None, None) };
+        let list: Vec<Id> = match parent { Some(p) => doc.children(p).to_vec(), None => doc.roots.clone() };
+        let members: Vec<Id> = match sel { Some(_) if siblings => list.iter().copied().filter(|i| !doc.fx.is_effect(*i)).collect(), Some(s) => vec![s], None => vec![] };
+        let id = doc.nodes.len(); let n = doc.ext.rigx.switches.len() + 1;
+        doc.nodes.push(Node { name: format!("Switch {n}"), parent, hidden: false, xf: Xf::default(), kind: Kind::Group { children: members.clone() } });
+        let sib = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots };
+        let at = members.first().and_then(|m| sib.iter().position(|x| x == m)).unwrap_or(sib.len()); sib.retain(|x| !members.contains(x)); sib.insert(at.min(sib.len()), id);
+        for m in &members { doc.nodes[*m].parent = Some(id); }
+        doc.make_switch(id); if let (Some(s), Some(sw)) = (sel, doc.ext.rigx.switches.get_mut(&id)) { sw.active = sw.states.iter().position(|x| *x == s).unwrap_or(0); }
+        self.sel = Sel::Node(id); self.dirty = true; bump_rev(); self.refresh_pose(); self.commit();
+        self.status = if members.is_empty() { "Empty switch folder: use 'Move to group...' on layers to add options".into() } else { format!("Switch folder with {} option(s)", members.len()) };
+    }
+    /// choose the shown option: a stepped key at the playhead in ANIMATE mode, else the base choice
+    pub(super) fn set_switch(&mut self, sw: Id, idx: usize) {
+        if self.mode == Mode::Animate {
+            let Some(aid) = self.ensure_anim() else { return }; let t = self.t;
+            if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { set_step_key(&mut a.nodes.entry(sw).or_default().sw, t, idx as f32); }
+        } else if let Some(s) = self.doc.as_mut().and_then(|d| d.ext.rigx.switches.get_mut(&sw)) { s.active = idx; }
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+    }
+    pub(super) fn set_switch_node(&mut self, sw: Id, node: Id) { if let Some(i) = self.doc.as_ref().and_then(|d| d.ext.rigx.switches.get(&sw)).and_then(|s| s.states.iter().position(|x| *x == node)) { self.set_switch(sw, i); } }
+    pub(super) fn switch_now(&self, sw: Id) -> usize {
+        let Some(d) = &self.doc else { return 0 }; let anim = if self.show_anim() { self.cur_anim() } else { None }; let drv = d.drive_eval(anim, self.t); d.switch_active(sw, anim, self.t, &drv)
+    }
+    /// number keys 1..9 while a switch folder (or one of its options) is selected
+    pub(super) fn quick_switch(&mut self, n: usize) -> bool {
+        let Sel::Node(id) = self.sel else { return false }; let Some(d) = &self.doc else { return false }; if id >= d.nodes.len() { return false; }
+        let sw = if d.is_switch(id) { id } else { match d.nodes[id].parent.filter(|p| d.is_switch(*p)) { Some(p) => p, None => return false } };
+        let cnt = d.ext.rigx.switches[&sw].states.len(); if n == 0 || n > cnt { return true; }
+        self.set_switch(sw, n - 1); self.status = format!("switch '{}' -> option {n}", self.doc.as_ref().unwrap().nodes[sw].name); true
+    }
+    fn sw_thumb(&mut self, id: Id) -> Option<(egui::TextureId, egui::Vec2)> {
+        let d = self.doc.as_ref()?; let lid = first_layer(d, id, 0)?; let l = d.layer(lid)?; let (w, h) = (l.w, l.h);
+        let cached = self.dr.thumbs.get(&id).copied().filter(|c| c.1 == w && c.2 == h);
+        let tid = match cached { Some(c) => c.0, None => { let t = self.rs.renderer.write().register_native_texture(&self.gpu.device, &l.color.view, wgpu::FilterMode::Linear); self.dr.thumbs.insert(id, (t, w, h)); t } };
+        let k = (56.0 / w.max(1) as f32).min(56.0 / h.max(1) as f32); Some((tid, vec2(w as f32 * k, h as f32 * k)))
+    }
+    /// visibility keys + switch folder section of the node inspector
+    pub(super) fn rigx_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
+        let Some(d) = &self.doc else { return }; if id >= d.nodes.len() { return; }
+        let (is_group, is_sw, parent_sw) = (matches!(d.nodes[id].kind, Kind::Group { .. }), d.is_switch(id), d.nodes[id].parent.filter(|p| d.is_switch(*p)));
+        ui.horizontal(|ui| {
+            if ui.small_button("Key visibility").on_hover_text("Record the current shown / hidden state as a stepped key at the playhead (switches to ANIMATE)").clicked() { self.key_visibility(); }
+            if self.has_vis_keys(id) { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); }
+        });
+        if let Some(p) = parent_sw { let name = self.doc.as_ref().unwrap().nodes[p].name.clone(); ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("option of switch '{name}'")).small().color(theme::BONE3)); if ui.small_button("Show").clicked() { self.set_switch_node(p, id); } if ui.small_button("Select switch").clicked() { self.sel = Sel::Node(p); } }); }
+        if !is_group { return; }
+        if !is_sw { if ui.small_button("Make switch folder").on_hover_text("Every child becomes an option; exactly one is shown").clicked() { if let Some(d) = self.doc.as_mut() { d.make_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } return; }
+        ui.separator(); ui.horizontal(|ui| { theme::switch_icon(ui, theme::TEAL); ui.strong("Switch folder"); });
+        let (states, names): (Vec<Id>, Vec<String>) = { let d = self.doc.as_ref().unwrap(); let s = &d.ext.rigx.switches[&id]; (s.states.clone(), s.states.iter().map(|n| d.nodes.get(*n).map_or("?".into(), |x| x.name.clone())).collect()) };
+        if states.is_empty() { ui.weak("No options yet: use 'Move to group...' on a layer or group to add one."); }
+        let cur = self.switch_now(id); let mut pick: Option<usize> = None;
+        egui::ComboBox::from_id_salt(("swopt", id)).selected_text(names.get(cur).cloned().unwrap_or_else(|| "(none)".into())).show_ui(ui, |ui| { for (i, n) in names.iter().enumerate() { if ui.selectable_label(i == cur, format!("{}  {n}", i + 1)).clicked() { pick = Some(i); } } });
+        ui.horizontal_wrapped(|ui| { for (i, sid) in states.iter().enumerate() {
+            let th = self.sw_thumb(*sid); let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
+            let (rect, r) = ui.allocate_exact_size(vec2(sz.x.max(60.0), sz.y), egui::Sense::click()); let p = ui.painter();
+            p.rect_filled(rect, 0.0, if i == cur { theme::INK3 } else { theme::INK1 }); p.rect_stroke(rect, 0.0, Stroke::new(if i == cur { 2.0 } else { 1.0 }, if i == cur { theme::EMBER_HI } else if r.hovered() { theme::BONE3 } else { theme::LINE }), egui::StrokeKind::Inside);
+            if let Some((tid, s)) = th { p.image(tid, Rect::from_center_size(rect.center_top() + vec2(0.0, 4.0 + s.y / 2.0), s), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } else { p.text(rect.center() - vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, "group", egui::FontId::proportional(10.0), theme::BONE3); }
+            p.text(rect.center_bottom() - vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()), egui::FontId::proportional(9.5), if i == cur { theme::EMBER_HI } else { theme::BONE2 });
+            if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() { pick = Some(i); } } });
+        if let Some(i) = pick { self.set_switch(id, i); }
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(cur > 0, egui::Button::new("<").small()).on_hover_text("Move the shown option earlier in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur - 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if ui.add_enabled(cur + 1 < states.len(), egui::Button::new(">").small()).on_hover_text("Move the shown option later in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur + 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if let Some(&sid) = states.get(cur) { let mut nm = names[cur].clone(); if ui.add(egui::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name")).changed() { if let Some(d) = self.doc.as_mut() { d.nodes[sid].name = nm; } } }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_switch(id, cur); self.status = format!("switch key at {:.2}s", self.t); }
+            if ui.small_button("Sync options").on_hover_text("Re-read the group's children: new layers become options, removed ones disappear (keys follow their option)").clicked() { if let Some(d) = self.doc.as_mut() { d.sync_switches(); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if ui.small_button("Bind options to bones").on_hover_text("Skin every option layer to the bones ticked in a layer's Mesh section (auto weights)").clicked() { self.bind_switch_options(id); }
+            if ui.small_button("To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+        });
+        ui.label(egui::RichText::new("Keys 1-9 pick an option (ANIMATE: records a step key).").small().color(theme::BONE3));
+    }
+    /// give every option layer the same skin (so the folder follows the skeleton whichever option is shown)
+    fn bind_switch_options(&mut self, sw: Id) {
+        let set: Vec<u32> = match &self.doc { Some(d) => d.bones.iter().map(|b| b.id).filter(|b| self.bind_set.is_empty() || self.bind_set.contains(b)).collect(), None => return };
+        if set.is_empty() { self.status = "Draw bones first".into(); return; } let sharp = self.sharp; let mut n = 0;
+        if let Some(d) = self.doc.as_mut() { let states = d.ext.rigx.switches.get(&sw).map(|s| s.states.clone()).unwrap_or_default();
+            fn layers(d: &Doc, id: Id, out: &mut Vec<Id>, depth: usize) { if d.layer(id).is_some() { out.push(id); } else if depth < 8 { for c in d.children(id) { layers(d, *c, out, depth + 1); } } }
+            let mut ls = vec![]; for s in states { layers(d, s, &mut ls, 0); } for l in ls { d.auto_bind(l, &set, sharp); n += 1; } }
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = format!("{n} option layer(s) skinned to {} bone(s)", set.len());
+    }
+}

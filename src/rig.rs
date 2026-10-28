@@ -17,7 +17,7 @@ pub fn decompose(m: &Aff) -> Trs { let sx = m[0].hypot(m[1]).max(1e-9); let sy0 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug)]
 pub struct Xf { pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub alpha: f32 }
 impl Default for Xf { fn default() -> Self { Xf { x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, alpha: 1.0 } } }
-pub mod curve; pub mod meshgen; pub mod phys;
+pub mod curve; pub mod meshgen; pub mod phys; pub mod drive;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bone { pub id: u32, pub name: String, pub parent: Option<u32>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32, #[serde(default)] pub phys: phys::BonePhys }
 /// A layer's triangle mesh. Grid meshes are described by `cols` x `rows`; contour ("tight") meshes carry their own rest vertices (`rest`, layer-local px, y up) and triangles (`tris`).
@@ -63,14 +63,16 @@ impl Key { pub fn new(t: f32, v: f32, e: Ease) -> Key { Key { t, v, e, hl: [0.0;
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct VKey { pub t: f32, pub v: Vec<f32>, pub e: Ease }
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
-pub struct Track { pub x: Vec<Key>, pub y: Vec<Key>, pub rot: Vec<Key>, pub sx: Vec<Key>, pub sy: Vec<Key>, pub alpha: Vec<Key>, pub ffd: Vec<VKey> }
+pub struct Track { pub x: Vec<Key>, pub y: Vec<Key>, pub rot: Vec<Key>, pub sx: Vec<Key>, pub sy: Vec<Key>, pub alpha: Vec<Key>, pub ffd: Vec<VKey>,
+    /// stepped visibility (1 = shown, 0 = hidden) and stepped switch-folder state index; see `rig::drive`
+    #[serde(default)] pub vis: Vec<Key>, #[serde(default)] pub sw: Vec<Key> }
 impl Track {
     pub fn chan(&self, c: Chan) -> &Vec<Key> { match c { Chan::X => &self.x, Chan::Y => &self.y, Chan::Rot => &self.rot, Chan::Sx => &self.sx, Chan::Sy => &self.sy, Chan::Alpha => &self.alpha } }
     pub fn chan_mut(&mut self, c: Chan) -> &mut Vec<Key> { match c { Chan::X => &mut self.x, Chan::Y => &mut self.y, Chan::Rot => &mut self.rot, Chan::Sx => &mut self.sx, Chan::Sy => &mut self.sy, Chan::Alpha => &mut self.alpha } }
-    pub fn is_empty(&self) -> bool { self.x.is_empty() && self.y.is_empty() && self.rot.is_empty() && self.sx.is_empty() && self.sy.is_empty() && self.alpha.is_empty() && self.ffd.is_empty() }
+    pub fn is_empty(&self) -> bool { self.x.is_empty() && self.y.is_empty() && self.rot.is_empty() && self.sx.is_empty() && self.sy.is_empty() && self.alpha.is_empty() && self.ffd.is_empty() && self.vis.is_empty() && self.sw.is_empty() }
     pub fn animates_trs(&self) -> bool { !(self.x.is_empty() && self.y.is_empty() && self.rot.is_empty() && self.sx.is_empty() && self.sy.is_empty()) }
 }
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Chan { X, Y, Rot, Sx, Sy, Alpha }
 impl Chan { pub const ALL: [Chan; 6] = [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy, Chan::Alpha]; pub fn label(self) -> &'static str { match self { Chan::X => "X", Chan::Y => "Y", Chan::Rot => "Rot", Chan::Sx => "ScaleX", Chan::Sy => "ScaleY", Chan::Alpha => "Alpha" } } }
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -188,36 +190,39 @@ impl Doc {
         let mut bones: HashMap<u32, BonePose> = HashMap::new();
         let byid: HashMap<u32, &Bone> = self.bones.iter().map(|b| (b.id, b)).collect();
         let test = if anim.is_none() && t < 0.0 { phys::pose_test() } else { None };   // weight-paint bend preview (negative time is never a real time)
-        fn get<'a>(id: u32, depth: usize, byid: &HashMap<u32, &'a Bone>, anim: Option<&Anim>, t: f32, dev: Option<&HashMap<u32, f32>>, test: Option<(u32, f32)>, out: &mut HashMap<u32, BonePose>) {
+        fn get<'a>(id: u32, depth: usize, byid: &HashMap<u32, &'a Bone>, anim: Option<&Anim>, t: f32, dev: Option<&HashMap<u32, f32>>, test: Option<(u32, f32)>, drv: &drive::DriveEval, out: &mut HashMap<u32, BonePose>) {
             if out.contains_key(&id) { return; }
             let b = byid[&id]; let tr = anim.and_then(|a| a.bones.get(&id));
             let s = |f: fn(&Track) -> &Vec<Key>, d: f32| tr.map_or(d, |tr| sample_keys(f(tr), t, d));
-            let (x, y, prot, sx, sy) = (s(|t| &t.x, b.x), s(|t| &t.y, b.y), s(|t| &t.rot, b.rot), s(|t| &t.sx, b.sx), s(|t| &t.sy, b.sy));
+            let (x, y, prot, sx, sy) = (s(|t| &t.x, b.x) + drv.bone(id, Chan::X), s(|t| &t.y, b.y) + drv.bone(id, Chan::Y), s(|t| &t.rot, b.rot) + drv.bone(id, Chan::Rot), s(|t| &t.sx, b.sx) + drv.bone(id, Chan::Sx), s(|t| &t.sy, b.sy) + drv.bone(id, Chan::Sy));
             let prot = prot + test.filter(|(tb, _)| *tb == id).map_or(0.0, |(_, d)| d);
             let rot = prot + dev.and_then(|d| d.get(&id)).copied().unwrap_or(0.0);
             let local = trs(x, y, rot, sx, sy);
             let par = if depth < 64 { b.parent.filter(|p| byid.contains_key(p)) } else { None };
-            if let Some(p) = par { get(p, depth + 1, byid, anim, t, dev, test, out); }
+            if let Some(p) = par { get(p, depth + 1, byid, anim, t, dev, test, drv, out); }
             let world = par.map_or(local, |p| mul(&out[&p].world, &local));
             out.insert(id, BonePose { x, y, rot, prot, sx, sy, world });
         }
-        for b in &self.bones { get(b.id, 0, &byid, anim, t, dev, test, &mut bones); }
+        let drv = self.drive_eval(anim, t);
+        for b in &self.bones { get(b.id, 0, &byid, anim, t, dev, test, &drv, &mut bones); }
         bones
     }
     pub fn eval_pose(&self, anim: Option<&Anim>, t: f32) -> Pose {
         let dev = anim.and_then(|a| self.phys_dev(a, t));
         let bones = self.eval_bones(anim, t, dev.as_ref());
         let mut nodes: Vec<Option<NodePose>> = (0..self.nodes.len()).map(|_| None).collect();
-        fn node(d: &Doc, id: Id, anim: Option<&Anim>, t: f32, out: &mut Vec<Option<NodePose>>) {
+        fn node(d: &Doc, id: Id, anim: Option<&Anim>, t: f32, drv: &drive::DriveEval, out: &mut Vec<Option<NodePose>>) {
             if out[id].is_some() { return; }
             let n = &d.nodes[id]; let tr = anim.and_then(|a| a.nodes.get(&id));
             let s = |f: fn(&Track) -> &Vec<Key>, def: f32| tr.map_or(def, |tr| sample_keys(f(tr), t, def));
-            let xf = Xf { x: s(|t| &t.x, n.xf.x), y: s(|t| &t.y, n.xf.y), rot: s(|t| &t.rot, n.xf.rot), sx: s(|t| &t.sx, n.xf.sx), sy: s(|t| &t.sy, n.xf.sy), alpha: s(|t| &t.alpha, n.xf.alpha) };
-            let (pw, pa, ph) = match n.parent { Some(p) => { node(d, p, anim, t, out); let pp = out[p].as_ref().unwrap(); (pp.world, pp.eff_alpha, pp.hidden) } None => (IDENT, 1.0, false) };
+            let xf = Xf { x: s(|t| &t.x, n.xf.x) + drv.node(id, Chan::X), y: s(|t| &t.y, n.xf.y) + drv.node(id, Chan::Y), rot: s(|t| &t.rot, n.xf.rot) + drv.node(id, Chan::Rot), sx: s(|t| &t.sx, n.xf.sx) + drv.node(id, Chan::Sx), sy: s(|t| &t.sy, n.xf.sy) + drv.node(id, Chan::Sy), alpha: (s(|t| &t.alpha, n.xf.alpha) + drv.node(id, Chan::Alpha)).max(0.0) };
+            let hid = d.own_hidden(id, anim, t, drv) || d.switch_hides(id, anim, t, drv);
+            let (pw, pa, ph) = match n.parent { Some(p) => { node(d, p, anim, t, drv, out); let pp = out[p].as_ref().unwrap(); (pp.world, pp.eff_alpha, pp.hidden) } None => (IDENT, 1.0, false) };
             let world = mul(&pw, &trs(xf.x, xf.y, xf.rot, xf.sx, xf.sy));
-            out[id] = Some(NodePose { xf, parent_world: pw, world, eff_alpha: xf.alpha * pa, hidden: n.hidden || ph });
+            out[id] = Some(NodePose { xf, parent_world: pw, world, eff_alpha: xf.alpha * pa, hidden: hid || ph });
         }
-        for id in 0..self.nodes.len() { node(self, id, anim, t, &mut nodes); }
+        let drv = self.drive_eval(anim, t);
+        for id in 0..self.nodes.len() { node(self, id, anim, t, &drv, &mut nodes); }
         Pose { bones, nodes: nodes.into_iter().map(|n| n.unwrap()).collect() }
     }
 
@@ -240,10 +245,12 @@ impl Doc {
     pub fn deform_local(&self, id: Id, anim: Option<&Anim>, t: f32, with_fx: bool) -> (Vec<V2>, f32, Option<([f32; 3], f32)>) {
         let mut v = self.rest_local(id);
         if let Some(tr) = anim.and_then(|a| a.nodes.get(&id)) { if let Some(off) = sample_vec(&tr.ffd, t, v.len() * 2) { for (i, p) in v.iter_mut().enumerate() { p[0] += off[i * 2]; p[1] += off[i * 2 + 1]; } } }
+        let drv = self.drive_eval_node(id, anim, t); drv.add_ffd(id, &mut v);
         let (mut alpha, mut tint) = (1.0f32, None);
         let Kind::Layer(l) = &self.nodes[id].kind else { return (v, alpha, tint) };
         if with_fx { let b = self.layer_bounds(id);
-            for fx in &l.fx {
+            for fx0 in &l.fx {
+                let fx_owned; let fx = if let Some(m) = drv.fx_mod(id, fx0) { fx_owned = m; &fx_owned } else { fx0 };
                 if !fx.on { continue; } let k = fx.strength(t); if k <= 0.0 { continue; }
                 let before = if (k - 1.0).abs() > 1e-4 { Some(v.clone()) } else { None };
                 let (a, tn) = self.run_fx(id, fx, &mut v, &b, anim, t);

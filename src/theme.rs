@@ -143,3 +143,21 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside); if on { p.rect_filled(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, a(col, 90)); }
         let top = if on { c.y - 5.5 } else { c.y - 6.5 }; p.line_segment([pos2(c.x - 2.8, c.y - 1.0), pos2(c.x - 2.8, top + 1.5)], st); p.line_segment([pos2(c.x + 2.8, c.y - 1.0), pos2(c.x + 2.8, if on { top + 1.5 } else { c.y - 3.5 })], st); p.line_segment([pos2(c.x - 2.8, top + 1.5), pos2(c.x + 2.8, top + 1.5)], st); })
 }
+
+/// Radio-style eye for the options of a switch folder: a ring, filled when this option is the one shown.
+pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "show this option", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { BONE3 }; p.circle_stroke(c, 5.5, Stroke::new(1.3, col)); if on { p.circle_filled(c, 3.0, col); } })
+}
+/// Switch-folder icon for the layer tree: a folder tab with a three-way selector (one of the options lit).
+pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 16.0), egui::Sense::hover()); let p = ui.painter(); let c = rect.center(); let st = Stroke::new(1.3, col);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    p.add(Shape::closed_line(vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)], st));
+    for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() { if i == 1 { p.circle_filled(pt(*x, 1.5), 1.9, col); } else { p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150))); } }
+    resp.on_hover_text("Switch folder: exactly one option is shown");
+}
+/// Drive-control icon: a slider track with a knob.
+pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover()); let p = ui.painter(); let c = rect.center(); let st = Stroke::new(1.3, col);
+    p.line_segment([pos2(c.x - 6.5, c.y), pos2(c.x + 6.5, c.y)], st); p.rect_filled(Rect::from_center_size(pos2(c.x + 2.0, c.y), vec2(4.0, 9.0)), 0.0, col);
+}

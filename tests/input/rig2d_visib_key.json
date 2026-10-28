@@ -1,0 +1,10 @@
+{"comment": "Rig 2D visibility keys (aniz.clip, window 2540x1385, fractions): select Layer 4, Tab to ANIMATE, click its eye (hides it and records a square 'Visible' key at 0s), then move the playhead to ~1s with a click in the timeline ruler and click the eye again (shown again). Shot shows the Visible row with two square keys.",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.143}},
+{"frame":50,"event":{"type":"key","key":"Tab"}},
+{"frame":90,"event":{"type":"click","x":0.0615,"y":0.143}},
+{"frame":140,"event":{"type":"click","x":0.50,"y":0.85}},
+{"frame":190,"event":{"type":"click","x":0.0615,"y":0.143}},
+{"frame":240,"event":{"type":"pointer_move","x":0.6,"y":0.4}}
+]}

@@ -111,6 +111,7 @@ impl Doc {
 
     /// Layers bottom -> top, deformed + posed, mapped into target pixels by `to_px`.
     pub fn draw_list(&self, anim: Option<&Anim>, t: f32, with_fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2]) -> (Vec<DrawLayer<'_>>, Pose) {
+        let fx_anim = anim.and_then(|a| self.drive_effect_anim(a, t)); let anim = fx_anim.as_ref().or(anim);   // drive-adjusted Screen FX parameters
         let pose = self.eval_pose(anim, t);
         let mut out = Vec::new();
         fn go<'a>(d: &'a Doc, ids: &[Id], pose: &Pose, anim: Option<&Anim>, t: f32, fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2], out: &mut Vec<DrawLayer<'a>>) {
@@ -121,7 +122,7 @@ impl Doc {
                     Kind::Layer(l) => {
                         if d.fx.is_effect(id) { if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) { out.push(DrawLayer { color: &l.color, geo: &l.geo, positions: vec![], src: l.src, opacity: pose.nodes[id].eff_alpha, blend: l.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: Some(p) }); } continue; }
                         let def = d.deform(id, anim, t, pose, fx);
-                        d.ext.prepare_liquid(l, id, fx, t);
+                        let ldrv = d.drive_eval_node(id, anim, t); if ldrv.has_liquid(id) { d.ext.prepare_liquid_driven(l, id, fx, t, &ldrv); } else { d.ext.prepare_liquid(l, id, fx, t); }
                         let positions: Vec<[f32; 2]> = def.world.iter().map(|p| to_px(*p)).collect();
                         let rt_masks = d.ext.rt_masks(d, id, pose, to_px, &positions);
                         let clip = l.clip.and_then(|c| d.layer(c).map(|b| (&b.color, b.src)));
@@ -168,7 +169,7 @@ impl Doc {
         let nodes = self.nodes.iter().map(|n| NodeS { name: n.name.clone(), parent: n.parent, hidden: n.hidden, xf: n.xf,
             children: if let Kind::Group { children } = &n.kind { Some(children.clone()) } else { None },
             layer: if let Kind::Layer(l) = &n.kind { Some(LayerS { pivot: l.pivot, blend: l.blend.index(), tint: l.tint, mesh: l.mesh.clone(), bind: l.bind.clone(), fx: l.fx.clone(), clip: l.clip }) } else { None } }).collect();
-        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
+        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), rigx: self.ext.rigx.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
     }
     pub fn restore(&mut self, g: &Gpu, snap: &str) {
         let Ok(st) = serde_json::from_str::<State>(snap) else { return };
