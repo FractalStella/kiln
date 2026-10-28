@@ -1,6 +1,7 @@
 mod doc;
 mod shell;
 mod tabs;
+mod texgen;
 mod export;
 mod gpu;
 mod import;

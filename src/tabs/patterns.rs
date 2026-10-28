@@ -1,6 +1,6 @@
 //! PATTERNS: DESIGN (pixel motif editor with symmetry, wrap-around drawing and live GPU tiling) and GENERATE (parametric seamless patterns, motif scatter, texture filters).
 use super::*;
-use super::generate::texgen::{anim::QuickOpts, defs::{self, FilterDef, Group}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals}, Family, Lab, LabTex};
+use crate::texgen::{anim::QuickOpts, defs::{self, FilterDef, Group}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals}, Family, Lab, LabTex};
 use serde::{Deserialize, Serialize};
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(PatternsTab::new(gpu, rs)) }

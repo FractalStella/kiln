@@ -1,9 +1,8 @@
 //! GENERATE: procedural textures (noise, foliage cards, surfaces) rendered by WGSL fragment shaders; sliders re-render the full-size texture on the GPU every frame.
 //! The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
 use super::*;
-#[path = "../texgen/mod.rs"] pub mod texgen;
 use serde::{Deserialize, Serialize};
-use texgen::{anim::{self, QuickOpts}, defs::{self, Group}, post::PostFx, ui::{self, AnimPanel, Change, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
+use crate::texgen::{anim::{self, QuickOpts}, defs::{self, Group}, post::PostFx, ui::{self, AnimPanel, Change, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
 
 #[derive(Serialize, Deserialize, Default)]
 struct State { gen_id: String, size: u32, seed: u32, vals: HashMap<String, Vals>, post: Option<PostFx>, tile: bool, name: String, linked: Option<u32>, auto_update: bool, quick: Option<QuickOpts>, flip: Option<FlipSettings> }
