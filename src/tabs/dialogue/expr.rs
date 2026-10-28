@@ -1,0 +1,197 @@
+//! Tiny expression language shared by conditions, Set values and Call arguments.
+//! Accepts the Godot `Expression` dialect (`and or not`, `&& || !`, integer division for int/int, builtin helpers).
+use std::fmt::Write;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum V { Null, Bool(bool), Int(i64), Float(f64), Str(String) }
+
+impl V {
+    pub fn truthy(&self) -> bool { match self { V::Null => false, V::Bool(b) => *b, V::Int(i) => *i != 0, V::Float(f) => *f != 0.0, V::Str(s) => !s.is_empty() } }
+    fn num(&self) -> Option<f64> { match self { V::Int(i) => Some(*i as f64), V::Float(f) => Some(*f), V::Bool(b) => Some(*b as u8 as f64), _ => None } }
+    fn is_num(&self) -> bool { matches!(self, V::Int(_) | V::Float(_)) }
+    /// How `{var}` interpolation and str() print a value (Godot style: 2.0 stays "2.0").
+    pub fn display(&self) -> String {
+        match self { V::Null => "null".into(), V::Bool(b) => b.to_string(), V::Int(i) => i.to_string(), V::Float(f) => fmt_float(*f), V::Str(s) => s.clone() }
+    }
+    /// JSON-ish text used in the playtest log.
+    pub fn json(&self) -> String { match self { V::Str(s) => serde_json::to_string(s).unwrap_or_default(), o => o.display() } }
+}
+pub fn fmt_float(f: f64) -> String { if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 { format!("{f:.1}") } else { f.to_string() } }
+
+/// Variables in declaration order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Vars(pub Vec<(String, V)>);
+impl Vars {
+    pub fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|(n, _)| n == k).map(|(_, v)| v) }
+    pub fn set(&mut self, k: &str, v: V) { if let Some(e) = self.0.iter_mut().find(|(n, _)| n == k) { e.1 = v; } else { self.0.push((k.to_string(), v)); } }
+    pub fn clear(&mut self) { self.0.clear(); }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok { Num(V), Str(String), Id(String), Op(&'static str) }
+
+fn lex(src: &str) -> Result<Vec<Tok>, String> {
+    let c: Vec<char> = src.chars().collect(); let mut i = 0; let mut out = vec![];
+    while i < c.len() {
+        let ch = c[i];
+        if ch.is_whitespace() { i += 1; continue; }
+        if ch.is_ascii_digit() || (ch == '.' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit())) {
+            let s = i; let mut float = false;
+            while i < c.len() && (c[i].is_ascii_digit() || (c[i] == '.' && !float && { float = true; true })) { i += 1; }
+            if i < c.len() && (c[i] == 'e' || c[i] == 'E') && c.get(i + 1).is_some_and(|d| d.is_ascii_digit() || *d == '-' || *d == '+') { float = true; i += 2; while i < c.len() && c[i].is_ascii_digit() { i += 1; } }
+            let t: String = c[s..i].iter().collect();
+            out.push(Tok::Num(if float { V::Float(t.parse().map_err(|_| format!("bad number {t}"))?) } else { t.parse::<i64>().map(V::Int).or_else(|_| t.parse::<f64>().map(V::Float)).map_err(|_| format!("bad number {t}"))? }));
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            let q = ch; i += 1; let mut s = String::new();
+            loop {
+                let Some(&d) = c.get(i) else { return Err("unterminated string".into()) };
+                i += 1;
+                if d == q { break; }
+                if d == '\\' { let Some(&e) = c.get(i) else { return Err("unterminated string".into()) }; i += 1; s.push(match e { 'n' => '\n', 't' => '\t', o => o }); } else { s.push(d); }
+            }
+            out.push(Tok::Str(s)); continue;
+        }
+        if ch.is_alphabetic() || ch == '_' {
+            let s = i; while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') { i += 1; }
+            out.push(Tok::Id(c[s..i].iter().collect())); continue;
+        }
+        let two: String = c[i..(i + 2).min(c.len())].iter().collect();
+        let op = match two.as_str() { "==" => Some("=="), "!=" => Some("!="), "<=" => Some("<="), ">=" => Some(">="), "&&" => Some("&&"), "||" => Some("||"), _ => None };
+        if let Some(o) = op { out.push(Tok::Op(o)); i += 2; continue; }
+        let o = match ch { '+' => "+", '-' => "-", '*' => "*", '/' => "/", '%' => "%", '(' => "(", ')' => ")", ',' => ",", '<' => "<", '>' => ">", '!' => "!", _ => return Err(format!("unexpected '{ch}'")) };
+        out.push(Tok::Op(o)); i += 1;
+    }
+    Ok(out)
+}
+
+#[derive(Clone, Debug)]
+pub enum Ex { Lit(V), Var(String), Neg(Box<Ex>), Not(Box<Ex>), Bin(&'static str, Box<Ex>, Box<Ex>), Call(String, Vec<Ex>) }
+
+struct P { t: Vec<Tok>, i: usize }
+impl P {
+    fn peek(&self) -> Option<&Tok> { self.t.get(self.i) }
+    fn eat_op(&mut self, o: &str) -> bool { if matches!(self.peek(), Some(Tok::Op(x)) if *x == o) { self.i += 1; true } else { false } }
+    fn eat_word(&mut self, w: &str) -> bool { if matches!(self.peek(), Some(Tok::Id(x)) if x == w) { self.i += 1; true } else { false } }
+    fn or(&mut self) -> Result<Ex, String> { let mut l = self.and()?; while self.eat_op("||") || self.eat_word("or") { let r = self.and()?; l = Ex::Bin("||", l.into(), r.into()); } Ok(l) }
+    fn and(&mut self) -> Result<Ex, String> { let mut l = self.not()?; while self.eat_op("&&") || self.eat_word("and") { let r = self.not()?; l = Ex::Bin("&&", l.into(), r.into()); } Ok(l) }
+    fn not(&mut self) -> Result<Ex, String> { if self.eat_op("!") || self.eat_word("not") { return Ok(Ex::Not(self.not()?.into())); } self.cmp() }
+    fn cmp(&mut self) -> Result<Ex, String> {
+        let mut l = self.add()?;
+        loop { let mut hit = None; for o in ["==", "!=", "<=", ">=", "<", ">"] { if self.eat_op(o) { hit = Some(o); break; } } let Some(o) = hit else { break }; let r = self.add()?; l = Ex::Bin(o, l.into(), r.into()); }
+        Ok(l)
+    }
+    fn add(&mut self) -> Result<Ex, String> { let mut l = self.mul()?; loop { let o = if self.eat_op("+") { "+" } else if self.eat_op("-") { "-" } else { break }; let r = self.mul()?; l = Ex::Bin(o, l.into(), r.into()); } Ok(l) }
+    fn mul(&mut self) -> Result<Ex, String> { let mut l = self.unary()?; loop { let o = if self.eat_op("*") { "*" } else if self.eat_op("/") { "/" } else if self.eat_op("%") { "%" } else { break }; let r = self.unary()?; l = Ex::Bin(o, l.into(), r.into()); } Ok(l) }
+    fn unary(&mut self) -> Result<Ex, String> { if self.eat_op("-") { return Ok(Ex::Neg(self.unary()?.into())); } if self.eat_op("+") { return self.unary(); } if self.eat_op("!") || self.eat_word("not") { return Ok(Ex::Not(self.unary()?.into())); } self.primary() }
+    fn primary(&mut self) -> Result<Ex, String> {
+        let t = self.t.get(self.i).cloned().ok_or("unexpected end of expression")?; self.i += 1;
+        match t {
+            Tok::Num(v) => Ok(Ex::Lit(v)), Tok::Str(s) => Ok(Ex::Lit(V::Str(s))),
+            Tok::Id(n) => match n.as_str() {
+                "true" => Ok(Ex::Lit(V::Bool(true))), "false" => Ok(Ex::Lit(V::Bool(false))), "null" => Ok(Ex::Lit(V::Null)),
+                _ if self.eat_op("(") => { let mut a = vec![]; if !self.eat_op(")") { loop { a.push(self.or()?); if self.eat_op(")") { break; } if !self.eat_op(",") { return Err("expected ',' or ')'".into()); } } } Ok(Ex::Call(n, a)) }
+                _ => Ok(Ex::Var(n)),
+            },
+            Tok::Op("(") => { let e = self.or()?; if !self.eat_op(")") { return Err("missing ')'".into()); } Ok(e) }
+            Tok::Op(o) => Err(format!("unexpected '{o}'")),
+        }
+    }
+}
+
+pub fn parse(src: &str) -> Result<Ex, String> {
+    if src.trim().is_empty() { return Err("empty".into()); }
+    let mut p = P { t: lex(src)?, i: 0 }; let e = p.or()?;
+    if let Some(t) = p.peek() { return Err(match t { Tok::Id(s) => format!("unexpected '{s}'"), Tok::Op(o) => format!("unexpected '{o}'"), Tok::Num(_) => "unexpected number".into(), Tok::Str(_) => "unexpected string".into() }); }
+    Ok(e)
+}
+const FUNCS: &[&str] = &["abs", "min", "max", "clamp", "floor", "ceil", "round", "int", "float", "str", "len"];
+fn walk(e: &Ex, names: &[String], bad: &mut Option<String>) {
+    match e {
+        Ex::Lit(_) => {}
+        Ex::Var(n) => if !names.iter().any(|x| x == n) && bad.is_none() { *bad = Some(format!("unknown variable '{n}'")); },
+        Ex::Neg(a) | Ex::Not(a) => walk(a, names, bad),
+        Ex::Bin(_, a, b) => { walk(a, names, bad); walk(b, names, bad); }
+        Ex::Call(f, a) => { if !FUNCS.contains(&f.as_str()) && bad.is_none() { *bad = Some(format!("unknown function '{f}'")); } for x in a { walk(x, names, bad); } }
+    }
+}
+/// "" when fine, otherwise the problem (empty text, syntax error, unknown variable or function).
+pub fn check(src: &str, names: &[String]) -> String {
+    match parse(src) { Err(e) => e, Ok(ex) => { let mut bad = None; walk(&ex, names, &mut bad); bad.unwrap_or_default() } }
+}
+
+pub fn add(a: &V, b: &V) -> Result<V, String> {
+    Ok(match (a, b) {
+        (V::Str(_), _) | (_, V::Str(_)) => { let mut s = a.display(); let _ = write!(s, "{}", b.display()); V::Str(s) }
+        (V::Int(x), V::Int(y)) => V::Int(x.checked_add(*y).ok_or("integer overflow")?),
+        _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() + b.num().unwrap()),
+        _ => return Err(format!("cannot add {} and {}", a.json(), b.json())),
+    })
+}
+pub fn sub(a: &V, b: &V) -> Result<V, String> {
+    Ok(match (a, b) {
+        (V::Int(x), V::Int(y)) => V::Int(x.checked_sub(*y).ok_or("integer overflow")?),
+        _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() - b.num().unwrap()),
+        _ => return Err(format!("cannot subtract {} and {}", a.json(), b.json())),
+    })
+}
+fn eq(a: &V, b: &V) -> bool {
+    match (a, b) { (V::Str(x), V::Str(y)) => x == y, (V::Null, V::Null) => true, (V::Bool(x), V::Bool(y)) => x == y, _ => match (a.num(), b.num()) { (Some(x), Some(y)) => x == y, _ => false } }
+}
+fn bin(op: &str, a: V, b: V) -> Result<V, String> {
+    let nums = |a: &V, b: &V| -> Result<(f64, f64), String> { if a.is_num() && b.is_num() { Ok((a.num().unwrap(), b.num().unwrap())) } else { Err(format!("'{op}' needs numbers, got {} and {}", a.json(), b.json())) } };
+    Ok(match op {
+        "+" => add(&a, &b)?, "-" => sub(&a, &b)?,
+        "*" => match (&a, &b) { (V::Int(x), V::Int(y)) => V::Int(x.checked_mul(*y).ok_or("integer overflow")?), _ => { let (x, y) = nums(&a, &b)?; V::Float(x * y) } },
+        "/" => match (&a, &b) { (V::Int(_), V::Int(0)) => return Err("division by zero".into()), (V::Int(x), V::Int(y)) => V::Int(x / y), _ => { let (x, y) = nums(&a, &b)?; V::Float(x / y) } },
+        "%" => match (&a, &b) { (V::Int(_), V::Int(0)) => return Err("division by zero".into()), (V::Int(x), V::Int(y)) => V::Int(x % y), _ => { let (x, y) = nums(&a, &b)?; V::Float(x % y) } },
+        "==" => V::Bool(eq(&a, &b)), "!=" => V::Bool(!eq(&a, &b)),
+        "<" | ">" | "<=" | ">=" => {
+            let ord = match (&a, &b) { (V::Str(x), V::Str(y)) => x.cmp(y) as i32 as f64, _ => { let (x, y) = nums(&a, &b)?; if x < y { -1.0 } else if x > y { 1.0 } else { 0.0 } } };
+            V::Bool(match op { "<" => ord < 0.0, ">" => ord > 0.0, "<=" => ord <= 0.0, _ => ord >= 0.0 })
+        }
+        _ => return Err(format!("bad operator {op}")),
+    })
+}
+fn call(f: &str, a: &[V]) -> Result<V, String> {
+    let n = |i: usize| -> Result<f64, String> { a.get(i).and_then(|v| v.num()).ok_or_else(|| format!("{f}() needs a number argument")) };
+    let keep_int = a.iter().all(|v| matches!(v, V::Int(_)));
+    let wrap = |x: f64| if keep_int { V::Int(x as i64) } else { V::Float(x) };
+    Ok(match f {
+        "abs" => wrap(n(0)?.abs()), "min" => wrap(n(0)?.min(n(1)?)), "max" => wrap(n(0)?.max(n(1)?)), "clamp" => wrap(n(0)?.clamp(n(1)?, n(2)?.max(n(1)?))),
+        "floor" => V::Int(n(0)?.floor() as i64), "ceil" => V::Int(n(0)?.ceil() as i64), "round" => V::Int(n(0)?.round() as i64),
+        "int" => match a.first() { Some(V::Str(s)) => V::Int(s.trim().parse::<f64>().unwrap_or(0.0) as i64), _ => V::Int(n(0)? as i64) },
+        "float" => match a.first() { Some(V::Str(s)) => V::Float(s.trim().parse().unwrap_or(0.0)), _ => V::Float(n(0)?) },
+        "str" => V::Str(a.first().map(|v| v.display()).unwrap_or_default()),
+        "len" => match a.first() { Some(V::Str(s)) => V::Int(s.chars().count() as i64), _ => return Err("len() needs a string".into()) },
+        _ => return Err(format!("unknown function '{f}'")),
+    })
+}
+pub fn eval_ex(e: &Ex, vars: &Vars) -> Result<V, String> {
+    Ok(match e {
+        Ex::Lit(v) => v.clone(),
+        Ex::Var(n) => vars.get(n).cloned().ok_or_else(|| format!("unknown variable '{n}'"))?,
+        Ex::Neg(a) => match eval_ex(a, vars)? { V::Int(i) => V::Int(-i), V::Float(f) => V::Float(-f), o => return Err(format!("cannot negate {}", o.json())) },
+        Ex::Not(a) => V::Bool(!eval_ex(a, vars)?.truthy()),
+        Ex::Bin("&&", a, b) => V::Bool(eval_ex(a, vars)?.truthy() && eval_ex(b, vars)?.truthy()),
+        Ex::Bin("||", a, b) => V::Bool(eval_ex(a, vars)?.truthy() || eval_ex(b, vars)?.truthy()),
+        Ex::Bin(op, a, b) => bin(op, eval_ex(a, vars)?, eval_ex(b, vars)?)?,
+        Ex::Call(f, a) => { let args: Result<Vec<V>, String> = a.iter().map(|x| eval_ex(x, vars)).collect(); call(f, &args?)? }
+    })
+}
+pub fn eval(src: &str, vars: &Vars) -> Result<V, String> { eval_ex(&parse(src)?, vars) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn vars() -> Vars { Vars(vec![("gold".into(), V::Int(10)), ("has_pass".into(), V::Bool(false)), ("name".into(), V::Str("Brom".into())), ("x".into(), V::Float(1.5))]) }
+    fn ev(s: &str) -> V { eval(s, &vars()).unwrap() }
+    #[test] fn arithmetic_and_precedence() { assert_eq!(ev("1 + 2 * 3"), V::Int(7)); assert_eq!(ev("(1 + 2) * 3"), V::Int(9)); assert_eq!(ev("7 / 2"), V::Int(3)); assert_eq!(ev("7 / 2.0"), V::Float(3.5)); assert_eq!(ev("-gold + 4"), V::Int(-6)); assert_eq!(ev("7 % 4"), V::Int(3)); }
+    #[test] fn logic() { assert_eq!(ev("gold >= 5 and not has_pass"), V::Bool(true)); assert_eq!(ev("gold < 5 or has_pass"), V::Bool(false)); assert_eq!(ev("gold >= 5 && !has_pass"), V::Bool(true)); assert_eq!(ev("true or 1/0"), V::Bool(true)); }
+    #[test] fn strings() { assert_eq!(ev("name + '!'"), V::Str("Brom!".into())); assert_eq!(ev("name == \"Brom\""), V::Bool(true)); assert_eq!(ev("\"a\\\"b\""), V::Str("a\"b".into())); assert_eq!(ev("'x' + gold"), V::Str("x10".into())); assert_eq!(ev("len(name)"), V::Int(4)); }
+    #[test] fn functions() { assert_eq!(ev("max(gold, 20)"), V::Int(20)); assert_eq!(ev("clamp(gold, 0, 5)"), V::Int(5)); assert_eq!(ev("round(x)"), V::Int(2)); assert_eq!(ev("int(\"42\")"), V::Int(42)); }
+    #[test] fn errors() { assert!(eval("1 +", &vars()).is_err()); assert!(eval("1/0", &vars()).is_err()); assert!(eval("nope", &vars()).is_err()); assert!(eval("foo(1)", &vars()).is_err()); assert!(eval("1 2", &vars()).is_err()); }
+    #[test] fn checking() { let n = vec!["gold".to_string()]; assert_eq!(check("gold > 1", &n), ""); assert_eq!(check("", &n), "empty"); assert!(check("zzz > 1", &n).contains("unknown variable")); assert!(!check("gold >", &n).is_empty()); assert_eq!(check("\"coins\"", &n), ""); }
+    #[test] fn display() { assert_eq!(V::Float(2.0).display(), "2.0"); assert_eq!(V::Float(2.5).display(), "2.5"); assert_eq!(V::Str("a".into()).json(), "\"a\""); }
+}
