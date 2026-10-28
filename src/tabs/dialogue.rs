@@ -83,7 +83,7 @@ impl DialogueTab {
     }
     // ---- undo
     fn flush_undo(&mut self, ctx: &egui::Context) {
-        if !self.dirty || ctx.input(|i| i.pointer.any_down()) || ctx.memory(|m| m.focused().is_some()) { return; }
+        if !self.dirty || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused() { return; }
         self.dirty = false; let s = serde_json::to_string(&self.d).unwrap_or_default();
         if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); if self.undo.len() > 200 { self.undo.remove(0); } }
     }
@@ -570,7 +570,7 @@ impl Tab for DialogueTab {
     fn title(&self) -> &'static str { "DIALOGUE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.modifiers.command) {
+        if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command) {
             let (z, y, shift) = ctx.input(|i| (i.key_pressed(egui::Key::Z), i.key_pressed(egui::Key::Y), i.modifiers.shift));
             if z && !shift { self.flush_undo(&ctx); self.do_undo(); } else if y || (z && shift) { self.do_redo(); }
         }

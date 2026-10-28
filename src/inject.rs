@@ -40,6 +40,9 @@ impl Script {
                 // macro: move, press next frame, release the frame after
                 "click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
                     push(frame + 1, Event::PointerButton { pos, button: b, pressed: true, modifiers: m }, m, &mut s); push(frame + 2, Event::PointerButton { pos, button: b, pressed: false, modifiers: m }, m, &mut s); }
+                // macro: two clicks 2 frames apart (press +1, release +2, press +3, release +4): egui reports `double_clicked`
+                "double_click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
+                    for (k, pressed) in [(1, true), (2, false), (3, true), (4, false)] { push(frame + k, Event::PointerButton { pos, button: b, pressed, modifiers: m }, m, &mut s); } }
                 // macro: move to `from`, press, `steps` interpolated moves (one per frame), release on the frame after the last move
                 "drag" => { let from = pt(ev, "from").ok_or(format!("entry {n}: drag needs from"))?; let to = pt(ev, "to").ok_or(format!("entry {n}: drag needs to"))?; let steps = ev.get("steps").and_then(|x| x.as_u64()).unwrap_or(10).max(1);
                     let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(from), m, &mut s);
@@ -81,6 +84,10 @@ mod tests {
         let mut raw = RawInput::default(); s.inject(2, &mut raw, Vec2::new(100.0, 100.0)); assert_eq!(raw.events.len(), 2); assert!(matches!(raw.events[1], Event::PointerButton { pressed: true, pos, .. } if pos == Pos2::new(10.0, 20.0)));
         let mut raw = RawInput::default(); s.inject(5, &mut raw, Vec2::new(100.0, 100.0)); assert!(raw.events.iter().any(|e| matches!(e, Event::ModifiersChanged(m) if m.ctrl && m.command))); assert!(raw.events.iter().any(|e| matches!(e, Event::Key { pressed: true, .. })));
         assert_eq!(s.shots_at(30).len(), 1);
+    }
+    #[test] fn double_click_is_two_clicks() {
+        let s = Script::parse(&serde_json::json!([{"frame":10,"event":{"type":"double_click","x":5,"y":6}}])).unwrap();
+        let presses = s.events.iter().filter(|e| matches!(e.1, Event::PointerButton { pressed: true, .. })).count(); assert_eq!(presses, 2); assert_eq!(s.end_frame, 14);
     }
     #[test] fn rejects_bad_input() { assert!(Script::parse(&serde_json::json!([{"frame":1,"event":{"type":"nope"}}])).is_err()); assert!(Script::parse(&serde_json::json!([{"frame":1,"event":{"type":"key","key":"NotAKey"}}])).is_err()); }
 }
