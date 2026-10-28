@@ -1,0 +1,21 @@
+{"comment": "Rig 2D (aniz.clip, window 1265x1385; fractions). Draw a 3-bone chain, drag bone3's row onto bone1 in the bones list (re-parent, world position kept), apply the 'Hair / tail' physics preset to bone1 (+ children), Tab to ANIMATE, key and pose bone1 at 0 s / 1 s, scrub to 1 s. Shots: bp_a (re-parented list), bp_b (physics on: chain lags/bends), bp_c (phys checkbox off: rigid animated pose). Final shot = bp_b state with the chain selected.",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"key","key":"B"}},
+{"frame":6,"event":{"type":"drag","from":[0.52,0.65],"to":[0.52,0.55],"steps":8}},
+{"frame":30,"event":{"type":"drag","from":[0.52,0.55],"to":[0.52,0.45],"steps":8}},
+{"frame":55,"event":{"type":"drag","from":[0.52,0.45],"to":[0.52,0.35],"steps":8}},
+{"frame":80,"event":{"type":"key","key":"Q"}},
+{"frame":90,"event":{"type":"drag","from":[0.16,0.320],"to":[0.14,0.275],"steps":10}},
+{"frame":130,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/bp_a.png"}},
+{"frame":140,"event":{"type":"click","x":0.14,"y":0.275}},
+{"frame":150,"event":{"type":"click","x":0.813,"y":0.275}},
+{"frame":190,"event":{"type":"key","key":"Tab"}},
+{"frame":200,"event":{"type":"key","key":"I"}},
+{"frame":210,"event":{"type":"click","x":0.575,"y":0.93}},
+{"frame":250,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/bp_b.png"}},
+{"frame":260,"event":{"type":"click","x":0.814,"y":0.011}},
+{"frame":290,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/kc/bp_c.png"}},
+{"frame":300,"event":{"type":"click","x":0.814,"y":0.011}},
+{"frame":330,"event":{"type":"pointer_move","x":0.3,"y":0.3}}
+]}

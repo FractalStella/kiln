@@ -17,22 +17,49 @@ pub fn decompose(m: &Aff) -> Trs { let sx = m[0].hypot(m[1]).max(1e-9); let sy0 
 #[derive(Clone, Copy, Serialize, Deserialize, Debug)]
 pub struct Xf { pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub alpha: f32 }
 impl Default for Xf { fn default() -> Self { Xf { x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, alpha: 1.0 } } }
+pub mod curve; pub mod meshgen; pub mod phys;
 #[derive(Clone, Serialize, Deserialize, Debug)]
-pub struct Bone { pub id: u32, pub name: String, pub parent: Option<u32>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32 }
-#[derive(Clone, Serialize, Deserialize, Debug, Default)]
-pub struct Mesh { pub cols: u32, pub rows: u32, pub off: Vec<f32>, #[serde(default)] pub tight: bool, #[serde(skip)] pub keep: Vec<bool> }
+pub struct Bone { pub id: u32, pub name: String, pub parent: Option<u32>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32, #[serde(default)] pub phys: phys::BonePhys }
+/// A layer's triangle mesh. Grid meshes are described by `cols` x `rows`; contour ("tight") meshes carry their own rest vertices (`rest`, layer-local px, y up) and triangles (`tris`).
+/// `off` holds per-vertex rest offsets (the hand-edited shape). `keep` / `uv` / `idx` are caches rebuilt by `LayerData::rebuild_cpu`.
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct Mesh {
+    pub cols: u32, pub rows: u32, pub off: Vec<f32>, #[serde(default)] pub tight: bool,
+    #[serde(default)] pub contour: bool, #[serde(default)] pub rest: Vec<f32>, #[serde(default)] pub tris: Vec<u32>,
+    #[serde(default = "d_detail")] pub detail: f32, #[serde(default)] pub density: f32, #[serde(default = "d_margin")] pub margin: f32,
+    #[serde(skip)] pub keep: Vec<bool>, #[serde(skip)] pub uv: Vec<f32>, #[serde(skip)] pub idx: Vec<u32>,
+}
+fn d_detail() -> f32 { 3.0 }
+fn d_margin() -> f32 { 2.0 }
+impl Default for Mesh { fn default() -> Self { Mesh { cols: 0, rows: 0, off: vec![], tight: false, contour: false, rest: vec![], tris: vec![], detail: 3.0, density: 0.0, margin: 2.0, keep: vec![], uv: vec![], idx: vec![] } } }
 impl Mesh {
     /// Is grid cell (i, j) part of the mesh? (everything is, unless the mesh was trimmed to the layer's opaque area)
     pub fn kept(&self, i: usize, j: usize) -> bool { self.keep.is_empty() || self.keep.get(j * self.cols as usize + i).copied().unwrap_or(true) }
+    pub fn is_contour(&self) -> bool { self.contour && self.rest.len() >= 6 && self.tris.len() >= 3 }
+    pub fn n_verts(&self) -> usize { if self.is_contour() { self.rest.len() / 2 } else { (self.cols.max(1) as usize + 1) * (self.rows.max(1) as usize + 1) } }
+    /// do both meshes have the same vertices / triangles (ignoring offsets)?
+    pub fn same_topo(&self, o: &Mesh) -> bool { self.is_contour() == o.is_contour() && self.cols == o.cols && self.rows == o.rows && self.tight == o.tight && (!self.is_contour() || (self.rest == o.rest && self.tris == o.tris)) }
 }
+/// Triangles (two per kept cell, counter-clockwise in y-up space) of a `cols` x `rows` grid; `keep` empty = every cell.
+pub fn grid_tris(cols: usize, rows: usize, keep: &[bool]) -> Vec<u32> {
+    let mut idx = vec![]; let keep = if keep.len() == cols * rows && keep.iter().any(|k| *k) { keep } else { &[][..] };
+    for j in 0..rows { for i in 0..cols { if !keep.is_empty() && !keep[j * cols + i] { continue; } let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+    idx
+}
+pub fn grid_uv(cols: usize, rows: usize) -> Vec<f32> { let mut uv = Vec::with_capacity((cols + 1) * (rows + 1) * 2); for j in 0..=rows { for i in 0..=cols { uv.push(i as f32 / cols as f32); uv.push(j as f32 / rows as f32); } } uv }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bind { pub bones: Vec<u32>, pub idx: Vec<u8>, pub wt: Vec<f32> }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Fx { pub id: u32, pub ty: String, pub on: bool, pub amount: f32, pub start: f32, pub end: f32, pub fade: f32, pub p: HashMap<String, f32>, pub color: [f32; 3] }
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
-pub enum Ease { Linear, Smooth, In, Out, Step }
+pub enum Ease { Linear, Smooth, In, Out, Step, Bezier }
+/// Handle behaviour of a Bezier key: `Auto` = smooth tangents computed from the neighbours, `Free` = the stored `hl` / `hr`.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Default)]
+pub enum Hnd { #[default] Auto, Free }
+/// `e` shapes the segment that LEAVES this key. Bezier handles are offsets from the key in (seconds, value): `hl` (incoming, dt <= 0) and `hr` (outgoing, dt >= 0).
 #[derive(Clone, Serialize, Deserialize, Debug)]
-pub struct Key { pub t: f32, pub v: f32, pub e: Ease }
+pub struct Key { pub t: f32, pub v: f32, pub e: Ease, #[serde(default)] pub hl: [f32; 2], #[serde(default)] pub hr: [f32; 2], #[serde(default)] pub ht: Hnd }
+impl Key { pub fn new(t: f32, v: f32, e: Ease) -> Key { Key { t, v, e, hl: [0.0; 2], hr: [0.0; 2], ht: Hnd::Auto } } }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct VKey { pub t: f32, pub v: Vec<f32>, pub e: Ease }
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
@@ -52,7 +79,7 @@ pub struct Anim { pub id: u32, pub name: String, pub length: f32, pub fps: f32, 
     #[serde(default)] pub params: HashMap<String, Vec<Key>> }
 impl Anim { pub fn new(id: u32, name: &str) -> Self { Anim { id, name: name.into(), length: 2.0, fps: 30.0, looping: true, nodes: HashMap::new(), bones: HashMap::new(), params: HashMap::new() } } pub fn frames(&self) -> usize { ((self.length * self.fps).round() as usize + 1).max(1) } }
 
-pub fn ease_fn(e: Ease, t: f32) -> f32 { match e { Ease::Linear => t, Ease::Smooth => t * t * (3.0 - 2.0 * t), Ease::In => t * t, Ease::Out => 1.0 - (1.0 - t) * (1.0 - t), Ease::Step => 0.0 } }
+pub fn ease_fn(e: Ease, t: f32) -> f32 { match e { Ease::Linear => t, Ease::Smooth | Ease::Bezier => t * t * (3.0 - 2.0 * t), Ease::In => t * t, Ease::Out => 1.0 - (1.0 - t) * (1.0 - t), Ease::Step => 0.0 } }
 pub fn sample_keys(keys: &[Key], t: f32, def: f32) -> f32 {
     if keys.is_empty() { return def; }
     if t <= keys[0].t { return keys[0].v; }
@@ -60,6 +87,7 @@ pub fn sample_keys(keys: &[Key], t: f32, def: f32) -> f32 {
     let i = keys.iter().position(|k| k.t >= t).unwrap_or(keys.len() - 1).max(1);
     let (a, b) = (&keys[i - 1], &keys[i]);
     if a.e == Ease::Step { return a.v; }
+    if a.e == Ease::Bezier { return curve::bezier_seg(keys, i - 1, t); }
     a.v + (b.v - a.v) * ease_fn(a.e, (t - a.t) / (b.t - a.t))
 }
 pub fn sample_vec(keys: &[VKey], t: f32, n: usize) -> Option<Vec<f32>> {
@@ -74,7 +102,7 @@ pub fn sample_vec(keys: &[VKey], t: f32, n: usize) -> Option<Vec<f32>> {
     Some(a.v.iter().zip(&b.v).map(|(p, q)| p + (q - p) * u).collect())
 }
 pub fn set_key(keys: &mut Vec<Key>, t: f32, v: f32) {
-    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(Key { t, v, e: Ease::Linear }); keys.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap()); }
+    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(Key::new(t, v, Ease::Linear)); keys.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap()); }
 }
 pub fn set_vkey(keys: &mut Vec<VKey>, t: f32, v: Vec<f32>) {
     if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(VKey { t, v, e: Ease::Linear }); keys.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap()); }
@@ -142,7 +170,8 @@ fn rot_about(v: &mut [V2], a: V2, ang: f32) { let (s, c) = ang.sin_cos(); for p 
 fn bump(x: f32, c: f32, w: f32) -> f32 { (-((x - c) / w).powi(2)).exp() }
 
 // ---------------------------------------------------------------- pose
-pub struct BonePose { pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub world: Aff }
+/// `rot` is the final local rotation (physics included); `prot` the animated / rest rotation before physics (what a key would record).
+pub struct BonePose { pub x: f32, pub y: f32, pub rot: f32, pub prot: f32, pub sx: f32, pub sy: f32, pub world: Aff }
 pub struct NodePose { pub xf: Xf, pub parent_world: Aff, pub world: Aff, pub eff_alpha: f32, pub hidden: bool }
 pub struct Pose { pub bones: HashMap<u32, BonePose>, pub nodes: Vec<NodePose> }
 pub struct Deformed { pub world: Vec<V2>, pub alpha: f32, pub tint: Option<([f32; 3], f32)>, pub local: Vec<V2> }
@@ -150,25 +179,34 @@ pub struct Deformed { pub world: Vec<V2>, pub alpha: f32, pub tint: Option<([f32
 use crate::doc::{Doc, Id, Kind};
 
 thread_local! { static SIM: RefCell<HashMap<(Id, u32, u32), Sim>> = RefCell::new(HashMap::new()); }
-pub fn bump_rev() { SIM.with(|s| s.borrow_mut().clear()); }
+pub fn bump_rev() { SIM.with(|s| s.borrow_mut().clear()); phys::clear(); }
 struct Sim { d: Vec<V2>, tip: V2, vel: V2, i: usize, key: [f32; 3] }
 
 impl Doc {
-    pub fn eval_pose(&self, anim: Option<&Anim>, t: f32) -> Pose {
+    /// Bone poses only. `dev` = per-bone physics rotation offsets (degrees, local) added on top of the animated rotation.
+    pub fn eval_bones(&self, anim: Option<&Anim>, t: f32, dev: Option<&HashMap<u32, f32>>) -> HashMap<u32, BonePose> {
         let mut bones: HashMap<u32, BonePose> = HashMap::new();
         let byid: HashMap<u32, &Bone> = self.bones.iter().map(|b| (b.id, b)).collect();
-        fn get<'a>(id: u32, depth: usize, byid: &HashMap<u32, &'a Bone>, anim: Option<&Anim>, t: f32, out: &mut HashMap<u32, BonePose>) {
+        let test = if anim.is_none() && t < 0.0 { phys::pose_test() } else { None };   // weight-paint bend preview (negative time is never a real time)
+        fn get<'a>(id: u32, depth: usize, byid: &HashMap<u32, &'a Bone>, anim: Option<&Anim>, t: f32, dev: Option<&HashMap<u32, f32>>, test: Option<(u32, f32)>, out: &mut HashMap<u32, BonePose>) {
             if out.contains_key(&id) { return; }
             let b = byid[&id]; let tr = anim.and_then(|a| a.bones.get(&id));
             let s = |f: fn(&Track) -> &Vec<Key>, d: f32| tr.map_or(d, |tr| sample_keys(f(tr), t, d));
-            let (x, y, rot, sx, sy) = (s(|t| &t.x, b.x), s(|t| &t.y, b.y), s(|t| &t.rot, b.rot), s(|t| &t.sx, b.sx), s(|t| &t.sy, b.sy));
+            let (x, y, prot, sx, sy) = (s(|t| &t.x, b.x), s(|t| &t.y, b.y), s(|t| &t.rot, b.rot), s(|t| &t.sx, b.sx), s(|t| &t.sy, b.sy));
+            let prot = prot + test.filter(|(tb, _)| *tb == id).map_or(0.0, |(_, d)| d);
+            let rot = prot + dev.and_then(|d| d.get(&id)).copied().unwrap_or(0.0);
             let local = trs(x, y, rot, sx, sy);
             let par = if depth < 64 { b.parent.filter(|p| byid.contains_key(p)) } else { None };
-            if let Some(p) = par { get(p, depth + 1, byid, anim, t, out); }
+            if let Some(p) = par { get(p, depth + 1, byid, anim, t, dev, test, out); }
             let world = par.map_or(local, |p| mul(&out[&p].world, &local));
-            out.insert(id, BonePose { x, y, rot, sx, sy, world });
+            out.insert(id, BonePose { x, y, rot, prot, sx, sy, world });
         }
-        for b in &self.bones { get(b.id, 0, &byid, anim, t, &mut bones); }
+        for b in &self.bones { get(b.id, 0, &byid, anim, t, dev, test, &mut bones); }
+        bones
+    }
+    pub fn eval_pose(&self, anim: Option<&Anim>, t: f32) -> Pose {
+        let dev = anim.and_then(|a| self.phys_dev(a, t));
+        let bones = self.eval_bones(anim, t, dev.as_ref());
         let mut nodes: Vec<Option<NodePose>> = (0..self.nodes.len()).map(|_| None).collect();
         fn node(d: &Doc, id: Id, anim: Option<&Anim>, t: f32, out: &mut Vec<Option<NodePose>>) {
             if out[id].is_some() { return; }
@@ -189,6 +227,7 @@ impl Doc {
     /// rest-pose local vertices of a layer's grid mesh (y up; row 0 is the top of the image)
     pub fn rest_local(&self, id: Id) -> Vec<V2> {
         let Kind::Layer(l) = &self.nodes[id].kind else { return vec![] };
+        if l.mesh.is_contour() { return l.mesh.rest.chunks(2).enumerate().map(|(k, p)| [p[0] + l.mesh.off.get(k * 2).copied().unwrap_or(0.0), p[1] + l.mesh.off.get(k * 2 + 1).copied().unwrap_or(0.0)]).collect(); }
         let (cols, rows) = (l.mesh.cols.max(1) as usize, l.mesh.rows.max(1) as usize); let b = self.layer_bounds(id);
         let mut v = Vec::with_capacity((cols + 1) * (rows + 1));
         for j in 0..=rows { for i in 0..=cols { let k = j * (cols + 1) + i; let o = |c: usize| l.mesh.off.get(k * 2 + c).copied().unwrap_or(0.0);
