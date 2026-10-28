@@ -23,6 +23,8 @@ pub struct Ext {
     /// Locked layers / groups (cannot be picked, box-selected or moved on the canvas) and locked bones; sorted sets keep the undo snapshots stable.
     #[serde(default)] pub locked: std::collections::BTreeSet<usize>,
     #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
+    /// Spline bend deformers (+ portals), see bend.rs
+    #[serde(default)] pub bends: Vec<super::bend::Bend>,
     /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
@@ -58,10 +60,7 @@ impl Ext {
         chain.reverse(); chain.iter().flat_map(|n| self.masks.iter().filter(move |m| m.target == *n && m.enabled)).collect()
     }
 }
-pub fn render_liquid(p: &procs::Procs, tex: &crate::gpu::GpuTex, lq: &Liquid, t: f32) {
-    let pr = liquid::prims(lq, t, tex.w as f32, tex.h as f32);
-    p.render_liquid(tex, &pr, &procs::LiquidStyle { color: lq.color, opacity: lq.opacity, gloss: lq.gloss, edge_dark: lq.edge_dark, blend: lq.radius() * 0.9 });
-}
+pub fn render_liquid(p: &procs::Procs, tex: &crate::gpu::GpuTex, lq: &Liquid, t: f32) { crate::gpu::liq2::draw(&p.g, tex, lq, t); }
 
 fn node_animated(doc: &Doc, mut id: Option<usize>) -> bool {
     while let Some(n) = id { if doc.anims.iter().any(|a| a.nodes.get(&n).is_some_and(|t| t.animates_trs())) { return true; } id = doc.nodes[n].parent; } false

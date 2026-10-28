@@ -261,7 +261,8 @@ impl Doc {
     }
     pub fn deform(&self, id: Id, anim: Option<&Anim>, t: f32, pose: &Pose, with_fx: bool) -> Deformed {
         let (local, alpha, tint) = self.deform_local(id, anim, t, with_fx);
-        Deformed { world: self.to_world(id, pose, &local), alpha: alpha * pose.nodes[id].eff_alpha, tint, local }
+        let mut world = self.to_world(id, pose, &local); self.ext.apply_bends(self, id, anim, t, &mut world);
+        Deformed { world, alpha: alpha * pose.nodes[id].eff_alpha, tint, local }
     }
     pub fn to_world(&self, id: Id, pose: &Pose, v: &[V2]) -> Vec<V2> {
         let Kind::Layer(l) = &self.nodes[id].kind else { return vec![] };

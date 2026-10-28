@@ -1,6 +1,7 @@
 //! Canvas interaction, overlays and inspector sections of the Liquid and Mask tools.
 use super::ext::Fill;
 use super::liquid::Liquid;
+use super::liquid2;
 use super::masks::{self, Follow, MaskDef, MaskMode, Shape};
 use super::*;
 use crate::tabs::SharedTex;
@@ -15,10 +16,11 @@ pub struct ExtUi {
     pub mask_kind: MaskKind, pub mask_op: MaskMode, pub mask_feather: f32, pub mask_invert: bool, pub brush_r: f32, pub follow_layer: bool, tpl_name: Option<String>,
     mask_draft: Vec<V2>, drag0: Option<V2>, pub sel_mask: Option<u32>,
     pub liq_preview: bool, pub liq_play: bool, pub liq_t: f32,
+    pub x2: super::x2ui::Ui2,
 }
 impl Default for ExtUi {
     fn default() -> Self { ExtUi { shared: vec![], gtex: Default::default(), thumbs: Default::default(), assets_open: false, assets_q: String::new(), asset_sel: None, liq_draft: vec![], liq_start: None, cursor: None, handle: None,
-        mask_kind: MaskKind::Polygon, mask_op: MaskMode::Add, mask_feather: 0.0, mask_invert: false, brush_r: 40.0, follow_layer: false, tpl_name: None, mask_draft: vec![], drag0: None, sel_mask: None, liq_preview: false, liq_play: false, liq_t: 0.0 } }
+        mask_kind: MaskKind::Polygon, mask_op: MaskMode::Add, mask_feather: 0.0, mask_invert: false, brush_r: 40.0, follow_layer: false, tpl_name: None, mask_draft: vec![], drag0: None, sel_mask: None, liq_preview: false, liq_play: false, liq_t: 0.0, x2: Default::default() } }
 }
 
 impl Rig2d {
@@ -30,14 +32,17 @@ impl Rig2d {
     }
     fn sel_node(&self) -> Option<Id> { if let Sel::Node(i) = self.sel { Some(i) } else { None } }
     fn liquid_scale(&self) -> f32 { self.doc.as_ref().map_or(1.0, |d| (d.height as f32 / 1200.0).clamp(0.3, 4.0)) }
-    fn world_to_local(&self, id: Id, w: V2) -> Option<V2> { let p = self.pose.as_ref()?.nodes.get(id)?; Some(apply(&inv(&p.world), w[0], w[1])) }
+    pub(super) fn world_to_local(&self, id: Id, w: V2) -> Option<V2> { let p = self.pose.as_ref()?.nodes.get(id)?; Some(apply(&inv(&p.world), w[0], w[1])) }
 
     // ------------------------------------------------------------ liquid
     pub fn finish_liquid(&mut self) {
         let path = std::mem::take(&mut self.ext_ui.liq_draft); self.ext_ui.liq_start = None; if path.len() < 2 { return; }
         let parent = match self.sel { Sel::Node(i) => { let d = self.doc.as_ref().unwrap(); if matches!(d.nodes[i].kind, Kind::Group { .. }) { Some(i) } else { d.nodes[i].parent } } _ => None };
         let (g, sc) = (self.gpu.clone(), self.liquid_scale());
+        let (nm, np) = (self.ext_ui.x2.new_mode, self.ext_ui.x2.new_preset);
         let Some(doc) = self.doc.as_mut() else { return }; let id = doc.add_liquid(&g, parent, &path, sc);
+        if let Some(lq) = doc.ext.liquids.get_mut(&id) { lq.v2.mode = nm; if np > 0 { liquid2::apply_preset(lq, liquid2::PRESETS[np]); } }
+        doc.relayout_liquid(&g, id, true);
         self.sel = Sel::Node(id); self.status = "Liquid created - tune it in the inspector; scrub the timeline in ANIMATE mode or tick Preview to watch it grow and drip".into();
         self.ext_ui.liq_preview = true; self.ext_ui.liq_play = false; self.ext_ui.liq_t = self.doc.as_ref().unwrap().ext.liquids[&id].settled_t();
         bump_rev(); self.refresh_pose(); self.commit();
@@ -212,7 +217,7 @@ impl Rig2d {
     // ------------------------------------------------------------ tool options bar
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
-            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
+            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the SOURCE, the last the TARGET)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
                 ui.strong("Mask"); for (k, l) in [(MaskKind::Polygon, "Polygon"), (MaskKind::Freehand, "Freehand"), (MaskKind::Ellipse, "Ellipse"), (MaskKind::Brush, "Brush")] { ui.selectable_value(&mut self.ext_ui.mask_kind, k, l); }
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });
@@ -228,8 +233,9 @@ impl Rig2d {
     // ------------------------------------------------------------ inspector sections
     pub(super) fn ext_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let is_layer = self.doc.as_ref().is_some_and(|d| d.layer(id).is_some());
-        if self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) { ui.separator(); self.liquid_inspector(ui, id); }
+        if self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) { ui.separator(); self.liquid2_section(ui, id); self.liquid_inspector(ui, id); }
         if self.doc.as_ref().is_some_and(|d| d.ext.fills.contains_key(&id)) { ui.separator(); self.fill_inspector(ui, id); }
+        self.bend_inspector(ui, id);
         ui.separator(); self.mask_inspector(ui, id, is_layer);
     }
     fn liquid_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
@@ -238,7 +244,7 @@ impl Rig2d {
         ui.label(egui::RichText::new("Liquid").strong().color(accent()));
         ui.horizontal(|ui| { if ui.button("Re-aim path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in SETUP mode too (ANIMATE / playback always shows it)").changed() { self.dirty = true; }
             if self.ext_ui.liq_preview { if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() { self.ext_ui.liq_play = !self.ext_ui.liq_play; } } });
-        if self.ext_ui.liq_preview { let r = ui.add(egui::Slider::new(&mut self.ext_ui.liq_t, 0.0..=(lq.start + lq.grow + 12.0)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
+        if self.ext_ui.liq_preview { let r = ui.add(egui::Slider::new(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
         macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         ui.horizontal(|ui| { let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; moved = true; done = true; } ui.label("colour"); });
         sl!(lq.opacity, 0.1..=1.0, "opacity"); sl!(lq.gloss, 0.0..=2.0, "specular"); sl!(lq.edge_dark, 0.0..=1.0, "edge darkening");

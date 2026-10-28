@@ -133,8 +133,13 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     if (hidden && !opts.hidden) || r.first_child == 0 || depth > 64 { base = None; continue; }
                     let mut sub = masks.to_vec(); if let Some(m) = own_mask { sub.push(m); }
                     let kids = walk(r.first_child, hidden, &sub, depth + 1, layers, opts, notes, decode_mask, decode_color);
+                    // a layer clipped to this folder takes the folder's combined coverage as its clip
+                    let next_clipped = opts.clip && layers.get(&r.next).is_some_and(|n| n.clip != 0 && n.folder & 1 == 0);
+                    let clip_node = if next_clipped { super::groupclip::union_alpha(&kids, &r.name) } else { None };
                     if !kids.is_empty() { out.push(ImpNode::Group { name: r.name.clone(), opacity: op, hidden: r.vis & 1 == 0, children: kids }); }
-                    base = None; continue;
+                    base = None;
+                    if let Some(n) = clip_node { out.push(n); base = Some(out.len() - 1); }
+                    continue;
                 }
                 let clipped = r.clip != 0 && opts.clip;
                 if r.ltype == 1584 && !opts.paper { continue; }

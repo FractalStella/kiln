@@ -5,7 +5,7 @@ use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mutex}};
 use super::library;
 use crate::theme;
-  pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
+  pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }
@@ -282,6 +282,8 @@ impl Rig2d {
         egui::Panel::right("inspector").default_size(300.0).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui)); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(20, 17, 14))).show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx); self.confirm_dialog(ctx); self.drive_window(ctx);
+        // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
+        if self.dirty { ctx.request_repaint(); }
     }
 }
 
@@ -380,7 +382,7 @@ impl Rig2d {
         if let Some(id) = self.tex_id { painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 
         // ---- interaction
-        let fx_took = fx_layers::light_interact(self, ui, &resp, origin) || self.drive_canvas_interact(ui, &resp, origin);
+        let fx_took = fx_layers::light_interact(self, ui, &resp, origin) || self.drive_canvas_interact(ui, &resp, origin) || self.x2_interact(ui, &resp, origin);
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if fx_took {} else if resp.drag_started() {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
@@ -409,7 +411,7 @@ impl Rig2d {
         if let Some(Drag::BoneDraw { head, tail, .. }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); }
         fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
         let _ = pose;
-        self.ext_overlay(&painter, origin, resp.hover_pos());
+        self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin);
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
     }
 
@@ -636,7 +638,9 @@ fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::co
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone(); self.draw(ui); }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
+        if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
+        self.draw(ui); }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg"].contains(&e.to_lowercase().as_str()));
         if ok { self.start_open(p.to_path_buf()); } ok
