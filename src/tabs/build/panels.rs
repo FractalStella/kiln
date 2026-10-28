@@ -4,6 +4,15 @@ use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
 thread_local! { static SHAPES: RefCell<HashMap<&'static str, ShapeThumb>> = RefCell::new(HashMap::new()); }
+/// Single-line text field over a value that is re-cloned from the scene every frame: edits live in an egui temp buffer while focused
+/// and `Some(new)` is returned on the frame the field loses focus with a changed text.
+fn buffered_text(ui: &mut egui::Ui, id: egui::Id, cur: &str) -> Option<String> {
+    let mut buf: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| cur.to_string());
+    let r = ui.text_edit_singleline(&mut buf);
+    if r.has_focus() { ui.data_mut(|d| d.insert_temp(id, buf.clone())); return None; }
+    ui.data_mut(|d| d.remove::<String>(id));
+    if r.lost_focus() && buf != cur { Some(buf) } else { None }
+}
 fn thumb_area(p: &[egui::Pos2]) -> f32 { (0..p.len()).map(|i| { let (a, b) = (p[i], p[(i + 1) % p.len()]); a.x * b.y - b.x * a.y }).sum::<f32>().abs() * 0.5 }
 fn thumb_convex(p: &[egui::Pos2]) -> bool { let n = p.len(); let mut sg = 0.0f32; for i in 0..n { let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]); let cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x); if cr.abs() < 1e-6 { continue; } if sg == 0.0 { sg = cr.signum(); } else if cr.signum() != sg { return false; } } true }
 fn shape_thumb(key: &'static str) -> ShapeThumb {
@@ -170,7 +179,7 @@ impl BuildTab {
         ui.label(egui::RichText::new("Selected object").strong());
         let Some(id) = self.sel.active() else { ui.weak("Nothing selected."); return }; let Some(mut o) = scene.obj(id).cloned() else { return };
         let (mut changed, mut done, mut structural) = (false, false, false);
-        ui.horizontal(|ui| { ui.label("name"); let r = ui.text_edit_singleline(&mut o.name); if r.lost_focus() && r.changed() { o.name = scene.unique_name(&o.name, Some(id)); scene.reindex(); structural = true; done = true; changed = true; } });
+        ui.horizontal(|ui| { ui.label("name"); if let Some(n) = buffered_text(ui, egui::Id::new(("obj_name", id)), &o.name) { o.name = scene.unique_name(&n, Some(id)); scene.reindex(); structural = true; done = true; changed = true; } });
         let (c1, d1) = Self::f3(ui, "pos", &mut o.pos, 0.05, false); let (c2, d2) = Self::f3(ui, "rot", &mut o.rot, 1.0, true); let (c3, d3) = Self::f3(ui, "scale", &mut o.scl, 0.02, false); changed |= c1 | c2 | c3; done |= d1 | d2 | d3;
         if o.is_mesh() {
             ui.horizontal(|ui| { ui.label("collide"); egui::ComboBox::from_id_salt("collide").selected_text(o.collision.label()).show_ui(ui, |ui| { for c in Collision::ALL { if ui.selectable_value(&mut o.collision, c, c.label()).changed() { changed = true; done = true; structural = true; } } }); });
@@ -182,7 +191,7 @@ impl BuildTab {
         if let Some(c) = &mut o.cam { ui.horizontal(|ui| { ui.label("fov"); let r = ui.add(egui::DragValue::new(&mut c.fov).range(5.0..=120.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } ui.label("near"); let r = ui.add(egui::DragValue::new(&mut c.near).speed(0.01).range(0.01..=10.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } ui.label("far"); let r = ui.add(egui::DragValue::new(&mut c.far).speed(1.0).range(1.0..=5000.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } });
             let fov = c.fov; if ui.button("Look through").clicked() { let w = scene.world_of(id); self.cam.look_through(w, fov); } }
         if o.kind != ObjKind::Light { ui.separator(); ui.small("custom properties -> glTF extras"); let keys: Vec<String> = o.props.keys().cloned().collect(); let mut del = None;
-            for k in keys { ui.horizontal(|ui| { ui.label(&k); let v = o.props.get_mut(&k).unwrap(); let r = ui.text_edit_singleline(v); if r.lost_focus() && r.changed() { changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
+            for k in keys { ui.horizontal(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::new(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
         if o.is_mesh() { ui.horizontal_wrapped(|ui| { if ui.button("Apply scale").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } if ui.button("Origin->center").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
