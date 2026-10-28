@@ -172,7 +172,7 @@ pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32
     if fmt == crate::texgen::animenc::Format::Gif && (fw > 65535 || fh > 65535) { bail!("frame too large for GIF"); }
     let t0 = std::time::Instant::now(); let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, a.fps); let bytes = crate::texgen::animenc::encode(fmt, &clip)?;
     let base = slug(&a.name); let note = format!("{nf} frames of {fw}x{fh}px at {} fps, encoded in {:.0} ms ({} KB)", a.fps, t0.elapsed().as_secs_f64() * 1000.0, bytes.len() / 1024);
-    Ok((format!("{base}.{}", if fmt == crate::texgen::animenc::Format::Gif { "gif" } else { "apng" }), bytes, note))
+    Ok((format!("{base}.{}", if fmt == crate::texgen::animenc::Format::Apng { "apng" } else { fmt.ext() }), bytes, note))
 }
 
 pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {

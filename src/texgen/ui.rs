@@ -197,7 +197,7 @@ impl AnimPanel {
                 self.status = format!("Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}", self.flip.cols, self.flip.rows, sheet.w, sheet.h, t0.elapsed().as_secs_f64() * 1000.0);
             }
             ui.horizontal(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0)); });
-            ui.horizontal(|ui| { for f in [Format::Gif, Format::Apng] {
+            ui.horizontal(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
                 if ui.button(format!("Save {}...", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
                     if let Some(s) = animenc::save_texture_anim(&lab.gpu, s, &g, &slug(if name.is_empty() { "anim" } else { name }), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = s; } }
             } });

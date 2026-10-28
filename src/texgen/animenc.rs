@@ -1,18 +1,21 @@
 //! Animated image encoders: GIF89a (transparent, global NeuQuant palette, parallel LZW) and APNG (lossless, parallel filter + deflate), plus the
 //! GPU frame bakers that feed them. All per-frame work runs on rayon; the only serial parts are the palette training (on a subsample) and the final concat.
 //!
-//! Video (WebM / AV1 / VP8) is intentionally not offered: there is no production-grade pure-Rust VP8/VP9 encoder, `rav1e` is a very heavy dependency that
-//! would triple the build and cannot do alpha in browsers/engines anyway, so GIF (universal) and APNG (lossless + 8-bit alpha) are the shipped formats.
+//! Video (MP4 H.264, WebM VP9 with alpha, MOV ProRes 4444 with alpha) is encoded by piping raw frames into the system `ffmpeg` (no Rust video encoder is
+//! production-grade); H.264 uses NVENC on the GPU when ffmpeg has it, otherwise libx264.
 use crate::{gpu::Gpu, texgen::{anim::Graph, Lab, LabTex}};
 use anyhow::{bail, Result};
 use rayon::prelude::*;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Format { Gif, Apng }
+pub enum Format { Gif, Apng, Mp4, Webm, Mov }
 impl Format {
-    pub fn ext(self) -> &'static str { match self { Format::Gif => "gif", Format::Apng => "png" } }
-    pub fn label(self) -> &'static str { match self { Format::Gif => "GIF", Format::Apng => "APNG" } }
+    pub const ALL: [Format; 5] = [Format::Gif, Format::Apng, Format::Mp4, Format::Webm, Format::Mov];
+    pub fn ext(self) -> &'static str { match self { Format::Gif => "gif", Format::Apng => "png", Format::Mp4 => "mp4", Format::Webm => "webm", Format::Mov => "mov" } }
+    pub fn label(self) -> &'static str { match self { Format::Gif => "GIF", Format::Apng => "APNG", Format::Mp4 => "MP4", Format::Webm => "WebM (alpha)", Format::Mov => "MOV ProRes (alpha)" } }
+    pub fn video_available_ui(f: Format) -> bool { video_available(f) }
+    pub fn is_video(self) -> bool { matches!(self, Format::Mp4 | Format::Webm | Format::Mov) }
 }
 
 /// Straight-alpha RGBA frames (all `w x h`) with per-frame display time in milliseconds.
@@ -20,7 +23,46 @@ pub struct Clip { pub w: u32, pub h: u32, pub frames: Vec<Vec<u8>>, pub delays_m
 impl Clip {
     pub fn fixed_fps(w: u32, h: u32, frames: Vec<Vec<u8>>, fps: f32) -> Clip { let n = frames.len(); Clip { w, h, frames, delays_ms: vec![1000.0 / fps.max(0.1); n] } }
 }
-pub fn encode(f: Format, c: &Clip) -> Result<Vec<u8>> { match f { Format::Gif => gif(c), Format::Apng => apng(c) } }
+pub fn encode(f: Format, c: &Clip) -> Result<Vec<u8>> { match f { Format::Gif => gif(c), Format::Apng => apng(c), Format::Mp4 | Format::Webm | Format::Mov => video(c, f) } }
+
+// ---------------------------------------------------------------------------------------------------- video (ffmpeg)
+fn ffmpeg_encoders() -> &'static HashSet<String> {
+    static E: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    E.get_or_init(|| std::process::Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().nth(1).map(|s| s.to_string())).collect()).unwrap_or_default())
+}
+/// True when `ffmpeg` is installed and has an encoder for this format.
+pub fn video_available(f: Format) -> bool {
+    let e = ffmpeg_encoders();
+    match f { Format::Mp4 => e.contains("h264_nvenc") || e.contains("libx264"), Format::Webm => e.contains("libvpx-vp9"), Format::Mov => e.contains("prores_ks"), _ => true }
+}
+/// Encode straight-alpha RGBA frames to MP4 (opaque, over black), WebM VP9 (alpha) or MOV ProRes 4444 (alpha) with the system ffmpeg.
+pub fn video(c: &Clip, f: Format) -> Result<Vec<u8>> {
+    use std::io::Write;
+    if c.frames.is_empty() { bail!("no frames"); }
+    if !video_available(f) { bail!("ffmpeg with a {} encoder was not found (install ffmpeg, e.g. `sudo pacman -S ffmpeg`)", f.label()); }
+    let total_ms: f32 = c.delays_ms.iter().sum(); let fps = (c.frames.len() as f32 * 1000.0 / total_ms.max(1.0)).clamp(1.0, 240.0);
+    let (w, h) = (c.w as usize, c.h as usize); let (ew, eh) = (w & !1, h & !1);
+    if ew == 0 || eh == 0 { bail!("frame too small"); }
+    let out = std::env::temp_dir().join(format!("kiln-video-{}-{}.{}", std::process::id(), c.frames.len(), f.ext()));
+    let e = ffmpeg_encoders();
+    let (vf, codec): (String, Vec<String>) = match f {
+        Format::Mp4 => (format!("[0:v]crop={ew}:{eh}:0:0[c];color=c=black:s={ew}x{eh}:r={fps}[bg];[bg][c]overlay=shortest=1:format=auto,format=yuv420p"),
+            if e.contains("h264_nvenc") { vec!["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "17", "-b:v", "0", "-movflags", "+faststart"] } else { vec!["-c:v", "libx264", "-preset", "medium", "-crf", "16", "-movflags", "+faststart"] }.into_iter().map(String::from).collect()),
+        Format::Webm => (format!("[0:v]crop={ew}:{eh}:0:0,format=yuva420p"), ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "28", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-auto-alt-ref", "0"].iter().map(|s| s.to_string()).collect()),
+        _ => (format!("[0:v]crop={ew}:{eh}:0:0,format=yuva444p10le"), ["-c:v", "prores_ks", "-profile:v", "4444", "-vendor", "apl0"].iter().map(|s| s.to_string()).collect()),
+    };
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{w}x{h}"), "-r", &format!("{fps}"), "-i", "-", "-filter_complex", &vf]).args(&codec).arg(&out)
+        .stdin(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+    let mut child = cmd.spawn()?; let mut stdin = child.stdin.take().unwrap();
+    let frames = &c.frames;
+    let writer = std::thread::scope(|sc| { let t = sc.spawn(move || -> std::io::Result<()> { for fr in frames { stdin.write_all(fr)?; } Ok(()) }); t.join().unwrap_or(Ok(())) });
+    let o = child.wait_with_output()?;
+    if !o.status.success() { let _ = std::fs::remove_file(&out); bail!("ffmpeg failed: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("unknown error")); }
+    if let Err(er) = writer { let _ = std::fs::remove_file(&out); bail!("ffmpeg pipe: {er}"); }
+    let bytes = std::fs::read(&out)?; let _ = std::fs::remove_file(&out); Ok(bytes)
+}
 
 // ---------------------------------------------------------------------------------------------------- timing
 /// Centisecond delays whose running total tracks the exact timeline (12 fps -> 8,8,9,8,8,9 ... instead of drifting). Browsers clamp < 2 cs to 10 cs, so keep >= 2.

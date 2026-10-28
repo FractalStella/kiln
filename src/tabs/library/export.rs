@@ -8,17 +8,19 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{atomic:
 
 #[derive(Clone)]
 pub struct ExportOpts {
-    pub png: bool, pub sheet: bool, pub frames: bool, pub gif: bool, pub apng: bool, pub fps: f32, pub anim_shader: bool, pub materials: bool, pub level: bool,
+    pub png: bool, pub sheet: bool, pub frames: bool, pub gif: bool, pub apng: bool, pub mp4: bool, pub webm: bool, pub fps: f32, pub anim_shader: bool, pub materials: bool, pub level: bool,
     /// Sprite sheet is `grid x grid` frames of `frame_px` pixels covering `seconds` of the loop.
     pub grid: u32, pub frame_px: u32, pub seconds: f32, pub res: String,
 }
-impl Default for ExportOpts { fn default() -> Self { ExportOpts { png: true, sheet: true, frames: false, gif: false, apng: false, fps: 12.0, anim_shader: true, materials: true, level: true, grid: 4, frame_px: 128, seconds: 2.0, res: "res://assets".into() } } }
+impl Default for ExportOpts { fn default() -> Self { ExportOpts { png: true, sheet: true, frames: false, gif: false, apng: false, mp4: false, webm: false, fps: 12.0, anim_shader: true, materials: true, level: true, grid: 4, frame_px: 128, seconds: 2.0, res: "res://assets".into() } } }
 impl ExportOpts {
     /// Only PNGs.
     pub fn png_only() -> Self { ExportOpts { sheet: false, frames: false, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn sheet_only() -> Self { ExportOpts { png: false, sheet: true, frames: false, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn frames_only() -> Self { ExportOpts { png: false, sheet: false, frames: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn gif_only() -> Self { ExportOpts { png: false, sheet: false, gif: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
+    pub fn mp4_only() -> Self { ExportOpts { png: false, sheet: false, mp4: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
+    pub fn webm_only() -> Self { ExportOpts { png: false, sheet: false, webm: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn apng_only() -> Self { ExportOpts { png: false, sheet: false, apng: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn shader_only() -> Self { ExportOpts { png: false, sheet: false, frames: false, anim_shader: true, materials: false, level: false, ..Default::default() } }
 }
@@ -100,7 +102,7 @@ impl Plan {
                     let fpx = o.frame_px.clamp(16, 1024);
                     if o.sheet { paths.push(self.push(format!("textures/animated/{}_sheet_{g}x{g}.png", slug(&t.name), g = o.grid), Gen::Sheet { w: t.w, h: t.h, rgba: t.rgba.clone(), graph: Box::new((*g).clone()), grid: o.grid, fpx, secs: o.seconds })); }
                     if o.frames { paths.push(self.push(format!("textures/animated/{}_frames", slug(&t.name)), Gen::Frames { w: t.w, h: t.h, rgba: t.rgba.clone(), graph: Box::new((*g).clone()), grid: o.grid, fpx, secs: o.seconds })); }
-                    for (on, fmt) in [(o.gif, Format::Gif), (o.apng, Format::Apng)] { if on { paths.push(self.push(format!("textures/animated/{}.{}", slug(&t.name), fmt.ext().replace("png", "apng")), Gen::Anim { w: t.w, h: t.h, rgba: t.rgba.clone(), graph: Box::new((*g).clone()), fpx, fps: o.fps, secs: o.seconds, fmt })); } }
+                    for (on, fmt) in [(o.gif, Format::Gif), (o.apng, Format::Apng), (o.mp4, Format::Mp4), (o.webm, Format::Webm)] { if on { paths.push(self.push(format!("textures/animated/{}.{}", slug(&t.name), fmt.ext().replace("png", "apng")), Gen::Anim { w: t.w, h: t.h, rgba: t.rgba.clone(), graph: Box::new((*g).clone()), fpx, fps: o.fps, secs: o.seconds, fmt })); } }
                     if o.anim_shader { if let Some((p, _, _)) = self.ensure_shader(id) { paths.push(p); } }
                 }
                 if o.materials { let mids: Vec<MatId> = self.scene.materials.iter().filter(|m| m.tex == Some(id)).map(|m| m.id).collect(); for m in mids { if let Some(p) = self.ensure_material(m) { paths.push(p); } } }
