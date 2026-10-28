@@ -1,0 +1,10 @@
+{"comment":"Rig 2D box select (aniz.clip, fractions): rubber band over the character (shot mid-drag, ember rectangle), release, Ctrl+click a layer row to toggle, Alt+box (fully inside) over a small area.",
+ "coords":"fraction","events":[
+{"frame":10,"event":{"type":"drag","from":[0.40,0.30],"to":[0.62,0.75],"steps":20}},
+{"frame":22,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/box_mid.png"}},
+{"frame":50,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/box_done.png"}},
+{"frame":60,"event":{"type":"click","x":0.095,"y":0.135,"modifiers":["ctrl"]}},
+{"frame":100,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/box_toggle.png"}},
+{"frame":110,"event":{"type":"drag","from":[0.30,0.20],"to":[0.70,0.85],"steps":20,"modifiers":["alt"]}},
+{"frame":150,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/box_alt.png"}}
+]}

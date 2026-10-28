@@ -1,0 +1,14 @@
+{"comment":"Rig 2D redesigned UI (aniz.clip, fractions, 2540x1385): tooltip on the Bone tool, Export menu, then ANIMATE + Ctrl+A + group move records keys for every selected layer.",
+ "coords":"fraction","events":[
+{"frame":5,"event":{"type":"pointer_move","x":0.0605,"y":0.02}},
+{"frame":60,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/ui_tip.png"}},
+{"frame":65,"event":{"type":"click","x":0.439,"y":0.02}},
+{"frame":90,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/ui_export.png"}},
+{"frame":95,"event":{"type":"key","key":"Escape"}},
+{"frame":100,"event":{"type":"click","x":0.7,"y":0.9}},
+{"frame":110,"event":{"type":"key","key":"Tab"}},
+{"frame":120,"event":{"type":"pointer_move","x":0.5,"y":0.4}},
+{"frame":122,"event":{"type":"key","key":"A","modifiers":["ctrl"]}},
+{"frame":135,"event":{"type":"drag","from":[0.50,0.62],"to":[0.42,0.55],"steps":10}},
+{"frame":165,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/ui_anim.png"}}
+]}

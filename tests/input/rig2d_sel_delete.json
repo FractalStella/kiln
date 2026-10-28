@@ -1,0 +1,23 @@
+{"comment":"Rig 2D Delete key (aniz.clip, fractions): draw a bone, Q, Delete (bone gone); Ctrl+A in the canvas selects all layers, Delete removes them (SETUP); Ctrl+Z restores; Tab to ANIMATE, click a layer row, Delete asks for confirmation (shot), Escape cancels (layer still there), Delete + Enter deletes. Typing in the layer name field must not delete.",
+ "coords":"fraction","events":[
+{"frame":3,"event":{"type":"key","key":"B"}},
+{"frame":6,"event":{"type":"drag","from":[0.52,0.62],"to":[0.52,0.50],"steps":8}},
+{"frame":25,"event":{"type":"key","key":"Q"}},
+{"frame":27,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_a.png"}},
+{"frame":30,"event":{"type":"key","key":"Delete"}},
+{"frame":40,"event":{"type":"pointer_move","x":0.5,"y":0.4}},
+{"frame":45,"event":{"type":"key","key":"A","modifiers":["ctrl"]}},
+{"frame":55,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_b.png"}},
+{"frame":60,"event":{"type":"key","key":"Delete"}},
+{"frame":75,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_c.png"}},
+{"frame":80,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}},
+{"frame":95,"event":{"type":"key","key":"Tab"}},
+{"frame":105,"event":{"type":"click","x":0.095,"y":0.2}},
+{"frame":120,"event":{"type":"key","key":"Delete"}},
+{"frame":130,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_d.png"}},
+{"frame":135,"event":{"type":"key","key":"Escape"}},
+{"frame":145,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_e.png"}},
+{"frame":150,"event":{"type":"key","key":"Delete"}},
+{"frame":160,"event":{"type":"key","key":"Enter"}},
+{"frame":175,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/me/del_f.png"}}
+]}

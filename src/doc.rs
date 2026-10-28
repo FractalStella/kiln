@@ -169,7 +169,7 @@ impl Doc {
         let nodes = self.nodes.iter().map(|n| NodeS { name: n.name.clone(), parent: n.parent, hidden: n.hidden, xf: n.xf,
             children: if let Kind::Group { children } = &n.kind { Some(children.clone()) } else { None },
             layer: if let Kind::Layer(l) = &n.kind { Some(LayerS { pivot: l.pivot, blend: l.blend.index(), tint: l.tint, mesh: l.mesh.clone(), bind: l.bind.clone(), fx: l.fx.clone(), clip: l.clip }) } else { None } }).collect();
-        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), rigx: self.ext.rigx.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
+        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), rigx: self.ext.rigx.clone(), locked: self.ext.locked.clone(), locked_bones: self.ext.locked_bones.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
     }
     pub fn restore(&mut self, g: &Gpu, snap: &str) {
         let Ok(st) = serde_json::from_str::<State>(snap) else { return };

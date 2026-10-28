@@ -20,6 +20,9 @@ pub struct Ext {
     #[serde(default)] pub fills: HashMap<usize, Fill>,
     /// Switch folders and drive controls (see rig/drive.rs)
     #[serde(default)] pub rigx: crate::rig::drive::RigX,
+    /// Locked layers / groups (cannot be picked, box-selected or moved on the canvas) and locked bones; sorted sets keep the undo snapshots stable.
+    #[serde(default)] pub locked: std::collections::BTreeSet<usize>,
+    #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
     /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.

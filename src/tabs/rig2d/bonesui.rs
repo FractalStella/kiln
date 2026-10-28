@@ -30,18 +30,20 @@ impl Rig2d {
         let root = ui.add(egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3)).sense(egui::Sense::hover()));
         if root.dnd_hover_payload::<u32>().is_some() { ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
         if let Some(p) = root.dnd_release_payload::<u32>() { drop = Some((*p, None)); }
-        fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>) {
+        fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
-                ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0);
+                ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0); ui.spacing_mut().item_spacing.x = 3.0;
+                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); }
                     let txt = format!("{} {name}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" });
-                    let r = ui.add(egui::Button::new(txt).selected(app.sel == Sel::Bone(*id)).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent.");
-                    if r.clicked() { app.sel = Sel::Bone(*id); }
+                    let r = ui.add(egui::Button::new(txt).selected(sb.contains(id)).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent.");
+                    if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);
                     if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } }
                     if let Some(dragged) = r.dnd_release_payload::<u32>() { *drop = Some((*dragged, Some(*id))); } });
-                walk(app, ui, bones, Some(*id), depth + 1, drop); }
+                walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); }
         }
-        walk(self, ui, &bones, None, 0, &mut drop);
+        let sb = self.sel_items().1; let mut order = vec![]; fn dfs(b: &[(u32, String, Option<u32>, bool)], p: Option<u32>, o: &mut Vec<Sel>) { for (id, _, par, _) in b { if *par == p { o.push(Sel::Bone(*id)); dfs(b, Some(*id), o); } } } dfs(&bones, None, &mut order);
+        walk(self, ui, &bones, None, 0, &mut drop, &sb, &order);
         if let Some((b, np)) = drop { self.reparent_bone(b, np); }
     }
     pub(super) fn bone_extras(&mut self, ui: &mut egui::Ui, b: u32) {
