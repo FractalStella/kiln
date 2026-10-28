@@ -355,8 +355,7 @@ impl Rig2d {
                 if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
                 if theme::tool_button(ui, "effect", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
                 if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
-                if theme::tool_button(ui, "switch", false, "Switch", "", "Switch folder: wraps the selected layer or group as options of which only one is shown (tick 'siblings' to make every neighbour an option). With nothing selected: an empty switch folder.").clicked() { let sibs = self.dr.wrap_sibs; self.new_switch(sibs); }
-                ui.checkbox(&mut self.dr.wrap_sibs, "siblings").on_hover_text("Switch: make every layer next to the selected one an option");
+                if theme::tool_button(ui, "switch", false, "Switch", "", "Switch folder: wraps the selected layer or group as an option of which only one is shown. Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty switch folder.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
             });
         });
         egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } });
