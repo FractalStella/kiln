@@ -1,0 +1,7 @@
+{"comment": "Rig 2D (aniz.clip, 2540x1385 window): select a layer, press 'Bend + portal template', shot of the generated path / opening handles and inspector.",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.143}},
+{"frame":60,"event":{"type":"click","x":0.8835,"y":0.275}},
+{"frame":120,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/b1.png"}}
+]}

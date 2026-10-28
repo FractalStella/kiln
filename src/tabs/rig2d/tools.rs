@@ -39,7 +39,10 @@ impl Rig2d {
         let path = std::mem::take(&mut self.ext_ui.liq_draft); self.ext_ui.liq_start = None; if path.len() < 2 { return; }
         let parent = match self.sel { Sel::Node(i) => { let d = self.doc.as_ref().unwrap(); if matches!(d.nodes[i].kind, Kind::Group { .. }) { Some(i) } else { d.nodes[i].parent } } _ => None };
         let (g, sc) = (self.gpu.clone(), self.liquid_scale());
+        let (nm, np) = (self.ext_ui.x2.new_mode, self.ext_ui.x2.new_preset);
         let Some(doc) = self.doc.as_mut() else { return }; let id = doc.add_liquid(&g, parent, &path, sc);
+        if let Some(lq) = doc.ext.liquids.get_mut(&id) { lq.v2.mode = nm; if np > 0 { liquid2::apply_preset(lq, liquid2::PRESETS[np]); } }
+        doc.relayout_liquid(&g, id, true);
         self.sel = Sel::Node(id); self.status = "Liquid created - tune it in the inspector; scrub the timeline in ANIMATE mode or tick Preview to watch it grow and drip".into();
         self.ext_ui.liq_preview = true; self.ext_ui.liq_play = false; self.ext_ui.liq_t = self.doc.as_ref().unwrap().ext.liquids[&id].settled_t();
         bump_rev(); self.refresh_pose(); self.commit();
@@ -214,7 +217,7 @@ impl Rig2d {
     // ------------------------------------------------------------ tool options bar
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
-            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
+            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the SOURCE, the last the TARGET)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
                 ui.strong("Mask"); for (k, l) in [(MaskKind::Polygon, "Polygon"), (MaskKind::Freehand, "Freehand"), (MaskKind::Ellipse, "Ellipse"), (MaskKind::Brush, "Brush")] { ui.selectable_value(&mut self.ext_ui.mask_kind, k, l); }
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });

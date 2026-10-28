@@ -1,0 +1,9 @@
+{"comment": "probe: template, insertion to the end, scroll the inspector to the mask list",
+ "coords": "fraction",
+ "events": [
+{"frame":10,"event":{"type":"click","x":0.08,"y":0.143}},
+{"frame":60,"event":{"type":"click","x":0.8835,"y":0.275}},
+{"frame":120,"event":{"type":"drag","from":[0.86,0.2786],"to":[0.893,0.2786],"steps":12}},
+{"frame":170,"event":{"type":"scroll","x":0.9,"y":0.6,"dx":0,"dy":-1500}},
+{"frame":220,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/b3.png"}}
+]}

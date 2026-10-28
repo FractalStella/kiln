@@ -1,0 +1,9 @@
+{"comment": "Rig 2D (aniz.clip, 2540x1385 window): Liquid tool, Jet mode, drag SOURCE -> TARGET over the character, shots of the settled splash and of the stream in flight.",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"scroll","x":0.52,"y":0.45,"dx":0,"dy":900}},
+{"frame":10,"event":{"type":"key","key":"L"}},
+{"frame":50,"event":{"type":"click","x":0.1035,"y":0.033}},
+{"frame":100,"event":{"type":"drag","from":[0.40,0.22],"to":[0.60,0.62],"steps":10}},
+{"frame":170,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/jet1.png"}}
+]}

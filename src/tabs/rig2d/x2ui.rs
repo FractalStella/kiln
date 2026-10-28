@@ -6,7 +6,7 @@ use super::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum H { Pt(u32, usize), PortalC(u32), PortalR(u32, u8), Liq(Id, usize) }
 #[derive(Default)]
-pub struct Ui2 { pub drag: Option<H>, pub sel_bend: Option<u32> }
+pub struct Ui2 { pub drag: Option<H>, pub sel_bend: Option<u32>, pub new_mode: super::liquid2::Mode, pub new_preset: usize }
 
 impl Rig2d {
     fn bends_here(&self) -> Vec<Bend> {

@@ -3,7 +3,7 @@
 use super::*;
 use crate::model::Blend;
 
-fn test_gpu() -> Option<Gpu> {
+pub(super) fn test_gpu() -> Option<Gpu> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block(instance.request_adapter(&Default::default())).ok()?;
     let (device, queue) = block(adapter.request_device(&Default::default())).ok()?;
