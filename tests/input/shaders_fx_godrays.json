@@ -1,0 +1,5 @@
+{"coords":"fraction","events":[
+{"frame":3,"event":{"type":"click","x":0.31,"y":0.011}},
+{"frame":60,"event":{"type":"drag","from":[0.0,0.0],"to":[0.0,0.0],"steps":1}},
+{"frame":80,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/fx1.png"}}
+]}

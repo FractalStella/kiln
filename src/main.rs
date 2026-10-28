@@ -10,6 +10,7 @@ mod import;
 mod model;
 mod project;
 mod rig;
+mod screenfx;
 use eframe::wgpu;
 
 /// Headless render of a document to a PNG — used for testing (`--shot in.clip out.png`).

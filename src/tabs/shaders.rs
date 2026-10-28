@@ -49,12 +49,13 @@ pub struct ShadersTab {
     editing: bool, edit_buf: String, rename: Option<(usize, String)>,
     shape: usize, spin: bool, fog: bool, vcdemo: bool, tex: Option<u32>, yaw: f32, pitch: f32, dist: f32, angle: f32, time: f32,
     status: String, drawn: bool,
+    fx: crate::screenfx::ui::FxLab, fx_mode: bool,
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let first = ShaderDef::new("PSX Unlit", "psx"); publish_shaders(std::slice::from_ref(&first));
     Box::new(ShadersTab { gpu: gpu.clone(), preview: preview::Preview::new(gpu, rs), shaders: vec![first], cur: Some(0), editing: false, edit_buf: String::new(), rename: None,
-        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false })
+        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false, fx: crate::screenfx::ui::FxLab::new(gpu, rs), fx_mode: std::env::var("KILN_FX_MODE").is_ok() })
 }
 
 fn safe_name(n: &str) -> String {
@@ -248,6 +249,8 @@ impl Tab for ShadersTab {
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         publish_shaders(&self.shaders);
+        egui::Panel::top("sl_mode").show(ui, |ui| ui.horizontal(|ui| { ui.selectable_value(&mut self.fx_mode, false, "3D shader stack"); ui.selectable_value(&mut self.fx_mode, true, "Screen FX (god rays, rain, bloom...)"); }));
+        if self.fx_mode { self.fx.ui(ui, cx); return; }
         egui::Panel::left("sl_list").default_size(210.0).resizable(false).show(ui, |ui| self.list_panel(ui));
         egui::Panel::right("sl_fx").default_size(320.0).resizable(false).show(ui, |ui| self.fx_panel(ui));
         egui::Panel::bottom("sl_code").default_size(300.0).resizable(true).show(ui, |ui| self.code_panel(ui));
@@ -261,16 +264,17 @@ impl Tab for ShadersTab {
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let cur = self.cur.and_then(|i| self.shaders.get(i)).map(|s| s.id.clone());
-        vec![(ENTRY.into(), serde_json::to_vec(&json!({"shaders": self.shaders, "cur": cur})).unwrap_or_default())]
+        vec![(ENTRY.into(), serde_json::to_vec(&json!({"shaders": self.shaders, "cur": cur})).unwrap_or_default()), ("screenfx.json".into(), self.fx.save())]
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if let Some(b) = e.get("screenfx.json") { self.fx.load(b); }
         let Some(b) = e.get(ENTRY) else { return };
         self.shaders = shaders_from_entries(e);
         let cur = serde_json::from_slice::<serde_json::Value>(b).ok().and_then(|v| v["cur"].as_str().map(String::from));
         let i = cur.and_then(|c| self.shaders.iter().position(|s| s.id == c)).or(if self.shaders.is_empty() { None } else { Some(0) });
         self.select(i); publish_shaders(&self.shaders);
     }
-    fn ready(&self) -> bool { self.drawn }
+    fn ready(&self) -> bool { self.drawn || self.fx.drawn }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         // a procedural brick texture published to the shared library
         let (w, h) = (64u32, 64u32); let mut px = vec![255u8; (w * h * 4) as usize];
