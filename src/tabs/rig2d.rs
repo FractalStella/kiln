@@ -289,8 +289,8 @@ impl Rig2d {
             ui.separator(); ui.weak(format!("GPU: {}", self.rs.adapter.get_info().name));
         }); });
         egui::Panel::bottom("status").show(ui, |ui| { ui.label(&self.status); });
-        egui::Panel::bottom("timeline").default_size(270.0).show(ui, |ui| { self.timeline(ui); });
-        egui::Panel::left("layers").default_size(270.0).show(ui, |ui| self.layers_panel(ui));
+        egui::Panel::bottom("timeline").default_size(360.0).min_size(300.0).show(ui, |ui| { self.timeline(ui); });
+        egui::Panel::left("layers").default_size(360.0).show(ui, |ui| self.layers_panel(ui));
         egui::Panel::right("inspector").default_size(300.0).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui)); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(20, 17, 14))).show(ui, |ui| self.canvas(ui));
 

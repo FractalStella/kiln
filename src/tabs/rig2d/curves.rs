@@ -10,6 +10,8 @@ fn chan_col(c: Chan) -> Color32 { match c { Chan::X => theme::RUST, Chan::Y => t
 
 impl Rig2d {
     fn fit_curves(&mut self, w: f32, h: f32) {
+        let multi: Option<Vec<bool>> = (|| { let a = self.cur_anim()?; let tr = track_of(a, self.sel_target()?)?; Some(Chan::ALL.iter().map(|c| tr.chan(*c).len() >= 2).collect()) })();
+        if self.x.ksel.is_empty() { if let Some(m) = multi { if m.iter().any(|x| *x) { for (i, x) in m.iter().enumerate() { self.x.cv.vis[i] = *x; } } } }
         let Some(a) = self.cur_anim() else { return }; let Some(tr) = self.sel_target().and_then(|t| track_of(a, t)) else { return };
         let (mut lo, mut hi) = (f32::MAX, f32::MIN); let sel: Vec<&KSel> = self.x.ksel.iter().collect(); let only_sel = !sel.is_empty();
         for (i, c) in Chan::ALL.iter().enumerate() { if !self.x.cv.vis[i] { continue; } for k in tr.chan(*c) { if only_sel && !sel.iter().any(|s| s.ch == Some(*c) && s.t == tq(k.t)) { continue; } lo = lo.min(k.v); hi = hi.max(k.v); } }
