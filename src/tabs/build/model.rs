@@ -130,6 +130,8 @@ pub struct BuildScene {
     pub materials: Vec<Material>,
     pub objects: Vec<Object>,
     pub env: Env,
+    /// ANIMATE tab: animation clips (object / bone / shape-key tracks). Additive: absent in older projects.
+    #[serde(default)] pub anims: Vec<crate::tabs::animate::clip::Anim>,
     pub next_obj: ObjId, pub next_mat: MatId,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
     #[serde(skip, default = "next_gen")] pub xgen: u64,
@@ -138,7 +140,7 @@ pub struct BuildScene {
     #[serde(skip)] name_next: HashMap<String, u32>,
 }
 impl Default for BuildScene {
-    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
 }
 
 impl BuildScene {
