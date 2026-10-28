@@ -63,7 +63,9 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
     let (cur_ch, cur_row, cur_sub) = (st.ch, st.row, st.sub); let want_scroll = std::mem::take(&mut st.scroll_to);
     let sub_x = |ch: usize, sub: usize| ROWW + ch as f32 * chw + 8.0 + SUB_X[sub] * cw;
     egui::ScrollArea::both().auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
-        let (rect, resp) = ui.allocate_exact_size(vec2(w.max(ui.available_width()), h), Sense::click());
+        let (rect, _) = ui.allocate_exact_size(vec2(w.max(ui.available_width()), h), Sense::hover());
+        // the widget must be registered under `id` (not the allocator's auto id) or egui drops keyboard focus at the end of the frame
+        let resp = ui.interact(rect, id, Sense::click());
         if resp.clicked() || resp.is_pointer_button_down_on() {
             if let Some(p) = resp.interact_pointer_pos().or(resp.hover_pos()) {
                 ui.memory_mut(|m| { m.request_focus(id); m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }); });

@@ -59,6 +59,14 @@ impl GenerateTab {
     fn select(&mut self, i: usize) { self.sel = i; let n = ui::slug(defs::GENS[i].name); if self.name == self.auto_name { self.name = n.clone(); } self.auto_name = n; self.dirty = true; }
 
     fn draw(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        for (kind, payload) in mailbox::take("generate") {
+            if kind != "texture" { continue; }
+            if let Some(id) = payload.trim().parse::<u32>().ok().filter(|id| cx.shared.texture(*id).is_some()) {
+                // the texture sent from PAINT becomes the Replace/Overlay target
+                // (not `linked`: auto-update would overwrite the painting as soon as a slider is released)
+                self.target = Some(id); self.status = format!("Texture \"{}\" selected as target - pick a generator, then Replace / Overlay", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
+            }
+        }
         self.thumbs.new_frame();
         if self.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.linked = None; self.anim.target = None; }
         let mut released = false;
@@ -130,6 +138,8 @@ impl GenerateTab {
 
 impl Tab for GenerateTab {
     fn id(&self) -> &'static str { "generate" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Click a generator - pick it\nDrag a slider - live re-render (release updates the linked texture)\nDouble-click a slider value - type a number\nDrag inside the 3D cube - rotate it" }
     fn title(&self) -> &'static str { "GENERATE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.draw(ui, cx); }
     fn ready(&self) -> bool { self.bufs.is_some() }

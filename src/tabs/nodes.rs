@@ -18,6 +18,11 @@ struct NodesTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, sel_tex: Option<u32>, sel_node: Option<u32>, scene: Rect, link: Option<Link>, playing: bool, speed: f32, t: f32,
     pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>, out_fps: f32,
 }
+/// Decode a mailbox "graph" payload `{texture, graph:{quick:{..}}}` (posted by Paint) into (texture id, graph built from its quick options).
+fn parse_graph_msg(payload: &str) -> Option<(u32, Graph)> {
+    let v: serde_json::Value = serde_json::from_str(payload).ok()?; let id = v.get("texture")?.as_u64()? as u32;
+    let q: anim::QuickOpts = serde_json::from_value(v.get("graph")?.get("quick")?.clone()).ok()?; Some((id, anim::build_quick(&q)?))
+}
 fn node_rows(g: &Graph, id: u32) -> (usize, usize, bool, usize) {
     // (input rows, other rows, has plot, total rows)
     let n = g.node(id).unwrap(); let d = anim::ndef(n.ty);
@@ -117,8 +122,14 @@ impl NodesTab {
 
 impl Tab for NodesTab {
     fn id(&self) -> &'static str { "nodes" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Drag a node header - move it      Del / Backspace - delete the selected node\nDrag orange dot to green dot - connect      Click a green dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom" }
     fn title(&self) -> &'static str { "ANIM NODES" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        for (kind, payload) in mailbox::take("nodes") {
+            if kind != "graph" { continue; }
+            match parse_graph_msg(&payload) { Some((id, g)) if cx.shared.texture(id).is_some() => { anim::store_set(id, Some(g)); self.sel_tex = Some(id); self.sel_node = None; self.scene = Rect::ZERO; self.status = "Loaded animation from PAINT".into(); } _ => self.status = "Could not load the animation sent from PAINT".into() }
+        }
         if self.sel_tex.is_some_and(|id| cx.shared.texture(id).is_none()) { self.sel_tex = None; }
         if self.sel_tex.is_none() { self.sel_tex = cx.shared.textures.first().map(|t| t.id); }
         let dt = ui.input(|i| i.stable_dt).min(0.1); if self.playing { self.t += dt * self.speed; ui.ctx().request_repaint(); }
@@ -193,5 +204,14 @@ impl Tab for NodesTab {
         let s = crate::texgen::LabTex::from_rgba(&self.gpu, n, n, &cx.shared.texture(id).unwrap().rgba);
         let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, &g, 4, 4, 256, 2.0); let px = sh.read(&self.gpu); println!("flipbook {}x{} baked+read {:.1} ms", sh.w, sh.h, t0.elapsed().as_secs_f32() * 1000.0);
         cx.shared.add_texture("checker_demo_flipbook", sh.w, sh.h, px); self.t = 0.9; self.playing = false; self.scene = Rect::ZERO;
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn paint_graph_message_decodes() {
+        let q = serde_json::json!({"kind": "scroll", "speed": 1.0, "strength": 0.5, "dir_x": 1, "dir_y": 0, "cols": 4, "rows": 4, "fps": 8.0, "spin": 1});
+        let m = serde_json::json!({"texture": 7, "graph": {"nodes": [], "quick": q}}).to_string(); let (id, g) = parse_graph_msg(&m).unwrap(); assert_eq!(id, 7); assert!(g.compile().is_some());
+        assert!(parse_graph_msg("{}").is_none());
     }
 }
