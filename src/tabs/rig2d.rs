@@ -98,7 +98,9 @@ impl Rig2d {
         self.comp.compose(&list, BG, false);
         // world-space vertices of every layer for picking / overlays
         let mut lw: Vec<(Id, Vec<V2>)> = Vec::new();
-        for (id, n) in doc.nodes.iter().enumerate() { if matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { let d = doc.deform(id, anim, self.t, &pose, show && self.fx_on); lw.push((id, d.world)); } }
+        let mut live = vec![false; doc.nodes.len()]; let mut stack: Vec<Id> = doc.roots.clone();   // deleted nodes stay in `nodes` but are unreachable from the roots
+        while let Some(i) = stack.pop() { if i < live.len() && !live[i] { live[i] = true; stack.extend_from_slice(doc.children(i)); } }
+        for (id, n) in doc.nodes.iter().enumerate() { if live[id] && matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { let d = doc.deform(id, anim, self.t, &pose, show && self.fx_on); lw.push((id, d.world)); } }
         self.layer_world = lw; self.pose = Some(pose); self.dirty = false;
     }
     fn refresh_pose(&mut self) {
@@ -401,7 +403,7 @@ impl Rig2d {
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if resp.drag_started() {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
-            if let (false, Some(p)) = (panning, ptr) { let p = resp.interact_pointer_pos().unwrap_or(p); self.drag_begin(origin, p); } else { self.drag = Some(Drag::Pan); }
+            if let (false, Some(p)) = (panning, ptr) { let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p); self.drag_begin(origin, p); } else { self.drag = Some(Drag::Pan); }
         } else if resp.clicked() && self.tool != Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { self.click(origin, p); } }
         if resp.dragged() { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
         if resp.drag_stopped() { self.drag_end(); }
