@@ -85,5 +85,9 @@ mod tests {
         let mut raw = RawInput::default(); s.inject(5, &mut raw, Vec2::new(100.0, 100.0)); assert!(raw.events.iter().any(|e| matches!(e, Event::ModifiersChanged(m) if m.ctrl && m.command))); assert!(raw.events.iter().any(|e| matches!(e, Event::Key { pressed: true, .. })));
         assert_eq!(s.shots_at(30).len(), 1);
     }
+    #[test] fn double_click_is_two_clicks() {
+        let s = Script::parse(&serde_json::json!([{"frame":10,"event":{"type":"double_click","x":5,"y":6}}])).unwrap();
+        let presses = s.events.iter().filter(|e| matches!(e.1, Event::PointerButton { pressed: true, .. })).count(); assert_eq!(presses, 2); assert_eq!(s.end_frame, 14);
+    }
     #[test] fn rejects_bad_input() { assert!(Script::parse(&serde_json::json!([{"frame":1,"event":{"type":"nope"}}])).is_err()); assert!(Script::parse(&serde_json::json!([{"frame":1,"event":{"type":"key","key":"NotAKey"}}])).is_err()); }
 }
