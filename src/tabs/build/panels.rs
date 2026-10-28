@@ -1,0 +1,298 @@
+//! egui panels of the Build tab: toolbox, mode bar, shapes shelf, scene list, inspector, materials, view options, export, texture strip.
+use super::*;
+use std::cell::RefCell;
+
+type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
+thread_local! { static SHAPES: RefCell<HashMap<&'static str, ShapeThumb>> = RefCell::new(HashMap::new()); }
+fn shape_thumb(key: &'static str) -> ShapeThumb {
+    SHAPES.with(|c| c.borrow_mut().entry(key).or_insert_with(|| {
+        let Some(mesh) = emesh::make_prim(key) else { return vec![] }; let (ya, xa) = (0.62f32, 0.5f32); let (cy, sy, cx, sx) = (ya.cos(), ya.sin(), xa.cos(), xa.sin());
+        let rot = |p: [f32; 3]| { let x = p[0] * cy + p[2] * sy; let z0 = -p[0] * sy + p[2] * cy; (x, p[1] * cx - z0 * sx, p[1] * sx + z0 * cx) };
+        let pts: Vec<(f32, f32, f32)> = mesh.verts.iter().map(|p| rot(*p)).collect();
+        let (mnx, mxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.0), a.1.max(p.0))); let (mny, mxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
+        let k = 1.9 / (mxx - mnx).max(mxy - mny).max(0.01); let (ox, oy) = ((mnx + mxx) / 2.0, (mny + mxy) / 2.0);
+        let mut faces: Vec<(f32, Vec<egui::Pos2>, f32)> = mesh.faces.iter().map(|f| { let z: f32 = f.v.iter().map(|&i| pts[i as usize].2).sum::<f32>() / f.v.len() as f32; let n = mesh.face_normal(f); let nx = n.x * cy + n.z * sy; let nz0 = -n.x * sy + n.z * cy; let ny = n.y * cx - nz0 * sx; let nz = n.y * sx + nz0 * cx;
+            (z, f.v.iter().map(|&i| { let p = pts[i as usize]; egui::pos2((p.0 - ox) * k, -(p.1 - oy) * k) }).collect(), (nx * -0.3 + ny * 0.7 + nz * 0.5).max(0.0)) }).collect();
+        faces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); faces.into_iter().map(|(_, p, l)| (p, l)).collect()
+    }).clone())
+}
+
+impl BuildTab {
+    fn thumb(&mut self, ctx: &egui::Context, shared: &Shared, id: u32) -> Option<egui::TextureId> {
+        let t = shared.texture(id)?;
+        if self.thumbs.get(&id).is_none_or(|(rev, _)| *rev != t.rev) { let img = egui::ColorImage::from_rgba_unmultiplied([t.w as usize, t.h as usize], &t.rgba); let h = ctx.load_texture(format!("buildtex{id}"), img, egui::TextureOptions::NEAREST); self.thumbs.insert(id, (t.rev, h)); }
+        self.thumbs.get(&id).map(|(_, h)| h.id())
+    }
+    fn f3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, deg: bool) -> (bool, bool) {
+        let (mut ch, mut done) = (false, false);
+        ui.horizontal(|ui| { ui.add_sized([44.0, 18.0], egui::Label::new(label)); for i in 0..3 { let mut x = if deg { v[i].to_degrees() } else { v[i] };
+            let r = ui.add(egui::DragValue::new(&mut x).speed(speed).max_decimals(3)); if r.changed() { v[i] = if deg { x.to_radians() } else { x }; ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } } });
+        (ch, done)
+    }
+
+    // ------------------------------------------------------------ top bar
+    fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.horizontal_wrapped(|ui| {
+            for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] { if ui.selectable_label(self.cam.view == v, v.label()).clicked() { self.cam.set_view(v); } }
+            ui.separator(); ui.toggle_value(&mut self.snap, "SNAP");
+            let mut g = scene.grid; egui::ComboBox::from_id_salt("grid").selected_text(format!("grid {g} m")).width(86.0).show_ui(ui, |ui| { for v in [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0] { ui.selectable_value(&mut g, v, format!("{v} m")); } });
+            if g != scene.grid { scene.grid = g; self.commit(scene, "grid"); }
+            ui.separator();
+            if ui.add_enabled(self.undo_idx > 0, egui::Button::new("Undo")).clicked() { self.do_undo(scene); }
+            if ui.add_enabled(self.undo_idx + 1 < self.undo.len(), egui::Button::new("Redo")).clicked() { self.do_redo(scene); }
+            ui.separator();
+            if ui.button("Export GLB").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(format!("{}.glb", glb::slug(&scene.name))).save_file() { self.export_msg = match glb::export_glb(scene, cx.shared).and_then(|b| Ok(std::fs::write(&p, b)?)) { Ok(_) => format!("Exported {}", p.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
+            if ui.button("Godot bundle").on_hover_text("glb + textures + environment + scene + post-import script").clicked() { if let Some(d) = rfd::FileDialog::new().pick_folder() { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => format!("Wrote {n} files to {}", d.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
+            ui.label(egui::RichText::new(&scene.name).weak());
+        });
+    }
+    pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
+        let files = glb::godot_bundle(scene, shared, &format!("res://levels/{}", glb::slug(&scene.name)))?;
+        for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa)?; } std::fs::write(p, b)?; } Ok(files.len())
+    }
+
+    // ------------------------------------------------------------ toolbox
+    fn tool_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        let btn = |ui: &mut egui::Ui, on: bool, label: &str, key: &str| ui.add_sized([92.0, 22.0], egui::Button::new(format!("{label}  [{key}]")).selected(on)).clicked();
+        ui.small("DRAW");
+        if btn(ui, self.tool == Tool::Select && false, "Select", "Q") { self.set_tool(Tool::Select); } if btn(ui, self.tool == Tool::Block, "Block", "B") { self.set_tool(Tool::Block); } if btn(ui, self.tool == Tool::Room, "Room", "N") { self.set_tool(Tool::Room); }
+        ui.small("TRANSFORM"); let sel = self.tool == Tool::Select;
+        for (g, l, k) in [(GizmoMode::Translate, "Move", "W"), (GizmoMode::Rotate, "Rotate", "E"), (GizmoMode::Scale, "Scale", "R")] { if btn(ui, sel && self.gizmo_mode == g, l, k) { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
+        ui.small("RIG"); if btn(ui, self.tool == Tool::Bone, "Bone", "J") { self.set_tool(Tool::Bone); } if btn(ui, self.tool == Tool::Pose, "Pose", "P") { self.set_tool(Tool::Pose); }
+        ui.small("ADD"); if btn(ui, self.tool == Tool::Light, "Light", "S-L") { self.set_tool(Tool::Light); } if btn(ui, self.tool == Tool::Camera, "Camera", "S-K") { self.set_tool(Tool::Camera); }
+        ui.small("PAINT"); if btn(ui, self.tool == Tool::TexPaint, "Texture", "T") { self.set_tool(Tool::TexPaint); } if btn(ui, self.tool == Tool::VPaint, "V-Color", "C") { self.set_tool(Tool::VPaint); }
+        ui.add_space(6.0); ui.small("EDIT");
+        for (m, k) in [(Mode::Object, "4"), (Mode::Face, "3"), (Mode::Edge, "2"), (Mode::Vertex, "1")] { if btn(ui, self.sel.mode == m, m.label(), k) { self.set_mode(scene, m); } }
+    }
+
+    // ------------------------------------------------------------ texture strip
+    fn strip(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("TEXTURES").small().weak());
+            egui::ScrollArea::horizontal().show(ui, |ui| { ui.horizontal(|ui| {
+                let mats: Vec<(MatId, String, Option<u32>, [f32; 3])> = scene.materials.iter().map(|m| (m.id, m.name.clone(), m.tex, m.color)).collect();
+                for (id, name, tex, color) in mats {
+                    let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
+                    if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) { ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } else { ui.painter().rect_filled(rect, 2.0, Color32::from_rgb((color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8)); }
+                    let on = self.active_mat == Some(id); ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { Color32::from_rgb(255, 106, 26) } else { Color32::from_gray(60) }), egui::StrokeKind::Inside);
+                    let r = r.on_hover_text(format!("{name}\nclick: assign to selection\ndrag onto an object: apply (Shift = one face)\nright-click: more"));
+                    if r.clicked() { self.active_mat = Some(id); let sel = self.sel.clone(); self.run(scene, |s, _| ops::assign_material(s, &sel, id)); }
+                    if r.drag_stopped() { if let Some(p) = ui.ctx().input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) { let shift = ui.ctx().input(|i| i.modifiers.shift); let ray = self.ray(self.vp_rect, p);
+                        if let Some(h) = self.pick_obj(scene, ray) { if let Some(o) = scene.obj_mut(h.id) { if o.is_mesh() { let m = o.mesh_mut(); match (shift, h.face) { (true, Some(f)) => m.faces[f as usize].m = Some(id), _ => for f in m.faces.iter_mut() { f.m = Some(id); } } self.active_mat = Some(id); scene.touch(); self.commit(scene, "drop texture"); } } } } }
+                    r.context_menu(|ui| {
+                        if ui.button("Use as active (no assign)").clicked() { self.active_mat = Some(id); ui.close(); }
+                        if ui.button("Select faces with this material").clicked() { if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) { let fs: HashSet<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| f.m == Some(id)).map(|(i, _)| i).collect(); let _ = ops::set_mode(scene, &mut self.sel, Mode::Face); self.sel.faces = fs; self.sel.touch(); } ui.close(); }
+                        if ui.button("Duplicate").clicked() { if let Some(m) = scene.mat(id).cloned() { let nid = scene.new_material(&format!("{}_copy", m.name), m.tex); let n = scene.mat_mut(nid).unwrap(); let (i, nm) = (n.id, n.name.clone()); *n = Material { id: i, name: nm, ..m }; self.active_mat = Some(nid); self.commit(scene, "dup material"); } ui.close(); }
+                        if ui.add_enabled(scene.materials.len() > 1, egui::Button::new("Delete")).clicked() { scene.materials.retain(|m| m.id != id); let fb = scene.materials[0].id; for o in scene.objects.iter_mut().filter(|o| o.is_mesh()) { if o.mesh.faces.iter().any(|f| f.m == Some(id)) { for f in o.mesh_mut().faces.iter_mut() { if f.m == Some(id) { f.m = Some(fb); } } } } if self.active_mat == Some(id) { self.active_mat = Some(fb); } scene.touch(); self.commit(scene, "delete material"); ui.close(); }
+                    });
+                }
+                ui.menu_button("+", |ui| {
+                    ui.label("New material from shared texture:");
+                    let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
+                    if texs.is_empty() { ui.weak("(no textures yet - make some in PAINT / GENERATE)"); }
+                    for (id, name) in texs { if ui.button(&name).clicked() { let m = scene.new_material(&name, Some(id)); self.active_mat = Some(m); self.commit(scene, "new material"); ui.close(); } }
+                    ui.separator(); if ui.button("Flat colour material").clicked() { let m = scene.new_material("colour", None); self.active_mat = Some(m); self.commit(scene, "new material"); ui.close(); }
+                });
+            }); });
+        });
+    }
+
+    // ------------------------------------------------------------ side panel
+    fn side_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.horizontal(|ui| { for (t, l) in [(SideTab::Scene, "SCENE"), (SideTab::Edit, "EDIT"), (SideTab::Look, "LOOK")] { if ui.selectable_label(self.side == t, l).clicked() { self.side = t; } } });
+        ui.separator();
+        egui::ScrollArea::vertical().show(ui, |ui| match self.side {
+            SideTab::Scene => { self.shelf(ui, scene, cx); self.scene_list(ui, scene); }
+            SideTab::Edit => { self.inspector(ui, scene); self.mesh_panel(ui, scene, cx); self.uv_panel(ui, scene, cx); self.shape_keys(ui, scene); }
+            SideTab::Look => { self.material_panel(ui, scene, cx); self.vcolor_panel(ui, scene); self.view_panel(ui, scene); self.env_panel(ui, scene); }
+        });
+    }
+
+    fn shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.collapsing("Shapes - drag in", |ui| {
+            ui.small("Drag a shape into the viewport (snaps to grid and surfaces) or click to drop it at the view centre.");
+            for (title, group) in [("", ""), ("FOLIAGE (brings its own leaf textures)", "foliage"), ("CHARACTER PARTS (Humanoid = posable, parented)", "character")] {
+                if !title.is_empty() { ui.small(title); }
+                ui.horizontal_wrapped(|ui| { for p in emesh::PRIMS.iter().filter(|p| p.group == group) { self.tile(ui, scene, cx, p.key, p.short, Some(p.key), None); } });
+            }
+            ui.small("LIGHTS & MARKERS");
+            ui.horizontal_wrapped(|ui| { for (k, l) in [("omni", "Light"), ("spot", "Spot"), ("dir", "Sun"), ("spawn", "Spawn"), ("empty", "Marker")] { self.tile(ui, scene, cx, &format!("ent:{k}"), l, None, Some(k)); } });
+        });
+    }
+    fn tile(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, id: &str, label: &str, prim: Option<&'static str>, ent: Option<&str>) {
+        let (rect, r) = ui.allocate_exact_size(vec2(56.0, 50.0), egui::Sense::click_and_drag()); let p = ui.painter_at(rect);
+        p.rect_filled(rect, 3.0, if r.hovered() { Color32::from_gray(52) } else { Color32::from_gray(36) });
+        let c = rect.center() - vec2(0.0, 6.0);
+        if let Some(k) = prim { for (poly, l) in shape_thumb(k) { let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect(); p.add(egui::Shape::convex_polygon(pts, Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8), egui::Stroke::new(0.8, Color32::from_rgb(29, 26, 21)))); } }
+        else { let col = match ent { Some("spawn") => Color32::from_rgb(126, 224, 75), Some("empty") => Color32::from_rgb(111, 168, 255), _ => Color32::from_rgb(255, 210, 63) }; p.circle_filled(c, 9.0, col); p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, Color32::BLACK)); }
+        p.text(rect.center_bottom() - vec2(0.0, 3.0), egui::Align2::CENTER_BOTTOM, label, egui::FontId::proportional(10.0), Color32::from_gray(200));
+        if r.drag_started() { self.shelf_drag = Some(id.to_string()); }
+        if r.clicked() { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); if let Some(e) = ent { ops::add_entity(scene, &mut self.sel, e, &pl); self.commit(scene, "add entity"); } else { let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, id, &pl, m).is_some() { self.commit(scene, "add shape"); } } }
+    }
+
+    fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        ui.separator(); ui.label(egui::RichText::new("Objects in this level").strong());
+        if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() { self.order = (scene.sgen, scene.ordered()); }
+        let order = self.order.1.clone(); let mut toggles: Vec<(ObjId, u8)> = vec![]; let mut clicks: Vec<(ObjId, bool)> = vec![];
+        egui::ScrollArea::vertical().id_salt("objlist").max_height(220.0).show_rows(ui, 18.0, order.len(), |ui, range| {
+            for k in range { let (i, depth) = order[k]; let Some(o) = scene.objects.get(i) else { continue };
+                ui.horizontal(|ui| { ui.add_space(depth as f32 * 12.0);
+                    let icon = match o.kind { ObjKind::Mesh => "[]", ObjKind::Light => "*", ObjKind::Spawn => "v", ObjKind::Empty => "<>", ObjKind::Bone => "/", ObjKind::Camera => "[c]" };
+                    let r = ui.selectable_label(self.sel.objs.contains(&o.id), format!("{icon} {}", o.name)); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers.shift))); }
+                    if o.is_mesh() && o.collision != Collision::None { ui.small("col"); }
+                    if ui.small_button(if o.visible { "V" } else { "-" }).on_hover_text("visible").clicked() { toggles.push((o.id, 0)); }
+                    if ui.small_button(if o.locked { "L" } else { "." }).on_hover_text("lock").clicked() { toggles.push((o.id, 1)); } }); } });
+        if scene.objects.is_empty() { ui.weak("Empty - press B and drag in the viewport"); }
+        for (id, shift) in clicks { if self.sel.mode != Mode::Object { self.set_mode(scene, Mode::Object); } let mut ids = if shift { self.sel.objs.clone() } else { vec![] }; ids.retain(|i| *i != id); ids.push(id); self.sel.set_objs(ids, scene); }
+        for (id, k) in toggles { if let Some(o) = scene.obj_mut(id) { if k == 0 { o.visible = !o.visible; } else { o.locked = !o.locked; } } scene.touch(); self.commit(scene, if k == 0 { "visibility" } else { "lock" }); }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); } if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); }
+            if ui.button("Join").clicked() { self.run(scene, |s, sel| ops::join(s, sel)); } if ui.button("Parent -> active").clicked() { self.run(scene, |s, sel| ops::parent_to_active(s, sel)); }
+            if ui.button("Unparent").clicked() { self.run(scene, |s, sel| ops::clear_parent(s, sel)); } if ui.button("Children").clicked() { ops::select_children(scene, &mut self.sel); }
+        });
+    }
+
+    fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        ui.label(egui::RichText::new("Selected object").strong());
+        let Some(id) = self.sel.active() else { ui.weak("Nothing selected."); return }; let Some(mut o) = scene.obj(id).cloned() else { return };
+        let (mut changed, mut done, mut structural) = (false, false, false);
+        ui.horizontal(|ui| { ui.label("name"); let r = ui.text_edit_singleline(&mut o.name); if r.lost_focus() && r.changed() { o.name = scene.unique_name(&o.name, Some(id)); scene.reindex(); structural = true; done = true; changed = true; } });
+        let (c1, d1) = Self::f3(ui, "pos", &mut o.pos, 0.05, false); let (c2, d2) = Self::f3(ui, "rot", &mut o.rot, 1.0, true); let (c3, d3) = Self::f3(ui, "scale", &mut o.scl, 0.02, false); changed |= c1 | c2 | c3; done |= d1 | d2 | d3;
+        if o.is_mesh() {
+            ui.horizontal(|ui| { ui.label("collide"); egui::ComboBox::from_id_salt("collide").selected_text(o.collision.label()).show_ui(ui, |ui| { for c in Collision::ALL { if ui.selectable_value(&mut o.collision, c, c.label()).changed() { changed = true; done = true; structural = true; } } }); });
+        }
+        if let Some(l) = &mut o.light { ui.horizontal(|ui| { ui.label("kind"); for (k, n) in [(LightKind::Omni, "Omni"), (LightKind::Spot, "Spot"), (LightKind::Dir, "Sun")] { if ui.selectable_value(&mut l.kind, k, n).changed() { changed = true; done = true; structural = true; } } });
+            ui.horizontal(|ui| { ui.label("color"); if ui.color_edit_button_rgb(&mut l.color).changed() { changed = true; done = true; structural = true; } ui.label("energy"); let r = ui.add(egui::DragValue::new(&mut l.energy).speed(0.05).range(0.0..=100.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } });
+            ui.horizontal(|ui| { ui.label("range"); let r = ui.add(egui::DragValue::new(&mut l.range).speed(0.1).range(0.1..=500.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } if l.kind == LightKind::Spot { ui.label("angle"); let r = ui.add(egui::DragValue::new(&mut l.angle).range(1.0..=89.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } } }); }
+        if o.kind == ObjKind::Bone { ui.horizontal(|ui| { ui.label("length"); let r = ui.add(egui::DragValue::new(&mut o.length).speed(0.02).range(0.02..=100.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } }); ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone."); }
+        if let Some(c) = &mut o.cam { ui.horizontal(|ui| { ui.label("fov"); let r = ui.add(egui::DragValue::new(&mut c.fov).range(5.0..=120.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } ui.label("near"); let r = ui.add(egui::DragValue::new(&mut c.near).speed(0.01).range(0.01..=10.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } ui.label("far"); let r = ui.add(egui::DragValue::new(&mut c.far).speed(1.0).range(1.0..=5000.0)); if r.changed() { changed = true; structural = true; } if r.drag_stopped() || r.lost_focus() { done = true; } });
+            let fov = c.fov; if ui.button("Look through").clicked() { let w = scene.world_of(id); self.cam.look_through(w, fov); } }
+        if o.kind != ObjKind::Light { ui.separator(); ui.small("custom properties -> glTF extras"); let keys: Vec<String> = o.props.keys().cloned().collect(); let mut del = None;
+            for k in keys { ui.horizontal(|ui| { ui.label(&k); let v = o.props.get_mut(&k).unwrap(); let r = ui.text_edit_singleline(v); if r.lost_focus() && r.changed() { changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
+            if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
+            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
+        if o.is_mesh() { ui.horizontal_wrapped(|ui| { if ui.button("Apply scale").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } if ui.button("Origin->center").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
+            if ui.button("Mirror X").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 0)); } if ui.button("Mirror Z").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 2)); } }); }
+        if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; } if structural { scene.touch(); } else { scene.touch_xf(); } }
+        if done && changed { self.commit(scene, "inspector"); }
+    }
+
+    fn mesh_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
+        ui.separator(); ui.label(egui::RichText::new("Edit geometry").strong());
+        let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) else { ui.weak("Select a mesh. Tab toggles edit mode - 1 vert, 2 edge, 3 face."); return };
+        let (verts, faces) = (o.mesh.verts.len(), o.mesh.faces.len()); let sym = o.sym_x;
+        ui.small(format!("{verts} verts, {faces} faces"));
+        if self.sel.mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit faces").clicked() { self.set_mode(scene, Mode::Face); } if ui.button("Edit verts").clicked() { self.set_mode(scene, Mode::Vertex); } if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); } }); return; }
+        ui.small(format!("{}: {} selected", self.sel.mode.label(), self.sel.sub_count()));
+        ui.horizontal(|ui| { ui.label("extrude"); ui.add(egui::DragValue::new(&mut self.extrude_dist).speed(0.05)); if ui.button("Go (S-E)").clicked() { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Inset").clicked() { let t = self.inset_t; self.run(scene, |s, sel| ops::inset(s, sel, t)); } if ui.button("Subdivide").clicked() { self.run(scene, |s, sel| ops::subdivide(s, sel)); }
+            if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); } if ui.button("Merge verts").clicked() { self.run(scene, |s, sel| ops::weld(s, sel, 0.02)); }
+            if ui.button("Make face").clicked() { let m = self.active_mat; self.run(scene, |s, sel| ops::make_face_from_verts(s, sel, m)); } if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); }
+            if ui.button("Separate (P)").clicked() { self.run(scene, |s, sel| ops::separate(s, sel)); } if ui.button("Snap->grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
+            if ui.button("Linked (L)").clicked() { ops::select_linked(scene, &mut self.sel); } if ui.button("Grow").clicked() { ops::grow(scene, &mut self.sel); } if ui.button("Invert").clicked() { ops::invert(scene, &mut self.sel); }
+            if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); } });
+        ui.separator(); ui.small("hard-surface & characters");
+        ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
+        ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
+        let mut s = sym; if ui.checkbox(&mut s, "Mirror-X editing (symmetry)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.sym_x = s; } self.commit(scene, "mirror editing"); } }
+        ui.horizontal_wrapped(|ui| { if ui.button("Symmetrize +X->-X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, 1.0)); } if ui.button("Symmetrize -X->+X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, -1.0)); } });
+    }
+
+    fn uv_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.separator(); ui.label(egui::RichText::new("Texture mapping").strong());
+        let Some((id, faces)) = ops::target_faces(scene, &self.sel) else { ui.weak("Select faces (3) or an object to edit mapping."); return };
+        let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else { ui.weak("No faces selected."); return };
+        let mut tx = f0.tx; let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
+        ui.horizontal(|ui| { ui.label("texture"); ui.label(mname); if ui.small_button("Assign active").clicked() { if let Some(m) = self.active_mat { let s = self.sel.clone(); self.run(scene, |sc, _| ops::assign_material(sc, &s, m)); } } });
+        ui.small(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel));
+        let mut ch = false; let mut done = false;
+        for (l, a, b, sp) in [("offset", 0, 1, 1.0), ("scale", 2, 3, 0.05)] { ui.horizontal(|ui| { ui.label(l); for k in [a, b] { let v = match k { 0 => &mut tx.ox, 1 => &mut tx.oy, 2 => &mut tx.sx, _ => &mut tx.sy }; let r = ui.add(egui::DragValue::new(v).speed(sp)); if r.changed() { ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } } }); }
+        ui.horizontal(|ui| { ui.label("rotate"); let r = ui.add(egui::DragValue::new(&mut tx.rot).speed(1.0)); if r.changed() { ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } });
+        if ch { let t = tx; let s = self.sel.clone(); let _ = ops::edit_tx(scene, &s, "uv", move |f| { f.tx.ox = t.ox; f.tx.oy = t.oy; f.tx.sx = t.sx; f.tx.sy = t.sy; f.tx.rot = t.rot; f.tx.auto = true; }); }
+        if done && ch { self.commit(scene, "uv"); }
+        ui.horizontal_wrapped(|ui| {
+            let s = self.sel.clone();
+            if ui.button("Reset").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset uv", |f| f.tx = emesh::Tx::default())); }
+            if ui.button("Fit to face").clicked() { let dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| cx.shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect(); let sz = move |m: Option<u32>| m.and_then(|m| dims.get(&m).copied()).unwrap_or((64, 64)); self.run(scene, |sc, _| ops::fit_uv(sc, &s, &sz)); }
+            if ui.button("Rot +90").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| { f.tx.rot = (f.tx.rot + 90.0) % 360.0; f.tx.auto = true; })); }
+            if ui.button("Flip U").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sx = -f.tx.sx)); } if ui.button("Flip V").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sy = -f.tx.sy)); } });
+        ui.horizontal(|ui| { ui.label("density px/u"); let mut t = scene.texel; let r = ui.add(egui::DragValue::new(&mut t).range(1.0..=512.0)); if r.changed() { scene.texel = t; scene.touch(); } if r.drag_stopped() || r.lost_focus() { self.commit(scene, "texel density"); } });
+    }
+
+    fn shape_keys(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        ui.separator(); ui.collapsing("Shape keys (bendy meshes)", |ui| {
+            let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else { ui.weak("Select a mesh."); return };
+            ui.small("A shape key is a deformed copy of the mesh; it exports as a glTF morph target.");
+            let n = scene.obj(id).unwrap().morphs.len(); let mut del = None; let mut changed = false;
+            for i in 0..n { let o = scene.obj_mut(id).unwrap(); let m = &mut o.morphs[i]; ui.horizontal(|ui| { changed |= ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed(); changed |= ui.add(egui::Slider::new(&mut m.weight, 0.0..=1.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
+            if let Some(i) = del { scene.obj_mut(id).unwrap().morphs.remove(i); changed = true; }
+            if ui.button("+ New shape key (copy of mesh)").clicked() { let o = scene.obj_mut(id).unwrap(); let v = o.mesh.verts.clone(); let name = format!("Key{}", o.morphs.len() + 1); o.morphs.push(Morph { name, weight: 0.0, verts: v }); changed = true; self.set_mode(scene, Mode::Vertex); ui.ctx().request_repaint(); }
+            if changed { scene.touch(); self.commit(scene, "shape keys"); }
+        });
+    }
+
+    fn material_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        ui.label(egui::RichText::new("Texture & material").strong());
+        let Some(mid) = self.active_mat else { return }; let Some(mut m) = scene.mat(mid).cloned() else { return }; let before = m.clone();
+        ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(&mut m.name); });
+        ui.horizontal(|ui| { ui.label("texture"); let cur = m.tex.and_then(|t| cx.shared.texture(t)).map(|t| t.name.clone()).unwrap_or("- none -".into());
+            egui::ComboBox::from_id_salt("mtex").selected_text(cur).show_ui(ui, |ui| { ui.selectable_value(&mut m.tex, None, "- none -"); for t in &cx.shared.textures { ui.selectable_value(&mut m.tex, Some(t.id), &t.name); } }); });
+        ui.horizontal(|ui| { ui.label("tint"); ui.color_edit_button_rgb(&mut m.color); ui.label("emissive"); ui.color_edit_button_rgb(&mut m.emissive); ui.add(egui::DragValue::new(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0)); });
+        ui.horizontal(|ui| { ui.label("alpha"); egui::ComboBox::from_id_salt("malpha").selected_text(m.alpha.label()).show_ui(ui, |ui| { for a in [AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend] { ui.selectable_value(&mut m.alpha, a, a.label()); } }); if m.alpha == AlphaMode::Cutout { ui.add(egui::DragValue::new(&mut m.cutoff).speed(0.01).range(0.0..=1.0)); } });
+        ui.horizontal(|ui| { ui.checkbox(&mut m.unlit, "unlit (vertex-lit)"); ui.checkbox(&mut m.double_sided, "double sided"); });
+        ui.horizontal(|ui| { ui.label("rough"); ui.add(egui::DragValue::new(&mut m.roughness).speed(0.01).range(0.0..=1.0)); ui.label("metal"); ui.add(egui::DragValue::new(&mut m.metallic).speed(0.01).range(0.0..=1.0)); });
+        if m != before { if let Some(t) = scene.mat_mut(mid) { *t = m; } scene.touch(); self.commit(scene, "material"); }
+    }
+    fn vcolor_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        ui.separator(); ui.collapsing("Vertex color (painted light)", |ui| {
+            ui.horizontal(|ui| { ui.label("color"); ui.color_edit_button_rgb(&mut self.paint_color); if ui.button("Apply to selection").clicked() { let c = render::lin3(self.paint_color); self.run(scene, |s, sel| ops::apply_vertex_color(s, sel, c)); } });
+            ui.horizontal(|ui| { ui.label("radius"); ui.add(egui::DragValue::new(&mut self.paint_radius).speed(0.05).range(0.05..=20.0)); ui.label("strength"); ui.add(egui::Slider::new(&mut self.paint_strength, 0.05..=1.0)); });
+            ui.small("Brush: press C then drag. Shift lightens, Alt resets.");
+            ui.horizontal_wrapped(|ui| { if ui.button("Reset white").clicked() { self.run(scene, |s, sel| ops::apply_vertex_color(s, sel, [1.0; 3])); } if ui.button("Bake sun light").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::bake_light(sc, &s, false)); }
+                if ui.button("Height gradient").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::bake_light(sc, &s, true)); } ui.checkbox(&mut self.view.colors_on, "show colors"); });
+        });
+    }
+    fn view_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
+        ui.separator(); ui.label(egui::RichText::new("View & PSX look").strong());
+        ui.horizontal(|ui| { ui.label("shading"); for (v, l) in [(0u8, "Textured+lit"), (1, "Unlit"), (2, "Flat color")] { ui.selectable_value(&mut self.view.shading, v, l); } });
+        ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)"); ui.checkbox(&mut self.view.game, "game lighting"); ui.checkbox(&mut self.view.grid, "grid"); ui.checkbox(&mut self.view.xray, "x-ray edit"); ui.checkbox(&mut self.view.wire, "wireframe"); });
+        ui.horizontal(|ui| { ui.label("PSX res"); for v in [240u32, 320, 480, 640] { ui.selectable_value(&mut self.view.psx_res, v, format!("{v}")); } });
+        ui.horizontal(|ui| { ui.label("gizmo"); ui.selectable_value(&mut self.local_space, false, "World"); ui.selectable_value(&mut self.local_space, true, "Local"); });
+    }
+    fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        ui.separator(); ui.collapsing("Environment (sun / fog / ambient)", |ui| {
+            let before = scene.env.clone(); let e = &mut scene.env;
+            ui.horizontal(|ui| { ui.checkbox(&mut e.sun.on, "sun"); ui.color_edit_button_rgb(&mut e.sun.color); ui.label("energy"); ui.add(egui::DragValue::new(&mut e.sun.energy).speed(0.05)); });
+            ui.horizontal(|ui| { ui.label("yaw"); ui.add(egui::DragValue::new(&mut e.sun.yaw)); ui.label("pitch"); ui.add(egui::DragValue::new(&mut e.sun.pitch)); });
+            ui.horizontal(|ui| { ui.label("ambient"); ui.color_edit_button_rgb(&mut e.ambient); ui.add(egui::DragValue::new(&mut e.ambient_energy).speed(0.05)); });
+            ui.horizontal(|ui| { ui.checkbox(&mut e.fog.on, "fog"); ui.color_edit_button_rgb(&mut e.fog.color); ui.checkbox(&mut e.fog.exp, "exp"); });
+            ui.horizontal(|ui| { ui.label("near"); ui.add(egui::DragValue::new(&mut e.fog.near)); ui.label("far"); ui.add(egui::DragValue::new(&mut e.fog.far)); ui.label("dens"); ui.add(egui::DragValue::new(&mut e.fog.density).speed(0.005)); });
+            ui.horizontal(|ui| { ui.label("sky"); ui.color_edit_button_rgb(&mut e.sky.top); ui.color_edit_button_rgb(&mut e.sky.horizon); ui.color_edit_button_rgb(&mut e.sky.ground); });
+            ui.horizontal(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tonemap").selected_text(e.tonemap.clone()).show_ui(ui, |ui| { for t in ["linear", "reinhard", "filmic", "aces"] { ui.selectable_value(&mut e.tonemap, t.to_string(), t); } }); });
+            ui.horizontal(|ui| { ui.label("level name"); ui.text_edit_singleline(&mut scene.name); });
+            let changed = format!("{:?}", scene.env) != format!("{:?}", before); if changed { scene.touch(); self.commit(scene, "environment"); }
+        });
+    }
+}
+
+impl Tab for BuildTab {
+    fn id(&self) -> &'static str { "build" }
+    fn title(&self) -> &'static str { "BUILD" }
+    fn ready(&self) -> bool { self.rendered }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let handle = self.handle.clone(); let mut guard = handle.write().unwrap(); let scene: &mut BuildScene = &mut guard;
+        self.ensure_defaults(scene, cx);
+        if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
+        let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
+        egui::Panel::left("build_tools").exact_size(110.0).show(ui, |ui| self.tool_panel(ui, scene));
+        egui::Panel::right("build_side").default_size(330.0).show(ui, |ui| self.side_panel(ui, scene, cx));
+        egui::Panel::bottom("build_strip").show(ui, |ui| self.strip(ui, scene, cx));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.viewport(ui, scene, cx); });
+    }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.handle.read().unwrap().to_entries() }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        if let Some(s) = BuildScene::from_entries(e) { let mut g = self.handle.write().unwrap(); *g = s; self.sel = Sel::default(); self.picker.invalidate(); self.undo.clear(); self.initialized = true; self.active_mat = g.materials.first().map(|m| m.id); let sc = g.clone(); drop(g); self.push_snap(&sc, "open"); }
+    }
+    fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
+}

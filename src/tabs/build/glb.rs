@@ -1,0 +1,140 @@
+//! GLB export (meshes grouped per material, vertex colours, shape keys, lights, cameras, bones as named nodes, collision suffixes,
+//! custom props as extras) and the Godot bundle (.glb + textures + environment + .tscn + post-import script).
+use super::{emesh::*, model::*, render::lin3};
+use crate::tabs::Shared;
+use anyhow::Result;
+use glam::Vec3;
+use rayon::prelude::*;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+pub fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect(); let t = r.trim_matches('_'); if t.is_empty() { "unnamed".into() } else { t.to_string() } }
+/// Unique glTF node names per object (collision suffix appended to meshes).
+pub fn export_names(scene: &BuildScene) -> HashMap<ObjId, String> {
+    let mut used = HashSet::new(); let mut m = HashMap::new();
+    for o in &scene.objects { let base = slug(&o.name) + if o.is_mesh() { o.collision.suffix() } else { "" }; let mut n = base.clone(); let mut i = 1; while !used.insert(n.clone()) { i += 1; n = format!("{base}_{i}"); } m.insert(o.id, n); }
+    m
+}
+fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> { use image::ImageEncoder; let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(px, w, h, image::ExtendedColorType::Rgba8)?; Ok(o) }
+
+struct Bin { data: Vec<u8>, views: Vec<Value>, accs: Vec<Value> }
+impl Bin {
+    fn view(&mut self, bytes: &[u8]) -> usize { while self.data.len() % 4 != 0 { self.data.push(0); } let off = self.data.len(); self.data.extend_from_slice(bytes); self.views.push(json!({"buffer": 0, "byteOffset": off, "byteLength": bytes.len()})); self.views.len() - 1 }
+    fn f32s(&mut self, v: &[f32], ty: &str, count: usize, mm: Option<([f32; 3], [f32; 3])>) -> usize {
+        let bv = self.view(bytemuck::cast_slice(v)); let mut a = json!({"bufferView": bv, "componentType": 5126, "count": count, "type": ty}); if let Some((mn, mx)) = mm { a["min"] = json!(mn); a["max"] = json!(mx); } self.accs.push(a); self.accs.len() - 1
+    }
+}
+
+/// Build a binary glTF for the whole scene. Returns the .glb bytes.
+pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
+    let names = export_names(scene); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
+    let mut nodes: Vec<Value> = vec![]; let mut meshes = vec![]; let mut materials: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut lights: Vec<Value> = vec![]; let mut cameras: Vec<Value> = vec![];
+    // textures (PNG encode in parallel) + materials
+    let used_tex: Vec<u32> = { let mut v: Vec<u32> = scene.materials.iter().filter_map(|m| m.tex).filter(|t| shared.texture(*t).is_some()).collect(); v.sort_unstable(); v.dedup(); v };
+    let pngs: Vec<Vec<u8>> = used_tex.par_iter().map(|t| { let s = shared.texture(*t).unwrap(); png(s.w, s.h, &s.rgba).unwrap_or_default() }).collect();
+    let mut tex_index: HashMap<u32, usize> = HashMap::new();
+    for (k, t) in used_tex.iter().enumerate() { let bv = bin.view(&pngs[k]); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&shared.texture(*t).unwrap().name)})); textures.push(json!({"source": k, "sampler": 0})); tex_index.insert(*t, k); }
+    let mut mat_index: HashMap<MatId, usize> = HashMap::new(); let mut unlit = false;
+    for m in &scene.materials {
+        let c = lin3(m.color); let mut pbr = json!({"baseColorFactor": [c[0], c[1], c[2], 1.0], "metallicFactor": m.metallic, "roughnessFactor": m.roughness});
+        if let Some(i) = m.tex.and_then(|t| tex_index.get(&t)) { pbr["baseColorTexture"] = json!({"index": i}); }
+        let mut j = json!({"name": slug(&m.name), "pbrMetallicRoughness": pbr, "doubleSided": m.double_sided, "alphaMode": match m.alpha { AlphaMode::Opaque => "OPAQUE", AlphaMode::Cutout => "MASK", AlphaMode::Blend => "BLEND" }});
+        if m.alpha == AlphaMode::Cutout { j["alphaCutoff"] = json!(m.cutoff); }
+        let e = lin3(m.emissive); if e.iter().any(|v| *v > 0.0) { j["emissiveFactor"] = json!([(e[0] * m.emissive_strength).min(1.0), (e[1] * m.emissive_strength).min(1.0), (e[2] * m.emissive_strength).min(1.0)]); }
+        if m.unlit { j["extensions"] = json!({"KHR_materials_unlit": {}}); unlit = true; }
+        mat_index.insert(m.id, materials.len()); materials.push(j);
+    }
+    let default_mat = materials.len(); materials.push(json!({"name": "default", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
+    // nodes
+    let mut node_of: HashMap<ObjId, usize> = HashMap::new();
+    for o in &scene.objects {
+        let mut n = json!({"name": names[&o.id]}); let q = o.quat();
+        if o.pos != [0.0; 3] { n["translation"] = json!(o.pos); } if o.rot != [0.0; 3] { n["rotation"] = json!([q.x, q.y, q.z, q.w]); } if o.scl != [1.0; 3] { n["scale"] = json!(o.scl); }
+        let mut extras = serde_json::Map::new(); for (k, v) in &o.props { extras.insert(k.clone(), json!(v)); }
+        match o.kind {
+            ObjKind::Mesh if !o.mesh.faces.is_empty() => {
+                let (mesh, morph_names) = build_mesh_json(o, &mut bin, &mat_index, default_mat); meshes.push(mesh); n["mesh"] = json!(meshes.len() - 1);
+                if !morph_names.is_empty() { meshes.last_mut().unwrap()["extras"] = json!({"targetNames": morph_names}); }
+            }
+            ObjKind::Light => { let l = o.light.clone().unwrap_or_default(); let c = lin3(l.color);
+                let mut lj = json!({"name": names[&o.id], "color": c, "intensity": l.energy, "type": match l.kind { LightKind::Omni => "point", LightKind::Spot => "spot", LightKind::Dir => "directional" }});
+                if l.kind != LightKind::Dir { lj["range"] = json!(l.range); } if l.kind == LightKind::Spot { lj["spot"] = json!({"innerConeAngle": l.angle.to_radians() * 0.8, "outerConeAngle": l.angle.to_radians()}); }
+                lights.push(lj); n["extensions"] = json!({"KHR_lights_punctual": {"light": lights.len() - 1}}); }
+            ObjKind::Camera => { let c = o.cam.clone().unwrap_or_default(); cameras.push(json!({"type": "perspective", "perspective": {"yfov": c.fov.to_radians(), "znear": c.near, "zfar": c.far, "aspectRatio": 16.0 / 9.0}})); n["camera"] = json!(cameras.len() - 1); }
+            ObjKind::Bone => { extras.insert("kiln_class".into(), json!("bone")); extras.insert("kiln_length".into(), json!(o.length)); }
+            ObjKind::Spawn | ObjKind::Empty => { extras.entry("kiln_class").or_insert(json!(o.props.get("class").cloned().unwrap_or_else(|| o.kind.label().into()))); }
+            _ => {}
+        }
+        if !extras.is_empty() { n["extras"] = Value::Object(extras); }
+        node_of.insert(o.id, nodes.len()); nodes.push(n);
+    }
+    let mut roots = vec![];
+    for (i, o) in scene.objects.iter().enumerate() {
+        let me = node_of[&o.id]; let ok = o.parent.filter(|p| scene.obj(*p).is_some() && !scene.obj(*p).is_some_and(|po| scene.is_descendant(po, o.id)));
+        match ok { Some(p) => { let pn = node_of[&p]; nodes[pn]["children"].as_array_mut().map(|a| a.push(json!(me))).unwrap_or_else(|| nodes[pn]["children"] = json!([me])); } None => roots.push(me) } let _ = i;
+    }
+    let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
+    if !meshes.is_empty() { root["meshes"] = json!(meshes); } if !textures.is_empty() { root["textures"] = json!(textures); root["images"] = json!(images); root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]); }
+    if !cameras.is_empty() { root["cameras"] = json!(cameras); }
+    let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); }
+    if !used.is_empty() { root["extensionsUsed"] = json!(used); }
+    let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } let mut b = bin.data; while b.len() % 4 != 0 { b.push(0); }
+    let total = 12 + 8 + js.len() + 8 + b.len(); let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
+    out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
+    out.extend_from_slice(&(b.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&b); Ok(out)
+}
+
+fn build_mesh_json(o: &Object, bin: &mut Bin, mat_index: &HashMap<MatId, usize>, default_mat: usize) -> (Value, Vec<String>) {
+    let m = &*o.mesh; let mut order: Vec<usize> = (0..m.faces.len()).collect(); order.sort_by_key(|&f| m.faces[f].m.map(|x| x as i64).unwrap_or(-1));
+    let morphs: Vec<&Morph> = o.morphs.iter().filter(|mo| mo.verts.len() == m.verts.len()).collect();
+    let mut prims = vec![]; let mut i = 0;
+    while i < order.len() {
+        let mt = m.faces[order[i]].m; let mut j = i; while j < order.len() && m.faces[order[j]].m == mt { j += 1; }
+        let (mut pos, mut nrm, mut uv, mut col): (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) = (vec![], vec![], vec![], vec![]); let mut corner: Vec<u32> = vec![];
+        for &fi in &order[i..j] { let f = &m.faces[fi]; let n = m.face_normal(f);
+            let push = |c: usize, pos: &mut Vec<f32>, nrm: &mut Vec<f32>, uv: &mut Vec<f32>, col: &mut Vec<f32>, corner: &mut Vec<u32>| { pos.extend_from_slice(&m.verts[f.v[c] as usize]); nrm.extend_from_slice(&n.to_array()); let u = f.uv.get(c).copied().unwrap_or([0.0; 2]); uv.extend_from_slice(&[u[0], 1.0 - u[1]]); col.extend_from_slice(&f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3])); corner.push(f.v[c]); };
+            for k in 1..f.v.len().saturating_sub(1) { for c in [0, k, k + 1] { push(c, &mut pos, &mut nrm, &mut uv, &mut col, &mut corner); } } }
+        let count = pos.len() / 3; let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
+        let attrs = json!({"POSITION": bin.f32s(&pos, "VEC3", count, Some((mn, mx))), "NORMAL": bin.f32s(&nrm, "VEC3", count, None), "TEXCOORD_0": bin.f32s(&uv, "VEC2", count, None), "COLOR_0": bin.f32s(&col, "VEC3", count, None)});
+        let mut prim = json!({"attributes": attrs, "material": mt.and_then(|x| mat_index.get(&x).copied()).unwrap_or(default_mat), "mode": 4});
+        if !morphs.is_empty() { let t: Vec<Value> = morphs.iter().map(|mo| { let d: Vec<f32> = corner.iter().flat_map(|&v| { let (a, b) = (mo.verts[v as usize], m.verts[v as usize]); [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }).collect(); json!({"POSITION": bin.f32s(&d, "VEC3", count, None)}) }).collect(); prim["targets"] = json!(t); }
+        prims.push(prim); i = j;
+    }
+    let mut mesh = json!({"name": slug(&o.name), "primitives": prims}); if !morphs.is_empty() { mesh["weights"] = json!(morphs.iter().map(|m| m.weight).collect::<Vec<_>>()); }
+    (mesh, morphs.iter().map(|m| slug(&m.name)).collect())
+}
+
+fn num(v: f32) -> String { format!("{}", (v * 100000.0).round() / 100000.0) }
+fn col(c: [f32; 3]) -> String { format!("Color({}, {}, {}, 1)", num(c[0]), num(c[1]), num(c[2])) }
+pub fn env_tres(e: &Env) -> String {
+    let tone = match e.tonemap.as_str() { "linear" => 0, "reinhard" => 1, "filmic" => 2, _ => 3 };
+    format!("[gd_resource type=\"Environment\" load_steps=3 format=3]\n\n[sub_resource type=\"ProceduralSkyMaterial\" id=\"sky_mat\"]\nsky_top_color = {}\nsky_horizon_color = {}\nsky_curve = 0.15\nground_bottom_color = {}\nground_horizon_color = {}\nground_curve = 0.05\n\n[sub_resource type=\"Sky\" id=\"sky\"]\nsky_material = SubResource(\"sky_mat\")\n\n[resource]\nbackground_mode = 2\nsky = SubResource(\"sky\")\nambient_light_source = 2\nambient_light_color = {}\nambient_light_energy = {}\ntonemap_mode = {}\nfog_enabled = {}\nfog_mode = {}\nfog_light_color = {}\nfog_density = {}\nfog_depth_begin = {}\nfog_depth_end = {}\nglow_enabled = {}\nglow_intensity = {}\n",
+        col(e.sky.top), col(e.sky.horizon), col(e.sky.ground), col(e.sky.horizon), col(e.ambient), num(e.ambient_energy), tone, e.fog.on, if e.fog.exp { 0 } else { 1 }, col(e.fog.color), num(e.fog.density), num(e.fog.near), num(e.fog.far), e.glow, num(e.glow_intensity))
+}
+const POST_IMPORT: &str = "@tool\n# KILN post-import script: gives plain materials a crisp PSX-style nearest filter.\n# Use: select the .glb in FileSystem > Import dock > Advanced... > Root Script, and pick this file.\nextends EditorScenePostImport\n\nfunc _post_import(scene: Node) -> Object:\n\t_walk(scene)\n\treturn scene\n\nfunc _walk(n: Node) -> void:\n\tif n is MeshInstance3D and n.mesh:\n\t\tfor s in n.mesh.get_surface_count():\n\t\t\tvar m := n.mesh.surface_get_material(s)\n\t\t\tif m is BaseMaterial3D:\n\t\t\t\tm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS\n\tfor c in n.get_children():\n\t\t_walk(c)\n";
+/// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script. `res` = "res://levels/foo".
+pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
+    let mut seen = HashSet::new(); for m in &scene.materials { if let Some(t) = m.tex.and_then(|t| shared.texture(t)) { if seen.insert(t.id) { files.push((format!("textures/{}.png", slug(&t.name)), png(t.w, t.h, &t.rgba)?)); } } }
+    files.push((format!("{base}_env.tres"), env_tres(&scene.env).into_bytes())); files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
+    let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n");
+    if e.sun.on { let d = e.sun_dir(); let z = -d.normalize(); let x = Vec3::Y.cross(z).normalize_or_zero(); let y = z.cross(x); // look along d
+        nodes += &format!("\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D({}, 0, 10, 0)\nlight_color = {}\nlight_energy = {}\nshadow_enabled = true\n", [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", "), col(e.sun.color), num(e.sun.energy)); }
+    files.push((format!("{base}.tscn"), format!("[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]\n[ext_resource type=\"Environment\" path=\"{res}/{base}_env.tres\" id=\"2\"]\n\n{nodes}").into_bytes()));
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn glb_roundtrip_parses() {
+        let mut s = BuildScene::default(); let mut sh = Shared::default(); let t = sh.add_texture("chk", 2, 2, vec![255; 16]); let m = s.new_material("m", Some(t));
+        let id = s.add_mesh_object("Floor", make_box(2.0, 1.0, 2.0)); { let o = s.obj_mut(id).unwrap(); for f in o.mesh_mut().faces.iter_mut() { f.m = Some(m); } o.collision = Collision::Trimesh; }
+        let l = s.add_object("Lamp", ObjKind::Light); s.obj_mut(l).unwrap().light = Some(Light::default()); s.set_parent(l, Some(id));
+        let c = s.add_object("Cam", ObjKind::Camera); s.obj_mut(c).unwrap().cam = Some(CameraData::default());
+        let glb = export_glb(&s, &sh).unwrap(); assert_eq!(&glb[0..4], b"glTF"); let jl = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize; let j: Value = serde_json::from_slice(&glb[20..20 + jl]).unwrap();
+        assert_eq!(j["nodes"][0]["name"], "Floor-col"); assert_eq!(j["meshes"][0]["primitives"].as_array().unwrap().len(), 1); assert_eq!(j["accessors"][0]["count"], 36); assert!(j["cameras"].is_array() && j["extensions"]["KHR_lights_punctual"]["lights"].is_array());
+        assert_eq!(j["nodes"][0]["children"][0], 1);
+    }
+}
