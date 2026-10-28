@@ -1,0 +1,233 @@
+//! Scene / mesh editing operations (ports of editor.js). Each returns the undo label, or an error message for a toast.
+use super::{emesh::*, foliage, model::*, sel::*};
+use crate::tabs::Shared;
+use glam::{Mat4, Vec3};
+use rayon::prelude::*;
+use std::{collections::{HashMap, HashSet}, sync::Arc};
+
+pub type R = Result<&'static str, String>;
+fn active_mesh<'a>(scene: &'a BuildScene, sel: &Sel) -> Option<&'a Object> { sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) }
+fn with_mesh(scene: &mut BuildScene, sel: &mut Sel, label: &'static str, f: impl FnOnce(&mut Object, &mut Sel)) -> R {
+    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).ok_or("Select a mesh object first")?;
+    let o = scene.obj_mut(id).unwrap(); f(o, sel); o.fix_morphs(); sel.touch(); scene.touch(); Ok(label)
+}
+
+// ---------------------------------------------------------------- selection
+pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> Result<(), String> {
+    if m == sel.mode { return Ok(()); }
+    let o = active_mesh(scene, sel);
+    if m != Mode::Object && o.is_none() { return Err("Select a mesh object first".into()); }
+    if let (Some(o), true) = (o, sel.mode != Mode::Object && m != Mode::Object) {
+        let v = sel.sel_verts(&o.mesh); let from = sel.mode; let f = sel.faces.clone(); sel.clear_sub();
+        match m { Mode::Vertex => sel.verts = v, Mode::Edge => sel.edges = if from == Mode::Face { edges_of_faces(&o.mesh, &f) } else { edges_of_verts(&o.mesh, &v) }, _ => sel.faces = faces_of_verts(&o.mesh, &v, true) }
+    } else { sel.clear_sub(); }
+    sel.mode = m; sel.touch(); Ok(())
+}
+pub fn select_all(scene: &BuildScene, sel: &mut Sel) {
+    match (sel.mode, active_mesh(scene, sel)) {
+        (Mode::Object, _) => { let ids = scene.objects.iter().filter(|o| o.visible && !o.locked).map(|o| o.id).collect(); sel.set_objs(ids, scene); }
+        (m, Some(o)) => { sel.clear_sub(); match m { Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).collect(), Mode::Edge => sel.edges = EdgeTable::build(&o.mesh).edges.into_iter().collect(), _ => sel.faces = (0..o.mesh.faces.len()).collect() } sel.touch(); }
+        _ => {}
+    }
+}
+pub fn select_none(scene: &BuildScene, sel: &mut Sel) { if sel.mode == Mode::Object { sel.set_objs(vec![], scene); } else { sel.clear_sub(); sel.touch(); } }
+pub fn invert(scene: &BuildScene, sel: &mut Sel) {
+    let Some(o) = active_mesh(scene, sel) else { let ids = scene.objects.iter().filter(|o| !sel.objs.contains(&o.id)).map(|o| o.id).collect(); sel.set_objs(ids, scene); return };
+    match sel.mode { Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).filter(|v| !sel.verts.contains(v)).collect(), Mode::Face => sel.faces = (0..o.mesh.faces.len()).filter(|f| !sel.faces.contains(f)).collect(),
+        Mode::Edge => sel.edges = EdgeTable::build(&o.mesh).edges.into_iter().filter(|e| !sel.edges.contains(e)).collect(), Mode::Object => {} }
+    sel.touch();
+}
+pub fn select_linked(scene: &BuildScene, sel: &mut Sel) {
+    let Some(o) = active_mesh(scene, sel) else { return }; let m = &o.mesh;
+    let seeds: Vec<usize> = if sel.mode == Mode::Face { sel.faces.iter().copied().collect() } else { faces_of_verts(m, &sel.sel_verts(m), false).into_iter().collect() };
+    let mut all = HashSet::new(); for s in seeds { if !all.contains(&s) { all.extend(connected_faces(m, s)); } }
+    match sel.mode { Mode::Face => sel.faces = all, Mode::Vertex => sel.verts = verts_of_faces(m, &all), Mode::Edge => sel.edges = edges_of_faces(m, &all), _ => {} } sel.touch();
+}
+pub fn grow(scene: &BuildScene, sel: &mut Sel) {
+    let Some(o) = active_mesh(scene, sel) else { return }; let m = &o.mesh; let f = faces_of_verts(m, &sel.sel_verts(m), false); let nv = verts_of_faces(m, &f); sel.clear_sub();
+    match sel.mode { Mode::Vertex => sel.verts = nv, Mode::Face => sel.faces = f, Mode::Edge => sel.edges = edges_of_faces(m, &f), _ => {} } sel.touch();
+}
+pub fn select_children(scene: &BuildScene, sel: &mut Sel) {
+    let mut out: Vec<ObjId> = sel.objs.clone(); for o in &scene.objects { if !out.contains(&o.id) && sel.objs.iter().any(|a| scene.is_descendant(o, *a)) { out.push(o.id); } } sel.set_objs(out, scene);
+}
+
+// ---------------------------------------------------------------- object ops
+pub fn delete_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    if sel.mode == Mode::Object { if sel.objs.is_empty() { return Err("Nothing selected".into()); } let ids: HashSet<ObjId> = sel.objs.iter().copied().collect(); scene.delete_objects(&ids); sel.objs.clear(); sel.touch(); return Ok("delete"); }
+    with_mesh(scene, sel, "delete elements", |o, s| { let m = o.mesh_mut(); match s.mode { Mode::Face => delete_faces(m, &s.faces), Mode::Vertex => delete_verts(m, &s.verts), _ => delete_verts(m, &verts_of_edges(&s.edges)) } s.clear_sub(); })
+}
+pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    if sel.mode == Mode::Object {
+        let mut map = HashMap::new(); let mut ids = vec![]; let grid = scene.grid;
+        for &id in &sel.objs { let Some(s) = scene.obj(id).cloned() else { continue }; let nid = scene.alloc_obj_id(); let mut c = s.clone(); c.id = nid; c.name = scene.unique_name(&s.name, None); c.rev = next_gen();
+            if s.parent.is_none_or(|p| !sel.objs.contains(&p)) { c.pos[0] += grid; c.pos[2] += grid; } map.insert(id, nid); scene.objects.push(c); ids.push(nid); scene.reindex(); }
+        for &id in &ids { if let Some(o) = scene.obj_mut(id) { if let Some(p) = o.parent { if let Some(n) = map.get(&p) { o.parent = Some(*n); } } } }
+        scene.touch(); sel.set_objs(ids, scene); return Ok("duplicate");
+    }
+    if sel.mode != Mode::Face { return Err("Duplicate needs faces (press 3)".into()); }
+    with_mesh(scene, sel, "duplicate faces", |o, s| { let m = o.mesh_mut(); let mut map = HashMap::new(); let base = m.faces.len(); let mut fs: Vec<usize> = s.faces.iter().copied().collect(); fs.sort_unstable();
+        for fi in fs { let f = m.faces[fi].clone(); let v = f.v.iter().map(|&i| *map.entry(i).or_insert_with(|| { m.verts.push(m.verts[i as usize]); m.verts.len() as u32 - 1 })).collect(); m.faces.push(Face { v, ..f }); }
+        s.clear_sub(); for i in base..m.faces.len() { s.faces.insert(i); } })
+}
+pub fn join(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    let ids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.len() < 2 { return Err("Select 2+ meshes (active one is kept)".into()); }
+    let dst = *ids.last().unwrap(); let inv = scene.world_of(dst).inverse(); let mut merged = (*scene.obj(dst).unwrap().mesh).clone(); let mut rm = HashSet::new();
+    for &id in &ids[..ids.len() - 1] {
+        let sm = inv * scene.world_of(id); let det = sm.determinant() < 0.0; let src = scene.obj(id).unwrap().mesh.clone();
+        let kids: Vec<ObjId> = scene.objects.iter().filter(|o| o.parent == Some(id)).map(|o| o.id).collect();
+        for k in kids { scene.set_parent(k, Some(dst)); }
+        append_mesh(&mut merged, &src, &|p| sm.transform_point3(Vec3::from(p)).to_array(), det); rm.insert(id);
+    }
+    { let o = scene.obj_mut(dst).unwrap(); o.mesh = Arc::new(merged); o.rev = next_gen(); o.morphs.clear(); }
+    scene.delete_objects(&rm); sel.set_objs(vec![dst], scene); Ok("join")
+}
+pub fn separate(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Separate needs selected faces".into()); }
+    let id = sel.active().unwrap(); let (name, pos, rot, scl, col, parent) = { let o = scene.obj(id).ok_or("no object")?; (o.name.clone(), o.pos, o.rot, o.scl, o.collision, o.parent) };
+    let nm = { let o = scene.obj_mut(id).unwrap(); let f = sel.faces.clone(); let m = extract_faces(o.mesh_mut(), &f); o.morphs.clear(); m };
+    let n = scene.add_mesh_object(&format!("{name}_part"), nm); { let o = scene.obj_mut(n).unwrap(); o.pos = pos; o.rot = rot; o.scl = scl; o.collision = col; o.parent = parent; }
+    sel.clear_sub(); sel.mode = Mode::Object; sel.objs = vec![n]; sel.touch(); scene.touch(); Ok("separate")
+}
+pub fn apply_scale(scene: &mut BuildScene, sel: &Sel) -> R {
+    for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if !o.is_mesh() { continue; } let s = o.scl; let neg = s.iter().any(|v| *v < 0.0); let m = o.mesh_mut(); for p in m.verts.iter_mut() { *p = [p[0] * s[0], p[1] * s[1], p[2] * s[2]]; }
+        if neg { let a: Vec<usize> = (0..m.faces.len()).collect(); flip_faces(m, &a); } o.scl = [1.0; 3]; o.morphs.clear(); } }
+    scene.touch(); Ok("apply scale")
+}
+pub fn origin_to_center(scene: &mut BuildScene, sel: &Sel) -> R {
+    for &id in &sel.objs { let w = scene.world_of(id); let parent_inv = scene.obj(id).and_then(|o| o.parent).map(|p| scene.world_of(p).inverse()).unwrap_or(Mat4::IDENTITY);
+        if let Some(o) = scene.obj_mut(id) { if !o.is_mesh() || o.mesh.verts.is_empty() { continue; } let b = o.mesh.bounds(); let c = (b.min + b.max) * 0.5; let wc = parent_inv * w * c.extend(1.0); let m = o.mesh_mut(); for p in m.verts.iter_mut() { *p = [p[0] - c.x, p[1] - c.y, p[2] - c.z]; }
+            o.pos = [wc.x, wc.y, wc.z]; o.morphs.clear(); } }
+    scene.touch(); Ok("origin")
+}
+pub fn snap_to_grid(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    let g = scene.grid; let r = |v: f32| (v / g).round() * g;
+    if sel.mode == Mode::Object { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { o.pos = o.pos.map(r); } } scene.touch(); return Ok("snap"); }
+    let w = sel.active().map(|i| scene.world_of(i)).unwrap_or(Mat4::IDENTITY);
+    with_mesh(scene, sel, "snap verts", |o, s| { let vs = s.sel_verts(&o.mesh); let m = o.mesh_mut(); for i in vs { let p = w.transform_point3(Vec3::from(m.verts[i as usize])); let q = Vec3::new(r(p.x), r(p.y), r(p.z)); m.verts[i as usize] = w.inverse().transform_point3(q).to_array(); } })
+}
+pub fn parent_to_active(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    let act = sel.active().ok_or("Select children, then the parent last")?; let kids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| *i != act).collect(); if kids.is_empty() { return Err("Select child objects, then the parent last (it becomes active)".into()); }
+    for k in kids { scene.set_parent(k, Some(act)); } sel.touch(); Ok("parent")
+}
+pub fn clear_parent(scene: &mut BuildScene, sel: &mut Sel) -> R { for id in sel.objs.clone() { if scene.obj(id).is_some_and(|o| o.parent.is_some()) { scene.set_parent(id, None); } } sel.touch(); Ok("unparent") }
+
+// ---------------------------------------------------------------- mesh ops
+pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
+    if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude needs selected faces (press 3)".into()); }
+    with_mesh(scene, sel, "extrude", |o, s| { let f = s.faces.clone(); extrude_faces(o.mesh_mut(), &f, dist); })
+}
+pub fn inset(scene: &mut BuildScene, sel: &mut Sel, t: f32) -> R { if sel.mode != Mode::Face { return Err("Inset needs faces".into()); } with_mesh(scene, sel, "inset", |o, s| { let f = s.faces.clone(); inset_faces(o.mesh_mut(), &f, t); }) }
+pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel) -> R { if sel.mode != Mode::Face { return Err("Subdivide needs faces".into()); } with_mesh(scene, sel, "subdivide", |o, s| { let f = s.faces.clone(); subdivide_faces(o.mesh_mut(), &f); s.clear_sub(); }) }
+pub fn flip(scene: &mut BuildScene, sel: &mut Sel) -> R { with_mesh(scene, sel, "flip normals", |o, s| { let m = o.mesh_mut(); let fs: Vec<usize> = if s.mode == Mode::Face { s.faces.iter().copied().collect() } else { (0..m.faces.len()).collect() }; flip_faces(m, &fs); }) }
+pub fn loop_cut_sel(scene: &mut BuildScene, sel: &mut Sel, cuts: u32) -> R {
+    if sel.mode != Mode::Edge || sel.edges.is_empty() { return Err("Loop cut: switch to edge mode (2) and select an edge across the ring".into()); }
+    with_mesh(scene, sel, "loop cut", |o, s| { let e = *s.edges.iter().next().unwrap(); let c = loop_cut(o.mesh_mut(), e, cuts); s.mode = Mode::Vertex; s.clear_sub(); s.verts = c; })
+}
+pub fn symmetrize_sel(scene: &mut BuildScene, sel: &mut Sel, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, 0); s.clear_sub(); o.sym_x = true; }) }
+pub fn weld(scene: &mut BuildScene, sel: &mut Sel, eps: f32) -> R { with_mesh(scene, sel, "merge vertices", |o, s| { let only = if s.mode != Mode::Object { let v = s.sel_verts(&o.mesh); if v.is_empty() { None } else { Some(v) } } else { None }; merge_verts(o.mesh_mut(), eps, only.as_ref()); s.clear_sub(); }) }
+pub fn make_face_from_verts(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>) -> R {
+    if sel.verts.len() < 3 { return Err("Select 3+ vertices in vertex mode".into()); }
+    with_mesh(scene, sel, "make face", |o, s| { let mut v: Vec<u32> = s.verts.iter().copied().collect(); v.sort_unstable(); let fi = make_face(o.mesh_mut(), v, mat); s.mode = Mode::Face; s.clear_sub(); if fi >= 0 { s.faces.insert(fi as usize); } })
+}
+pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { mirror_mesh(o.mesh_mut(), axis); o.morphs.clear(); } } } scene.touch(); Ok("mirror") }
+
+// ---------------------------------------------------------------- materials / uv / colour
+pub fn assign_material(scene: &mut BuildScene, sel: &Sel, mat: MatId) -> R {
+    if sel.mode == Mode::Object { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(mat); } } } } scene.touch(); return Ok("assign material"); }
+    let id = sel.active().ok_or("no object")?; let o = scene.obj_mut(id).ok_or("no object")?; let fs = if sel.mode == Mode::Face { sel.faces.clone() } else { faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
+    let m = o.mesh_mut(); for fi in fs { if let Some(f) = m.faces.get_mut(fi) { f.m = Some(mat); } } scene.touch(); Ok("assign material")
+}
+/// Faces the UV / material inspector acts on: all (object mode), selected faces, or faces fully inside the vertex/edge selection.
+pub fn target_faces(scene: &BuildScene, sel: &Sel) -> Option<(ObjId, Vec<usize>)> {
+    let o = active_mesh(scene, sel)?;
+    Some((o.id, match sel.mode { Mode::Object => (0..o.mesh.faces.len()).collect(), Mode::Face => sel.faces.iter().copied().collect(), _ => faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true).into_iter().collect() }))
+}
+pub fn edit_tx(scene: &mut BuildScene, sel: &Sel, label: &'static str, f: impl Fn(&mut Face)) -> R {
+    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?; let o = scene.obj_mut(id).unwrap(); let m = o.mesh_mut(); for fi in fs { if let Some(face) = m.faces.get_mut(fi) { f(face); } } scene.touch(); Ok(label)
+}
+pub fn fit_uv(scene: &mut BuildScene, sel: &Sel, size_of: &dyn Fn(Option<u32>) -> (u32, u32)) -> R {
+    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?; let texel = scene.texel; let o = scene.obj_mut(id).unwrap(); let scl = o.scl; let m = o.mesh_mut();
+    for fi in fs { let mut f = m.faces[fi].clone(); f.tx = Tx::default(); let (w, h) = size_of(f.m); let uv = project_face(m, &f, scl, w, h, texel);
+        let (us, vs): (Vec<f32>, Vec<f32>) = (uv.iter().map(|u| u[0]).collect(), uv.iter().map(|u| u[1]).collect()); let fold = |v: &[f32], g: fn(f32, f32) -> f32, i: f32| v.iter().copied().fold(i, g);
+        let du = (fold(&us, f32::max, f32::MIN) - fold(&us, f32::min, f32::MAX)).max(1e-6); let dv = (fold(&vs, f32::max, f32::MIN) - fold(&vs, f32::min, f32::MAX)).max(1e-6);
+        f.tx.sx = du; f.tx.sy = dv; f.tx.ox = -fold(&us, f32::min, f32::MAX) * w as f32 / du; f.tx.oy = -fold(&vs, f32::min, f32::MAX) * h as f32 / dv; f.tx.auto = true; m.faces[fi] = f; }
+    scene.touch(); Ok("fit uv")
+}
+pub fn apply_vertex_color(scene: &mut BuildScene, sel: &mut Sel, rgb: [f32; 3]) -> R {
+    if sel.mode == Mode::Object { for &id in &sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.c = Some(vec![rgb; f.v.len()]); } } } } scene.touch(); return Ok("vertex color"); }
+    with_mesh(scene, sel, "vertex color", |o, s| { if s.mode == Mode::Face { let f = s.faces.clone(); set_face_colors(o.mesh_mut(), &f, rgb); } else { let v = s.sel_verts(&o.mesh); set_vert_colors(o.mesh_mut(), &v, rgb); } })
+}
+/// Vertex-colour brush stamp at a world point. `st` in 0..1, `target` is the colour painted towards.
+pub fn paint_at(scene: &mut BuildScene, id: ObjId, world_pt: Vec3, radius: f32, target: [f32; 3], st: f32) {
+    let w = scene.world_of(id); let lp = w.inverse().transform_point3(world_pt); let Some(o) = scene.obj_mut(id) else { return };
+    let rad = radius / (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3); let m = o.mesh_mut(); let (verts, faces) = (&m.verts, &mut m.faces);
+    faces.par_iter_mut().for_each(|f| for k in 0..f.v.len() { let d = (Vec3::from(verts[f.v[k] as usize]) - lp).length(); if d > rad { continue; } let wt = (1.0 - d / rad) * st.abs().min(1.0); let n = f.v.len();
+        let c = f.c.get_or_insert_with(|| vec![[1.0; 3]; n]); for ch in 0..3 { c[k][ch] += (target[ch] - c[k][ch]) * wt; } });
+    scene.touch();
+}
+pub fn bake_light(scene: &mut BuildScene, sel: &Sel, gradient: bool) -> R {
+    let e = scene.env.clone(); let ids: Vec<ObjId> = if sel.objs.is_empty() { scene.objects.iter().map(|o| o.id).collect() } else { sel.objs.clone() };
+    let l = -e.sun_dir(); let amb: Vec<f32> = e.ambient.iter().map(|c| c * e.ambient_energy).collect(); let sun: Vec<f32> = e.sun.color.iter().map(|c| c * e.sun.energy).collect();
+    for id in ids { let Some(o) = scene.obj_mut(id) else { continue }; if !o.is_mesh() { continue; } let q = o.quat(); let (pos, scl) = (o.pos, o.scl);
+        let ys: Vec<f32> = o.mesh.verts.iter().map(|v| v[1] * scl[1] + pos[1]).collect(); let y0 = ys.iter().cloned().fold(f32::MAX, f32::min); let y1 = ys.iter().cloned().fold(f32::MIN, f32::max); let y1 = if y1 == 0.0 { y0 + 1.0 } else { y1 };
+        let m = o.mesh_mut(); let norms: Vec<Vec3> = m.faces.iter().map(|f| q * m.face_normal(f)).collect();
+        for (f, n) in m.faces.iter_mut().zip(norms) { let d = n.dot(l).max(0.0); f.c = Some(f.v.iter().map(|&vi| if gradient { let t = (ys[vi as usize] - y0) / (y1 - y0).max(0.001); let k = 0.35 + 0.65 * t; [k, k, k] } else { [(amb[0] + sun[0] * d).min(1.0), (amb[1] + sun[1] * d).min(1.0), (amb[2] + sun[2] * d).min(1.0)] }).collect()); } }
+    scene.touch(); Ok(if gradient { "height gradient" } else { "bake light" })
+}
+
+// ---------------------------------------------------------------- creating things
+pub fn foliage_mat(scene: &mut BuildScene, shared: &mut Shared, tag: u8) -> MatId {
+    let name = tag::name(tag); if let Some(m) = scene.materials.iter().find(|m| m.foliage_tag.as_deref() == Some(name)) { if m.tex.is_none_or(|t| shared.texture(t).is_some()) { return m.id; } }
+    let (px, alpha) = foliage::generate(name, 64); let tid = shared.add_texture(foliage::label(name), 64, 64, px); let id = scene.new_material(name, Some(tid));
+    let m = scene.mat_mut(id).unwrap(); m.foliage_tag = Some(name.into()); if alpha { m.alpha = AlphaMode::Cutout; m.double_sided = true; } id
+}
+pub fn snap(v: f32, g: f32, on: bool) -> f32 { if on { (v / g).round() * g } else { v } }
+pub struct Place { pub x: f32, pub y: f32, pub z: f32, pub rot_y: f32, pub snap: bool }
+pub fn add_primitive(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, key: &str, at: &Place, active_mat: Option<MatId>) -> Option<ObjId> {
+    let p = PRIMS.iter().find(|p| p.key == key)?; if p.compound { return Some(add_humanoid(scene, sel, at, active_mat)); }
+    let mut mesh = make_prim(key)?; let mut need: Vec<u8> = mesh.faces.iter().map(|f| f.tag).filter(|t| *t != 0).collect(); need.sort_unstable(); need.dedup();
+    let mats: HashMap<u8, MatId> = need.into_iter().map(|t| (t, foliage_mat(scene, shared, t))).collect(); for f in mesh.faces.iter_mut() { f.m = if f.tag != 0 { mats.get(&f.tag).copied() } else { active_mat }; }
+    let bb = mesh.bounds(); let id = scene.add_mesh_object(p.label.split(' ').next().unwrap_or("Mesh"), mesh); let g = scene.grid;
+    let o = scene.obj_mut(id).unwrap(); o.pos = [snap(at.x, g, at.snap), at.y - bb.min.y, snap(at.z, g, at.snap)]; o.rot = [0.0, at.rot_y, 0.0]; if key == "room" { o.collision = Collision::Trimesh; }
+    sel.mode = Mode::Object; sel.set_objs(vec![id], scene); Some(id)
+}
+pub fn add_humanoid(scene: &mut BuildScene, sel: &mut Sel, at: &Place, active_mat: Option<MatId>) -> ObjId {
+    let mut ids: HashMap<String, ObjId> = HashMap::new(); let mut root = 0; let g = scene.grid;
+    for p in humanoid_spec(1.0) { let mut m = p.mesh; for f in m.faces.iter_mut() { f.m = active_mat; } let id = scene.add_mesh_object(&p.name, m); let o = scene.obj_mut(id).unwrap(); o.pos = p.pos; o.parent = p.parent.as_ref().and_then(|n| ids.get(n).copied()); if p.parent.is_none() { root = id; } ids.insert(p.name, id); }
+    let o = scene.obj_mut(root).unwrap(); o.pos = [snap(at.x, g, at.snap), at.y + 0.99, snap(at.z, g, at.snap)]; o.rot = [0.0, at.rot_y, 0.0]; scene.touch(); sel.mode = Mode::Object; sel.set_objs(vec![root], scene); root
+}
+pub fn add_entity(scene: &mut BuildScene, sel: &mut Sel, kind: &str, at: &Place) -> ObjId {
+    let (name, k) = match kind { "spawn" => ("PlayerSpawn", ObjKind::Spawn), "empty" => ("Entity", ObjKind::Empty), "spot" => ("Spot", ObjKind::Light), "dir" => ("Sun", ObjKind::Light), _ => ("Light", ObjKind::Light) };
+    let id = scene.add_object(name, k); let g = scene.grid; let o = scene.obj_mut(id).unwrap();
+    match kind { "spawn" => { o.props.insert("class".into(), "PlayerSpawn".into()); } "empty" => { o.props.insert("class".into(), "Marker".into()); }
+        _ => { o.light = Some(Light { kind: match kind { "spot" => LightKind::Spot, "dir" => LightKind::Dir, _ => LightKind::Omni }, ..Default::default() }); } }
+    o.pos = [snap(at.x, g, at.snap), at.y + if kind == "spawn" { 0.0 } else { 2.0 }, snap(at.z, g, at.snap)]; o.rot = [0.0, at.rot_y, 0.0]; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); id
+}
+pub fn add_camera(scene: &mut BuildScene, sel: &mut Sel, p: Vec3, view_rot: Vec3) -> ObjId {
+    let id = scene.add_object("Camera", ObjKind::Camera); let g = scene.grid; let o = scene.obj_mut(id).unwrap(); o.cam = Some(CameraData::default()); o.pos = [snap(p.x, g, true), p.y + 1.6, snap(p.z, g, true)]; o.rot = view_rot.to_array(); sel.mode = Mode::Object; sel.set_objs(vec![id], scene); id
+}
+pub fn add_bone(scene: &mut BuildScene, sel: &mut Sel, head: Vec3, tail: Vec3, parent: Option<ObjId>) -> ObjId {
+    let len = head.distance(tail); let q = glam::Quat::from_rotation_arc(Vec3::Y, (tail - head).normalize_or_zero());
+    let id = scene.add_object("Bone", ObjKind::Bone); let w = Mat4::from_rotation_translation(q, head); let pm = parent.map(|p| scene.world_of(p)).unwrap_or(Mat4::IDENTITY);
+    let o = scene.obj_mut(id).unwrap(); o.set_local(pm.inverse() * w); o.scl = [1.0; 3]; o.parent = parent; o.length = len; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); scene.touch(); id
+}
+pub fn add_block(scene: &mut BuildScene, sel: &mut Sel, mn: Vec3, mx: Vec3, room: bool, active_mat: Option<MatId>) -> Option<ObjId> {
+    let sz = mx - mn; if sz.min_element() < 1e-3 { return None; } let mut m = if room { make_room(sz.x, sz.y, sz.z) } else { make_box(sz.x, sz.y, sz.z) }; for f in m.faces.iter_mut() { f.m = active_mat; }
+    let id = scene.add_mesh_object(if room { "Room" } else { "Block" }, m); let o = scene.obj_mut(id).unwrap(); o.pos = ((mn + mx) * 0.5).to_array(); o.collision = Collision::Trimesh; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); Some(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn extrude_and_undo_share() {
+        let mut s = BuildScene::default(); let mut sel = Sel::default(); let id = s.add_mesh_object("b", make_box(1.0, 1.0, 1.0)); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces.insert(4);
+        let snap = s.clone(); extrude(&mut s, &mut sel, 1.0).unwrap(); assert_eq!(s.obj(id).unwrap().mesh.faces.len(), 10); assert_eq!(snap.obj(id).unwrap().mesh.faces.len(), 6);
+    }
+    #[test] fn join_and_separate() {
+        let mut s = BuildScene::default(); let mut sel = Sel::default(); let a = s.add_mesh_object("a", make_box(1.0, 1.0, 1.0)); let b = s.add_mesh_object("b", make_box(1.0, 1.0, 1.0)); s.obj_mut(b).unwrap().pos = [3.0, 0.0, 0.0];
+        sel.set_objs(vec![b, a], &s); join(&mut s, &mut sel).unwrap(); assert_eq!(s.objects.len(), 1); assert_eq!(s.obj(a).unwrap().mesh.faces.len(), 12);
+        set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces = (6..12).collect(); separate(&mut s, &mut sel).unwrap(); assert_eq!(s.objects.len(), 2);
+    }
+    #[test] fn paint_changes_colors() { let mut s = BuildScene::default(); let id = s.add_mesh_object("a", make_box(2.0, 2.0, 2.0)); paint_at(&mut s, id, Vec3::new(1.0, 1.0, 1.0), 1.5, [1.0, 0.0, 0.0], 1.0); assert!(s.obj(id).unwrap().mesh.faces.iter().any(|f| f.c.is_some())); }
+    #[test] fn humanoid_is_parented() { let mut s = BuildScene::default(); let mut sel = Sel::default(); let mut sh = Shared::default(); let id = add_primitive(&mut s, &mut sel, &mut sh, "humanoid", &Place { x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, snap: true }, None).unwrap(); assert_eq!(s.objects.len(), 17); assert!(s.objects.iter().filter(|o| o.parent.is_none()).count() == 1 && s.obj(id).is_some()); }
+}

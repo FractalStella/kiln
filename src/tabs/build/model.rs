@@ -1,0 +1,329 @@
+//! The Build data model: [`BuildScene`] is the 3D level / model scene that the World, Animate and Library tabs build on.
+//!
+//! * A scene is a flat list of [`Object`]s (meshes, lights, cameras, spawn markers, empties, bones) linked into a hierarchy by `parent`.
+//! * Meshes live in `Arc<EMesh>` so undo snapshots / clones of the whole scene are O(objects), never O(vertices).
+//!   Mutate with [`Object::mesh_mut`] (copy-on-write) which also bumps the object's `rev`.
+//! * Two generation counters drive every cache (GPU buffers, BVHs, render bundles): `BuildScene::gen` changes on any *structural*
+//!   change (objects added/removed/reparented, visibility, materials, mesh edits) and `xgen` on any transform change.
+//!   Anything that mutates the public fields directly must call [`BuildScene::touch`] (structure) or [`BuildScene::touch_xf`].
+//! * Materials point at textures of the shared library (`Shared::textures`, by id) - Build never owns pixels.
+//! * Rotation is Euler XYZ in radians (three.js / glTF convention, Y up, -Z forward for cameras and lights).
+use super::emesh::*;
+use glam::{EulerRot, Mat4, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+use std::{collections::{HashMap, HashSet}, sync::{atomic::{AtomicU64, Ordering}, Arc}};
+
+pub type ObjId = u32;
+pub type MatId = u32;
+
+static GEN: AtomicU64 = AtomicU64::new(1);
+/// Process-wide monotonically increasing revision counter.
+pub fn next_gen() -> u64 { GEN.fetch_add(1, Ordering::Relaxed) }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ObjKind { Mesh, Light, Spawn, Empty, Bone, Camera }
+impl ObjKind { pub fn label(self) -> &'static str { match self { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "marker", ObjKind::Bone => "bone", ObjKind::Camera => "camera" } } }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LightKind { Omni, Spot, Dir }
+/// Light parameters. `color` is sRGB 0..1. `angle` is the spot half-angle in degrees.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Light { pub kind: LightKind, pub color: [f32; 3], pub energy: f32, pub range: f32, pub angle: f32 }
+impl Default for Light { fn default() -> Self { Light { kind: LightKind::Omni, color: [1.0, 0.85, 0.63], energy: 1.5, range: 8.0, angle: 40.0 } } }
+/// Camera parameters (vertical fov in degrees). Cameras look down their local -Z axis.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CameraData { pub fov: f32, pub near: f32, pub far: f32 }
+impl Default for CameraData { fn default() -> Self { CameraData { fov: 50.0, near: 0.1, far: 100.0 } } }
+
+/// Collision flag, exported as a node-name suffix that Godot's importer understands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Collision { None, Trimesh, Convex, ColOnly, ConvColOnly }
+impl Collision {
+    pub const ALL: [Collision; 5] = [Collision::None, Collision::Trimesh, Collision::Convex, Collision::ColOnly, Collision::ConvColOnly];
+    pub fn suffix(self) -> &'static str { match self { Collision::None => "", Collision::Trimesh => "-col", Collision::Convex => "-convcol", Collision::ColOnly => "-colonly", Collision::ConvColOnly => "-convcolonly" } }
+    pub fn label(self) -> &'static str { match self { Collision::None => "none", Collision::Trimesh => "trimesh  (-col)", Collision::Convex => "convex  (-convcol)", Collision::ColOnly => "collision only (-colonly)", Collision::ConvColOnly => "convex only (-convcolonly)" } }
+}
+
+/// A shape key (morph target): absolute vertex positions, must match the mesh's vertex count.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Morph { pub name: String, pub weight: f32, #[serde(skip)] pub verts: Vec<P3> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Object {
+    pub id: ObjId, pub name: String, pub kind: ObjKind,
+    /// Local transform (relative to `parent`). `rot` = Euler XYZ radians.
+    pub pos: [f32; 3], pub rot: [f32; 3], pub scl: [f32; 3],
+    pub parent: Option<ObjId>, pub visible: bool, pub locked: bool, pub collision: Collision,
+    /// Custom properties, exported as glTF `extras` (Godot reads them as node metadata).
+    pub props: std::collections::BTreeMap<String, String>,
+    #[serde(skip)] pub mesh: Arc<EMesh>,
+    pub light: Option<Light>, pub cam: Option<CameraData>,
+    /// Bone length along local +Y (children start at the tail).
+    pub length: f32,
+    /// Mirror-X editing for mesh vertex moves.
+    pub sym_x: bool,
+    pub morphs: Vec<Morph>,
+    /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
+    #[serde(skip, default = "next_gen")] pub rev: u64,
+}
+impl Object {
+    pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
+        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, props: Default::default(),
+            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, morphs: vec![], rev: next_gen() }
+    }
+    pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
+    pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }
+    pub fn local_matrix(&self) -> Mat4 { Mat4::from_scale_rotation_translation(Vec3::from(self.scl), self.quat(), Vec3::from(self.pos)) }
+    /// Copy-on-write access to the mesh; bumps `rev` so GPU/BVH caches rebuild.
+    pub fn mesh_mut(&mut self) -> &mut EMesh { self.rev = next_gen(); Arc::make_mut(&mut self.mesh) }
+    pub fn set_local(&mut self, m: Mat4) {
+        let (s, q, t) = m.to_scale_rotation_translation(); let (x, y, z) = q.to_euler(EulerRot::XYZ);
+        self.pos = t.to_array(); self.rot = [x, y, z]; self.scl = s.to_array();
+    }
+    /// Drop shape keys whose vertex count no longer matches the mesh. Returns true if any were dropped.
+    pub fn fix_morphs(&mut self) -> bool { let n = self.mesh.verts.len(); if self.morphs.iter().any(|m| m.verts.len() != n) { self.morphs.clear(); true } else { false } }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlphaMode { Opaque, Cutout, Blend }
+impl AlphaMode { pub fn label(self) -> &'static str { match self { AlphaMode::Opaque => "Opaque", AlphaMode::Cutout => "Cutout (alpha test)", AlphaMode::Blend => "Blend" } } }
+
+/// Surface material. `tex` is a `Shared` texture id; `color` / `emissive` are sRGB 0..1.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Material {
+    pub id: MatId, pub name: String, pub tex: Option<u32>, pub color: [f32; 3], pub shader: Option<u32>, pub unlit: bool, pub alpha: AlphaMode, pub cutoff: f32,
+    pub double_sided: bool, pub emissive: [f32; 3], pub emissive_strength: f32, pub roughness: f32, pub metallic: f32, pub foliage_tag: Option<String>,
+}
+impl Material {
+    pub fn new(id: MatId, name: &str, tex: Option<u32>) -> Self {
+        Material { id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Fog { pub on: bool, pub color: [f32; 3], pub exp: bool, pub near: f32, pub far: f32, pub density: f32 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Sky { pub top: [f32; 3], pub horizon: [f32; 3], pub ground: [f32; 3] }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Sun { pub on: bool, pub color: [f32; 3], pub energy: f32, pub yaw: f32, pub pitch: f32 }
+/// Level environment (sky, fog, ambient, sun) - exported to Godot as an Environment resource + DirectionalLight3D.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Env { pub fog: Fog, pub sky: Sky, pub ambient: [f32; 3], pub ambient_energy: f32, pub sun: Sun, pub tonemap: String, pub glow: bool, pub glow_intensity: f32 }
+fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0] }
+impl Default for Env {
+    fn default() -> Self {
+        Env { fog: Fog { on: true, color: hex(0x2a2622), exp: false, near: 6.0, far: 40.0, density: 0.04 }, sky: Sky { top: hex(0x1b1d24), horizon: hex(0x4a3b30), ground: hex(0x14110e) },
+            ambient: hex(0x8a7f70), ambient_energy: 0.6, sun: Sun { on: true, color: hex(0xffe2b8), energy: 0.9, yaw: 35.0, pitch: -50.0 }, tonemap: "filmic".into(), glow: false, glow_intensity: 0.6 }
+    }
+}
+impl Env { /// Unit vector pointing *from the scene towards the sun*... negated: direction the light travels.
+    pub fn sun_dir(&self) -> Vec3 { let (y, p) = (self.sun.yaw.to_radians(), self.sun.pitch.to_radians()); Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos()) } }
+
+/// The Build scene. See the module docs for the invariants.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct BuildScene {
+    pub name: String,
+    /// Snap grid in metres.
+    pub grid: f32,
+    /// Texture density: texels per metre for the automatic box-UV projection.
+    pub texel: f32,
+    pub materials: Vec<Material>,
+    pub objects: Vec<Object>,
+    pub env: Env,
+    pub next_obj: ObjId, pub next_mat: MatId,
+    #[serde(skip, default = "next_gen")] pub sgen: u64,
+    #[serde(skip, default = "next_gen")] pub xgen: u64,
+    #[serde(skip)] index: HashMap<ObjId, usize>,
+    #[serde(skip)] names: HashSet<String>,
+    #[serde(skip)] name_next: HashMap<String, u32>,
+}
+impl Default for BuildScene {
+    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+}
+
+impl BuildScene {
+    /// Mark a structural change (add/remove/visibility/material/mesh...). Invalidates GPU buffers & bundles.
+    pub fn touch(&mut self) { self.sgen = next_gen(); self.xgen = self.sgen; }
+    /// Mark a pure transform change (cheap: only the instance matrices are re-uploaded).
+    pub fn touch_xf(&mut self) { self.xgen = next_gen(); }
+    pub fn reindex(&mut self) { self.index = self.objects.iter().enumerate().map(|(i, o)| (o.id, i)).collect(); self.names = self.objects.iter().map(|o| o.name.clone()).collect(); self.name_next.clear(); self.next_obj = self.next_obj.max(self.objects.iter().map(|o| o.id + 1).max().unwrap_or(1)); }
+    pub fn idx(&self, id: ObjId) -> Option<usize> {
+        if let Some(&i) = self.index.get(&id) { if self.objects.get(i).is_some_and(|o| o.id == id) { return Some(i); } }
+        self.objects.iter().position(|o| o.id == id)
+    }
+    pub fn obj(&self, id: ObjId) -> Option<&Object> { self.idx(id).map(|i| &self.objects[i]) }
+    pub fn obj_mut(&mut self, id: ObjId) -> Option<&mut Object> { self.idx(id).map(move |i| &mut self.objects[i]) }
+    pub fn mat(&self, id: MatId) -> Option<&Material> { self.materials.iter().find(|m| m.id == id) }
+    pub fn mat_mut(&mut self, id: MatId) -> Option<&mut Material> { self.materials.iter_mut().find(|m| m.id == id) }
+
+    pub fn alloc_obj_id(&mut self) -> ObjId { let i = self.next_obj.max(1); self.next_obj = i + 1; i }
+    pub fn new_material(&mut self, name: &str, tex: Option<u32>) -> MatId {
+        let id = self.next_mat.max(self.materials.iter().map(|m| m.id + 1).max().unwrap_or(1)); self.next_mat = id + 1;
+        self.materials.push(Material::new(id, name, tex)); self.touch(); id
+    }
+    /// Add a new object (name made unique). Returns its id.
+    pub fn add_object(&mut self, name: &str, kind: ObjKind) -> ObjId {
+        let id = self.alloc_obj_id(); let name = self.unique_name_fast(name);
+        self.objects.push(Object::new(id, &name, kind)); self.index.insert(id, self.objects.len() - 1); self.touch(); id
+    }
+    pub fn add_mesh_object(&mut self, name: &str, mesh: EMesh) -> ObjId { let id = self.add_object(name, ObjKind::Mesh); self.obj_mut(id).unwrap().mesh = Arc::new(mesh); id }
+    /// O(1) amortised unique name using a cached name set (call `reindex()` after renaming objects directly).
+    fn unique_name_fast(&mut self, base: &str) -> String {
+        if self.names.len() != self.objects.len() { self.names = self.objects.iter().map(|o| o.name.clone()).collect(); self.name_next.clear(); }
+        let n = if !self.names.contains(base) { base.to_string() } else {
+            let stem = { let t = base.trim_end_matches(|c: char| c.is_ascii_digit()); let t = t.trim_end_matches(['.', '_']); if t.is_empty() { base } else { t } }.to_string();
+            let mut i = self.name_next.get(&stem).copied().unwrap_or(1); loop { let c = format!("{stem}.{i:03}"); i += 1; if !self.names.contains(&c) { self.name_next.insert(stem, i); break c; } } };
+        self.names.insert(n.clone()); n
+    }
+    pub fn unique_name(&self, base: &str, skip: Option<ObjId>) -> String {
+        let names: HashSet<&str> = self.objects.iter().filter(|o| Some(o.id) != skip).map(|o| o.name.as_str()).collect();
+        if !names.contains(base) { return base.to_string(); }
+        let stem = { let t = base.trim_end_matches(|c: char| c.is_ascii_digit()); let t = t.trim_end_matches(['.', '_']); if t.is_empty() { base } else { t } };
+        for i in 1.. { let n = format!("{stem}.{i:03}"); if !names.contains(n.as_str()) { return n; } }
+        unreachable!()
+    }
+    pub fn is_descendant(&self, o: &Object, anc: ObjId) -> bool {
+        let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0);
+        while let Some(q) = p { if q.id == anc { return true; } n += 1; if n > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } false
+    }
+    pub fn depth_of(&self, o: &Object) -> usize { let (mut d, mut p) = (0, o.parent.and_then(|p| self.obj(p))); while let Some(q) = p { d += 1; if d > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } d }
+    /// Object indices in outliner order (parents before children, DFS) with their depth. Cycles/orphans are appended at depth 0.
+    pub fn ordered(&self) -> Vec<(usize, usize)> {
+        let mut kids: HashMap<Option<ObjId>, Vec<usize>> = HashMap::new();
+        for (i, o) in self.objects.iter().enumerate() { let k = o.parent.filter(|p| self.idx(*p).is_some()); kids.entry(k).or_default().push(i); }
+        let mut out = vec![]; let mut seen = HashSet::new();
+        fn walk(s: &BuildScene, k: Option<ObjId>, d: usize, kids: &HashMap<Option<ObjId>, Vec<usize>>, out: &mut Vec<(usize, usize)>, seen: &mut HashSet<usize>) {
+            for &i in kids.get(&k).map(|v| v.as_slice()).unwrap_or(&[]) { if !seen.insert(i) { continue; } out.push((i, d)); walk(s, Some(s.objects[i].id), d + 1, kids, out, seen); }
+        }
+        walk(self, None, 0, &kids, &mut out, &mut seen);
+        for i in 0..self.objects.len() { if seen.insert(i) { out.push((i, 0)); } }
+        out
+    }
+    /// World matrices aligned with `objects` (cycle-safe, memoised, O(n)).
+    pub fn world_matrices(&self) -> Vec<Mat4> {
+        let n = self.objects.len(); let mut w: Vec<Option<Mat4>> = vec![None; n];
+        let par: Vec<Option<usize>> = self.objects.iter().map(|o| o.parent.and_then(|p| self.idx(p))).collect();
+        for i in 0..n {
+            if w[i].is_some() { continue; }
+            let mut chain = vec![i]; let mut c = i; let mut guard = 0;
+            while let Some(p) = par[c] { if w[p].is_some() || chain.contains(&p) || guard > 4096 { break; } chain.push(p); c = p; guard += 1; }
+            for &k in chain.iter().rev() {
+                let base = match par[k] { Some(p) if w[p].is_some() => w[p].unwrap(), _ => Mat4::IDENTITY };
+                w[k] = Some(base * self.objects[k].local_matrix());
+            }
+        }
+        w.into_iter().map(|m| m.unwrap_or(Mat4::IDENTITY)).collect()
+    }
+    pub fn world_of(&self, id: ObjId) -> Mat4 {
+        let mut m = Mat4::IDENTITY; let mut cur = self.obj(id); let mut n = 0;
+        while let Some(o) = cur { m = o.local_matrix() * m; n += 1; if n > 64 { break; } cur = o.parent.and_then(|p| self.obj(p)); } m
+    }
+    /// Visibility including ancestors, aligned with `objects`.
+    pub fn effective_visible(&self) -> Vec<bool> {
+        self.objects.iter().map(|o| { if !o.visible { return false; } let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0); while let Some(q) = p { if !q.visible { return false; } n += 1; if n > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } true }).collect()
+    }
+    /// Delete objects; their children keep their world transform and are re-parented to the deleted object's parent.
+    pub fn delete_objects(&mut self, ids: &HashSet<ObjId>) {
+        let world: HashMap<ObjId, Mat4> = self.objects.iter().filter(|o| o.parent.is_some_and(|p| ids.contains(&p)) && !ids.contains(&o.id)).map(|o| (o.id, self.world_of(o.id))).collect();
+        let parents: HashMap<ObjId, Option<ObjId>> = self.objects.iter().map(|o| (o.id, o.parent)).collect();
+        for (cid, wm) in world {
+            let mut p = parents[&cid]; let mut g = 0; while let Some(q) = p { if !ids.contains(&q) || g > 64 { break; } p = parents.get(&q).copied().flatten(); g += 1; }
+            let pm = p.map(|p| self.world_of(p)).unwrap_or(Mat4::IDENTITY);
+            if let Some(o) = self.obj_mut(cid) { o.set_local(pm.inverse() * wm); o.parent = p; }
+        }
+        self.objects.retain(|o| !ids.contains(&o.id)); self.reindex(); self.touch();
+    }
+    /// Re-parent keeping the world transform. Returns false if it would create a cycle.
+    pub fn set_parent(&mut self, child: ObjId, parent: Option<ObjId>) -> bool {
+        if let Some(p) = parent { if p == child { return false; } if let Some(po) = self.obj(p) { if self.is_descendant(po, child) { return false; } } }
+        let w = self.world_of(child); let pm = parent.map(|p| self.world_of(p)).unwrap_or(Mat4::IDENTITY);
+        if let Some(o) = self.obj_mut(child) { o.set_local(pm.inverse() * w); o.parent = parent; } self.touch(); true
+    }
+    /// World-space bounding box of an object (mesh bounds transformed; markers get a small box).
+    pub fn world_bounds(&self, i: usize, w: &Mat4) -> (Vec3, Vec3) {
+        let o = &self.objects[i];
+        let (mn, mx) = if o.is_mesh() && !o.mesh.verts.is_empty() { let b = o.mesh.bounds(); (b.min, b.max) } else if o.kind == ObjKind::Bone { (Vec3::new(-0.1, 0.0, -0.1) * o.length, Vec3::new(0.1, o.length, 0.1)) } else { (Vec3::splat(-0.3), Vec3::splat(0.3)) };
+        let (mut a, mut b) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+        for k in 0..8 { let c = Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z }); let p = w.transform_point3(c); a = a.min(p); b = b.max(p); }
+        (a, b)
+    }
+    pub fn tri_count(&self) -> usize { self.objects.iter().map(|o| o.mesh.tri_count()).sum() }
+}
+
+// ---------------------------------------------------------------- persistence
+fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
+fn put_f32s(o: &mut Vec<u8>, v: &[f32]) { o.extend_from_slice(bytemuck::cast_slice(v)); }
+/// Binary + zlib encoding of an object's mesh and shape keys (the JSON scene file keeps everything else).
+pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(m.verts.len() * 12 + m.faces.len() * 64);
+    put_u32(&mut raw, 0x4b4d4531); put_u32(&mut raw, m.verts.len() as u32); put_u32(&mut raw, m.faces.len() as u32);
+    for p in &m.verts { put_f32s(&mut raw, p); }
+    for f in &m.faces {
+        put_u32(&mut raw, f.v.len() as u32); for &i in &f.v { put_u32(&mut raw, i); }
+        put_u32(&mut raw, f.m.map(|x| x + 1).unwrap_or(0)); raw.push(f.tag); raw.push(f.c.is_some() as u8 | (f.tx.auto as u8) << 1); raw.extend_from_slice(&[0, 0]);
+        put_f32s(&mut raw, &[f.tx.ox, f.tx.oy, f.tx.sx, f.tx.sy, f.tx.rot]);
+        for u in &f.uv { put_f32s(&mut raw, u); }
+        if let Some(c) = &f.c { for k in c { put_f32s(&mut raw, k); } }
+    }
+    put_u32(&mut raw, morphs.len() as u32);
+    for mo in morphs { for p in &mo.verts { put_f32s(&mut raw, p); } }
+    use std::io::Write; let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast()); let _ = z.write_all(&raw); z.finish().unwrap_or_default()
+}
+pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
+    use std::io::Read; let mut raw = vec![]; flate2::read::ZlibDecoder::new(bytes).read_to_end(&mut raw).ok()?;
+    let mut pos = 0usize;
+    let mut u32r = |pos: &mut usize| -> Option<u32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(u32::from_le_bytes(b.try_into().ok()?)) };
+    let f32r = |raw: &[u8], pos: &mut usize| -> Option<f32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(f32::from_le_bytes(b.try_into().ok()?)) };
+    if u32r(&mut pos)? != 0x4b4d4531 { return None; }
+    let (nv, nf) = (u32r(&mut pos)? as usize, u32r(&mut pos)? as usize);
+    let mut m = EMesh { verts: Vec::with_capacity(nv), faces: Vec::with_capacity(nf) };
+    for _ in 0..nv { m.verts.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); }
+    for _ in 0..nf {
+        let n = u32r(&mut pos)? as usize; let mut v = Vec::with_capacity(n); for _ in 0..n { v.push(u32r(&mut pos)?); }
+        let mt = u32r(&mut pos)?; let tag = *raw.get(pos)?; let fl = *raw.get(pos + 1)?; pos += 4;
+        let tx = Tx { ox: f32r(&raw, &mut pos)?, oy: f32r(&raw, &mut pos)?, sx: f32r(&raw, &mut pos)?, sy: f32r(&raw, &mut pos)?, rot: f32r(&raw, &mut pos)?, auto: fl & 2 != 0 };
+        let mut uv = Vec::with_capacity(n); for _ in 0..n { uv.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); }
+        let c = if fl & 1 != 0 { let mut c = Vec::with_capacity(n); for _ in 0..n { c.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); } Some(c) } else { None };
+        m.faces.push(Face { v, m: if mt == 0 { None } else { Some(mt - 1) }, uv, c, tx, tag });
+    }
+    if let Some(nm) = u32r(&mut pos) { for mo in morphs.iter_mut().take(nm as usize) { mo.verts.clear(); for _ in 0..nv { match (f32r(&raw, &mut pos), f32r(&raw, &mut pos), f32r(&raw, &mut pos)) { (Some(a), Some(b), Some(c)) => mo.verts.push([a, b, c]), _ => break } } } }
+    Some(m)
+}
+
+impl BuildScene {
+    /// Serialise to namespaced entries: `scene.json` plus one `mesh/<id>.bin` per mesh object (encoded in parallel).
+    pub fn to_entries(&self) -> Vec<(String, Vec<u8>)> {
+        use rayon::prelude::*;
+        let mut out = vec![("scene.json".to_string(), serde_json::to_vec(self).unwrap_or_default())];
+        let blobs: Vec<(String, Vec<u8>)> = self.objects.par_iter().filter(|o| o.is_mesh()).map(|o| (format!("mesh/{}.bin", o.id), encode_mesh(&o.mesh, &o.morphs))).collect();
+        out.extend(blobs); out
+    }
+    pub fn from_entries(e: &HashMap<String, Vec<u8>>) -> Option<BuildScene> {
+        use rayon::prelude::*;
+        let mut s: BuildScene = serde_json::from_slice(e.get("scene.json")?).ok()?;
+        let meshes: Vec<(ObjId, Option<(EMesh, Vec<Morph>)>)> = s.objects.par_iter().map(|o| { let mut mo = o.morphs.clone(); let m = e.get(&format!("mesh/{}.bin", o.id)).and_then(|b| decode_mesh(b, &mut mo)); (o.id, m.map(|m| (m, mo))) }).collect();
+        for (id, m) in meshes { if let (Some((m, mo)), Some(o)) = (m, s.objects.iter_mut().find(|o| o.id == id)) { o.mesh = Arc::new(m); o.morphs = mo; } }
+        s.reindex(); s.touch(); Some(s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn hierarchy_and_delete_keep_world() {
+        let mut s = BuildScene::default(); let a = s.add_object("A", ObjKind::Empty); let b = s.add_object("B", ObjKind::Empty); let c = s.add_object("C", ObjKind::Empty);
+        s.obj_mut(a).unwrap().pos = [1.0, 0.0, 0.0]; s.obj_mut(b).unwrap().pos = [0.0, 2.0, 0.0]; s.obj_mut(c).unwrap().pos = [0.0, 0.0, 3.0];
+        assert!(s.set_parent(b, Some(a))); assert!(s.set_parent(c, Some(b))); assert!(!s.set_parent(a, Some(c)));
+        let w = s.world_of(c).transform_point3(Vec3::ZERO); assert!((w - Vec3::new(0.0, 0.0, 3.0)).length() < 1e-5);
+        s.delete_objects(&[b].into()); let w2 = s.world_of(c).transform_point3(Vec3::ZERO); assert!((w2 - w).length() < 1e-5); assert_eq!(s.obj(c).unwrap().parent, Some(a));
+        assert_eq!(s.world_matrices()[s.idx(c).unwrap()].transform_point3(Vec3::ZERO), w);
+    }
+    #[test] fn unique_names() { let mut s = BuildScene::default(); s.add_object("Box", ObjKind::Mesh); s.add_object("Box", ObjKind::Mesh); s.add_object("Box", ObjKind::Mesh); let n: Vec<_> = s.objects.iter().map(|o| o.name.clone()).collect(); assert_eq!(n, ["Box", "Box.001", "Box.002"]); }
+    #[test] fn entries_roundtrip() {
+        let mut s = BuildScene::default(); let m = s.new_material("m", Some(3)); let id = s.add_mesh_object("Floor", make_box(2.0, 1.0, 2.0)); s.obj_mut(id).unwrap().mesh_mut().faces[0].m = Some(m);
+        s.obj_mut(id).unwrap().mesh_mut().faces[1].c = Some(vec![[0.5, 0.25, 1.0]; 4]);
+        let e: HashMap<String, Vec<u8>> = s.to_entries().into_iter().collect(); let r = BuildScene::from_entries(&e).unwrap();
+        let o = r.obj(id).unwrap(); assert_eq!(o.mesh.faces.len(), 6); assert_eq!(o.mesh.faces[0].m, Some(m)); assert_eq!(o.mesh.faces[1].c.as_ref().unwrap()[2], [0.5, 0.25, 1.0]); assert_eq!(r.materials[0].tex, Some(3));
+    }
+    #[test] fn clone_shares_meshes() { let mut s = BuildScene::default(); let id = s.add_mesh_object("a", make_box(1.0, 1.0, 1.0)); let c = s.clone(); assert!(Arc::ptr_eq(&s.obj(id).unwrap().mesh, &c.obj(id).unwrap().mesh)); s.obj_mut(id).unwrap().mesh_mut(); assert!(!Arc::ptr_eq(&s.obj(id).unwrap().mesh, &c.obj(id).unwrap().mesh)); }
+}
