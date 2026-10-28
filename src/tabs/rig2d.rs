@@ -565,7 +565,7 @@ impl Rig2d {
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } }); }
         self.ext_inspector(ui, id);
         self.rigx_inspector(ui, id);
-        if !is_layer { return; }
+        if !is_layer { self.group_blend_ui(ui, id); return; }
         if self.doc.as_ref().is_some_and(|d| d.fx.is_effect(id)) { fx_layers::effect_inspector(self, ui, id); return; }
         ui.separator();
         let (mut blend, mut cols, mut rows_n) = { let l = self.doc.as_ref().unwrap().layer(id).unwrap(); (l.blend, l.mesh.cols, l.mesh.rows) };
@@ -595,6 +595,17 @@ impl Rig2d {
         if let Some(i) = remove { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.remove(i); } changed = true; committed = true; }
         if changed { bump_rev(); self.dirty = true; } if committed { self.commit(); }
         fx_layers::layer_shader_section(self, ui, id);
+    }
+    /// Group compositing: an isolated group is composited on its own, then blended onto what is below with the group's opacity and blend mode.
+    fn group_blend_ui(&mut self, ui: &mut egui::Ui, id: Id) {
+        let Some(doc) = self.doc.as_ref() else { return }; let gp0 = doc.ext.groups.get(&id).copied().unwrap_or_default(); let mut gp = gp0;
+        let _ = chrome::sec(ui, "gblend", "Group blending", true);
+        let mut blend = gp.blend();
+        egui::ComboBox::from_label("Group blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } }).response
+            .on_hover_text("How the group's combined result is blended onto what is below it. Only takes effect when the group is isolated.");
+        gp.blend = blend.index();
+        ui.checkbox(&mut gp.isolated, "Isolate group").on_hover_text("On: the children are composited together first, then the group's opacity and blend mode apply to that result as a whole (Clip Studio folders, Photoshop groups). Off: children are drawn straight onto the layers below (\"pass through\").");
+        if gp != gp0 { if let Some(d) = self.doc.as_mut() { if gp == GroupProps::default() { d.ext.groups.remove(&id); } else { d.ext.groups.insert(id, gp); } } bump_rev(); self.dirty = true; self.commit(); }
     }
     fn run_export(&mut self, kind: u8) {
         let Some(doc) = &self.doc else { return };

@@ -136,7 +136,10 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     // a layer clipped to this folder takes the folder's combined coverage as its clip
                     let next_clipped = opts.clip && layers.get(&r.next).is_some_and(|n| n.clip != 0 && n.folder & 1 == 0);
                     let clip_node = if next_clipped { super::groupclip::union_alpha(&kids, &r.name) } else { None };
-                    if !kids.is_empty() { out.push(ImpNode::Group { name: r.name.clone(), opacity: op, hidden: r.vis & 1 == 0, children: kids }); }
+                    // composite 30 is Clip Studio's "pass through" (flat); every other folder mode isolates the folder and blends it as a whole
+                    let through = r.comp == 30; let (gb, exact) = if through { (Blend::Normal, true) } else { blend_of(r.comp) };
+                    if !exact { notes.push(format!("{}: folder blend mode {} approximated", r.name, r.comp)); }
+                    if !kids.is_empty() { out.push(ImpNode::Group { name: r.name.clone(), opacity: op, hidden: r.vis & 1 == 0, blend: gb, isolated: !through, children: kids }); }
                     base = None;
                     if let Some(n) = clip_node { out.push(n); base = Some(out.len() - 1); }
                     continue;

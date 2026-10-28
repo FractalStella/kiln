@@ -84,8 +84,8 @@ impl Doc {
             // doc px (y down) -> local to the parent origin (y up)
             let local = |p: [f32; 2]| [p[0] - origin[0], -(p[1] - origin[1])];
             match n {
-                ImpNode::Group { name, opacity, hidden, children } => {
-                    let id = self.nodes.len(); let l = local(c);
+                ImpNode::Group { name, opacity, hidden, blend, isolated, children } => {
+                    let id = self.nodes.len(); let l = local(c); self.ext.groups.insert(id, GroupProps { blend: blend.index(), isolated });
                     self.nodes.push(Node { name, parent, hidden, xf: Xf { x: l[0], y: l[1], alpha: opacity, ..Default::default() }, kind: Kind::Group { children: vec![] } });
                     let kids = self.add_children(g, children, Some(id), c, masks);
                     self.nodes[id].kind = Kind::Group { children: kids }; ids.push(id);
@@ -114,26 +114,44 @@ impl Doc {
         let fx_anim = anim.and_then(|a| self.drive_effect_anim(a, t)); let anim = fx_anim.as_ref().or(anim);   // drive-adjusted Screen FX parameters
         let pose = self.eval_pose(anim, t);
         let mut out = Vec::new();
-        fn go<'a>(d: &'a Doc, ids: &[Id], pose: &Pose, anim: Option<&Anim>, t: f32, fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2], out: &mut Vec<DrawLayer<'a>>) {
+        fn go<'a>(d: &'a Doc, ids: &[Id], pose: &Pose, anim: Option<&Anim>, t: f32, fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2], out: &mut Vec<DrawLayer<'a>>, base: f32) {
             for &id in ids {
                 if pose.nodes[id].hidden { continue; }
                 match &d.nodes[id].kind {
-                    Kind::Group { children } => go(d, children, pose, anim, t, fx, to_px, out),
+                    Kind::Group { children } => {
+                        // isolated group: its children are composited into their own buffer, then that buffer gets the group's opacity / blend mode. Inside it, alphas are relative to the group (`base`).
+                        let gp = d.ext.groups.get(&id).copied().unwrap_or_default(); let ea = pose.nodes[id].eff_alpha;
+                        if gp.isolated && ea > 1e-6 && (gp.blend() != Blend::Normal || (ea / base - 1.0).abs() > 1e-4 || d.needs_isolation(children)) {
+                            let start = out.len(); go(d, children, pose, anim, t, fx, to_px, out, ea);
+                            if out.len() > start {
+                                let (color, geo) = (out[start].color, out[start].geo);
+                                let mk = |grp, opacity, blend| DrawLayer { grp, color, geo, positions: vec![], src: [0.0; 4], opacity, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
+                                out.insert(start, mk(GRP_BEGIN, ea / base, gp.blend())); out.push(mk(GRP_END, 1.0, Blend::Normal));
+                            }
+                        } else { go(d, children, pose, anim, t, fx, to_px, out, base) }
+                    }
                     Kind::Layer(l) => {
-                        if d.fx.is_effect(id) { if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) { out.push(DrawLayer { color: &l.color, geo: &l.geo, positions: vec![], src: l.src, opacity: pose.nodes[id].eff_alpha, blend: l.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: d.ext.rt_masks_stage(d, id, pose, to_px), fx: Some(p) }); } continue; }
+                        if d.fx.is_effect(id) { if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) { out.push(DrawLayer { grp: 0, color: &l.color, geo: &l.geo, positions: vec![], src: l.src, opacity: pose.nodes[id].eff_alpha / base, blend: l.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: d.ext.rt_masks_stage(d, id, pose, to_px), fx: Some(p) }); } continue; }
                         let def = d.deform(id, anim, t, pose, fx);
                         let ldrv = d.drive_eval_node(id, anim, t); if ldrv.has_liquid(id) { d.ext.prepare_liquid_driven(l, id, fx, t, &ldrv); } else { d.ext.prepare_liquid(l, id, fx, t); }
                         let positions: Vec<[f32; 2]> = def.world.iter().map(|p| to_px(*p)).collect();
                         let rt_masks = d.ext.rt_masks(d, id, pose, to_px, &positions);
                         let clip = l.clip.and_then(|c| d.layer(c).map(|b| (&b.color, b.src)));
                         let mut tint = l.tint; if let Some((c, a)) = def.tint { for k in 0..3 { tint[k] *= 1.0 + (c[k] - 1.0) * a; } }
-                        out.push(DrawLayer { color: &l.color, geo: &l.geo, positions, src: l.src, opacity: def.alpha, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip, rt_masks, fx: d.fx.layer_pass(id, anim, t).filter(|_| fx || anim.is_none()) });
+                        out.push(DrawLayer { grp: 0, color: &l.color, geo: &l.geo, positions, src: l.src, opacity: def.alpha / base, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip, rt_masks, fx: d.fx.layer_pass(id, anim, t).filter(|_| fx || anim.is_none()) });
                     }
                 }
             }
         }
-        go(self, &self.roots, &pose, anim, t, with_fx, to_px, &mut out);
+        go(self, &self.roots, &pose, anim, t, with_fx, to_px, &mut out, 1.0);
         (out, pose)
+    }
+    /// Does isolating a group matter for its content? (flat Normal layers composite identically either way; blend modes and effect layers look at the backdrop)
+    fn needs_isolation(&self, ids: &[Id]) -> bool {
+        ids.iter().any(|&id| match &self.nodes[id].kind {
+            Kind::Layer(l) => l.blend != Blend::Normal || self.fx.is_effect(id),
+            Kind::Group { children } => self.ext.groups.get(&id).is_some_and(|g| g.isolated && g.blend() != Blend::Normal) || self.needs_isolation(children),
+        })
     }
     /// Resize a layer's grid mesh (drops rest offsets, deform keys and skin weights, which no longer fit).
     pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {
@@ -169,7 +187,7 @@ impl Doc {
         let nodes = self.nodes.iter().map(|n| NodeS { name: n.name.clone(), parent: n.parent, hidden: n.hidden, xf: n.xf,
             children: if let Kind::Group { children } = &n.kind { Some(children.clone()) } else { None },
             layer: if let Kind::Layer(l) = &n.kind { Some(LayerS { pivot: l.pivot, blend: l.blend.index(), tint: l.tint, mesh: l.mesh.clone(), bind: l.bind.clone(), fx: l.fx.clone(), clip: l.clip }) } else { None } }).collect();
-        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), rigx: self.ext.rigx.clone(), locked: self.ext.locked.clone(), locked_bones: self.ext.locked_bones.clone(), bends: self.ext.bends.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
+        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), rigx: self.ext.rigx.clone(), locked: self.ext.locked.clone(), locked_bones: self.ext.locked_bones.clone(), bends: self.ext.bends.clone(), groups: self.ext.groups.clone(), ..Default::default() }, fx: self.fx.clone() }).unwrap_or_default()
     }
     pub fn restore(&mut self, g: &Gpu, snap: &str) {
         let Ok(st) = serde_json::from_str::<State>(snap) else { return };

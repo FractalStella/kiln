@@ -8,6 +8,7 @@ pub mod maskmix;
 pub mod liq2;
 #[cfg(test)] mod blend_test;
 #[cfg(test)] mod mask_fx_test;
+#[cfg(test)] mod group_test;
 
 #[derive(Clone)]
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue }
@@ -48,6 +49,7 @@ impl LayerGeo {
             uv: mk(bytemuck::cast_slice(&uv), wgpu::BufferUsages::VERTEX), idx: mk(bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX), n_idx: idx.len() as u32, n_vert: nv as u32, cols, rows }
     }
 }
+pub const GRP_BEGIN: u8 = 1; pub const GRP_END: u8 = 2;
 pub struct DrawLayer<'a> {
     pub color: &'a GpuTex, pub geo: &'a LayerGeo, pub positions: Vec<[f32; 2]>, pub src: [f32; 4], pub opacity: f32, pub blend: Blend, pub tint: [f32; 3],
     pub masks: Vec<&'a GpuMask>, pub clip: Option<(&'a GpuTex, [f32; 4])>,
@@ -55,6 +57,8 @@ pub struct DrawLayer<'a> {
     pub rt_masks: Vec<Arc<GpuMask>>,
     /// Screen FX: `Adjust` = effect layer (positions empty), `Layer` = shader applied to `color` before drawing
     pub fx: Option<crate::screenfx::FxPass>,
+    /// 0 = ordinary layer; GRP_BEGIN / GRP_END bracket an isolated group (the begin marker's opacity / blend apply to the group result; its other fields are unused).
+    pub grp: u8,
 }
 
 #[repr(C)]
@@ -64,10 +68,12 @@ struct LayerU { rect: [f32; 4], stage: [f32; 2], opacity: f32, mode: u32, tint: 
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct BgU { color: [f32; 4], transparent: u32, _p: [u32; 3] }
 
+/// A stage texture + the scratch copy of it that serves as the backdrop while drawing (index 0 = the stage, 1.. = isolated-group buffers, pooled across frames).
+struct Tgt { stage: GpuTex, scratch: wgpu::Texture, back_view: wgpu::TextureView, bg1: wgpu::BindGroup }
 pub struct Compositor {
     g: Gpu, pipe: wgpu::RenderPipeline, display_pipe: wgpu::RenderPipeline, bgl0: wgpu::BindGroupLayout, bgl1: wgpu::BindGroupLayout, bgl_disp: wgpu::BindGroupLayout,
     samp: wgpu::Sampler, dummy_r8: GpuTex, dummy_rgba: GpuTex,
-    fxr: Option<crate::screenfx::render::FxRenderer>, mmix: Option<maskmix::MaskMix>, pub size: (u32, u32), stage: Option<wgpu::Texture>, scratch: Option<wgpu::Texture>, pub display: Option<wgpu::Texture>, pub display_view: Option<wgpu::TextureView>,
+    fxr: Option<crate::screenfx::render::FxRenderer>, mmix: Option<maskmix::MaskMix>, pub size: (u32, u32), pool: Vec<Tgt>, full_geo: LayerGeo, pub display: Option<wgpu::Texture>, pub display_view: Option<wgpu::TextureView>,
 }
 const STAGE_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DISPLAY_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -98,7 +104,7 @@ impl Compositor {
             fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs_display"), compilation_options: Default::default(), targets: &tgt(DISPLAY_FMT) }), multiview_mask: None, cache: None });
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, ..Default::default() });
         let dummy_r8 = GpuTex::r8(g, 1, 1, &[255]); let dummy_rgba = GpuTex::rgba8(g, 1, 1, &[255, 255, 255, 255]);
-        Self { g: g.clone(), pipe, display_pipe, bgl0, bgl1, bgl_disp, samp, dummy_r8, dummy_rgba, fxr: None, mmix: None, size: (0, 0), stage: None, scratch: None, display: None, display_view: None }
+        Self { g: g.clone(), pipe, display_pipe, bgl0, bgl1, bgl_disp, samp, dummy_r8, dummy_rgba, fxr: None, mmix: None, size: (0, 0), pool: vec![], full_geo: LayerGeo::from_mesh(g, &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0], &[0, 2, 1, 1, 2, 3], 1, 1), display: None, display_view: None }
     }
 
     fn target(&self, w: u32, h: u32, format: wgpu::TextureFormat, extra: wgpu::TextureUsages) -> wgpu::Texture {
@@ -106,74 +112,127 @@ impl Compositor {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST | extra, view_formats: &[] })
     }
     pub fn resize(&mut self, w: u32, h: u32) -> bool {
-        if self.size == (w, h) && self.stage.is_some() { return false; }
-        self.size = (w, h);
-        self.stage = Some(self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty())); self.scratch = Some(self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty()));
+        if self.size == (w, h) && !self.pool.is_empty() { return false; }
+        self.size = (w, h); self.pool.clear(); let t = self.new_tgt(); self.pool.push(t);   // group buffers are re-allocated lazily
         let disp = self.target(w, h, DISPLAY_FMT, wgpu::TextureUsages::empty()); self.display_view = Some(disp.create_view(&Default::default())); self.display = Some(disp);
         true
     }
 
+    /// Draw one layer onto target `t` inside box `bb`: copy the box to the scratch (the backdrop), then draw against it. `premul`: the colour texture is a premultiplied group result.
+    fn draw_layer(&self, enc: &mut wgpu::CommandEncoder, fxr: &mut crate::screenfx::render::FxRenderer, t: &Tgt, l: &DrawLayer, bb: [u32; 4], premul: bool) {
+        let (w, h) = self.size; let d = &self.g.device; let [x0, y0, x1, y1] = bb;
+        self.g.queue.write_buffer(&l.geo.pos, 0, bytemuck::cast_slice(&l.positions));
+        let all: Vec<(&GpuMask, bool)> = l.masks.iter().map(|m| (*m, false)).chain(l.rt_masks.iter().map(|m| (&**m, true))).collect();
+        let mm = |i: usize| -> Option<(&GpuMask, bool)> { if all.len() > i { Some(all[all.len() - 1 - i]) } else { None } };
+        let m = |i: usize| -> Option<&GpuMask> { mm(i).map(|x| x.0) };
+        let stage_space = |i: usize| mm(i).is_some_and(|x| x.1) as u32;
+        let mrect = |m: Option<&GpuMask>| m.map(|m| [m.x as f32, m.y as f32, m.tex.w as f32, m.tex.h as f32]).unwrap_or([0.0; 4]);
+        let refr = liq2::refraction_for(l.color);
+        let (m0, m1, m2) = (m(0), m(1), m(2));
+        let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
+        let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], refr.as_ref().map_or(0.0, |r| r.1)], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
+            mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, refr.is_some() as u32, premul as u32] };
+        let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
+        let rv = refr.as_ref().map(|r| &r.0.view).unwrap_or(&self.dummy_rgba.view);
+        let fx_view = l.fx.as_ref().map(|fp| fxr.layer(enc, fp, l.color));
+        let dummy = &self.dummy_r8.view;
+        let cv = l.clip.map(|c| &c.0.view).unwrap_or(&self.dummy_rgba.view);
+        let bg0 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl0, entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(fx_view.as_ref().unwrap_or(&l.color.view)) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(pick(m0, dummy)) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(pick(m1, dummy)) },
+            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(pick(m2, dummy)) }, wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(cv) }, wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(rv) } ] });
+        let ext = wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 };
+        let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
+        enc.copy_texture_to_texture(wgpu::TexelCopyTextureInfo { texture: &t.stage.tex, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, wgpu::TexelCopyTextureInfo { texture: &t.scratch, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, ext);
+        let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &t.stage.view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+        p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+        p.set_pipeline(&self.pipe); p.set_bind_group(0, &bg0, &[]); p.set_bind_group(1, &t.bg1, &[]);
+        p.set_vertex_buffer(0, l.geo.pos.slice(..)); p.set_vertex_buffer(1, l.geo.uv.slice(..)); p.set_index_buffer(l.geo.idx.slice(..), wgpu::IndexFormat::Uint32); p.draw_indexed(0..l.geo.n_idx, 0, 0..1);
+    }
+
+    fn new_tgt(&self) -> Tgt {
+        let (w, h) = self.size; let tex = self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty()); let view = tex.create_view(&Default::default());
+        let scratch = self.target(w, h, STAGE_FMT, wgpu::TextureUsages::empty()); let back_view = scratch.create_view(&Default::default());
+        let bg1 = self.g.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl1, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&back_view) }] });
+        Tgt { stage: GpuTex { tex, view, w, h }, scratch, back_view, bg1 }
+    }
+    /// Stage-pixel box [x0, y0, x1, y1] a layer touches (None = draws nothing). Effect (Adjust) layers cover the whole stage.
+    fn layer_bbox(&self, l: &DrawLayer) -> Option<[u32; 4]> {
+        let (w, h) = self.size;
+        if l.fx.as_ref().is_some_and(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) { return Some([0, 0, w, h]); }
+        if l.positions.len() != l.geo.n_vert as usize || l.positions.is_empty() { return None; }
+        let (mut mnx, mut mny, mut mxx, mut mxy) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for p in &l.positions { mnx = mnx.min(p[0]); mny = mny.min(p[1]); mxx = mxx.max(p[0]); mxy = mxy.max(p[1]); }
+        let (x0, y0) = (mnx.floor().max(0.0) as u32, mny.floor().max(0.0) as u32);
+        let (x1, y1) = ((mxx.ceil().min(w as f32)).max(0.0) as u32, (mxy.ceil().min(h as f32)).max(0.0) as u32);
+        if x1 <= x0 || y1 <= y0 { None } else { Some([x0, y0, x1, y1]) }
+    }
+    /// For every group-begin marker: (index of its end marker, union box of everything inside; None = the group draws nothing).
+    fn group_info(&self, layers: &[DrawLayer]) -> Vec<(usize, Option<[u32; 4]>)> {
+        let mut info = vec![(0usize, None); layers.len()]; let mut stack: Vec<usize> = vec![];
+        let union = |a: Option<[u32; 4]>, b: Option<[u32; 4]>| match (a, b) { (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]), (a, None) => a, (None, b) => b };
+        for (i, l) in layers.iter().enumerate() {
+            match l.grp {
+                GRP_BEGIN => { info[i] = (layers.len(), None); stack.push(i); }
+                GRP_END => if let Some(b) = stack.pop() { info[b].0 = i; if let Some(&p) = stack.last() { info[p].1 = union(info[p].1, info[b].1); } },
+                _ => if let (Some(bb), Some(&p)) = (self.layer_bbox(l), stack.last()) { info[p].1 = union(info[p].1, Some(bb)); },
+            }
+        }
+        info
+    }
+    fn clear_pass(enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+        let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("clear"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+    }
+
     /// Composite `layers` (bottom first) into the stage, then resolve to the display texture over `bg`.
+    /// Isolated groups arrive as GRP_BEGIN ... GRP_END marker pairs: their content is composited into a pooled transparent texture first, then that texture
+    /// is drawn onto the parent with the begin marker's opacity / blend mode.
     pub fn compose<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool) {
-        let (w, h) = self.size; let (stage, scratch) = (self.stage.as_ref().unwrap(), self.scratch.as_ref().unwrap());
+        let (w, h) = self.size;
+        let mut pool = std::mem::take(&mut self.pool); if pool.is_empty() { pool.push(self.new_tgt()); }
         let d = &self.g.device;
         let mut enc = d.create_command_encoder(&Default::default());
         let mut fxr = self.fxr.take().unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
-        let sv = stage.create_view(&Default::default());
-        { let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("clear"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &sv, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None }); }
-        let back_view = scratch.create_view(&Default::default());
-        let bg1 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl1, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&back_view) }] });
-        for l in layers {
+        Self::clear_pass(&mut enc, &pool[0].stage.view);
+        let info = self.group_info(layers); let mut open: Vec<usize> = vec![];
+        let mut i = 0;
+        while i < layers.len() {
+            let l = &layers[i]; i += 1; let depth = open.len();
+            match l.grp {
+                GRP_BEGIN => {
+                    let Some(_) = info[i - 1].1 else { i = info[i - 1].0 + 1; continue };   // empty group: skip it entirely
+                    open.push(i - 1); while pool.len() <= open.len() { pool.push(self.new_tgt()); }
+                    Self::clear_pass(&mut enc, &pool[open.len()].stage.view); continue;
+                }
+                GRP_END => {
+                    let Some(b) = open.pop() else { continue }; let Some(bb) = info[b].1 else { continue };
+                    let begin = &layers[b]; let (wf, hf) = (w as f32, h as f32);
+                    let gl = DrawLayer { color: &pool[open.len() + 1].stage, geo: &self.full_geo, positions: vec![[0.0, 0.0], [wf, 0.0], [0.0, hf], [wf, hf]], src: [0.0, 0.0, wf, hf], opacity: begin.opacity, blend: begin.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None, grp: 0 };
+                    self.draw_layer(&mut enc, &mut fxr, &pool[open.len()], &gl, bb, true); continue;
+                }
+                _ => {}
+            }
+            let t = &pool[depth];
             if let Some(fp) = l.fx.as_ref().filter(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) {
-                fxr.adjust(&mut enc, stage, scratch, &sv, &back_view, fp, l.opacity, l.blend.index());
+                fxr.adjust(&mut enc, &t.stage.tex, &t.scratch, &t.stage.view, &t.back_view, fp, l.opacity, l.blend.index());
                 // masked effect layer: the effect only shows where the layer's (and its groups') runtime masks allow (`scratch` still holds the stage from before the effect)
-                if let Some(m) = l.rt_masks.first() { let g = self.g.clone(); self.mmix.get_or_insert_with(|| maskmix::MaskMix::new(&g)).apply(&g, &mut enc, stage, scratch, m); }
+                if let Some(m) = l.rt_masks.first() { let g = self.g.clone(); self.mmix.get_or_insert_with(|| maskmix::MaskMix::new(&g)).apply(&g, &mut enc, &t.stage.tex, &t.scratch, m); }
                 continue;
             }
-            if l.positions.len() != l.geo.n_vert as usize || l.positions.is_empty() { continue; }
-            let (mut mnx, mut mny, mut mxx, mut mxy) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-            for p in &l.positions { mnx = mnx.min(p[0]); mny = mny.min(p[1]); mxx = mxx.max(p[0]); mxy = mxy.max(p[1]); }
-            let (x0, y0) = (mnx.floor().max(0.0) as u32, mny.floor().max(0.0) as u32);
-            let (x1, y1) = ((mxx.ceil().min(w as f32)).max(0.0) as u32, (mxy.ceil().min(h as f32)).max(0.0) as u32);
-            if x1 <= x0 || y1 <= y0 { continue; }
-            self.g.queue.write_buffer(&l.geo.pos, 0, bytemuck::cast_slice(&l.positions));
-            let all: Vec<(&GpuMask, bool)> = l.masks.iter().map(|m| (*m, false)).chain(l.rt_masks.iter().map(|m| (&**m, true))).collect();
-            let mm = |i: usize| -> Option<(&GpuMask, bool)> { if all.len() > i { Some(all[all.len() - 1 - i]) } else { None } };
-            let m = |i: usize| -> Option<&GpuMask> { mm(i).map(|x| x.0) };
-            let stage_space = |i: usize| mm(i).is_some_and(|x| x.1) as u32;
-            let mrect = |m: Option<&GpuMask>| m.map(|m| [m.x as f32, m.y as f32, m.tex.w as f32, m.tex.h as f32]).unwrap_or([0.0; 4]);
-            let refr = liq2::refraction_for(l.color);
-            let (m0, m1, m2) = (m(0), m(1), m(2));
-            let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
-            let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], refr.as_ref().map_or(0.0, |r| r.1)], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
-                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, refr.is_some() as u32, 0] };
-            let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
-            let rv = refr.as_ref().map(|r| &r.0.view).unwrap_or(&self.dummy_rgba.view);
-            let fx_view = l.fx.as_ref().map(|fp| fxr.layer(&mut enc, fp, &l.color));
-            let dummy = &self.dummy_r8.view;
-            let cv = l.clip.map(|c| &c.0.view).unwrap_or(&self.dummy_rgba.view);
-            let bg0 = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl0, entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(fx_view.as_ref().unwrap_or(&l.color.view)) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(pick(m0, dummy)) }, wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(pick(m1, dummy)) },
-                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(pick(m2, dummy)) }, wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(cv) }, wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(rv) } ] });
-            let ext = wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 };
-            let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
-            enc.copy_texture_to_texture(wgpu::TexelCopyTextureInfo { texture: stage, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, wgpu::TexelCopyTextureInfo { texture: scratch, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All }, ext);
-            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &sv, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
-            p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-            p.set_pipeline(&self.pipe); p.set_bind_group(0, &bg0, &[]); p.set_bind_group(1, &bg1, &[]);
-            p.set_vertex_buffer(0, l.geo.pos.slice(..)); p.set_vertex_buffer(1, l.geo.uv.slice(..)); p.set_index_buffer(l.geo.idx.slice(..), wgpu::IndexFormat::Uint32); p.draw_indexed(0..l.geo.n_idx, 0, 0..1);
+            let Some(bb) = self.layer_bbox(l) else { continue };
+            self.draw_layer(&mut enc, &mut fxr, t, l, bb, false);
         }
+        let sv = &pool[0].stage.view;
         // resolve
         let disp = self.display.as_ref().unwrap().create_view(&Default::default());
         let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
         let bb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&bgu), usage: wgpu::BufferUsages::UNIFORM });
-        let bgd = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl_disp, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&sv) }, wgpu::BindGroupEntry { binding: 1, resource: bb.as_entire_binding() }] });
+        let bgd = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl_disp, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(sv) }, wgpu::BindGroupEntry { binding: 1, resource: bb.as_entire_binding() }] });
         { let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("display"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &disp, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
           p.set_pipeline(&self.display_pipe); p.set_bind_group(0, &bgd, &[]); p.draw(0..3, 0..1); }
         self.g.queue.submit([enc.finish()]);
-        self.fxr = Some(fxr);
+        self.fxr = Some(fxr); self.pool = pool;
     }
 
     /// Read the display texture back as RGBA8 (for screenshots / export).

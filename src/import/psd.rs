@@ -136,7 +136,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                 let hidden = rec.hidden;
                 if kids.is_empty() || (hidden && !opts.hidden) { continue; }
                 let mut kids = kids; if let Some(m) = mask { push_mask_front(&mut kids, &m); }
-                stack.last_mut().unwrap().push(ImpNode::Group { name: rec.name.clone(), opacity: rec.opacity as f32 / 255.0, hidden, children: kids });
+                stack.last_mut().unwrap().push(ImpNode::Group { name: rec.name.clone(), opacity: rec.opacity as f32 / 255.0, hidden, blend: if &rec.blend == b"pass" { Blend::Normal } else { blend_of(&rec.blend).0 }, isolated: &rec.blend != b"pass", children: kids });
                 *bases.last_mut().unwrap() = None; continue;
             }
             _ => {}

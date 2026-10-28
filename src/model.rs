@@ -14,12 +14,18 @@ impl Blend {
     }
 }
 
+/// Per-group compositing options (side table in `Ext`; a missing entry = flat, Normal: how old projects behave).
+#[derive(Clone, Copy, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct GroupProps { pub blend: u32, pub isolated: bool }
+impl GroupProps { pub fn blend(&self) -> Blend { Blend::ALL[(self.blend as usize).min(19)] } }
+
 /// A mask in document pixels. `a` is coverage 0..255; outside the rectangle the value is `init`.
 pub struct Mask { pub x: i32, pub y: i32, pub w: u32, pub h: u32, pub a: Vec<u8>, pub init: u8 }
 
 /// What an importer produces: a tree, bottom layer first.
 pub enum ImpNode {
-    Group { name: String, opacity: f32, hidden: bool, children: Vec<ImpNode> },
+    /// `blend` / `isolated`: an isolated group is composited on its own first and then blended as a whole (Clip Studio folders, Photoshop groups that are not "pass through").
+    Group { name: String, opacity: f32, hidden: bool, blend: Blend, isolated: bool, children: Vec<ImpNode> },
     Layer { name: String, opacity: f32, hidden: bool, blend: Blend, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, masks: Vec<Arc<Mask>>, clip_base: Option<usize> },
 }
 pub struct ImpDoc { pub width: u32, pub height: u32, pub nodes: Vec<ImpNode>, pub notes: Vec<String> }

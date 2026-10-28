@@ -25,6 +25,8 @@ pub struct Ext {
     #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
     /// Spline bend deformers (+ portals), see bend.rs
     #[serde(default)] pub bends: Vec<super::bend::Bend>,
+    /// Group compositing (isolation + blend mode); BTreeMap keeps undo snapshots stable. Missing = flat Normal.
+    #[serde(default)] pub groups: std::collections::BTreeMap<usize, crate::model::GroupProps>,
     /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
