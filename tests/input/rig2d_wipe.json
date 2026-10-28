@@ -1,0 +1,12 @@
+{"comment": "Rig 2D (aniz.clip): zoom, select the layer under the pointer, inspector 'Reveal wipe' template (mask driven by a keyed 'Wipe control' group), ANIMATE, scrub the timeline: the layer is revealed progressively. Fractions of the window.",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"scroll","x":0.52,"y":0.6,"dx":0,"dy":500}},
+{"frame":10,"event":{"type":"click","x":0.164,"y":0.165}},
+{"frame":55,"event":{"type":"click","x":0.832,"y":0.30}},
+{"frame":100,"event":{"type":"key","key":"Tab"}},
+{"frame":140,"event":{"type":"click","x":0.40,"y":0.95}},
+{"frame":180,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/wipe1.png"}},
+{"frame":190,"event":{"type":"click","x":0.52,"y":0.95}},
+{"frame":230,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/wipe2.png"}}
+]}

@@ -1,0 +1,18 @@
+{"comment": "Start with --tab rig2d <aniz.clip>. PAINT: new 64x64 grey-noise texture + two strokes; back to RIG 2D; open Assets; zoom, select the layer under the pointer, 'Fill selected'; then drag the thumbnail onto the canvas (drag-and-drop: Add as layer). Fractions of the window. Shot paths are for the author's scratch dir.",
+ "coords": "fraction",
+ "events": [
+{"frame":3,"event":{"type":"click","x":0.045,"y":0.156}},
+{"frame":45,"event":{"type":"click","x":0.137,"y":0.058}},
+{"frame":90,"event":{"type":"click","x":0.59,"y":0.534}},
+{"frame":135,"event":{"type":"click","x":0.411,"y":0.556}},
+{"frame":180,"event":{"type":"drag","from":[0.45,0.2],"to":[0.7,0.5],"steps":15}},
+{"frame":220,"event":{"type":"drag","from":[0.45,0.5],"to":[0.7,0.2],"steps":15}},
+{"frame":260,"event":{"type":"click","x":0.045,"y":0.058}},
+{"frame":310,"event":{"type":"click","x":0.686,"y":0.011}},
+{"frame":330,"event":{"type":"scroll","x":0.52,"y":0.6,"dx":0,"dy":500}},
+{"frame":340,"event":{"type":"click","x":0.506,"y":0.46}},
+{"frame":390,"event":{"type":"click","x":0.326,"y":0.178}},
+{"frame":440,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/as_fill.png"}},
+{"frame":445,"event":{"type":"drag","from":[0.183,0.155],"to":[0.45,0.55],"steps":12}},
+{"frame":520,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/as_dnd.png"}}
+]}

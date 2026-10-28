@@ -8,7 +8,7 @@ struct U {
   m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,   // mask rect x,y,w,h
   mi: vec4<f32>,            // init0, init1, init2, clip enabled
   clip: vec4<f32>,          // clip base rect
-  flags: vec4<u32>,         // mask enabled bits (x), unused
+  flags: vec4<u32>,         // mask enabled bits (x), mask looked up in stage pixels instead of layer-original doc px (y: runtime masks)
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var samp: sampler;
@@ -69,9 +69,9 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   let c = textureSample(color_tex, samp, in.uv);
   var a = c.a * u.opacity;
-  a = a * mask_at(mask0, u.m0, u.mi.x, (u.flags.x & 1u) != 0u, in.doc);
-  a = a * mask_at(mask1, u.m1, u.mi.y, (u.flags.x & 2u) != 0u, in.doc);
-  a = a * mask_at(mask2, u.m2, u.mi.z, (u.flags.x & 4u) != 0u, in.doc);
+  a = a * mask_at(mask0, u.m0, u.mi.x, (u.flags.x & 1u) != 0u, select(in.doc, in.pos.xy, (u.flags.y & 1u) != 0u));
+  a = a * mask_at(mask1, u.m1, u.mi.y, (u.flags.x & 2u) != 0u, select(in.doc, in.pos.xy, (u.flags.y & 2u) != 0u));
+  a = a * mask_at(mask2, u.m2, u.mi.z, (u.flags.x & 4u) != 0u, select(in.doc, in.pos.xy, (u.flags.y & 4u) != 0u));
   if ((u.flags.x & 8u) != 0u) {
     let q = in.doc - u.clip.xy;
     if (q.x < 0.0 || q.y < 0.0 || q.x >= u.clip.z || q.y >= u.clip.w) { a = 0.0; } else { a = a * textureLoad(clip_tex, vec2<i32>(q), 0).a; }

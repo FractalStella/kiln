@@ -3,6 +3,7 @@ use crate::model::Blend;
 use eframe::wgpu;
 use wgpu::util::DeviceExt;
 use std::sync::Arc;
+pub mod procs;
 
 #[derive(Clone)]
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue }
@@ -40,6 +41,8 @@ impl LayerGeo {
 pub struct DrawLayer<'a> {
     pub color: &'a GpuTex, pub geo: &'a LayerGeo, pub positions: Vec<[f32; 2]>, pub src: [f32; 4], pub opacity: f32, pub blend: Blend, pub tint: [f32; 3],
     pub masks: Vec<&'a GpuMask>, pub clip: Option<(&'a GpuTex, [f32; 4])>,
+    /// Runtime (editable, vector) masks, already rasterised in TARGET pixels; applied after the imported `masks`.
+    pub rt_masks: Vec<Arc<GpuMask>>,
 }
 
 #[repr(C)]
@@ -115,12 +118,15 @@ impl Compositor {
             let (x1, y1) = ((mxx.ceil().min(w as f32)).max(0.0) as u32, (mxy.ceil().min(h as f32)).max(0.0) as u32);
             if x1 <= x0 || y1 <= y0 { continue; }
             self.g.queue.write_buffer(&l.geo.pos, 0, bytemuck::cast_slice(&l.positions));
-            let m = |i: usize| -> Option<&'a GpuMask> { if l.masks.len() > i { Some(l.masks[l.masks.len() - 1 - i]) } else { None } };
+            let all: Vec<(&GpuMask, bool)> = l.masks.iter().map(|m| (*m, false)).chain(l.rt_masks.iter().map(|m| (&**m, true))).collect();
+            let mm = |i: usize| -> Option<(&GpuMask, bool)> { if all.len() > i { Some(all[all.len() - 1 - i]) } else { None } };
+            let m = |i: usize| -> Option<&GpuMask> { mm(i).map(|x| x.0) };
+            let stage_space = |i: usize| mm(i).is_some_and(|x| x.1) as u32;
             let mrect = |m: Option<&GpuMask>| m.map(|m| [m.x as f32, m.y as f32, m.tex.w as f32, m.tex.h as f32]).unwrap_or([0.0; 4]);
             let (m0, m1, m2) = (m(0), m(1), m(2));
             let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
             let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], 1.0], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
-                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, 0, 0, 0] };
+                mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, 0, 0] };
             let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
             let dummy = &self.dummy_r8.view;
             let cv = l.clip.map(|c| &c.0.view).unwrap_or(&self.dummy_rgba.view);

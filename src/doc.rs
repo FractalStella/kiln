@@ -38,6 +38,8 @@ pub struct Node { pub name: String, pub parent: Option<Id>, pub hidden: bool, pu
 pub struct Doc {
     pub width: u32, pub height: u32, pub nodes: Vec<Node>, pub roots: Vec<Id>, pub notes: Vec<String>,
     pub bones: Vec<Bone>, pub anims: Vec<Anim>, pub next_id: u32,
+    /// Liquid layers, runtime masks and tiled fills (see tabs/rig2d/ext.rs).
+    pub ext: crate::tabs::rig2d::ext::Ext,
 }
 
 fn rect_of(n: &ImpNode) -> [f32; 4] {   // doc px rect (x0, y0, x1, y1) of a node
@@ -50,7 +52,7 @@ fn rect_of(n: &ImpNode) -> [f32; 4] {   // doc px rect (x0, y0, x1, y1) of a nod
 impl Doc {
     pub fn new_id(&mut self) -> u32 { self.next_id += 1; self.next_id }
     pub fn from_import(g: &Gpu, imp: ImpDoc) -> Doc {
-        let mut doc = Doc { width: imp.width, height: imp.height, nodes: vec![], roots: vec![], notes: imp.notes, bones: vec![], anims: vec![], next_id: 100 };
+        let mut doc = Doc { width: imp.width, height: imp.height, nodes: vec![], roots: vec![], notes: imp.notes, bones: vec![], anims: vec![], next_id: 100, ext: Default::default() };
         let mut masks: HashMap<*const Mask, Arc<GpuMask>> = HashMap::new();
         let (cx, cy) = (imp.width as f32 / 2.0, imp.height as f32 / 2.0);
         // world space is y-up around the document centre; groups put their origin at the centre of their children
@@ -99,9 +101,12 @@ impl Doc {
                     Kind::Group { children } => go(d, children, pose, anim, t, fx, to_px, out),
                     Kind::Layer(l) => {
                         let def = d.deform(id, anim, t, pose, fx);
+                        d.ext.prepare_liquid(l, id, fx, t);
+                        let positions: Vec<[f32; 2]> = def.world.iter().map(|p| to_px(*p)).collect();
+                        let rt_masks = d.ext.rt_masks(d, id, pose, to_px, &positions);
                         let clip = l.clip.and_then(|c| d.layer(c).map(|b| (&b.color, b.src)));
                         let mut tint = l.tint; if let Some((c, a)) = def.tint { for k in 0..3 { tint[k] *= 1.0 + (c[k] - 1.0) * a; } }
-                        out.push(DrawLayer { color: &l.color, geo: &l.geo, positions: def.world.iter().map(|p| to_px(*p)).collect(), src: l.src, opacity: def.alpha, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip });
+                        out.push(DrawLayer { color: &l.color, geo: &l.geo, positions, src: l.src, opacity: def.alpha, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip, rt_masks });
                     }
                 }
             }
@@ -122,13 +127,13 @@ struct LayerS { pivot: [f32; 2], blend: u32, tint: [f32; 3], mesh: Mesh, bind: O
 #[derive(serde::Serialize, serde::Deserialize)]
 struct NodeS { name: String, parent: Option<Id>, hidden: bool, xf: Xf, children: Option<Vec<Id>>, layer: Option<LayerS> }
 #[derive(serde::Serialize, serde::Deserialize)]
-struct State { nodes: Vec<NodeS>, roots: Vec<Id>, bones: Vec<Bone>, anims: Vec<Anim>, next_id: u32 }
+struct State { nodes: Vec<NodeS>, roots: Vec<Id>, bones: Vec<Bone>, anims: Vec<Anim>, next_id: u32, #[serde(default)] ext: crate::tabs::rig2d::ext::Ext }
 impl Doc {
     pub fn snapshot(&self) -> String {
         let nodes = self.nodes.iter().map(|n| NodeS { name: n.name.clone(), parent: n.parent, hidden: n.hidden, xf: n.xf,
             children: if let Kind::Group { children } = &n.kind { Some(children.clone()) } else { None },
             layer: if let Kind::Layer(l) = &n.kind { Some(LayerS { pivot: l.pivot, blend: l.blend.index(), tint: l.tint, mesh: l.mesh.clone(), bind: l.bind.clone(), fx: l.fx.clone(), clip: l.clip }) } else { None } }).collect();
-        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id }).unwrap_or_default()
+        serde_json::to_string(&State { nodes, roots: self.roots.clone(), bones: self.bones.clone(), anims: self.anims.clone(), next_id: self.next_id, ext: crate::tabs::rig2d::ext::Ext { liquids: self.ext.liquids.clone(), masks: self.ext.masks.clone(), fills: self.ext.fills.clone(), ..Default::default() } }).unwrap_or_default()
     }
     pub fn restore(&mut self, g: &Gpu, snap: &str) {
         let Ok(st) = serde_json::from_str::<State>(snap) else { return };
@@ -143,6 +148,8 @@ impl Doc {
             }
         }
         self.roots = st.roots; self.bones = st.bones; self.anims = st.anims; self.next_id = st.next_id;
+        let (pt, fz) = (self.ext.preview_t, self.ext.frozen.load(std::sync::atomic::Ordering::Relaxed)); self.ext = st.ext; self.ext.preview_t = pt; self.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed);
+        self.fix_procedural(g); for id in self.ext.liquids.keys().copied().collect::<Vec<_>>() { self.update_src(id); }
         bump_rev();
     }
 }
@@ -179,6 +186,7 @@ impl Doc {
             } else { Kind::Group { children: ns.children.unwrap_or_default() } };
             nodes.push(Node { name: ns.name, parent: ns.parent, hidden: ns.hidden, xf: ns.xf, kind });
         }
-        Ok(Doc { width: p.width, height: p.height, nodes, roots: st.roots, notes: p.notes, bones: st.bones, anims: st.anims, next_id: st.next_id })
+        let mut doc = Doc { width: p.width, height: p.height, nodes, roots: st.roots, notes: p.notes, bones: st.bones, anims: st.anims, next_id: st.next_id, ext: st.ext };
+        doc.fix_procedural(g); Ok(doc)
     }
 }
