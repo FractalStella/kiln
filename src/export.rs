@@ -64,7 +64,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
         let (cols, rows) = (l.mesh.cols as usize, l.mesh.rows as usize);
         let uv: Vec<f32> = (0..n).flat_map(|i| [(i % (cols + 1)) as f32 / cols as f32, (i / (cols + 1)) as f32 / rows as f32]).collect();
-        let mut idx: Vec<u32> = vec![]; for j in 0..rows { for i in 0..cols { let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+        let mut idx: Vec<u32> = vec![]; for j in 0..rows { for i in 0..cols { if !l.mesh.kept(i, j) { continue; } let a = (j * (cols + 1) + i) as u32; let (b, c, d) = (a + 1, a + cols as u32 + 1, a + cols as u32 + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
         let mut attrs = json!({}); attrs["POSITION"] = json!(bin.f32s(&pos, "VEC3", n, Some((mn, mx)))); attrs["TEXCOORD_0"] = json!(bin.f32s(&uv, "VEC2", n, None));
         let ia = bin.acc(bytemuck::cast_slice(&idx), Some(34963), 5125, idx.len(), "SCALAR", None, false);
         let mut skin_ix: Option<usize> = None;
@@ -138,27 +138,64 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(central.len() as u32).to_le_bytes()); out.extend_from_slice(&cd.to_le_bytes()); out.extend_from_slice(&[0, 0]); out
 }
 
-pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {
-    let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames();
-    // bounds over every frame
-    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+/// Stage rectangle (x0, y0, x1, y1 in world units, y up) covering every frame of `a`, padded; None when nothing is visible.
+pub fn anim_bounds(doc: &Doc, a: &Anim) -> Option<(f32, f32, f32, f32)> {
+    let nf = a.frames(); let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for f in 0..nf { let t = f as f32 / a.fps; let pose = doc.eval_pose(Some(a), t); for (id, n) in doc.nodes.iter().enumerate() { if matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { for p in doc.deform(id, Some(a), t, &pose, true).world { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } } } }
-    if x0 > x1 { bail!("nothing to render"); }
-    let pad = 8.0; let (x0, y0, x1, y1) = ((x0 - pad).floor(), (y0 - pad).floor(), (x1 + pad).ceil(), (y1 + pad).ceil());
+    if x0 > x1 { return None; }
+    let pad = 8.0; Some(((x0 - pad).floor(), (y0 - pad).floor(), (x1 + pad).ceil(), (y1 + pad).ceil()))
+}
+/// Largest scale <= `want` at which `frames` frames laid out in a grid stay within `max_sheet` px (use `frames = 1` to bound a single frame).
+pub fn fit_scale(doc: &Doc, a: &Anim, want: f32, frames: usize, max_sheet: f32) -> f32 {
+    let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { return want };
+    let cols = (frames as f32).sqrt().ceil().max(1.0); let rows = (frames as f32 / cols).ceil().max(1.0);
+    want.min(max_sheet / (cols * (x1 - x0)).max(1.0)).min(max_sheet / (rows * (y1 - y0)).max(1.0))
+}
+/// The one frame renderer behind every Rig 2D animation export (sprite sheet, PNG frames, GIF, APNG): composites frame after frame on the GPU and hands each
+/// straight-alpha RGBA frame (`fw x fh`) to `sink` (frame index, pixels). `frames` limits how many frames are rendered (looping clips drop the duplicate end frame for GIF/APNG).
+pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
+    let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
-    let cols = (nf as f32).sqrt().ceil() as usize; let rows = (nf + cols - 1) / cols;
-    if !frames_only && (cols as u32 * fw > 16384 || rows as u32 * fh > 16384) { bail!("sheet would be {}×{}px — lower the scale or fps", cols as u32 * fw, rows as u32 * fh); }
-    c.resize(fw, fh); let _ = g;
-    let mut sheet_px = vec![0u8; if frames_only { 0 } else { cols * fw as usize * rows * fh as usize * 4 }]; let mut files: Vec<(String, Vec<u8>)> = vec![]; let base = slug(&a.name);
-    for f in 0..nf {
+    c.resize(fw, fh);
+    for f in 0..frames {
         let (list, _) = doc.draw_list(Some(a), f as f32 / a.fps, true, &|p| [(p[0] - x0) * scale, (y1 - p[1]) * scale]);
         c.compose(&list, [0.0; 3], true); let mut px = c.read_display();
-        for p in px.chunks_mut(4) { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } }   // premultiplied -> straight
-        if frames_only { files.push((format!("{base}_{f:04}.png"), png(fw, fh, &px)?)); }
-        else { let (cx, cy) = ((f % cols) * fw as usize, (f / cols) * fh as usize); for y in 0..fh as usize { let d = ((cy + y) * cols * fw as usize + cx) * 4; sheet_px[d..d + fw as usize * 4].copy_from_slice(&px[y * fw as usize * 4..(y + 1) * fw as usize * 4]); } }
+        px.par_chunks_mut(4).for_each(|p| { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } });   // premultiplied -> straight
+        sink(f, px)?;
     }
-    c.size = (0, 0);
-    if frames_only { return Ok((format!("{base}_frames.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px"))); }
+    c.size = (0, 0); Ok((fw, fh))
+}
+/// Animated GIF / APNG of the clip (transparent background, frame delays from the clip fps).
+pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, fmt: crate::texgen::animenc::Format) -> Result<(String, Vec<u8>, String)> {
+    let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames(); let nf = if a.looping && nf > 1 { nf - 1 } else { nf };
+    let mut frames = Vec::with_capacity(nf); let (fw, fh) = render_frames(c, doc, a, scale, nf, |_, px| { frames.push(px); Ok(()) })?;
+    if fmt == crate::texgen::animenc::Format::Gif && (fw > 65535 || fh > 65535) { bail!("frame too large for GIF"); }
+    let t0 = std::time::Instant::now(); let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, a.fps); let bytes = crate::texgen::animenc::encode(fmt, &clip)?;
+    let base = slug(&a.name); let note = format!("{nf} frames of {fw}x{fh}px at {} fps, encoded in {:.0} ms ({} KB)", a.fps, t0.elapsed().as_secs_f64() * 1000.0, bytes.len() / 1024);
+    Ok((format!("{base}.{}", if fmt == crate::texgen::animenc::Format::Gif { "gif" } else { "apng" }), bytes, note))
+}
+
+pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {
+    let (base, files, note) = sheet_files(g, c, doc, anim, scale, frames_only)?;
+    Ok((format!("{base}_{}.zip", if frames_only { "frames" } else { "sheet" }), zip(&files), note))
+}
+/// Sprite sheet (png + json + Godot SpriteFrames .tres) or PNG frame sequence as separate files: (base name, files, note).
+pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<(String, Vec<u8>)>, String)> {
+    let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames(); let _ = g;
+    let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
+    let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
+    let cols = (nf as f32).sqrt().ceil() as usize; let rows = (nf + cols - 1) / cols;
+    if !frames_only && (cols as u32 * fw > 16384 || rows as u32 * fh > 16384) { bail!("sheet would be {}x{}px - lower the scale or fps", cols as u32 * fw, rows as u32 * fh); }
+    let mut sheet_px = vec![0u8; if frames_only { 0 } else { cols * fw as usize * rows * fh as usize * 4 }]; let mut files: Vec<(String, Vec<u8>)> = vec![]; let base = slug(&a.name);
+    let mut pending: Vec<(usize, Vec<u8>)> = vec![];
+    let mut flush = |pending: &mut Vec<(usize, Vec<u8>)>, files: &mut Vec<(String, Vec<u8>)>| { let done: Vec<(String, Vec<u8>)> = std::mem::take(pending).into_par_iter().map(|(f, px)| (format!("{base}_{f:04}.png"), png(fw, fh, &px).unwrap_or_default())).collect(); files.extend(done); };
+    render_frames(c, doc, a, scale, nf, |f, px| {
+        if frames_only { pending.push((f, px)); if pending.len() >= 16 { flush(&mut pending, &mut files); } }   // PNG-encode in parallel batches while the GPU keeps going
+        else { let (cx, cy) = ((f % cols) * fw as usize, (f / cols) * fh as usize); for y in 0..fh as usize { let d = ((cy + y) * cols * fw as usize + cx) * 4; sheet_px[d..d + fw as usize * 4].copy_from_slice(&px[y * fw as usize * 4..(y + 1) * fw as usize * 4]); } }
+        Ok(())
+    })?;
+    if frames_only { flush(&mut pending, &mut files); }
+    if frames_only { return Ok((base, files, format!("{nf} frames of {fw}x{fh}px"))); }
     let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
     let frames: Vec<Value> = (0..nf).map(|f| json!({"name": format!("{base}_{f:04}"), "x": (f % cols) as u32 * fw, "y": (f / cols) as u32 * fh, "w": fw, "h": fh})).collect();
     let meta = serde_json::to_string_pretty(&json!({"frames": frames, "meta": {"image": format!("{base}.png"), "size": {"w": sw, "h": sh}, "fps": a.fps, "loop": a.looping, "frame": {"w": fw, "h": fh}}}))?;
@@ -166,5 +203,5 @@ pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale:
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
     let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
     files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes())); files.push((format!("{base}.tres"), tres.into_bytes()));
-    Ok((format!("{base}_sheet.zip"), zip(&files), format!("{nf} frames of {fw}×{fh}px, sheet {sw}×{sh}")))
+    Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}")))
 }

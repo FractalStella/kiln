@@ -1,7 +1,7 @@
 //! ANIM NODES: node-graph editor (time / wave / math nodes -> UV, colour, alpha, flipbook outputs) for texture animation, with a live GPU preview
 //! (the graph is compiled to WGSL), flipbook baking and Godot shader export. Graphs are attached to shared textures (see `texgen::anim` store).
 use super::*;
-use crate::texgen::{anim::{self, Graph, Ty, ADDABLE, OUT_ID, OUT_PORTS}, ui::{self, PrevOpts, Preview, SharedGpu, FlipSettings}, Lab};
+use crate::texgen::{anim::{self, Graph, Ty, ADDABLE, OUT_ID, OUT_PORTS}, animenc::{self, Format}, ui::{self, PrevOpts, Preview, SharedGpu, FlipSettings}, Lab};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +16,7 @@ struct Saved { graphs: Vec<(u32, Graph)>, selected: Option<u32>, flip: Option<Fl
 struct Link { from: u32, to: Pos2 }
 struct NodesTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, sel_tex: Option<u32>, sel_node: Option<u32>, scene: Rect, link: Option<Link>, playing: bool, speed: f32, t: f32,
-    pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>,
+    pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>, out_fps: f32,
 }
 fn node_rows(g: &Graph, id: u32) -> (usize, usize, bool, usize) {
     // (input rows, other rows, has plot, total rows)
@@ -32,7 +32,7 @@ fn wire(painter: &egui::Painter, a: Pos2, b: Pos2, st: Stroke) { let dx = ((b.x 
 
 impl NodesTab {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
-        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), sel_tex: None, sel_node: None, scene: Rect::ZERO, link: None, playing: true, speed: 1.0, t: 0.0, pv: Preview::default(), sgpu: SharedGpu::default(), status: String::new(), flip: FlipSettings::default(), fit_for: None }
+        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), sel_tex: None, sel_node: None, scene: Rect::ZERO, link: None, playing: true, speed: 1.0, t: 0.0, pv: Preview::default(), sgpu: SharedGpu::default(), status: String::new(), flip: FlipSettings::default(), fit_for: None, out_fps: 12.0 }
     }
     fn graph(&self) -> Option<Graph> { self.sel_tex.and_then(anim::store_get) }
     fn set_graph(&self, g: Option<Graph>) { if let Some(id) = self.sel_tex { anim::store_set(id, g); } }
@@ -154,6 +154,9 @@ impl Tab for NodesTab {
                         if ui.button("Bake flipbook -> shared texture").clicked() { let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); let nid = cx.shared.add_texture(&format!("{name}_flipbook"), sh.w, sh.h, px); self.status = format!("Baked {}x{} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0); }
                         if ui.button("Save sprite sheet PNG...").clicked() { let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); if let Some(p) = ui::save_png(sh.w, sh.h, &px, &format!("{}_sheet", ui::slug(&name))) { self.status = format!("Saved {p}"); } }
                     }
+                    ui.horizontal(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0));
+                        if let Some(s) = self.sgpu.get(&self.lab, cx, id) { for f in [Format::Gif, Format::Apng] { if ui.button(format!("Save {}...", f.label())).on_hover_text("One loop as a transparent animated image (frame px / loop seconds from above)").clicked() {
+                            if let Some(m) = animenc::save_texture_anim(&self.gpu, &s, g, &ui::slug(&name), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = m; } } } } });
                     if ui.button("Save Godot shader...").clicked() { match g.godot_shader(&name) { Some(s) => { if let Some(p) = ui::save_text(&ui::slug(&name), "gdshader", &s) { self.status = format!("Saved {p}"); } } None => self.status = "Graph has a cycle".into() } }
                 } else { ui::hint(ui, "Pick a preset first."); }
                 if !self.status.is_empty() { ui::hint(ui, &self.status); }

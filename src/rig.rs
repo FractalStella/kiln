@@ -20,7 +20,11 @@ impl Default for Xf { fn default() -> Self { Xf { x: 0.0, y: 0.0, rot: 0.0, sx: 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bone { pub id: u32, pub name: String, pub parent: Option<u32>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32 }
 #[derive(Clone, Serialize, Deserialize, Debug, Default)]
-pub struct Mesh { pub cols: u32, pub rows: u32, pub off: Vec<f32> }
+pub struct Mesh { pub cols: u32, pub rows: u32, pub off: Vec<f32>, #[serde(default)] pub tight: bool, #[serde(skip)] pub keep: Vec<bool> }
+impl Mesh {
+    /// Is grid cell (i, j) part of the mesh? (everything is, unless the mesh was trimmed to the layer's opaque area)
+    pub fn kept(&self, i: usize, j: usize) -> bool { self.keep.is_empty() || self.keep.get(j * self.cols as usize + i).copied().unwrap_or(true) }
+}
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bind { pub bones: Vec<u32>, pub idx: Vec<u8>, pub wt: Vec<f32> }
 #[derive(Clone, Serialize, Deserialize, Debug)]

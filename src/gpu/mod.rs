@@ -25,11 +25,13 @@ pub struct GpuMask { pub tex: GpuTex, pub x: i32, pub y: i32, pub init: f32 }
 /// Static geometry of a layer's grid mesh (uv + indices) and its per-frame vertex positions.
 pub struct LayerGeo { pub pos: wgpu::Buffer, pub uv: wgpu::Buffer, pub idx: wgpu::Buffer, pub n_idx: u32, pub n_vert: u32, pub cols: u32, pub rows: u32 }
 impl LayerGeo {
-    pub fn new(g: &Gpu, cols: u32, rows: u32) -> Self {
-        let (cols, rows) = (cols.max(1), rows.max(1)); let nv = ((cols + 1) * (rows + 1)) as usize;
+    pub fn new(g: &Gpu, cols: u32, rows: u32) -> Self { Self::with_cells(g, cols, rows, &[]) }
+    /// Grid mesh keeping only the cells where `keep[j * cols + i]` is true (empty slice = all cells; a mask that keeps nothing keeps everything).
+    pub fn with_cells(g: &Gpu, cols: u32, rows: u32, keep: &[bool]) -> Self {
+        let (cols, rows) = (cols.max(1), rows.max(1)); let keep = if keep.len() == (cols * rows) as usize && keep.iter().any(|k| *k) { keep } else { &[][..] }; let nv = ((cols + 1) * (rows + 1)) as usize;
         let mut uv: Vec<f32> = Vec::with_capacity(nv * 2); for j in 0..=rows { for i in 0..=cols { uv.push(i as f32 / cols as f32); uv.push(j as f32 / rows as f32); } }
         let mut idx: Vec<u32> = Vec::new();
-        for j in 0..rows { for i in 0..cols { let a = j * (cols + 1) + i; let (b, c, d) = (a + 1, a + cols + 1, a + cols + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
+        for j in 0..rows { for i in 0..cols { if !keep.is_empty() && !keep[(j * cols + i) as usize] { continue; } let a = j * (cols + 1) + i; let (b, c, d) = (a + 1, a + cols + 1, a + cols + 2); idx.extend_from_slice(&[a, c, b, b, c, d]); } }
         let mk = |data: &[u8], usage| g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage });
         Self { pos: g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (nv * 8) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
             uv: mk(bytemuck::cast_slice(&uv), wgpu::BufferUsages::VERTEX), idx: mk(bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX), n_idx: idx.len() as u32, n_vert: nv as u32, cols, rows }

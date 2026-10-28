@@ -1,17 +1,18 @@
 use super::{Tab, TabCtx};
-use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*};
+use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
-use std::{collections::HashSet, path::PathBuf, sync::mpsc};
+use std::{collections::HashSet, path::PathBuf, sync::{mpsc, Arc, Mutex}};
+use super::library;
 
-#[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Pivot }
+#[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Target { Node(Id), Bone(u32) }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Sel { None, Node(Id), Bone(u32) }
 enum Drag {
     Pan, Move { t: Target, w0: V2, x0: f32, y0: f32, pw: Aff }, Rot { t: Target, rot0: f32, a0: f32 }, Scale { t: Target, sx0: f32, sy0: f32, d0: f32 },
     BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
-    Vert { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, minv: Aff, animate: bool }, Key,
+    Vert { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, minv: Aff, animate: bool }, Paint, Key,
 }
 #[derive(Clone, Copy, PartialEq)] enum KeyRef { Chan(Target, Chan, usize), Ffd(Id, usize) }
 
@@ -21,6 +22,8 @@ pub struct Rig2d {
     fx_on: bool, show_bones: bool, show_mesh: bool, opts: ImportOpts, status: String, loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
     drag: Option<Drag>, pose: Option<Pose>, layer_world: Vec<(Id, Vec<V2>)>, key_sel: Option<KeyRef>, soft: f32, bind_set: HashSet<u32>, sharp: f32,
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
+    onion: bool, onion_n: u32, onion_a: f32, wp_bone: Option<u32>, wp_mode: u8, wp_radius: f32, wp_strength: f32,
+    snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -32,7 +35,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu);
         Self { gpu, rs, comp, tex_id: None, doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], key_sel: None, soft: 0.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false }
+            drag: None, pose: None, layer_world: vec![], key_sel: None, soft: 0.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -82,6 +85,16 @@ impl Rig2d {
         let show = self.show_anim(); let anim_owned = if show { self.anim.and_then(|id| doc.anims.iter().find(|a| a.id == id).cloned()) } else { None }; let anim = anim_owned.as_ref();
         let (dw, dh) = (doc.width as f32, doc.height as f32); let to_px = move |p: V2| [p[0] + dw / 2.0, dh / 2.0 - p[1]];
         let (list, pose) = doc.draw_list(anim, self.t, show && self.fx_on, &to_px);
+        // onion skin: previous frames tinted red, next frames blue, drawn translucent underneath the current pose by the same compositor
+        let mut ghosts: Vec<DrawLayer<'_>> = vec![];
+        if let (true, Some(a)) = (self.onion && self.mode == Mode::Animate && !self.playing, anim) {
+            let step = (a.fps / 12.0).round().max(1.0) / a.fps.max(1.0);
+            for k in (1..=self.onion_n as i32).rev() { for (dir, tint) in [(-1.0f32, [1.0, 0.35, 0.35]), (1.0, [0.35, 0.6, 1.0])] {
+                let t = self.t + dir * step * k as f32; if t < 0.0 || t > a.length + 1e-4 { continue; }
+                let (mut g, _) = doc.draw_list(Some(a), t, false, &to_px); let fade = self.onion_a * (1.0 - (k - 1) as f32 * 0.25).max(0.3);
+                for l in &mut g { l.opacity *= fade; for c in 0..3 { l.tint[c] *= tint[c]; } } ghosts.append(&mut g); } }
+        }
+        let list: Vec<DrawLayer<'_>> = ghosts.into_iter().chain(list).collect();
         self.comp.compose(&list, BG, false);
         // world-space vertices of every layer for picking / overlays
         let mut lw: Vec<(Id, Vec<V2>)> = Vec::new();
@@ -145,6 +158,7 @@ impl Rig2d {
         for (id, verts) in self.layer_world.iter().rev() {
             let l = doc.layer(*id)?; let (cols, rows) = (l.geo.cols as usize, l.geo.rows as usize);
             for j in 0..rows { for i in 0..cols {
+                if !l.mesh.kept(i, j) { continue; }
                 let a = j * (cols + 1) + i; let q = [a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2];
                 for tri in q.chunks(3) {
                     let (p0, p1, p2) = (verts[tri[0]], verts[tri[1]], verts[tri[2]]);
@@ -257,7 +271,7 @@ impl Rig2d {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
             let k = |key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
-            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::O) { self.tool = Tool::Pivot }
+            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot }
             if k(egui::Key::Tab) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { self.key_selected(); }
             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.key_sel.is_some() { self.delete_key() } else if self.mode == Mode::Setup { self.delete_sel() } }
@@ -269,10 +283,12 @@ impl Rig2d {
         egui::Panel::top("top").show(ui, |ui| { ui.horizontal(|ui| {
             ui.strong("KILN"); if ui.button("Open…").clicked() { self.open_dialog(); }  if ui.button("Fit").clicked() { self.fit_next = true; }
             ui.separator();
-            for (t, l, k) in [(Tool::Select, "Select", "Q"), (Tool::Bone, "Bone", "B"), (Tool::Mesh, "Mesh", "M"), (Tool::Pivot, "Pivot", "O")] { if ui.selectable_label(self.tool == t, format!("{l} ({k})")).clicked() { self.set_tool(t); } }
+            for (t, l, k) in [(Tool::Select, "Select", "Q"), (Tool::Bone, "Bone", "B"), (Tool::Mesh, "Mesh", "M"), (Tool::Weights, "Weights", "W"), (Tool::Pivot, "Pivot", "O")] { if ui.selectable_label(self.tool == t, format!("{l} ({k})")).clicked() { self.set_tool(t); } }
             ui.separator();
             if ui.selectable_label(self.mode == Mode::Setup, "SETUP").clicked() { self.set_mode(Mode::Setup); } if ui.selectable_label(self.mode == Mode::Animate, "ANIMATE").clicked() { self.set_mode(Mode::Animate); }
             ui.separator(); ui.checkbox(&mut self.show_bones, "bones"); ui.checkbox(&mut self.show_mesh, "mesh"); if ui.checkbox(&mut self.fx_on, "fx").changed() { self.dirty = true; }
+            if ui.checkbox(&mut self.onion, "onion").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in ANIMATE mode").changed() { self.dirty = true; }
+            if self.onion { if ui.add(egui::DragValue::new(&mut self.onion_n).range(1..=4).prefix("+-")).changed() { self.dirty = true; } if ui.add(egui::Slider::new(&mut self.onion_a, 0.1..=0.8).show_value(false)).changed() { self.dirty = true; } }
             ui.separator(); ui.checkbox(&mut self.opts.masks, "masks"); ui.checkbox(&mut self.opts.clip, "clip"); ui.checkbox(&mut self.opts.hidden, "hidden"); ui.checkbox(&mut self.opts.paper, "paper");
             ui.separator(); ui.weak(format!("GPU: {}", self.rs.adapter.get_info().name));
         }); });
@@ -300,11 +316,35 @@ impl Rig2d {
         for (t, r) in [(0.0, 0.0), (1.0, 25.0), (2.0, 0.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Bone(all[1]), Chan::Rot, r); }
         self.t = 1.0; self.sel = Sel::Bone(all[1]); self.commit(); self.dirty = true; self.refresh_pose();
         self.status = format!("scenario: {} bones, bound layer {}, anim keys set", all.len(), top);
+        if std::env::var("KILN_ONION").is_ok() { let big = { let d = self.doc.as_ref().unwrap(); let mut v = ids.clone(); v.sort_by_key(|i| std::cmp::Reverse(d.layer(*i).map_or(0, |l| l.w * l.h))); v }; for l in [big[0]] { for (t, r) in [(0.0, 0.0), (1.0, 40.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Node(l), Chan::Rot, r); } } self.onion = true; self.onion_n = 3; self.onion_a = 0.6; self.t = 0.5; self.refresh_pose(); self.dirty = true; }
+        if std::env::var("KILN_WEIGHTS").is_ok() { self.scenario_weights(&all); }
+        if std::env::var("KILN_ASSETS").is_ok() { self.scenario_assets(); }
         if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
             match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes — {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
+            for fm in [Format::Gif, Format::Apng] { match export::anim_image(&mut self.comp, d, anim.as_ref(), 0.25, fm) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}{}", if fm == Format::Apng { ".png" } else { "" }), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("anim image failed: {e}") } }
             for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes — {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
         }
+    }
+    /// Headless check of tight mesh + weight brush on the largest layer (prints the numbers).
+    fn scenario_weights(&mut self, all: &[u32]) {
+        let big = { let d = self.doc.as_ref().unwrap(); (0..d.nodes.len()).filter(|i| d.layer(*i).is_some()).max_by_key(|i| d.layer(*i).map_or(0, |l| l.w * l.h)).unwrap() };
+        let g = self.gpu.clone();
+        if let Some(d) = self.doc.as_mut() { d.auto_bind(big, all, 2.0); if let Some(l) = d.layer_mut(big) { let full = l.geo.n_idx; l.mesh.tight = true; l.rebuild_geo(&g); println!("tight mesh: {} cols x {} rows, indices {} -> {} ({} of {} cells kept)", l.mesh.cols, l.mesh.rows, full, l.geo.n_idx, l.mesh.keep.iter().filter(|k| **k).count(), l.mesh.keep.len()); } }
+        self.sel = Sel::Node(big); self.wp_bone = Some(all[1]); self.tool = Tool::Weights; self.wp_radius = 120.0; self.mode = Mode::Setup; self.playing = false; self.dirty = true; self.recompose();
+        let origin = Pos2::ZERO; let verts = self.layer_world.iter().find(|(i, _)| *i == big).map(|(_, v)| v.clone()).unwrap(); let c = self.w2s(origin, verts[verts.len() / 2]);
+        let sum = |me: &Self| { let b = me.doc.as_ref().unwrap().layer(big).unwrap().bind.as_ref().unwrap().clone(); let slot = b.bones.iter().position(|x| *x == all[1]); let mut t = 0.0f32; for v in 0..b.wt.len() / 4 { for k in 0..4 { if Some(b.idx[v * 4 + k] as usize) == slot { t += b.wt[v * 4 + k]; } } } t };
+        let normalised = |me: &Self| { let b = me.doc.as_ref().unwrap().layer(big).unwrap().bind.as_ref().unwrap().clone(); (0..b.wt.len() / 4).all(|v| ((0..4).map(|k| b.wt[v * 4 + k]).sum::<f32>() - 1.0).abs() < 1e-3) };
+        let s0 = sum(self); self.wp_mode = 0; for _ in 0..3 { self.paint_weights(origin, c); } let s1 = sum(self);
+        self.wp_mode = 1; for _ in 0..6 { self.paint_weights(origin, c); } let s2 = sum(self);
+        self.wp_mode = 2; for _ in 0..3 { self.paint_weights(origin, c); } let s3 = sum(self);
+        println!("weight brush on bone {}: total weight before {:.2}, after add {:.2}, after subtract {:.2}, after smooth {:.2}, all vertices normalised: {}", all[1], s0, s1, s2, s3, normalised(self));
+        self.wp_mode = 0; for _ in 0..4 { self.paint_weights(origin, c); } self.commit(); self.recompose();
+        match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) { Ok((_, b, note)) => println!("glb with tight + painted layer: {} bytes - {note}", b.len()), Err(e) => println!("glb failed: {e}") }
+    }
+    fn scenario_assets(&self) {
+        let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
+        for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
     fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Layered images", &["clip", "psd", "psb", "png", "jpg"]).pick_file() { self.start_open(p); } }
     fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; } self.tool = t; }
@@ -370,8 +410,19 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return }; let Some(pose) = &self.pose else { return };
         if self.show_mesh || self.tool == Tool::Mesh { if let Sel::Node(id) = self.sel { if let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) { if let Some(l) = doc.layer(id) {
             let (cols, rows) = (l.geo.cols as usize, l.geo.rows as usize); let s = |k: usize| self.w2s(origin, v[k]); let st = Stroke::new(1.0, Color32::from_rgba_unmultiplied(79, 209, 192, 140));
-            for j in 0..=rows { for i in 0..=cols { let k = j * (cols + 1) + i; if i < cols { painter.line_segment([s(k), s(k + 1)], st); } if j < rows { painter.line_segment([s(k), s(k + cols + 1)], st); } } }
-            painter.add(egui::Shape::closed_line(vec![s(0), s(cols), s((rows + 1) * (cols + 1) - 1), s(rows * (cols + 1))], Stroke::new(1.5, accent())));
+            if l.mesh.keep.is_empty() {
+                for j in 0..=rows { for i in 0..=cols { let k = j * (cols + 1) + i; if i < cols { painter.line_segment([s(k), s(k + 1)], st); } if j < rows { painter.line_segment([s(k), s(k + cols + 1)], st); } } }
+                painter.add(egui::Shape::closed_line(vec![s(0), s(cols), s((rows + 1) * (cols + 1) - 1), s(rows * (cols + 1))], Stroke::new(1.5, accent())));
+            } else {
+                let edge = Stroke::new(1.5, accent());
+                for j in 0..rows { for i in 0..cols { if !l.mesh.kept(i, j) { continue; } let k = j * (cols + 1) + i; let (a, b, c, d) = (s(k), s(k + 1), s(k + cols + 2), s(k + cols + 1));
+                    for (p0, p1) in [(a, b), (b, c), (c, d), (d, a)] { painter.line_segment([p0, p1], st); }
+                    if i == 0 || !l.mesh.kept(i - 1, j) { painter.line_segment([d, a], edge); } if i + 1 == cols || !l.mesh.kept(i + 1, j) { painter.line_segment([b, c], edge); }
+                    if j == 0 || !l.mesh.kept(i, j - 1) { painter.line_segment([a, b], edge); } if j + 1 == rows || !l.mesh.kept(i, j + 1) { painter.line_segment([c, d], edge); } } }
+            }
+            if self.tool == Tool::Weights { if let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) { if let Some(slot) = bd.bones.iter().position(|b| *b == bone) {
+                for k in 0..v.len() { let w: f32 = (0..4).filter(|m| bd.idx[k * 4 + m] as usize == slot).map(|m| bd.wt[k * 4 + m]).sum(); let c = heat(w); painter.circle_filled(s(k), 2.0 + 3.0 * w, c); }
+            } } }
             if self.tool == Tool::Mesh { for k in 0..v.len() { painter.rect_filled(Rect::from_center_size(s(k), vec2(5.0, 5.0)), 0.0, Color32::WHITE); } }
         } } } }
         if self.show_bones { for b in &doc.bones {
@@ -385,6 +436,7 @@ impl Rig2d {
             painter.line_segment([o - vec2(10.0, 0.0), o + vec2(10.0, 0.0)], Stroke::new(1.5, col)); painter.line_segment([o - vec2(0.0, 10.0), o + vec2(0.0, 10.0)], Stroke::new(1.5, col));
             if self.tool == Tool::Select { painter.line_segment([o, r], Stroke::new(1.0, col)); painter.line_segment([o, s], Stroke::new(1.0, col)); painter.circle_filled(r, 6.0, col); painter.rect_filled(Rect::from_center_size(s, vec2(10.0, 10.0)), 0.0, col); }
         } }
+        if self.tool == Tool::Weights { if let Some(p) = resp.hover_pos().or(ptr) { painter.circle_stroke(p, self.wp_radius, Stroke::new(1.5, accent())); } }
         if let Some(Drag::BoneDraw { head, tail, .. }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); }
         let _ = pose;
     }
@@ -395,6 +447,11 @@ impl Rig2d {
             Tool::Pivot => if let Sel::Node(id) = self.sel { if let (Some(doc), Some(pose)) = (&self.doc, &self.pose) { if let Some(l) = doc.layer(id) {
                 let loc = apply(&inv(&pose.nodes[id].world), w[0], w[1]); let (px, py) = (l.pivot[0], l.pivot[1]);
                 self.set_pivot(id, (loc[0] / l.w as f32) + px, (loc[1] / l.h as f32) + py); } } },
+            Tool::Weights => {
+                if let Some(b) = self.hit_bone(origin, p) { self.wp_bone = Some(b); return; }
+                if let Sel::Node(id) = self.sel { if self.wp_bone.is_some() && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some_and(|l| l.bind.is_some())) && self.pick(w) == Some(id) { self.paint_weights(origin, p); self.commit(); return; } }
+                self.sel = self.pick(w).map_or(Sel::None, Sel::Node);
+            }
             _ => {
                 if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel = Sel::Bone(b); return; } }
                 self.sel = self.pick(w).map_or(Sel::None, Sel::Node);
@@ -413,6 +470,10 @@ impl Rig2d {
                 let (mut head, mut parent) = (w, None);
                 if let Sel::Bone(b) = self.sel { if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 16.0 { head = t; parent = Some(b); } } }
                 self.drag = Some(Drag::BoneDraw { head, tail: head, parent }); }
+            Tool::Weights => {
+                if let Sel::Node(id) = self.sel { if self.wp_bone.is_some() && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some_and(|l| l.bind.is_some())) { self.drag = Some(Drag::Paint); self.paint_weights(origin, p); return; } }
+                self.status = "Weights: select a skinned layer, pick the bone to paint in the inspector (or click a bone), then drag over the mesh".into(); self.drag = Some(Drag::Pan);
+            }
             Tool::Mesh => {
                 let Sel::Node(id) = self.sel else { return }; let Some(&(_, ref v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
                 let (mut best, mut bd) = (usize::MAX, 12.0f32); for (k, q) in v.iter().enumerate() { let d = (self.w2s(origin, *q) - p).length(); if d < bd { bd = d; best = k; } }
@@ -454,6 +515,35 @@ impl Rig2d {
             }
         }
     }
+    /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`), screen-space radius, quadratic falloff.
+    fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
+        let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
+        let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()) else { return };
+        let screen: Vec<Pos2> = verts.iter().map(|q| self.w2s(origin, *q)).collect();
+        let (r, strength, mode) = (self.wp_radius.max(2.0), self.wp_strength, self.wp_mode);
+        let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { return };
+        let (cols, rows) = (l.mesh.cols as usize, l.mesh.rows as usize); let Some(bind) = l.bind.as_mut() else { return };
+        if bind.wt.len() != verts.len() * 4 || bind.idx.len() != verts.len() * 4 { return; }
+        let slot = match bind.bones.iter().position(|b| *b == bone) { Some(s) => s, None => { if bind.bones.len() >= 250 { return; } bind.bones.push(bone); bind.bones.len() - 1 } };
+        let nb = bind.bones.len(); let orig = bind.clone();
+        let dense = |v: usize| -> Vec<f32> { let mut d = vec![0.0f32; nb]; for k in 0..4 { let w = orig.wt[v * 4 + k]; if w > 0.0 { d[orig.idx[v * 4 + k] as usize] += w; } } d };
+        for v in 0..verts.len() {
+            let dist = (screen[v] - p).length(); if dist >= r { continue; }
+            let f = (1.0 - dist / r).powi(2) * strength; let mut d = dense(v);
+            match mode {
+                0 => d[slot] += f,
+                1 => d[slot] = (d[slot] - f).max(0.0),
+                _ => { let (i, j) = (v % (cols + 1), v / (cols + 1)); let mut nbs = vec![]; if i > 0 { nbs.push(v - 1); } if i < cols { nbs.push(v + 1); } if j > 0 { nbs.push(v - cols - 1); } if j < rows { nbs.push(v + cols + 1); }
+                    let mut avg = vec![0.0f32; nb]; for n in &nbs { for (a, b) in avg.iter_mut().zip(dense(*n)) { *a += b / nbs.len() as f32; } }
+                    let k = (f * 2.0).min(1.0); for (x, a) in d.iter_mut().zip(avg) { *x += (a - *x) * k; } }
+            }
+            if d.iter().sum::<f32>() <= 1e-6 { continue; }
+            let mut order: Vec<usize> = (0..nb).collect(); order.sort_by(|a, b| d[*b].partial_cmp(&d[*a]).unwrap_or(std::cmp::Ordering::Equal)); order.truncate(4);
+            let ts: f32 = order.iter().map(|k| d[*k]).sum();
+            for k in 0..4 { if k < order.len() && d[order[k]] > 0.0 { bind.idx[v * 4 + k] = order[k] as u8; bind.wt[v * 4 + k] = d[order[k]] / ts; } else { bind.idx[v * 4 + k] = 0; bind.wt[v * 4 + k] = 0.0; } }
+        }
+        bump_rev(); self.dirty = true;
+    }
     fn begin_move(&mut self, t: Target, w: V2) {
         let (x0, y0) = (self.cur_val(t, Chan::X), self.cur_val(t, Chan::Y));
         let pw = match t { Target::Node(i) => self.pose.as_ref().map_or(IDENT, |p| p.nodes[i].parent_world), Target::Bone(_) => IDENT };
@@ -483,6 +573,7 @@ impl Rig2d {
                 if let Some(doc) = self.doc.as_mut() { if *animate { if let Some(a) = aid.and_then(|aid| doc.anims.iter_mut().find(|a| a.id == aid)) { set_vkey(&mut a.nodes.entry(*node).or_default().ffd, time, v); } } else if let Some(l) = doc.layer_mut(*node) { l.mesh.off = v; } }
                 bump_rev(); self.dirty = true;
             }
+            Drag::Paint => self.paint_weights(origin, p),
             Drag::Key => {}
         }
         if let Drag::BoneDraw { head, parent, .. } = &d { self.drag = Some(Drag::BoneDraw { head: *head, tail: w, parent: *parent }); } else { self.drag = Some(d); }
@@ -610,6 +701,9 @@ impl Rig2d {
         ui.collapsing("Mesh & skin", |ui| {
             ui.horizontal(|ui| { let a = ui.add(egui::DragValue::new(&mut cols).range(1..=60).prefix("cols ")); let b = ui.add(egui::DragValue::new(&mut rows_n).range(1..=60).prefix("rows "));
                 if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() { let g = self.gpu.clone(); if let Some(d) = self.doc.as_mut() { if d.layer(id).is_some_and(|l| l.mesh.cols != cols || l.mesh.rows != rows_n) { d.set_grid(&g, id, cols, rows_n); } } self.commit(); } });
+            { let tight = self.doc.as_ref().unwrap().layer(id).is_some_and(|l| l.mesh.tight); let mut t2 = tight;
+              if ui.checkbox(&mut t2, "Tight mesh").on_hover_text("Trim the grid to the cells that touch the layer's opaque pixels (fewer triangles, no empty quads in exports); raise cols / rows for a closer fit").changed() {
+                  let g = self.gpu.clone(); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.tight = t2; l.rebuild_geo(&g); } bump_rev(); self.commit(); } }
             ui.horizontal(|ui| { if ui.button("Reset shape").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.commit(); } if ui.button("Mesh tool (M)").clicked() { self.tool = Tool::Mesh; } });
             ui.add(egui::Slider::new(&mut self.soft, 0.0..=400.0).text("soft radius px"));
             ui.horizontal(|ui| { ui.label("pivot"); for (l, x, y) in [("ctr", 0.5, 0.5), ("bottom", 0.5, 0.0), ("top", 0.5, 1.0), ("left", 0.0, 0.5), ("right", 1.0, 0.5)] { if ui.small_button(l).clicked() { self.set_pivot(id, x, y); } } if ui.small_button("pick").clicked() { self.tool = Tool::Pivot; } });
@@ -618,6 +712,11 @@ impl Rig2d {
                 if self.bind_set.is_empty() { self.bind_set = bones.iter().map(|b| b.0).collect(); }
                 ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { let mut on = self.bind_set.contains(bid); if ui.checkbox(&mut on, bn).changed() { if on { self.bind_set.insert(*bid); } else { self.bind_set.remove(bid); } } } });
                 ui.add(egui::Slider::new(&mut self.sharp, 0.5..=8.0).text("sharpness"));
+                ui.separator(); ui.label(egui::RichText::new("Weight brush (W)").strong());
+                egui::ComboBox::from_id_salt("wp_bone").selected_text(bones.iter().find(|b| Some(b.0) == self.wp_bone).map_or("- paint bone -", |b| b.1.as_str())).show_ui(ui, |ui| { for (bid, bn) in &bones { ui.selectable_value(&mut self.wp_bone, Some(*bid), bn); } });
+                ui.horizontal(|ui| { for (m, l) in [(0u8, "add"), (1, "subtract"), (2, "smooth")] { ui.selectable_value(&mut self.wp_mode, m, l); } });
+                ui.add(egui::Slider::new(&mut self.wp_radius, 5.0..=200.0).text("radius px")); ui.add(egui::Slider::new(&mut self.wp_strength, 0.02..=1.0).text("strength"));
+                if ui.button("Weights tool (W)").clicked() { self.tool = Tool::Weights; }
                 let bound = self.doc.as_ref().unwrap().layer(id).is_some_and(|l| l.bind.is_some());
                 ui.horizontal(|ui| { if ui.button(if bound { "Re-bind (auto weights)" } else { "Bind (auto weights)" }).clicked() { let set: Vec<u32> = bones.iter().map(|b| b.0).filter(|b| self.bind_set.contains(b)).collect(); let sh = self.sharp; if let Some(d) = self.doc.as_mut() { d.auto_bind(id, &set, sh); } bump_rev(); self.commit(); }
                     if ui.button("Unbind").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.bind = None; } bump_rev(); self.commit(); } });
@@ -650,11 +749,12 @@ impl Rig2d {
         if ui.button("Export .glb (Godot)").clicked() { self.run_export(0); }
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("scale ")); });
         ui.horizontal(|ui| { if ui.button("Sprite sheet + .tres").clicked() { self.run_export(1); } if ui.button("PNG frames").clicked() { self.run_export(2); } });
+        ui.horizontal(|ui| { if ui.button("Animated GIF").on_hover_text("Transparent, palette quantised in parallel").clicked() { self.run_export(3); } if ui.button("Animated APNG").on_hover_text("Lossless, full alpha").clicked() { self.run_export(4); } });
     }
     fn run_export(&mut self, kind: u8) {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
+        let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif), 4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
         match res { Ok((name, bytes, note)) => {
             if let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() { match std::fs::write(&p, &bytes) { Ok(_) => self.status = format!("Exported {} — {}", p.display(), note), Err(e) => self.status = format!("Write failed: {e}") } } }
             Err(e) => self.status = format!("Export failed: {e}") }
@@ -662,8 +762,33 @@ impl Rig2d {
     }
 }
 
+/// blue -> cyan -> yellow -> red weight colour
+fn heat(w: f32) -> Color32 { let w = w.clamp(0.0, 1.0); let (r, g, b) = if w < 0.5 { (0.0, w * 2.0, 1.0 - w * 2.0) } else { ((w - 0.5) * 2.0, 1.0 - (w - 0.5) * 2.0, 0.0) }; Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8) }
 fn wrap_deg(a: f32) -> f32 { ((a + 540.0) % 360.0) - 180.0 }
 fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let d = b - a; let l2 = d.length_sq().max(1e-9); let t = (((p - a).x * d.x + (p - a).y * d.y) / l2).clamp(0.0, 1.0); (a + d * t - p).length() }
+
+/// Everything needed to rebuild the rig on a worker thread: the project JSON plus cloned GPU texture handles (cheap; pixels are read back lazily).
+pub struct RigSnap { gpu: Gpu, json: String, layers: Vec<(Id, GpuTex)>, masks: Vec<GpuTex>, doc: Mutex<Option<(Doc, Compositor)>> }
+fn clone_tex(t: &GpuTex) -> GpuTex { GpuTex { tex: t.tex.clone(), view: t.view.clone(), w: t.w, h: t.h } }
+impl RigSnap {
+    fn new(gpu: &Gpu, doc: &Doc) -> RigSnap {
+        let mut masks: Vec<Arc<GpuMask>> = vec![]; let json = doc.project_json(&mut masks);
+        let layers = doc.nodes.iter().enumerate().filter_map(|(i, n)| if let Kind::Layer(l) = &n.kind { Some((i, clone_tex(&l.color))) } else { None }).collect();
+        RigSnap { gpu: gpu.clone(), json, layers, masks: masks.iter().map(|m| clone_tex(&m.tex)).collect(), doc: Mutex::new(None) }
+    }
+    /// Re-load the document (once, on first use) and run `f` with it and a compositor.
+    fn with<R>(&self, f: impl FnOnce(&Gpu, &Doc, &mut Compositor) -> anyhow::Result<R>) -> anyhow::Result<R> {
+        let mut g = self.doc.lock().map_err(|_| anyhow::anyhow!("rig snapshot poisoned"))?;
+        if g.is_none() {
+            let gp = &self.gpu;
+            let d = Doc::from_project(gp, &self.json, &|id| self.layers.iter().find(|l| l.0 == id).map(|(_, t)| (t.w, t.h, gp.read_tex(t, 4))),
+                &|i| self.masks.get(i).map(|t| crate::doc::LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }))?;
+            *g = Some((d, Compositor::new(gp)));
+        }
+        let (d, c) = g.as_mut().unwrap(); f(&self.gpu, d, c)
+    }
+}
+fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
 
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
@@ -679,5 +804,27 @@ impl Tab for Rig2d {
         match project::from_entries(cx.gpu, e) { Ok(doc) => { self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot()); self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev(); self.status = "Rig loaded".into(); } Err(er) => self.status = format!("Could not load rig: {er}") }
     }
     fn ready(&self) -> bool { self.doc.is_some() && self.loading.is_none() }
+    /// The rig as Library assets: .glb on demand, and per clip a sprite sheet + SpriteFrames .tres and an animated GIF. Cheap to poll (the committed undo snapshot is the change token);
+    /// the heavy work (GPU readback, re-load, render, encode) happens inside the closures, when the Library actually exports.
+    fn assets(&self) -> Vec<library::Provided> {
+        let Some(doc) = &self.doc else { return vec![] }; let Some(token) = self.undo.last() else { return vec![] };
+        let h = hash_str(token);
+        let snap = { let mut c = self.snap_cache.borrow_mut(); if c.as_ref().map_or(true, |(k, _)| *k != h) { *c = Some((h, Arc::new(RigSnap::new(&self.gpu, doc)))); } c.as_ref().unwrap().1.clone() };
+        let tag = format!("#{:04x}", h & 0xffff); let src = "rig2d".to_string();
+        let mut v = vec![]; let (ppu, cutout) = (self.ppu, self.cutout);
+        let s = snap.clone(); v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Model, name: "Rig 2D character".into(), detail: format!("{} bones, glTF skeleton + meshes + clips {tag}", doc.bones.len()),
+            files: Arc::new(move || s.with(|g, d, _| export::glb(g, d, ppu, cutout)).map(|(n, b, _)| vec![(n, b)]).unwrap_or_default()) });
+        let scale = self.sheet_scale;
+        for a in &doc.anims {
+            let (aid, nm) = (a.id, a.name.clone()); let find = move |d: &Doc| d.anims.iter().find(|x| x.id == aid).cloned();
+            let s = snap.clone(); let f2 = find.clone();
+            v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Other, name: format!("{nm} sprite sheet + .tres"), detail: format!("{} frames at {} fps {tag}", a.frames(), a.fps),
+                files: Arc::new(move || s.with(|g, d, c| { let an = f2(d); let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, a.frames(), 8192.0)); export::sheet_files(g, c, d, an.as_ref(), sc, false).map(|(_, f, _)| f) }).unwrap_or_default()) });
+            let s = snap.clone();
+            v.push(library::Provided { source: src.clone(), kind: library::AssetKind::Other, name: format!("{nm} animated GIF"), detail: format!("transparent, {} fps {tag}", a.fps),
+                files: Arc::new(move || s.with(|_, d, c| { let an = find(d); let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, 1, 512.0)); export::anim_image(c, d, an.as_ref(), sc, Format::Gif).map(|(n, b, _)| vec![(n, b)]) }).unwrap_or_default()) });
+        }
+        v
+    }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.scenario(); }
 }

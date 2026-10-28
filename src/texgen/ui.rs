@@ -1,5 +1,5 @@
 //! egui toolkit shared by the three texture workspaces: parameter sliders + colors, GPU thumbnails, tiled/animated preview, animation panel, PNG export.
-use super::{anim::{self, Graph, QuickOpts}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Family, Lab, LabTex}};
+use super::{anim::{self, Graph, QuickOpts}, animenc::{self, Format}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Family, Lab, LabTex}};
 use crate::tabs::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
 use egui::{vec2, Color32, RichText};
@@ -147,8 +147,8 @@ impl SharedGpu {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct FlipSettings { pub cols: u32, pub rows: u32, pub frame_px: u32, pub duration: f32 }
 impl Default for FlipSettings { fn default() -> Self { FlipSettings { cols: 4, rows: 4, frame_px: 128, duration: 2.0 } } }
-pub struct AnimPanel { pub o: QuickOpts, pub graph: Option<Graph>, pub flip: FlipSettings, prev: Preview, pub t: f32, pub playing: bool, pub status: String, pub target: Option<u32> }
-impl Default for AnimPanel { fn default() -> Self { AnimPanel { o: QuickOpts::default(), graph: None, flip: FlipSettings::default(), prev: Preview::default(), t: 0.0, playing: true, status: String::new(), target: None } } }
+pub struct AnimPanel { pub o: QuickOpts, pub graph: Option<Graph>, pub flip: FlipSettings, prev: Preview, pub t: f32, pub playing: bool, pub status: String, pub target: Option<u32>, pub out_fps: f32 }
+impl Default for AnimPanel { fn default() -> Self { AnimPanel { o: QuickOpts::default(), graph: None, flip: FlipSettings::default(), prev: Preview::default(), t: 0.0, playing: true, status: String::new(), target: None, out_fps: 12.0 } } }
 impl AnimPanel {
     pub fn rebuild(&mut self) { self.graph = anim::build_quick(&self.o); if let Some(id) = self.target { anim::store_set(id, self.graph.clone()); } }
     /// This texture is now the animation target: adopt its stored animation, if any.
@@ -195,6 +195,11 @@ impl AnimPanel {
                 let id = cx.shared.add_texture(&format!("{}_flipbook", if name.is_empty() { "anim" } else { name }), sheet.w, sheet.h, px);
                 self.status = format!("Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}", self.flip.cols, self.flip.rows, sheet.w, sheet.h, t0.elapsed().as_secs_f64() * 1000.0);
             }
+            ui.horizontal(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0)); });
+            ui.horizontal(|ui| { for f in [Format::Gif, Format::Apng] {
+                if ui.button(format!("Save {}...", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
+                    if let Some(s) = animenc::save_texture_anim(&lab.gpu, s, &g, &slug(if name.is_empty() { "anim" } else { name }), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = s; } }
+            } });
             if !self.status.is_empty() { hint(ui, &self.status); }
         }
     }
