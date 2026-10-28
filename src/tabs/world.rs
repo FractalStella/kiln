@@ -98,10 +98,11 @@ impl Tab for WorldTab {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
         if self.undo.is_empty() || (scene.sgen, scene.xgen) != self.key { self.undo = vec![scene.env.clone()]; self.undo_idx = 0; self.key = (scene.sgen, scene.xgen); }
         if !self.framed && !scene.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, scene); }
-        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
+        if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             let redo = ctx.input(|i| i.modifiers.shift);
-            if redo && self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; } else if !redo && self.undo_idx > 0 { self.undo_idx -= 1; } else { return; }
-            scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen);
+            // (nothing to undo/redo: keep going, returning here would skip drawing the whole tab for a frame)
+            let moved = if redo && self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; true } else if !redo && self.undo_idx > 0 { self.undo_idx -= 1; true } else { false };
+            if moved { scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
         let mut act = Action::None;
         egui::Panel::right("world_side").default_size(320.0).show(ui, |ui| { act = self.env_panel(ui, scene, cx); });
