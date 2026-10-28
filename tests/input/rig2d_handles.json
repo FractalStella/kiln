@@ -1,0 +1,7 @@
+{"comment": "Rig 2D (aniz.clip, 2540x1385): select Layer 4 and drag its rotate handle in 12 px steps. egui reports drag_started only after the pointer left the press point, so the handle must be hit-tested at press_origin; expected Rot = -90 in the inspector. Then undo/redo.",
+ "events": [
+{"frame":3,"event":{"type":"click","x":1334,"y":762}},
+{"frame":8,"event":{"type":"drag","from":[1274,676],"to":[1374,740],"steps":8}},
+{"frame":47,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}},
+{"frame":57,"event":{"type":"key","key":"Y","modifiers":["ctrl"]}}
+]}

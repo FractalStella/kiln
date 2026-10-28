@@ -1,0 +1,19 @@
+{"comment": "Rig 2D (aniz.clip, 2540x1385): draw a bone + chained bone, select Layer 4, bind it, Tab to ANIMATE (proves Tab reaches the app), pose bone2 (rot key at 0 s), scrub to 1 s, pose again, then drag that key to ~1.3 s from a fast drag (proves the timeline hit-tests at the press origin), Delete key + Ctrl+Z. Final shot: two keys on the Rot row, bound vest deformed.",
+ "events": [
+{"frame":3,"event":{"type":"key","key":"B"}},
+{"frame":6,"event":{"type":"drag","from":[1300,1050],"to":[1300,800],"steps":8}},
+{"frame":25,"event":{"type":"drag","from":[1300,800],"to":[1300,550],"steps":8}},
+{"frame":45,"event":{"type":"key","key":"Q"}},
+{"frame":47,"event":{"type":"click","x":166,"y":159}},
+{"frame":52,"event":{"type":"click","x":2300,"y":312}},
+{"frame":90,"event":{"type":"click","x":2282,"y":653}},
+{"frame":95,"event":{"type":"key","key":"Tab"}},
+{"frame":100,"event":{"type":"click","x":157,"y":314}},
+{"frame":106,"event":{"type":"drag","from":[1300,550],"to":[1500,600],"steps":8}},
+{"frame":127,"event":{"type":"click","x":1359,"y":1194}},
+{"frame":135,"event":{"type":"drag","from":[1477,623],"to":[1560,720],"steps":8}},
+{"frame":157,"event":{"type":"click","x":1359,"y":1247}},
+{"frame":167,"event":{"type":"drag","from":[1359,1247],"to":[1700,1247],"steps":8}},
+{"frame":187,"event":{"type":"key","key":"Delete"}},
+{"frame":197,"event":{"type":"key","key":"Z","modifiers":["ctrl"]}}
+]}
