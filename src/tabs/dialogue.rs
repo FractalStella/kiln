@@ -504,6 +504,11 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
 }
 
 impl Tab for DialogueTab {
+    fn assets(&self) -> Vec<library::Provided> {
+        if self.d.graphs.is_empty() { return vec![]; }
+        let files = addon::build_files(&self.d, "story", &|id| self.images.png(id));
+        vec![library::Provided { source: "dialogue".into(), kind: library::AssetKind::Dialogue, name: "Dialogue addon".into(), detail: format!("{} conversation(s)", self.d.graphs.len()), files: std::sync::Arc::new(move || files.clone()) }]
+    }
     fn id(&self) -> &'static str { "dialogue" }
     fn title(&self) -> &'static str { "DIALOGUE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {

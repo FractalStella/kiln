@@ -35,6 +35,8 @@ pub trait Tab {
     /// Project IO: named binary entries stored (namespaced by tab id) inside the `.kiln` zip.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![] }
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    /// Assets this tab can export, published to the Library (polled by the shell once a second; only re-published when the list changes).
+    fn assets(&self) -> Vec<library::Provided> { vec![] }
     /// True once the tab has something to show (gates the headless screenshot).
     fn ready(&self) -> bool { true }
     /// Scripted editing session used by headless tests (`KILN_SCENARIO=1`).

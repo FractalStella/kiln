@@ -1,12 +1,12 @@
 //! The window: a rail of workspace tabs, project open/save, and the shared texture library.
-use crate::{gpu::Gpu, project, tabs::{self, *}};
+use crate::{gpu::Gpu, project, tabs::{self, library, *}};
 use eframe::{egui, egui_wgpu};
 use egui::{vec2, Color32};
 use std::{collections::HashMap, path::PathBuf};
 
 pub struct Shell {
     gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, status: String, project_path: Option<PathBuf>,
-    auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: std::time::Instant,
+    auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: std::time::Instant, frame: u64, asset_sig: HashMap<&'static str, String>,
 }
 
 impl Shell {
@@ -19,7 +19,7 @@ impl Shell {
             shaders::new(&gpu, &rs), nodes::new(&gpu, &rs), dialogue::new(&gpu, &rs), music::new(&gpu, &rs), library::new(&gpu, &rs),
         ];
         let cur = tab.and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
-        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), status: String::new(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: std::time::Instant::now() };
+        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), status: String::new(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: std::time::Instant::now(), frame: 0, asset_sig: HashMap::new() };
         if let Some(p) = open { s.open_path(p); }
         s
     }
@@ -73,6 +73,11 @@ impl eframe::App for Shell {
             ui.add_space(8.0); ui.small(egui::RichText::new(self.rs.adapter.get_info().name).color(Color32::GRAY));
         });
         if !self.status.is_empty() { egui::Panel::bottom("shell_status").show(ui, |ui| { ui.label(&self.status); }); }
+        self.frame += 1;
+        if let Some(t) = library::take_nav_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
+        if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let list = self.tabs[i].assets(); let id = self.tabs[i].id();
+            let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
+            if self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } } }
         let cur = self.cur; let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt };
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.tabs[cur].ui(ui, &mut cx); });
         let _ = self.cx_parts_unused();

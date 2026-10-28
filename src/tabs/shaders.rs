@@ -227,6 +227,10 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
 }
 
 impl Tab for ShadersTab {
+    fn assets(&self) -> Vec<library::Provided> {
+        self.shaders.iter().map(|d| { let def = d.clone(); let name = d.name.clone(); library::Provided { source: "shaders".into(), kind: library::AssetKind::Shader, name: d.name.clone(), detail: "Godot 4 shader".into(),
+            files: std::sync::Arc::new(move || vec![(format!("{}.gdshader", name.replace(['/', '\\', ' '], "_")), generate_godot_shader(&def).into_bytes())]) } }).collect()
+    }
     fn id(&self) -> &'static str { "shaders" }
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
