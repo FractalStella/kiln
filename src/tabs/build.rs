@@ -8,7 +8,7 @@ use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};
 
-pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; mod panels; mod viewport; mod scenario;
+pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; mod panels; mod viewport; mod scenario; mod mpaint;
 use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
@@ -35,7 +35,7 @@ pub struct BuildTab {
     hover: render::Hover, last_hover_pos: Option<(f32, f32)>, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>, box_start: Option<egui::Pos2>, block: Option<BlockSt>, bone: Option<BoneSt>, painting: bool,
     side: SideTab, toast: Option<(String, Instant)>, hud: String, vp_rect: Rect, block_depth: f32, paint_color: [f32; 3], paint_radius: f32, paint_strength: f32,
     cut_n: u32, extrude_dist: f32, inset_t: f32, light_kind: &'static str, clip: Vec<Object>, order: (u64, Vec<(usize, usize)>), transient: HelperGeo, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
-    shelf_drag: Option<String>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String,
+    shelf_drag: Option<String>, mp: mpaint::MPaint, bevel_w: f32, selftest: u8, ghost: Option<(String, Vec<(Vec3, Vec3)>, f32)>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String,
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
@@ -43,7 +43,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(BuildTab { gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
         view: render::ViewOpts::default(), active_mat: None, work_y: 0.0, undo: vec![], undo_idx: 0, key: (0, 0), initialized: false, hover: Default::default(), last_hover_pos: None, gdrag: None, gizmo_hover: None, box_start: None, block: None, bone: None, painting: false,
         side: SideTab::Scene, toast: None, hud: String::new(), vp_rect: Rect::NOTHING, block_depth: 0.0, paint_color: [1.0, 0.9, 0.7], paint_radius: 1.2, paint_strength: 1.0, cut_n: 1, extrude_dist: 0.5, inset_t: 0.25, light_kind: "omni", clip: vec![],
-        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new() })
+        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new() })
 }
 
 impl BuildTab {

@@ -18,6 +18,8 @@ mod preview;
 mod wgsl;
 
 pub use def::{effects, Effect, Kind, ShaderDef, PRESETS};
+/// WGSL translation of a shader stack (used by Build's viewport to render shader materials).
+pub use wgsl::{build_wgsl, Alpha as WgslAlpha, Wgsl, HEAD as WGSL_HEAD};
 #[allow(unused_imports)]
 pub use godot::{generate_godot_shader, godot_uniforms, GodotValue};
 
@@ -33,6 +35,15 @@ pub fn shaders_from_entries(entries: &HashMap<String, Vec<u8>>) -> Vec<ShaderDef
         .and_then(|v| serde_json::from_value::<Vec<ShaderDef>>(v.get("shaders").cloned().unwrap_or_default()).ok()).unwrap_or_default()
 }
 
+/// Registry of the shaders currently defined in the SHADERS tab, for other tabs (Build renders / exports materials that reference a `ShaderDef::id`).
+/// Returns `(version, list)`; the version only changes when the list changes.
+pub fn published_shaders() -> (u64, Arc<Vec<ShaderDef>>) { let g = PUBLISHED.lock().unwrap(); (g.0, g.1.clone().unwrap_or_default()) }
+static PUBLISHED: std::sync::Mutex<(u64, Option<Arc<Vec<ShaderDef>>>)> = std::sync::Mutex::new((0, None));
+/// Publish the current shader list (called by the SHADERS tab every frame it is visible and after loading a project; a no-op when unchanged).
+pub fn publish_shaders(list: &[ShaderDef]) {
+    let mut g = PUBLISHED.lock().unwrap(); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec()));
+}
+
 pub struct ShadersTab {
     gpu: Gpu, preview: preview::Preview, shaders: Vec<ShaderDef>, cur: Option<usize>,
     editing: bool, edit_buf: String, rename: Option<(usize, String)>,
@@ -41,7 +52,7 @@ pub struct ShadersTab {
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
-    let first = ShaderDef::new("PSX Unlit", "psx");
+    let first = ShaderDef::new("PSX Unlit", "psx"); publish_shaders(std::slice::from_ref(&first));
     Box::new(ShadersTab { gpu: gpu.clone(), preview: preview::Preview::new(gpu, rs), shaders: vec![first], cur: Some(0), editing: false, edit_buf: String::new(), rename: None,
         shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false })
 }
@@ -234,6 +245,7 @@ impl Tab for ShadersTab {
     fn id(&self) -> &'static str { "shaders" }
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        publish_shaders(&self.shaders);
         egui::Panel::left("sl_list").default_size(210.0).resizable(false).show(ui, |ui| self.list_panel(ui));
         egui::Panel::right("sl_fx").default_size(320.0).resizable(false).show(ui, |ui| self.fx_panel(ui));
         egui::Panel::bottom("sl_code").default_size(300.0).resizable(true).show(ui, |ui| self.code_panel(ui));
@@ -254,7 +266,7 @@ impl Tab for ShadersTab {
         self.shaders = shaders_from_entries(e);
         let cur = serde_json::from_slice::<serde_json::Value>(b).ok().and_then(|v| v["cur"].as_str().map(String::from));
         let i = cur.and_then(|c| self.shaders.iter().position(|s| s.id == c)).or(if self.shaders.is_empty() { None } else { Some(0) });
-        self.select(i);
+        self.select(i); publish_shaders(&self.shaders);
     }
     fn ready(&self) -> bool { self.drawn }
     fn test_scenario(&mut self, cx: &mut TabCtx) {

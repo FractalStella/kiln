@@ -26,7 +26,7 @@ impl BuildTab {
         let aspect = w / h;
         // ---- shelf drag & drop
         if let Some(key) = self.shelf_drag.clone() {
-            self.hud = "Drop to place - release over the viewport".into();
+            self.hud = "Drop to place - release over the viewport".into(); if let Some(p) = in_rect(ptr) { self.ghost_preview(scene, &key, self.ray(rect, p)); }
             if ctx.input(|i| i.pointer.any_released()) { if let Some(p) = in_rect(ptr) { self.drop_shelf(scene, cx, &key, self.ray(rect, p)); } self.shelf_drag = None; }
         }
         // ---- primary button by tool
@@ -34,6 +34,7 @@ impl BuildTab {
             Tool::Select | Tool::Pose => self.select_input(scene, rect, ppp, ptr, hovered, pressed, down, released, mods),
             Tool::Block | Tool::Room => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::Bone => self.bone_input(scene, rect, ptr, hovered, pressed, down, released),
+            Tool::ModelPaint => self.mpaint_input(scene, cx, rect, ptr, hovered, pressed, down, released, mods),
             Tool::Light => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let k = self.light_kind; let pl = self.place(pt, 0.0); ops::add_entity(scene, &mut self.sel, k, &pl); self.commit(scene, "add light"); } } },
             Tool::Camera => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let q = Quat::from_mat4(&self.cam.view_matrix().inverse()); let e = q.to_euler(glam::EulerRot::XYZ); ops::add_camera(scene, &mut self.sel, pt, Vec3::new(e.0, e.1, e.2)); self.commit(scene, "add camera"); } } },
             Tool::TexPaint => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(hit) = self.pick_obj(scene, self.ray(rect, p)) { if let Some(fi) = hit.face {
@@ -52,7 +53,14 @@ impl BuildTab {
         // ---- render
         let px = ((w * ppp) as u32, (h * ppp) as u32);
         let fp = render::FrameParams { scene, shared: &*cx.shared, cam: &self.cam, px, view: &self.view, sel: &self.sel, work_y: self.work_y, hover: self.hover, transient: &self.transient };
-        let tex = self.r.render(&fp);
+        let tex = self.r.render(&fp); if self.r.animating() { ctx.request_repaint(); }
+        if self.selftest == 1 && self.rendered { self.selftest = 2; ctx.request_repaint(); }
+        else if self.selftest == 2 {
+            self.selftest = 3; let vis = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, px.0 as f32, px.1 as f32], true); let n = scene.objects.iter().enumerate().filter(|(i, o)| o.is_mesh() && vis[*i]).count();
+            let none = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, 3.0, 3.0], true).iter().filter(|b| **b).count(); let vis_only = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, px.0 as f32, px.1 as f32], false).iter().filter(|b| **b).count();
+            println!("selftest: object box select by geometry: x-ray {n} meshes, visible-only {vis_only}, tiny corner rect {none}"); assert!(n > 5 && vis_only <= n && vis_only > 0);
+            if std::env::var("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); } ctx.request_repaint();
+        } else if self.selftest == 3 { self.selftest = 4; println!("selftest: outline edges for {} selected objects (no 48 cap): {}", self.sel.objs.len(), self.r.outline_edges()); if std::env::var("KILN_SELALL").is_ok() { assert!(self.sel.objs.len() > 20 && self.r.outline_edges() > 100); } }
         let painter = ui.painter_at(rect);
         if let Some(t) = tex { painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); self.rendered = true; }
         // ---- gizmo
@@ -83,6 +91,7 @@ impl BuildTab {
             Tool::Light => (format!("LIGHT - {}", self.light_kind.to_uppercase()), "Click a surface to drop a light. Shift+L cycles omni / spot / sun.".into()),
             Tool::Camera => ("CAMERA".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
             Tool::TexPaint => ("TEXTURE BRUSH".into(), "Pick a texture below, click faces to paint. Shift = whole object, Alt = pick.".into()),
+            Tool::ModelPaint => ("PAINT ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick colour, [ ] brush size, Ctrl+Z undo. Needs 'Make paintable' (LOOK tab).".into()),
             Tool::VPaint => ("VERTEX COLOR".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Colour in LOOK > Vertex color.".into()),
             Tool::Select => if m == Mode::Object && self.sel.objs.is_empty() { ("START".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
                 else if m == Mode::Object { (o.map(|o| o.name.to_uppercase()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
@@ -164,10 +173,13 @@ impl BuildTab {
     fn box_select(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, a: egui::Pos2, b: egui::Pos2, mods: egui::Modifiers) {
         let r = Rect::from_two_pos(a, b); let additive = mods.shift || mods.command || mods.ctrl; let size = Vec2::new(rect.width(), rect.height());
         if self.sel.mode == Mode::Object {
+            // meshes: GPU pass over the real triangles (visible-only, or everything touched with x-ray / Alt held); other objects (lights, bones, markers...): their origin
             let w = scene.world_matrices(); let cam = &self.cam; let rel = Rect::from_min_max(pos2(r.min.x - rect.min.x, r.min.y - rect.min.y), pos2(r.max.x - rect.min.x, r.max.y - rect.min.y));
+            let rp = [rel.min.x * ppp, rel.min.y * ppp, rel.max.x * ppp, rel.max.y * ppp]; let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
+            let hit = self.r.box_select_objects(scene, cam, px, rp, self.view.xray != mods.alt);
             let inside = |p: Vec3| { let (s, _, ok) = cam.project(p, size); ok && rel.contains(pos2(s.x, s.y)) };
             let ids: Vec<ObjId> = scene.objects.par_iter().enumerate().filter(|(_, o)| o.visible && !o.locked && (self.tool != Tool::Pose || o.kind == ObjKind::Bone)).filter(|(i, o)| {
-                inside(w[*i].transform_point3(Vec3::ZERO)) || (o.is_mesh() && !o.mesh.verts.is_empty() && { let bb = o.mesh.bounds(); inside(w[*i].transform_point3((bb.min + bb.max) * 0.5)) }) }).map(|(_, o)| o.id).collect();
+                if o.is_mesh() && !o.mesh.faces.is_empty() { hit.get(*i).copied().unwrap_or(false) } else { inside(w[*i].transform_point3(Vec3::ZERO)) } }).map(|(_, o)| o.id).collect();
             let mut all = if additive { self.sel.objs.clone() } else { vec![] }; for i in ids { if !all.contains(&i) { all.push(i); } } self.sel.set_objs(all, scene); return;
         }
         let Some(id) = self.sel.active() else { return }; let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
@@ -233,7 +245,8 @@ impl BuildTab {
         for k in pressed {
             if self.gdrag.is_some() && k != Key::Escape { continue; }
             if ctrl { match k {
-                Key::Z => { if m.shift { self.do_redo(scene) } else { self.do_undo(scene) } } Key::Y => self.do_redo(scene),
+                Key::Z => { if self.tool == Tool::ModelPaint && !m.shift && self.paint_undo(cx) { continue; } if m.shift { self.do_redo(scene) } else { self.do_undo(scene) } }
+                Key::B => { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } Key::Y => self.do_redo(scene),
                 Key::D => self.run(scene, |s, sel| ops::duplicate(s, sel)), Key::J => self.run(scene, |s, sel| ops::join(s, sel)), Key::P => self.run(scene, |s, sel| ops::parent_to_active(s, sel)),
                 Key::A => ops::select_all(scene, &mut self.sel), Key::I => ops::invert(scene, &mut self.sel),
                 Key::C => if self.sel.mode == Mode::Object { self.clip = self.sel.objs.iter().filter_map(|i| scene.obj(*i).cloned()).collect(); self.toast(format!("Copied {}", self.clip.len())); },
@@ -259,6 +272,8 @@ impl BuildTab {
                 Key::G => self.snap = !self.snap,
                 Key::Escape => { if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
                 Key::Tab => { if self.sel.mode == Mode::Object { let m2 = self.last_edit_mode; self.set_mode(scene, m2); } else { self.last_edit_mode = self.sel.mode; self.set_mode(scene, Mode::Object); } }
+                Key::OpenBracket | Key::CloseBracket if self.tool == Tool::ModelPaint => { self.mp.size = (self.mp.size + if k == Key::CloseBracket { 1.0 } else { -1.0 }).clamp(1.0, 32.0); }
+                Key::M => self.set_tool(Tool::ModelPaint),
                 Key::OpenBracket | Key::CloseBracket => { let l = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0]; let i = l.iter().position(|v| (*v - scene.grid).abs() < 1e-4).unwrap_or(3) as i32 + if k == Key::CloseBracket { 1 } else { -1 }; scene.grid = l[i.clamp(0, 6) as usize]; self.commit(scene, "grid"); }
                 Key::Num5 => self.cam.set_view(if self.cam.view == ViewName::Persp { ViewName::Top } else { ViewName::Persp }), Key::Num7 => self.cam.set_view(ViewName::Top), Key::Num9 => self.cam.set_view(ViewName::Front), Key::Num0 => self.cam.set_view(ViewName::Persp),
                 Key::H => { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.visible = false; } } scene.touch(); self.commit(scene, "hide"); }
@@ -266,6 +281,19 @@ impl BuildTab {
             }
         }
         let _ = cx;
+    }
+    /// Wireframe ghost of the shape being dragged from the shelf, snapped like the final placement (see `drop_shelf` / `ops::add_primitive`).
+    fn ghost_preview(&mut self, scene: &BuildScene, key: &str, ray: (Vec3, Vec3)) {
+        let (o, d) = ray; let g = scene.grid;
+        let (pt, y) = match self.pick_obj(scene, ray) { Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }), None => { if d.y.abs() < 1e-6 { return; } let t = (self.work_y - o.y) / d.y; if t <= 0.0 { return; } (o + d * t, self.work_y) } };
+        let (x, z) = (ops::snap(pt.x, g, self.snap), ops::snap(pt.z, g, self.snap)); let col = [1.0, 0.62, 0.2, 0.9];
+        if key.starts_with("ent:") { let c = Vec3::new(x, y + 0.3, z); for a in [Vec3::X, Vec3::Y, Vec3::Z] { helpers::line(&mut self.transient.lines_top, c - a * 0.3, c + a * 0.3, col); } return; }
+        if self.ghost.as_ref().is_none_or(|(k, _, _)| k != key) {
+            let Some(m) = emesh::make_prim(key) else { return }; let et = emesh::EdgeTable::build(&m); let by = m.bounds().min.y;
+            self.ghost = Some((key.to_string(), et.edges.iter().map(|e| (emesh::v3(m.verts[e.0 as usize]), emesh::v3(m.verts[e.1 as usize]))).collect(), by));
+        }
+        if let Some((_, edges, by)) = &self.ghost { let off = Vec3::new(x, y - *by, z); for (a, b) in edges { helpers::line(&mut self.transient.lines_top, *a + off, *b + off, col); }
+            helpers::line(&mut self.transient.lines_top, Vec3::new(x, y, z), Vec3::new(x, y + 0.001, z), col); }
     }
     pub(super) fn set_tool(&mut self, t: Tool) { self.tool = t; self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) { if let Err(e) = ops::set_mode(scene, &mut self.sel, m) { self.toast(e); } self.hover = Default::default(); }

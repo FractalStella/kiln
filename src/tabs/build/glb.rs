@@ -126,15 +126,57 @@ pub fn env_tres(e: &Env) -> String {
         col(e.sky.top), col(e.sky.horizon), col(e.sky.ground), col(e.sky.horizon), col(e.ambient), num(e.ambient_energy), tone, e.fog.on, if e.fog.exp { 0 } else { 1 }, col(e.fog.color), num(e.fog.density), num(e.fog.near), num(e.fog.far), e.glow, num(e.glow_intensity))
 }
 const POST_IMPORT: &str = "@tool\n# KILN post-import script: gives plain materials a crisp PSX-style nearest filter.\n# Use: select the .glb in FileSystem > Import dock > Advanced... > Root Script, and pick this file.\nextends EditorScenePostImport\n\nfunc _post_import(scene: Node) -> Object:\n\t_walk(scene)\n\treturn scene\n\nfunc _walk(n: Node) -> void:\n\tif n is MeshInstance3D and n.mesh:\n\t\tfor s in n.mesh.get_surface_count():\n\t\t\tvar m := n.mesh.surface_get_material(s)\n\t\t\tif m is BaseMaterial3D:\n\t\t\t\tm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS\n\tfor c in n.get_children():\n\t\t_walk(c)\n";
-/// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script. `res` = "res://levels/foo".
+/// How a material is rendered in Godot beyond plain glTF: a SHADERS-tab shader, or the animated texture of its texture.
+pub enum CustomKind { Shader(crate::tabs::shaders::ShaderDef), Anim(crate::texgen::anim::Graph) }
+pub fn custom_kind(m: &Material, shaders: &[crate::tabs::shaders::ShaderDef]) -> Option<CustomKind> {
+    if let Some(sd) = m.shader_id.as_ref().and_then(|id| shaders.iter().find(|s| &s.id == id)) { return Some(CustomKind::Shader(sd.clone())); }
+    m.tex.and_then(crate::texgen::anim::store_get).filter(|g| g.godot_shader("x").is_some()).map(CustomKind::Anim)
+}
+fn gd_value(v: &crate::tabs::shaders::GodotValue) -> String {
+    use crate::tabs::shaders::GodotValue as V; match v { V::Float(f) => num(*f as f32), V::Int(i) => i.to_string(), V::Vec2(a) => format!("Vector2({}, {})", num(a[0] as f32), num(a[1] as f32)), V::Color(c) => format!("Color({}, {}, {}, {})", num(c[0] as f32), num(c[1] as f32), num(c[2] as f32), num(c[3] as f32)) }
+}
+/// Godot files for ONE material (port of the web exporter's `materialFiles`): its texture PNG plus, for shader / animated-texture materials,
+/// `shaders/<name>.gdshader` and the `ShaderMaterial` `materials/<name>.tres`. Paths are relative to the bundle folder.
+pub fn material_files(m: &Material, shared: &Shared, shaders: &[crate::tabs::shaders::ShaderDef], res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    use crate::tabs::shaders::{generate_godot_shader, godot_uniforms};
+    let mut files = vec![]; let t = m.tex.and_then(|t| shared.texture(t));
+    if let Some(t) = t { files.push((format!("textures/{}.png", slug(&t.name)), png(t.w, t.h, &t.rgba)?)); }
+    let Some(kind) = custom_kind(m, shaders) else { return Ok(files) };
+    let (shader_path, uniforms) = match &kind {
+        CustomKind::Shader(sd) => { let p = format!("shaders/{}.gdshader", slug(&sd.name)); files.push((p.clone(), generate_godot_shader(sd).into_bytes())); (p, godot_uniforms(sd).iter().map(|(n, v)| format!("shader_parameter/{n} = {}\n", gd_value(v))).collect::<String>()) }
+        CustomKind::Anim(g) => { let p = format!("shaders/{}_anim.gdshader", slug(&m.name)); files.push((p.clone(), g.godot_shader(&m.name).unwrap_or_default().into_bytes()));
+            let gl = [g.glow[0] as f32 / 255.0, g.glow[1] as f32 / 255.0, g.glow[2] as f32 / 255.0]; (p, format!("shader_parameter/glow_color = {}\nshader_parameter/flip_cols = {}\nshader_parameter/flip_rows = {}\n", col(gl), num(g.cols.max(1) as f32), num(g.rows.max(1) as f32))) } };
+    let mut ext = vec![format!("[ext_resource type=\"Shader\" path=\"{res}/{shader_path}\" id=\"1\"]")];
+    let mut body = format!("resource_name = \"{}\"\nshader = ExtResource(\"1\")\n", slug(&m.name));
+    if let Some(t) = t { ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{res}/textures/{}.png\" id=\"2\"]", slug(&t.name))); body += "shader_parameter/albedo_tex = ExtResource(\"2\")\n"; }
+    body += &format!("shader_parameter/albedo = {}\n", col(m.color)); body += &uniforms;
+    files.push((format!("materials/{}.tres", slug(&m.name)), format!("[gd_resource type=\"ShaderMaterial\" load_steps={} format=3]\n\n{}\n\n[resource]\n{}", ext.len() + 1, ext.join("\n"), body).into_bytes()));
+    Ok(files)
+}
+/// Surface index (glTF primitive order of `build_mesh_json`) of each material used by a mesh.
+fn surface_of(m: &EMesh) -> HashMap<MatId, usize> { let mut ids: Vec<i64> = m.faces.iter().map(|f| f.m.map(|x| x as i64).unwrap_or(-1)).collect(); ids.sort_unstable(); ids.dedup(); ids.iter().enumerate().filter(|(_, i)| **i >= 0).map(|(k, i)| (*i as MatId, k)).collect() }
+
+/// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script, plus `shaders/*.gdshader` and
+/// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
     let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
-    let mut seen = HashSet::new(); for m in &scene.materials { if let Some(t) = m.tex.and_then(|t| shared.texture(t)) { if seen.insert(t.id) { files.push((format!("textures/{}.png", slug(&t.name)), png(t.w, t.h, &t.rgba)?)); } } }
+    let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
+    for m in &scene.materials { for (n, b) in material_files(m, shared, &shaders, res)? { if seen_file.insert(n.clone()) { files.push((n, b)); } } if custom_kind(m, &shaders).is_some() { custom_mats.push(m); } }
     files.push((format!("{base}_env.tres"), env_tres(&scene.env).into_bytes())); files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
-    let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n");
-    if e.sun.on { let d = e.sun_dir(); let z = -d.normalize(); let x = Vec3::Y.cross(z).normalize_or_zero(); let y = z.cross(x); // look along d
+    let mut ext = vec![format!("[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]"), format!("[ext_resource type=\"Environment\" path=\"{res}/{base}_env.tres\" id=\"2\"]")];
+    let mut mat_ids: HashMap<MatId, String> = HashMap::new(); for (i, m) in custom_mats.iter().enumerate() { mat_ids.insert(m.id, format!("m{i}")); ext.push(format!("[ext_resource type=\"Material\" path=\"{res}/materials/{}.tres\" id=\"m{i}\"]", slug(&m.name))); }
+    let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n");
+    let names = export_names(scene); let strip = |id: ObjId| -> String { let n = &names[&id]; n.strip_suffix("-convcol").or_else(|| n.strip_suffix("-col")).unwrap_or(n).to_string() };
+    for o in &scene.objects { if !o.is_mesh() || o.mesh.faces.is_empty() || o.collision == Collision::ColOnly || o.collision == Collision::ConvColOnly { continue; }
+        let surf = surface_of(&o.mesh); let ov: Vec<String> = { let mut v: Vec<(usize, &String)> = surf.iter().filter_map(|(m, k)| mat_ids.get(m).map(|id| (*k, id))).collect(); v.sort(); v.into_iter().map(|(k, id)| format!("surface_material_override/{k} = ExtResource(\"{id}\")")).collect() };
+        if ov.is_empty() { continue; }
+        let mut chain = vec![]; let (mut p, mut g) = (o.parent.and_then(|p| scene.obj(p)), 0); while let Some(q) = p { if g > 64 { break; } chain.insert(0, strip(q.id)); g += 1; p = q.parent.and_then(|p| scene.obj(p)); }
+        let mut path = vec!["Level".to_string()]; path.extend(chain);
+        nodes += &format!("\n[node name=\"{}\" parent=\"{}\"]\n{}\n", strip(o.id), path.join("/"), ov.join("\n")); }
+    nodes += "\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n";
+    if e.sun.on { let d = e.sun_dir(); let z = -d.normalize(); let x = Vec3::Y.cross(z).normalize_or_zero(); let y = z.cross(x);
         nodes += &format!("\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D({}, 0, 10, 0)\nlight_color = {}\nlight_energy = {}\nshadow_enabled = true\n", [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", "), col(e.sun.color), num(e.sun.energy)); }
-    files.push((format!("{base}.tscn"), format!("[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]\n[ext_resource type=\"Environment\" path=\"{res}/{base}_env.tres\" id=\"2\"]\n\n{nodes}").into_bytes()));
+    files.push((format!("{base}.tscn"), format!("[gd_scene load_steps={} format=3]\n\n{}\n\n{nodes}", ext.len() + 1, ext.join("\n")).into_bytes()));
     Ok(files)
 }
 

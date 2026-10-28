@@ -15,6 +15,7 @@ struct Globals {
   ld: array<vec4<f32>, 16>,  // xyz spot direction, w cos(angle)
   post: vec4<f32>,     // tonemap mode, glow intensity, 0, 0
   sky_top: vec4<f32>, sky_hor: vec4<f32>, sky_gnd: vec4<f32>,
+  view: mat4x4<f32>, proj: mat4x4<f32>,
 };
 struct Inst { model: mat4x4<f32>, nrm: mat4x4<f32> };
 @group(0) @binding(0) var<uniform> g: Globals;

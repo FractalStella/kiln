@@ -93,10 +93,12 @@ impl AlphaMode { pub fn label(self) -> &'static str { match self { AlphaMode::Op
 pub struct Material {
     pub id: MatId, pub name: String, pub tex: Option<u32>, pub color: [f32; 3], pub shader: Option<u32>, pub unlit: bool, pub alpha: AlphaMode, pub cutoff: f32,
     pub double_sided: bool, pub emissive: [f32; 3], pub emissive_strength: f32, pub roughness: f32, pub metallic: f32, pub foliage_tag: Option<String>,
+    /// SHADERS tab shader (`ShaderDef::id`) rendered live and exported as `.gdshader` + `ShaderMaterial`. Additive: absent in older projects.
+    #[serde(default)] pub shader_id: Option<String>,
 }
 impl Material {
     pub fn new(id: MatId, name: &str, tex: Option<u32>) -> Self {
-        Material { id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None }
+        Material { id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
     }
 }
 

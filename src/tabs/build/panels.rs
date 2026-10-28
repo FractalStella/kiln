@@ -18,7 +18,7 @@ fn shape_thumb(key: &'static str) -> ShapeThumb {
 }
 
 impl BuildTab {
-    fn thumb(&mut self, ctx: &egui::Context, shared: &Shared, id: u32) -> Option<egui::TextureId> {
+    pub(super) fn thumb(&mut self, ctx: &egui::Context, shared: &Shared, id: u32) -> Option<egui::TextureId> {
         let t = shared.texture(id)?;
         if self.thumbs.get(&id).is_none_or(|(rev, _)| *rev != t.rev) { let img = egui::ColorImage::from_rgba_unmultiplied([t.w as usize, t.h as usize], &t.rgba); let h = ctx.load_texture(format!("buildtex{id}"), img, egui::TextureOptions::NEAREST); self.thumbs.insert(id, (t.rev, h)); }
         self.thumbs.get(&id).map(|(_, h)| h.id())
@@ -41,10 +41,18 @@ impl BuildTab {
             if ui.add_enabled(self.undo_idx > 0, egui::Button::new("Undo")).clicked() { self.do_undo(scene); }
             if ui.add_enabled(self.undo_idx + 1 < self.undo.len(), egui::Button::new("Redo")).clicked() { self.do_redo(scene); }
             ui.separator();
+            if ui.button("Import GLB").on_hover_text("Import a .glb / .gltf (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("glTF", &["glb", "gltf"]).pick_file() { match self.import_path(scene, cx, &p) { Ok(m) => self.toast(m), Err(e) => self.toast(format!("Import failed: {e}")) } } }
             if ui.button("Export GLB").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(format!("{}.glb", glb::slug(&scene.name))).save_file() { self.export_msg = match glb::export_glb(scene, cx.shared).and_then(|b| Ok(std::fs::write(&p, b)?)) { Ok(_) => format!("Exported {}", p.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
             if ui.button("Godot bundle").on_hover_text("glb + textures + environment + scene + post-import script").clicked() { if let Some(d) = rfd::FileDialog::new().pick_folder() { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => format!("Wrote {n} files to {}", d.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
             ui.label(egui::RichText::new(&scene.name).weak());
         });
+    }
+    /// Import a glTF file into the current scene (selection becomes the imported roots; one undo step).
+    pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
+        if self.undo.is_empty() { self.initialized = true; self.push_snap(scene, "open"); }
+        let (rep, roots) = import::import_file(scene, cx.shared, p).map_err(|e| e.to_string())?;
+        self.sel.mode = Mode::Object; self.sel.set_objs(roots, scene); if self.active_mat.is_none_or(|m| scene.mat(m).is_none()) { self.active_mat = scene.materials.first().map(|m| m.id); }
+        self.commit(scene, "import glb"); self.focus(scene); Ok(format!("Imported {}: {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
     }
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
         let files = glb::godot_bundle(scene, shared, &format!("res://levels/{}", glb::slug(&scene.name)))?;
@@ -60,7 +68,7 @@ impl BuildTab {
         for (g, l, k) in [(GizmoMode::Translate, "Move", "W"), (GizmoMode::Rotate, "Rotate", "E"), (GizmoMode::Scale, "Scale", "R")] { if btn(ui, sel && self.gizmo_mode == g, l, k) { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
         ui.small("RIG"); if btn(ui, self.tool == Tool::Bone, "Bone", "J") { self.set_tool(Tool::Bone); } if btn(ui, self.tool == Tool::Pose, "Pose", "P") { self.set_tool(Tool::Pose); }
         ui.small("ADD"); if btn(ui, self.tool == Tool::Light, "Light", "S-L") { self.set_tool(Tool::Light); } if btn(ui, self.tool == Tool::Camera, "Camera", "S-K") { self.set_tool(Tool::Camera); }
-        ui.small("PAINT"); if btn(ui, self.tool == Tool::TexPaint, "Texture", "T") { self.set_tool(Tool::TexPaint); } if btn(ui, self.tool == Tool::VPaint, "V-Color", "C") { self.set_tool(Tool::VPaint); }
+        ui.small("PAINT"); if btn(ui, self.tool == Tool::TexPaint, "Texture", "T") { self.set_tool(Tool::TexPaint); } if btn(ui, self.tool == Tool::VPaint, "V-Color", "C") { self.set_tool(Tool::VPaint); } if btn(ui, self.tool == Tool::ModelPaint, "Paint 3D", "M") { self.set_tool(Tool::ModelPaint); }
         ui.add_space(6.0); ui.small("EDIT");
         for (m, k) in [(Mode::Object, "4"), (Mode::Face, "3"), (Mode::Edge, "2"), (Mode::Vertex, "1")] { if btn(ui, self.sel.mode == m, m.label(), k) { self.set_mode(scene, m); } }
     }
@@ -104,7 +112,7 @@ impl BuildTab {
         egui::ScrollArea::vertical().show(ui, |ui| match self.side {
             SideTab::Scene => { self.shelf(ui, scene, cx); self.scene_list(ui, scene); }
             SideTab::Edit => { self.inspector(ui, scene); self.mesh_panel(ui, scene, cx); self.uv_panel(ui, scene, cx); self.shape_keys(ui, scene); }
-            SideTab::Look => { self.material_panel(ui, scene, cx); self.vcolor_panel(ui, scene); self.view_panel(ui, scene); self.env_panel(ui, scene); }
+            SideTab::Look => { self.material_panel(ui, scene, cx); self.paint_panel(ui, scene, cx); self.vcolor_panel(ui, scene); self.view_panel(ui, scene); self.env_panel(ui, scene); }
         });
     }
 
@@ -192,6 +200,7 @@ impl BuildTab {
             if ui.button("Separate (P)").clicked() { self.run(scene, |s, sel| ops::separate(s, sel)); } if ui.button("Snap->grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
             if ui.button("Linked (L)").clicked() { ops::select_linked(scene, &mut self.sel); } if ui.button("Grow").clicked() { ops::grow(scene, &mut self.sel); } if ui.button("Invert").clicked() { ops::invert(scene, &mut self.sel); }
             if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); } });
+        ui.horizontal(|ui| { ui.label("bevel"); ui.add(egui::DragValue::new(&mut self.bevel_w).speed(0.01).range(0.005..=2.0)); if ui.button("Bevel edges (Ctrl+B)").on_hover_text("Edge mode: selected edges. Face mode: border of the selection. Vertex mode: edges at the vertices. Object mode: all edges.").clicked() { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } });
         ui.separator(); ui.small("hard-surface & characters");
         ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
         ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
@@ -240,6 +249,10 @@ impl BuildTab {
             egui::ComboBox::from_id_salt("mtex").selected_text(cur).show_ui(ui, |ui| { ui.selectable_value(&mut m.tex, None, "- none -"); for t in &cx.shared.textures { ui.selectable_value(&mut m.tex, Some(t.id), &t.name); } }); });
         ui.horizontal(|ui| { ui.label("tint"); ui.color_edit_button_rgb(&mut m.color); ui.label("emissive"); ui.color_edit_button_rgb(&mut m.emissive); ui.add(egui::DragValue::new(&mut m.emissive_strength).speed(0.05).range(0.0..=20.0)); });
         ui.horizontal(|ui| { ui.label("alpha"); egui::ComboBox::from_id_salt("malpha").selected_text(m.alpha.label()).show_ui(ui, |ui| { for a in [AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend] { ui.selectable_value(&mut m.alpha, a, a.label()); } }); if m.alpha == AlphaMode::Cutout { ui.add(egui::DragValue::new(&mut m.cutoff).speed(0.01).range(0.0..=1.0)); } });
+        { let (_, list) = crate::tabs::shaders::published_shaders(); let cur = m.shader_id.as_ref().and_then(|id| list.iter().find(|s| &s.id == id)).map(|s| s.name.clone()).unwrap_or("- none -".into());
+          ui.horizontal(|ui| { ui.label("shader"); egui::ComboBox::from_id_salt("mshader").selected_text(cur).show_ui(ui, |ui| { ui.selectable_value(&mut m.shader_id, None, "- none -"); for s in list.iter() { ui.selectable_value(&mut m.shader_id, Some(s.id.clone()), &s.name); } }); });
+          if list.is_empty() { ui.small("Create shaders in the SHADERS tab; they appear here."); }
+          if m.shader_id.is_none() { if let Some(t) = m.tex { if crate::texgen::anim::store_get(t).is_some() { ui.small("animated texture (GENERATE / LIBRARY): plays live, exported as a ShaderMaterial"); } } } }
         ui.horizontal(|ui| { ui.checkbox(&mut m.unlit, "unlit (vertex-lit)"); ui.checkbox(&mut m.double_sided, "double sided"); });
         ui.horizontal(|ui| { ui.label("rough"); ui.add(egui::DragValue::new(&mut m.roughness).speed(0.01).range(0.0..=1.0)); ui.label("metal"); ui.add(egui::DragValue::new(&mut m.metallic).speed(0.01).range(0.0..=1.0)); });
         if m != before { if let Some(t) = scene.mat_mut(mid) { *t = m; } scene.touch(); self.commit(scene, "material"); }
@@ -289,6 +302,11 @@ impl Tab for BuildTab {
         egui::Panel::right("build_side").default_size(330.0).show(ui, |ui| self.side_panel(ui, scene, cx));
         egui::Panel::bottom("build_strip").show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.viewport(ui, scene, cx); });
+    }
+    fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { return false; }
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g;
+        match self.import_path(scene, cx, p) { Ok(m) => { self.toast(m); true } Err(e) => { self.toast(format!("Import failed: {e}")); false } }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.handle.read().unwrap().to_entries() }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {

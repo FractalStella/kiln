@@ -131,6 +131,21 @@ pub fn make_face_from_verts(scene: &mut BuildScene, sel: &mut Sel, mat: Option<M
 }
 pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { mirror_mesh(o.mesh_mut(), axis); o.morphs.clear(); } } } scene.touch(); Ok("mirror") }
 
+/// Bevel (one segment, width `w`) the selected edges; face mode bevels the border of the selection, vertex mode all edges at the selected vertices,
+/// object mode every edge. Needs closed manifold geometry around the edges (see `bevel.rs`).
+pub fn bevel(scene: &mut BuildScene, sel: &mut Sel, w: f32) -> R {
+    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).ok_or("Select a mesh object first")?;
+    let o = scene.obj_mut(id).unwrap(); let et = EdgeTable::build(&o.mesh);
+    let edges: HashSet<Edge> = match sel.mode {
+        Mode::Edge => sel.edges.clone(),
+        Mode::Face => et.edges.iter().zip(&et.faces).filter(|(_, f)| (sel.faces.contains(&(f[0] as usize))) != (f[1] != u32::MAX && sel.faces.contains(&(f[1] as usize)))).map(|(e, _)| *e).collect(),
+        Mode::Vertex => et.edges.iter().filter(|e| sel.verts.contains(&e.0) || sel.verts.contains(&e.1)).copied().collect(),
+        Mode::Object => et.edges.iter().copied().collect(),
+    };
+    let mut mesh = (*o.mesh).clone(); super::bevel::bevel_edges(&mut mesh, &edges, w.max(0.001))?;
+    o.mesh = Arc::new(mesh); o.rev = next_gen(); o.morphs.clear(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("bevel")
+}
+
 // ---------------------------------------------------------------- materials / uv / colour
 pub fn assign_material(scene: &mut BuildScene, sel: &Sel, mat: MatId) -> R {
     if sel.mode == Mode::Object { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(mat); } } } } scene.touch(); return Ok("assign material"); }

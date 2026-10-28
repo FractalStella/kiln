@@ -36,6 +36,34 @@ impl BuildTab {
         println!("scenario: pick vertex near projected corner -> {hit:?}"); assert!(hit.is_some());
         scene.delete_objects(&[cube].into());
         let tris = scene.tri_count(); println!("scenario: scene has {} objects, {} tris, stairs faces {n0}, built in {:?}", scene.objects.len(), tris, t0.elapsed());
+        // ---- gap features: import round trip, bevel, make paintable + GPU paint, shader / animated materials, morph preview, outlines
+        {
+            let bytes = glb::export_glb(scene, cx.shared).unwrap(); let (mut s2, mut sh2) = (BuildScene::default(), Shared::default());
+            let (rep, _) = import::import_into(&mut s2, &mut sh2, &bytes, None, "rt").unwrap(); println!("scenario: GLB round trip import -> {}", rep.summary()); assert_eq!(rep.objects, scene.objects.len()); assert!(rep.tris > 100);
+            let bx = scene.add_mesh_object("BevelBox", emesh::make_box(1.0, 1.0, 1.0)); self.sel.set_objs(vec![bx], scene); ops::set_mode(scene, &mut self.sel, Mode::Object).ok();
+            ops::bevel(scene, &mut self.sel, 0.1).unwrap(); let nf = scene.obj(bx).unwrap().mesh.faces.len(); println!("scenario: bevel box -> {nf} faces"); assert_eq!(nf, 6 + 12 + 8);
+            let (mat, tex) = modelpaint::make_paintable(scene, cx.shared, &[bx], 64, "skin").unwrap(); let t0 = cx.shared.texture(tex).unwrap().clone(); assert_eq!(scene.mat(mat).unwrap().tex, Some(tex));
+            self.r.paint_begin(&t0); self.paint_color = [1.0, 0.0, 0.0]; self.r.paint_apply(&[modelpaint::Dab::brush(10.5, 10.5, 3.0, 1.0, false)], [1.0, 0.0, 0.0], false);
+            let (id, w, _h, px) = self.r.paint_end().unwrap(); assert_eq!(id, tex); let at = |x: usize, y: usize| { let i = (y * w as usize + x) * 4; [px[i], px[i + 1], px[i + 2], px[i + 3]] };
+            assert_eq!(at(10, 10), [255, 0, 0, 255]); assert_eq!(at(9, 11), [255, 0, 0, 255]); assert_eq!(at(20, 20), [0xc9, 0xc1, 0xae, 255]); println!("scenario: GPU paint dab ok (texel 10,10 = red, outside untouched)");
+            cx.shared.update_texture(tex, 64, 64, px); self.r.paint_begin(&cx.shared.texture(tex).unwrap().clone()); self.r.paint_apply(&[modelpaint::Dab::brush(10.5, 10.5, 1.0, 1.0, false)], [0.0; 3], true); let (_, _, _, px2) = self.r.paint_end().unwrap(); assert_eq!(px2[(10 * 64 + 10) * 4 + 3], 0, "erase clears alpha");
+            scene.delete_objects(&[bx].into());
+            if std::env::var("KILN_SHADER").is_ok() {
+                crate::tabs::shaders::publish_shaders(&[crate::tabs::shaders::ShaderDef::new("Water", "water"), crate::tabs::shaders::ShaderDef::new("Lava", "lava")]);
+                let (_, list) = crate::tabs::shaders::published_shaders(); let wt = scene.new_material("water", Some(scene.materials[0].tex.unwrap())); scene.mat_mut(wt).unwrap().shader_id = Some(list[0].id.clone());
+                let lv = scene.new_material("lava", Some(scene.materials[0].tex.unwrap())); scene.mat_mut(lv).unwrap().shader_id = Some(list[1].id.clone());
+                let mut px = vec![0u8; 64 * 64 * 4]; for y in 0..64 { for x in 0..64 { let i = (y * 64 + x) * 4; let c = if (x / 8 + y / 8) % 2 == 0 { [250, 220, 60] } else { [40, 160, 220] }; px[i..i + 3].copy_from_slice(&c); px[i + 3] = 255; } }
+                let at = cx.shared.add_texture("anim_tiles", 64, 64, px); crate::texgen::anim::store_set(at, crate::texgen::anim::build_quick(&crate::texgen::anim::QuickOpts { kind: "scroll".into(), ..Default::default() }));
+                let an = scene.new_material("animtex", Some(at));
+                for (pre, mm) in [("Torus", wt), ("Pillar", lv), ("Rock", an)] { for o in scene.objects.iter_mut().filter(|o| o.name.starts_with(pre) && o.is_mesh()) { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(mm); } } }
+                let files = glb::godot_bundle(scene, cx.shared, "res://levels/t").unwrap(); let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect(); println!("scenario: bundle files {names:?}");
+                assert!(names.iter().any(|n| n.ends_with(".gdshader")) && names.iter().any(|n| n.starts_with("materials/") && n.ends_with(".tres")) && names.iter().any(|n| n.contains("_anim.gdshader")));
+                if let Ok(d) = std::env::var("KILN_BUNDLE") { for (n, b) in &files { let p = std::path::Path::new(&d).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); } println!("scenario: bundle written to {d}"); }
+            }
+            if std::env::var("KILN_MORPH").is_ok() { if let Some(o) = scene.objects.iter_mut().find(|o| o.name.starts_with("Pillar")) { let v: Vec<_> = o.mesh.verts.iter().map(|p| [p[0] * 2.5, p[1], p[2] * 2.5]).collect(); o.morphs.push(Morph { name: "Fat".into(), weight: 0.8, verts: v }); o.rev = next_gen(); } scene.touch(); }
+            if let Ok(list) = std::env::var("KILN_IMPORT") { for f in list.split(':') { let (mut s3, mut sh3) = (BuildScene::default(), Shared::default()); let t = Instant::now(); match import::import_file(&mut s3, &mut sh3, std::path::Path::new(f)) { Ok((r, _)) => println!("import {f}: {} in {:?}", r.summary(), t.elapsed()), Err(e) => println!("import {f}: FAILED {e}") } } }
+            self.selftest = 1; scene.touch();
+        }
         // optional stress scene
         if let Some(n) = std::env::var("KILN_STRESS").ok().and_then(|v| v.parse::<usize>().ok()) {
             let t = Instant::now(); let side = (n as f32).sqrt().ceil() as usize;
@@ -50,6 +78,7 @@ impl BuildTab {
         match mode.as_str() { "object" => { self.sel.set_objs(vec![st, floor], scene); } "vertex" => { ops::set_mode(scene, &mut self.sel, Mode::Face).ok(); self.sel.faces = [0, 1, 2].into(); self.set_mode(scene, Mode::Vertex); }
             "edge" => { ops::set_mode(scene, &mut self.sel, Mode::Edge).ok(); let e = emesh::EdgeTable::build(&scene.obj(st).unwrap().mesh); self.sel.edges = e.edges.iter().take(6).copied().collect(); }
             _ => { ops::set_mode(scene, &mut self.sel, Mode::Face).ok(); self.sel.faces = (0..4).collect(); } }
+        if std::env::var("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); self.sel.mode = Mode::Object; }
         self.sel.touch();
         self.cam.target = Vec3::new(0.0, 1.0, 0.0); self.cam.yaw = 0.7; self.cam.pitch = 0.62; self.cam.dist = 17.0; self.cam.view = ViewName::Persp;
         scene.touch(); self.commit(scene, "scenario done");
