@@ -53,7 +53,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
     struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)> }
     let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let mut order = 0f32;
-    fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => out.push(i) } } }
+    fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => if !doc.fx.is_effect(i) { out.push(i) } } } }
     let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids);
     // encode all layer textures in parallel
     let pngs: Vec<Option<Vec<u8>>> = layer_ids.iter().map(|&i| { let l = doc.layer(i).unwrap(); (i, g.read_tex(&l.color, 4), l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(_, px, w, h)| if rest.nodes[0].hidden && false { None } else { png(w, h, &px).ok() }).collect();
@@ -140,6 +140,8 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 /// Stage rectangle (x0, y0, x1, y1 in world units, y up) covering every frame of `a`, padded; None when nothing is visible.
 pub fn anim_bounds(doc: &Doc, a: &Anim) -> Option<(f32, f32, f32, f32)> {
+    // Screen FX effect layers work in stage coordinates (light position, vignette...): render the whole document frame so they look as in the editor
+    if doc.fx.any_effect_active(doc) { let (w, h) = (doc.width as f32, doc.height as f32); return Some((-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)); }
     let nf = a.frames(); let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for f in 0..nf { let t = f as f32 / a.fps; let pose = doc.eval_pose(Some(a), t); for (id, n) in doc.nodes.iter().enumerate() { if matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { for p in doc.deform(id, Some(a), t, &pose, true).world { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } } } }
     if x0 > x1 { return None; }

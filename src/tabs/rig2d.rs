@@ -4,6 +4,7 @@ use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::{collections::HashSet, path::PathBuf, sync::{mpsc, Arc, Mutex}};
 use super::library;
+pub mod fx_layers;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -95,7 +96,7 @@ impl Rig2d {
                 for l in &mut g { l.opacity *= fade; for c in 0..3 { l.tint[c] *= tint[c]; } } ghosts.append(&mut g); } }
         }
         let list: Vec<DrawLayer<'_>> = ghosts.into_iter().chain(list).collect();
-        self.comp.compose(&list, BG, false);
+        self.comp.compose(&list, BG, false); crate::screenfx::set_clock(None);
         // world-space vertices of every layer for picking / overlays
         let mut lw: Vec<(Id, Vec<V2>)> = Vec::new();
         let mut live = vec![false; doc.nodes.len()]; let mut stack: Vec<Id> = doc.roots.clone();   // deleted nodes stay in `nodes` but are unreachable from the roots
@@ -283,6 +284,7 @@ impl Rig2d {
             if k(egui::Key::Escape) { if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
         }
         self.space = ctx.input(|i| i.key_down(egui::Key::Space));
+        fx_layers::tick(self, ctx);
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
 
         egui::Panel::top("top").show(ui, |ui| { ui.horizontal(|ui| {
@@ -364,7 +366,7 @@ impl Rig2d {
     }
 
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| { ui.heading("Layers"); if ui.small_button("+ Group").clicked() { self.add_group(); } if ui.small_button("Delete").clicked() { if let Sel::Node(_) = self.sel { self.delete_sel(); } } });
+        ui.horizontal(|ui| { ui.heading("Layers"); if ui.small_button("+ Group").clicked() { self.add_group(); } if ui.small_button("+ Effect").on_hover_text("Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it").clicked() { fx_layers::add_effect_layer(self); } if ui.small_button("Delete").clicked() { if let Sel::Node(_) = self.sel { self.delete_sel(); } } });
         egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } });
         ui.separator(); ui.horizontal(|ui| { ui.heading("Bones"); if ui.small_button("Delete").clicked() { if let Sel::Bone(_) = self.sel { self.delete_sel(); } } });
         egui::ScrollArea::vertical().id_salt("bones_scroll").show(ui, |ui| {
@@ -385,7 +387,7 @@ impl Rig2d {
                 if is_group {
                     let resp = egui::CollapsingHeader::new(egui::RichText::new(format!("[+] {name}")).strong()).id_salt(id).default_open(true).show(ui, |ui| { self.layer_tree(ui, kids); });
                     if resp.header_response.clicked() { self.sel = Sel::Node(id); }
-                } else if ui.selectable_label(self.sel == Sel::Node(id), format!("{name}{}", if blended { "  (blend)" } else { "" })).clicked() { self.sel = Sel::Node(id); }
+                } else if ui.selectable_label(self.sel == Sel::Node(id), format!("{}{}", fx_layers::decorate(self.doc.as_ref().unwrap(), id, &name), if blended { "  (blend)" } else { "" })).clicked() { self.sel = Sel::Node(id); }
             });
         }
     }
@@ -403,13 +405,14 @@ impl Rig2d {
         if let Some(id) = self.tex_id { painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 
         // ---- interaction
+        let fx_took = fx_layers::light_interact(self, ui, &resp, origin);
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
-        if resp.drag_started() {
+        if fx_took {} else if resp.drag_started() {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
             if let (false, Some(p)) = (panning, ptr) { let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p); self.drag_begin(origin, p); } else { self.drag = Some(Drag::Pan); }
         } else if resp.clicked() && self.tool != Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { self.click(origin, p); } }
-        if resp.dragged() { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
-        if resp.drag_stopped() { self.drag_end(); }
+        if resp.dragged() && !fx_took { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
+        if resp.drag_stopped() && !fx_took { self.drag_end(); }
 
         // ---- overlays
         let Some(doc) = &self.doc else { return }; let Some(pose) = &self.pose else { return };
@@ -443,6 +446,7 @@ impl Rig2d {
         } }
         if self.tool == Tool::Weights { if let Some(p) = resp.hover_pos().or(ptr) { painter.circle_stroke(p, self.wp_radius, Stroke::new(1.5, accent())); } }
         if let Some(Drag::BoneDraw { head, tail, .. }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); }
+        fx_layers::light_overlay(self, &painter, origin);
         let _ = pose;
     }
 
@@ -697,6 +701,7 @@ impl Rig2d {
             if ui.small_button("up").clicked() { self.move_in_parent(id, 1); } if ui.small_button("down").clicked() { self.move_in_parent(id, -1); }
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } });
         if !is_layer { return; }
+        if self.doc.as_ref().is_some_and(|d| d.fx.is_effect(id)) { fx_layers::effect_inspector(self, ui, id); return; }
         ui.separator();
         let (mut blend, mut cols, mut rows_n) = { let l = self.doc.as_ref().unwrap().layer(id).unwrap(); (l.blend, l.mesh.cols, l.mesh.rows) };
         let before = blend;
@@ -747,11 +752,13 @@ impl Rig2d {
         }
         if let Some(i) = remove { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.remove(i); } changed = true; committed = true; }
         if changed { bump_rev(); self.dirty = true; } if committed { self.commit(); }
+        fx_layers::layer_shader_section(self, ui, id);
     }
     fn export_panel(&mut self, ui: &mut egui::Ui) {
         ui.heading("Export");
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.ppu).range(1.0..=10000.0).prefix("px/unit ")); ui.checkbox(&mut self.cutout, "cutout"); });
         if ui.button("Export .glb (Godot)").clicked() { self.run_export(0); }
+        if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("scale ")); });
         ui.horizontal(|ui| { if ui.button("Sprite sheet + .tres").clicked() { self.run_export(1); } if ui.button("PNG frames").clicked() { self.run_export(2); } });
         ui.horizontal(|ui| { if ui.button("Animated GIF").on_hover_text("Transparent, palette quantised in parallel").clicked() { self.run_export(3); } if ui.button("Animated APNG").on_hover_text("Lossless, full alpha").clicked() { self.run_export(4); } });
