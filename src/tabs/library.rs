@@ -405,6 +405,8 @@ fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
 
 impl Tab for Library {
     fn id(&self) -> &'static str { "library" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDrop PNG / WAV / GLB / .gdshader files - import" }
     fn title(&self) -> &'static str { "LIBRARY" }
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {

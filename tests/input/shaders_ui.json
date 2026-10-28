@@ -5,10 +5,11 @@
 {"frame":36,"event":{"type":"click","x":0.1635,"y":0.0192}},
 {"frame":42,"event":{"type":"click","x":0.255,"y":0.793}},
 {"frame":50,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/s1.png"}},
-{"frame":51,"event":{"type":"click","x":0.057,"y":0.0668}},
-{"frame":52,"event":{"type":"click","x":0.057,"y":0.0668}},
+{"frame":51,"event":{"type":"pointer_move","x":0.057,"y":0.0668}},{"frame":51,"event":{"type":"pointer_down"}},{"frame":53,"event":{"type":"pointer_up"}},{"frame":55,"event":{"type":"pointer_down"}},{"frame":57,"event":{"type":"pointer_up"}},
+{"frame":59,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/s4.png"}},
 {"frame":60,"event":{"type":"text","text":"abc"}},
 {"frame":64,"event":{"type":"key","key":"Enter"}},
+{"frame":66,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/s3.png"}},
 {"frame":70,"event":{"type":"click","x":0.055,"y":0.0257}},
 {"frame":78,"event":{"type":"shot","path":"/tmp/claude-1000/-home-fractal-Projects-base/cd84bff8-51d9-47f8-9f88-83ec012ebf54/scratchpad/s2.png"}}
 ]}

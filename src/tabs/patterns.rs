@@ -327,6 +327,8 @@ impl PatternsTab {
 
 impl Tab for PatternsTab {
     fn id(&self) -> &'static str { "patterns" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Left / right mouse - draw primary / secondary colour\nAlt+click - pick a colour from the cell\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group" }
     fn title(&self) -> &'static str { "PATTERNS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.d.linked = None; }

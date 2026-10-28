@@ -138,6 +138,8 @@ impl GenerateTab {
 
 impl Tab for GenerateTab {
     fn id(&self) -> &'static str { "generate" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Click a generator - pick it\nDrag a slider - live re-render (release updates the linked texture)\nDouble-click a slider value - type a number\nDrag inside the 3D cube - rotate it" }
     fn title(&self) -> &'static str { "GENERATE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.draw(ui, cx); }
     fn ready(&self) -> bool { self.bufs.is_some() }

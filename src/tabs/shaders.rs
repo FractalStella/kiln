@@ -243,6 +243,8 @@ impl Tab for ShadersTab {
             files: std::sync::Arc::new(move || vec![(format!("{}.gdshader", name.replace(['/', '\\', ' '], "_")), generate_godot_shader(&def).into_bytes())]) } }).collect()
     }
     fn id(&self) -> &'static str { "shaders" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders" }
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         publish_shaders(&self.shaders);

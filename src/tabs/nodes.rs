@@ -122,6 +122,8 @@ impl NodesTab {
 
 impl Tab for NodesTab {
     fn id(&self) -> &'static str { "nodes" }
+    // ---- help overlay text (QA) ----
+    fn help(&self) -> &'static str { "Drag a node header - move it      Del / Backspace - delete the selected node\nDrag orange dot to green dot - connect      Click a green dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom" }
     fn title(&self) -> &'static str { "ANIM NODES" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("nodes") {
