@@ -70,6 +70,7 @@ fn node_animated(doc: &Doc, mut id: Option<usize>) -> bool {
 impl Doc {
     /// After loading / undo: liquid and fill layers need render-target textures of the right size.
     pub fn fix_procedural(&mut self, g: &Gpu) {
+        for lq in self.ext.liquids.values_mut() { super::liquid2::sanitize(lq); }
         let ids: Vec<usize> = self.ext.liquids.keys().copied().chain(self.ext.fills.keys().copied()).collect();
         for id in ids { if id >= self.nodes.len() { continue; }
             let want = self.ext.liquids.get(&id).map(|l| l.size());

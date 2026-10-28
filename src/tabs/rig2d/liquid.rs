@@ -26,7 +26,8 @@ pub struct Liquid {
 }
 impl Liquid {
     pub fn new(path: Vec<V2>, scale: f32) -> Self {
-        Liquid { path, color: [0.35, 0.78, 0.55], opacity: 0.85, gloss: 1.0, edge_dark: 0.45, thickness: 13.0 * scale, thick_var: 0.35, amount: 1.0, viscosity: 0.55, drips: 5, drip_speed: 1.0, gravity: 1.0, sag: 18.0 * scale, wobble: 0.5, grow: 1.5, start: 0.0, loop_len: 0.0, fall: 260.0 * scale, seed: 7, v2: super::liquid2::LiquidV2::scaled(scale) }
+        let mut l = Liquid { path, color: [0.35, 0.78, 0.55], opacity: 0.85, gloss: 1.0, edge_dark: 0.45, thickness: 13.0 * scale, thick_var: 0.35, amount: 1.0, viscosity: 0.55, drips: 5, drip_speed: 1.0, gravity: 1.0, sag: 18.0 * scale, wobble: 0.5, grow: 1.5, start: 0.0, loop_len: 0.0, fall: 260.0 * scale, seed: 7, v2: super::liquid2::LiquidV2::scaled(scale) };
+        super::liquid2::apply_preset(&mut l, "Classic"); l
     }
     fn amt(&self) -> f32 { 0.55 + 0.45 * self.amount.max(0.0) }
     /// Ribbon radius scale including the amount of liquid.
