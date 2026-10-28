@@ -40,6 +40,9 @@ impl Script {
                 // macro: move, press next frame, release the frame after
                 "click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
                     push(frame + 1, Event::PointerButton { pos, button: b, pressed: true, modifiers: m }, m, &mut s); push(frame + 2, Event::PointerButton { pos, button: b, pressed: false, modifiers: m }, m, &mut s); }
+                // macro: two clicks 2 frames apart (press +1, release +2, press +3, release +4): egui reports `double_clicked`
+                "double_click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
+                    for (k, pressed) in [(1, true), (2, false), (3, true), (4, false)] { push(frame + k, Event::PointerButton { pos, button: b, pressed, modifiers: m }, m, &mut s); } }
                 // macro: move to `from`, press, `steps` interpolated moves (one per frame), release on the frame after the last move
                 "drag" => { let from = pt(ev, "from").ok_or(format!("entry {n}: drag needs from"))?; let to = pt(ev, "to").ok_or(format!("entry {n}: drag needs to"))?; let steps = ev.get("steps").and_then(|x| x.as_u64()).unwrap_or(10).max(1);
                     let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(from), m, &mut s);

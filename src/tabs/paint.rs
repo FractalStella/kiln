@@ -514,8 +514,11 @@ impl Paint {
                 if keep { next = Some(Dialog::Resize { w, h, mode }); }
             }
             Dialog::Rename { id, mut name } => {
-                win("Rename texture").show(ctx, |ui| { let r = ui.text_edit_singleline(&mut name); r.request_focus();
-                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Rename").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { keep = false; if !name.trim().is_empty() { if let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id) { t.name = name.trim().to_string(); } } } }); });
+                win("Rename texture").show(ctx, |ui| { let r = ui.text_edit_singleline(&mut name);
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)); if !enter { r.request_focus(); }
+                    let mut ok = enter;
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Rename").clicked() { ok = true; } });
+                    if ok { keep = false; if !name.trim().is_empty() { if let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id) { t.name = name.trim().to_string(); } } } });
                 if keep { next = Some(Dialog::Rename { id, name }); }
             }
             Dialog::Delete { id } => {

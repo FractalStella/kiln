@@ -1,0 +1,10 @@
+{"comment": "Paint (2540x1385): new texture, Duplicate, double-click the first list row (spaced >0.3 s after other clicks: frames are ~7 ms, so close clicks become double/triple clicks), select-all + type a name + Enter must rename (regression: Enter did not confirm the dialog). Final shot: list shows 'hello b'.",
+ "events": [
+{"frame":3,"event":{"type":"click","x":137,"y":71}},
+{"frame":20,"event":{"type":"click","x":1162,"y":758}},
+{"frame":30,"event":{"type":"click","x":206,"y":81}},
+{"frame":110,"event":{"type":"double_click","x":184,"y":39}},
+{"frame":122,"event":{"type":"key","key":"A","modifiers":["ctrl"]}},
+{"frame":124,"event":{"type":"text","text":"hello b"}},
+{"frame":126,"event":{"type":"key","key":"Enter"}}
+]}

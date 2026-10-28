@@ -20,6 +20,7 @@ The window size/position, current tab and last project are remembered in `~/.loc
 Script = JSON list of `{"frame": N, "event": {...}}` (or `{"coords": "fraction", "events": [...]}`). Coordinates are egui points in the window; the window size is whatever the compositor gives (on a tiling WM that is the full screen), so read a first screenshot to find positions, or add `"frac": true` to an event (or `"coords": "fraction"` at the top) to give x/y as 0..1 fractions of the window. Event `type`s:
 - `pointer_move` `{x,y}`; `pointer_down` / `pointer_up` `{button?: primary|secondary|middle, x?, y?}` (omitted x/y reuse the last position; a move is inserted when it changes); `pointer_gone`
 - `click` `{x,y,button?}` = move at frame, press at +1, release at +2
+- `double_click` `{x,y,button?}` = two clicks, press at +1/+3, release at +2/+4 (egui counts it as a double click; two press+release pairs inside one frame are not)
 - `drag` `{from:[x,y], to:[x,y], steps?: 10, button?}` = move, press, `steps` interpolated moves (one per frame), release
 - `scroll` `{x?,y?,dx,dy,unit?: point|line}`; `zoom` `{factor}`
 - `key_down` / `key_up` / `key` (down then up next frame) `{key: "Z"|"Enter"|"F1"|..., modifiers?: ["ctrl","shift","alt"]}` (egui key names; `ctrl` also sets `command`)
