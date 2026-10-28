@@ -38,7 +38,7 @@ struct Saved { opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palet
 fn default_palette() -> Vec<[u8; 3]> { ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect() }
 impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Pencil } } }
 
-struct Paint {
+pub struct Paint {
     gpu: Gpu, srgb_target: bool,
     docs: HashMap<u32, Doc>, cur: Option<u32>,
     tool: Tool, opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, hex1: String, hex2: String,
@@ -46,7 +46,7 @@ struct Paint {
     drag: Option<Drag>, sel: Option<Rect>, clip: Option<Img>, mouse: Option<(i32, i32)>, rng: u32,
     adj: [f32; 4], extract_n: i32, quant_cols: i32, levels: i32, noise_amt: f32, off_xy: [i32; 2], seam_blend: f32,
     anims: HashMap<u32, QuickAnim>, dialog: Option<Dialog>, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
-    status: String, start: Instant,
+    status: String, start: Instant, ev_cursor: u64, pressure: Option<f32>, pen_pressure: bool,
 }
 
 fn c32(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
@@ -60,7 +60,7 @@ impl Paint {
         Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
-            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now() }
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true }
     }
 
     // ------------------------------------------------------------ documents / shared textures
@@ -83,6 +83,15 @@ impl Paint {
         let dragging = self.drag.is_some();
         for d in self.docs.values_mut() { if let Some(t) = d.push_at.get() { if !dragging && t.elapsed() >= PUBLISH_DELAY { Self::publish(d, cx); } } }
         self.docs.remove(&id)
+    }
+    /// Shared-library change notifications (see `Shared::poll`): drop everything we hold for a deleted texture, follow focus requests from other tabs.
+    fn consume_shared_events(&mut self, cx: &mut TabCtx) {
+        for ev in cx.shared.poll(&mut self.ev_cursor) { match ev {
+            SharedEvent::Removed(id) => { self.docs.remove(&id); self.anims.remove(&id); self.thumbs.remove(&id); if self.cur == Some(id) { self.cur = None; self.reset_view_state(); } if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) { self.dialog = None; } }
+            SharedEvent::Reset => { self.docs.clear(); self.anims.clear(); self.thumbs.clear(); self.cur = None; self.reset_view_state(); }
+            SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {} // names are read live from `Shared`; pixel updates are picked up by `sync` through `rev`
+        } }
+        if let Some(id) = cx.shared.take_focus() { if cx.shared.texture(id).is_some() { self.select_tex(id); } }
     }
     fn reset_view_state(&mut self) { self.sel = None; self.adj = [0.0; 4]; self.drag = None; self.fit_pending = true; }
     fn select_tex(&mut self, id: u32) { if self.cur != Some(id) { self.cur = Some(id); self.reset_view_state(); } }
@@ -119,14 +128,16 @@ impl Paint {
     fn swap_colors(&mut self) { let (a, b) = (self.c1, self.c2); self.set_color(1, b); self.set_color(2, a); }
 
     // ------------------------------------------------------------ pointer-driven drawing (also driven by the test scenario)
+    /// Brush options with the pen pressure applied (touch / pen events carrying `force`; size scales 25%..100% of the slider).
+    fn eff_opts(&self) -> Opts { let mut o = self.opts.clone(); if let (true, Some(p)) = (self.pen_pressure, self.pressure) { o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1); } o }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); return; }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool; doc.buf.begin(); self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         let mut d = Draw { tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
-        let (sel, mut rng) = (self.sel, self.rng);
+        let (sel, mut rng) = (self.sel, self.rng); let eo = self.eff_opts();
         {
-            let mut c = Ctx { o: &self.opts, sel, rng: &mut rng };
+            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
                 Tool::Select => {
                     if let Some(s) = sel.filter(|s| s.contains(x, y)) { d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: doc.buf.crop(s) }); } else { self.sel = None; d.new_sel = true; }
@@ -140,11 +151,11 @@ impl Paint {
         if tool == Tool::Fill { self.end_draw(doc); }
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
-        let (sel, mut rng) = (self.sel, self.rng); let wrap = self.opts.wrap;
+        let (sel, mut rng) = (self.sel, self.rng); let wrap = self.opts.wrap; let eo = self.eff_opts();
         let Some(Drag::Draw(d)) = &mut self.drag else { self.rng = rng; return };
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: &self.opts, sel, rng: &mut rng };
+            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => { brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o); d.lx = x; d.ly = y; }
                 Tool::Line | Tool::Rect | Tool::Ellipse => { doc.buf.revert(); shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift); }
@@ -283,6 +294,12 @@ impl Paint {
 
     fn right_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let id = doc.as_ref().map(|d| d.id);
+                if ui.add_enabled(id.is_some(), egui::Button::new("Generate...")).on_hover_text("Open GENERATE with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
+                let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
+                if ui.add_enabled(g.is_some(), egui::Button::new("Animate in NODES")).on_hover_text("Open the node graph of this texture's animation in the NODES tab (pick an effect below first)").clicked() { if let (Some(g), Some(id)) = (g, id) { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); } }
+            });
             egui::CollapsingHeader::new("Animate this texture").default_open(true).show(ui, |ui| self.anim_panel(ui, cx, doc.as_ref()));
             egui::CollapsingHeader::new("Colour").default_open(true).show(ui, |ui| {
                 let mut c1 = self.c1; let mut c2 = self.c2;
@@ -367,6 +384,7 @@ impl Paint {
     fn top_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.opts.grid, "Grid"); if ui.checkbox(&mut self.opts.tile, "Tile 3x3").changed() { self.fit_pending = true; }
+            ui.checkbox(&mut self.pen_pressure, "Pen pressure").on_hover_text("Brush size follows touch/pen force when the windowing system reports it (egui exposes force on touch events only; tilt is not available)");
             ui.checkbox(&mut self.opts.wrap, "Wrap draw"); ui.checkbox(&mut self.opts.sym_x, "Mirror X"); ui.checkbox(&mut self.opts.sym_y, "Mirror Y");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(d) = doc.as_mut() {
@@ -434,6 +452,7 @@ impl Paint {
                 match &self.drag { Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start), Some(Drag::Pick(b)) => { let b = *b; self.pick_at(d, x, y, b); } Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift), None => {} }
             }
             egui::Event::PointerGone => { self.mouse = None; }
+            egui::Event::Touch { phase, force, .. } => { self.pressure = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) { None } else { force }; }
             _ => {}
         } }
         // pan drag releases are handled by `end_draw` (take() clears any drag kind)
@@ -584,9 +603,11 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 
 impl Tab for Paint {
     fn id(&self) -> &'static str { "paint" }
+    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary colour\nAlt+click - pick colour      X - swap colours\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
     fn title(&self) -> &'static str { "PAINT" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
+        self.consume_shared_events(cx);
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
         egui::Panel::left("paint_left").default_size(250.0).show(ui, |ui| self.left_panel(ui, cx, &mut doc));
         egui::Panel::right("paint_right").default_size(260.0).show(ui, |ui| self.right_panel(ui, cx, &mut doc));

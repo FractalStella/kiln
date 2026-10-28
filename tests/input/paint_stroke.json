@@ -1,0 +1,8 @@
+[
+  {"frame": 3, "event": {"type": "click", "x": 137, "y": 71}},
+  {"frame": 20, "event": {"type": "click", "x": 1162, "y": 758}},
+  {"frame": 40, "event": {"type": "drag", "from": [1100, 500], "to": [1500, 850], "steps": 20}},
+  {"frame": 70, "event": {"type": "drag", "from": [1100, 850], "to": [1500, 500], "steps": 20, "button": "secondary"}},
+  {"frame": 100, "event": {"type": "key", "key": "Z", "modifiers": ["ctrl"]}},
+  {"frame": 105, "event": {"type": "key", "key": "Y", "modifiers": ["ctrl"]}}
+]
