@@ -76,6 +76,11 @@ impl DialogueTab {
         }
         Hit::None
     }
+    /// Node whose input dot is under `p` (ignoring `exclude`), for wire drops that land on the dot's outer half.
+    fn input_port_at(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32, exclude: &str) -> Option<usize> {
+        let wp = ((p - origin) / z).to_pos2(); let pr = 10.0 / z.min(1.0);
+        g.nodes.iter().position(|n| n.id != exclude && n.ty.has_input() && (in_pos(n) - wp).length() <= pr)
+    }
     fn wire_pts(a: Pos2, b: Pos2, z: f32) -> [Pos2; 4] { let dx = (40.0f32).max((b.x - a.x).abs() * 0.5) * z; [a, a + vec2(dx, 0.0), b - vec2(dx, 0.0), b] }
     fn cut_wire_at(&mut self, gi: usize, p: Pos2, origin: Pos2, z: f32) -> bool {
         let g = &self.d.graphs[gi]; let mut best: Option<(f32, usize, usize)> = None;
@@ -143,6 +148,8 @@ impl DialogueTab {
                 let g = &self.d.graphs[gi];
                 match self.hit(g, p, origin, z) {
                     Hit::Node(i) | Hit::Close(i) => { let t = g.nodes[i].clone(); if t.id != node && t.ty.has_input() { let g = &mut self.d.graphs[gi]; if let Some(f) = g.node_mut(&node) { let pid = f.port_id(port); f.set_port(&pid, &t.id); } self.dirty = true; } }
+                    // the input dot is centred on the node's left edge, so its left half is outside the node rectangle
+                    Hit::None if self.input_port_at(g, p, origin, z, &node).is_some() => { let ti = self.input_port_at(g, p, origin, z, &node).unwrap(); let tid = g.nodes[ti].id.clone(); let g = &mut self.d.graphs[gi]; if let Some(f) = g.node_mut(&node) { let pid = f.port_id(port); f.set_port(&pid, &tid); } self.dirty = true; }
                     Hit::None if rect.contains(p) => self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: Some((node, port)) }),
                     _ => {}
                 }
@@ -170,7 +177,7 @@ impl DialogueTab {
             }
         }
         if resp.double_clicked() { if let Some(p) = resp.interact_pointer_pos() { if matches!(self.hit(&self.d.graphs[gi], p, origin, z), Hit::None) && self.cut_wire_at(gi, p, origin, z) { self.dirty = true; } } }
-        if !ctx.egui_wants_keyboard_input() && !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { let id = self.sel.clone(); self.remove_node(&id); }
+        if !ctx.text_edit_focused() && !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { let id = self.sel.clone(); self.remove_node(&id); }
 
         // ---- drawing (everything below is culled to the viewport)
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };

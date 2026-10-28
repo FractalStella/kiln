@@ -407,7 +407,7 @@ impl Paint {
     }
 
     fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
-        let ctx = ui.ctx(); if ctx.egui_wants_keyboard_input() { return; }
+        let ctx = ui.ctx(); if ctx.text_edit_focused() { return; }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers)); let mut copied = false;
         for e in &events { match e {
             egui::Event::Copy => { self.copy_sel(doc); copied = true; } egui::Event::Cut => { self.copy_sel(doc); self.clear_sel(doc); copied = true; }
@@ -437,7 +437,7 @@ impl Paint {
             let (scroll, zd, hp) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
             if let Some(p) = hp { if scroll != 0.0 { self.zoom_at(p, (scroll * 0.004).exp()); } if zd != 1.0 { self.zoom_at(p, zd); } }
         }
-        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.egui_wants_keyboard_input();
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = ctx.input(|i| i.events.clone());
         for e in events { match e {
             egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. } if rect.contains(pos) && own(pos) && self.drag.is_none() => {
