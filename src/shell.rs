@@ -178,6 +178,8 @@ impl eframe::App for Shell {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone(); let ctx = &ctx;
+        // Tab/click can leave keyboard focus on a button, which makes `egui_wants_keyboard_input()` true and silences every tab's hotkeys: only text fields keep focus.
+        if let Some(id) = ctx.memory(|m| m.focused()) { if !ctx.text_edit_focused() { ctx.memory_mut(|m| m.surrender_focus(id)); } }
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;
         self.ready = self.tabs[self.cur].ready();
         // ---- files (every dropped file, in order)
