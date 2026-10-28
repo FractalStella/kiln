@@ -13,7 +13,7 @@ pub struct Uni { res: [f32; 2], time: f32, amount: f32, light: [f32; 2], pad: [f
 
 /// Pack one item's values into the uniform block (the only thing that changes when a slider moves).
 pub fn pack(it: &FxItem, res: (u32, u32), time: f32, in_straight: bool, out_straight: bool) -> Uni {
-    let mut u = Uni { res: [res.0 as f32, res.1 as f32], time, amount: it.amount, light: it.light_pos(), pad: [0.0; 2], bm: [it.blend as f32, it.mask as f32, in_straight as u32 as f32, out_straight as u32 as f32], col: [[0.0; 4]; 2], p: [[0.0; 4]; 6] };
+    let mut u = Uni { res: [res.0 as f32, res.1 as f32], time: it.eff_time(time), amount: it.amount, light: it.light_pos(), pad: [if it.tloop > 0.01 { it.tloop } else { 0.0 }, 0.0], bm: [it.blend as f32, it.mask as f32, in_straight as u32 as f32, out_straight as u32 as f32], col: [[0.0; 4]; 2], p: [[0.0; 4]; 6] };
     if let Some(t) = it.template() {
         let (mut fi, mut ci) = (0usize, 0usize);
         for p in t.params { match p.kind {

@@ -9,9 +9,24 @@ use std::collections::HashMap;
 const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
 
 /// Hook for animating parameters (Rig 2D). `key` stores the current value as a keyframe at the timeline time.
-pub trait ParamAnim { fn animated(&self, _uid: u32, _key: &str) -> bool { false } fn can_key(&self) -> bool { false } fn key(&mut self, _uid: u32, _key: &str, _v: f32) {} }
+pub trait ParamAnim { fn animated(&self, _uid: u32, _key: &str) -> bool { false } fn can_key(&self) -> bool { false } fn key(&mut self, _uid: u32, _key: &str, _v: f32) {} /// remove every key of the parameter
+    fn clear(&mut self, _uid: u32, _key: &str) {} }
 pub struct NoAnim;
 impl ParamAnim for NoAnim {}
+
+/// Key button (+ right-click menu "Key this parameter / Remove keys") shown next to a parameter when the host can animate.
+fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f32, rel: &mut bool, slider: Option<&egui::Response>) {
+    if !anim.can_key() { return; }
+    let on = anim.animated(uid, key);
+    let b = ui.small_button(if on { "*key" } else { "key" }).on_hover_text("Set a keyframe for this value at the current time (right-click: remove keys)");
+    if b.clicked() { anim.key(uid, key, v); *rel = true; }
+    let mut menu = |ui: &mut egui::Ui| {
+        if ui.button("Key this parameter").clicked() { anim.key(uid, key, v); *rel = true; ui.close(); }
+        if ui.add_enabled(on, egui::Button::new("Remove keys")).clicked() { anim.clear(uid, key); *rel = true; ui.close(); }
+    };
+    b.context_menu(&mut menu);
+    if let Some(r) = slider { r.context_menu(&mut menu); }
+}
 
 /// Template picker as a menu button body. Returns the added uid.
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
@@ -35,7 +50,8 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
         let uid = it.uid;
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.checkbox(&mut it.on, "").changed() { changed = true; released = true; }
+                if ui.checkbox(&mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() { changed = true; released = true; }
+                { let mut rel = false; key_ui(ui, anim, uid, "on", it.on as u32 as f32, &mut rel, None); if rel { released = true; } }
                 ui.label(RichText::new(t.label).strong().color(if it.on { ACC } else { Color32::GRAY })).on_hover_text(t.desc);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("x").on_hover_text("remove").clicked() { remove = Some(idx); }
@@ -48,7 +64,7 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                 let mut row = |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
                     ui.horizontal(|ui| {
                         let r = ui.add(egui::Slider::new(v, min..=max).text(label).max_decimals(3)); if r.changed() { *ch = true; } if r.drag_stopped() || (r.changed() && !r.dragged()) { *rel = true; }
-                        if anim.can_key() { let on = anim.animated(uid, key); if ui.small_button(if on { "*key" } else { "key" }).on_hover_text("Set a keyframe for this value at the current time").clicked() { anim.key(uid, key, *v); *rel = true; } }
+                        key_ui(ui, anim, uid, key, *v, rel, Some(&r));
                     });
                 };
                 let mut amount = it.amount; row(ui, "amount", "amount", &mut amount, 0.0, 1.0, &mut changed, &mut released); it.amount = amount;
@@ -62,6 +78,15 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                         PKind::Color => { let mut c = it.color(p.key); ui.horizontal(|ui| { if ui.color_edit_button_rgb(&mut c).changed() { it.colors.insert(p.key.into(), c); changed = true; released = true; } ui.label(p.label); }); }
                     }
                 }
+                egui::CollapsingHeader::new(RichText::new("Animation").small().strong()).id_salt((salt, uid, "anim")).default_open(false).show(ui, |ui| {
+                    ui.horizontal(|ui| { if ui.checkbox(&mut it.play, "play").on_hover_text("Off = the effect holds one frame (set by the time offset)").changed() { changed = true; released = true; } if !it.play { ui.weak("paused at the time offset"); } });
+                    let (mut sp, mut off, mut lp) = (it.tspeed, it.toffset, it.tloop);
+                    row(ui, "speed x", "tspeed", &mut sp, 0.0, 4.0, &mut changed, &mut released);
+                    row(ui, "time offset (s)", "toffset", &mut off, 0.0, 60.0, &mut changed, &mut released);
+                    row(ui, "loop length (s, 0 = off)", "tloop", &mut lp, 0.0, 60.0, &mut changed, &mut released);
+                    it.tspeed = sp; it.toffset = off; it.tloop = lp;
+                    ui.label(RichText::new("Loop length makes the effect repeat seamlessly (the end crossfades into the start) - set it to the clip length for looping exports.").small().weak());
+                });
                 if t.uses_light {
                     let mut l = it.light_pos();
                     let (mut cx, mut cy) = (false, false);
@@ -72,6 +97,7 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                 ui.horizontal(|ui| {
                     let mut b = it.blend as usize; egui::ComboBox::from_id_salt((salt, uid, "blend")).selected_text(format!("blend: {}", lang::BLEND_NAMES[b.min(8)])).width(130.0).show_ui(ui, |ui| { for (k, nme) in lang::BLEND_NAMES.iter().enumerate() { ui.selectable_value(&mut b, k, *nme); } });
                     if b as u8 != it.blend { it.blend = b as u8; changed = true; released = true; }
+                    { let mut rel = false; key_ui(ui, anim, uid, "blend", it.blend as f32, &mut rel, None); if rel { released = true; } }
                     let mut m = it.mask as usize; egui::ComboBox::from_id_salt((salt, uid, "mask")).selected_text(format!("mask: {}", ["all", "on content", "behind"][m.min(2)])).width(130.0).show_ui(ui, |ui| { for (k, nme) in lang::MASK_NAMES.iter().enumerate() { ui.selectable_value(&mut m, k, *nme); } });
                     if m as u8 != it.mask { it.mask = m as u8; changed = true; released = true; }
                 });

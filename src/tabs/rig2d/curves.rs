@@ -20,6 +20,7 @@ impl Rig2d {
     }
     fn curve_op(&mut self, f: impl FnOnce(&mut Anim, &[KSel])) { let sel = self.x.ksel.clone(); if let Some(a) = self.anim_mut() { f(a, &sel); } bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); }
     pub(super) fn curves_view(&mut self, ui: &mut egui::Ui) {
+        if fx_tracks::curves_active(self) { fx_tracks::curves(self, ui); return; }
         ui.horizontal_wrapped(|ui| {
             for (i, c) in Chan::ALL.iter().enumerate() { let mut on = self.x.cv.vis[i]; if ui.checkbox(&mut on, egui::RichText::new(c.label()).color(chan_col(*c))).changed() { self.x.cv.vis[i] = on; } }
             if ui.button("Fit (H)").on_hover_text("Fit the view to the selected keys (or all visible channels)").clicked() { self.x.cv.fit_pending = true; }

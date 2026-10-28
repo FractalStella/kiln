@@ -35,29 +35,31 @@ pub fn add_effect_layer(app: &mut Rig2d) {
     app.sel = Sel::Node(id); app.dirty = true; app.status = "Effect layer added: it affects everything below it. Drag its light handle in the view.".into(); app.commit();
 }
 
-struct Hook { params: HashMap<String, Vec<Key>>, node: usize, can: bool, pending: Vec<(u32, String, f32)> }
+struct Hook { params: HashMap<String, Vec<Key>>, node: usize, can: bool, pending: Vec<(u32, String, f32)>, clears: Vec<(u32, String)> }
 impl ParamAnim for Hook {
     fn animated(&self, uid: u32, key: &str) -> bool { self.params.get(&FxStack::anim_name(&rigdoc::prefix(self.node), uid, key)).is_some_and(|k| !k.is_empty()) }
     fn can_key(&self) -> bool { self.can }
     fn key(&mut self, uid: u32, key: &str, v: f32) { self.pending.push((uid, key.to_string(), v)); }
+    fn clear(&mut self, uid: u32, key: &str) { self.clears.push((uid, key.to_string())); }
 }
 use std::collections::HashMap;
 
 fn vals(it: &FxItem) -> Vec<(String, f32)> {
     let Some(t) = it.template() else { return vec![] };
-    let mut v = vec![("amount".to_string(), it.amount)];
+    let mut v = vec![("amount".to_string(), it.amount), ("on".to_string(), it.on as u32 as f32), ("blend".to_string(), it.blend as f32), ("tspeed".to_string(), it.tspeed), ("toffset".to_string(), it.toffset), ("tloop".to_string(), it.tloop)];
     for p in t.params { if p.kind != screenfx::lib::PKind::Color { v.push((p.key.to_string(), it.param(p.key))); } }
     if t.uses_light { let l = it.light_pos(); v.push(("lx".into(), l[0])); v.push(("ly".into(), l[1])); }
     v
 }
-fn set_val(it: &mut FxItem, key: &str, x: f32) { match key { "amount" => it.amount = x, "lx" => { let mut l = it.light_pos(); l[0] = x; it.light = Some(l); } "ly" => { let mut l = it.light_pos(); l[1] = x; it.light = Some(l); } k => { it.params.insert(k.into(), x); } } }
+fn set_val(it: &mut FxItem, key: &str, x: f32) { match key { "amount" => it.amount = x, "on" => it.on = x > 0.5, "blend" => it.blend = x.round().clamp(0.0, 8.0) as u8, "tspeed" => it.tspeed = x, "toffset" => it.toffset = x, "tloop" => it.tloop = x, "lx" => { let mut l = it.light_pos(); l[0] = x; it.light = Some(l); } "ly" => { let mut l = it.light_pos(); l[1] = x; it.light = Some(l); } k => { it.params.insert(k.into(), x); } } }
 fn stack_mut(doc: &mut Doc, id: Id) -> Option<&mut FxStack> { if doc.fx.effect_layers.contains_key(&id) { doc.fx.effect_layers.get_mut(&id).map(|e| &mut e.stack) } else { doc.fx.layer_stacks.get_mut(&id) } }
 fn stack_ref(doc: &Doc, id: Id) -> Option<&FxStack> { doc.fx.effect_layers.get(&id).map(|e| &e.stack).or_else(|| doc.fx.layer_stacks.get(&id)) }
 
 fn put_key(app: &mut Rig2d, id: Id, uid: u32, key: &str, v: f32) {
     if app.ensure_anim().is_none() { return; }
     let (aid, t) = (app.anim, app.t); let name = FxStack::anim_name(&rigdoc::prefix(id), uid, key);
-    if let Some(a) = app.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| Some(a.id) == aid)) { set_key(a.params.entry(name).or_default(), t, v); }
+    let step = key == "on" || key == "blend";
+    if let Some(a) = app.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| Some(a.id) == aid)) { let ks = a.params.entry(name).or_default(); set_key(ks, t, v); if step { for k in ks.iter_mut() { k.e = Ease::Step; } } }
 }
 /// Write one value: as a keyframe when the parameter is animated (in ANIMATE / play view), otherwise into the stack.
 fn set_value(app: &mut Rig2d, id: Id, uid: u32, key: &str, v: f32) {
@@ -72,10 +74,15 @@ fn edit_stack(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) -> bool {
     let Some(base) = app.doc.as_ref().and_then(|d| stack_ref(d, id)).cloned() else { return false };
     let show = app.show_anim(); let t = app.t; let anim = app.cur_anim();
     let shown = if show { rigdoc::resolve(&base, id, anim, t) } else { base.clone() };
-    let mut hook = Hook { params: if show { anim.map(|a| a.params.clone()).unwrap_or_default() } else { HashMap::new() }, node: id, can: app.mode == Mode::Animate && anim.is_some(), pending: vec![] };
+    let mut hook = Hook { params: if show { anim.map(|a| a.params.clone()).unwrap_or_default() } else { HashMap::new() }, node: id, can: app.mode == Mode::Animate && anim.is_some(), pending: vec![], clears: vec![] };
     let mut edited = shown.clone(); let mut none = None;
     let (ch, rel) = fxui::stack_editor(ui, &mut edited, &format!("fx{id}"), &mut hook, &mut none);
     if app.mode == Mode::Animate && anim.is_none() { ui.weak("Add an animation (+ in the timeline) to keyframe effect values."); }
+    if !hook.clears.is_empty() {
+        let (aid, cl) = (app.anim, std::mem::take(&mut hook.clears));
+        if let Some(an) = app.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|x| Some(x.id) == aid)) { for (uid, k) in &cl { an.params.remove(&FxStack::anim_name(&rigdoc::prefix(id), *uid, k)); } }
+        app.dirty = true; app.commit(); if !ch && hook.pending.is_empty() { return true; }
+    }
     if !ch && hook.pending.is_empty() { return false; }
     let mut new_base = edited.clone(); let mut keys: Vec<(u32, String, f32)> = std::mem::take(&mut hook.pending);
     for it in &mut new_base.items {

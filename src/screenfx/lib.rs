@@ -16,13 +16,17 @@ pub fn find(id: &str) -> Option<&'static Template> { TEMPLATES.iter().find(|t| t
 pub static TEMPLATES: &[Template] = &[
     // ------------------------------------------------------------------ Light
     Template { id: "god_rays", label: "God rays / light shafts", group: "Light", uses_light: true, light: [0.8, 0.12],
-        desc: "Radial light shafts from a movable light point. Gaps in the picture (transparent pixels) let light through, bright pixels glow into streaks. Move the light with the handle in the preview.",
+        desc: "Radial light shafts from a movable light point. Gaps in the picture (transparent pixels) let light through, bright pixels glow into streaks. Animated by default: the shafts shimmer, the whole fan sweeps slowly and the light breathes. Move the light with the handle in the preview.",
         params: &[fp("length", "Ray length", 0.1, 1.5, 0.95), fp("decay", "Decay", 0.85, 1.0, 0.97), fp("weight", "Intensity", 0.0, 4.0, 2.0), fp("threshold", "Bright threshold", 0.0, 1.0, 0.7),
-            fp("sky", "Light through gaps", 0.0, 3.0, 0.6), fp("falloff", "Falloff from light", 0.0, 6.0, 1.8), fp("sun", "Light disc size", 0.0, 0.3, 0.05), cp("tint", "Light colour", [1.0, 0.86, 0.55])],
+            fp("sky", "Light through gaps", 0.0, 3.0, 0.6), fp("falloff", "Falloff from light", 0.0, 6.0, 1.8), fp("sun", "Light disc size", 0.0, 0.3, 0.05),
+            fp("shimmer", "Ray shimmer (0 = steady)", 0.0, 1.0, 0.45), fp("rays", "Ray count", 3.0, 60.0, 14.0), fp("flow", "Shimmer speed (cycles/s)", 0.0, 2.0, 0.15),
+            fp("sweep", "Sweep angle (deg)", 0.0, 30.0, 3.0), fp("sweep_speed", "Sweep speed (cycles/s)", 0.0, 1.0, 0.06), fp("pulse", "Light pulse", 0.0, 0.9, 0.12), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 2.0, 0.25), cp("tint", "Light colour", [1.0, 0.86, 0.55])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y;
-  vec2 d = (LIGHT - uv) * (p_length / 48.0);
+  float ang = p_sweep * 0.0174533 * sinr(TIME * p_sweep_speed * TAU);
+  vec2 dv = rot2(vec2((LIGHT.x - uv.x) * asp, LIGHT.y - uv.y), ang) * (p_length / 48.0);
+  vec2 d = vec2(dv.x / asp, dv.y);
   vec2 s = uv + d * hash21(uv * RES);
   float dec = 1.0; float acc = 0.0;
   for (int i = 0; i < 48; i++) {
@@ -37,36 +41,45 @@ vec4 effect(vec2 uv, vec4 c) {
   }
   acc = acc / 48.0 * p_weight;
   vec2 dp = vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y);
+  float th = angle2(dp.y, dp.x);
+  float n1 = floor(p_rays + 0.5); float n2 = floor(p_rays * 2.3 + 0.5); float n3 = floor(p_rays * 0.55 + 0.5) + 1.0;
+  float shim = sin(th * n1 + TAU * fract(TIME * p_flow)) * 0.5 + sin(th * n2 - TAU * fract(TIME * p_flow * 0.73) + 1.3) * 0.3 + sin(th * n3 + TAU * fract(TIME * p_flow * 0.41) + 2.1) * 0.2;
+  float pul = 1.0 + p_pulse * sinr(TIME * p_pulse_speed * TAU);
+  acc = acc * max(1.0 + p_shimmer * shim, 0.0) * pul;
   float disc = (1.0 - smoothstep(0.0, max(p_sun, 0.001), length(dp))) * 1.5 + exp(-length(dp) * 9.0) * 0.5;
-  return glow(c, vec3(acc + disc) * c_tint);
+  return glow(c, vec3(acc + disc * pul) * c_tint);
 }"## },
     Template { id: "bloom", label: "Bloom / glow", group: "Light", uses_light: false, light: [0.5, 0.5],
-        desc: "Bright areas bleed soft light around themselves.",
-        params: &[fp("threshold", "Threshold", 0.0, 1.0, 0.55), fp("intensity", "Intensity", 0.0, 4.0, 1.4), fp("radius", "Radius (screen height)", 0.002, 0.15, 0.035), cp("tint", "Tint", [1.0, 0.95, 0.9])],
+        desc: "Bright areas bleed soft light around themselves. Optional pulse makes the glow breathe.",
+        params: &[fp("threshold", "Threshold", 0.0, 1.0, 0.55), fp("intensity", "Intensity", 0.0, 4.0, 1.4), fp("radius", "Radius (screen height)", 0.002, 0.15, 0.035), fp("pulse", "Pulse", 0.0, 0.9, 0.0), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.5), cp("tint", "Tint", [1.0, 0.95, 0.9])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec3 acc = vec3(0.0); float ws = 0.0;
+  float rad = p_radius * (1.0 + 0.3 * p_pulse * sinr(TIME * p_pulse_speed * TAU));
   for (int i = 0; i < 40; i++) {
-    float fi = float(i); float a = fi * 2.39996; float q = (fi + 0.5) / 40.0; float rr = sqrt(q) * p_radius;
+    float fi = float(i); float a = fi * 2.39996; float q = (fi + 0.5) / 40.0; float rr = sqrt(q) * rad;
     vec2 o = vec2(cos(a) / asp, sin(a)) * rr;
     vec4 t = tex(uv + o); vec3 b = max(t.rgb - vec3(p_threshold * t.a), vec3(0.0));
     float w = 1.0 - q * 0.6; acc += b * w; ws += w;
   }
-  return glow(c, acc / ws * p_intensity * c_tint * 2.0);
+  float pul = 1.0 + p_pulse * sinr(TIME * p_pulse_speed * TAU);
+  return glow(c, acc / ws * p_intensity * pul * c_tint * 2.0);
 }"## },
     Template { id: "lens_flare", label: "Lens flare", group: "Light", uses_light: true, light: [0.78, 0.2],
-        desc: "Core glow, anamorphic streak and ghost rings along the line through the screen centre. Position with the light handle.",
-        params: &[fp("intensity", "Intensity", 0.0, 3.0, 1.0), fp("glow", "Core glow", 0.0, 3.0, 1.0), fp("streak", "Streak", 0.0, 3.0, 1.0), fp("ghosts", "Ghosts", 0.0, 6.0, 4.0), fp("spacing", "Ghost spacing", 0.2, 2.0, 0.7), cp("tint", "Colour", [1.0, 0.9, 0.75])],
+        desc: "Core glow, anamorphic streak and ghost rings along the line through the screen centre. Position with the light handle; pulse and wobble make it live.",
+        params: &[fp("intensity", "Intensity", 0.0, 3.0, 1.0), fp("glow", "Core glow", 0.0, 3.0, 1.0), fp("streak", "Streak", 0.0, 3.0, 1.0), fp("ghosts", "Ghosts", 0.0, 6.0, 4.0), fp("spacing", "Ghost spacing", 0.2, 2.0, 0.7),
+            fp("pulse", "Pulse", 0.0, 0.9, 0.1), fp("wobble", "Ghost wobble", 0.0, 0.3, 0.02), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.4), cp("tint", "Colour", [1.0, 0.9, 0.75])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 axis = vec2(0.5) - LIGHT; vec3 acc = vec3(0.0);
+  float ph = sinr(TIME * p_pulse_speed * TAU);
   vec2 dl = vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y); float r = length(dl);
   acc += c_tint * (0.02 / (r + 0.02)) * 0.5 * p_glow;
-  acc += c_tint * exp(-abs(dl.y) * 80.0) * exp(-abs(dl.x) * 2.5) * 0.4 * p_streak;
+  acc += c_tint * exp(-abs(dl.y) * 80.0) * exp(-abs(dl.x) * 2.5) * 0.4 * p_streak * (1.0 + p_pulse * sinr(TIME * p_pulse_speed * TAU * 1.7 + 1.0));
   for (int i = 1; i < 7; i++) {
     float fi = float(i);
     if (fi <= p_ghosts) {
-      vec2 gp = LIGHT + axis * fi * p_spacing;
+      vec2 gp = LIGHT + axis * fi * (p_spacing + p_wobble * ph);
       vec2 dg = vec2((uv.x - gp.x) * asp, uv.y - gp.y); float rg = length(dg); float sz = 0.025 + 0.014 * fi;
       float g = (1.0 - smoothstep(sz * 0.85, sz, rg)) * 0.12 + exp(-abs(rg - sz) * 110.0) * 0.45;
       vec3 gc = vec3(0.6 + 0.4 * sin(fi * 2.1), 0.6 + 0.4 * sin(fi * 2.1 + 2.0), 0.6 + 0.4 * sin(fi * 2.1 + 4.0));
@@ -74,47 +87,66 @@ vec4 effect(vec2 uv, vec4 c) {
       acc += gc * c_tint * g * edge;
     }
   }
-  return glow(c, acc * p_intensity);
+  return glow(c, acc * p_intensity * (1.0 + p_pulse * ph));
 }"## },
     Template { id: "sun_beams", label: "Sun beams through windows", group: "Light", uses_light: true, light: [0.85, 0.0],
-        desc: "Parallel shafts of sunlight as if cast through window panes, with drifting haze. The light point is the window position.",
+        desc: "Parallel shafts of sunlight as if cast through window panes, with drifting haze. The light point is the window position. The beams sway, shimmer and drift.",
         params: &[fp("angle", "Angle", -80.0, 80.0, 28.0), fp("count", "Beam count", 1.0, 16.0, 5.0), fp("width", "Beam width", 0.05, 0.95, 0.45), fp("soft", "Softness", 0.01, 0.8, 0.25), fp("falloff", "Length falloff", 0.0, 4.0, 0.9),
-            fp("haze", "Haze", 0.0, 1.0, 0.5), fp("drift", "Drift speed", 0.0, 2.0, 0.3), fp("intensity", "Intensity", 0.0, 3.0, 1.3), cp("tint", "Colour", [1.0, 0.85, 0.55])],
+            fp("haze", "Haze", 0.0, 1.0, 0.5), fp("drift", "Drift speed", 0.0, 2.0, 0.3), fp("intensity", "Intensity", 0.0, 3.0, 1.3),
+            fp("sway", "Sway angle (deg)", 0.0, 30.0, 4.0), fp("sway_speed", "Sway speed (cycles/s)", 0.0, 1.0, 0.07), fp("shimmer", "Beam shimmer", 0.0, 1.0, 0.25), fp("flow", "Shimmer speed (cycles/s)", 0.0, 2.0, 0.3), cp("tint", "Colour", [1.0, 0.85, 0.55])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 d = vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y);
-  float a = p_angle * PI / 180.0; vec2 dir = vec2(sin(a), cos(a)); vec2 perp = vec2(dir.y, -dir.x);
+  float a = (p_angle + p_sway * sinr(TIME * p_sway_speed * TAU)) * PI / 180.0; vec2 dir = vec2(sin(a), cos(a)); vec2 perp = vec2(dir.y, -dir.x);
   float along = dot(d, dir); float side = dot(d, perp);
-  float fr = abs(fract(side * p_count * 1.5 + TIME * p_drift * 0.03) - 0.5) * 2.0;
+  float bx = side * p_count * 1.5 + fract(TIME * p_drift * 0.03);
+  float fr = abs(fract(bx) - 0.5) * 2.0;
   float beam = 1.0 - smoothstep(p_width, p_width + max(p_soft, 0.01), fr);
+  float bi = floor(bx);
+  float bl = 1.0 - p_shimmer * 0.5 + p_shimmer * 0.5 * sinr(TIME * p_flow * TAU * (0.6 + hash11(bi)) + hash11(bi + 9.0) * TAU);
   float fall = exp(-max(along, 0.0) * p_falloff) * smoothstep(-0.05, 0.1, along);
   float hz = mix(1.0, fbm(vec2(side * 4.0 + TIME * p_drift * 0.1, along * 2.5)) * 1.6, p_haze);
-  return glow(c, c_tint * beam * fall * hz * p_intensity * 0.7);
+  return glow(c, c_tint * beam * bl * fall * hz * p_intensity * 0.7);
 }"## },
     Template { id: "sparkles", label: "Sparkles / twinkle", group: "Light", uses_light: false, light: [0.5, 0.5],
-        desc: "Four-point star glints that twinkle in and out, optionally only on bright parts of the image.",
-        params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.005, 0.08, 0.025), fp("speed", "Twinkle speed", 0.1, 6.0, 1.5), fp("gate", "Only on bright parts", 0.0, 1.0, 0.0), fp("thr", "Bright threshold", 0.0, 1.0, 0.6), fp("intensity", "Intensity", 0.0, 3.0, 1.3), cp("tint", "Colour", [1.0, 0.95, 0.75])],
+        desc: "Four-point star glints that twinkle in and out, optionally only on bright parts of the image. Big glints are never cut off at their cell.",
+        params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.005, 0.08, 0.025), fp("speed", "Twinkle speed", 0.1, 6.0, 1.5), fp("gate", "Only on bright parts", 0.0, 1.0, 0.0), fp("thr", "Bright threshold", 0.0, 1.0, 0.6), fp("intensity", "Intensity", 0.0, 3.0, 1.3),
+            fp("sharp", "Twinkle sharpness", 1.0, 8.0, 3.0), fp("rot", "Star rotation (deg)", 0.0, 45.0, 0.0), cp("tint", "Colour", [1.0, 0.95, 0.75])],
         code: r##"
-float spark_layer(vec2 uv, float asp, float sc, float seed) {
-  vec2 p = vec2(uv.x * asp, uv.y) * sc; vec2 id = floor(p); vec2 f = fract(p) - vec2(0.5);
-  float h = hash21(id + vec2(seed)); float on = step(1.0 - p_density * 0.5, h);
-  f = f - (hash22(id + vec2(seed + 3.0)) - vec2(0.5)) * 0.5;
-  float tw = pow(max(0.0, sin(TIME * p_speed * (0.5 + h) * 3.0 + h * 40.0)), 3.0);
-  float sz = p_size * sc; vec2 a = abs(f) / sz;
-  float cr = exp(-a.x * 14.0) * exp(-a.y * 1.6) + exp(-a.y * 14.0) * exp(-a.x * 1.6);
-  float core = exp(-length(f) / sz * 4.0);
-  return on * tw * (cr * 0.8 + core);
+float spark_layer(vec2 uv, float asp, float sc, float seed, float kk) {
+  float s2 = sc * kk;
+  vec2 p = vec2(uv.x * asp, uv.y) * s2; vec2 base = floor(p); vec2 fp0 = p - base - vec2(0.5);
+  float sz = p_size * s2; float rch = reach(sz * 1.6);
+  float ca = cos(p_rot * 0.0174533); float sa = sin(p_rot * 0.0174533);
+  float acc = 0.0;
+  for (int jy = -2; jy <= 2; jy++) {
+    for (int jx = -2; jx <= 2; jx++) {
+      if (abs(float(jx)) <= rch && abs(float(jy)) <= rch) {
+        vec2 off = vec2(float(jx), float(jy)); vec2 id = base + off;
+        float h = hash21(id + vec2(seed));
+        float on = step(1.0 - p_density * 0.5, h);
+        vec2 f = fp0 - off - (hash22(id + vec2(seed + 3.0)) - vec2(0.5)) * 0.5;
+        f = vec2(f.x * ca + f.y * sa, f.y * ca - f.x * sa);
+        float tw = pow(max(0.0, sinr(TIME * p_speed * (0.5 + h) * 3.0 + h * 40.0)), p_sharp);
+        vec2 a = abs(f) / sz;
+        float cr = exp(-a.x * 14.0) * exp(-a.y * 2.2) + exp(-a.y * 14.0) * exp(-a.x * 2.2);
+        float core = exp(-length(f) / sz * 4.0);
+        acc += on * tw * (cr * 0.8 + core);
+      }
+    }
+  }
+  return acc;
 }
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y;
-  float s = spark_layer(uv, asp, 22.0, 1.0) + spark_layer(uv, asp, 40.0, 2.0) * 0.7;
+  float asp = RES.x / RES.y; float kk = fitk(p_size * 40.0);
+  float s = spark_layer(uv, asp, 22.0, 1.0, kk) + spark_layer(uv, asp, 40.0, 2.0, kk) * 0.7;
   float m = 1.0;
   if (p_gate > 0.0) { m = mix(1.0, smoothstep(p_thr - 0.25, p_thr, luma(unprem(c))) * c.a, p_gate); }
   return glow(c, c_tint * s * m * p_intensity);
 }"## },
     Template { id: "aurora", label: "Aurora", group: "Light", uses_light: false, light: [0.5, 0.5],
         desc: "Slow ribbons of northern lights in the sky, behind the picture's content.",
-        params: &[fp("speed", "Speed", 0.0, 1.0, 0.12), fp("height", "Sky height", 0.1, 1.0, 0.6), fp("intensity", "Intensity", 0.0, 3.0, 1.3), cp("a", "Colour A", [0.2, 1.0, 0.5]), cp("b", "Colour B", [0.6, 0.3, 1.0])],
+        params: &[fp("speed", "Speed", 0.0, 1.0, 0.12), fp("height", "Sky height", 0.1, 1.0, 0.6), fp("intensity", "Intensity", 0.0, 3.0, 1.3), fp("shimmer", "Ray shimmer speed", 0.0, 3.0, 1.0), fp("wave", "Ribbon wave", 0.0, 1.0, 0.5), cp("a", "Colour A", [0.2, 1.0, 0.5]), cp("b", "Colour B", [0.6, 0.3, 1.0])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float t = TIME * p_speed; vec3 acc = vec3(0.0);
@@ -122,9 +154,9 @@ vec4 effect(vec2 uv, vec4 c) {
     float fi = float(i);
     float x = uv.x * asp * (1.2 + fi * 0.6) + t * (0.6 + fi * 0.3) + fi * 4.0;
     float w = vnoise(vec2(x, t * 2.0 + fi * 9.0)) + 0.5 * vnoise(vec2(x * 2.3, t * 3.0));
-    float base = p_height * (0.45 + 0.35 * w);
+    float base = p_height * (0.45 + 0.7 * p_wave * w);
     float prof = exp(-max(base - uv.y, 0.0) * 5.0) * (1.0 - smoothstep(base, base + 0.05, uv.y));
-    float rays = 0.35 + vnoise(vec2(x * 16.0, fi * 5.0 + t * 0.4));
+    float rays = 0.35 + vnoise(vec2(x * 16.0, fi * 5.0 + TIME * p_shimmer * 0.048));
     vec3 col = mix(c_a, c_b, sat((base - uv.y) * 2.5 + fi * 0.15));
     acc += col * prof * rays * 0.45;
   }
@@ -132,25 +164,29 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     // ------------------------------------------------------------------ Weather
     Template { id: "rain", label: "Rain", group: "Weather", uses_light: false, light: [0.5, 0.5],
-        desc: "Falling rain streaks in up to three depth layers, computed analytically in the shader.",
-        params: &[fp("density", "Density", 0.0, 1.0, 0.55), fp("speed", "Speed", 0.1, 5.0, 1.6), fp("angle", "Slant (deg)", -45.0, 45.0, 10.0), fp("length", "Streak length", 0.05, 1.0, 0.4), fp("thick", "Thickness", 0.05, 1.0, 0.3),
-            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.55), cp("tint", "Colour", [0.75, 0.82, 1.0])],
+        desc: "Falling rain streaks in up to three depth layers, computed analytically in the shader. Long streaks run through the neighbouring cells so they never cut off.",
+        params: &[fp("density", "Density", 0.0, 1.0, 0.55), fp("speed", "Fall speed", 0.1, 5.0, 1.6), fp("angle", "Slant (deg)", -45.0, 45.0, 10.0), fp("length", "Streak length", 0.05, 1.0, 0.4), fp("thick", "Thickness", 0.05, 1.0, 0.3),
+            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.55), fp("gust", "Wind gusts (deg)", 0.0, 30.0, 0.0), fp("gust_speed", "Gust speed (cycles/s)", 0.0, 1.0, 0.15), cp("tint", "Colour", [0.75, 0.82, 1.0])],
         code: r##"
 float rain_layer(vec2 uv, float asp, float sc, float spd, float ang, float seed) {
   vec2 p = rot2(vec2(uv.x * asp, uv.y), ang);
-  float colx = p.x * sc; float id = floor(colx); float fx = fract(colx);
-  float h = hash11(id * 7.31 + seed);
-  float y = p.y * sc * 0.18 - TIME * spd * (0.6 + 0.8 * h) + h * 10.0;
-  float cell = floor(y); float fy = fract(y);
-  float on = step(1.0 - p_density, hash21(vec2(id + seed, cell)));
-  float hp = 0.35 + 0.6 * hash21(vec2(cell, id * 3.7));
-  float dd = hp - fy; float s = 0.0;
-  if (dd >= 0.0) { s = clamp(1.0 - dd / max(p_length, 0.01), 0.0, 1.0); } else { s = clamp(1.0 + dd * 40.0, 0.0, 1.0); }
-  float w = 1.0 - smoothstep(0.0, p_thick * 0.5, abs(fx - 0.5));
-  return on * s * s * w;
+  float colx = p.x * sc; float id = floor(colx); float fx = colx - id;
+  float h = hash21(vec2(id, seed));
+  vec4 g = gridp(vec2(0.0, p.y * sc * 0.18 + h * 10.0), vec2(0.0, TIME * spd * (0.6 + 0.8 * h)));
+  float acc = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float cell = g.y + float(k);
+    float on = step(1.0 - p_density, hash21(vec2(id + seed, cell)));
+    float hp = 0.35 + 0.6 * hash21(vec2(cell, id * 3.7));
+    float dd = hp + float(k) - g.w; float s = 0.0;
+    if (dd >= 0.0) { s = clamp(1.0 - dd / max(p_length, 0.01), 0.0, 1.0); } else { s = clamp(1.0 + dd * 40.0, 0.0, 1.0); }
+    float w = 1.0 - smoothstep(0.0, p_thick * 0.5, abs(fx - 0.5));
+    acc += on * s * s * w;
+  }
+  return acc;
 }
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y; float a = p_angle * PI / 180.0; float acc = 0.0;
+  float asp = RES.x / RES.y; float a = (p_angle + p_gust * sinr(TIME * p_gust_speed * TAU)) * PI / 180.0; float acc = 0.0;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
     if (fi < p_layers) { acc += rain_layer(uv, asp, 38.0 + fi * 26.0, p_speed * (1.0 + fi * 0.5), a, fi * 13.7) * (1.0 - fi * 0.25); }
@@ -159,92 +195,131 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(vec4(c_tint * al, al), c);
 }"## },
     Template { id: "snow", label: "Snow", group: "Weather", uses_light: false, light: [0.5, 0.5],
-        desc: "Drifting snowflakes in several depth layers.",
-        params: &[fp("density", "Density", 0.0, 1.0, 0.6), fp("size", "Flake size", 0.005, 0.08, 0.03), fp("speed", "Fall speed", 0.0, 3.0, 0.5), fp("sway", "Sway", 0.0, 2.0, 0.6), fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.9), cp("tint", "Colour", [1.0, 1.0, 1.0])],
+        desc: "Drifting snowflakes in several depth layers. Flakes are drawn from the neighbouring cells too, so even the biggest flakes are never cut off.",
+        params: &[fp("density", "Density", 0.0, 1.0, 0.6), fp("size", "Flake size", 0.005, 0.08, 0.03), fp("speed", "Fall speed", 0.0, 3.0, 0.5), fp("sway", "Sway", 0.0, 2.0, 0.6), fp("sway_speed", "Sway speed", 0.0, 4.0, 1.0), fp("wind", "Wind (+ right)", -2.0, 2.0, 0.1), fp("gust", "Wind gusts", 0.0, 1.0, 0.3),
+            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.9), cp("tint", "Colour", [1.0, 1.0, 1.0])],
         code: r##"
-float snow_layer(vec2 uv, float asp, float sc, float spd, float seed) {
-  vec2 p = vec2(uv.x * asp, uv.y) * sc;
-  p.y = p.y - TIME * spd * sc * 0.3;
-  vec2 id = floor(p); vec2 f = fract(p) - vec2(0.5);
-  float h = hash21(id + vec2(seed, seed * 2.0));
-  vec2 j = (hash22(id + vec2(seed)) - vec2(0.5)) * 0.6;
-  f.x = f.x + sin(TIME * (0.6 + h) + h * 6.28) * 0.18 * p_sway;
-  f = f - j;
-  float r = p_size * sc * (0.5 + 0.6 * h);
-  float on = step(1.0 - p_density, hash21(id + vec2(31.0 + seed)));
-  return on * (1.0 - smoothstep(r * 0.4, r, length(f)));
+float snow_layer(vec2 uv, float asp, float sc, float spd, float seed, float kk) {
+  float s2 = sc * kk;
+  vec2 p = vec2(uv.x * asp, uv.y) * s2;
+  float wx = (p_wind * TIME + p_gust * 1.5 * sinr(TIME * 0.5 + seed)) * s2 * 0.2;
+  vec4 g = gridp(p, vec2(wx, TIME * spd * s2 * 0.3));
+  float rch = reach(p_size * s2 * 1.1);
+  float acc = 0.0;
+  for (int jy = -2; jy <= 2; jy++) {
+    for (int jx = -2; jx <= 2; jx++) {
+      if (abs(float(jx)) <= rch && abs(float(jy)) <= rch) {
+        vec2 off = vec2(float(jx), float(jy)); vec2 id = g.xy + off; vec2 f = g.zw - off - vec2(0.5);
+        float h = hash21(id + vec2(seed, seed * 2.0));
+        vec2 j = (hash22(id + vec2(seed)) - vec2(0.5)) * 0.6;
+        f.x = f.x + sinr(TIME * p_sway_speed * (0.6 + h) + h * 6.28) * 0.18 * p_sway;
+        f = f - j;
+        float r = p_size * s2 * (0.5 + 0.6 * h);
+        float on = step(1.0 - p_density, hash21(id + vec2(31.0 + seed)));
+        acc += on * (1.0 - smoothstep(r * 0.4, r, length(f)));
+      }
+    }
+  }
+  return acc;
 }
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y; float acc = 0.0;
+  float asp = RES.x / RES.y; float acc = 0.0; float kk = fitk(p_size * 25.0 * 1.1);
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    if (fi < p_layers) { acc += snow_layer(uv, asp, 9.0 + fi * 8.0, p_speed * (1.0 + fi * 0.4), fi * 5.3 + 1.0) * (1.0 - fi * 0.2); }
+    if (fi < p_layers) { acc += snow_layer(uv, asp, 9.0 + fi * 8.0, p_speed * (1.0 + fi * 0.4), fi * 5.3 + 1.0, kk) * (1.0 - fi * 0.2); }
   }
   float al = sat(acc * p_intensity);
   return over(vec4(c_tint * al, al), c);
 }"## },
     Template { id: "petals", label: "Falling petals / leaves", group: "Weather", uses_light: false, light: [0.5, 0.5],
-        desc: "Tumbling petals or leaves drifting down on the wind. Pick two colours for the palette (sakura, autumn leaves...).",
-        params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.01, 0.12, 0.05), fp("speed", "Fall speed", 0.0, 2.0, 0.3), fp("wind", "Wind", -1.5, 1.5, 0.25), fp("sway", "Sway", 0.0, 2.0, 0.8), fp("spin", "Spin", 0.0, 6.0, 1.6),
+        desc: "Tumbling petals or leaves drifting down on the wind. Pick two colours for the palette (sakura, autumn leaves...). Big petals overlap neighbouring cells instead of being cut off.",
+        params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.01, 0.12, 0.05), fp("speed", "Fall speed", 0.0, 2.0, 0.3), fp("wind", "Wind", -1.5, 1.5, 0.25), fp("gust", "Wind gusts", 0.0, 1.0, 0.3), fp("sway", "Sway", 0.0, 2.0, 0.8), fp("sway_speed", "Sway speed", 0.0, 4.0, 1.0), fp("spin", "Spin", 0.0, 6.0, 1.6),
             fp("flutter", "3D flutter", 0.0, 1.0, 0.7), fp("layers", "Depth layers", 1.0, 3.0, 2.0), cp("a", "Colour A", [1.0, 0.62, 0.74]), cp("b", "Colour B", [1.0, 0.88, 0.92])],
         code: r##"
-vec4 petal_layer(vec2 uv, float asp, float sc, float seed) {
-  vec2 p = vec2(uv.x * asp, uv.y) * sc;
-  p.y = p.y - TIME * p_speed * sc * 0.25; p.x = p.x - TIME * p_wind * sc * 0.25;
-  vec2 id = floor(p); vec2 f = fract(p) - vec2(0.5);
-  float h = hash21(id + vec2(seed)); float h2 = hash21(id + vec2(seed + 7.7, 3.3));
-  float on = step(1.0 - p_density, hash21(id + vec2(seed * 3.0 + 1.0)));
-  f = f - (hash22(id + vec2(seed + 2.0)) - vec2(0.5)) * 0.5;
-  f.x = f.x + sin(TIME * (0.7 + h) * 1.3 + h * 6.28) * 0.25 * p_sway;
-  f = rot2(f, h2 * 6.28 + TIME * p_spin * (0.5 + h));
-  float flip = mix(1.0, abs(cos(TIME * (0.8 + h2) + h * 6.28)), p_flutter);
-  float sz = p_size * sc * (0.6 + 0.8 * h);
-  vec2 e = vec2(f.x / sz, f.y / (sz * 0.55 * max(flip, 0.15)));
-  e.y = e.y * (1.0 + 0.45 * e.x);
-  float shape = 1.0 - smoothstep(0.8, 1.0, length(e));
-  vec3 col = mix(c_a, c_b, h2) * (0.8 + 0.2 * e.x);
-  float al = shape * on;
-  return vec4(col * al, al);
+vec4 petal_layer(vec2 uv, float asp, float sc, float seed, float kk) {
+  float s2 = sc * kk;
+  vec2 p = vec2(uv.x * asp, uv.y) * s2;
+  float wx = (p_wind * TIME + p_gust * 1.2 * sinr(TIME * 0.45 + seed)) * s2 * 0.25;
+  vec4 g = gridp(p, vec2(wx, TIME * p_speed * s2 * 0.25));
+  float rch = reach(p_size * s2 * 1.4);
+  vec4 acc = vec4(0.0);
+  for (int jy = -2; jy <= 2; jy++) {
+    for (int jx = -2; jx <= 2; jx++) {
+      if (abs(float(jx)) <= rch && abs(float(jy)) <= rch) {
+        vec2 off = vec2(float(jx), float(jy)); vec2 id = g.xy + off; vec2 f = g.zw - off - vec2(0.5);
+        float h = hash21(id + vec2(seed)); float h2 = hash21(id + vec2(seed + 7.7, 3.3));
+        float on = step(1.0 - p_density, hash21(id + vec2(seed * 3.0 + 1.0)));
+        f = f - (hash22(id + vec2(seed + 2.0)) - vec2(0.5)) * 0.5;
+        f.x = f.x + sinr(TIME * p_sway_speed * (0.7 + h) * 1.3 + h * 6.28) * 0.25 * p_sway;
+        float aa = TAU * fract((h2 * 6.28 + TIME * p_spin * (0.5 + h)) * 0.15915494);
+        f = rot2(f, aa);
+        float flip = mix(1.0, abs(cosr(TIME * (0.8 + h2) + h * 6.28)), p_flutter);
+        float sz = p_size * s2 * (0.6 + 0.8 * h);
+        vec2 e = vec2(f.x / sz, f.y / (sz * 0.55 * max(flip, 0.15)));
+        e.y = e.y * (1.0 + 0.45 * e.x);
+        float shape = 1.0 - smoothstep(0.8, 1.0, length(e));
+        vec3 col = mix(c_a, c_b, h2) * (0.8 + 0.2 * e.x);
+        float al = shape * on;
+        acc = over(vec4(col * al, al), acc);
+      }
+    }
+  }
+  return acc;
 }
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y; vec4 acc = vec4(0.0);
+  float asp = RES.x / RES.y; vec4 acc = vec4(0.0); float kk = fitk(p_size * 9.5 * 1.4);
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    if (fi < p_layers) { acc = over(petal_layer(uv, asp, 6.0 + fi * 3.5, fi * 4.1 + 1.0), acc); }
+    if (fi < p_layers) { acc = over(petal_layer(uv, asp, 6.0 + fi * 3.5, fi * 4.1 + 1.0, kk), acc); }
   }
   return over(acc, c);
 }"## },
     Template { id: "dust", label: "Dust motes", group: "Weather", uses_light: true, light: [0.8, 0.1],
-        desc: "Soft floating particles that twinkle and glow brighter near the light point.",
-        params: &[fp("density", "Density", 0.0, 1.0, 0.5), fp("size", "Size", 0.004, 0.05, 0.014), fp("speed", "Drift speed", 0.0, 1.0, 0.08), fp("twinkle", "Twinkle", 0.0, 1.0, 0.7), fp("beam", "Brighter near light", 0.0, 3.0, 1.2), fp("intensity", "Intensity", 0.0, 3.0, 1.2), cp("tint", "Colour", [1.0, 0.9, 0.7])],
+        desc: "Soft floating particles that twinkle and glow brighter near the light point. Drift direction, wandering and twinkle are adjustable.",
+        params: &[fp("density", "Density", 0.0, 1.0, 0.5), fp("size", "Size", 0.004, 0.05, 0.014), fp("speed", "Drift speed", 0.0, 1.0, 0.08), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 110.0), fp("turb", "Wandering", 0.0, 2.0, 0.4), fp("twinkle", "Twinkle", 0.0, 1.0, 0.7), fp("twinkle_speed", "Twinkle speed", 0.0, 4.0, 1.0),
+            fp("beam", "Brighter near light", 0.0, 3.0, 1.2), fp("intensity", "Intensity", 0.0, 3.0, 1.2), cp("tint", "Colour", [1.0, 0.9, 0.7])],
         code: r##"
-float mote_layer(vec2 uv, float asp, float sc, float seed) {
-  vec2 p = vec2(uv.x * asp, uv.y) * sc;
-  p.y = p.y - TIME * p_speed * sc * 0.4; p.x = p.x + TIME * p_speed * sc * 0.15;
-  vec2 id = floor(p); vec2 f = fract(p) - vec2(0.5);
-  float h = hash21(id + vec2(seed));
-  float on = step(1.0 - p_density, hash21(id + vec2(seed * 2.0 + 9.0)));
-  f = f - (hash22(id + vec2(seed + 5.0)) - vec2(0.5)) * 0.6;
-  f.x = f.x + sin(TIME * 0.7 * (0.5 + h) + h * 20.0) * 0.2;
-  float r = p_size * sc * (0.5 + h);
-  float tw = 1.0 - p_twinkle + p_twinkle * (0.5 + 0.5 * sin(TIME * (1.0 + h * 3.0) + h * 50.0));
-  return on * tw * exp(-length(f) / r * 2.5);
+float mote_layer(vec2 uv, float asp, float sc, float seed, float kk) {
+  float s2 = sc * kk;
+  vec2 p = vec2(uv.x * asp, uv.y) * s2;
+  float da = p_dir * 0.0174533;
+  vec4 g = gridp(p, vec2(cos(da), sin(da)) * (TIME * p_speed * s2 * 0.427));
+  float rch = reach(p_size * s2 * 1.5);
+  float acc = 0.0;
+  for (int jy = -2; jy <= 2; jy++) {
+    for (int jx = -2; jx <= 2; jx++) {
+      if (abs(float(jx)) <= rch && abs(float(jy)) <= rch) {
+        vec2 off = vec2(float(jx), float(jy)); vec2 id = g.xy + off; vec2 f = g.zw - off - vec2(0.5);
+        float h = hash21(id + vec2(seed));
+        float on = step(1.0 - p_density, hash21(id + vec2(seed * 2.0 + 9.0)));
+        f = f - (hash22(id + vec2(seed + 5.0)) - vec2(0.5)) * 0.6;
+        f.x = f.x + sinr(TIME * 0.7 * (0.5 + h) + h * 20.0) * 0.5 * p_turb;
+        f.y = f.y + sinr(TIME * 0.5 * (0.5 + h) + h * 33.0) * 0.3 * p_turb;
+        float r = p_size * s2 * (0.5 + h);
+        float tw = 1.0 - p_twinkle + p_twinkle * (0.5 + 0.5 * sinr(TIME * p_twinkle_speed * (1.0 + h * 3.0) + h * 50.0));
+        acc += on * tw * exp(-length(f) / r * 2.5);
+      }
+    }
+  }
+  return acc;
 }
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y;
-  float s = mote_layer(uv, asp, 8.0, 1.0) + mote_layer(uv, asp, 15.0, 2.0) * 0.8 + mote_layer(uv, asp, 27.0, 3.0) * 0.6;
+  float asp = RES.x / RES.y; float kk = fitk(p_size * 27.0 * 1.5);
+  float s = mote_layer(uv, asp, 8.0, 1.0, kk) + mote_layer(uv, asp, 15.0, 2.0, kk) * 0.8 + mote_layer(uv, asp, 27.0, 3.0, kk) * 0.6;
   float near = 1.0 + p_beam * exp(-length(vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y)) * 2.0);
   return glow(c, c_tint * s * near * p_intensity * 0.8);
 }"## },
     // ------------------------------------------------------------------ Atmosphere
     Template { id: "fog", label: "Drifting fog / mist", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
-        desc: "Animated noise fog that rolls across the scene; optionally hugging the ground.",
-        params: &[fp("density", "Density", 0.0, 1.5, 0.6), fp("scale", "Scale", 0.5, 8.0, 2.4), fp("speed", "Drift speed", 0.0, 1.0, 0.06), fp("ground", "Ground fog", 0.0, 1.0, 0.0), fp("height", "Ground height", 0.05, 1.0, 0.5), cp("tint", "Colour", [0.78, 0.82, 0.9])],
+        desc: "Animated noise fog that rolls across the scene; optionally hugging the ground. Pick the drift direction and how much the banks churn.",
+        params: &[fp("density", "Density", 0.0, 1.5, 0.6), fp("scale", "Scale", 0.5, 8.0, 2.4), fp("speed", "Drift speed", 0.0, 1.0, 0.06), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 22.0), fp("turb", "Turbulence (churn)", 0.0, 2.0, 1.0), fp("ground", "Ground fog", 0.0, 1.0, 0.0), fp("height", "Ground height", 0.05, 1.0, 0.5), cp("tint", "Colour", [0.78, 0.82, 0.9])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 q = vec2(uv.x * asp, uv.y) * p_scale; float t = TIME * p_speed;
-  float n = fbm(q + vec2(t, t * 0.4));
-  float n2 = fbm(q * 1.7 - vec2(t * 1.3, t * 0.2) + vec2(n * 2.0));
+  float da = p_dir * 0.0174533; vec2 dv = vec2(cos(da), sin(da));
+  float n = fbm(q + dv * t * 1.08);
+  vec2 dv2 = rot2(dv, -0.3);
+  float n2 = fbm(q * 1.7 - dv2 * t * 1.3 * p_turb + vec2(n * 2.0));
   float f = smoothstep(0.25, 0.85, mix(n, n2, 0.5));
   float hb = mix(1.0, smoothstep(0.0, 1.0, (uv.y - (1.0 - p_height)) / max(p_height, 0.05)), p_ground);
   float al = sat(f * p_density * hb);
@@ -252,7 +327,7 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     Template { id: "haze", label: "Heat haze / water ripple", group: "Atmosphere", uses_light: true, light: [0.5, 0.5],
         desc: "Wobbling refraction. Haze = rising heat shimmer; Ripple = concentric water rings spreading from the light point.",
-        params: &[ch("mode", "Mode", &["Heat haze", "Water ripple"], 0.0), fp("strength", "Strength", 0.0, 0.05, 0.006), fp("scale", "Scale", 1.0, 40.0, 8.0), fp("speed", "Speed", 0.0, 4.0, 1.0)],
+        params: &[ch("mode", "Mode", &["Heat haze", "Water ripple"], 0.0), fp("strength", "Strength", 0.0, 0.05, 0.006), fp("scale", "Scale", 1.0, 40.0, 8.0), fp("speed", "Speed", 0.0, 4.0, 1.0), fp("reach", "Ripple reach", 0.2, 6.0, 2.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 off = vec2(0.0);
@@ -261,7 +336,7 @@ vec4 effect(vec2 uv, vec4 c) {
     off = vec2(vnoise(q + vec2(0.0, TIME * p_speed * 2.0)) - 0.5, vnoise(q + vec2(7.3, TIME * p_speed * 1.7)) - 0.5) * p_strength * 2.0;
   } else {
     vec2 dl = vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y); float r = length(dl);
-    float w = sin(r * p_scale * 6.0 - TIME * p_speed * 4.0) * exp(-r * 2.0);
+    float w = sinr(r * p_scale * 6.0 - TIME * p_speed * 4.0) * exp(-r * p_reach);
     vec2 dir = dl / max(r, 0.0001);
     off = vec2(dir.x / asp, dir.y) * w * p_strength;
   }
@@ -269,11 +344,11 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     Template { id: "wave_warp", label: "Wave warp", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
         desc: "Sine wobble of the picture (flags, water reflections, dream sequences).",
-        params: &[fp("amp", "Amount", 0.0, 0.1, 0.012), fp("freq", "Frequency", 0.5, 40.0, 7.0), fp("speed", "Speed", 0.0, 8.0, 1.5), ch("axis", "Direction", &["Vertical offset", "Horizontal offset"], 1.0)],
+        params: &[fp("amp", "Amount", 0.0, 0.1, 0.012), fp("freq", "Frequency", 0.5, 40.0, 7.0), fp("speed", "Speed", 0.0, 8.0, 1.5), fp("phase", "Phase offset (cycles)", 0.0, 1.0, 0.0), ch("axis", "Direction", &["Vertical offset", "Horizontal offset"], 1.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
-  float asp = RES.x / RES.y; vec2 o = vec2(0.0);
-  if (p_axis < 0.5) { o.y = sin(uv.x * asp * p_freq + TIME * p_speed) * p_amp; } else { o.x = sin(uv.y * p_freq + TIME * p_speed) * p_amp / asp; }
+  float asp = RES.x / RES.y; vec2 o = vec2(0.0); float ph = TIME * p_speed + p_phase * TAU;
+  if (p_axis < 0.5) { o.y = sinr(uv.x * asp * p_freq + ph) * p_amp; } else { o.x = sinr(uv.y * p_freq + ph) * p_amp / asp; }
   return tex(uv + o);
 }"## },
     Template { id: "uv_scroll", label: "Tile / scroll", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
@@ -347,20 +422,25 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     // ------------------------------------------------------------------ Retro & glitch
     Template { id: "grain", label: "Film grain", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Animated film grain, stronger in the shadows.",
-        params: &[fp("amount", "Amount", 0.0, 0.6, 0.12), fp("size", "Grain size (px)", 0.5, 8.0, 1.5), fp("speed", "Flicker rate", 1.0, 60.0, 24.0), fp("lumaw", "Shadows only", 0.0, 1.0, 0.5), tg("colored", "Coloured grain", 0.0)],
+        desc: "Animated film grain, stronger in the shadows. Flicker rate = how many NEW grain patterns appear per second (works at any rate and any playhead time); Frame blend smooths between them.",
+        params: &[fp("amount", "Amount", 0.0, 0.6, 0.12), fp("size", "Grain size (px)", 0.5, 8.0, 1.5), fp("speed", "Flicker rate (new patterns/s)", 1.0, 60.0, 24.0), fp("soft", "Frame blend (0 = hard flicker)", 0.0, 1.0, 0.0), fp("lumaw", "Shadows only", 0.0, 1.0, 0.5), tg("colored", "Coloured grain", 0.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
-  vec2 cell = floor(uv * RES / max(p_size, 0.5)); float ph = floor(TIME * p_speed);
-  float n = hash21(cell + vec2(ph * 37.1, ph * 11.3)) - 0.5;
+  float ph = framei(p_speed); float nf = max(floor(LOOP * p_speed + 0.5), 1.0);
+  float ph2 = ph + 1.0; if (LOOP > 0.0) { ph2 = fmodf(ph2, nf); }
+  vec2 cell = floor(uv * RES / max(p_size, 0.5));
+  float k = p_soft * fract(TIME * p_speed);
+  float n = mix(hash31(vec3(cell, ph)), hash31(vec3(cell, ph2)), k) - 0.5;
   vec3 nn = vec3(n);
-  if (p_colored > 0.5) { nn = vec3(n, hash21(cell + vec2(5.0 + ph, 9.0)) - 0.5, hash21(cell + vec2(13.0, 2.0 + ph)) - 0.5); }
+  if (p_colored > 0.5) {
+    nn = vec3(n, mix(hash31(vec3(cell + vec2(5.0, 9.0), ph + 1000000.0)), hash31(vec3(cell + vec2(5.0, 9.0), ph2 + 1000000.0)), k) - 0.5, mix(hash31(vec3(cell + vec2(13.0, 2.0), ph + 2000000.0)), hash31(vec3(cell + vec2(13.0, 2.0), ph2 + 2000000.0)), k) - 0.5);
+  }
   float w = 1.0 - p_lumaw * luma(unprem(c));
   return vec4(max(c.rgb + nn * p_amount * w * c.a, vec3(0.0)), c.a);
 }"## },
     Template { id: "crt", label: "Scanlines / CRT", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Curved CRT tube with scanlines, RGB phosphor mask and a little flicker.",
-        params: &[fp("curve", "Curvature", 0.0, 0.4, 0.12), fp("scan", "Scanline depth", 0.0, 1.0, 0.35), fp("lines", "Scanlines (per screen)", 60.0, 1080.0, 240.0), fp("mask", "Phosphor mask", 0.0, 1.0, 0.25), fp("flicker", "Flicker", 0.0, 0.2, 0.03), fp("bright", "Brightness", 0.5, 2.0, 1.15)],
+        desc: "Curved CRT tube with scanlines, RGB phosphor mask, a little flicker and optional rolling scanlines.",
+        params: &[fp("curve", "Curvature", 0.0, 0.4, 0.12), fp("scan", "Scanline depth", 0.0, 1.0, 0.35), fp("lines", "Scanlines (per screen)", 60.0, 1080.0, 240.0), fp("mask", "Phosphor mask", 0.0, 1.0, 0.25), fp("flicker", "Flicker", 0.0, 0.2, 0.03), fp("flick_rate", "Flicker rate (Hz)", 0.0, 120.0, 60.0), fp("roll", "Scanline roll (lines/s)", -30.0, 30.0, 0.0), fp("bright", "Brightness", 0.5, 2.0, 1.15)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   vec2 q = uv * 2.0 - vec2(1.0);
@@ -369,49 +449,50 @@ vec4 effect(vec2 uv, vec4 c) {
   vec4 t = tex(u2);
   float inside = 1.0;
   if (u2.x < 0.0 || u2.x > 1.0 || u2.y < 0.0 || u2.y > 1.0) { inside = 0.0; }
-  float sl = 0.5 + 0.5 * sin(u2.y * p_lines * TAU);
+  float sl = 0.5 + 0.5 * sinr((u2.y * p_lines - TIME * p_roll) * TAU);
   float scan = 1.0 - p_scan * (1.0 - sl);
   float tri = fmodf(floor(uv.x * RES.x), 3.0);
   vec3 mk = vec3(1.0 - p_mask);
   if (tri < 1.0) { mk.r = 1.0; } else { if (tri < 2.0) { mk.g = 1.0; } else { mk.b = 1.0; } }
-  float fl = 1.0 + p_flicker * sin(TIME * 60.0);
+  float fl = 1.0 + p_flicker * sinr(TIME * p_flick_rate * TAU);
   vec4 r = vec4(t.rgb * scan * mk * fl * p_bright, t.a);
   return r * inside + vec4(0.0, 0.0, 0.0, 1.0) * (1.0 - inside);
 }"## },
     Template { id: "glitch", label: "Glitch / RGB split", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Random horizontal slices jump sideways and the colour channels tear apart.",
-        params: &[fp("amount", "Amount", 0.0, 1.0, 0.45), fp("blocks", "Slices", 4.0, 60.0, 16.0), fp("speed", "Changes per second", 1.0, 30.0, 8.0), fp("split", "RGB split", 0.0, 0.05, 0.008)],
+        desc: "Random horizontal slices jump sideways and the colour channels tear apart. Changes per second = new glitch pattern rate; Bursts make it come in short fits with quiet gaps.",
+        params: &[fp("amount", "Amount", 0.0, 1.0, 0.45), fp("blocks", "Slices", 4.0, 60.0, 16.0), fp("speed", "Changes per second", 1.0, 30.0, 8.0), fp("split", "RGB split", 0.0, 0.05, 0.008), fp("burst", "Quiet gaps (0 = constant)", 0.0, 0.95, 0.0), fp("split_sway", "RGB split sway", 0.0, 1.0, 0.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
-  float t = floor(TIME * p_speed); float row = floor(uv.y * p_blocks);
-  float h = hash21(vec2(row, t));
-  float on = step(1.0 - p_amount * 0.5, h);
-  float shift = (hash21(vec2(row + 7.0, t)) - 0.5) * 0.4 * on * p_amount;
+  float t = framei(p_speed); float row = floor(uv.y * p_blocks);
+  float bf = framei(2.0); float gate = step(p_burst, hash31(vec3(bf, 3.0, 11.0)));
+  float h = hash31(vec3(row, t * 4.0, 1.0));
+  float on = step(1.0 - p_amount * 0.5, h) * gate;
+  float shift = (hash31(vec3(row + 7.0, t * 4.0, 2.0)) - 0.5) * 0.4 * on * p_amount;
   vec2 q = vec2(uv.x + shift, uv.y);
-  float sp = p_split * (0.3 + on * 2.0);
+  float sp = p_split * (0.3 + on * 2.0) * (1.0 + p_split_sway * sinr(TIME * 3.0));
   vec4 a = tex(q + vec2(sp, 0.0)); vec4 b = tex(q); vec4 e = tex(q - vec2(sp, 0.0));
   vec4 r = vec4(a.r, b.g, e.b, max(a.a, max(b.a, e.a)));
-  float n = hash21(vec2(floor(uv.x * RES.x * 0.25), row + t)) * on;
+  float n = hash31(vec3(floor(uv.x * RES.x * 0.25), row, t * 4.0 + 3.0)) * on;
   return r + vec4(vec3(n * 0.25 * p_amount), n * 0.25 * p_amount * 0.5);
 }"## },
     Template { id: "vhs", label: "VHS tape", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Tape wobble, rolling tracking error, colour bleed, noise and scanlines.",
-        params: &[fp("wobble", "Wobble", 0.0, 0.02, 0.004), fp("track", "Tracking error", 0.0, 1.0, 0.5), fp("chroma", "Colour bleed", 0.0, 0.02, 0.005), fp("noise", "Tape noise", 0.0, 1.0, 0.35), fp("scan", "Scanlines", 0.0, 1.0, 0.25)],
+        desc: "Tape wobble, rolling tracking error, colour bleed, noise and scanlines. Roll speed sets how fast the tracking band travels.",
+        params: &[fp("wobble", "Wobble", 0.0, 0.02, 0.004), fp("track", "Tracking error", 0.0, 1.0, 0.5), fp("roll", "Tracking roll speed", 0.0, 1.0, 0.12), fp("chroma", "Colour bleed", 0.0, 0.02, 0.005), fp("noise", "Tape noise", 0.0, 1.0, 0.35), fp("scan", "Scanlines", 0.0, 1.0, 0.25)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
-  float t = TIME;
-  float wob = sin(uv.y * 40.0 + t * 3.0) * p_wobble * 0.5 + (hash21(vec2(floor(uv.y * 240.0), floor(t * 20.0))) - 0.5) * p_wobble;
-  float band = fract(uv.y * 0.6 - t * 0.12);
+  float t = TIME; float f20 = framei(20.0); float f15 = framei(15.0); float f30 = framei(30.0);
+  float wob = sinr(uv.y * 40.0 + t * 3.0) * p_wobble * 0.5 + (hash31(vec3(floor(uv.y * 240.0), f20, 1.0)) - 0.5) * p_wobble;
+  float band = fract(uv.y * 0.6 - t * p_roll);
   float tr = smoothstep(0.9, 1.0, band) * p_track;
-  float dx = wob + tr * (hash11(floor(uv.y * 120.0) + floor(t * 15.0)) - 0.3) * 0.08;
+  float dx = wob + tr * (hash31(vec3(floor(uv.y * 120.0), f15, 2.0)) - 0.3) * 0.08;
   vec2 q = vec2(uv.x + dx, uv.y);
   vec4 a = tex(q + vec2(p_chroma, 0.0)); vec4 b = tex(q); vec4 e = tex(q - vec2(p_chroma, 0.0));
   vec4 s = tex(q - vec2(0.004, 0.0)) * 0.5 + tex(q - vec2(0.009, 0.0)) * 0.25;
   vec4 r = vec4(a.r, b.g, e.b, max(a.a, max(b.a, e.a)));
   r = mix(r, r * 0.65 + s * 0.45, 0.5);
-  float n = hash21(vec2(floor(uv.x * RES.x * 0.5), floor(uv.y * RES.y * 0.5) + floor(t * 30.0))) - 0.5;
+  float n = hash31(vec3(floor(uv.x * RES.x * 0.5), floor(uv.y * RES.y * 0.5), f30)) - 0.5;
   float sl = 1.0 - p_scan * 0.5 * (0.5 + 0.5 * sin(uv.y * RES.y * PI));
-  float nz = n * p_noise * 0.3 * r.a + tr * hash21(vec2(floor(uv.x * RES.x * 0.3), floor(t * 30.0))) * 0.4 * r.a;
+  float nz = n * p_noise * 0.3 * r.a + tr * hash31(vec3(floor(uv.x * RES.x * 0.3), f30, 5.0)) * 0.4 * r.a;
   return vec4(max(r.rgb * sl + vec3(nz), vec3(0.0)), r.a);
 }"## },
     Template { id: "posterize", label: "Posterize", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
@@ -452,10 +533,10 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     Template { id: "tint_emit", label: "Tint / emission pulse", group: "Color", uses_light: false, light: [0.5, 0.5],
         desc: "Multiplies the picture by a colour or adds a pulsing emissive glow (2D take on a shader's emission).",
-        params: &[ch("mode", "Mode", &["Multiply", "Add (emission)"], 1.0), fp("energy", "Energy", 0.0, 8.0, 1.0), fp("pulse", "Pulse", 0.0, 1.0, 0.0), fp("speed", "Pulse speed", 0.0, 20.0, 3.0), cp("tint", "Colour", [1.0, 0.42, 0.1])],
+        params: &[ch("mode", "Mode", &["Multiply", "Add (emission)"], 1.0), fp("energy", "Energy", 0.0, 8.0, 1.0), fp("pulse", "Pulse", 0.0, 1.0, 0.0), fp("speed", "Pulse speed (rad/s)", 0.0, 20.0, 3.0), cp("tint", "Colour", [1.0, 0.42, 0.1])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
-  float pu = 1.0 - p_pulse + p_pulse * (0.5 + 0.5 * sin(TIME * p_speed));
+  float pu = 1.0 - p_pulse + p_pulse * (0.5 + 0.5 * sinr(TIME * p_speed));
   if (p_mode > 0.5) { return vec4(c.rgb + c_tint * p_energy * pu * c.a, c.a); }
   return vec4(c.rgb * c_tint * p_energy * pu, c.a);
 }"## },
@@ -487,16 +568,17 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(c, vec4(c_tint * sh, sh));
 }"## },
     Template { id: "outer_glow", label: "Outer glow", group: "Layer", uses_light: false, light: [0.5, 0.5],
-        desc: "A soft coloured halo around the shapes. Best on an effect layer, or on a layer with transparent margins.",
-        params: &[fp("radius", "Radius (screen height)", 0.002, 0.12, 0.025), fp("intensity", "Intensity", 0.0, 4.0, 1.5), cp("tint", "Colour", [0.4, 0.8, 1.0])],
+        desc: "A soft coloured halo around the shapes. Best on an effect layer, or on a layer with transparent margins. Pulse makes it breathe.",
+        params: &[fp("radius", "Radius (screen height)", 0.002, 0.12, 0.025), fp("intensity", "Intensity", 0.0, 4.0, 1.5), fp("pulse", "Pulse", 0.0, 0.9, 0.0), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.5), cp("tint", "Colour", [0.4, 0.8, 1.0])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float acc = 0.0;
+  float pul = 1.0 + p_pulse * sinr(TIME * p_pulse_speed * TAU);
   for (int i = 0; i < 32; i++) {
     float fi = float(i); float a = fi * 2.39996; float q = (fi + 0.5) / 32.0;
-    acc += tex(uv + vec2(cos(a) / asp, sin(a)) * sqrt(q) * p_radius).a * (1.0 - q * 0.5);
+    acc += tex(uv + vec2(cos(a) / asp, sin(a)) * sqrt(q) * p_radius * pul).a * (1.0 - q * 0.5);
   }
-  float g = sat(acc / 24.0 * p_intensity);
+  float g = sat(acc / 24.0 * p_intensity * pul);
   return over(c, vec4(c_tint * g, g));
 }"## },
 ];
