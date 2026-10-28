@@ -1,12 +1,9 @@
 # Kiln (native) — Rust + wgpu + egui
 
-GPU-native rewrite of Kiln. `./install.sh` builds a release binary and installs `kiln-native`.
+GPU-native rewrite of Kiln. `./install.sh` builds a release binary and installs `kiln-native` (also `kiln-native file.clip|psd|kiln`).
 
-**RIG 2D (done):** open `.clip` / `.psd` / `.psb` / `.png` / `.jpg` (or drop on the window) — layers, groups, masks, clipping layers and 20 blend modes all composite on the GPU.
-Tools (Q select, B bone, M mesh, O pivot), SETUP vs ANIMATE (Tab), bones + auto-weight skinning, grid-mesh deform keys, 21 procedural effects
-(jiggle, wind, liquid, boil, flutter, …), timeline with draggable keys + easing, undo/redo, `.kiln` project save/open (Ctrl+S / Ctrl+O),
-export `.glb` (skeleton, skinned meshes, effects baked to blend shapes, clips — verified to import in Godot 4), sprite sheet + Godot SpriteFrames `.tres`, PNG frames.
+Tabs (all ported): RIG 2D, BUILD (3D), WORLD, ANIMATE (3D), PAINT, GENERATE, PATTERNS, SHADERS, ANIM NODES, DIALOGUE, MUSIC, LIBRARY.
+Ctrl+O / Ctrl+S open and save a `.kiln` project (a zip holding every tab's data plus the shared texture library).
 
-**Not ported yet from the web Kiln:** 3D Build, Paint, Generate, Patterns, Shaders, Anim nodes, World, 3D Animate, Dialogue, Music, Library.
-
-Testing: `kiln-rs --probe file` (import stats), `kiln-rs --shot in out.png` (headless render), `kiln-rs file --auto-shot out.png` (GUI screenshot; `KILN_SCENARIO=1` runs a scripted rig session, `KILN_EXPORT_DIR=dir` also writes exports).
+Testing: `kiln-rs --tab <id> --auto-shot out.png` (add `KILN_SCENARIO=1` for the tab's scripted session; Rig 2D needs a file argument), `kiln-rs --probe file`, `kiln-rs --shot in out.png`, `cargo test --release` (148 tests).
+Source layout: `src/shell.rs` (window/rail/project IO), `src/tabs/*` (one module per tab), `src/texgen/` (shared GPU texture lab), `src/gpu/` + `src/doc.rs` + `src/rig.rs` (Rig 2D engine).
