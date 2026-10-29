@@ -156,18 +156,18 @@ impl BuildTab {
     fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.separator(); ui.label(egui::RichText::new("Objects in this level").strong());
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() { self.order = (scene.sgen, scene.ordered()); }
-        let order = self.order.1.clone(); let mut toggles: Vec<(ObjId, u8)> = vec![]; let mut clicks: Vec<(ObjId, bool)> = vec![];
+        let order = self.order.1.clone(); let mut toggles: Vec<(ObjId, u8)> = vec![]; let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         egui::ScrollArea::vertical().id_salt("objlist").max_height(220.0).show_rows(ui, 18.0, order.len(), |ui, range| {
             for k in range { let (i, depth) = order[k]; let Some(o) = scene.objects.get(i) else { continue };
                 ui.horizontal(|ui| { ui.add_space(depth as f32 * 12.0);
                     let kind = match o.kind { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "empty", ObjKind::Bone => "bone", ObjKind::Camera => "camera" };
                     crate::theme::kind_icon(ui, kind, if self.sel.objs.contains(&o.id) { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
-                    let r = ui.selectable_label(self.sel.objs.contains(&o.id), o.name.as_str()); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers.shift))); }
+                    let r = ui.selectable_label(self.sel.objs.contains(&o.id), o.name.as_str()); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers))); }
                     if o.is_mesh() && o.collision != Collision::None { ui.small("col"); }
                     if crate::theme::eye_toggle(ui, o.visible).clicked() { toggles.push((o.id, 0)); }
                     if crate::theme::lock_toggle(ui, o.locked).clicked() { toggles.push((o.id, 1)); } }); } });
         if scene.objects.is_empty() { ui.weak("Empty - press B and drag in the viewport"); }
-        for (id, shift) in clicks { if self.sel.mode != Mode::Object { self.set_mode(scene, Mode::Object); } let mut ids = if shift { self.sel.objs.clone() } else { vec![] }; ids.retain(|i| *i != id); ids.push(id); self.sel.set_objs(ids, scene); }
+        for (id, m) in clicks { if self.sel.mode != Mode::Object { self.set_mode(scene, Mode::Object); } let ord: Vec<ObjId> = order.iter().filter_map(|(i, _)| scene.objects.get(*i).map(|o| o.id)).collect(); let ids = super::multisel::list_click(&self.sel.objs, &ord, &mut self.list_anchor, id, m); self.sel.set_objs(ids, scene); }
         for (id, k) in toggles { if let Some(o) = scene.obj_mut(id) { if k == 0 { o.visible = !o.visible; } else { o.locked = !o.locked; } } scene.touch(); self.commit(scene, if k == 0 { "visibility" } else { "lock" }); }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); } if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); }

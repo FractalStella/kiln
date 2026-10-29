@@ -7,7 +7,7 @@
 //! * Transforming an object with the gizmo / inspector keys the changed channels at the playhead (auto-key). `I` keys the selection and the
 //!   keys the user asked for with `I` in Build's Pose mode (`take_key_requests`) are consumed here.
 use super::*;
-use crate::tabs::build::{self, camera::Cam, gizmo, helpers::HelperGeo, model::*, picker::Picker, render, sel::{GizmoMode, Sel}};
+use crate::tabs::build::{self, camera::Cam, gizmo, multisel, helpers::HelperGeo, model::*, picker::Picker, render, sel::{GizmoMode, Sel}};
 use crate::tabs::world::preview;
 use egui::{pos2, vec2, Color32, Key, Rect, Stroke};
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -21,7 +21,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(AnimateTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![],
         cam: Cam::default(), view, picker: Picker::default(), transient: HelperGeo::default(), gizmo_mode: GizmoMode::Rotate, local: false, snap: false, gdrag: None, gizmo_hover: None,
         posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), undo: vec![], undo_idx: 0, pending_commit: false,
-        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false })
+        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None })
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
@@ -34,7 +34,7 @@ pub struct AnimateTab {
     /// Posed clone of the scene that is rendered; `base_key` = (sgen, xgen) of the real scene it was cloned from.
     posed: Option<BuildScene>, base_key: (u64, u64), pose_key: Option<(Option<u32>, u64, u32)>, rev: u64, overridden: HashSet<ObjId>,
     undo: Vec<Vec<Anim>>, undo_idx: usize, pending_commit: bool,
-    tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, toast: Option<(String, Instant)>, rename: Option<String>, framed: bool,
+    tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, toast: Option<(String, Instant)>, rename: Option<String>, framed: bool, marq: Option<egui::Pos2>, anchor: Option<ObjId>,
 }
 
 // ---------------------------------------------------------------- pose helpers (pure-ish, unit tested)
@@ -158,7 +158,7 @@ impl AnimateTab {
         let ctrl = m.command || m.ctrl; let fps = self.anim(s).map(|a| a.fps).unwrap_or(30.0); let len = self.anim(s).map(|a| a.length).unwrap_or(0.0);
         if copy { self.do_copy(s); } if paste { self.do_paste(s); }
         for k in pressed {
-            if ctrl { match k { Key::Z => self.do_undo(s, m.shift), Key::Y => self.do_undo(s, true), Key::C if !copy => self.do_copy(s), Key::V if !paste => self.do_paste(s), _ => {} } continue; }
+            if ctrl { match k { Key::Z => self.do_undo(s, m.shift), Key::Y => self.do_undo(s, true), Key::A => { let ids = s.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect(); self.sel.set_objs(ids, s); } Key::C if !copy => self.do_copy(s), Key::V if !paste => self.do_paste(s), _ => {} } continue; }
             match k {
                 Key::Space => { self.playing = !self.playing; if self.playing && self.anim(s).is_some_and(|a| !a.looped) && self.time >= len - 1e-4 { self.time = 0.0; } }
                 Key::ArrowRight => { self.time = (self.time + 1.0 / fps).min(len); self.playing = false; } Key::ArrowLeft => { self.time = (self.time - 1.0 / fps).max(0.0); self.playing = false; }
@@ -199,10 +199,13 @@ impl AnimateTab {
             } else if let Some(po) = self.posed.as_ref() {
                 let ray = self.cam.ray(ndc(p), w / h); let (wm, vis) = (po.world_matrices(), po.effective_visible());
                 let hit = self.picker.pick(po, &wm, &vis, ray.0, ray.1, &|_| true).map(|h| h.id);
-                match hit { Some(id) => { let mut ids = self.sel.objs.clone(); if mods.shift { if let Some(i) = ids.iter().position(|x| *x == id) { ids.remove(i); } else { ids.push(id); } } else { ids = vec![id]; } self.sel.set_objs(ids, real); }
-                    None if !mods.shift => self.sel.set_objs(vec![], real), None => {} }
+                if hit.is_some() { let ids = multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, real); } else { self.marq = Some(p); }
             }
         } }
+        if let (Some(a), true) = (self.marq, released) { self.marq = None; let b = ptr.unwrap_or(a);
+            if a.distance(b) < 4.0 { let ids = multisel::click_ids(&self.sel.objs, None, mods); self.sel.set_objs(ids, real); }
+            else if let Some(po) = self.posed.as_ref() { let r = Rect::from_two_pos(pos2(a.x - rect.min.x, a.y - rect.min.y), pos2(b.x - rect.min.x, b.y - rect.min.y)); let ids = multisel::box_ids(po, &self.cam, size, r, &|_| true);
+                let all = multisel::merge(&self.sel.objs, ids, mods.shift || mods.command || mods.ctrl); self.sel.set_objs(all, real); } }
         if let (Some(g), Some(p)) = (&self.gdrag, ptr) {
             let ray = self.cam.ray(ndc(p), w / h); let snap = if self.snap { real.grid.max(0.0001) } else { 0.0 };
             if let Some(delta) = gizmo::update(&g.d, ray, local(p), snap) {
@@ -223,6 +226,7 @@ impl AnimateTab {
         let painter = ui.painter_at(rect);
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) { let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis }; gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle)); }
+        if let (Some(a), Some(b)) = (self.marq, ptr) { multisel::draw_marquee(&painter, a, b); }
         let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "PLAYING" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
         painter.text(rect.right_top() + vec2(-10.0, 8.0), egui::Align2::RIGHT_TOP, "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play", egui::FontId::proportional(10.5), Color32::from_gray(150));
@@ -236,15 +240,15 @@ impl AnimateTab {
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
-        let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, bool)> = None;
+        let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
             for &(i, d) in &rows[range] {
                 let o = &real.objects[i]; let on = self.sel.objs.contains(&o.id); let tag = match o.kind { ObjKind::Mesh => "M", ObjKind::Light => "L", ObjKind::Spawn => "S", ObjKind::Empty => "E", ObjKind::Bone => "B", ObjKind::Camera => "C" };
                 let mut txt = egui::RichText::new(format!("{}{} {}", "  ".repeat(if filt.is_empty() { d } else { 0 }), tag, o.name)); if animated.contains(&o.id) { txt = txt.color(Color32::from_rgb(255, 140, 50)); } if o.kind == ObjKind::Bone { txt = txt.strong(); }
-                let r = ui.selectable_label(on, txt); if r.clicked() { click = Some((o.id, ui.input(|i| i.modifiers.shift || i.modifiers.command))); }
+                let r = ui.selectable_label(on, txt); if r.clicked() { click = Some((o.id, ui.input(|i| i.modifiers))); }
             }
         });
-        if let Some((id, add)) = click { let mut ids = self.sel.objs.clone(); if add { if let Some(k) = ids.iter().position(|x| *x == id) { ids.remove(k); } else { ids.push(id); } } else { ids = vec![id]; } self.sel.set_objs(ids, real); }
+        if let Some((id, m)) = click { let order: Vec<ObjId> = rows.iter().map(|(i, _)| real.objects[*i].id).collect(); let ids = multisel::list_click(&self.sel.objs, &order, &mut self.anchor, id, m); self.sel.set_objs(ids, real); }
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
@@ -364,7 +368,7 @@ impl AnimateTab {
         let pressed = resp.hovered() && ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         if pressed { if let Some(p) = ptr { self.playing = false;
             if p.y < rect.top() + TOP || (p.x < rect.left() + LW) {
-                if p.x < rect.left() + LW && p.y >= rect.top() + TOP { if let Some((id, _)) = rows.get(((p.y - rect.top() - TOP) / RH) as usize) { let id = *id; let mut v = self.sel.objs.clone(); if mods.shift { if !v.contains(&id) { v.push(id); } } else { v = vec![id]; } self.sel.set_objs(v, real); } }
+                if p.x < rect.left() + LW && p.y >= rect.top() + TOP { if let Some((id, _)) = rows.get(((p.y - rect.top() - TOP) / RH) as usize) { let id = *id; let mut v = self.sel.objs.clone(); if mods.shift || mods.command { if let Some(k) = v.iter().position(|x| *x == id) { v.remove(k); } else { v.push(id); } } else { v = vec![id]; } self.sel.set_objs(v, real); } }
                 else { self.tl_drag = Some(TlDrag::Scrub); self.time = a.snap(x2t(p.x)); }
             } else if let Some((ri, k)) = hit_key(p) { select_key(self, ri, &k, mods.shift || mods.command); self.tl_drag = Some(TlDrag::Keys { last: x2t(p.x) }); }
             else if mods.shift { self.tl_drag = Some(TlDrag::Box { start: p, add: true }); }
