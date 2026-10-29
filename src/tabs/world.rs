@@ -12,12 +12,12 @@ pub mod preview;
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let mut view = render::ViewOpts::default(); view.game = true; view.grid = false;
-    Box::new(WorldTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cam: Cam::default(), through: None, view, transient: HelperGeo::default(), sel: Sel::default(),
+    Box::new(WorldTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cam: Cam::default(), through: None, view, transient: HelperGeo::default(), sel: Sel::default(), picker: build::picker::Picker::default(), marq: None,
         undo: vec![], undo_idx: 0, key: (0, 0), dirty: false, msg: String::new(), show_tres: false, framed: false })
 }
 
 pub struct WorldTab {
-    gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>, cam: Cam, through: Option<ObjId>, view: render::ViewOpts, transient: HelperGeo, sel: Sel,
+    gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>, cam: Cam, through: Option<ObjId>, view: render::ViewOpts, transient: HelperGeo, sel: Sel, picker: build::picker::Picker, marq: Option<egui::Pos2>,
     undo: Vec<Env>, undo_idx: usize, key: (u64, u64), dirty: bool, msg: String, show_tres: bool, framed: bool,
 }
 
@@ -89,6 +89,27 @@ impl WorldTab {
     }
 }
 
+impl WorldTab {
+    /// Object selection in the preview (no transform tools here): Ctrl/Shift click toggles, drag in empty space is a marquee, Ctrl+A selects all.
+    fn select(&mut self, ui: &mut egui::Ui, rect: egui::Rect, resp: &egui::Response, scene: &BuildScene) {
+        let ctx = ui.ctx().clone(); let (mods, ptr, pressed, released) = ctx.input(|i| (i.modifiers, i.pointer.latest_pos(), i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.button_released(egui::PointerButton::Primary)));
+        if self.sel.objs.iter().any(|i| scene.obj(*i).is_none()) { self.sel.validate(scene); }
+        if resp.hovered() && !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) { let ids = scene.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); }
+        let size = glam::Vec2::new(rect.width().max(1.0), rect.height().max(1.0));
+        if pressed && resp.hovered() { if let Some(p) = ptr.filter(|p| rect.contains(*p)) { self.marq = Some(p); } }
+        if let (Some(a), true) = (self.marq, released) { self.marq = None; let b = ptr.unwrap_or(a); let additive = mods.shift || mods.command || mods.ctrl;
+            if a.distance(b) < 4.0 {
+                let ray = self.cam.ray(glam::Vec2::new((a.x - rect.min.x) / size.x * 2.0 - 1.0, 1.0 - (a.y - rect.min.y) / size.y * 2.0), size.x / size.y);
+                let (wm, vis) = (scene.world_matrices(), scene.effective_visible()); let hit = self.picker.pick(scene, &wm, &vis, ray.0, ray.1, &|_| true).map(|h| h.id);
+                let ids = build::multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, scene);
+            } else {
+                let r = egui::Rect::from_two_pos(egui::pos2(a.x - rect.min.x, a.y - rect.min.y), egui::pos2(b.x - rect.min.x, b.y - rect.min.y));
+                let ids = build::multisel::box_ids(scene, &self.cam, size, r, &|_| true); let all = build::multisel::merge(&self.sel.objs, ids, additive); self.sel.set_objs(all, scene);
+            } }
+        if let (Some(a), Some(b)) = (self.marq, ptr) { build::multisel::draw_marquee(&ui.painter_at(rect), a, b); }
+    }
+}
+
 enum Action { None, SaveTres, Bundle }
 
 impl Tab for WorldTab {
@@ -111,6 +132,7 @@ impl Tab for WorldTab {
             preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
+            self.select(ui, rect, &resp, scene);
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());
