@@ -22,7 +22,24 @@ impl Rig2d {
         self.status = format!("{} is now a child of {}", b.name, name(np));
         bump_rev(); self.refresh_pose(); self.dirty = true; self.commit(); true
     }
+    /// The bone linked to `b` by a mirror link (and the link).
+    pub(super) fn mirror_of(&self, b: u32) -> Option<(u32, crate::rig::scene::MirrorLink)> { self.doc.as_ref()?.ext.scene.mirror.iter().find_map(|l| l.other(b).map(|o| (o, l.clone()))) }
+    fn mirror_ui(&mut self, ui: &mut egui::Ui) {
+        let sb = self.sel_items().1; if sb.len() != 2 { return; } let (a, b) = (sb[0], sb[1]);
+        let cur = self.doc.as_ref().and_then(|d| d.ext.scene.mirror.iter().find(|l| l.other(a) == Some(b)).cloned());
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            if let Some(l) = &cur {
+                if ui.button("Unlink mirror").on_hover_text("Stop mirroring these two bones").clicked() { if let Some(d) = self.doc.as_mut() { d.ext.scene.mirror.retain(|x| x != l); } changed = true; }
+                let mut h = l.horizontal; if ui.checkbox(&mut h, "horizontal axis").on_hover_text("Off: mirror across a vertical axis (rotation and x negated). On: horizontal axis (rotation and y negated)").changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.scene.mirror.iter_mut().find(|x| *x == l)) { x.horizontal = h; } changed = true; }
+            } else if ui.button("Mirror link").on_hover_text("Moving or rotating either bone (setup or animate, keys included) drives the other with mirrored values").clicked() {
+                if let Some(d) = self.doc.as_mut() { d.ext.scene.mirror.retain(|x| x.other(a).is_none() && x.other(b).is_none()); d.ext.scene.mirror.push(crate::rig::scene::MirrorLink { a, b, horizontal: false }); } changed = true;
+            }
+        });
+        if changed { self.dirty = true; self.commit(); }
+    }
     pub(super) fn bones_list(&mut self, ui: &mut egui::Ui) {
+        self.mirror_ui(ui);
         let Some(doc) = &self.doc else { return };
         let bones: Vec<(u32, String, Option<u32>, bool)> = doc.bones.iter().map(|b| (b.id, b.name.clone(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)).collect();
         if bones.is_empty() { ui.weak("Press B and drag in the view to draw bones."); return; }
@@ -34,7 +51,7 @@ impl Rig2d {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
                 ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0); ui.spacing_mut().item_spacing.x = 3.0;
                     let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); }
-                    let nb = app.bound_count(*id); let txt = format!("{} {name}{}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" }, if nb > 0 { format!("  [{nb}]") } else { String::new() });
+                    let nb = app.bound_count(*id); let txt = format!("{} {name}{}{}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" }, if app.mirror_of(*id).is_some() { "  \u{21C6}" } else { "" }, if nb > 0 { format!("  [{nb}]") } else { String::new() });
                     let r = ui.add(egui::Button::new(txt).selected(sb.contains(id)).sense(egui::Sense::click_and_drag())).on_hover_text(format!("{nb} layer(s) skinned to this bone. Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent."));
                     if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);

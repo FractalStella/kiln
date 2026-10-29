@@ -107,8 +107,22 @@ pub struct Scene {
     pub active_cam: Option<usize>,
     /// exports render through the active camera (off = auto bounds as before)
     pub cam_export: bool,
+    /// Mirror links between two bones: editing one drives the other with mirrored values
+    pub mirror: Vec<MirrorLink>,
 }
-impl Default for Scene { fn default() -> Self { Scene { attach: BTreeMap::new(), env: Env::default(), cameras: BTreeMap::new(), active_cam: None, cam_export: true } } }
+impl Default for Scene { fn default() -> Self { Scene { attach: BTreeMap::new(), env: Env::default(), cameras: BTreeMap::new(), active_cam: None, cam_export: true, mirror: vec![] } } }
+
+/// Two bones whose rotation and translation mirror each other: rotation (and x, for the vertical axis; y for the horizontal axis) is negated.
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct MirrorLink { pub a: u32, pub b: u32, pub horizontal: bool }
+impl MirrorLink {
+    pub fn other(&self, id: u32) -> Option<u32> { if self.a == id { Some(self.b) } else if self.b == id { Some(self.a) } else { None } }
+    /// The value the partner bone gets when a channel of its twin is set to `v` (`None` = channel is not mirrored).
+    pub fn value(&self, c: Chan, v: f32) -> Option<f32> {
+        match c { Chan::Rot => Some(-v), Chan::X => Some(if self.horizontal { v } else { -v }), Chan::Y => Some(if self.horizontal { -v } else { v }), Chan::Sx | Chan::Sy => Some(v), Chan::Alpha => None }
+    }
+}
 
 /// A camera frame at one instant: `world` is the camera's matrix without scale (shake included); the frame is `w` x `h` world units centred on its origin.
 #[derive(Clone, Copy, Debug)]
