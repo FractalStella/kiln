@@ -48,6 +48,10 @@ impl Collision {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Morph { pub name: String, pub weight: f32, #[serde(skip)] pub verts: Vec<P3> }
 
+/// glTF-style skin of a mesh: per welded vertex up to four joints (indices into `joints`) with weights; `ibm[i]` = inverse bind matrix of `joints[i]` (column-major).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Skin { pub joints: Vec<ObjId>, pub ibm: Vec<[f32; 16]>, pub j: Vec<[u16; 4]>, pub w: Vec<[f32; 4]> }
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Object {
     pub id: ObjId, pub name: String, pub kind: ObjKind,
@@ -63,13 +67,15 @@ pub struct Object {
     /// Mirror-X editing for mesh vertex moves.
     pub sym_x: bool,
     pub morphs: Vec<Morph>,
+    /// Imported glTF skin (deformed on the CPU in the viewport by the joint objects' poses). Additive: absent in older projects.
+    #[serde(default)] pub skin: Option<Skin>,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, props: Default::default(),
-            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, morphs: vec![], rev: next_gen() }
+            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
     pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }

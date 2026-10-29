@@ -46,7 +46,7 @@ pub fn lin3(c: [f32; 3]) -> [f32; 3] { [srgb_to_lin(c[0]), srgb_to_lin(c[1]), sr
 struct Group { mat: Option<u32>, start: u32, count: u32 }
 struct GpuMesh { key: MeshKey, vb: Option<wgpu::Buffer>, groups: Vec<Group> }
 #[derive(PartialEq, Clone, Copy)]
-struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64 }
+struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64 }
 struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
 struct MatGpu { ubuf: wgpu::Buffer, bg: wgpu::BindGroup, alpha: AlphaMode, double: bool, custom: Option<ext::Custom>, dynu: Option<ext::DynU> }
 
@@ -221,13 +221,14 @@ impl Renderer {
     fn sync_meshes(&mut self, scene: &BuildScene, shared: &Shared, view: &ViewOpts) {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
+        let skins = skin_mats(scene);
         let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| {
-            let k = MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o) };
+            let k = MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: skins.get(&o.id).map_or(0, |m| m.0) };
             self.meshes.get(&o.id).map(|g| g.key != k).unwrap_or(true)
         }).map(|(i, _)| i).collect();
         if !dirty.is_empty() {
-            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
-                (o.id, MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o) }, v, g) }).collect();
+            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on, skins.get(&o.id).map(|m| m.1.as_slice()));
+                (o.id, MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: skins.get(&o.id).map_or(0, |m| m.0) }, v, g) }).collect();
             for (id, key, v, groups) in built {
                 let vb = if v.is_empty() { None } else { Some(self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("mesh"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX })) };
                 self.meshes.insert(id, GpuMesh { key, vb, groups });
@@ -503,19 +504,39 @@ fn morphed(o: &Object) -> Option<Vec<[f32; 3]>> {
     let m = &*o.mesh; let act: Vec<&Morph> = o.morphs.iter().filter(|k| k.weight != 0.0 && k.verts.len() == m.verts.len()).collect(); if act.is_empty() { return None; }
     Some(m.verts.par_iter().enumerate().map(|(i, b)| { let mut p = *b; for k in &act { for c in 0..3 { p[c] += k.weight * (k.verts[i][c] - b[c]); } } p }).collect())
 }
+/// Per skinned mesh: (hash of the joint matrices, `inverse(mesh world) * joint world * inverse bind` per joint). Empty when the scene has no skins.
+fn skin_mats(scene: &BuildScene) -> HashMap<ObjId, (u64, Vec<Mat4>)> {
+    let mut out = HashMap::new(); if !scene.objects.iter().any(|o| o.skin.is_some() && o.is_mesh()) { return out; }
+    let w = scene.world_matrices();
+    for (i, o) in scene.objects.iter().enumerate() {
+        let Some(sk) = o.skin.as_ref().filter(|s| o.is_mesh() && s.j.len() == o.mesh.verts.len() && s.w.len() == s.j.len()) else { continue };
+        let inv = w[i].inverse(); let mut h = 0u64;
+        let mats: Vec<Mat4> = sk.joints.iter().enumerate().map(|(k, id)| { let jw = scene.idx(*id).map_or(Mat4::IDENTITY, |ji| w[ji]); let m = inv * jw * sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array); for f in m.to_cols_array() { hash64(&mut h, f.to_bits() as u64); } m }).collect();
+        out.insert(o.id, (h | 1, mats));
+    }
+    out
+}
+/// Linear-blend skinned positions (on top of the shape-key blend), or the input unchanged without a skin.
+fn skinned(o: &Object, base: Option<Vec<[f32; 3]>>, mats: Option<&[Mat4]>) -> Option<Vec<[f32; 3]>> {
+    let (Some(mats), Some(sk)) = (mats, o.skin.as_ref()) else { return base };
+    let src: &[[f32; 3]] = base.as_deref().unwrap_or(&o.mesh.verts);
+    Some(src.par_iter().enumerate().map(|(i, p)| { let (j, w) = (sk.j[i], sk.w[i]); let v = Vec3::from(*p); let mut acc = Vec3::ZERO; let mut ws = 0.0;
+        for k in 0..4 { if w[k] > 0.0 { if let Some(m) = mats.get(j[k] as usize) { acc += w[k] * m.transform_point3(v); ws += w[k]; } } }
+        if ws > 1e-6 { (acc / ws).to_array() } else { *p } }).collect())
+}
 fn newell(verts: &[[f32; 3]], f: &super::emesh::Face) -> [f32; 3] {
     let mut n = Vec3::ZERO; let l = f.v.len();
     for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n.try_normalize().unwrap_or(Vec3::Y).to_array()
 }
-fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool) -> (Vec<Vertex>, Vec<Group>) {
+fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool, skin: Option<&[Mat4]>) -> (Vec<Vertex>, Vec<Group>) {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect();
     order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
     let counts: Vec<usize> = order.iter().map(|&f| m.faces[f as usize].v.len().saturating_sub(2) * 3).collect();
     let total: usize = counts.iter().sum();
     let mut groups: Vec<Group> = vec![]; let mut at = 0usize;
     for (k, &f) in order.iter().enumerate() { let mt = m.faces[f as usize].m; if groups.last().map(|g| g.mat != mt).unwrap_or(true) { groups.push(Group { mat: mt, start: at as u32, count: 0 }); } groups.last_mut().unwrap().count += counts[k] as u32; at += counts[k]; }
-    let disp = morphed(o); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
+    let disp = skinned(o, morphed(o), skin); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
     let mut slices: Vec<&mut [Vertex]> = Vec::with_capacity(order.len()); let mut rest: &mut [Vertex] = &mut verts;
     for &c in &counts { let (a, b) = rest.split_at_mut(c); slices.push(a); rest = b; }
     slices.par_iter_mut().zip(order.par_iter()).for_each(|(out, &fi)| {

@@ -136,6 +136,11 @@ impl Rig2d {
     fn set_chan(&mut self, t: Target, c: Chan, v: f32) -> bool { let ok = self.set_chan_nr(t, c, v); if ok { bump_rev(); self.dirty = true; self.refresh_pose(); } ok }
     /// `set_chan` without the pose refresh (callers that set several channels refresh once).
     fn set_chan_nr(&mut self, t: Target, c: Chan, v: f32) -> bool {
+        let ok = self.set_chan_one(t, c, v);
+        if ok { if let Target::Bone(b) = t { if let Some((o, m)) = self.mirror_of(b).and_then(|(o, l)| l.value(c, v).map(|m| (o, m))) { self.set_chan_one(Target::Bone(o), c, m); } } }
+        ok
+    }
+    fn set_chan_one(&mut self, t: Target, c: Chan, v: f32) -> bool {
         if self.mode == Mode::Animate {
             if let Target::Node(i) = t { if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) { self.status = "This layer follows bones — animate the bones instead".into(); return false; } }
             let Some(aid) = self.ensure_anim() else { return false }; let time = self.t;

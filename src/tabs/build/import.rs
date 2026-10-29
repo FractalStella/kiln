@@ -5,11 +5,11 @@
 //! * Nodes -> objects with their TRS and hierarchy; joints -> `Bone` objects; cameras, KHR lights, custom `extras` -> props.
 //! * Materials: base colour factor + texture (decoded in parallel into `Shared`), alpha mode, emissive, unlit, double sided.
 //! * Animations: translation / rotation / scale / morph weights -> `BuildScene::anims` (Animate clips). CUBICSPLINE is resampled at 30 fps.
-//! Not imported (the Build model has no equivalent): skin weights (only the joint hierarchy survives), smooth normals, sparse accessors beyond what `gltf` reads.
+//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the CPU by the renderer. Not imported (the Build model has no equivalent): smooth normals, sparse accessors beyond what `gltf` reads.
 use super::{emesh::*, model::*};
 use crate::tabs::{animate::clip::{self, Anim, Chan, Ease, Key}, Shared};
 use anyhow::{anyhow, Result};
-use glam::{Quat, Vec3};
+use glam::{Mat4, Quat, Vec3};
 use rayon::prelude::*;
 use std::{collections::HashMap, path::Path, sync::Arc};
 
@@ -32,15 +32,16 @@ fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec); Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }
 
-struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32> }
+struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32>, /** per welded vertex: joint indices + weights (empty when no primitive is skinned) */ vskin: Vec<([u16; 4], [f32; 4])> }
 
 fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) -> Built {
     let mut e = EMesh::default(); let mut weld: HashMap<[u32; 3], Vec<(Vec<u32>, u32)>> = HashMap::new();
-    let ntargets = m.primitives().map(|p| p.morph_targets().len()).max().unwrap_or(0); let mut deltas_abs: Vec<Vec<P3>> = vec![vec![]; ntargets];
+    let ntargets = m.primitives().map(|p| p.morph_targets().len()).max().unwrap_or(0); let mut deltas_abs: Vec<Vec<P3>> = vec![vec![]; ntargets]; let mut vskin: Vec<([u16; 4], [f32; 4])> = vec![]; let mut any_skin = false;
     for prim in m.primitives() {
         let r = prim.reader(|b| bufs.get(b.index()).map(|v| v.as_slice())); let Some(pos) = r.read_positions() else { continue }; let pos: Vec<[f32; 3]> = pos.collect();
         let uv: Vec<[f32; 2]> = r.read_tex_coords(0).map(|t| t.into_f32().collect()).unwrap_or_default(); let col: Vec<[f32; 3]> = r.read_colors(0).map(|c| c.into_rgb_f32().collect()).unwrap_or_default();
         let idx: Vec<u32> = r.read_indices().map(|i| i.into_u32().collect()).unwrap_or_else(|| (0..pos.len() as u32).collect());
+        let jw: Vec<([u16; 4], [f32; 4])> = match (r.read_joints(0), r.read_weights(0)) { (Some(j), Some(w)) => { any_skin = true; j.into_u16().zip(w.into_f32()).collect() } _ => vec![] };
         let tg: Vec<Vec<[f32; 3]>> = r.read_morph_targets().map(|(p, _, _)| p.map(|i| i.collect()).unwrap_or_default()).collect();
         let tris: Vec<[u32; 3]> = match prim.mode() {
             gltf::mesh::Mode::Triangles => idx.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
@@ -51,9 +52,10 @@ fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) 
         let mut map: HashMap<u32, u32> = HashMap::new();
         let mut vert = |i: u32, e: &mut EMesh, deltas_abs: &mut Vec<Vec<P3>>| -> u32 {
             if let Some(&v) = map.get(&i) { return v; }
-            let p = pos[i as usize]; let d: Vec<u32> = tg.iter().flat_map(|t| t.get(i as usize).map(|v| v.map(f32::to_bits)).unwrap_or([0; 3])).collect();
+            let p = pos[i as usize]; let sk = jw.get(i as usize).copied().unwrap_or(([0; 4], [0.0; 4])); let mut d: Vec<u32> = tg.iter().flat_map(|t| t.get(i as usize).map(|v| v.map(f32::to_bits)).unwrap_or([0; 3])).collect();
+            d.extend(sk.0.iter().map(|&x| x as u32)); d.extend(sk.1.iter().map(|x| x.to_bits()));
             let key = [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()]; let bucket = weld.entry(key).or_default();
-            let v = if let Some((_, v)) = bucket.iter().find(|(dd, _)| *dd == d) { *v } else { let v = e.verts.len() as u32; e.verts.push(p);
+            let v = if let Some((_, v)) = bucket.iter().find(|(dd, _)| *dd == d) { *v } else { let v = e.verts.len() as u32; e.verts.push(p); vskin.push(sk);
                 for (k, da) in deltas_abs.iter_mut().enumerate() { let dv = tg.get(k).and_then(|t| t.get(i as usize)).copied().unwrap_or([0.0; 3]); da.push([p[0] + dv[0], p[1] + dv[1], p[2] + dv[2]]); }
                 bucket.push((d, v)); v };
             map.insert(i, v); v };
@@ -69,7 +71,7 @@ fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) 
     }
     let names: Vec<String> = m.extras().as_ref().and_then(|x| serde_json::from_str::<serde_json::Value>(x.get()).ok()).and_then(|v| v.get("targetNames").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
     let morphs = deltas_abs.into_iter().enumerate().filter(|(_, d)| d.len() == e.verts.len() && !d.is_empty()).map(|(k, d)| (names.get(k).cloned().unwrap_or_else(|| format!("Key{}", k + 1)), d)).collect();
-    Built { mesh: Arc::new(e), morphs, weights: m.weights().map(|w| w.to_vec()).unwrap_or_default() }
+    Built { mesh: Arc::new(e), morphs, weights: m.weights().map(|w| w.to_vec()).unwrap_or_default(), vskin: if any_skin { vskin } else { vec![] } }
 }
 
 fn extras_props(x: &Option<Box<serde_json::value::RawValue>>) -> std::collections::BTreeMap<String, String> {
@@ -128,6 +130,14 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     }
     let root_nodes: Vec<gltf::Node> = match doc.default_scene().or_else(|| doc.scenes().next()) { Some(s) => s.nodes().collect(), None => { let kids: std::collections::HashSet<usize> = doc.nodes().flat_map(|n| n.children().map(|c| c.index()).collect::<Vec<_>>()).collect(); doc.nodes().filter(|n| !kids.contains(&n.index())).collect() } };
     for n in root_nodes { roots.push(make(n, None, scene, &meshes, &joints, &mut node_obj, &mut rep)); }
+    // skins: joint objects, inverse bind matrices and per-vertex weights of every skinned mesh node
+    for n in doc.nodes() {
+        let (Some(m), Some(sk)) = (n.mesh(), n.skin()) else { continue }; let (Some(&oid), b) = (node_obj.get(&n.index()), &meshes[m.index()]) else { continue };
+        if b.vskin.is_empty() || b.vskin.len() != b.mesh.verts.len() { rep.warnings.push(format!("{}: skin weights not imported", n.name().unwrap_or("mesh"))); continue; }
+        let joints: Vec<ObjId> = sk.joints().filter_map(|j| node_obj.get(&j.index()).copied()).collect(); if joints.len() != sk.joints().count() { continue; }
+        let ibm: Vec<[f32; 16]> = match sk.reader(|b| bufs.get(b.index()).map(|v| v.as_slice())).read_inverse_bind_matrices() { Some(it) => it.map(|m| { let mut o = [0.0; 16]; for c in 0..4 { for r in 0..4 { o[c * 4 + r] = m[c][r]; } } o }).collect(), None => vec![Mat4::IDENTITY.to_cols_array(); joints.len()] };
+        scene.obj_mut(oid).unwrap().skin = Some(Skin { joints, ibm, j: b.vskin.iter().map(|v| v.0).collect(), w: b.vskin.iter().map(|v| v.1).collect() });
+    }
     scene.reindex();
     // animations
     for (ai, a) in doc.animations().enumerate() {
