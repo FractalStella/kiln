@@ -9,6 +9,7 @@ struct U {
   mi: vec4<f32>,            // init0, init1, init2, clip enabled
   clip: vec4<f32>,          // clip base rect
   flags: vec4<u32>,         // mask enabled bits (x), mask looked up in stage pixels instead of layer-original doc px (y: runtime masks), z: liquid bits (1 = refraction + glow textures, 2 = glow is screened instead of added), w: colour is a premultiplied group buffer
+  shade: vec4<f32>,         // soft shading: strength (x, 0 = off), light dir (y,z), blur radius (w)
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var samp: sampler;
