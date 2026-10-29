@@ -125,20 +125,20 @@ impl Doc {
                             let start = out.len(); go(d, children, pose, anim, t, fx, to_px, out, ea);
                             if out.len() > start {
                                 let (color, geo) = (out[start].color, out[start].geo);
-                                let mk = |grp, opacity, blend| DrawLayer { grp, color, geo, positions: vec![], src: [0.0; 4], opacity, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
+                                let mk = |grp, opacity, blend| DrawLayer { shade: [0.0; 4], grp, color, geo, positions: vec![], src: [0.0; 4], opacity, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
                                 out.insert(start, mk(GRP_BEGIN, ea / base, gp.blend())); out.push(mk(GRP_END, 1.0, Blend::Normal));
                             }
                         } else { go(d, children, pose, anim, t, fx, to_px, out, base) }
                     }
                     Kind::Layer(l) => {
-                        if d.fx.is_effect(id) { if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) { out.push(DrawLayer { grp: 0, color: &l.color, geo: &l.geo, positions: vec![], src: l.src, opacity: pose.nodes[id].eff_alpha / base, blend: l.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: d.ext.rt_masks_stage(d, id, pose, to_px), fx: Some(p) }); } continue; }
+                        if d.fx.is_effect(id) { if let Some(p) = d.fx.effect_pass(id, anim, t).filter(|_| fx || anim.is_none()) { out.push(DrawLayer { shade: [0.0; 4], grp: 0, color: &l.color, geo: &l.geo, positions: vec![], src: l.src, opacity: pose.nodes[id].eff_alpha / base, blend: l.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: d.ext.rt_masks_stage(d, id, pose, to_px), fx: Some(p) }); } continue; }
                         let def = d.deform(id, anim, t, pose, fx);
                         let ldrv = d.drive_eval_node(id, anim, t); if ldrv.has_liquid(id) { d.ext.prepare_liquid_driven(l, id, fx, t, &ldrv); } else { d.ext.prepare_liquid(l, id, fx, t); }
                         let positions: Vec<[f32; 2]> = def.world.iter().map(|p| to_px(*p)).collect();
                         let rt_masks = d.ext.rt_masks(d, id, pose, to_px, &positions);
                         let clip = l.clip.and_then(|c| d.layer(c).map(|b| (&b.color, b.src)));
                         let mut tint = l.tint; if let Some((c, a)) = def.tint { for k in 0..3 { tint[k] *= 1.0 + (c[k] - 1.0) * a; } }
-                        out.push(DrawLayer { grp: 0, color: &l.color, geo: &l.geo, positions, src: l.src, opacity: def.alpha / base, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip, rt_masks, fx: d.fx.layer_pass(id, anim, t).filter(|_| fx || anim.is_none()) });
+                        out.push(DrawLayer { shade: l.mesh.shade.uniform(), grp: 0, color: &l.color, geo: &l.geo, positions, src: l.src, opacity: def.alpha / base, blend: l.blend, tint, masks: l.masks.iter().map(|m| &**m).collect(), clip, rt_masks, fx: d.fx.layer_pass(id, anim, t).filter(|_| fx || anim.is_none()) });
                     }
                 }
             }
@@ -155,7 +155,7 @@ impl Doc {
     }
     /// Resize a layer's grid mesh (drops rest offsets, deform keys and skin weights, which no longer fit).
     pub fn set_grid(&mut self, g: &Gpu, id: Id, cols: u32, rows: u32) {
-        if let Some(l) = self.layer_mut(id) { let m = &l.mesh; l.mesh = Mesh { cols: cols.clamp(1, 120), rows: rows.clamp(1, 120), tight: false, detail: m.detail, density: m.density, margin: m.margin, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
+        if let Some(l) = self.layer_mut(id) { let m = &l.mesh; l.mesh = Mesh { cols: cols.clamp(1, 120), rows: rows.clamp(1, 120), tight: false, detail: m.detail, density: m.density, margin: m.margin, shade: m.shade, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
         for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.ffd.clear(); } }
     }
     /// Replace a layer's mesh with a contour-fitted triangle mesh built from its alpha (reads the layer's pixels back once). Drops offsets and deform keys;
@@ -168,7 +168,7 @@ impl Doc {
         let (x0, y1) = (-pv[0] * w as f32, (1.0 - pv[1]) * h as f32);
         let rest: Vec<f32> = mg.pts.iter().flat_map(|p| [x0 + p[0], y1 - p[1]]).collect(); let counts = (mg.pts.len(), mg.tris.len() / 3);
         let bound: Option<Vec<u32>> = l.bind.as_ref().map(|b| b.bones.clone());
-        if let Some(l) = self.layer_mut(id) { l.mesh = Mesh { cols: l.mesh.cols.max(1), rows: l.mesh.rows.max(1), off: vec![], tight: true, contour: true, rest, tris: mg.tris, detail, density, margin, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
+        if let Some(l) = self.layer_mut(id) { l.mesh = Mesh { cols: l.mesh.cols.max(1), rows: l.mesh.rows.max(1), off: vec![], tight: true, contour: true, rest, tris: mg.tris, detail, density, margin, shade: l.mesh.shade, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
         for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.ffd.clear(); } }
         if let Some(b) = bound { self.auto_bind(id, &b, 2.0); }
         Ok(counts)

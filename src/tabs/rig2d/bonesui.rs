@@ -34,8 +34,8 @@ impl Rig2d {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
                 ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0); ui.spacing_mut().item_spacing.x = 3.0;
                     let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); }
-                    let txt = format!("{} {name}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" });
-                    let r = ui.add(egui::Button::new(txt).selected(sb.contains(id)).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent.");
+                    let nb = app.bound_count(*id); let txt = format!("{} {name}{}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" }, if nb > 0 { format!("  [{nb}]") } else { String::new() });
+                    let r = ui.add(egui::Button::new(txt).selected(sb.contains(id)).sense(egui::Sense::click_and_drag())).on_hover_text(format!("{nb} layer(s) skinned to this bone. Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent."));
                     if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);
                     if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } }

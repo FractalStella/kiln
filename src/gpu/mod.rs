@@ -51,6 +51,8 @@ impl LayerGeo {
 }
 pub const GRP_BEGIN: u8 = 1; pub const GRP_END: u8 = 2;
 pub struct DrawLayer<'a> {
+    /// soft mesh shading (strength, light x, light y, blur px); strength 0 = off
+    pub shade: [f32; 4],
     pub color: &'a GpuTex, pub geo: &'a LayerGeo, pub positions: Vec<[f32; 2]>, pub src: [f32; 4], pub opacity: f32, pub blend: Blend, pub tint: [f32; 3],
     pub masks: Vec<&'a GpuMask>, pub clip: Option<(&'a GpuTex, [f32; 4])>,
     /// Runtime (editable, vector) masks, already rasterised in TARGET pixels; applied after the imported `masks`.
@@ -63,7 +65,7 @@ pub struct DrawLayer<'a> {
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct LayerU { rect: [f32; 4], stage: [f32; 2], opacity: f32, mode: u32, tint: [f32; 4], m0: [f32; 4], m1: [f32; 4], m2: [f32; 4], mi: [f32; 4], clip: [f32; 4], flags: [u32; 4] }
+struct LayerU { rect: [f32; 4], stage: [f32; 2], opacity: f32, mode: u32, tint: [f32; 4], m0: [f32; 4], m1: [f32; 4], m2: [f32; 4], mi: [f32; 4], clip: [f32; 4], flags: [u32; 4], shade: [f32; 4] }
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct BgU { color: [f32; 4], transparent: u32, _p: [u32; 3] }
@@ -131,7 +133,7 @@ impl Compositor {
         let (m0, m1, m2) = (m(0), m(1), m(2));
         let mut flags = 0u32; if m0.is_some() { flags |= 1 } if m1.is_some() { flags |= 2 } if m2.is_some() { flags |= 4 } if l.clip.is_some() { flags |= 8 }
         let u = LayerU { rect: l.src, stage: [w as f32, h as f32], opacity: l.opacity, mode: l.blend.index(), tint: [l.tint[0], l.tint[1], l.tint[2], refr.as_ref().map_or(0.0, |r| r.strength)], m0: mrect(m0), m1: mrect(m1), m2: mrect(m2),
-            mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1, premul as u32] };
+            mi: [m0.map_or(1.0, |m| m.init), m1.map_or(1.0, |m| m.init), m2.map_or(1.0, |m| m.init), 0.0], clip: l.clip.map(|c| c.1).unwrap_or([0.0; 4]), flags: [flags, stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2, refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1, premul as u32], shade: l.shade };
         let ub = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&u), usage: wgpu::BufferUsages::UNIFORM });
         let rv = refr.as_ref().map(|r| &r.refr.view).unwrap_or(&self.dummy_rgba.view); let gv = refr.as_ref().map(|r| &r.glow.view).unwrap_or(&self.dummy_rgba.view);
         let fx_view = l.fx.as_ref().map(|fp| fxr.layer(enc, fp, l.color));
@@ -208,7 +210,7 @@ impl Compositor {
                 GRP_END => {
                     let Some(b) = open.pop() else { continue }; let Some(bb) = info[b].1 else { continue };
                     let begin = &layers[b]; let (wf, hf) = (w as f32, h as f32);
-                    let gl = DrawLayer { color: &pool[open.len() + 1].stage, geo: &self.full_geo, positions: vec![[0.0, 0.0], [wf, 0.0], [0.0, hf], [wf, hf]], src: [0.0, 0.0, wf, hf], opacity: begin.opacity, blend: begin.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None, grp: 0 };
+                    let gl = DrawLayer { shade: [0.0; 4], color: &pool[open.len() + 1].stage, geo: &self.full_geo, positions: vec![[0.0, 0.0], [wf, 0.0], [0.0, hf], [wf, hf]], src: [0.0, 0.0, wf, hf], opacity: begin.opacity, blend: begin.blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None, grp: 0 };
                     self.draw_layer(&mut enc, &mut fxr, &pool[open.len()], &gl, bb, true); continue;
                 }
                 _ => {}

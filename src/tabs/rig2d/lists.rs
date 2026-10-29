@@ -20,6 +20,7 @@ impl Rig2d {
                 self.tree_opacity(ui, id, selected, sn);
                 let tint = if hidden { theme::BONE3 } else if selected { theme::EMBER_HI } else { theme::BONE2 };
                 if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_cam { "camera" } else if is_group { "group" } else if is_fx { "effect" } else if is_liq { "liquid" } else { "box" }, tint); }
+                if !is_group { self.bound_icon(ui, id, tint); }
                 let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };
                 if is_group {
                     let resp = egui::CollapsingHeader::new(text).id_salt(id).default_open(true).show(ui, |ui| { self.layer_tree_ui(ui, kids, sn); });
@@ -58,6 +59,7 @@ impl Rig2d {
             if ui.button("Hide selected").clicked() { self.selection_set_hidden(&nodes, true); ui.close(); return; }
             if ui.button("Show selected").clicked() { self.selection_set_hidden(&nodes, false); ui.close(); return; }
             if ui.button("Group  (Ctrl+G)").clicked() { self.group_selection(); ui.close(); return; }
+            if self.multi_actions_menu(ui, &nodes) { ui.close(); return; }
             if ui.button("Duplicate  (Ctrl+D)").clicked() { self.duplicate_selection(); ui.close(); return; }
             let mut pick = None; ui.menu_button("Blend mode", |ui| { for b in Blend::ALL { if ui.button(b.label()).clicked() { pick = Some(b); ui.close(); } } });
             if let Some(b) = pick { self.selection_set_blend(b); ui.close(); return; }
@@ -95,6 +97,8 @@ impl Rig2d {
                 let all_locked = nodes.iter().all(|i| self.node_locked(*i)) && bones.iter().all(|b| self.bone_locked(*b));
                 if ui.small_button(if all_locked { "Unlock all" } else { "Lock all" }).on_hover_text("Locked items cannot be picked or moved on the canvas").clicked() { self.set_locks(&nodes, &bones, !all_locked); }
                 if nodes.len() > 1 && ui.small_button("Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked() { self.group_selection(); }
+                if nodes.len() > 1 && ui.small_button("Group meshes").on_hover_text("Group the layers and bind them all to the same bones (deform group)").clicked() { self.group_meshes(); }
+                if nodes.len() > 1 && ui.small_button("Merge").on_hover_text("Rasterise the selected layers into one layer").clicked() { self.merge_selection(); }
                 if !nodes.is_empty() && ui.small_button("Duplicate").on_hover_text("Copy the selected layers / groups (Ctrl+D)").clicked() { self.duplicate_selection(); }
                 if ui.small_button("Delete").on_hover_text("Delete the whole selection (Del)").clicked() { self.request_delete(); }
             });

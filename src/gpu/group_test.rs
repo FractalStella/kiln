@@ -13,10 +13,10 @@ fn fix(g: &Gpu) -> Fix {
     Fix { bg: solid(BGC, N, N), a: solid(AC, 36, 36), b: solid(BC, 36, 36), geo: LayerGeo::new(g, 1, 1), geo_a: LayerGeo::new(g, 1, 1), geo_b: LayerGeo::new(g, 1, 1) }
 }
 fn rect<'a>(f: &'a Fix, t: &'a GpuTex, r: [f32; 4], blend: Blend) -> DrawLayer<'a> {
-    DrawLayer { grp: 0, color: t, geo: if std::ptr::eq(t, &f.a) { &f.geo_a } else if std::ptr::eq(t, &f.b) { &f.geo_b } else { &f.geo }, positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]], src: [r[0], r[1], r[2] - r[0], r[3] - r[1]], opacity: 1.0, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None }
+    DrawLayer { shade: [0.0; 4], grp: 0, color: t, geo: if std::ptr::eq(t, &f.a) { &f.geo_a } else if std::ptr::eq(t, &f.b) { &f.geo_b } else { &f.geo }, positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]], src: [r[0], r[1], r[2] - r[0], r[3] - r[1]], opacity: 1.0, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None }
 }
 fn marker<'a>(f: &'a Fix, begin: bool, opacity: f32, blend: Blend) -> DrawLayer<'a> {
-    DrawLayer { grp: if begin { GRP_BEGIN } else { GRP_END }, color: &f.a, geo: &f.geo, positions: vec![], src: [0.0; 4], opacity, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None }
+    DrawLayer { shade: [0.0; 4], grp: if begin { GRP_BEGIN } else { GRP_END }, color: &f.a, geo: &f.geo, positions: vec![], src: [0.0; 4], opacity, blend, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None }
 }
 fn inside(r: [f32; 4], x: u32, y: u32) -> bool { (x as f32) >= r[0] && (x as f32) < r[2] && (y as f32) >= r[1] && (y as f32) < r[3] }
 fn f(c: [u8; 3]) -> [f64; 3] { [c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0] }

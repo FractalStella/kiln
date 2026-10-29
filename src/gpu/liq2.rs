@@ -116,7 +116,7 @@ mod tests {
                 let mut l = Liquid::new(if mode == Mode::Jet { vec![[-190.0, 100.0], [150.0, -120.0]] } else { vec![[-180.0, 30.0], [180.0, 10.0]] }, sc); l.v2.mode = mode; liquid2::apply_preset(&mut l, name); l.recenter();
                 let (w, h) = l.size(); let tex = super::procs::rgba_target(&g, w, h); draw(&g, &tex, &l, l.settled_t());
                 let (x0, y0) = (cw as f32 / 2.0 - w as f32 / 2.0, ch as f32 / 2.0 - h as f32 / 2.0);
-                let rect = |t: &GpuTex, gm: &LayerGeo, r: [f32; 4]| DrawLayer { grp: 0, color: unsafe { &*(t as *const GpuTex) }, geo: unsafe { &*(gm as *const LayerGeo) }, positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]], src: [r[0], r[1], r[2] - r[0], r[3] - r[1]], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
+                let rect = |t: &GpuTex, gm: &LayerGeo, r: [f32; 4]| DrawLayer { shade: [0.0; 4], grp: 0, color: unsafe { &*(t as *const GpuTex) }, geo: unsafe { &*(gm as *const LayerGeo) }, positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]], src: [r[0], r[1], r[2] - r[0], r[3] - r[1]], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
                 comp.compose(&[rect(&bg, &geo, [0.0, 0.0, cw as f32, ch as f32]), rect(&tex, &geo_l, [x0, y0, x0 + w as f32, y0 + h as f32])], [0.0; 3], false);
                 let px = comp.read_display(); let (cx, cy) = ((ni % cols) * cw as usize, (ni / cols) * ch as usize);
                 for y in 0..ch as usize { let d = ((cy + y) * sw + cx) * 4; sheet[d..d + cw as usize * 4].copy_from_slice(&px[y * cw as usize * 4..(y + 1) * cw as usize * 4]); }

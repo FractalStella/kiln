@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome;
+ mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -220,7 +220,7 @@ impl Rig2d {
     fn ungroup(&mut self, id: Id) {
         let Some(doc) = self.doc.as_mut() else { return }; let Kind::Group { children } = &doc.nodes[id].kind else { return }; let kids = children.clone(); let parent = doc.nodes[id].parent;
         for k in kids { let _ = k; }
-        self.sel = Sel::Node(id);
+        self.sel = Sel::Node(id); if let Some(d) = self.doc.as_mut() { d.ext.deform.remove(&id); }
         let kids: Vec<Id> = self.doc.as_ref().unwrap().children(id).to_vec();
         for k in kids { self.reparent(k, parent); }
         self.delete_sel();

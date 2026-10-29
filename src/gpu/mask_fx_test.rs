@@ -9,12 +9,12 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
     let mut c = Compositor::new(&g); c.resize(64, 64);
     let px: Vec<u8> = (0..64 * 64).flat_map(|_| [200u8, 40, 40, 255]).collect(); let tex = GpuTex::rgba8(&g, 64, 64, &px); let geo = LayerGeo::new(&g, 1, 1);
     let quad = || vec![[0.0, 0.0], [64.0, 0.0], [0.0, 64.0], [64.0, 64.0]];
-    let base = || DrawLayer { grp: 0, color: &tex, geo: &geo, positions: quad(), src: [0.0, 0.0, 64.0, 64.0], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
+    let base = || DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: quad(), src: [0.0, 0.0, 64.0, 64.0], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
     let mut st = FxStack::new("t"); st.add("tint_emit"); st.items[0].colors.insert("tint".into(), [0.0, 0.0, 1.0]);
     // mask: left half passes (coverage 1), right half blocks
     let m: Vec<u8> = (0..64 * 64).map(|i| if i % 64 < 32 { 255 } else { 0 }).collect();
     let mask = Arc::new(GpuMask { tex: GpuTex::r8(&g, 64, 64, &m), x: 0, y: 0, init: 0.0 });
-    let adj = |rt: Vec<Arc<GpuMask>>| DrawLayer { grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: rt, fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
+    let adj = |rt: Vec<Arc<GpuMask>>| DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: rt, fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
     let at = |p: &[u8], x: usize, y: usize| { let i = (y * 64 + x) * 4; [p[i], p[i + 1], p[i + 2], p[i + 3]] };
     c.compose(&[base()], [0.0; 3], true); let plain = c.read_display();
     c.compose(&[base(), adj(vec![])], [0.0; 3], true); let unmasked = c.read_display();

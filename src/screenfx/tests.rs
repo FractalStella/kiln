@@ -56,19 +56,19 @@ fn validate(src: &str) -> Result<(), String> {
     let mut c = Compositor::new(&g); c.resize(64, 64);
     let px: Vec<u8> = (0..32 * 32).flat_map(|_| [200u8, 40, 40, 255]).collect(); let tex = GpuTex::rgba8(&g, 32, 32, &px); let geo = LayerGeo::new(&g, 1, 1);
     let quad = |x: f32, y: f32| vec![[x, y], [x + 32.0, y], [x, y + 32.0], [x + 32.0, y + 32.0]];
-    let layer = |fx: Option<FxPass>| DrawLayer { grp: 0, color: &tex, geo: &geo, positions: quad(16.0, 16.0), src: [0.0, 0.0, 32.0, 32.0], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx };
+    let layer = |fx: Option<FxPass>| DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: quad(16.0, 16.0), src: [0.0, 0.0, 32.0, 32.0], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx };
     let at = |p: &[u8], x: usize, y: usize| { let i = (y * 64 + x) * 4; [p[i], p[i + 1], p[i + 2], p[i + 3]] };
     c.compose(&[layer(None)], [0.0; 3], true); let base = c.read_display();
     assert_eq!(at(&base, 30, 30)[3], 255); assert_eq!(at(&base, 2, 2)[3], 0);
     // effect layer: blue emission over everything below, masked by alpha
     let mut st = FxStack::new("t"); let u = st.add("tint_emit"); st.items[0].colors.insert("tint".into(), [0.0, 0.0, 1.0]); let _ = u;
     let mut it = st.items[0].clone(); it.mask = 1; st.items[0] = it;
-    let adj = DrawLayer { grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
+    let adj = DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 1.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
     c.compose(&[layer(None), adj], [0.0; 3], true); let out = c.read_display();
     assert!(at(&out, 30, 30)[2] > at(&base, 30, 30)[2] + 100, "blue added on content: {:?}", at(&out, 30, 30));
     assert_eq!(at(&out, 2, 2)[3], 0, "mask by content leaves empty pixels alone");
     // opacity 0 = no change
-    let adj0 = DrawLayer { grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 0.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
+    let adj0 = DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 0.0, blend: crate::model::Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };
     c.compose(&[layer(None), adj0], [0.0; 3], true); assert_eq!(c.read_display(), base);
     // per-layer shader: posterize-free check with tint multiply -> red channel killed
     let mut ls = FxStack::new("l"); ls.add("tint_emit"); ls.items[0].params.insert("mode".into(), 0.0); ls.items[0].colors.insert("tint".into(), [0.0, 1.0, 0.0]);

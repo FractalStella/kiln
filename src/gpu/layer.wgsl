@@ -71,6 +71,20 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
   if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }   // isolated-group result: premultiplied -> straight
+  if (u.shade.x > 0.0 && c.a > 0.0) {   // soft shading: lighting from the gradient of a blurred alpha height field
+    let dim = vec2<f32>(textureDimensions(color_tex)); let r = u.shade.w;
+    var g = vec2<f32>(0.0);
+    for (var j = -1; j <= 1; j = j + 1) { for (var i = -1; i <= 1; i = i + 1) {
+      let o = vec2<f32>(f32(i), f32(j)) * r; let w = select(1.0, 2.0, i == 0 && j == 0);
+      let px = textureSampleLevel(color_tex, samp, in.uv + vec2<f32>(r, 0.0) / dim + o / dim, 0.0).a - textureSampleLevel(color_tex, samp, in.uv - vec2<f32>(r, 0.0) / dim + o / dim, 0.0).a;
+      let py = textureSampleLevel(color_tex, samp, in.uv + vec2<f32>(0.0, r) / dim + o / dim, 0.0).a - textureSampleLevel(color_tex, samp, in.uv - vec2<f32>(0.0, r) / dim + o / dim, 0.0).a;
+      g = g + w * vec2<f32>(px, py);
+    } }
+    g = g / 10.0;
+    let n = normalize(vec3<f32>(-g.x * 2.0, -g.y * 2.0, 1.0)); let l = normalize(vec3<f32>(u.shade.y * 0.7, u.shade.z * 0.7, 0.7));
+    let k = dot(n, l) - l.z;
+    c = vec4<f32>(clamp(c.rgb * (1.0 + u.shade.x * k * 2.0), vec3<f32>(0.0), vec3<f32>(1.0)), c.a);
+  }
   var am = u.opacity;
   am = am * mask_at(mask0, u.m0, u.mi.x, (u.flags.x & 1u) != 0u, select(in.doc, in.pos.xy, (u.flags.y & 1u) != 0u));
   am = am * mask_at(mask1, u.m1, u.mi.y, (u.flags.x & 2u) != 0u, select(in.doc, in.pos.xy, (u.flags.y & 2u) != 0u));

@@ -77,7 +77,7 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return }; if doc.layer(id).is_none() || doc.bones.is_empty() { return; }
         let ids: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
         if self.wp_bone.map_or(true, |b| !ids.contains(&b)) { self.wp_bone = Some(if let Sel::Bone(b) = self.sel { b } else { ids[0] }); }
-        if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let sh = self.sharp; if let Some(d) = self.doc.as_mut() { d.auto_bind(id, &ids, sh); } bump_rev(); self.status = format!("Weights: skinned the layer to {} bones with automatic weights - paint to refine", ids.len()); self.commit(); }
+        if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in tg { d.auto_bind(t, &ids, sh); } } bump_rev(); self.status = format!("Weights: skinned the layer to {} bones with automatic weights - paint to refine", ids.len()); self.commit(); }
     }
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let clip = painter.clip_rect();
@@ -162,14 +162,16 @@ impl Rig2d {
             { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(220.0), 34.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
               let pts: Vec<Pos2> = (0..=40).map(|i| { let x = i as f32 / 40.0; pos2(rect.min.x + 4.0 + x * (rect.width() - 8.0), rect.max.y - 4.0 - falloff(self.x.soft_curve, x) * (rect.height() - 8.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI))); }
             ui.horizontal(|ui| { ui.label("pivot"); for (l, x, y) in [("ctr", 0.5, 0.5), ("bottom", 0.5, 0.0), ("top", 0.5, 1.0), ("left", 0.0, 0.5), ("right", 1.0, 0.5)] { if ui.small_button(l).clicked() { self.set_pivot(id, x, y); } } if ui.small_button("pick").clicked() { self.tool = Tool::Pivot; } });
+            self.shade_ui(ui, id);
             let bones: Vec<(u32, String)> = self.doc.as_ref().unwrap().bones.iter().map(|b| (b.id, b.name.clone())).collect();
             if bones.is_empty() { ui.weak("Draw bones (B) to skin this layer."); } else {
                 if self.bind_set.is_empty() { self.bind_set = bones.iter().map(|b| b.0).collect(); }
                 ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { let mut on = self.bind_set.contains(bid); if ui.checkbox(&mut on, bn).changed() { if on { self.bind_set.insert(*bid); } else { self.bind_set.remove(bid); } } } });
                 ui.add(egui::Slider::new(&mut self.sharp, 0.5..=8.0).text("sharpness"));
                 let bound = self.doc.as_ref().unwrap().layer(id).is_some_and(|l| l.bind.is_some());
-                ui.horizontal(|ui| { if ui.button(if bound { "Re-bind (auto weights)" } else { "Bind (auto weights)" }).clicked() { let set: Vec<u32> = bones.iter().map(|b| b.0).filter(|b| self.bind_set.contains(b)).collect(); let sh = self.sharp; if let Some(d) = self.doc.as_mut() { d.auto_bind(id, &set, sh); } bump_rev(); self.commit(); }
-                    if ui.button("Unbind").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.bind = None; } bump_rev(); self.commit(); } });
+                if self.bind_targets(id).len() > 1 { ui.label(egui::RichText::new(format!("Bind / Unbind apply to all {} selected layers", self.bind_targets(id).len())).small().color(theme::BONE3)); }
+                ui.horizontal(|ui| { if ui.button(if bound { "Re-bind (auto weights)" } else { "Bind (auto weights)" }).clicked() { let set: Vec<u32> = bones.iter().map(|b| b.0).filter(|b| self.bind_set.contains(b)).collect(); let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in &tg { if !d.ext.scene.attach.contains_key(t) { d.auto_bind(*t, &set, sh); } } } self.status = format!("Bound {} layer(s) to {} bone(s)", tg.len(), set.len()); bump_rev(); self.commit(); }
+                    if ui.button("Unbind").clicked() { for t in self.bind_targets(id) { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(t)) { l.bind = None; } } bump_rev(); self.commit(); } });
                 ui.separator(); ui.label(egui::RichText::new("Weight brush (W)").strong());
                 ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } });
                 ui.horizontal(|ui| { for (m, l) in [(0u8, "add"), (1, "subtract"), (2, "smooth")] { ui.selectable_value(&mut self.wp_mode, m, l); } });

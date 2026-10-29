@@ -27,11 +27,19 @@ pub struct Mesh {
     pub cols: u32, pub rows: u32, pub off: Vec<f32>, #[serde(default)] pub tight: bool,
     #[serde(default)] pub contour: bool, #[serde(default)] pub rest: Vec<f32>, #[serde(default)] pub tris: Vec<u32>,
     #[serde(default = "d_detail")] pub detail: f32, #[serde(default)] pub density: f32, #[serde(default = "d_margin")] pub margin: f32,
+    #[serde(default)] pub shade: Shade,
     #[serde(skip)] pub keep: Vec<bool>, #[serde(skip)] pub uv: Vec<f32>, #[serde(skip)] pub idx: Vec<u32>,
 }
+/// Soft shading of a mesh: a lighting term from a blurred height field of the layer alpha (`soft` = blur radius in texels), light at `angle` degrees (0 = from the right, 90 = from above).
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(default)]
+pub struct Shade { pub on: bool, pub strength: f32, pub angle: f32, pub soft: f32 }
+impl Default for Shade { fn default() -> Self { Shade { on: false, strength: 0.6, angle: 135.0, soft: 6.0 } } }
+impl Shade { /// uniform block for the compositor: (strength, light x, light y in texture space, blur radius); strength 0 = off
+    pub fn uniform(&self) -> [f32; 4] { if !self.on || self.strength <= 0.0 { return [0.0; 4]; } let a = self.angle.to_radians(); [self.strength, a.cos(), -a.sin(), self.soft.max(0.5)] } }
 fn d_detail() -> f32 { 3.0 }
 fn d_margin() -> f32 { 2.0 }
-impl Default for Mesh { fn default() -> Self { Mesh { cols: 0, rows: 0, off: vec![], tight: false, contour: false, rest: vec![], tris: vec![], detail: 3.0, density: 0.0, margin: 2.0, keep: vec![], uv: vec![], idx: vec![] } } }
+impl Default for Mesh { fn default() -> Self { Mesh { cols: 0, rows: 0, off: vec![], tight: false, contour: false, rest: vec![], tris: vec![], detail: 3.0, density: 0.0, margin: 2.0, shade: Shade::default(), keep: vec![], uv: vec![], idx: vec![] } } }
 impl Mesh {
     /// Is grid cell (i, j) part of the mesh? (everything is, unless the mesh was trimmed to the layer's opaque area)
     pub fn kept(&self, i: usize, j: usize) -> bool { self.keep.is_empty() || self.keep.get(j * self.cols as usize + i).copied().unwrap_or(true) }

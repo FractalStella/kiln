@@ -60,7 +60,7 @@ fn run(g: &Gpu, comp: &mut Compositor, mode: Blend, ab: f64, a: f64) -> Vec<u8> 
     let spx: Vec<u8> = (0..w * h).flat_map(|i| { let c = ramp_s(i / w); [(c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (a * 255.0).round() as u8] }).collect();
     let (bt, st) = (GpuTex::rgba8(g, w, h, &bpx), GpuTex::rgba8(g, w, h, &spx)); let geo = LayerGeo::new(g, 1, 1);
     let quad = vec![[0.0, 0.0], [w as f32, 0.0], [0.0, h as f32], [w as f32, h as f32]];
-    let dl = |t: &'static GpuTex, m: Blend| DrawLayer { grp: 0, color: unsafe { &*(t as *const GpuTex) }, geo: unsafe { &*(&geo as *const LayerGeo) }, positions: quad.clone(), src: [0.0, 0.0, w as f32, h as f32], opacity: 1.0, blend: m, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
+    let dl = |t: &'static GpuTex, m: Blend| DrawLayer { shade: [0.0; 4], grp: 0, color: unsafe { &*(t as *const GpuTex) }, geo: unsafe { &*(&geo as *const LayerGeo) }, positions: quad.clone(), src: [0.0, 0.0, w as f32, h as f32], opacity: 1.0, blend: m, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
     let bt: &'static GpuTex = Box::leak(Box::new(bt)); let st: &'static GpuTex = Box::leak(Box::new(st));
     comp.compose(&[dl(bt, Blend::Normal), dl(st, mode)], [0.0; 3], true);
     comp.read_display()

@@ -14,12 +14,12 @@ impl Rig2d {
         if !self.ext_ui.gtex.contains_key(&key) { self.ext_ui.gtex.retain(|k, _| k.0 != t.id); self.ext_ui.gtex.insert(key, GpuTex::rgba8(&self.gpu, t.w.max(1), t.h.max(1), &t.rgba)); }
         self.ext_ui.gtex.get(&key)
     }
-    fn link_new_node(&mut self, id: Id, parent: Option<Id>, after: Option<Id>) {
+    pub(super) fn link_new_node(&mut self, id: Id, parent: Option<Id>, after: Option<Id>) {
         let Some(doc) = self.doc.as_mut() else { return };
         let siblings = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots };
         match after.and_then(|a| siblings.iter().position(|x| *x == a)) { Some(i) => siblings.insert(i + 1, id), None => siblings.push(id) }
     }
-    fn blank_layer(&self, name: &str, parent: Option<Id>, xf: Xf, w: u32, h: u32, color: GpuTex, rgba: Option<&[u8]>) -> Node {
+    pub(super) fn blank_layer(&self, name: &str, parent: Option<Id>, xf: Xf, w: u32, h: u32, color: GpuTex, rgba: Option<&[u8]>) -> Node {
         let (cols, rows) = (((w as f32 / 48.0).round() as u32).clamp(2, 12), ((h as f32 / 48.0).round() as u32).clamp(2, 12));
         let pick = match rgba { Some(px) => PickMask::from_rgba(w, h, px), None => PickMask { w: (w + 7) / 8, h: (h + 7) / 8, a: vec![255; (((w + 7) / 8) * ((h + 7) / 8)) as usize] } };
         Node { name: name.into(), parent, hidden: false, xf, kind: Kind::Layer(LayerData { w, h, pivot: [0.5, 0.5], src: [0.0, 0.0, w as f32, h as f32], blend: Blend::Normal, tint: [1.0; 3], color, geo: LayerGeo::new(&self.gpu, cols, rows), masks: vec![], clip: None, mesh: Mesh { cols, rows, ..Default::default() }, bind: None, fx: vec![], pick }) }

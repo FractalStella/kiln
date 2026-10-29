@@ -22,6 +22,8 @@ pub struct Ext {
     #[serde(default)] pub rigx: crate::rig::drive::RigX,
     /// Locked layers / groups (cannot be picked, box-selected or moved on the canvas) and locked bones; sorted sets keep the undo snapshots stable.
     #[serde(default)] pub locked: std::collections::BTreeSet<usize>,
+    /// Deform groups: groups whose layers share one bone binding (see multi.rs)
+    #[serde(default)] pub deform: std::collections::BTreeSet<usize>,
     #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
     /// Spline bend deformers (+ portals), see bend.rs
     #[serde(default)] pub bends: Vec<super::bend::Bend>,
