@@ -178,6 +178,37 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 /// Note for the export status when a whole-picture filter (or another active effect layer) is in the document: frame exports render the whole
 /// canvas (effects work in stage coordinates), glTF cannot carry it at all.
+/// Godot bundle (.zip): the .glb plus every effect as Godot shader files - effect layers in paint order (the whole-picture filter included), per-layer shader
+/// stacks as materials to assign, and a README that lists what glTF itself cannot carry (liquids, masks, blend modes).
+pub fn glb_bundle(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
+    use std::io::Write; let (gname, gbytes, gnote) = glb(g, doc, ppu, cutout)?; let stem = gname.trim_end_matches(".glb").to_string();
+    let mut files: Vec<(String, Vec<u8>)> = vec![(format!("{stem}/{gname}"), gbytes)];
+    let slug = |s: &str| -> String { let t: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect(); t.trim_matches('_').to_string() };
+    // paint order of the live nodes
+    let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
+    while let Some(i) = st.pop() { if i >= doc.nodes.len() { continue; } order.push(i); for c in doc.children(i).iter().rev() { st.push(*c); } }
+    let (mut screen, mut layer_fx): (Vec<String>, Vec<String>) = (vec![], vec![]); let mut n = 0;
+    for &id in &order { if !doc.is_live(id) || doc.nodes[id].hidden { continue; }
+        if let Some(e) = doc.fx.effect_layers.get(&id).filter(|e| e.stack.any_active()) { n += 1; let mut stack = e.stack.clone(); let nm = format!("{:02}_{}", n, slug(&doc.nodes[id].name)); stack.name = nm.clone();
+            let dir = format!("{stem}/effects"); for (f, b) in crate::screenfx::godot_files(&stack, &dir) { files.push((format!("{dir}/{f}"), b)); }
+            screen.push(format!("  {nm}: {}{}", doc.nodes[id].name, if doc.ext.filter_layer == Some(id) { "  (whole-picture filter)" } else { "" })); }
+        if let Some(s) = doc.fx.layer_stacks.get(&id).filter(|s| s.any_active()) { n += 1; let mut stack = s.clone(); let nm = format!("{:02}_{}", n, slug(&doc.nodes[id].name)); stack.name = nm.clone();
+            let dir = format!("{stem}/layer_materials"); for (f, b) in crate::screenfx::godot_files(&stack, &dir) { if f.ends_with(".gdshader") || f.ends_with(".tres") { files.push((format!("{dir}/{f}"), b)); } }
+            layer_fx.push(format!("  {nm}_*.tres  ->  the layer \"{}\"", doc.nodes[id].name)); } }
+    let mut skipped: Vec<String> = vec![];
+    if !doc.ext.liquids.is_empty() { skipped.push(format!("{} liquid layer(s): glTF has no liquid; they appear as a still image only (use the sprite sheet / GIF / video export for the animated liquid)", doc.ext.liquids.len())); }
+    if doc.ext.masks.iter().any(|m| doc.is_live(m.target)) { skipped.push("layer masks: baked only where the mask is static; use a Godot Light2D / clip mask for the rest".into()); }
+    if (0..doc.nodes.len()).any(|i| doc.is_live(i) && doc.layer(i).is_some_and(|l| l.blend != crate::model::Blend::Normal)) { skipped.push("layer blend modes other than Normal (glTF has none): add a CanvasItemMaterial blend mode in Godot".into()); }
+    let mut readme = format!("Kiln Godot export: {stem}\n\n1. Copy the folder \"{stem}\" into your Godot project (res://{stem}/).\n2. The model is {gname} (skeleton, meshes and animations).\n");
+    if !screen.is_empty() { readme.push_str("\nSCREEN EFFECTS (effects/): each has a .gdshader, a .tres material and a .tscn. Instance the .tscn in your scene; effects run top to bottom in this order:\n"); readme.push_str(&screen.join("\n")); readme.push('\n'); }
+    if !layer_fx.is_empty() { readme.push_str("\nPER-LAYER SHADERS (layer_materials/): assign each .tres as the material of the matching mesh:\n"); readme.push_str(&layer_fx.join("\n")); readme.push('\n'); }
+    if !skipped.is_empty() { readme.push_str("\nNOT CARRIED BY glTF:\n"); for s in &skipped { readme.push_str(&format!("  - {s}\n")); } }
+    files.push((format!("{stem}/README.txt"), readme.into_bytes()));
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new())); let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (nm, b) in &files { z.start_file(nm.as_str(), opt)?; z.write_all(b)?; }
+    let bytes = z.finish()?.into_inner();
+    Ok((format!("{stem}_godot.zip"), bytes, format!("{gnote} + {} effect shader set(s){}", screen.len() + layer_fx.len(), if skipped.is_empty() { String::new() } else { format!("; {} item(s) glTF cannot carry are listed in README.txt", skipped.len()) })))
+}
 pub fn filter_note(doc: &Doc, glb: bool) -> Option<String> {
     let f = doc.ext.filter_layer.filter(|id| *id < doc.nodes.len() && doc.is_live(*id) && doc.fx.is_effect(*id)); let any = doc.fx.any_effect_active(doc);
     if glb { return (f.is_some() || any).then(|| "the whole-picture filter / effect layers are not part of glTF (screen effects only render in video / GIF / sprite exports)".to_string()); }

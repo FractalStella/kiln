@@ -128,7 +128,9 @@ impl Rig2d {
         ui.label(RichText::new("Model").small().color(theme::BONE3));
         ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one Godot unit in the .glb"); ui.add(egui::DragValue::new(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
         ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in Godot)");
-        if chrome_item(ui, "export", "Godot model (.glb)", "Skeleton, meshes and animation clips for Godot 4").clicked() { self.run_export(0); }
+        let fxs = self.doc.as_ref().is_some_and(|d| d.fx.any_effect(d) || !d.ext.liquids.is_empty());
+        if chrome_item(ui, "export", if fxs { "Godot model + effects (.zip)" } else { "Godot model (.glb)" }, if fxs { "The .glb (skeleton, meshes, clips) plus a Godot shader + material for every effect layer, the whole-picture filter and layer shader, with a README of what glTF cannot carry" } else { "Skeleton, meshes and animation clips for Godot 4" }).clicked() { self.run_export(0); }
+        if fxs && chrome_item(ui, "export", "Just the .glb (no effects)", "Only the model file").clicked() { self.run_export(9); }
         if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
         ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
