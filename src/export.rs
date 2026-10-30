@@ -34,62 +34,6 @@ fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { 
 /// Baked effects: per clip, every frame is composed twice (as it looks with all screen effects / liquids, and without the screen effects) and the difference is
 /// stored as a transparent overlay, so a plane in front of the plain model reproduces the final picture: `plane over model = model * (1 - a) + c * a` is solved
 /// per pixel and channel (premultiplied). That also recreates effects that only alter the picture (grade, vignette, bloom, CRT), not just the ones that draw light / particles.
-/// Effect quality (export menu): 0 = off, else the TOTAL texture budget of all baked effect frames of the file: 12 / 24 / 40 / 64 megapixels
-/// (decoded RGBA: 48 / 96 / 160 / 256 MB of video memory in Godot). A per-clip budget made big rigs several GB and crashed Godot.
-pub static FX_QUALITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
-fn fx_budget() -> f32 { [0.0, 12.0e6, 24.0e6, 40.0e6, 64.0e6][FX_QUALITY.load(std::sync::atomic::Ordering::Relaxed).min(4) as usize] }
-/// One baked effect set: shared by every clip in `clips` (clips whose effects look the same), `fps` / `stride` give the time of each frame.
-struct FxSet { clips: Vec<Option<usize>>, w: u32, h: u32, frames: Vec<Vec<u8>>, stride: usize, fps: f32 }
-fn overlay_of(base: &[u8], fin: &[u8]) -> Vec<u8> {
-    let mut out = vec![0u8; base.len()];
-    out.par_chunks_mut(4).zip(base.par_chunks(4).zip(fin.par_chunks(4))).for_each(|(o, (b, f))| {
-        let (b, f): ([f32; 4], [f32; 4]) = ([b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0, b[3] as f32 / 255.0], [f[0] as f32 / 255.0, f[1] as f32 / 255.0, f[2] as f32 / 255.0, f[3] as f32 / 255.0]);
-        let mut a = 0.0f32; if b[3] < 0.999 { a = a.max((f[3] - b[3]) / (1.0 - b[3])); }
-        for k in 0..3 { if b[k] > 1e-4 { a = a.max((b[k] - f[k]) / b[k]); } if b[k] < 0.999 { a = a.max((f[k] - b[k]) / (1.0 - b[k])); } }
-        let a = a.clamp(0.0, 1.0); if a < 0.004 { return; }
-        for k in 0..3 { let cp = (f[k] - b[k] * (1.0 - a)).clamp(0.0, a); o[k] = ((cp / a).clamp(0.0, 1.0) * 255.0).round() as u8; } o[3] = (a * 255.0).round() as u8; });
-    out
-}
-/// Overlay of one frame at time `t` (as it looks with every screen effect / liquid vs. the plain model), `k` = canvas -> pixel scale.
-fn overlay_at(c: &mut Compositor, doc: &Doc, a: Option<&Anim>, t: f32, k: f32, w: u32, h: u32) -> Vec<u8> {
-    let (dw, dh) = (doc.width.max(1) as f32, doc.height.max(1) as f32); c.resize(w, h); let to_px = move |p: V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k];
-    let (fin_list, _) = doc.draw_list(a, t.max(1e-5), true, &to_px); c.compose(&fin_list, [0.0; 3], true); let fin = c.read_display(); drop(fin_list);
-    let (list, _) = doc.draw_list(a, t.max(1e-5), true, &to_px);
-    let base_list: Vec<DrawLayer> = list.into_iter().filter(|l| !l.fx.as_ref().is_some_and(|x| matches!(x.kind, crate::screenfx::PassKind::Adjust { .. }))).map(|mut l| { l.fx = None; l }).collect();
-    c.compose(&base_list, [0.0; 3], true); let base = c.read_display(); overlay_of(&base, &fin)
-}
-fn mean_diff(a: &[u8], b: &[u8]) -> f32 { a.iter().zip(b).map(|(x, y)| (*x as f32 - *y as f32).abs()).sum::<f32>() / a.len().max(1) as f32 }
-fn is_empty_overlay(f: &[u8]) -> bool { f.chunks(4).all(|p| p[3] < 3) }
-/// Baked effects. Clips whose effects look the same (time-based effects such as rain, fog, vignette) share one set, baked once from the longest of them at a
-/// higher resolution; clips that differ (effects reacting to the animated picture) get their own.
-fn bake_fx(g: &Gpu, doc: &Doc) -> Vec<FxSet> {
-    if fx_budget() <= 0.0 || (!doc.fx.any_effect_active(doc) && doc.ext.liquids.is_empty()) { return vec![]; }
-    let clips: Vec<(Option<usize>, Option<&Anim>)> = if doc.anims.is_empty() { vec![(None, None)] } else { doc.anims.iter().enumerate().map(|(i, a)| (Some(i), Some(a))).collect() };
-    let (dw, dh) = (doc.width.max(1) as f32, doc.height.max(1) as f32); let mut c = Compositor::new(g);
-    // cheap signatures (small overlays at three moments) to find clips with the same effects
-    let sk = (128.0 / dw).min(1.0); let (sw, sh) = (((dw * sk) as u32).max(8), ((dh * sk) as u32).max(8));
-    let sigs: Vec<Vec<Vec<u8>>> = clips.iter().map(|(_, a)| { let len = a.map_or(0.0, |a| a.length); [0.0f32, 0.33, 0.66].iter().map(|f| overlay_at(&mut c, doc, *a, len * f, sk, sw, sh)).collect() }).collect();
-    let same = |x: &[Vec<u8>], y: &[Vec<u8>]| x.iter().zip(y).all(|(p, q)| mean_diff(p, q) < 1.0);
-    let mut classes: Vec<Vec<usize>> = vec![];
-    for i in 0..clips.len() { if let Some(cl) = classes.iter_mut().find(|cl| same(&sigs[cl[0]], &sigs[i])) { cl.push(i); } else { classes.push(vec![i]); } }
-    // plan first: the budget is shared by every frame of every set
-    let mut plan: Vec<(Vec<usize>, usize, usize, usize, f32)> = vec![];   // (class members, representative, frames, stride, fps)
-    for cl in classes {
-        if sigs[cl[0]].iter().all(|f| is_empty_overlay(f)) { continue; }   // nothing of its own to show
-        let rep = *cl.iter().max_by(|a, b| clips[**a].1.map_or(0.0, |x| x.length).total_cmp(&clips[**b].1.map_or(0.0, |x| x.length))).unwrap(); let a = clips[rep].1;
-        let nf = a.map_or(1, |a| a.frames().max(1)); let fps = a.map_or(24.0, |a| a.fps.max(1.0)); let stride = nf.div_ceil(120).max(1); plan.push((cl, rep, nf.div_ceil(stride), stride, fps)); }
-    let total: usize = plan.iter().map(|p| p.2).sum::<usize>().max(1);
-    let k = ((fx_budget() / total as f32) / (dw * dh)).sqrt().min(2048.0 / dw).min(1.0); let (w, h) = (((dw * k) as u32).max(8), ((dh * k) as u32).max(8));
-    let mut out = vec![];
-    for (cl, rep, n, stride, fps) in plan {
-        let a = clips[rep].1;
-        let mut frames: Vec<Vec<u8>> = (0..n).map(|f| overlay_at(&mut c, doc, a, (f * stride) as f32 / fps, k, w, h)).collect();
-        if frames.iter().all(|f| is_empty_overlay(f)) { continue; }
-        if frames.len() > 1 && mean_diff(&frames[0], &frames[frames.len() / 2]) < 0.3 { frames.truncate(1); }
-        out.push(FxSet { clips: cl.iter().map(|i| clips[*i].0).collect(), w, h, frames, stride, fps }); }
-    out
-}
-
 pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let rest = doc.eval_pose(None, 0.0);
@@ -185,28 +129,25 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         cams_json.push(json!({"type": "orthographic", "name": nm, "orthographic": {"xmag": v.w * k / 2.0, "ymag": v.h * k / 2.0, "znear": 0.1, "zfar": 100.0}}));
         nodes.push(json!({"name": nm, "camera": cams_json.len() - 1, "translation": [d.x * k, d.y * k, 10.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "extras": {"kiln_resolution": [cam.w, cam.h], "kiln_active": doc.active_camera() == Some(cid)}}));
         scene_roots.push(me); cam_nodes.push((cid, me, cams_json.len() - 1)); } }
-    // baked effects: per clip a root node holding one transparent plane per baked frame (atlas texture); the planes are shown one after the other by scale keys
-    let mut fx_roots: Vec<(Vec<Option<usize>>, usize, Vec<usize>, usize, f32)> = vec![]; let mut fx_total = 0usize; let mut fx_frame_px = 0usize;   // (clips, root node, plane nodes, stride, bake fps)
-    for fc in bake_fx(g, doc) {
-        let n = fc.frames.len(); let cols = n.min(8); let rows = n.div_ceil(cols); let (aw, ah) = (fc.w as usize * cols, fc.h as usize * rows); let mut atlas = vec![0u8; aw * ah * 4];
-        for (f, px) in fc.frames.iter().enumerate() { let (cx, cy) = ((f % cols) * fc.w as usize, (f / cols) * fc.h as usize); for y in 0..fc.h as usize { let (s0, d0) = (y * fc.w as usize * 4, ((cy + y) * aw + cx) * 4); atlas[d0..d0 + fc.w as usize * 4].copy_from_slice(&px[s0..s0 + fc.w as usize * 4]); } }
-        let Ok(pngb) = png(aw as u32, ah as u32, &atlas) else { continue }; let cname = match (&fc.clips[..], fc.clips.first().copied().flatten()) { ([_], Some(i)) => slug(&doc.anims[i].name), (c, _) if c.len() > 1 => if fx_roots.is_empty() { "shared".to_string() } else { format!("shared_{}", fx_roots.len() + 1) }, _ => "baked".to_string() };
-        let bv = bin.view(&pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": format!("fx_{cname}")})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-        materials.push(json!({"name": format!("fx_{cname}"), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}}));
-        let mat = materials.len() - 1; let (hw, hh) = (doc.width as f32 * k / 2.0, doc.height as f32 * k / 2.0);
-        let root = nodes.len(); let first = fx_roots.is_empty(); nodes.push(json!({"name": format!("FX_{cname}"), "translation": [0.0, 0.0, 5.0], "scale": if first { [1.0, 1.0, 1.0] } else { [0.0, 0.0, 0.0] }, "children": [], "extras": {"kiln_baked_effects": true}})); scene_roots.push(root);
-        let mut planes = vec![];
-        for f in 0..n { let (c0, r0) = ((f % cols) as f32, (f / cols) as f32); let (ex, ey) = (0.5 / aw as f32, 0.5 / ah as f32);   // half-texel inset: linear filtering must not pull in the neighbouring frame
-            let (u0, u1, v0, v1) = (c0 / cols as f32 + ex, (c0 + 1.0) / cols as f32 - ex, r0 / rows as f32 + ey, (r0 + 1.0) / rows as f32 - ey);
-            let pos = [-hw, hh, 0.0, hw, hh, 0.0, hw, -hh, 0.0, -hw, -hh, 0.0]; let uv = [u0, v0, u1, v0, u1, v1, u0, v1];
-            let pa = bin.f32s(&pos, "VEC3", 4, Some(([-hw, -hh, 0.0], [hw, hh, 0.0]))); let ua = bin.f32s(&uv, "VEC2", 4, None); let idx: [u16; 6] = [0, 2, 1, 0, 3, 2]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
-            meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa, "TEXCOORD_0": ua}, "indices": ia, "material": mat, "mode": 4}]}));
-            let me = nodes.len(); nodes.push(json!({"name": if n > 1 { format!("FX_{cname}_{f:02}") } else { format!("FX_{cname}_plane") }, "mesh": meshes.len() - 1, "scale": if f == 0 { [1.0, 1.0, 1.0] } else { [0.0, 0.0, 0.0] }}));
-            nodes[root]["children"].as_array_mut().unwrap().push(json!(me)); planes.push(me); }
-        fx_total += n; fx_frame_px = fc.w as usize * fc.h as usize; fx_roots.push((fc.clips.clone(), root, planes, fc.stride, fc.fps));
-    }
-    let fx_note = if fx_roots.is_empty() { if fx_budget() <= 0.0 && (doc.fx.any_effect_active(doc) || !doc.ext.liquids.is_empty()) { " · effects NOT exported (Effect quality is Off)".to_string() } else { String::new() } } else { format!(" · screen effects baked into {fx_total} transparent plane frame(s), about {} MB of video memory when decoded", (fx_total as f32 * fx_frame_px as f32 * 4.0 / 1.0e6) as u32) };
-    let t1 = if fx_roots.is_empty() { 0 } else { bin.f32s(&[0.0], "SCALAR", 1, Some(([0.0; 3], [0.0, 0.0, 0.0]))) };
+    // live screen effects: ONE full-screen quad whose extras carry the chained Godot shader of every active effect layer (paint order, the whole-picture filter on top).
+    // kiln_fx.gd (Root Script of the import) turns it into a ShaderMaterial; without the script the quad is fully transparent and harmless.
+    let fx_note = {
+        let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
+        while let Some(i) = st.pop() { if i >= doc.nodes.len() { continue; } order.push(i); for c in doc.children(i).iter().rev() { st.push(*c); } }
+        let mut items: Vec<(&crate::screenfx::lib::Template, &crate::screenfx::FxItem)> = vec![]; let mut layer_shaders = 0;
+        for &id in &order { if !doc.is_live(id) || doc.nodes[id].hidden { continue; }
+            if let Some(e) = doc.fx.effect_layers.get(&id) { for it in e.stack.items.iter().filter(|i| i.active()) { if let Some(t) = it.template() { items.push((t, it)); } } }
+            if doc.fx.layer_stacks.get(&id).is_some_and(|s| s.any_active()) { layer_shaders += 1; } }
+        let mut note = String::new();
+        if !items.is_empty() {
+            let code = crate::screenfx::lang::godot_spatial_stack(&items, "Kiln effects");
+            let pos = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0]; let pa = bin.f32s(&pos, "VEC3", 4, Some(([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]))); let idx: [u16; 6] = [0, 1, 2, 0, 2, 3]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
+            materials.push(json!({"name": "kiln_fx_hidden", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 0.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}}));
+            meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
+            let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": {"kiln_fx": {"shader": code, "effects": items.len()}}})); scene_roots.push(me);
+            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (set kiln_fx.gd as the Root Script of the import)", items.len())); }
+        if layer_shaders > 0 { note.push_str(&format!(" · {layer_shaders} per-layer shader(s) cannot be exported"));} note
+    };
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
     for (ai, a) in doc.anims.iter().enumerate() {
@@ -230,16 +171,6 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             if views.iter().any(|v| (v.w - r0.w).abs() > 1e-3) { uses_pointer = true;   // zoom: the orthographic size is animated through KHR_animation_pointer (viewers without it just see the rest zoom)
                 for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)] { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
                     samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/cameras/{ci}/orthographic/{axis}")}}}})); } } }
-        for (clips, root, planes, stride, bfps) in &fx_roots {   // only the effect sets of this clip are visible while it plays; their planes take turns (by time, so clips at other frame rates stay in step)
-            let mine = clips.contains(&Some(ai)) || clips.contains(&None); let on = if mine { 1.0f32 } else { 0.0 };
-            let o = bin.f32s(&[on, on, on], "VEC3", 1, None); samplers.push(json!({"input": t1, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": root, "path": "scale"}}));
-            if mine && planes.len() > 1 { let idx: Vec<usize> = (0..nf).map(|f| ((((f as f32 / a.fps) * bfps) + 1e-3) as usize / stride).min(planes.len() - 1)).collect();
-                // two keys per frame (the value at the frame start and again just before the next frame) with LINEAR interpolation: a plane switches on / off within a
-                // millisecond whether or not the importer honours STEP (blending between frames would stack several planes into a grey sheet)
-                let times2: Vec<f32> = (0..nf).flat_map(|f| { let tf = f as f32 / a.fps; [tf, ((f + 1) as f32 / a.fps - 0.001).max(tf)] }).collect();
-                let t_fx = bin.f32s(&times2, "SCALAR", times2.len(), Some(([0.0; 3], [*times2.last().unwrap_or(&0.0), 0.0, 0.0])));
-                for (kf, &pn) in planes.iter().enumerate() { let data: Vec<f32> = idx.iter().flat_map(|i| { let v = if *i == kf { 1.0 } else { 0.0 }; [v, v, v, v, v, v] }).collect(); let o = bin.f32s(&data, "VEC3", times2.len(), None);
-                    samplers.push(json!({"input": t_fx, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": pn, "path": "scale"}})); } } }
         let _ = gname.len(); let _ = &names;
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
@@ -354,21 +285,30 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))
 }
 
-#[cfg(test)]
-mod overlay_tests {
-    use super::overlay_of;
-    /// plane over model (premultiplied, glTF straight-alpha blend) must give back the final picture
-    #[test] fn overlay_reproduces_final() {
-        let mut worst = 0f32; let cases: Vec<([u8; 4], [u8; 4])> = vec![
-            ([200, 100, 50, 255], [100, 50, 25, 255]),      // darkened (vignette)
-            ([40, 60, 80, 255], [200, 220, 255, 255]),      // brightened (glow)
-            ([100, 100, 100, 255], [150, 80, 100, 255]),    // colour shift (grade)
-            ([0, 0, 0, 0], [60, 60, 80, 120]),              // effect over an empty background (rain)
-            ([90, 45, 30, 128], [120, 70, 60, 180]),        // partly transparent model
-            ([120, 120, 120, 255], [120, 120, 120, 255])];  // unchanged
-        for (b, f) in cases { let o = overlay_of(&b, &f); let a = o[3] as f32 / 255.0;
-            for k in 0..3 { let out = b[k] as f32 * (1.0 - a) + o[k] as f32 * a; worst = worst.max((out - f[k] as f32).abs()); }
-            let aout = b[3] as f32 * (1.0 - a) + 255.0 * a; worst = worst.max((aout - f[3] as f32).abs()); }
-        eprintln!("worst reconstruction error {worst:.2} / 255"); assert!(worst < 4.0, "overlay reconstruction error {worst}");
-    }
-}
+/// The helper script that turns the `Kiln_FX` quad of an exported .glb into live screen effects (written next to the .glb, set as its Root Script once).
+pub const KILN_FX_SCRIPT: &str = r#"@tool
+extends Node3D
+# Kiln FX - makes the screen effects of a Kiln .glb live.
+# One-time setup per .glb: select the .glb in the FileSystem dock > Import dock > "Root Script" (under Scene / Advanced...) > choose this file > Reimport.
+# It finds the "Kiln_FX" quad (its extras hold the shader) and gives it a ShaderMaterial that reads the 3D scene and applies the effects in order.
+
+func _ready() -> void:
+	_apply(self)
+
+func _apply(n: Node) -> void:
+	for c in n.get_children():
+		if c is MeshInstance3D and c.has_meta("extras"):
+			var ex = c.get_meta("extras")
+			if typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_fx"):
+				var sh := Shader.new()
+				sh.code = str(ex["kiln_fx"]["shader"])
+				var mat := ShaderMaterial.new()
+				mat.shader = sh
+				mat.render_priority = 100
+				c.material_override = mat
+				c.extra_cull_margin = 16384.0
+				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_apply(c)
+"#;
+/// Does this .glb carry live screen effects (so the helper script is needed)?
+pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }

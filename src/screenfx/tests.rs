@@ -102,3 +102,18 @@ fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     let mut f = Box::pin(f);
     loop { if let Poll::Ready(v) = f.as_mut().poll(&mut cx) { return v; } std::thread::yield_now(); }
 }
+
+#[test] fn godot_spatial_stack_is_well_formed() {
+    use super::{lang, lib, FxItem};
+    let items: Vec<FxItem> = lib::TEMPLATES.iter().enumerate().map(|(i, t)| FxItem::new(i as u32 + 1, t.id)).collect();
+    let pairs: Vec<(&lib::Template, &FxItem)> = items.iter().map(|it| (it.template().unwrap(), it)).collect();
+    let src = lang::godot_spatial_stack(&pairs, "all");
+    assert_eq!(src.matches('{').count(), src.matches('}').count(), "unbalanced braces");
+    assert!(src.contains("shader_type spatial;") && src.contains("POSITION = vec4(VERTEX.xy, 1.0, 1.0)") && src.contains("hint_screen_texture"));
+    for k in 1..=pairs.len() { assert!(src.contains(&format!("effect{k}(uv, c)")), "effect{k} not called"); }
+    // every dialect token must have been renamed (p_x / c_x per effect, RES / AMOUNT / ... to Godot names)
+    let code: String = src.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");   // comments may use ordinary words
+    let ident = |w: &str| -> bool { code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|t| t == w) };
+    for bad in ["RES", "AMOUNT", "BLENDMODE", "MASKMODE", "LIGHT", "LOOP", "effect"] { assert!(!ident(bad), "dialect token {bad} left in the shader"); }
+    assert!(!code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|t| t.starts_with("p_") || t.starts_with("c_")), "unrenamed parameter left");
+}

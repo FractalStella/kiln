@@ -20,7 +20,7 @@ enum Drag {
 }
 
 pub struct Rig2d {
-    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>, clean: bool, mini: minipv::Mini, pick_rx: Option<mpsc::Receiver<Option<PathBuf>>>, text_edit: Option<Id>, text_drag: bool, text_focus: bool, text_preset: String, font_query: String,
+    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>, clean: bool, mini: minipv::Mini, pick_rx: Option<mpsc::Receiver<Option<PathBuf>>>, export_rx: Option<mpsc::Receiver<Option<String>>>, ectx: Option<egui::Context>, text_edit: Option<Id>, text_drag: bool, text_focus: bool, text_preset: String, font_query: String,
     doc: Option<Doc>, dirty: bool, zoom: f32, pan: egui::Vec2, fit_next: bool, sel: Sel, tool: Tool, mode: Mode, anim: Option<u32>, t: f32, playing: bool,
     fx_on: bool, show_bones: bool, show_mesh: bool, opts: ImportOpts, status: String, loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
     drag: Option<Drag>, pose: Option<Pose>, layer_world: Vec<(Id, Vec<V2>)>, x: timeline::Ext, soft: f32, bind_set: HashSet<u32>, sharp: f32,
@@ -37,7 +37,7 @@ impl Rig2d {
     pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let (gpu, rs) = (gpu.clone(), rs.clone());
         let comp = Compositor::new(&gpu); procs::init(&gpu);
-        Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), pick_rx: None, text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
+        Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), pick_rx: None, export_rx: None, ectx: None, text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
             drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default() }
     }
@@ -47,6 +47,7 @@ impl Rig2d {
         self.status = format!("Loading {}…", path.display()); self.loading = Some((path, rx, std::time::Instant::now()));
     }
     fn poll_loading(&mut self) {
+        if let Some(rx) = &self.export_rx { match rx.try_recv() { Ok(m) => { self.export_rx = None; if let Some(m) = m { self.status = m; } } Err(mpsc::TryRecvError::Disconnected) => self.export_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         if let Some(rx) = &self.pick_rx { match rx.try_recv() { Ok(Some(p)) => { self.pick_rx = None; self.start_open(p); } Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let Some((path, rx, t0)) = &self.loading else { return };
         let res = match rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return, Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("the importer stopped unexpectedly (the file may be corrupt)")) };
@@ -270,7 +271,7 @@ impl Rig2d {
 
 impl Rig2d {
     fn draw(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone(); let ctx = &ctx;
+        let ctx = ui.ctx().clone(); let ctx = &ctx; self.ectx = Some(ctx.clone());
         self.poll_loading();
         let now = std::time::Instant::now(); let dt = (now - self.last_frame).as_secs_f32().min(0.1); self.last_frame = now;
         if self.loading.is_some() { ctx.request_repaint(); }
@@ -563,6 +564,13 @@ impl Rig2d {
     fn run_export(&mut self, kind: u8) {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
+        if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
+            match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name, bytes)]; if export::glb_has_fx(&files[0].1) { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
+                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into...".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                        let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
+                        let mut done = vec![]; for (n, b) in &files { match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
+                        Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note)) })); } } }
+                Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif), 4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng), 5 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mp4), 6 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Webm), 7 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mov), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
         match res { Ok((name, bytes, note)) => {
             if let Some(p) = rfd::FileDialog::new().set_file_name(&name).save_file() { match std::fs::write(&p, &bytes) { Ok(_) => self.status = format!("Exported {} — {}", p.display(), note), Err(e) => self.status = format!("Write failed: {e}") } } }

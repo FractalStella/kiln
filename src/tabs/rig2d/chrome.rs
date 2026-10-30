@@ -128,10 +128,7 @@ impl Rig2d {
         ui.label(RichText::new("Model").small().color(theme::BONE3));
         ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one Godot unit in the .glb"); ui.add(egui::DragValue::new(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
         ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in Godot)");
-        if self.doc.as_ref().is_some_and(|d| d.fx.any_effect(d) || !d.ext.liquids.is_empty()) { let mut q = export::FX_QUALITY.load(std::sync::atomic::Ordering::Relaxed);
-            ui.horizontal(|ui| { ui.label(RichText::new("Effect quality").small().color(theme::BONE3)); for (i, l) in ["Off", "Low", "Medium", "High", "Max"].iter().enumerate() { if ui.selectable_label(q == i as u8, *l).on_hover_text(["No effects in the .glb (smallest, safest)", "12 megapixels of baked effect frames for the whole file: about 48 MB of video memory in Godot", "24 megapixels (about 96 MB): default", "40 megapixels (about 160 MB)", "64 megapixels (about 256 MB): sharpest, large file"][i]).clicked() { q = i as u8; } } });
-            export::FX_QUALITY.store(q, std::sync::atomic::Ordering::Relaxed); }
-        if chrome_item(ui, "export", "Godot model (.glb)", "Skeleton, meshes and animation clips for Godot 4. Screen effects and liquids are baked into transparent planes inside the same file").clicked() { self.run_export(0); }
+        if chrome_item(ui, "export", "Godot model (.glb)", "Pick a folder: the .glb is saved into it. Screen effects travel inside the .glb as a live Godot shader; with effects, a small kiln_fx.gd helper is saved next to it (set it once as the import's Root Script)").clicked() { self.run_export(0); }
         if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
         ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
