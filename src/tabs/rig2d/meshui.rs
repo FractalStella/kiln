@@ -76,7 +76,11 @@ impl Rig2d {
         if self.tool != Tool::Weights { return; } let Sel::Node(id) = self.sel else { return };
         let Some(doc) = &self.doc else { return }; if doc.layer(id).is_none() || doc.bones.is_empty() { return; }
         let ids: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
-        if self.wp_bone.map_or(true, |b| !ids.contains(&b)) { self.wp_bone = Some(if let Sel::Bone(b) = self.sel { b } else { ids[0] }); }
+        if self.wp_bone.map_or(true, |b| !ids.contains(&b)) {
+            // start with the bone closest to the layer (not simply the first bone)
+            let c = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| { let n = v.len().max(1) as f32; [v.iter().map(|p| p[0]).sum::<f32>() / n, v.iter().map(|p| p[1]).sum::<f32>() / n] });
+            let near = c.and_then(|c| ids.iter().copied().filter_map(|b| self.bone_ends(b).map(|(h, t, _)| (b, ((h[0] + t[0]) / 2.0 - c[0]).hypot((h[1] + t[1]) / 2.0 - c[1])))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0));
+            self.wp_bone = Some(near.unwrap_or(ids[0])); }
         if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in tg { d.auto_bind(t, &ids, sh); } } bump_rev(); self.status = format!("Weights: skinned the layer to {} bones with automatic weights - paint to refine", ids.len()); self.commit(); }
     }
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
@@ -93,7 +97,8 @@ impl Rig2d {
         for (k, q) in v.iter().enumerate() { let w = w_of(k); let c = heat(w); m.vertices.push(egui::epaint::Vertex { pos: self.w2s(origin, *q), uv: egui::epaint::WHITE_UV, color: Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 120 + (w * 70.0) as u8) }); }
         m.indices = tris.iter().copied().collect(); painter.add(egui::Shape::mesh(m));
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
-        hint(&format!("WEIGHTS · painting '{name}' · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
+        if let Some((h, t, _)) = self.bone_ends(bone) { let (a, b) = (self.w2s(origin, h), self.w2s(origin, t)); painter.line_segment([a, b], Stroke::new(7.0, Color32::from_rgba_unmultiplied(255, 214, 80, 200))); painter.circle_filled(a, 5.0, Color32::WHITE); }
+        hint(&format!("WEIGHTS · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
     }
     /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`); screen-space radius.
     pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
@@ -112,15 +117,16 @@ impl Rig2d {
         for v in 0..verts.len() {
             let dist = (screen[v] - p).length(); if dist >= r { continue; }
             let f = falloff(curve, dist / r) * strength; let mut d = dense(v);
+            // weights may sum to less than 1 (the rest of the vertex stays in its rest position), so add / subtract trade weight with the other bones instead of renormalising (renormalising pinned a lone bone at 1)
+            let others: f32 = d.iter().enumerate().filter(|(k, _)| *k != slot).map(|(_, w)| *w).sum();
             match mode {
-                0 => d[slot] += f,
-                1 => d[slot] = (d[slot] - f).max(0.0),
+                0 => { let new = (d[slot] + f).min(1.0); let room = 1.0 - new; if others > room && others > 0.0 { let k = room / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } d[slot] = new; }
+                1 => { let new = (d[slot] - f).max(0.0); let removed = d[slot] - new; d[slot] = new; if others > 1e-6 { let k = (others + removed) / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } }
                 _ => { let nbs = &adj[v]; if nbs.is_empty() { continue; } let mut avg = vec![0.0f32; nb]; for n in nbs { for (a, b) in avg.iter_mut().zip(dense(*n)) { *a += b / nbs.len() as f32; } }
                     let k = (f * 2.0).min(1.0); for (x, a) in d.iter_mut().zip(avg) { *x += (a - *x) * k; } }
             }
-            if d.iter().sum::<f32>() <= 1e-6 { continue; }
             let mut order: Vec<usize> = (0..nb).collect(); order.sort_by(|a, b| d[*b].partial_cmp(&d[*a]).unwrap_or(std::cmp::Ordering::Equal)); order.truncate(4);
-            let ts: f32 = order.iter().map(|k| d[*k]).sum();
+            let ts: f32 = order.iter().map(|k| d[*k]).sum::<f32>().max(1.0);   // only scale down when the kept four exceed 1
             for k in 0..4 { if k < order.len() && d[order[k]] > 0.0 { bind.idx[v * 4 + k] = order[k] as u8; bind.wt[v * 4 + k] = d[order[k]] / ts; } else { bind.idx[v * 4 + k] = 0; bind.wt[v * 4 + k] = 0.0; } }
         }
         bump_rev(); self.dirty = true;
