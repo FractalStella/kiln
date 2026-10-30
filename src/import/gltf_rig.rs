@@ -82,11 +82,13 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     let avg = { let v: Vec<f32> = rig.bones.iter().map(|b| b.len).filter(|l| *l > 1.0).collect(); if v.is_empty() { 40.0 } else { v.iter().sum::<f32>() / v.len() as f32 } };
     for b in rig.bones.iter_mut() { if b.len < 1.0 { b.len = (avg * 0.6).max(8.0); } }
     // layers
-    let mut z_of: Vec<(f32, usize)> = vec![]; let (mut mx, mut my) = (64.0f32, 64.0f32);
-    for (k, p) in prims.iter().enumerate() { z_of.push((world[p.node].w_axis.z, k)); }
-    // Moho-style exports list / depth-order layers front to back, the opposite of the draw order here (last drawn = on top)
-    z_of.sort_by(|a, b| a.0.total_cmp(&b.0)); z_of.reverse();
-    for (_, k) in z_of { let p = &prims[k];
+    let (mut mx, mut my) = (64.0f32, 64.0f32);
+    // draw order (first = bottom): further back (lower z) first; at equal depth the file's node order decides - Moho lists layers front to back
+    // (node 0 = the top layer), whatever bone or group a layer is nested under, so a higher node index is drawn first. Not the tree walk: a layer
+    // parented to a bone would land wherever that bone's branch happens to be.
+    let mut z_of: Vec<usize> = (0..prims.len()).collect();
+    z_of.sort_by(|&a, &b| world[prims[a].node].w_axis.z.total_cmp(&world[prims[b].node].w_axis.z).then(prims[b].node.cmp(&prims[a].node)).then(a.cmp(&b)));
+    for k in z_of { let p = &prims[k];
         let (w, h, rgba) = match &p.image { Some((w, h, px)) => (*w, *h, px.clone()), None => (4, 4, (0..16).flat_map(|_| p.color.map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8)).collect()) };
         let skinned = p.skin.is_some(); let nw = world[p.node];
         let (mut rest, mut off) = (Vec::with_capacity(p.pos.len() * 2), Vec::with_capacity(p.pos.len() * 2));
@@ -185,6 +187,14 @@ mod tests {
 mod export_fixture {
     use super::*; use image::ImageEncoder;
     /// `KILN_FX_OUT=/dir cargo test --release write_godot_fixture -- --ignored`: the witch rig with a few effect layers, exported like the Rig 2D export does (for checking in a real Godot).
+    /// Layers come in the source's stacking order even when one is nested under a bone (the witch's "Hand Back"): Moho names end in the PSD layer number.
+    #[test] fn moho_layer_order() {
+        let dir = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs");
+        for f in ["cg_witch.gltf", "cg_ghost.gltf", "cg_voodoopriestess.gltf"] { let p = dir.join(f); if !p.exists() { continue; }
+            let rig = read_bytes(&std::fs::read(&p).unwrap(), p.parent(), "r").unwrap();
+            let nums: Vec<u32> = rig.layers.iter().filter_map(|l| l.name.rsplit("__").next().and_then(|n| n.parse().ok())).collect();
+            assert!(nums.len() == rig.layers.len() && nums.windows(2).all(|w| w[0] < w[1]), "{f}: {:?}", rig.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>()); }
+    }
     #[test] #[ignore] fn write_godot_fixture() {
         let Ok(out) = std::env::var("KILN_FX_OUT") else { return };
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
@@ -196,6 +206,8 @@ mod export_fixture {
             crate::project::from_entries(&g, &mine).unwrap() });
         let from_kiln = kdoc.is_some();
         let mut doc = match kdoc { Some(d) => d, None => { let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); crate::doc::Doc::from_gltf_rig(&g, rig) } };
+        // KILN_ONLY=<node id>: hide every other layer (debugging one layer)
+        if let Some(only) = std::env::var("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
         let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
         if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
             use crate::{doc::*, gpu::*, model::Blend, rig::*}; let id = doc.nodes.len();
