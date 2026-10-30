@@ -17,7 +17,7 @@ impl Bin {
     }
     fn acc(&mut self, bytes: &[u8], target: Option<u32>, comp: u32, count: usize, ty: &str, minmax: Option<([f32; 3], [f32; 3])>, norm: bool) -> usize {
         let bv = self.view(bytes, target); let mut a = json!({"bufferView": bv, "componentType": comp, "count": count, "type": ty});
-        if let Some((mn, mx)) = minmax { a["min"] = json!(mn); a["max"] = json!(mx); } if norm { a["normalized"] = json!(true); }
+        if let Some((mn, mx)) = minmax { let nc = match ty { "SCALAR" => 1, "VEC2" => 2, _ => 3 }; a["min"] = json!(&mn[..nc]); a["max"] = json!(&mx[..nc]); }   // one entry per component (glTF validators reject extras) if norm { a["normalized"] = json!(true); }
         self.accs.push(a); self.accs.len() - 1
     }
     fn f32s(&mut self, v: &[f32], ty: &str, count: usize, minmax: Option<([f32; 3], [f32; 3])>) -> usize { self.acc(bytemuck::cast_slice(v), None, 5126, count, ty, minmax, false) }
@@ -34,9 +34,10 @@ fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { 
 /// Baked effects: per clip, every frame is composed twice (as it looks with all screen effects / liquids, and without the screen effects) and the difference is
 /// stored as a transparent overlay, so a plane in front of the plain model reproduces the final picture: `plane over model = model * (1 - a) + c * a` is solved
 /// per pixel and channel (premultiplied). That also recreates effects that only alter the picture (grade, vignette, bloom, CRT), not just the ones that draw light / particles.
-/// Effect quality (export menu): texture budget of one baked effect set, 8 / 16 / 32 / 64 megapixels.
+/// Effect quality (export menu): 0 = off, else the TOTAL texture budget of all baked effect frames of the file: 12 / 24 / 40 / 64 megapixels
+/// (decoded RGBA: 48 / 96 / 160 / 256 MB of video memory in Godot). A per-clip budget made big rigs several GB and crashed Godot.
 pub static FX_QUALITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
-fn fx_budget() -> f32 { [8.0e6, 16.0e6, 32.0e6, 64.0e6][FX_QUALITY.load(std::sync::atomic::Ordering::Relaxed).min(3) as usize] }
+fn fx_budget() -> f32 { [0.0, 12.0e6, 24.0e6, 40.0e6, 64.0e6][FX_QUALITY.load(std::sync::atomic::Ordering::Relaxed).min(4) as usize] }
 /// One baked effect set: shared by every clip in `clips` (clips whose effects look the same), `fps` / `stride` give the time of each frame.
 struct FxSet { clips: Vec<Option<usize>>, w: u32, h: u32, frames: Vec<Vec<u8>>, stride: usize, fps: f32 }
 fn overlay_of(base: &[u8], fin: &[u8]) -> Vec<u8> {
@@ -62,7 +63,7 @@ fn is_empty_overlay(f: &[u8]) -> bool { f.chunks(4).all(|p| p[3] < 3) }
 /// Baked effects. Clips whose effects look the same (time-based effects such as rain, fog, vignette) share one set, baked once from the longest of them at a
 /// higher resolution; clips that differ (effects reacting to the animated picture) get their own.
 fn bake_fx(g: &Gpu, doc: &Doc) -> Vec<FxSet> {
-    if !doc.fx.any_effect_active(doc) && doc.ext.liquids.is_empty() { return vec![]; }
+    if fx_budget() <= 0.0 || (!doc.fx.any_effect_active(doc) && doc.ext.liquids.is_empty()) { return vec![]; }
     let clips: Vec<(Option<usize>, Option<&Anim>)> = if doc.anims.is_empty() { vec![(None, None)] } else { doc.anims.iter().enumerate().map(|(i, a)| (Some(i), Some(a))).collect() };
     let (dw, dh) = (doc.width.max(1) as f32, doc.height.max(1) as f32); let mut c = Compositor::new(g);
     // cheap signatures (small overlays at three moments) to find clips with the same effects
@@ -71,12 +72,17 @@ fn bake_fx(g: &Gpu, doc: &Doc) -> Vec<FxSet> {
     let same = |x: &[Vec<u8>], y: &[Vec<u8>]| x.iter().zip(y).all(|(p, q)| mean_diff(p, q) < 1.0);
     let mut classes: Vec<Vec<usize>> = vec![];
     for i in 0..clips.len() { if let Some(cl) = classes.iter_mut().find(|cl| same(&sigs[cl[0]], &sigs[i])) { cl.push(i); } else { classes.push(vec![i]); } }
-    let mut out = vec![];
+    // plan first: the budget is shared by every frame of every set
+    let mut plan: Vec<(Vec<usize>, usize, usize, usize, f32)> = vec![];   // (class members, representative, frames, stride, fps)
     for cl in classes {
         if sigs[cl[0]].iter().all(|f| is_empty_overlay(f)) { continue; }   // nothing of its own to show
         let rep = *cl.iter().max_by(|a, b| clips[**a].1.map_or(0.0, |x| x.length).total_cmp(&clips[**b].1.map_or(0.0, |x| x.length))).unwrap(); let a = clips[rep].1;
-        let nf = a.map_or(1, |a| a.frames().max(1)); let fps = a.map_or(24.0, |a| a.fps.max(1.0)); let stride = nf.div_ceil(120).max(1); let n = nf.div_ceil(stride);
-        let k = ((fx_budget() / n as f32) / (dw * dh)).sqrt().min(2048.0 / dw).min(1.0); let (w, h) = (((dw * k) as u32).max(8), ((dh * k) as u32).max(8));
+        let nf = a.map_or(1, |a| a.frames().max(1)); let fps = a.map_or(24.0, |a| a.fps.max(1.0)); let stride = nf.div_ceil(120).max(1); plan.push((cl, rep, nf.div_ceil(stride), stride, fps)); }
+    let total: usize = plan.iter().map(|p| p.2).sum::<usize>().max(1);
+    let k = ((fx_budget() / total as f32) / (dw * dh)).sqrt().min(2048.0 / dw).min(1.0); let (w, h) = (((dw * k) as u32).max(8), ((dh * k) as u32).max(8));
+    let mut out = vec![];
+    for (cl, rep, n, stride, fps) in plan {
+        let a = clips[rep].1;
         let mut frames: Vec<Vec<u8>> = (0..n).map(|f| overlay_at(&mut c, doc, a, (f * stride) as f32 / fps, k, w, h)).collect();
         if frames.iter().all(|f| is_empty_overlay(f)) { continue; }
         if frames.len() > 1 && mean_diff(&frames[0], &frames[frames.len() / 2]) < 0.3 { frames.truncate(1); }
@@ -180,7 +186,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         nodes.push(json!({"name": nm, "camera": cams_json.len() - 1, "translation": [d.x * k, d.y * k, 10.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "extras": {"kiln_resolution": [cam.w, cam.h], "kiln_active": doc.active_camera() == Some(cid)}}));
         scene_roots.push(me); cam_nodes.push((cid, me, cams_json.len() - 1)); } }
     // baked effects: per clip a root node holding one transparent plane per baked frame (atlas texture); the planes are shown one after the other by scale keys
-    let mut fx_roots: Vec<(Vec<Option<usize>>, usize, Vec<usize>, usize, f32)> = vec![]; let mut fx_total = 0usize;   // (clips, root node, plane nodes, stride, bake fps)
+    let mut fx_roots: Vec<(Vec<Option<usize>>, usize, Vec<usize>, usize, f32)> = vec![]; let mut fx_total = 0usize; let mut fx_frame_px = 0usize;   // (clips, root node, plane nodes, stride, bake fps)
     for fc in bake_fx(g, doc) {
         let n = fc.frames.len(); let cols = n.min(8); let rows = n.div_ceil(cols); let (aw, ah) = (fc.w as usize * cols, fc.h as usize * rows); let mut atlas = vec![0u8; aw * ah * 4];
         for (f, px) in fc.frames.iter().enumerate() { let (cx, cy) = ((f % cols) * fc.w as usize, (f / cols) * fc.h as usize); for y in 0..fc.h as usize { let (s0, d0) = (y * fc.w as usize * 4, ((cy + y) * aw + cx) * 4); atlas[d0..d0 + fc.w as usize * 4].copy_from_slice(&px[s0..s0 + fc.w as usize * 4]); } }
@@ -197,9 +203,9 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa, "TEXCOORD_0": ua}, "indices": ia, "material": mat, "mode": 4}]}));
             let me = nodes.len(); nodes.push(json!({"name": if n > 1 { format!("FX_{cname}_{f:02}") } else { format!("FX_{cname}_plane") }, "mesh": meshes.len() - 1, "scale": if f == 0 { [1.0, 1.0, 1.0] } else { [0.0, 0.0, 0.0] }}));
             nodes[root]["children"].as_array_mut().unwrap().push(json!(me)); planes.push(me); }
-        fx_total += n; fx_roots.push((fc.clips.clone(), root, planes, fc.stride, fc.fps));
+        fx_total += n; fx_frame_px = fc.w as usize * fc.h as usize; fx_roots.push((fc.clips.clone(), root, planes, fc.stride, fc.fps));
     }
-    let fx_note = if fx_roots.is_empty() { String::new() } else { format!(" · screen effects baked into {fx_total} transparent plane frame(s) in front of the scene") };
+    let fx_note = if fx_roots.is_empty() { if fx_budget() <= 0.0 && (doc.fx.any_effect_active(doc) || !doc.ext.liquids.is_empty()) { " · effects NOT exported (Effect quality is Off)".to_string() } else { String::new() } } else { format!(" · screen effects baked into {fx_total} transparent plane frame(s), about {} MB of video memory when decoded", (fx_total as f32 * fx_frame_px as f32 * 4.0 / 1.0e6) as u32) };
     let t1 = if fx_roots.is_empty() { 0 } else { bin.f32s(&[0.0], "SCALAR", 1, Some(([0.0; 3], [0.0, 0.0, 0.0]))) };
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
