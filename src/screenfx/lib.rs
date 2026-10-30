@@ -326,7 +326,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(vec4(c_tint * al, al), c);
 }"## },
     Template { id: "steam", label: "Steam / vapour mist", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
-        desc: "Warm, soft wisps of vapour that rise and curl, like body heat or a hot bath. With 'Rise from the picture' up, the mist only forms above the opaque shapes below the effect (a body, a cup, a vent); at 0 it fills the whole frame. Put it on an effect layer above the characters.",
+        desc: "Warm, soft wisps of vapour that rise and curl, like body heat or a hot bath. With 'Rise from the picture' up, the mist only forms above the opaque shapes below the effect (a body, a cup, a vent); at 0 it fills the whole frame. Put it on an effect layer above the characters, and draw a mask on that layer (Mask tool, K) to say where the mist appears and where it does not.",
         params: &[fp("density", "Density", 0.0, 1.5, 0.7), fp("scale", "Wisp size (higher = smaller)", 1.0, 10.0, 3.2), fp("stretch", "Height (lower = taller wisps)", 0.2, 3.0, 0.6), fp("speed", "Rise speed", 0.0, 1.0, 0.12),
             fp("curl", "Curl / sway", 0.0, 2.0, 1.0), fp("cutoff", "Thickness (higher = thinner)", 0.2, 0.8, 0.42), fp("soft", "Softness", 0.05, 0.6, 0.3), fp("follow", "Rise from the picture", 0.0, 1.0, 0.7), fp("reach", "Rise height", 0.5, 4.0, 2.0),
             cp("tint", "Colour", [0.97, 0.93, 0.95])],
@@ -351,7 +351,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(vec4(col * al, al), c);
 }"## },
     Template { id: "sweat", label: "Sweat / wet skin", group: "Layer", uses_light: false, light: [0.5, 0.5],
-        desc: "Glossy beads of sweat on the opaque parts of the picture, some of them running down in streaks, plus a soft wet sheen. Each bead magnifies the skin under it and has a dark rim and a bright highlight. Works on an effect layer (everything below) or as a layer shader.",
+        desc: "Glossy beads of sweat on the opaque parts of the picture, some of them running down in streaks, plus a soft wet sheen. Each bead magnifies the skin under it and has a dark rim and a bright highlight. Works on an effect layer (everything below) or as a layer shader. Draw a mask on the effect layer (Mask tool, K) to choose which parts of the body get sweat.",
         params: &[fp("amount", "Bead amount", 0.0, 1.0, 0.35), fp("size", "Bead spacing (px)", 8.0, 90.0, 28.0), fp("bead", "Bead size", 0.3, 2.0, 1.0), fp("run", "Beads that run", 0.0, 1.0, 0.4), fp("run_len", "Run length", 0.2, 1.2, 0.8), fp("run_speed", "Run speed", 0.0, 0.6, 0.12),
             fp("shine", "Highlight", 0.0, 2.0, 1.0), fp("edge", "Rim darkness", 0.0, 1.0, 0.5), fp("refract", "Magnify skin", 0.0, 1.0, 0.4), fp("wet", "Bead clarity", 0.0, 1.0, 0.6), fp("gloss", "Wet sheen", 0.0, 1.0, 0.25)],
         code: r##"

@@ -106,7 +106,7 @@ fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
 #[test] fn godot_spatial_stack_is_well_formed() {
     use super::{lang, lib, FxItem};
     let items: Vec<FxItem> = lib::TEMPLATES.iter().enumerate().map(|(i, t)| FxItem::new(i as u32 + 1, t.id)).collect();
-    let pairs: Vec<(&lib::Template, &FxItem)> = items.iter().map(|it| (it.template().unwrap(), it)).collect();
+    let pairs: Vec<(&lib::Template, &FxItem, Option<usize>)> = items.iter().enumerate().map(|(i, it)| (it.template().unwrap(), it, if i % 2 == 0 { Some(i % 3) } else { None })).collect();
     let src = lang::godot_spatial_stack(&pairs, "all");
     assert_eq!(src.matches('{').count(), src.matches('}').count(), "unbalanced braces");
     assert!(src.contains("shader_type spatial;") && src.contains("POSITION = vec4(VERTEX.xy, 1.0, 1.0)") && src.contains("hint_screen_texture"));
