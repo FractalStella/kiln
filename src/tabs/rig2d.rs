@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi; mod inspector; mod canvasbar;
+ mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod images; mod chrome; mod multi; mod inspector; mod canvasbar;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole, Text }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -277,12 +277,14 @@ impl Rig2d {
         if self.loading.is_some() { ctx.request_repaint(); }
         if self.playing { self.advance(dt); ctx.request_repaint(); self.dirty = true; }
         if let Some(doc) = self.doc.as_mut() { let want = if self.ext_ui.liq_preview && !(self.mode == Mode::Animate || self.playing) && !doc.ext.liquids.is_empty() { if self.ext_ui.liq_play { self.ext_ui.liq_t += dt; ctx.request_repaint(); } Some(self.ext_ui.liq_t) } else { None }; if doc.ext.preview_t != want { doc.ext.preview_t = want; self.dirty = true; } else if want.is_some() && self.ext_ui.liq_play { self.dirty = true; } }
-        ctx.input(|i| { if let Some(f) = i.raw.dropped_files.first().map(|f| f.path().to_path_buf()) { self.start_open(f); } });
+        // dropped files come through the shell (open_path): images join the open rig as new layers
+        self.poll_images();
         // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
         let typing = ctx.text_edit_focused(); let modal = self.multi.confirm; self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover { self.select_all_layers(); }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::D)) { self.duplicate_selection(); }
+            if ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::I)) { self.import_images_dialog(ctx); }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::G)) { self.group_selection(); }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
@@ -386,6 +388,7 @@ impl Rig2d {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In ANIMATE mode you are asked first.").clicked() { self.request_delete(); }
                 if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
+                if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
                 if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
                 if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
                 if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
@@ -409,7 +412,7 @@ impl Rig2d {
         let dsz = vec2(doc.width as f32, doc.height as f32);
         if self.fit_next { self.zoom = (rect.width() / dsz.x).min(rect.height() / dsz.y) * 0.95; self.pan = (rect.size() - dsz * self.zoom) / 2.0; self.fit_next = false; }
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { if let Some(m) = resp.hover_pos() { let f = (sc * 0.0015).exp(); let before = (m - rect.min - self.pan) / self.zoom; self.zoom = (self.zoom * f).clamp(0.01, 64.0); self.pan = m - rect.min - before * self.zoom; } } }
-        let origin = rect.min + self.pan;
+        let origin = rect.min + self.pan; let vm = self.s2w(origin, rect.center()); self.multi.view_mid = vm;
         let dr = Rect::from_min_size(origin, dsz * self.zoom);
         if let Some(id) = self.tex_id { painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 
@@ -431,12 +434,19 @@ impl Rig2d {
         let hov = resp.hover_pos(); self.mesh_overlay(&painter, origin, hov); if self.tool == Tool::Weights { self.weights_overlay(&painter, origin); }
         let Some(doc) = &self.doc else { return };
         let bsel = self.sel_items().1;
-        if self.show_bones { for b in &doc.bones {
+        // every bone in its own colour; with layers selected, the bones that move them stand out and the rest fade; a selected bone outlines the layers it moves
+        if self.show_bones { let related = self.bones_of_selection();
+            if self.tool != Tool::Weights && self.drag.is_none() { for &b in &bsel { let c = images::bone_color(b); for id in self.layers_of_bone(b) { if let Some(bb) = self.node_screen_bounds(origin, id) { painter.rect_filled(bb, 0.0, c.gamma_multiply(0.06)); painter.rect_stroke(bb, 0.0, Stroke::new(1.4, c.gamma_multiply(0.9)), egui::StrokeKind::Outside); } } } }
+            let Some(doc) = &self.doc else { return };
+            for b in &doc.bones {
             let Some((h, t, _)) = self.bone_ends(b.id) else { continue }; let (hs, ts) = (self.w2s(origin, h), self.w2s(origin, t)); let l = (ts - hs).length().max(1.0); let wd = (l * 0.14).clamp(3.0, 11.0);
-            let dir = (ts - hs) / l; let nrm = vec2(-dir.y, dir.x); let m = hs + (ts - hs) * 0.18; let sel = bsel.contains(&b.id);
-            painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], if sel { Color32::from_rgba_unmultiplied(255, 138, 42, 215) } else { Color32::from_rgba_unmultiplied(63, 184, 168, 180) }, Stroke::new(1.0, Color32::from_rgb(11, 22, 20))));
-            if sel { painter.circle_filled(hs, 5.0, Color32::WHITE); painter.circle_filled(ts, 5.0, Color32::WHITE); }
+            let dir = (ts - hs) / l; let nrm = vec2(-dir.y, dir.x); let m = hs + (ts - hs) * 0.18; let sel = bsel.contains(&b.id); let rel = related.contains(&b.id);
+            let c = images::bone_color(b.id); let fill = if sel { c } else if rel { c.gamma_multiply(0.95) } else if !related.is_empty() { c.gamma_multiply(0.28) } else { c.gamma_multiply(0.72) };
+            let stroke = if sel { Stroke::new(2.0, Color32::WHITE) } else if rel { Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85)) } else { Stroke::new(1.0, Color32::from_rgb(11, 22, 20)) };
+            painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
+            if sel { painter.circle_filled(hs, 5.0, Color32::WHITE); painter.circle_filled(ts, 5.0, Color32::WHITE); } else { painter.circle_filled(hs, 2.5, c); }
         } }
+        let Some(doc) = &self.doc else { return };
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) { if let Some((o, r, s)) = self.node_handles(origin, id) {
             let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { Color32::from_rgb(229, 140, 255) } else { accent() };
             painter.line_segment([o - vec2(10.0, 0.0), o + vec2(10.0, 0.0)], Stroke::new(1.5, col)); painter.line_segment([o - vec2(0.0, 10.0), o + vec2(0.0, 10.0)], Stroke::new(1.5, col));
@@ -611,7 +621,7 @@ fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::co
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nBone colours: each bone keeps one colour; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
@@ -621,7 +631,8 @@ impl Tab for Rig2d {
         self.open_path(p, cx)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg"].contains(&e.to_lowercase().as_str()));
+        let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str()));
+        if ok && self.doc.is_some() && images::is_image(p) { self.add_image_layers(&[p.to_path_buf()], None); return true; }
         if ok { self.start_open(p.to_path_buf()); } ok
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }

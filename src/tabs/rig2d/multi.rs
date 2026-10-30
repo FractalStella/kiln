@@ -1,6 +1,5 @@
 //! Multi-selection tooling: deform groups (meshes that share one bone binding), layer merging (rasterise to one layer), bulk bind targets and bound-layer helpers for the lists.
 use super::{selection::top_level, *};
-use crate::theme;
 
 impl Rig2d {
     /// Every plain layer under the given nodes (groups contribute their layers; effect layers are skipped), each once.
@@ -25,9 +24,14 @@ impl Rig2d {
     }
     /// Small bone icon for a bound layer; the tooltip names the bones.
     pub(super) fn bound_icon(&self, ui: &mut egui::Ui, id: Id, tint: Color32) {
-        let names = self.bound_bone_names(id); if names.is_empty() { return; }
-        let (r, resp) = ui.allocate_exact_size(vec2(14.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "bone", r.center(), tint.gamma_multiply(0.8));
-        resp.on_hover_text(format!("Skinned to: {}", names.join(", ")));
+        let Some(bones) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()).map(|b| b.bones.clone()) else { return }; if bones.is_empty() { return; }
+        // one colour chip per bone (the bone's colour on the canvas and in the bone list), up to four, then "+n"
+        let n = bones.len().min(4); let more = bones.len() - n; let w = 6.0 + n as f32 * 7.0 + if more > 0 { 16.0 } else { 0.0 };
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 18.0), egui::Sense::hover()); let p = ui.painter();
+        for (k, b) in bones.iter().take(n).enumerate() { let c = pos2(r.min.x + 6.0 + k as f32 * 7.0, r.center().y); p.circle_filled(c, 4.6, Color32::from_rgb(14, 14, 16)); p.circle_filled(c, 3.6, super::images::bone_color(*b)); }
+        if more > 0 { p.text(pos2(r.max.x, r.center().y), egui::Align2::RIGHT_CENTER, format!("+{more}"), egui::FontId::proportional(10.0), tint); }
+        let names: Vec<String> = bones.iter().map(|b| self.bone_name(*b)).collect();
+        resp.on_hover_text(format!("Skinned to {} bone{}: {}\n(each dot is the bone's colour on the canvas and in the bone list)", names.len(), if names.len() == 1 { "" } else { "s" }, names.join(", ")));
     }
 
     /// Group the selected layers into one deform group: a group whose layers all skin to the same bone set (selected bones, else the bones they already use, else every bone) so they bend together.

@@ -15,13 +15,16 @@ impl Rig2d {
             let (is_group, name, hidden, kids, blended) = { let n = &doc.nodes[id]; (matches!(n.kind, Kind::Group { .. }), n.name.clone(), n.hidden, if let Kind::Group { children } = &n.kind { children.clone() } else { vec![] }, matches!(&n.kind, Kind::Layer(l) if l.blend != Blend::Normal) || doc.ext.groups.get(&id).is_some_and(|g| g.isolated && g.blend() != Blend::Normal)) };
             let (own_lock, locked) = (doc.ext.locked.contains(&id), self.node_locked(id)); let selected = sn.contains(&id);
             let (is_fx, is_liq, is_text) = (doc.fx.is_effect(id), doc.ext.liquids.contains_key(&id), doc.ext.texts.contains_key(&id)); let (in_switch, is_sw) = (doc.nodes[id].parent.is_some_and(|p| doc.is_switch(p)), doc.is_switch(id));
+            let doc_pin = doc.attach_of(id).map(|a| a.bone);
             let pinned = doc.attach_of(id).map(|a| doc.bones.iter().find(|b| b.id == a.bone).map_or("?".to_string(), |b| b.name.clone()));
             let label = fx_layers::decorate(doc, id, &name);
             let is_cam = doc.ext.scene.cameras.contains_key(&id);
             let open_key = egui::Id::new(("rig2d_tree_open", id)); let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_key, true));
             let renaming = ui.data(|d| d.get_temp::<Id>(rename_key)) == Some(id);
             let mut row: Option<egui::Response> = None;
-            ui.horizontal(|ui| {
+            // a selected bone that moves this layer: its colour as a stripe on the row
+            let mark = { let (sk, pin) = self.layer_bones(id); self.multi.bones.iter().copied().find(|b| sk.contains(b) || pin == Some(*b)) };
+            let hr = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if in_switch || !selected || sn.len() <= 1 { self.tree_eye(ui, id); } else if theme::eye_toggle(ui, !hidden).clicked() { self.selection_set_hidden(sn, !hidden); }
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
@@ -44,11 +47,12 @@ impl Rig2d {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };
                     let r = ui.add(egui::Button::new(text).selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
                     if !is_group { self.bound_icon(ui, id, tint); }
-                    if let Some(b) = &pinned { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text(format!("Pinned to bone '{b}'")); }
+                    if let Some(b) = &pinned { let col = doc_pin.map_or(tint, images::bone_color); let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), col); h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)")); }
                     if blended { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "blend", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text("Uses a blend mode"); }
                     row = Some(r);
                 }
             });
+            if let Some(b) = mark { let r = hr.response.rect; let c = images::bone_color(b); ui.painter().rect_filled(r, 2.0, c.gamma_multiply(0.10)); ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 0.0, c); }
             if let Some(row) = row {
                 if row.double_clicked() { ui.data_mut(|d| d.insert_temp(rename_key, id)); }
                 else if row.clicked() { let order = self.tree_order(); self.list_click(Sel::Node(id), &order); }

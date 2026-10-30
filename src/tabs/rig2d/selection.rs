@@ -22,6 +22,10 @@ pub struct Multi {
     pub last_click: std::cell::Cell<Option<Pos2>>,
     /// layer-row drop waiting to be applied after the tree is drawn: (dragged, onto, 0 into / 1 above / -1 below)
     pub drop: Option<(Id, Id, i8)>,
+    /// "Import images" file dialog running on its own thread
+    pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
+    /// world position at the middle of the canvas view (where imported pictures land)
+    pub view_mid: crate::rig::V2,
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers (unit tested)
