@@ -26,7 +26,7 @@ impl Rig2d {
         let to_px: Box<dyn Fn(V2) -> V2> = match camv { Some(v) => { let ow = w as f32; Box::new(move |p: V2| v.to_px(p, ow)) } None => Box::new(move |p: V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]) };
         { let (list, _) = doc.draw_list(anim.as_ref(), t, self.fx_on, &*to_px); comp.compose(&list, BG, false); }
         let Some(tex) = self.mini.tex else { return }; let (mut open, mut play, mut cam) = (true, self.mini.play, self.mini.cam); let mut disp = self.mini.disp;
-        egui::Window::new("Preview").id(egui::Id::new("rig2d_minipv")).open(&mut open).resizable(false).collapsible(true)
+        egui::Window::new("Preview").id(egui::Id::new("rig2d_minipv")).open(&mut open).resizable(false).collapsible(true).fixed_size(vec2(disp.x, disp.y + 30.0))
             .default_pos(canvas.right_bottom() - vec2(370.0, 320.0)).show(ctx, |ui| {
             // fixed size we own (a window that sizes itself from its content grows every frame); the corner grip resizes it
             let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover()); let r = Rect::from_center_size(rect.center(), vec2(dw_, dh_));
