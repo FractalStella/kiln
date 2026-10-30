@@ -309,11 +309,35 @@ extends Node3D
 # switched to alpha-tested ones (with alpha-to-coverage smoothing: turn on MSAA 3D in the project settings for soft edges).
 
 var _fx_found := false
+var _mats: Array = []
 
 func _ready() -> void:
 	_apply(self)
 	if _fx_found:
 		_opaque(self)
+
+func _process(_d: float) -> void:
+	if _mats.is_empty() or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var sky := _sky()
+	for m in _mats:
+		m.set_shader_parameter("fx_sky", sky)
+
+# Compatibility has no depth texture, so the shader recognises the empty background by its flat colour (project clear colour, or the Environment's background colour)
+func _sky() -> Vector3:
+	var env: Environment = null
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		env = cam.environment
+	if env == null and get_world_3d() != null:
+		env = get_world_3d().environment
+	if env == null or env.background_mode == Environment.BG_CLEAR_COLOR:
+		var c := RenderingServer.get_default_clear_color()
+		return Vector3(c.r, c.g, c.b)
+	if env.background_mode == Environment.BG_COLOR:
+		var c2 := env.background_color
+		return Vector3(c2.r, c2.g, c2.b)
+	return Vector3(-1.0, -1.0, -1.0)
 
 func _is_fx(n: Node) -> bool:
 	if n is MeshInstance3D and n.has_meta("extras"):
@@ -335,7 +359,8 @@ func _apply(n: Node) -> void:
 				mat.set_shader_parameter("fx_masks", old.albedo_texture)
 			var compat: bool = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 			mat.set_shader_parameter("fx_linear", 0.0 if compat else 1.0)
-			mat.set_shader_parameter("fx_far", 1.0 if compat else 0.0)
+			mat.set_shader_parameter("fx_use_depth", 0.0 if compat else 1.0)
+			_mats.append(mat)
 			c.material_override = mat
 			c.extra_cull_margin = 16384.0
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
