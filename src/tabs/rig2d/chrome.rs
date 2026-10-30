@@ -47,6 +47,7 @@ impl Rig2d {
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
                     (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path to create a glossy liquid layer that grows, sags and drips."),
                     (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it."),
+                    (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag where the hole is. It bends along a path into the hole and disappears inside; drag its glowing tip to push it in or pull it out (keys in ANIMATE)."),
                 ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive", "", "Drive controls: sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
@@ -124,7 +125,7 @@ impl Rig2d {
         let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "ANIMATE: edits record keys at the playhead (I keys the selection). " } else { "" };
         let tool = match self.tool {
             Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
-                1 => "Drag to move. Round handle rotates, square handle scales. Ctrl+click adds more, Del deletes, Ctrl+G groups, Ctrl+D duplicates.".to_string(),
+                1 => "Drag to move. Round handle rotates, square handle scales. The little bar above the selection binds, meshes, masks, makes a hole, hides, locks, copies or deletes it.".to_string(),
                 _ => format!("{n} selected: drag moves them all, the gizmo rotates and scales around the common pivot. Ctrl+click toggles, Ctrl+G groups, Del deletes.") },
             Tool::Bone => if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone (chain: just keep dragging out bones). Esc ends the chain, Alt+drag draws an unparented bone.".into() } else { "Drag to draw a root bone. The next bone you draw auto-parents to the selected one, so a chain is just drag, drag, drag. Esc ends the chain, Alt+drag draws unparented.".into() },
             Tool::Mesh => "Select a layer, then drag its vertex dots to bend it. Tune the grid in the inspector (Mesh & skin).".into(),
@@ -132,6 +133,7 @@ impl Rig2d {
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
             Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
             Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options in the bar above).".into(),
+            Tool::Hole => if self.sel_node().is_some() { "Drag across the opening where the hole is (or just click it). Then drag the glowing tip to push it in; the pink rim resizes, the dots reshape the bend.".into() } else { "Select the layer or group that should go into the hole first.".into() },
         };
         format!("{mode}{tool}")
     }

@@ -198,7 +198,8 @@ impl AnimateTab {
                 self.gdrag = Some(GDrag { d, objs }); self.playing = false;
             } else if let Some(po) = self.posed.as_ref() {
                 let ray = self.cam.ray(ndc(p), w / h); let (wm, vis) = (po.world_matrices(), po.effective_visible());
-                let hit = self.picker.pick(po, &wm, &vis, ray.0, ray.1, &|_| true).map(|h| h.id);
+                let skip: Vec<ObjId> = if !mods.shift && !mods.ctrl && !mods.command && self.sel.objs.len() == 1 && po.obj(self.sel.objs[0]).is_some_and(|o| !o.is_mesh()) { self.sel.objs.clone() } else { vec![] };
+                let hit = self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &skip).or_else(|| self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &[])).map(|h| h.id);
                 if hit.is_some() { let ids = multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, real); } else { self.marq = Some(p); }
             }
         } }

@@ -52,7 +52,7 @@ impl BuildTab {
         self.undo.truncate(self.undo_idx + 1); self.undo.push(Snap { label: label.into(), scene: scene.clone() }); if self.undo.len() > 150 { self.undo.remove(0); }
         self.undo_idx = self.undo.len() - 1; self.key = (scene.sgen, scene.xgen);
     }
-    fn commit(&mut self, scene: &mut BuildScene, label: &str) { self.sel.validate(scene); self.push_snap(scene, label); }
+    fn commit(&mut self, scene: &mut BuildScene, label: &str) { if let Some(p) = self.undo.get(self.undo_idx) { scene.fix_skins(&p.scene); } self.sel.validate(scene); self.push_snap(scene, label); }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) { *scene = self.undo[i].scene.clone(); scene.reindex(); scene.touch(); self.sel.validate(scene); self.key = (scene.sgen, scene.xgen); self.toast(format!("{}", self.undo[i].label)); }
     fn do_undo(&mut self, scene: &mut BuildScene) { if self.undo_idx > 0 { self.undo_idx -= 1; self.restore(scene, self.undo_idx); } }
     fn do_redo(&mut self, scene: &mut BuildScene) { if self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; self.restore(scene, self.undo_idx); } }

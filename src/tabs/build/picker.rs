@@ -54,6 +54,23 @@ impl Picker {
         }
         best
     }
+    /// Click selection: bones and other helpers (lights, markers, cameras) win over meshes even when they sit inside one, with a
+    /// tolerance that grows with distance so thin bones stay clickable when zoomed out. `skip` = helpers to step past (click again
+    /// on an already-selected bone to reach the next helper or the mesh around it).
+    pub fn pick_select(&mut self, scene: &BuildScene, world: &[Mat4], vis: &[bool], o: Vec3, d: Vec3, accept: &(dyn Fn(&Object) -> bool + Sync), skip: &[ObjId]) -> Option<PickHit> {
+        let dn = d.normalize_or_zero(); let mut best: Option<(f32, PickHit)> = None;
+        for (i, ob) in scene.objects.iter().enumerate() {
+            if ob.is_mesh() || !vis[i] || ob.locked || !accept(ob) || skip.contains(&ob.id) { continue; }
+            let w = world[i]; let a = w.transform_point3(Vec3::ZERO);
+            let (dist, t, rad) = if ob.kind == ObjKind::Bone { let b = w.transform_point3(Vec3::Y * ob.length); let (dist, s) = ray_segment_dist(o, dn, a, b); (dist, s, (0.14 * ob.length).clamp(0.05, 0.2)) }
+                else { let s = (a - o).dot(dn).max(0.0); ((o + dn * s - a).length(), s, 0.3) };
+            let tol = rad.max(t * 0.018); if dist > tol { continue; }
+            let score = dist / tol + t * 1e-3; // nearest to the cursor first, depth breaks ties
+            if best.as_ref().is_none_or(|b| score < b.0) { best = Some((score, PickHit { id: ob.id, face: None, point: o + dn * t, normal: Vec3::Y, t: t / d.length().max(1e-9) })); }
+        }
+        if let Some((_, h)) = best { return Some(h); }
+        self.pick(scene, world, vis, o, d, &|ob| ob.is_mesh() && accept(ob))
+    }
     /// Raycast against one object only (used for paint tools / face hover on the active mesh).
     pub fn pick_object(&mut self, scene: &BuildScene, id: ObjId, o: Vec3, d: Vec3) -> Option<PickHit> {
         let ob = scene.obj(id)?; if !ob.is_mesh() || ob.mesh.faces.is_empty() { return None; }

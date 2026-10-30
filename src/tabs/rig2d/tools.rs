@@ -24,13 +24,13 @@ impl Default for ExtUi {
 }
 
 impl Rig2d {
-    pub(super) fn is_ext_tool(&self) -> bool { matches!(self.tool, Tool::Liquid | Tool::Mask) }
+    pub(super) fn is_ext_tool(&self) -> bool { matches!(self.tool, Tool::Liquid | Tool::Mask | Tool::Hole) }
     /// Escape: drop a half-drawn shape. Returns true if there was one.
     pub(super) fn ext_cancel(&mut self) -> bool {
         let u = &mut self.ext_ui; let had = !u.liq_draft.is_empty() || !u.mask_draft.is_empty() || u.liq_start.is_some() || u.drag0.is_some();
         u.liq_draft.clear(); u.mask_draft.clear(); u.liq_start = None; u.drag0 = None; u.tpl_name = None; had
     }
-    fn sel_node(&self) -> Option<Id> { if let Sel::Node(i) = self.sel { Some(i) } else { None } }
+    pub(super) fn sel_node(&self) -> Option<Id> { if let Sel::Node(i) = self.sel { Some(i) } else { None } }
     fn liquid_scale(&self) -> f32 { self.doc.as_ref().map_or(1.0, |d| (d.height as f32 / 1200.0).clamp(0.3, 4.0)) }
     pub(super) fn world_to_local(&self, id: Id, w: V2) -> Option<V2> { let p = self.pose.as_ref()?.nodes.get(id)?; Some(apply(&inv(&p.world), w[0], w[1])) }
 
@@ -108,6 +108,7 @@ impl Rig2d {
         let w = self.s2w(origin, p);
         match self.tool {
             Tool::Liquid => { self.ext_ui.liq_draft.push(w); self.status = "Liquid: click more points for a polyline, double-click or Enter to finish (drag = straight start -> end)".into(); }
+            Tool::Hole => match self.sel_node() { Some(id) => self.make_hole(id, w, None), None => { let hit = self.pick(w); if hit.is_some() { self.canvas_select(hit.map(Sel::Node)); self.status = "Now drag (or click) where the hole is".into(); } } },
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Polygon => {
                     if self.ext_ui.mask_draft.is_empty() { if let Some(h) = self.mask_handle_hit(origin, p) { let _ = h; return; } }
@@ -128,6 +129,7 @@ impl Rig2d {
                 if let Some(i) = self.liquid_handle_hit(origin, p) { self.ext_ui.handle = Some(Handle::LiqPoint(i)); return; }
                 if self.ext_ui.liq_draft.is_empty() { self.ext_ui.liq_start = Some(w); self.ext_ui.liq_draft = vec![w, w]; } else { self.drag = Some(Drag::Pan); }
             }
+            Tool::Hole => { if self.sel_node().is_some() { self.ext_ui.drag0 = Some(w); self.ext_ui.cursor = Some(w); } else { self.drag = Some(Drag::Pan); } }
             Tool::Mask => {
                 if let Some(h) = self.mask_handle_hit(origin, p) { if self.ext_ui.mask_draft.is_empty() { self.ext_ui.handle = Some(h); return; } }
                 match self.ext_ui.mask_kind {
@@ -169,6 +171,7 @@ impl Rig2d {
             self.commit(); return;
         }
         match self.tool {
+            Tool::Hole => if let (Some(a), Some(b), Some(id)) = (self.ext_ui.drag0.take(), self.ext_ui.cursor, self.sel_node()) { let r = (b[0] - a[0]).hypot(b[1] - a[1]); if r * self.zoom > 6.0 { self.make_hole(id, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], Some(b)); } else { self.make_hole(id, a, None); } },
             Tool::Liquid => if let Some(s) = self.ext_ui.liq_start.take() { let e = self.ext_ui.liq_draft.last().copied().unwrap_or(s); if (s[0] - e[0]).hypot(s[1] - e[1]) * self.zoom > 10.0 { self.ext_ui.liq_draft = vec![s, e]; self.finish_liquid(); } else { self.ext_ui.liq_draft.clear(); } },
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Freehand => { let pts = std::mem::take(&mut self.ext_ui.mask_draft); let s = masks::simplify(&pts, 2.5 / self.zoom); if s.len() >= 3 { self.add_mask_shape(Shape::Polygon(s)); } }
@@ -203,6 +206,8 @@ impl Rig2d {
         // drafts
         let u = &self.ext_ui;
         if self.tool == Tool::Liquid && !u.liq_draft.is_empty() { let mut pts: Vec<Pos2> = u.liq_draft.iter().map(|q| s(*q)).collect(); if u.liq_start.is_none() { if let Some(h) = hover { pts.push(h); } } painter.add(egui::Shape::line(pts.clone(), Stroke::new(2.0, accent))); for q in pts { painter.circle_filled(q, 4.0, accent); } }
+        if self.tool == Tool::Hole { if let (Some(a), Some(b)) = (u.drag0, u.cursor) { let (c, r) = ([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], (b[0] - a[0]).hypot(b[1] - a[1]) / 2.0); let rot = (b[1] - a[1]).atan2(b[0] - a[0]);
+            let poly = masks::ellipse_poly(c, r, r * 0.35, rot.to_degrees(), 40); painter.add(egui::Shape::convex_polygon(poly.iter().map(|q| s(*q)).collect(), Color32::from_rgba_unmultiplied(20, 6, 16, 170), Stroke::new(2.0, Color32::from_rgb(255, 120, 200)))); } }
         if self.tool == Tool::Mask {
             match u.mask_kind {
                 MaskKind::Polygon if !u.mask_draft.is_empty() => { let mut pts: Vec<Pos2> = u.mask_draft.iter().map(|q| s(*q)).collect(); if let Some(h) = hover { pts.push(h); } painter.add(egui::Shape::line(pts, Stroke::new(1.5, accent))); for q in &u.mask_draft { painter.circle_filled(s(*q), 4.0, accent); } painter.circle_stroke(s(u.mask_draft[0]), 9.0, Stroke::new(1.0, accent)); }
@@ -218,6 +223,7 @@ impl Rig2d {
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
             Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the SOURCE, the last the TARGET)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
+            Tool::Hole => { ui.horizontal(|ui| { ui.strong("Hole"); ui.label(match self.sel_node() { Some(_) => "drag across the opening (its width and tilt), or click for an automatic one. The selected object bends into it.", None => "click the thing that should go in first." }); }); }
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
                 ui.strong("Mask"); for (k, l) in [(MaskKind::Polygon, "Polygon"), (MaskKind::Freehand, "Freehand"), (MaskKind::Ellipse, "Ellipse"), (MaskKind::Brush, "Brush")] { ui.selectable_value(&mut self.ext_ui.mask_kind, k, l); }
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });

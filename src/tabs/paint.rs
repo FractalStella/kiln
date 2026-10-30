@@ -482,6 +482,12 @@ impl Paint {
             let r = ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
             painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
         } }
+        // eyedropper loupe while Alt is held (or the picker is active): the colour under the cursor next to the current primary
+        if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) { if mx >= 0 && my >= 0 && mx < d.buf.w && my < d.buf.h {
+            let p = d.buf.get(mx, my); let at = tp(mx as f32 + 0.5, my as f32 + 0.5) + vec2(26.0, -26.0);
+            painter.circle_filled(at, 17.0, Color32::from_rgb(self.c1[0], self.c1[1], self.c1[2])); painter.circle_filled(at, 12.0, Color32::from_rgb(p[0], p[1], p[2])); painter.circle_stroke(at, 17.0, EStroke::new(1.5, Color32::BLACK)); painter.circle_stroke(at, 12.0, EStroke::new(1.0, Color32::WHITE));
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        } }
         if self.drag.is_some() || d.push_at.get().is_some() { ctx.request_repaint(); }
     }
 

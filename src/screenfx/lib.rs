@@ -9,7 +9,7 @@ const fn cp(key: &'static str, label: &'static str, color: [f32; 3]) -> PDef { P
 const fn ch(key: &'static str, label: &'static str, opts: &'static [&'static str], def: f32) -> PDef { PDef { key, label, min: 0.0, max: opts.len() as f32 - 1.0, def, kind: PKind::Choice(opts), color: [0.0; 3] } }
 const fn tg(key: &'static str, label: &'static str, def: f32) -> PDef { PDef { key, label, min: 0.0, max: 1.0, def, kind: PKind::Toggle, color: [0.0; 3] } }
 
-pub const GROUPS: [&str; 7] = ["Light", "Weather", "Atmosphere", "Lens & camera", "Retro & glitch", "Color", "Layer"];
+pub const GROUPS: [&str; 8] = ["Light", "Weather", "Atmosphere", "Lens & camera", "Retro & glitch", "Color", "Stylize", "Layer"];
 
 pub fn find(id: &str) -> Option<&'static Template> { TEMPLATES.iter().find(|t| t.id == id) }
 
@@ -539,6 +539,50 @@ vec4 effect(vec2 uv, vec4 c) {
   float pu = 1.0 - p_pulse + p_pulse * (0.5 + 0.5 * sinr(TIME * p_speed));
   if (p_mode > 0.5) { return vec4(c.rgb + c_tint * p_energy * pu * c.a, c.a); }
   return vec4(c.rgb * c_tint * p_energy * pu, c.a);
+}"## },
+    // ------------------------------------------------------------------ Stylize
+    Template { id: "manga", label: "Manga / screentone ink", group: "Stylize", uses_light: false, light: [0.5, 0.5],
+        desc: "Turns everything below into a black-and-white manga panel: inked outlines from the picture's edges, screentone dots for the mid tones, hatching or solid ink for the shadows and a paper grain. Put it on an effect layer above the background layers (characters above it stay in colour).",
+        params: &[fp("lines", "Ink lines", 0.0, 1.0, 1.0), fp("edge", "Line sensitivity (lower = more lines)", 0.02, 0.8, 0.18), fp("line", "Line width (px)", 0.5, 4.0, 1.2),
+            fp("dot", "Screentone size (px)", 2.0, 24.0, 6.0), fp("angle", "Screentone angle", 0.0, 90.0, 45.0), fp("white", "Paper above (lightness)", 0.0, 0.8, 0.22), fp("black", "Solid shadow below", 0.3, 1.0, 0.78),
+            ch("shadow", "Shadows", &["Solid ink", "Hatching", "Cross-hatching"], 1.0), fp("hatch_w", "Hatch spacing (px)", 2.0, 16.0, 4.0),
+            fp("contrast", "Contrast", 0.3, 3.0, 1.3), fp("bright", "Brightness", -0.5, 0.5, 0.05), fp("color", "Keep colour", 0.0, 1.0, 0.0), fp("grain", "Paper grain", 0.0, 0.3, 0.05),
+            cp("paper", "Paper", [0.97, 0.95, 0.9]), cp("ink", "Ink", [0.06, 0.06, 0.08])],
+        code: r##"
+vec4 effect(vec2 uv, vec4 c) {
+  vec2 px = vec2(p_line, p_line) / RES;
+  vec3 base = unprem(c);
+  float l = sat((luma(base) - 0.5) * p_contrast + 0.5 + p_bright);
+  float a00 = luma(unprem(tex(uv + vec2(-px.x, -px.y)))); float a10 = luma(unprem(tex(uv + vec2(0.0, -px.y)))); float a20 = luma(unprem(tex(uv + vec2(px.x, -px.y))));
+  float a01 = luma(unprem(tex(uv + vec2(-px.x, 0.0)))); float a21 = luma(unprem(tex(uv + vec2(px.x, 0.0))));
+  float a02 = luma(unprem(tex(uv + vec2(-px.x, px.y)))); float a12 = luma(unprem(tex(uv + vec2(0.0, px.y)))); float a22 = luma(unprem(tex(uv + vec2(px.x, px.y))));
+  float gx = (a20 + 2.0 * a21 + a22) - (a00 + 2.0 * a01 + a02);
+  float gy = (a02 + 2.0 * a12 + a22) - (a00 + 2.0 * a10 + a20);
+  float ea = abs(tex(uv + vec2(px.x, 0.0)).a - tex(uv - vec2(px.x, 0.0)).a) + abs(tex(uv + vec2(0.0, px.y)).a - tex(uv - vec2(0.0, px.y)).a);
+  float e = length(vec2(gx, gy)) * 0.5 + ea;
+  float ink = smoothstep(p_edge, p_edge + 0.12, e) * p_lines;
+  float tone = 1.0 - l;
+  vec2 tp = rot2(uv * RES, p_angle * 0.0174533) / max(p_dot, 1.0);
+  vec2 cell = fract(tp) - vec2(0.5);
+  float rad = sqrt(sat(tone)) * 0.72;
+  float aa = 1.5 / max(p_dot, 1.0);
+  float dots = 1.0 - smoothstep(rad - aa, rad + aa, length(cell));
+  float mid = smoothstep(p_white - 0.03, p_white + 0.03, tone);
+  float dark = smoothstep(1.0 - p_black - 0.03, 1.0 - p_black + 0.03, tone);
+  vec2 hp = uv * RES / max(p_hatch_w, 1.0);
+  float h1 = 1.0 - smoothstep(0.12, 0.26, abs(fract((hp.x + hp.y) * 0.5) - 0.5));
+  float h2 = 1.0 - smoothstep(0.12, 0.26, abs(fract((hp.x - hp.y) * 0.5) - 0.5));
+  float sh = 1.0;
+  if (p_shadow > 0.5) { sh = max(h1, dots); }
+  if (p_shadow > 1.5) { sh = max(max(h1, h2), dots); }
+  float amt = max(mid * dots, dark * sh);
+  amt = sat(max(amt, ink));
+  vec3 col = mix(c_paper, c_ink, amt);
+  vec3 hue = sat3(base / max(luma(base), 0.05) * 0.85);
+  col = mix(col, col * hue, p_color);
+  float g = (hash21(uv * RES) - 0.5) * p_grain + (vnoise(uv * RES * 0.05) - 0.5) * p_grain * 0.6;
+  col = sat3(col + vec3(g));
+  return vec4(col * c.a, c.a);
 }"## },
     // ------------------------------------------------------------------ Layer
     Template { id: "outline", label: "Outline / edge glow", group: "Layer", uses_light: false, light: [0.5, 0.5],

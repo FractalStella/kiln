@@ -178,6 +178,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "weights" => { p.circle_stroke(pt(0.0, 0.0), 7.0, thin); p.circle_filled(pt(0.0, 0.0), 4.6, a(col, 55)); p.circle_filled(pt(0.0, 0.0), 2.4, col); }
         "pivot" => { p.circle_stroke(pt(0.0, 0.0), 4.0, st); l((0.0, -8.0), (0.0, -5.0), st); l((0.0, 5.0), (0.0, 8.0), st); l((-8.0, 0.0), (-5.0, 0.0), st); l((5.0, 0.0), (8.0, 0.0), st); p.circle_filled(pt(0.0, 0.0), 1.2, col); }
         "liquid" => { let mut v = vec![pt(0.0, -8.0)]; v.extend(arc(0.0, 2.2, 5.2, -0.45, PI + 0.45).into_iter().rev()); p.add(Shape::convex_polygon(v, soft, st)); p.circle_filled(pt(-1.8, 3.2), 1.1, a(col, 160)); }
+        "hole" => { p.add(Shape::ellipse_filled(pt(2.0, 3.0), vec2(6.5, 2.6), a(col, 90))); p.add(Shape::ellipse_stroke(pt(2.0, 3.0), vec2(6.5, 2.6), st)); l((-7.0, -7.0), (0.5, 1.5), st); l((0.5, 1.5), (-3.0, 1.0), thin); l((0.5, 1.5), (0.2, -2.2), thin); }
         "mask" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.circle_filled(c, 4.2, soft); p.circle_stroke(c, 4.2, thin); }
         "assets" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(vec![pt(-6.5, 4.0), pt(-2.5, -1.0), pt(0.5, 2.5), pt(3.0, 0.0), pt(6.5, 4.0)], thin)); p.circle_filled(pt(3.5, -2.8), 1.3, col); }
         "onion" => { p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120))); p.circle_stroke(pt(3.0, 0.0), 5.2, st); }

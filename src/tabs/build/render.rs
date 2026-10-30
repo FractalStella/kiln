@@ -44,7 +44,11 @@ pub fn srgb_to_lin(c: f32) -> f32 { if c <= 0.04045 { c / 12.92 } else { ((c + 0
 pub fn lin3(c: [f32; 3]) -> [f32; 3] { [srgb_to_lin(c[0]), srgb_to_lin(c[1]), srgb_to_lin(c[2])] }
 
 struct Group { mat: Option<u32>, start: u32, count: u32 }
-struct GpuMesh { key: MeshKey, vb: Option<wgpu::Buffer>, groups: Vec<Group> }
+struct GpuMesh { key: MeshKey, vb: Option<wgpu::Buffer>, groups: Vec<Group>, skin: Option<GpuSkin> }
+/// GPU skinning state of one mesh: rest vertices + per-vertex joints / weights, joint matrices rewritten when the pose changes.
+struct GpuSkin { _rest: wgpu::Buffer, _sk: wgpu::Buffer, mats: wgpu::Buffer, bg: wgpu::BindGroup, n: u32, hash: u64 }
+#[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct SkinV { j: [u32; 4], w: [f32; 4] }
 #[derive(PartialEq, Clone, Copy)]
 struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64 }
 struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
@@ -88,7 +92,7 @@ pub enum PickKind { Vert, Edge }
 
 pub struct Renderer {
     g: Gpu, rs: egui_wgpu::RenderState,
-    bgl0: wgpu::BindGroupLayout, bgl_mat: wgpu::BindGroupLayout, bgl_ov: wgpu::BindGroupLayout, bgl_cs: wgpu::BindGroupLayout,
+    bgl0: wgpu::BindGroupLayout, bgl_mat: wgpu::BindGroupLayout, bgl_ov: wgpu::BindGroupLayout, bgl_cs: wgpu::BindGroupLayout, bgl_skin: wgpu::BindGroupLayout, cs_skin: wgpu::ComputePipeline,
     pipes: [Pipes; 2], id_pt: wgpu::RenderPipeline, id_ln: wgpu::RenderPipeline, id_depth: wgpu::RenderPipeline, cs_box: wgpu::ComputePipeline,
     globals: wgpu::Buffer, inst: wgpu::Buffer, inst_cap: usize, inst_epoch: u32, samp_mip: wgpu::Sampler, samp_near: wgpu::Sampler, g0: Option<(wgpu::BindGroup, bool)>,
     dummy_tex: wgpu::TextureView, textures: HashMap<u32, TexGpu>, mats: HashMap<MatId, MatGpu>, default_mat: Option<MatGpu>, mats_valid: bool, mat_sig: u64, tex_sig: u64,
@@ -117,6 +121,7 @@ impl Renderer {
         let bgl_ov = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("ov"), entries: &oe });
         let cs = wgpu::ShaderStages::COMPUTE;
         let bgl_cs = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("cs"), entries: &[bgl_entry(0, cs, buf_ty(wgpu::BufferBindingType::Uniform)), bgl_entry(1, cs, buf_ty(ro)), bgl_entry(2, cs, buf_ty(wgpu::BufferBindingType::Storage { read_only: false }))] });
+        let bgl_skin = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("skin"), entries: &[bgl_entry(0, cs, buf_ty(ro)), bgl_entry(1, cs, buf_ty(ro)), bgl_entry(2, cs, buf_ty(ro)), bgl_entry(3, cs, buf_ty(wgpu::BufferBindingType::Storage { read_only: false }))] });
         let common = include_str!("shaders/common.wgsl");
         let sm = |name: &str, src: &str| d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(name), source: wgpu::ShaderSource::Wgsl(format!("{common}\n{src}").into()) });
         let m_scene = sm("scene", include_str!("shaders/scene.wgsl")); let m_help = sm("helper", include_str!("shaders/helper.wgsl")); let m_ov = sm("overlay", include_str!("shaders/overlay.wgsl"));
@@ -160,6 +165,8 @@ impl Renderer {
             fragment: Some(wgpu::FragmentState { module: &m_ov, entry_point: Some(fs), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::R32Uint, blend: None, write_mask: if with_color { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() } })] }), multiview_mask: None, cache: None });
         let (id_pt, id_ln, id_depth) = (idp("vs_pt", "fs_id_pt", true, true), idp("vs_ln", "fs_id", true, true), idp("vs_depth", "fs_id", true, false));
         let cs_box = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("boxsel"), layout: Some(&pl(&[&bgl_cs])), module: &m_box, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let m_skin = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("skin"), source: wgpu::ShaderSource::Wgsl(include_str!("shaders/skin.wgsl").into()) });
+        let cs_skin = d.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("skin"), layout: Some(&pl(&[&bgl_skin])), module: &m_skin, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
         let buf = |size: u64, usage| d.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
         let globals = buf(std::mem::size_of::<Globals>() as u64, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
         let inst = buf(256, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
@@ -167,7 +174,7 @@ impl Renderer {
         let samp_near = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, mipmap_filter: wgpu::MipmapFilterMode::Nearest, address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, lod_max_clamp: 0.0, ..Default::default() });
         let dummy = d.create_texture_with_data(&g.queue, &wgpu::TextureDescriptor { label: Some("white"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, &[255, 255, 255, 255]);
         let dummy_tex = dummy.create_view(&Default::default());
-        let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
+        let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
             dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
             world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
             stats: Stats::default(), id_tex: None };
@@ -221,17 +228,19 @@ impl Renderer {
     fn sync_meshes(&mut self, scene: &BuildScene, shared: &Shared, view: &ViewOpts) {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
-        let skins = skin_mats(scene);
-        let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| {
-            let k = MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: skins.get(&o.id).map_or(0, |m| m.0) };
-            self.meshes.get(&o.id).map(|g| g.key != k).unwrap_or(true)
-        }).map(|(i, _)| i).collect();
+        // the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
+        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: valid_skin(o).map_or(0, |s| (s.joints.len() as u64) << 1 | 1) };
+        let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(o)).unwrap_or(true)).map(|(i, _)| i).collect();
         if !dirty.is_empty() {
-            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on, skins.get(&o.id).map(|m| m.1.as_slice()));
-                (o.id, MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: skins.get(&o.id).map_or(0, |m| m.0) }, v, g) }).collect();
-            for (id, key, v, groups) in built {
-                let vb = if v.is_empty() { None } else { Some(self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("mesh"), contents: bytemuck::cast_slice(&v), usage: wgpu::BufferUsages::VERTEX })) };
-                self.meshes.insert(id, GpuMesh { key, vb, groups });
+            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
+                let sk = valid_skin(o).map(|s| corner_sources(o).into_iter().map(|vi| { let (j, w) = (s.j[vi as usize], s.w[vi as usize]); SkinV { j: j.map(|x| x as u32), w } }).collect());
+                (o.id, key_of(o), v, g, sk) }).collect();
+            for (id, key, v, groups, sk) in built {
+                let skinned = sk.as_ref().is_some_and(|s| s.len() == v.len());
+                let usage = if skinned { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::VERTEX };
+                let vb = if v.is_empty() { None } else { Some(self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("mesh"), contents: bytemuck::cast_slice(&v), usage })) };
+                let skin = match (skinned, &vb, sk) { (true, Some(vb), Some(sk)) => Some(self.make_skin(vb, &v, &sk, (key.skin >> 1).max(1) as usize)), _ => None };
+                self.meshes.insert(id, GpuMesh { key, vb, groups, skin });
             }
             self.mesh_epoch += 1; self.stats.mesh_rebuilds += dirty.len() as u32;
         }
@@ -240,6 +249,29 @@ impl Renderer {
             let before = self.meshes.len(); self.meshes.retain(|id, _| ids.contains(id)); if self.meshes.len() != before { self.mesh_epoch += 1; }
             self.overlays.retain(|id, _| scene.obj(*id).is_some());
         }
+        self.run_skins(scene);
+    }
+    fn make_skin(&self, vb: &wgpu::Buffer, rest: &[Vertex], sk: &[SkinV], nj: usize) -> GpuSkin {
+        let d = &self.g.device; let st = wgpu::BufferUsages::STORAGE;
+        let r = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("skin rest"), contents: bytemuck::cast_slice(rest), usage: st });
+        let k = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("skin w"), contents: bytemuck::cast_slice(sk), usage: st });
+        let mats = d.create_buffer(&wgpu::BufferDescriptor { label: Some("skin mats"), size: (nj * 64) as u64, usage: st | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("skinbg"), layout: &self.bgl_skin, entries: &[wgpu::BindGroupEntry { binding: 0, resource: r.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: k.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: mats.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: vb.as_entire_binding() }] });
+        GpuSkin { _rest: r, _sk: k, mats, bg, n: sk.len() as u32, hash: 0 }
+    }
+    /// Rewrite joint matrices of skinned meshes whose pose changed and deform them with one compute dispatch each.
+    fn run_skins(&mut self, scene: &BuildScene) {
+        if !self.meshes.values().any(|m| m.skin.is_some()) { return; }
+        let mats = skin_mats(scene); let mut enc: Option<wgpu::CommandEncoder> = None;
+        for (id, (h, m)) in mats {
+            let Some(gs) = self.meshes.get_mut(&id).and_then(|g| g.skin.as_mut()) else { continue }; if gs.hash == h { continue; } gs.hash = h;
+            let flat: Vec<[f32; 16]> = m.iter().map(|x| x.to_cols_array()).collect(); if flat.len() as u64 * 64 > gs.mats.size() { continue; }
+            self.g.queue.write_buffer(&gs.mats, 0, bytemuck::cast_slice(&flat));
+            let e = enc.get_or_insert_with(|| self.g.device.create_command_encoder(&Default::default()));
+            let mut cp = e.begin_compute_pass(&Default::default()); cp.set_pipeline(&self.cs_skin); cp.set_bind_group(0, &gs.bg, &[]);
+            let groups = gs.n.div_ceil(256).max(1); let (gx, gy) = if groups > 65535 { (65535, groups.div_ceil(65535)) } else { (groups, 1) }; cp.dispatch_workgroups(gx, gy, 1);
+        }
+        if let Some(e) = enc { self.g.queue.submit([e.finish()]); }
     }
 
     // ------------------------------------------------------------------ overlay data
@@ -509,43 +541,66 @@ fn skin_mats(scene: &BuildScene) -> HashMap<ObjId, (u64, Vec<Mat4>)> {
     let mut out = HashMap::new(); if !scene.objects.iter().any(|o| o.skin.is_some() && o.is_mesh()) { return out; }
     let w = scene.world_matrices();
     for (i, o) in scene.objects.iter().enumerate() {
-        let Some(sk) = o.skin.as_ref().filter(|s| o.is_mesh() && s.j.len() == o.mesh.verts.len() && s.w.len() == s.j.len()) else { continue };
+        let Some(sk) = valid_skin(o) else { continue };
         let inv = w[i].inverse(); let mut h = 0u64;
         let mats: Vec<Mat4> = sk.joints.iter().enumerate().map(|(k, id)| { let jw = scene.idx(*id).map_or(Mat4::IDENTITY, |ji| w[ji]); let m = inv * jw * sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array); for f in m.to_cols_array() { hash64(&mut h, f.to_bits() as u64); } m }).collect();
         out.insert(o.id, (h | 1, mats));
     }
     out
 }
-/// Linear-blend skinned positions (on top of the shape-key blend), or the input unchanged without a skin.
-fn skinned(o: &Object, base: Option<Vec<[f32; 3]>>, mats: Option<&[Mat4]>) -> Option<Vec<[f32; 3]>> {
-    let (Some(mats), Some(sk)) = (mats, o.skin.as_ref()) else { return base };
-    let src: &[[f32; 3]] = base.as_deref().unwrap_or(&o.mesh.verts);
-    Some(src.par_iter().enumerate().map(|(i, p)| { let (j, w) = (sk.j[i], sk.w[i]); let v = Vec3::from(*p); let mut acc = Vec3::ZERO; let mut ws = 0.0;
-        for k in 0..4 { if w[k] > 0.0 { if let Some(m) = mats.get(j[k] as usize) { acc += w[k] * m.transform_point3(v); ws += w[k]; } } }
-        if ws > 1e-6 { (acc / ws).to_array() } else { *p } }).collect())
+/// The mesh's skin when it matches the current vertex count.
+fn valid_skin(o: &Object) -> Option<&Skin> { o.skin.as_ref().filter(|s| o.is_mesh() && !s.joints.is_empty() && s.j.len() == o.mesh.verts.len() && s.w.len() == s.j.len()) }
+/// Source mesh vertex of every vertex `build_vertices` emits (same face order and fan triangulation).
+fn corner_sources(o: &Object) -> Vec<u32> {
+    let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect(); order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
+    let mut out = Vec::new(); for &fi in &order { let f = &m.faces[fi as usize]; for i in 1..f.v.len().saturating_sub(1) { out.push(f.v[0]); out.push(f.v[i]); out.push(f.v[i + 1]); } } out
 }
 fn newell(verts: &[[f32; 3]], f: &super::emesh::Face) -> [f32; 3] {
     let mut n = Vec3::ZERO; let l = f.v.len();
     for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n.try_normalize().unwrap_or(Vec3::Y).to_array()
 }
-fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool, skin: Option<&[Mat4]>) -> (Vec<Vertex>, Vec<Group>) {
+/// Area-weighted (unnormalised) Newell normal.
+fn newell_raw(verts: &[[f32; 3]], f: &super::emesh::Face) -> Vec3 {
+    let mut n = Vec3::ZERO; let l = f.v.len();
+    for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
+    n
+}
+/// Per-vertex adjacency + raw face normals for smooth shading.
+fn smooth_data(verts: &[[f32; 3]], m: &super::emesh::EMesh) -> (Vec<Vec3>, Vec<Vec<u32>>) {
+    let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
+    let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
+    for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
+    (fnr, adj)
+}
+fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool) -> (Vec<Vertex>, Vec<Group>) {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect();
     order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
     let counts: Vec<usize> = order.iter().map(|&f| m.faces[f as usize].v.len().saturating_sub(2) * 3).collect();
     let total: usize = counts.iter().sum();
     let mut groups: Vec<Group> = vec![]; let mut at = 0usize;
     for (k, &f) in order.iter().enumerate() { let mt = m.faces[f as usize].m; if groups.last().map(|g| g.mat != mt).unwrap_or(true) { groups.push(Group { mat: mt, start: at as u32, count: 0 }); } groups.last_mut().unwrap().count += counts[k] as u32; at += counts[k]; }
-    let disp = skinned(o, morphed(o), skin); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
+    let disp = morphed(o); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
+    let sm = if o.smooth { Some(smooth_data(disp.as_deref().unwrap_or(&m.verts), m)) } else { None };
     let mut slices: Vec<&mut [Vertex]> = Vec::with_capacity(order.len()); let mut rest: &mut [Vertex] = &mut verts;
     for &c in &counts { let (a, b) = rest.split_at_mut(c); slices.push(a); rest = b; }
     slices.par_iter_mut().zip(order.par_iter()).for_each(|(out, &fi)| {
         if out.is_empty() { return; }
         let f = &m.faces[fi as usize]; let n = match &disp { Some(d) => newell(d, f), None => f.normal_for(m) }; let uv = if f.tx.auto { let (w, h) = size_fn(f.m); super::emesh::project_face(m, f, o.scl, w, h, texel) } else { f.uv.clone() };
-        let corner = |c: usize| { let p = match &disp { Some(d) => d[f.v[c] as usize], None => m.verts[f.v[c] as usize] }; let col = if colors { f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3]) } else { [1.0; 3] }; Vertex { pos: p, nrm: n, uv: { let u = uv.get(c).copied().unwrap_or([0.0; 2]); [u[0], 1.0 - u[1]] }, col } };
+        let fu = sm.as_ref().map(|(fnr, _)| fnr[fi as usize].normalize_or_zero());
+        let corner = |c: usize| { let p = match &disp { Some(d) => d[f.v[c] as usize], None => m.verts[f.v[c] as usize] };
+            let n = match (&sm, fu) { (Some((fnr, adj)), Some(fu)) if fu != Vec3::ZERO => { let mut acc = Vec3::ZERO; for &g in &adj[f.v[c] as usize] { let gv = fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > 0.5 { acc += gv; } } acc.try_normalize().unwrap_or(fu).to_array() } _ => n }; let col = if colors { f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3]) } else { [1.0; 3] }; Vertex { pos: p, nrm: n, uv: { let u = uv.get(c).copied().unwrap_or([0.0; 2]); [u[0], 1.0 - u[1]] }, col } };
         for i in 1..f.v.len() - 1 { let k = (i - 1) * 3; out[k] = corner(0); out[k + 1] = corner(i); out[k + 2] = corner(i + 1); }
     });
     (verts, groups)
 }
 trait FaceNormal { fn normal_for(&self, m: &super::emesh::EMesh) -> [f32; 3]; }
 impl FaceNormal for super::emesh::Face { fn normal_for(&self, m: &super::emesh::EMesh) -> [f32; 3] { m.face_normal(self).to_array() } }
+
+#[cfg(test)]
+mod skin_tests {
+    #[test] fn skin_wgsl_validates() {
+        let m = naga::front::wgsl::parse_str(include_str!("shaders/skin.wgsl")).expect("parse");
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).expect("validate");
+    }
+}

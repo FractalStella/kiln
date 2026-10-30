@@ -32,22 +32,24 @@ fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec); Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }
 
-struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32>, /** per welded vertex: joint indices + weights (empty when no primitive is skinned) */ vskin: Vec<([u16; 4], [f32; 4])> }
+struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32>, /** per welded vertex: joint indices + weights (empty when no primitive is skinned) */ vskin: Vec<([u16; 4], [f32; 4])>, /** source had smooth (non-face-flat) normals */ smooth: bool }
 
 fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) -> Built {
     let mut e = EMesh::default(); let mut weld: HashMap<[u32; 3], Vec<(Vec<u32>, u32)>> = HashMap::new();
-    let ntargets = m.primitives().map(|p| p.morph_targets().len()).max().unwrap_or(0); let mut deltas_abs: Vec<Vec<P3>> = vec![vec![]; ntargets]; let mut vskin: Vec<([u16; 4], [f32; 4])> = vec![]; let mut any_skin = false;
+    let ntargets = m.primitives().map(|p| p.morph_targets().len()).max().unwrap_or(0); let mut deltas_abs: Vec<Vec<P3>> = vec![vec![]; ntargets]; let mut vskin: Vec<([u16; 4], [f32; 4])> = vec![]; let mut any_skin = false; let mut smooth = false;
     for prim in m.primitives() {
         let r = prim.reader(|b| bufs.get(b.index()).map(|v| v.as_slice())); let Some(pos) = r.read_positions() else { continue }; let pos: Vec<[f32; 3]> = pos.collect();
         let uv: Vec<[f32; 2]> = r.read_tex_coords(0).map(|t| t.into_f32().collect()).unwrap_or_default(); let col: Vec<[f32; 3]> = r.read_colors(0).map(|c| c.into_rgb_f32().collect()).unwrap_or_default();
         let idx: Vec<u32> = r.read_indices().map(|i| i.into_u32().collect()).unwrap_or_else(|| (0..pos.len() as u32).collect());
         let jw: Vec<([u16; 4], [f32; 4])> = match (r.read_joints(0), r.read_weights(0)) { (Some(j), Some(w)) => { any_skin = true; j.into_u16().zip(w.into_f32()).collect() } _ => vec![] };
+        let nrm: Vec<[f32; 3]> = r.read_normals().map(|n| n.collect()).unwrap_or_default();
         let tg: Vec<Vec<[f32; 3]>> = r.read_morph_targets().map(|(p, _, _)| p.map(|i| i.collect()).unwrap_or_default()).collect();
         let tris: Vec<[u32; 3]> = match prim.mode() {
             gltf::mesh::Mode::Triangles => idx.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect(),
             gltf::mesh::Mode::TriangleStrip => (0..idx.len().saturating_sub(2)).map(|i| if i % 2 == 0 { [idx[i], idx[i + 1], idx[i + 2]] } else { [idx[i + 1], idx[i], idx[i + 2]] }).collect(),
             gltf::mesh::Mode::TriangleFan => (1..idx.len().saturating_sub(1)).map(|i| [idx[0], idx[i], idx[i + 1]]).collect(),
             _ => continue };
+        if !smooth && !nrm.is_empty() { smooth = tris.iter().any(|t| { let g = |i: u32| glam::Vec3::from(pos[i as usize]); let fnm = (g(t[1]) - g(t[0])).cross(g(t[2]) - g(t[0])).normalize_or_zero(); t.iter().any(|&i| nrm.get(i as usize).is_some_and(|n| glam::Vec3::from(*n).dot(fnm) < 0.99)) }); }
         let mat = prim.material().index().and_then(|i| mat_map.get(&i).copied());
         let mut map: HashMap<u32, u32> = HashMap::new();
         let mut vert = |i: u32, e: &mut EMesh, deltas_abs: &mut Vec<Vec<P3>>| -> u32 {
@@ -71,7 +73,7 @@ fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) 
     }
     let names: Vec<String> = m.extras().as_ref().and_then(|x| serde_json::from_str::<serde_json::Value>(x.get()).ok()).and_then(|v| v.get("targetNames").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
     let morphs = deltas_abs.into_iter().enumerate().filter(|(_, d)| d.len() == e.verts.len() && !d.is_empty()).map(|(k, d)| (names.get(k).cloned().unwrap_or_else(|| format!("Key{}", k + 1)), d)).collect();
-    Built { mesh: Arc::new(e), morphs, weights: m.weights().map(|w| w.to_vec()).unwrap_or_default(), vskin: if any_skin { vskin } else { vec![] } }
+    Built { mesh: Arc::new(e), morphs, weights: m.weights().map(|w| w.to_vec()).unwrap_or_default(), vskin: if any_skin { vskin } else { vec![] }, smooth }
 }
 
 fn extras_props(x: &Option<Box<serde_json::value::RawValue>>) -> std::collections::BTreeMap<String, String> {

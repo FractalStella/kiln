@@ -45,6 +45,32 @@ impl Rig2d {
         self.status = if set.is_empty() { format!("Deform group of {} layers (no bones yet: bind the group once bones exist)", layers.len()) } else { format!("Deform group: {n} layers share a binding to {} bone(s)", set.len()) };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
+    /// Keep deform groups bound after the skeleton changes: a new bone joins every group it belongs to (the group had no bones yet,
+    /// its parent is already in the group's set, or it lies over the group's layers) and the group is re-skinned; groups whose bones
+    /// were deleted re-skin to what is left.
+    pub(super) fn refresh_deform_groups(&mut self, added: Option<u32>) -> usize {
+        let sharp = self.sharp; let groups: Vec<Id> = self.doc.as_ref().map(|d| d.ext.deform.iter().copied().collect()).unwrap_or_default(); let mut n = 0;
+        for g in groups {
+            if !self.is_deform_group(g) { continue; }
+            let layers: Vec<Id> = { let d = self.doc.as_ref().unwrap(); self.layers_under(&[g]).into_iter().filter(|l| !d.ext.scene.attach.contains_key(l)).collect() }; if layers.is_empty() { continue; }
+            let Some(doc) = self.doc.as_mut() else { return n };
+            let mut set: Vec<u32> = layers.iter().filter_map(|l| doc.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.iter().copied()).filter(|b| doc.bones.iter().any(|x| x.id == *b)).collect(); set.sort(); set.dedup();
+            let unbound = layers.iter().any(|l| doc.layer(*l).is_none_or(|x| x.bind.is_none()));
+            let mut join = false;
+            if let Some(b) = added.and_then(|b| doc.bones.iter().find(|x| x.id == b)) {
+                let rest = doc.eval_pose(None, 0.0);
+                let (h, t) = rest.bones.get(&b.id).map(|w| (apply(&w.world, 0.0, 0.0), apply(&w.world, b.len, 0.0))).unwrap_or(([0.0; 2], [0.0; 2]));
+                let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                for l in &layers { for p in doc.to_world(*l, &rest, &doc.rest_local(*l)) { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } }
+                let m = ((x1 - x0).max(y1 - y0) * 0.1).max(8.0); let inside = |p: V2| p[0] >= x0 - m && p[0] <= x1 + m && p[1] >= y0 - m && p[1] <= y1 + m;
+                join = set.is_empty() || b.parent.is_some_and(|p| set.contains(&p)) || inside(h) || inside(t);
+                if join { set.push(b.id); }
+            }
+            if set.is_empty() || !(join || unbound) { continue; }
+            for l in &layers { doc.auto_bind(*l, &set, sharp); } n += 1;
+        }
+        n
+    }
     pub(super) fn is_deform_group(&self, id: Id) -> bool { self.doc.as_ref().is_some_and(|d| d.ext.deform.contains(&id) && matches!(d.nodes.get(id).map(|n| &n.kind), Some(Kind::Group { .. }))) }
     /// Dissolve a deform group: layers go back to the parent and keep their individual skin weights.
     pub(super) fn ungroup_meshes(&mut self, id: Id) {

@@ -66,6 +66,8 @@ pub struct Object {
     pub length: f32,
     /// Mirror-X editing for mesh vertex moves.
     pub sym_x: bool,
+    /// Smooth shading: corner normals averaged across faces within 60 degrees (hard edges stay hard).
+    #[serde(default)] pub smooth: bool,
     pub morphs: Vec<Morph>,
     /// Imported glTF skin (deformed on the CPU in the viewport by the joint objects' poses). Additive: absent in older projects.
     #[serde(default)] pub skin: Option<Skin>,
@@ -75,7 +77,7 @@ pub struct Object {
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, props: Default::default(),
-            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, morphs: vec![], skin: None, rev: next_gen() }
+            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
     pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }
@@ -258,6 +260,59 @@ impl BuildScene {
         (a, b)
     }
     pub fn tri_count(&self) -> usize { self.objects.iter().map(|o| o.mesh.tri_count()).sum() }
+    /// Keep skins valid after an edit, using the previous undo state: joints that were deleted hand their vertices to the nearest
+    /// surviving ancestor (or the mesh itself) with an inverse bind chosen so nothing moves, and a mesh whose vertex count changed
+    /// gets its weights transferred by position (exact copies for untouched vertices, blended neighbours for new ones).
+    pub fn fix_skins(&mut self, prev: &BuildScene) -> bool {
+        if !self.objects.iter().any(|o| o.skin.is_some()) { return false; }
+        let (pw, nw) = (prev.world_matrices(), self.world_matrices()); let mut changed = false;
+        for i in 0..self.objects.len() {
+            let (oid, nverts) = { let o = &self.objects[i]; if o.skin.is_none() || !o.is_mesh() { continue; } (o.id, o.mesh.verts.len()) };
+            let mut sk = self.objects[i].skin.clone().unwrap(); let mut dirty = false;
+            for k in 0..sk.joints.len() {
+                let jid = sk.joints[k]; if jid == oid || self.idx(jid).is_some() { continue; }
+                let Some(pi) = prev.idx(jid) else { continue };
+                let mut a = prev.objects[pi].parent; let mut g = 0; while let Some(q) = a { if self.idx(q).is_some() || g > 64 { break; } a = prev.obj(q).and_then(|o| o.parent); g += 1; }
+                let tgt = a.filter(|q| self.idx(*q).is_some()).unwrap_or(oid); let tw = nw[self.idx(tgt).unwrap()];
+                let ibm = sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array);
+                let nb = tw.inverse() * pw[pi] * ibm; if k < sk.ibm.len() { sk.ibm[k] = nb.to_cols_array(); }
+                sk.joints[k] = tgt; dirty = true;
+            }
+            if sk.j.len() != nverts {
+                if let Some(po) = prev.obj(oid).filter(|po| po.skin.as_ref().is_some_and(|s| s.j.len() == po.mesh.verts.len() && s.w.len() == s.j.len())) {
+                    let ps = po.skin.as_ref().unwrap(); let (j, w) = transfer_weights(&po.mesh.verts, &ps.j, &ps.w, &self.objects[i].mesh.verts); sk.j = j; sk.w = w; dirty = true;
+                }
+            }
+            if dirty { let o = &mut self.objects[i]; o.skin = Some(sk); o.rev = next_gen(); changed = true; }
+        }
+        if changed { self.touch(); } changed
+    }
+}
+
+/// Per new vertex: the weights of the old vertex at the same place, else an inverse-distance blend of the 4 nearest old vertices.
+pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
+    use rayon::prelude::*;
+    if old.is_empty() { return (vec![[0; 4]; new.len()], vec![[0.0; 4]; new.len()]); }
+    let (mut mn, mut mx) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)); for p in old { mn = mn.min(Vec3::from(*p)); mx = mx.max(Vec3::from(*p)); }
+    let ext = (mx - mn).max_element().max(1e-4); let cell = (ext / (old.len() as f32).cbrt().max(1.0)).max(1e-4); let eps = ext * 1e-5;
+    let key = |p: Vec3| { let q = ((p - mn) / cell).floor(); (q.x as i32, q.y as i32, q.z as i32) };
+    let mut grid: HashMap<(i32, i32, i32), Vec<u32>> = HashMap::new(); for (i, p) in old.iter().enumerate() { grid.entry(key(Vec3::from(*p))).or_default().push(i as u32); }
+    let res: Vec<([u16; 4], [f32; 4])> = new.par_iter().map(|p| {
+        let p = Vec3::from(*p); let c = key(p); let mut best: Vec<(f32, u32)> = vec![];
+        for r in 0..48i32 {
+            for x in -r..=r { for y in -r..=r { for z in -r..=r { if x.abs().max(y.abs()).max(z.abs()) != r { continue; }
+                if let Some(v) = grid.get(&(c.0 + x, c.1 + y, c.2 + z)) { for &i in v { best.push((Vec3::from(old[i as usize]).distance_squared(p), i)); } } } } }
+            // a ring of radius r only guarantees neighbours closer than (r) cells
+            if best.len() >= 4 { best.sort_by(|a, b| a.0.total_cmp(&b.0)); if best[3].0.sqrt() <= r as f32 * cell { break; } }
+        }
+        if best.is_empty() { return ([0; 4], [0.0; 4]); } best.sort_by(|a, b| a.0.total_cmp(&b.0)); best.truncate(4);
+        if best[0].0.sqrt() <= eps { let i = best[0].1 as usize; return (oj[i], ow[i]); }
+        let mut acc: Vec<(u16, f32)> = vec![];
+        for (d, i) in &best { let f = 1.0 / d.max(1e-12); for k in 0..4 { let (jj, ww) = (oj[*i as usize][k], ow[*i as usize][k]); if ww <= 0.0 { continue; } match acc.iter_mut().find(|e| e.0 == jj) { Some(e) => e.1 += ww * f, None => acc.push((jj, ww * f)) } } }
+        acc.sort_by(|a, b| b.1.total_cmp(&a.1)); acc.truncate(4); let t: f32 = acc.iter().map(|e| e.1).sum(); let (mut j, mut w) = ([0u16; 4], [0f32; 4]);
+        if t > 0.0 { for (k, e) in acc.iter().enumerate() { j[k] = e.0; w[k] = e.1 / t; } } (j, w)
+    }).collect();
+    res.into_iter().unzip()
 }
 
 // ---------------------------------------------------------------- persistence

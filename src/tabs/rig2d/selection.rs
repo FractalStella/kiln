@@ -266,10 +266,14 @@ impl Rig2d {
         { let orphans: Vec<Id> = doc.ext.scene.attach.iter().filter(|(k, a)| gone_b.contains(&a.bone) && !gone.contains(k)).map(|(k, _)| *k).collect(); if !orphans.is_empty() { doc.set_attach(&orphans, None); } }   // layers riding a deleted bone stay where they are
         doc.bones.retain(|x| !gone_b.contains(&x.id));
         for a in &mut doc.anims { for g in &gone { a.nodes.remove(g); } for g in &gone_b { a.bones.remove(g); } }
-        for n in &mut doc.nodes { if let Kind::Layer(l) = &mut n.kind { if l.bind.as_ref().is_some_and(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { l.bind = None; } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
+        // layers skinned to a deleted bone re-skin to the bones they still have (unbound only when none are left)
+        let mut rebind: Vec<(Id, Vec<u32>)> = vec![];
+        for (i, n) in doc.nodes.iter_mut().enumerate() { if let Kind::Layer(l) = &mut n.kind { if let Some(bd) = l.bind.as_ref().filter(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { let left: Vec<u32> = bd.bones.iter().copied().filter(|x| !gone_b.contains(x)).collect(); if left.is_empty() { l.bind = None; } else { rebind.push((i, left)); } } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
+        let sharp = self.sharp; for (i, left) in &rebind { if !gone.contains(i) { doc.auto_bind(*i, left, sharp); } }
         for g in &gone { doc.ext.scene.attach.remove(g); doc.ext.scene.cameras.remove(g); if doc.ext.scene.active_cam == Some(*g) { doc.ext.scene.active_cam = None; } }
         for g in &gone { doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); } for g in &gone_b { doc.ext.locked_bones.remove(g); }
         doc.ext.masks.retain(|m| !gone.contains(&m.target));
+        if !gone_b.is_empty() { self.refresh_deform_groups(None); }
         let count = tops.len() + bones.len(); self.set_items(vec![], vec![], None); self.x.ksel.clear();
         self.status = format!("Deleted {count} item(s) (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.commit();
     }

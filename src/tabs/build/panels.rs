@@ -204,7 +204,7 @@ impl BuildTab {
     fn mesh_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
         ui.separator(); ui.label(egui::RichText::new("Edit geometry").strong());
         let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) else { ui.weak("Select a mesh. Tab toggles edit mode - 1 vert, 2 edge, 3 face."); return };
-        let (verts, faces) = (o.mesh.verts.len(), o.mesh.faces.len()); let sym = o.sym_x;
+        let (verts, faces) = (o.mesh.verts.len(), o.mesh.faces.len()); let (sym, smooth) = (o.sym_x, o.smooth);
         ui.small(format!("{verts} verts, {faces} faces"));
         if self.sel.mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit faces").clicked() { self.set_mode(scene, Mode::Face); } if ui.button("Edit verts").clicked() { self.set_mode(scene, Mode::Vertex); } if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); } }); return; }
         ui.small(format!("{}: {} selected", self.sel.mode.label(), self.sel.sub_count()));
@@ -220,6 +220,7 @@ impl BuildTab {
         ui.separator(); ui.small("hard-surface & characters");
         ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
         ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
+        let mut sh = smooth; if ui.checkbox(&mut sh, "Smooth shading").on_hover_text("Average normals across neighbouring faces (under 60 degrees apart)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.smooth = sh; o.rev = super::model::next_gen(); } self.commit(scene, "smooth shading"); } }
         let mut s = sym; if ui.checkbox(&mut s, "Mirror-X editing (symmetry)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.sym_x = s; } self.commit(scene, "mirror editing"); } }
         ui.horizontal_wrapped(|ui| { if ui.button("Symmetrize +X->-X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, 1.0)); } if ui.button("Symmetrize -X->+X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, -1.0)); } });
     }

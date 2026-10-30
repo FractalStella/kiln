@@ -62,6 +62,8 @@ pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
         for &id in &sel.objs { let Some(s) = scene.obj(id).cloned() else { continue }; let nid = scene.alloc_obj_id(); let mut c = s.clone(); c.id = nid; c.name = scene.unique_name(&s.name, None); c.rev = next_gen();
             if s.parent.is_none_or(|p| !sel.objs.contains(&p)) { c.pos[0] += grid; c.pos[2] += grid; } map.insert(id, nid); scene.objects.push(c); ids.push(nid); scene.reindex(); }
         for &id in &ids { if let Some(o) = scene.obj_mut(id) { if let Some(p) = o.parent { if let Some(n) = map.get(&p) { o.parent = Some(*n); } } } }
+        // a copied mesh follows the copied bones (joints duplicated alongside it), the rest of its skeleton stays shared
+        for &id in &ids { if let Some(sk) = scene.obj_mut(id).and_then(|o| o.skin.as_mut()) { for j in sk.joints.iter_mut() { if let Some(n) = map.get(j) { *j = *n; } } } }
         scene.touch(); sel.set_objs(ids, scene); return Ok("duplicate");
     }
     if sel.mode != Mode::Face { return Err("Duplicate needs faces (press 3)".into()); }

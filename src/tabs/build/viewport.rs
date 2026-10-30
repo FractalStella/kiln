@@ -147,7 +147,10 @@ impl BuildTab {
     fn click_select(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, p: egui::Pos2, mods: egui::Modifiers) {
         let (add, tog) = (mods.shift, mods.command || mods.ctrl); let ray = self.ray(rect, p);
         if self.sel.mode == Mode::Object {
-            let Some(h) = self.pick_obj(scene, ray) else { if !add && !tog { self.sel.set_objs(vec![], scene); } return };
+            let (w, v) = (scene.world_matrices(), scene.effective_visible()); let pose = self.tool == Tool::Pose;
+            let skip: Vec<ObjId> = if !add && !tog && !mods.alt && self.sel.objs.len() == 1 && scene.obj(self.sel.objs[0]).is_some_and(|o| !o.is_mesh()) { self.sel.objs.clone() } else { vec![] };
+            let h = self.picker.pick_select(scene, &w, &v, ray.0, ray.1, &move |o| !pose || o.kind == ObjKind::Bone, &skip).or_else(|| if skip.is_empty() { None } else { self.picker.pick_select(scene, &w, &v, ray.0, ray.1, &move |o| !pose || o.kind == ObjKind::Bone, &[]) });
+            let Some(h) = h else { if !add && !tog { self.sel.set_objs(vec![], scene); } return };
             if mods.alt { if let Some(m) = h.face.and_then(|f| scene.obj(h.id).and_then(|o| o.mesh.faces.get(f as usize)).and_then(|f| f.m)) { self.active_mat = Some(m); } return; }
             let mut ids = self.sel.objs.clone();
             if tog { if ids.contains(&h.id) { ids.retain(|i| *i != h.id); } else { ids.push(h.id); } } else if add { ids.retain(|i| *i != h.id); ids.push(h.id); } else { ids = vec![h.id]; }

@@ -9,7 +9,7 @@ use crate::theme;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
  mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
 
-#[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask }
+#[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Target { Node(Id), Bone(u32) }
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Sel { None, Node(Id), Bone(u32) }
@@ -236,7 +236,9 @@ impl Rig2d {
         let lh = apply(&iv, head[0], head[1]); let dir = [tail[0] - head[0], tail[1] - head[1]]; let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
         let id = doc.new_id(); let n = doc.bones.len() + 1;
         doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
-        self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose(); self.commit();
+        self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose();
+        let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = format!("New bone joined {g} deform group(s): re-skinned"); self.refresh_pose(); }
+        self.commit();
     }
     fn set_pivot(&mut self, id: Id, nx: f32, ny: f32) {
         let Some(doc) = self.doc.as_mut() else { return };
@@ -270,7 +272,7 @@ impl Rig2d {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
             let k = |key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
-            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot } if k(egui::Key::L) { self.set_tool(Tool::Liquid) } if k(egui::Key::K) { self.set_tool(Tool::Mask) }
+            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot } if k(egui::Key::L) { self.set_tool(Tool::Liquid) } if k(egui::Key::K) { self.set_tool(Tool::Mask) } if k(egui::Key::J) { self.set_tool(Tool::Hole) }
             if k(egui::Key::Enter) && self.is_ext_tool() { self.ext_enter(); }
             // egui's focus navigation consumes Tab from `events`; the raw event list still has it
             if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
@@ -429,13 +431,14 @@ impl Rig2d {
         fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
         let _ = pose;
         self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin); self.camera_overlay(&painter, origin);
+        if self.drag.is_none() && !resp.dragged() { self.action_bar(ui, origin, rect); }
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
     }
 
     fn click(&mut self, origin: Pos2, p: Pos2) {
         let w = self.s2w(origin, p);
         match self.tool {
-            Tool::Liquid | Tool::Mask => self.ext_click(origin, p),
+            Tool::Liquid | Tool::Mask | Tool::Hole => self.ext_click(origin, p),
             Tool::Pivot => if let Sel::Node(id) = self.sel { if let (Some(doc), Some(pose)) = (&self.doc, &self.pose) { if let Some(l) = doc.layer(id) {
                 let loc = apply(&inv(&pose.nodes[id].world), w[0], w[1]); let (px, py) = (l.pivot[0], l.pivot[1]);
                 self.set_pivot(id, (loc[0] / l.w as f32) + px, (loc[1] / l.h as f32) + py); } } },
@@ -455,7 +458,7 @@ impl Rig2d {
     fn drag_begin(&mut self, origin: Pos2, p: Pos2) {
         let w = self.s2w(origin, p);
         match self.tool {
-            Tool::Liquid | Tool::Mask => self.ext_drag_begin(origin, p),
+            Tool::Liquid | Tool::Mask | Tool::Hole => self.ext_drag_begin(origin, p),
             Tool::Bone => { if self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; }
                 // auto-parent: a bone drawn while another bone is selected becomes its child (head snaps to the parent's tail when the drag starts near it); Alt = unparented; Esc ends the chain
                 let (mut head, mut parent) = (w, None);
@@ -579,27 +582,31 @@ impl Rig2d {
         let sn = { let (n, _) = self.sel_items(); if n.contains(&id) { n } else { vec![id] } };
         if chrome::sec(ui, "opacity", if sn.len() > 1 { "Opacity (all selected)" } else { "Opacity" }, true) { self.opacity_slider(ui, &sn); }
         self.camera_inspector(ui, id);
-        if chrome::sec(ui, "xf", "Transform", true) { let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); } }
+        if chrome::sec(ui, "xf", "Transform (numbers)", false) { let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); } }
         // move between groups
         let groups: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && *i != id && self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some() && matches!(n.kind, Kind::Group { .. }) && *i != id).map(|(i, n)| (i, n.name.clone())).collect();
-        let hier = chrome::sec(ui, "hier", "Hierarchy", true);
+        let hier = chrome::sec(ui, "hier", "Hierarchy & draw order", false);
         if hier { ui.horizontal(|ui| { ui.menu_button("Move to group...", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
             if ui.small_button("Up").on_hover_text("Move above its neighbour in the draw order").clicked() { self.move_in_parent(id, 1); } if ui.small_button("Down").on_hover_text("Move below its neighbour in the draw order").clicked() { self.move_in_parent(id, -1); }
             if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } }); }
-        if chrome::sec(ui, "attach", "Attach to bone", true) { self.attach_ui(ui, &[id]); }
+        if chrome::sec(ui, "attach", "Attach to bone", false) { self.attach_ui(ui, &[id]); }
         self.ext_inspector(ui, id);
         self.rigx_inspector(ui, id);
         if !is_layer { self.group_blend_ui(ui, id); return; }
         if self.doc.as_ref().is_some_and(|d| d.fx.is_effect(id)) { fx_layers::effect_inspector(self, ui, id); return; }
         ui.separator();
         let (mut blend, mut cols, mut rows_n) = { let l = self.doc.as_ref().unwrap().layer(id).unwrap(); (l.blend, l.mesh.cols, l.mesh.rows) };
-        let before = blend; let _ = chrome::sec(ui, "blend", "Blending", true);
-        egui::ComboBox::from_label("Blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } });
-        if blend != before { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = blend; } self.commit(); }
-        if blend != Blend::Normal { ui.weak("Blend modes show in the preview and sprite sheets. glTF has none, so .glb export uses Normal."); }
+        let before = blend;
+        if chrome::sec(ui, "blend", if blend == Blend::Normal { "Blending".to_string() } else { format!("Blending: {}", blend.label()) }.as_str(), false) {
+            egui::ComboBox::from_label("Blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } });
+            if blend != before { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = blend; } self.commit(); }
+            if blend != Blend::Normal { ui.weak("Blend modes show in the preview and sprite sheets. glTF has none, so .glb export uses Normal."); }
+        }
         self.mesh_inspector(ui, id);
         // effects
-        ui.separator(); ui.horizontal(|ui| { ui.strong("Effects"); ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(egui::RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.commit(); ui.close(); } } } }); });
+        let n_fx0 = self.doc.as_ref().unwrap().layer(id).map_or(0, |l| l.fx.len());
+        if !chrome::sec(ui, "lfx", &if n_fx0 > 0 { format!("Effects ({n_fx0})") } else { "Effects".to_string() }, n_fx0 > 0) { fx_layers::layer_shader_section(self, ui, id); return; }
+        ui.horizontal(|ui| { ui.strong("Effects"); ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(egui::RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.commit(); ui.close(); } } } }); });
         if !self.show_anim() { ui.weak("Effects preview while playing (Space) or in ANIMATE mode."); }
         let n_fx = self.doc.as_ref().unwrap().layer(id).map_or(0, |l| l.fx.len()); let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
         for i in 0..n_fx {
@@ -623,7 +630,7 @@ impl Rig2d {
     /// Group compositing: an isolated group is composited on its own, then blended onto what is below with the group's opacity and blend mode.
     fn group_blend_ui(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(doc) = self.doc.as_ref() else { return }; let gp0 = doc.ext.groups.get(&id).copied().unwrap_or_default(); let mut gp = gp0;
-        let _ = chrome::sec(ui, "gblend", "Group blending", true);
+        if !chrome::sec(ui, "gblend", "Group blending", gp0 != GroupProps::default()) { return; }
         let mut blend = gp.blend();
         egui::ComboBox::from_label("Group blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } }).response
             .on_hover_text("How the group's combined result is blended onto what is below it. Only takes effect when the group is isolated.");
