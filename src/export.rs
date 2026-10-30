@@ -302,28 +302,51 @@ pub const KILN_FX_SCRIPT: &str = r#"@tool
 extends Node3D
 # Kiln FX - makes the screen effects of a Kiln .glb live. The <name>.tscn saved next to the .glb already has this script on its root: just drag that scene into yours.
 # (Or set this file as the "Root Script" in the .glb's Import dock.) It finds the "Kiln_FX" quad (its extras hold the shader) and gives it a ShaderMaterial that reads
-# the 3D scene and applies the effects in order.
+# the 3D scene and applies the effects in order. A screen-reading shader only sees OPAQUE geometry, so while effects are present the model's alpha-blended layers are
+# switched to alpha-tested ones (with alpha-to-coverage smoothing: turn on MSAA 3D in the project settings for soft edges).
+
+var _fx_found := false
 
 func _ready() -> void:
 	_apply(self)
+	if _fx_found:
+		_opaque(self)
+
+func _is_fx(n: Node) -> bool:
+	if n is MeshInstance3D and n.has_meta("extras"):
+		var ex = n.get_meta("extras")
+		return typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_fx")
+	return false
 
 func _apply(n: Node) -> void:
 	for c in n.get_children():
-		if c is MeshInstance3D and c.has_meta("extras"):
+		if _is_fx(c):
 			var ex = c.get_meta("extras")
-			if typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_fx"):
-				var sh := Shader.new()
-				sh.code = str(ex["kiln_fx"]["shader"])
-				var mat := ShaderMaterial.new()
-				mat.shader = sh
-				var old = c.mesh.surface_get_material(0) if c.mesh != null else null   # the imported material carries the mask image (R, G, B = up to three masked effect layers)
-				if old is BaseMaterial3D and old.albedo_texture != null:
-					mat.set_shader_parameter("fx_masks", old.albedo_texture)
-				mat.render_priority = 100
-				c.material_override = mat
-				c.extra_cull_margin = 16384.0
-				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sh := Shader.new()
+			sh.code = str(ex["kiln_fx"]["shader"])
+			var mat := ShaderMaterial.new()
+			mat.shader = sh
+			mat.render_priority = 100
+			var old = c.mesh.surface_get_material(0) if c.mesh != null else null   # the imported material carries the mask image (R, G, B = up to three masked effect layers)
+			if old is BaseMaterial3D and old.albedo_texture != null:
+				mat.set_shader_parameter("fx_masks", old.albedo_texture)
+			mat.set_shader_parameter("fx_linear", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+			c.material_override = mat
+			c.extra_cull_margin = 16384.0
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_fx_found = true
 		_apply(c)
+
+func _opaque(n: Node) -> void:
+	for c in n.get_children():
+		if c is MeshInstance3D and not _is_fx(c) and c.mesh != null:
+			for i in c.mesh.get_surface_count():
+				var m = c.mesh.surface_get_material(i)
+				if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+					m.alpha_scissor_threshold = 0.5
+					m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		_opaque(c)
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }
