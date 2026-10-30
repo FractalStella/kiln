@@ -31,6 +31,27 @@ fn att_xf(att: &AttMap, id: Id, base: Xf) -> Xf { att.get(&id).map_or(base, |(_,
 fn att_local(doc: &Doc, p: &Pose, id: Id) -> Option<[f32; 5]> { let at = doc.attach_of(id)?; let b = p.bones.get(&at.bone)?; let d = decompose(&mul(&inv(&b.world), &p.nodes[id].world)); Some([d.x, d.y, d.rot, d.sx, d.sy]) }
 fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { (Some(x), Some(y)) => x.iter().zip(y).any(|(p, q)| (p - q).abs() > 1e-3), _ => false } }
 
+/// Effect layers baked on their own: only the effect passes of the draw list are composed over an empty canvas, so what comes out is what the effects
+/// add themselves (rain, snow, fog, light shafts, glow, particles...). Effects that only modify the picture (grade, vignette, CRT...) leave nothing here.
+struct FxBake { w: u32, h: u32, frames: Vec<Vec<u8>>, fps: f32 }
+fn bake_fx(g: &Gpu, doc: &Doc) -> Option<FxBake> {
+    if !doc.fx.any_effect_active(doc) { return None; }
+    let a = doc.anims.first(); let fps = a.map_or(24.0, |a| a.fps.max(1.0)); let len = a.map_or(0.0, |a| a.length.min(64.0 / fps));
+    let n = ((len * fps).round() as usize).clamp(1, 64); let k = (512.0 / doc.width.max(1) as f32).min(1.0);
+    let (w, h) = (((doc.width as f32 * k) as u32).max(8), ((doc.height as f32 * k) as u32).max(8)); let (dw, dh) = (doc.width as f32, doc.height as f32);
+    let mut c = Compositor::new(g); c.resize(w, h); let mut frames: Vec<Vec<u8>> = vec![];
+    for f in 0..n { let t = f as f32 / fps;
+        let (list, _) = doc.draw_list(a, t.max(1e-5), true, &|p| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]);
+        let only: Vec<DrawLayer> = list.into_iter().filter(|l| l.fx.as_ref().is_some_and(|x| matches!(x.kind, crate::screenfx::PassKind::Adjust { .. }))).collect(); if only.is_empty() { return None; }
+        c.compose(&only, [0.0; 3], true); let mut px = c.read_display();
+        px.par_chunks_mut(4).for_each(|p| { let al = p[3] as f32 / 255.0; if al > 0.0 { for q in 0..3 { p[q] = ((p[q] as f32 / al).min(255.0)) as u8; } } });   // premultiplied -> straight
+        frames.push(px); }
+    if frames.iter().all(|f| f.chunks(4).all(|p| p[3] < 3)) { return None; }   // nothing of its own to show
+    // a static result needs one frame only
+    if frames.len() > 1 { let d: f32 = frames[0].iter().zip(&frames[frames.len() / 2]).map(|(x, y)| (*x as f32 - *y as f32).abs()).sum::<f32>() / frames[0].len() as f32; if d < 0.3 { frames.truncate(1); } }
+    Some(FxBake { w, h, frames, fps })
+}
+
 pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let rest = doc.eval_pose(None, 0.0);
@@ -126,6 +147,24 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         cams_json.push(json!({"type": "orthographic", "name": nm, "orthographic": {"xmag": v.w * k / 2.0, "ymag": v.h * k / 2.0, "znear": 0.1, "zfar": 100.0}}));
         nodes.push(json!({"name": nm, "camera": cams_json.len() - 1, "translation": [d.x * k, d.y * k, 10.0], "rotation": [0.0, 0.0, h.sin(), h.cos()], "extras": {"kiln_resolution": [cam.w, cam.h], "kiln_active": doc.active_camera() == Some(cid)}}));
         scene_roots.push(me); cam_nodes.push((cid, me, cams_json.len() - 1)); } }
+    // baked effects: one transparent plane in front of the scene per baked frame (an atlas texture; the planes are shown one after the other by scale keys)
+    let mut fx_planes: Vec<usize> = vec![]; let mut fx_frames = 0usize; let mut fx_note = String::new();
+    if let Some(b) = bake_fx(g, doc) {
+        let n = b.frames.len(); let cols = n.min(8); let rows = n.div_ceil(cols); let (aw, ah) = (b.w as usize * cols, b.h as usize * rows); let mut atlas = vec![0u8; aw * ah * 4];
+        for (f, px) in b.frames.iter().enumerate() { let (cx, cy) = ((f % cols) * b.w as usize, (f / cols) * b.h as usize); for y in 0..b.h as usize { let (s0, d0) = (y * b.w as usize * 4, ((cy + y) * aw + cx) * 4); atlas[d0..d0 + b.w as usize * 4].copy_from_slice(&px[s0..s0 + b.w as usize * 4]); } }
+        if let Ok(pngb) = png(aw as u32, ah as u32, &atlas) {
+            let bv = bin.view(&pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": "baked_effects"})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
+            materials.push(json!({"name": "baked_effects", "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}}));
+            let mat = materials.len() - 1; let (hw, hh) = (doc.width as f32 * k / 2.0, doc.height as f32 * k / 2.0);
+            for f in 0..n { let (c0, r0) = ((f % cols) as f32, (f / cols) as f32); let (u0, u1, v0, v1) = (c0 / cols as f32, (c0 + 1.0) / cols as f32, r0 / rows as f32, (r0 + 1.0) / rows as f32);
+                let pos = [-hw, hh, 0.0, hw, hh, 0.0, hw, -hh, 0.0, -hw, -hh, 0.0]; let uv = [u0, v0, u1, v0, u1, v1, u0, v1];
+                let pa = bin.f32s(&pos, "VEC3", 4, Some(([-hw, -hh, 0.0], [hw, hh, 0.0]))); let ua = bin.f32s(&uv, "VEC2", 4, None); let idx: [u16; 6] = [0, 2, 1, 0, 3, 2]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
+                meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa, "TEXCOORD_0": ua}, "indices": ia, "material": mat, "mode": 4}]}));
+                let me = nodes.len(); nodes.push(json!({"name": if n > 1 { format!("FX_baked_{f:02}") } else { "FX_baked".to_string() }, "mesh": meshes.len() - 1, "translation": [0.0, 0.0, 5.0], "scale": if f == 0 { [1.0, 1.0, 1.0] } else { [0.0, 0.0, 0.0] }, "extras": {"kiln_baked_effect": true}}));
+                scene_roots.push(me); fx_planes.push(me); }
+            fx_frames = n; fx_note = format!(" · effects baked into {} plane(s) from {}x{} frames (in front of the scene, over an empty background)", n, b.w, b.h);
+        }
+    }
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
     for (ai, a) in doc.anims.iter().enumerate() {
@@ -149,6 +188,8 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             if views.iter().any(|v| (v.w - r0.w).abs() > 1e-3) { uses_pointer = true;   // zoom: the orthographic size is animated through KHR_animation_pointer (viewers without it just see the rest zoom)
                 for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)] { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
                     samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/cameras/{ci}/orthographic/{axis}")}}}})); } } }
+        if fx_frames > 1 { for (kf, &pn) in fx_planes.iter().enumerate() { let data: Vec<f32> = (0..nf).flat_map(|f| { let v = if f % fx_frames == kf { 1.0 } else { 0.0 }; [v, v, v] }).collect(); let o = bin.f32s(&data, "VEC3", nf, None);
+            samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": pn, "path": "scale"}})); } }
         let _ = gname.len(); let _ = &names;
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
@@ -162,7 +203,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
     out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
-    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })))
+    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) }) + &fx_note))
 }
 
 // ---------------------------------------------------------------- sprite sheets
@@ -181,8 +222,8 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// Godot bundle (.zip): the .glb plus every effect as Godot shader files - effect layers in paint order (the whole-picture filter included), per-layer shader
 /// stacks as materials to assign, and a README that lists what glTF itself cannot carry (liquids, masks, blend modes).
 pub fn glb_bundle(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
-    use std::io::Write; let (gname, gbytes, gnote) = glb(g, doc, ppu, cutout)?; let stem = gname.trim_end_matches(".glb").to_string();
-    let mut files: Vec<(String, Vec<u8>)> = vec![(format!("{stem}/{gname}"), gbytes)];
+    use std::io::Write; let _ = (g, ppu, cutout); let (gname, gnote) = ("rig2d.glb".to_string(), String::new()); let stem = "rig2d_effects".to_string();
+    let mut files: Vec<(String, Vec<u8>)> = vec![];
     let slug = |s: &str| -> String { let t: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect(); t.trim_matches('_').to_string() };
     // paint order of the live nodes
     let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
@@ -199,7 +240,7 @@ pub fn glb_bundle(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String,
     if !doc.ext.liquids.is_empty() { skipped.push(format!("{} liquid layer(s): glTF has no liquid; they appear as a still image only (use the sprite sheet / GIF / video export for the animated liquid)", doc.ext.liquids.len())); }
     if doc.ext.masks.iter().any(|m| doc.is_live(m.target)) { skipped.push("layer masks: baked only where the mask is static; use a Godot Light2D / clip mask for the rest".into()); }
     if (0..doc.nodes.len()).any(|i| doc.is_live(i) && doc.layer(i).is_some_and(|l| l.blend != crate::model::Blend::Normal)) { skipped.push("layer blend modes other than Normal (glTF has none): add a CanvasItemMaterial blend mode in Godot".into()); }
-    let mut readme = format!("Kiln Godot export: {stem}\n\n1. Copy the folder \"{stem}\" into your Godot project (res://{stem}/).\n2. The model is {gname} (skeleton, meshes and animations).\n");
+    let mut readme = format!("Kiln effect shaders for Godot: {stem}\n\nThe effects are already baked into planes inside the .glb; these are the live shader versions of the same effects (they also cover effects that need the picture, such as grade, vignette or CRT).\n1. Copy the folder \"{stem}\" into your Godot project (res://{stem}/).\n");
     if !screen.is_empty() { readme.push_str("\nSCREEN EFFECTS (effects/): each has a .gdshader, a .tres material and a .tscn. Instance the .tscn in your scene; effects run top to bottom in this order:\n"); readme.push_str(&screen.join("\n")); readme.push('\n'); }
     if !layer_fx.is_empty() { readme.push_str("\nPER-LAYER SHADERS (layer_materials/): assign each .tres as the material of the matching mesh:\n"); readme.push_str(&layer_fx.join("\n")); readme.push('\n'); }
     if !skipped.is_empty() { readme.push_str("\nNOT CARRIED BY glTF:\n"); for s in &skipped { readme.push_str(&format!("  - {s}\n")); } }
@@ -207,7 +248,7 @@ pub fn glb_bundle(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String,
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new())); let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (nm, b) in &files { z.start_file(nm.as_str(), opt)?; z.write_all(b)?; }
     let bytes = z.finish()?.into_inner();
-    Ok((format!("{stem}_godot.zip"), bytes, format!("{gnote} + {} effect shader set(s){}", screen.len() + layer_fx.len(), if skipped.is_empty() { String::new() } else { format!("; {} item(s) glTF cannot carry are listed in README.txt", skipped.len()) })))
+    Ok((format!("{stem}_godot.zip"), bytes, format!("{gnote}{} effect shader set(s){}", screen.len() + layer_fx.len(), if skipped.is_empty() { String::new() } else { format!("; {} item(s) glTF cannot carry are listed in README.txt", skipped.len()) })))
 }
 pub fn filter_note(doc: &Doc, glb: bool) -> Option<String> {
     let f = doc.ext.filter_layer.filter(|id| *id < doc.nodes.len() && doc.is_live(*id) && doc.fx.is_effect(*id)); let any = doc.fx.any_effect_active(doc);
