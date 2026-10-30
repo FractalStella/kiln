@@ -79,7 +79,8 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     // layers
     let mut z_of: Vec<(f32, usize)> = vec![]; let (mut mx, mut my) = (64.0f32, 64.0f32);
     for (k, p) in prims.iter().enumerate() { z_of.push((world[p.node].w_axis.z, k)); }
-    z_of.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Moho-style exports list / depth-order layers front to back, the opposite of the draw order here (last drawn = on top)
+    z_of.sort_by(|a, b| a.0.total_cmp(&b.0)); z_of.reverse();
     for (_, k) in z_of { let p = &prims[k];
         let (w, h, rgba) = match &p.image { Some((w, h, px)) => (*w, *h, px.clone()), None => (4, 4, (0..16).flat_map(|_| p.color.map(|c| (c.clamp(0.0, 1.0) * 255.0) as u8)).collect()) };
         let skinned = p.skin.is_some(); let nw = world[p.node];
