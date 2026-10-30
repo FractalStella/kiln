@@ -318,13 +318,15 @@ extends Node3D
 # How it works: a copy of the model is rendered on its own (with real transparency) into a SubViewport, every effect runs as one pass on that picture (each reads the pass before it,
 # like Kiln's compositor), and the result is shown on a plane the size of the Kiln canvas where the model was. So the look does not depend on the camera angle, the sky or the lights.
 # The original model stays in the scene (hidden) and drives the copy: every frame its final pose (bone poses, node transforms, visibility) is copied over,
-# so anything that moves the original shows - AnimationPlayer blends and queues, AnimationTree, tweens, your own scripts. Animate the original as usual.
+# so anything that moves the original shows - AnimationPlayer blends and queues, AnimationTree, tweens, your own scripts. Material overrides (fades, tints) are copied too.
+# Animate and edit the original as usual; never touch the copy under Kiln_FX_Render.
 
 const MAX_WIDTH := 1920
 var _model: Node3D = null
 var _quad: Node3D = null
 var _pairs: Array = []   # [original Node3D, copy Node3D]
 var _skels: Array = []   # [original Skeleton3D, copy Skeleton3D]
+var _meshes: Array = []   # [original MeshInstance3D, copy MeshInstance3D]
 
 func _ready() -> void:
 	process_priority = 1000   # after the animation players / trees of this frame
@@ -358,6 +360,8 @@ func _pair(o: Node, c: Node) -> void:
 			_pairs.append([oc, cc])
 		elif oc is Node3D and cc is Node3D:
 			_pairs.append([oc, cc])
+			if oc is MeshInstance3D and cc is MeshInstance3D:
+				_meshes.append([oc, cc])
 		_pair(oc, cc)
 
 func _build() -> void:
@@ -398,6 +402,7 @@ func _build() -> void:
 		slices.append(_slice_view(holder, size, chh, k, vp0.find_world_3d()).get_texture())
 	_pairs.clear()
 	_skels.clear()
+	_meshes.clear()
 	_pair(model, copy)
 	_model = model if model is Node3D else null
 	_hide_original(model)
@@ -509,6 +514,17 @@ func _process(_d: float) -> void:
 			c.set_bone_pose_position(i, o.get_bone_pose_position(i))
 			c.set_bone_pose_rotation(i, o.get_bone_pose_rotation(i))
 			c.set_bone_pose_scale(i, o.get_bone_pose_scale(i))
+	for m in _meshes:
+		var o: MeshInstance3D = m[0]
+		var c: MeshInstance3D = m[1]
+		if not is_instance_valid(o) or not is_instance_valid(c):
+			continue
+		if c.material_override != o.material_override:
+			c.material_override = o.material_override
+		for i in mini(o.get_surface_override_material_count(), c.get_surface_override_material_count()):
+			var om := o.get_surface_override_material(i)
+			if c.get_surface_override_material(i) != om:
+				c.set_surface_override_material(i, om)
 	if _quad != null and _model != null and is_instance_valid(_model):
 		_quad.transform = _model.transform   # the plane follows the model when the game moves it
 "#;

@@ -204,9 +204,11 @@ mod export_fixture {
             let mut st = crate::screenfx::FxStack::new("fx"); for t in &tpls { st.add(t); } doc.fx.effect_layers.insert(id, crate::screenfx::rigdoc::EffectLayer { stack: st, alpha_mask: false });
         }
         let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
-        let fx = crate::export::glb_has_fx(&bytes); std::fs::write(format!("{out}/rig.glb"), &bytes).unwrap();
+        // KILN_NAME / KILN_RES: file stem and res:// folder (default rig, res://)
+        let stem = std::env::var("KILN_NAME").unwrap_or("rig".into()); let res = std::env::var("KILN_RES").unwrap_or("res://".into());
+        let fx = crate::export::glb_has_fx(&bytes); std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
         if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
-        std::fs::write(format!("{out}/rig.tscn"), crate::export::godot_scene("rig.glb", "res://", fx)).unwrap();
+        std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res, fx)).unwrap();
         // the same picture through Kiln's own compositor (effects included) at the Godot test window size, over Kiln's background colour
         { let (w, h) = (1130u32, 665u32); let k = w as f32 / doc.width as f32; let (dw, dh) = (doc.width as f32, doc.height as f32); let mut c = crate::gpu::Compositor::new(&g); c.resize(w, h);
           let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]); c.compose(&list, [0.078, 0.067, 0.055], false); let px = c.read_display();
