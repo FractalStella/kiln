@@ -5,7 +5,7 @@
 //! * Nodes -> objects with their TRS and hierarchy; joints -> `Bone` objects; cameras, KHR lights, custom `extras` -> props.
 //! * Materials: base colour factor + texture (decoded in parallel into `Shared`), alpha mode, emissive, unlit, double sided.
 //! * Animations: translation / rotation / scale / morph weights -> `BuildScene::anims` (Animate clips). CUBICSPLINE is resampled at 30 fps.
-//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the CPU by the renderer. Not imported (the Build model has no equivalent): smooth normals, sparse accessors beyond what `gltf` reads.
+//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the CPU by the renderer. Smooth normals set `Object::smooth` (renderer averages corner normals). Not imported: sparse accessors beyond what `gltf` reads.
 use super::{emesh::*, model::*};
 use crate::tabs::{animate::clip::{self, Anim, Chan, Ease, Key}, Shared};
 use anyhow::{anyhow, Result};
@@ -119,7 +119,7 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
         let id = scene.add_object(&name, kind); let (t, r, s) = n.transform().decomposed(); let q = Quat::from_xyzw(r[0], r[1], r[2], r[3]).normalize(); let e = q.to_euler(glam::EulerRot::XYZ);
         { let o = scene.obj_mut(id).unwrap(); o.pos = t; o.rot = [e.0, e.1, e.2]; o.scl = s; o.parent = parent; o.collision = col;
             o.props = props.into_iter().filter(|(k, _)| !k.starts_with("kiln_")).collect(); }
-        if let Some(m) = n.mesh() { let b = &meshes[m.index()]; rep.tris += b.mesh.tri_count(); rep.meshes += 1; let o = scene.obj_mut(id).unwrap(); o.mesh = b.mesh.clone();
+        if let Some(m) = n.mesh() { let b = &meshes[m.index()]; rep.tris += b.mesh.tri_count(); rep.meshes += 1; let o = scene.obj_mut(id).unwrap(); o.mesh = b.mesh.clone(); o.smooth = b.smooth;
             o.morphs = b.morphs.iter().enumerate().map(|(i, (nm, v))| Morph { name: nm.clone(), weight: b.weights.get(i).copied().unwrap_or(0.0), verts: v.clone() }).collect(); rep.morphs += o.morphs.len(); }
         if let Some(c) = n.camera() { if let gltf::camera::Projection::Perspective(p) = c.projection() { scene.obj_mut(id).unwrap().cam = Some(CameraData { fov: p.yfov().to_degrees(), near: p.znear(), far: p.zfar().unwrap_or(100.0) }); }
             else { scene.obj_mut(id).unwrap().cam = Some(CameraData::default()); } rep.cameras += 1; }

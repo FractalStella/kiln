@@ -115,8 +115,7 @@ impl Rig2d {
     /// to meet the object head-on). The object stays where it is until its tip is pushed in; everything past the rim is hidden.
     pub(super) fn make_hole(&mut self, id: Id, c: V2, rim: Option<V2>) {
         self.refresh_pose();
-        let verts: Vec<V2> = { let (Some(d), Some(ps)) = (self.doc.as_ref(), self.pose.as_ref()) else { return }; let anim = if self.show_anim() { self.cur_anim() } else { None }; let t = self.pose_t();
-            let mut out = vec![]; let mut st = vec![id]; while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); if d.layer(n).is_some() && !ps.nodes[n].hidden { out.extend(d.deform(n, anim, t, ps, false).world); } } out }; if verts.len() < 4 { self.status = "Hole: select a visible layer or group (the thing that goes in)".into(); return; }
+        let verts = self.opaque_points(id); if verts.len() < 4 { self.status = "Hole: select a visible layer or group (the thing that goes in)".into(); return; }
         let Some(mt) = self.pose.as_ref().and_then(|ps| ps.nodes.get(id)).map(|n| n.world) else { return };
         let (o, d, s0, s1) = bend::fit_axis(&verts); let len = (s1 - s0).max(10.0); let nrm = [-d[1], d[0]];
         let thick = verts.iter().map(|p| ((p[0] - o[0]) * nrm[0] + (p[1] - o[1]) * nrm[1]).abs()).fold(0.0f32, f32::max).max(4.0);
@@ -138,6 +137,30 @@ impl Rig2d {
         self.status = "Hole made. Now just move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole.".into();
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
+    /// World positions of the visible pixels of a layer / group (8 px blocks of the pick mask, mapped through the current deformed mesh).
+    /// Layers are often full-canvas with transparent margins, so measuring the mesh itself would give the wrong axis and length.
+    fn opaque_points(&self, id: Id) -> Vec<V2> {
+        let (Some(d), Some(ps)) = (self.doc.as_ref(), self.pose.as_ref()) else { return vec![] }; let anim = if self.show_anim() { self.cur_anim() } else { None }; let t = self.pose_t();
+        let (mut out, mut all) = (vec![], vec![]); let mut st = vec![id];
+        while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); let Some(l) = d.layer(n) else { continue }; if ps.nodes[n].hidden { continue; }
+            let wv = d.deform(n, anim, t, ps, false).world; let (tris, uvs) = (l.tris(), l.uvs()); let (pw, ph) = (l.pick.w as f32, l.pick.h as f32);
+            for tri in tris.chunks_exact(3) {
+                let ix = [tri[0] as usize, tri[1] as usize, tri[2] as usize]; if ix.iter().any(|i| *i >= wv.len() || i * 2 + 1 >= uvs.len()) { continue; }
+                let uv: Vec<[f32; 2]> = ix.iter().map(|i| [uvs[i * 2] * pw, uvs[i * 2 + 1] * ph]).collect();
+                let den = (uv[1][1] - uv[2][1]) * (uv[0][0] - uv[2][0]) + (uv[2][0] - uv[1][0]) * (uv[0][1] - uv[2][1]); if den.abs() < 1e-9 { continue; }
+                let (x0, x1) = (uv.iter().map(|q| q[0]).fold(f32::MAX, f32::min).floor() as i32, uv.iter().map(|q| q[0]).fold(f32::MIN, f32::max).ceil() as i32);
+                let (y0, y1) = (uv.iter().map(|q| q[1]).fold(f32::MAX, f32::min).floor() as i32, uv.iter().map(|q| q[1]).fold(f32::MIN, f32::max).ceil() as i32);
+                for y in y0.max(0)..y1.min(l.pick.h as i32) { for x in x0.max(0)..x1.min(l.pick.w as i32) {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let a = ((uv[1][1] - uv[2][1]) * (px - uv[2][0]) + (uv[2][0] - uv[1][0]) * (py - uv[2][1])) / den; let b = ((uv[2][1] - uv[0][1]) * (px - uv[2][0]) + (uv[0][0] - uv[2][0]) * (py - uv[2][1])) / den; let c = 1.0 - a - b;
+                    if a < -1e-4 || b < -1e-4 || c < -1e-4 { continue; }
+                    let wp = [a * wv[ix[0]][0] + b * wv[ix[1]][0] + c * wv[ix[2]][0], a * wv[ix[0]][1] + b * wv[ix[1]][1] + c * wv[ix[2]][1]];
+                    if l.pick.a[(y as u32 * l.pick.w + x as u32) as usize] > 12 { out.push(wp); } } }
+            }
+            all.extend(wv);
+        }
+        if out.len() >= 4 { out } else { all }
+    }
     /// Give the bent layers enough grid cells along the long axis (<= 14 px per cell) so they can follow the curve smoothly.
     fn auto_subdivide(&mut self, bid: u32) {
         let g = self.gpu.clone(); let Some(doc) = self.doc.as_ref() else { return }; let Some(b) = doc.ext.bends.iter().find(|b| b.id == bid) else { return };
@@ -148,7 +171,7 @@ impl Rig2d {
             let Some(l) = doc.layer(id) else { continue }; if l.mesh.is_contour() || l.bind.is_some() { continue; }
             let (w, h) = (l.w as f32, l.h as f32); let horizontal = dir[0].abs() >= dir[1].abs();
             let cells = ((if horizontal { w } else { h }).min(len.max(w.min(h))) / 14.0).ceil().clamp(2.0, 120.0) as u32;
-            let (cols, rows) = if horizontal { (cells, ((h / 48.0).round() as u32).clamp(2, 12)) } else { (((w / 48.0).round() as u32).clamp(2, 12), cells) };
+            let (cols, rows) = if horizontal { (((w / 14.0).ceil() as u32).clamp(cells, 120), ((h / 14.0).ceil() as u32).clamp(2, 120)) } else { (((w / 14.0).ceil() as u32).clamp(2, 120), ((h / 14.0).ceil() as u32).clamp(cells, 120)) };
             if l.mesh.cols != cols || l.mesh.rows != rows { doc.set_grid(&g, id, cols, rows); }
         }
     }
