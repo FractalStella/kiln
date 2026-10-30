@@ -47,6 +47,7 @@ impl Rig2d {
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
                     (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path to create a glossy liquid layer that grows, sags and drips."),
                     (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it."),
+                    (Tool::Text, "text", "Text & bubbles", "T", "Click to place a speech bubble, thought bubble, shout, caption or plain lettering, then type. Drag the white dot to aim the tail; styles and fonts in the bar / inspector."),
                     (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag across the opening. Afterwards just move / rotate / animate the object: when its tip comes near, it bends into the hole and disappears inside (like DPS / SPS)."),
                 ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
@@ -54,7 +55,9 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "SCENE", |ui| {
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "effect", "MANGA", false, "Add a Manga layer above the selected layer: everything below it becomes black-and-white ink with screentones and hatching (select your top background layer first). Tune it in the inspector.")).clicked() { fx_layers::add_manga_layer(self); }
+                let cur = if has { fx_layers::current_filter(self) } else { None };
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "effect", "FILTER", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it."));
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { fx_layers::set_filter(self, f); } });
                 let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in ANIMATE mode.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
                 let r = theme::tool_button(ui, "camera", false, "Camera", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
@@ -136,6 +139,7 @@ impl Rig2d {
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
             Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
             Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options in the bar above).".into(),
+            Tool::Text => "Click where the bubble goes (pick a style in the bar above), then type. Click an existing text to edit it; drag its white dot to aim the tail.".into(),
             Tool::Hole => if self.sel_node().is_some() { "Drag across the opening (its width and tilt), or just click it. Then move the object toward the hole: it bends in on its own. Pink handles move / size the hole.".into() } else { "Select the layer or group that should go into the hole first.".into() },
         };
         format!("{mode}{tool}")

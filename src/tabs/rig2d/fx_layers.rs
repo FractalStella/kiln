@@ -13,16 +13,24 @@ pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
 
 /// Called every frame before composing: keeps effects animating while idle (rain, fog...) when a live preview is wanted.
 pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
+    // the whole-picture filter stays above every layer added later
+    if let Some(d) = app.doc.as_mut() { if let Some(id) = d.ext.filter_layer { if d.roots.last() != Some(&id) && d.roots.contains(&id) { d.roots.retain(|x| *x != id); d.roots.push(id); app.dirty = true; } } }
     let Some(doc) = &app.doc else { return };
     let has = doc.fx.any_effect(doc);
     if has && LIVE.with(|l| l.get()) && !app.playing { screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32()))); app.dirty = true; ctx.request_repaint(); } else { screenfx::set_clock(None); }
 }
 
-/// One click manga: an effect layer with the Manga screentone stack above the selection (select the top background layer first).
-pub fn add_manga_layer(app: &mut Rig2d) {
-    add_effect_layer(app); let Sel::Node(id) = app.sel else { return };
-    if let Some(d) = app.doc.as_mut() { if let Some(e) = d.fx.effect_layers.get_mut(&id) { let mut st = FxStack::new("Manga"); st.add("manga"); e.stack = st; } d.nodes[id].name = "Manga".into(); }
-    app.dirty = true; app.status = "Manga layer added: everything below it is inked + screentoned. Drag it in the Layers list to just above your backgrounds so characters on top stay in colour.".into(); app.commit();
+/// The whole-picture filter: one effect layer kept on top of everything (`Ext::filter_layer`). `None` removes it.
+pub fn current_filter(app: &Rig2d) -> Option<FxStack> { let d = app.doc.as_ref()?; let id = d.ext.filter_layer?; d.fx.effect_layers.get(&id).map(|e| e.stack.clone()) }
+pub fn set_filter(app: &mut Rig2d, f: Option<FxStack>) {
+    let existing = app.doc.as_ref().and_then(|d| d.ext.filter_layer.filter(|id| d.fx.effect_layers.contains_key(id) && d.roots.contains(id)));
+    match (f, existing) {
+        (Some(st), Some(id)) => { if let Some(d) = app.doc.as_mut() { if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } } }
+        (Some(st), None) => { let keep = app.sel; app.sel = Sel::None; add_effect_layer(app); if let Sel::Node(id) = app.sel { if let Some(d) = app.doc.as_mut() { d.nodes[id].name = format!("Filter: {}", st.name); if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } d.ext.filter_layer = Some(id); } } app.sel = keep; }
+        (None, Some(id)) => { if let Some(d) = app.doc.as_mut() { d.roots.retain(|x| *x != id); d.fx.effect_layers.remove(&id); d.ext.filter_layer = None; } }
+        (None, None) => {}
+    }
+    app.dirty = true; app.status = "Filter updated: it applies to the whole picture (and to video / GIF / sprite exports).".into(); app.commit();
 }
 /// Add an effect layer above the selection (inside it when a group is selected).
 pub fn add_effect_layer(app: &mut Rig2d) {

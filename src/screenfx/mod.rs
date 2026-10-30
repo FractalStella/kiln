@@ -6,6 +6,7 @@ pub mod render;
 pub mod rigdoc;
 pub mod stack;
 pub mod ui;
+pub mod filter;
 
 pub use stack::{FxItem, FxStack};
 use std::sync::{Arc, Mutex};

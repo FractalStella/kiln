@@ -27,6 +27,10 @@ pub struct Ext {
     #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
     /// Spline bend deformers (+ portals), see bend.rs
     #[serde(default)] pub bends: Vec<super::bend::Bend>,
+    /// Text / speech-bubble layers (rasterised into the layer; kept so they stay editable), see text.rs
+    /// The whole-picture view filter (an effect layer kept on top), see fx_layers::set_filter
+    #[serde(default)] pub filter_layer: Option<usize>,
+    #[serde(default)] pub texts: std::collections::BTreeMap<usize, super::text::TextDef>,
     /// Group compositing (isolation + blend mode); BTreeMap keeps undo snapshots stable. Missing = flat Normal.
     #[serde(default)] pub groups: std::collections::BTreeMap<usize, crate::model::GroupProps>,
     /// Layer-to-bone attachments, global wind / gravity and cameras (see rig/scene.rs)

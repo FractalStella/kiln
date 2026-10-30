@@ -79,8 +79,8 @@ struct Pipes {
 }
 
 /// Everything the renderer needs to know about the view for one frame.
-pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool }
-impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true } } }
+pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool, /** whole-picture look run over the finished frame (Screen FX stack) */ pub filter: Option<crate::screenfx::FxStack> }
+impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, filter: None } } }
 pub struct FrameParams<'a> {
     pub scene: &'a BuildScene, pub shared: &'a Shared, pub cam: &'a Cam, pub px: (u32, u32), pub view: &'a ViewOpts, pub sel: &'a Sel, pub work_y: f32,
     pub hover: Hover, pub transient: &'a HelperGeo,
@@ -102,6 +102,8 @@ pub struct Renderer {
     help_key: (u64, u64, u64), hb: [HBuf; 4], tb: [HBuf; 4], target: Option<Target>, pub tex_id: Option<egui::TextureId>, tex_filter: wgpu::FilterMode,
     pub stats: Stats,
     id_tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView, u32, u32)>,
+    /// view filter: Screen FX renderer, its output texture (w, h) and the egui id of that output
+    post: Option<(crate::screenfx::render::FxRenderer, wgpu::Texture, wgpu::TextureView, u32, u32, egui::TextureId)>,
 }
 #[derive(Default, Clone, Copy)]
 pub struct Stats { pub mesh_rebuilds: u32, pub bundle_rebuilds: u32, pub draw_groups: u32, pub tris: u64 }
@@ -177,7 +179,7 @@ impl Renderer {
         let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
             dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
             world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
-            stats: Stats::default(), id_tex: None };
+            stats: Stats::default(), id_tex: None, post: None };
         r.default_mat = Some(r.make_mat(&Material::new(0, "default", None), None, [0.82, 0.8, 0.76]));
         r
     }
@@ -415,7 +417,21 @@ impl Renderer {
             if view.helpers { draw_h(&mut pass, &self.hb, true); } draw_h(&mut pass, &self.tb, true);
         }
         self.g.queue.submit([enc.finish()]);
+        if let Some(stack) = view.filter.as_ref().filter(|s| s.any_active()) { return self.run_filter(stack, tw, th); }
         self.tex_id
+    }
+    /// Run the view filter over the finished frame into its own texture and show that instead.
+    fn run_filter(&mut self, stack: &crate::screenfx::FxStack, w: u32, h: u32) -> Option<egui::TextureId> {
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); let time = T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+        if self.post.as_ref().is_none_or(|p| p.3 != w || p.4 != h) {
+            let fx = self.post.take().map(|p| { self.rs.renderer.write().free_texture(&p.5); p.0 }).unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
+            let tex = self.g.device.create_texture(&wgpu::TextureDescriptor { label: Some("view filter"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: crate::screenfx::render::FX_FMT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+            let view = tex.create_view(&Default::default()); let id = self.rs.renderer.write().register_native_texture(&self.g.device, &view, self.tex_filter);
+            self.post = Some((fx, tex, view, w, h, id));
+        }
+        let src = self.target.as_ref()?.resolve_view.clone(); let p = self.post.as_mut()?;
+        let mut enc = self.g.device.create_command_encoder(&Default::default()); p.0.record(&mut enc, stack, &src, (w, h), time, &p.2, false, false); self.g.queue.submit([enc.finish()]);
+        Some(p.5)
     }
 
     fn record_bundle(&mut self, scene: &BuildScene, msaa: u32) {

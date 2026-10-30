@@ -1,0 +1,38 @@
+//! View filters: a whole-picture look (Manga, cel shading, pixel art, CRT, VHS, film...) picked from a short list and run over a finished frame.
+//! The 3D viewports (Build / Animate / World) apply it after rendering; Rig 2D adds it as a top effect layer. Same templates as Screen FX.
+use super::{lib, ui::{stack_editor, NoAnim}, FxStack};
+use eframe::egui;
+
+/// (label, template ids layered in order, one-line description)
+pub const FILTERS: &[(&str, &[&str], &str)] = &[
+    ("Manga", &["manga"], "Black-and-white ink: outlines, screentone dots, hatching"),
+    ("Manga + colour", &["manga"], "Manga linework and tones over the original colours"),
+    ("Cel / posterized", &["posterize", "outline"], "Flat colour bands with an outline"),
+    ("Pixel art", &["pixelate", "posterize"], "Big pixels and a reduced palette"),
+    ("Retro CRT", &["crt"], "Scanlines, curvature, glow"),
+    ("VHS tape", &["vhs"], "Wobble, colour bleed, noise"),
+    ("Film", &["grade", "grain", "vignette"], "Graded colour, grain and a vignette"),
+    ("Dreamy glow", &["bloom", "vignette"], "Soft bloom and darkened edges"),
+    ("Glitch", &["glitch"], "RGB split and broken lines"),
+];
+pub fn make(label: &str) -> Option<FxStack> {
+    let (_, tpls, _) = FILTERS.iter().find(|f| f.0 == label)?; let mut s = FxStack::new(label);
+    for t in tpls.iter() { if lib::find(t).is_some() { s.add(t); } }
+    if label == "Manga + colour" { if let Some(it) = s.items.first_mut() { it.params.insert("color".into(), 0.85); } }
+    Some(s)
+}
+/// Filter picker + its settings. Returns true when the filter changed.
+pub fn filter_ui(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>) -> bool {
+    let mut changed = false; let cur = filter.as_ref().map_or("None".to_string(), |f| f.name.clone());
+    ui.horizontal(|ui| { ui.label("filter");
+        egui::ComboBox::from_id_salt(("vfilter", salt)).selected_text(&cur).show_ui(ui, |ui| {
+            if ui.selectable_label(filter.is_none(), "None").clicked() { *filter = None; changed = true; }
+            for (l, _, d) in FILTERS { if ui.selectable_label(cur == *l, *l).on_hover_text(*d).clicked() { *filter = make(l); changed = true; } } });
+        if let Some(f) = filter.as_mut() { let mut on = f.any_active(); if ui.checkbox(&mut on, "on").changed() { for it in f.items.iter_mut() { it.on = on; } changed = true; } }
+    });
+    if let Some(f) = filter.as_mut() { egui::CollapsingHeader::new("filter settings").id_salt(("vfilter_set", salt)).show(ui, |ui| { let mut sl = None; let (c, _) = stack_editor(ui, f, salt, &mut NoAnim, &mut sl); changed |= c;
+        ui.menu_button("+ add another effect", |ui| { if super::ui::add_menu(ui, f).is_some() { changed = true; } }); }); }
+    changed
+}
+/// Does the filter change over time (needs continuous repaints)?
+pub fn animates(f: &Option<FxStack>) -> bool { f.as_ref().is_some_and(|s| s.items.iter().any(|i| i.active() && i.template().is_some_and(|t| t.code.contains("TIME")))) }

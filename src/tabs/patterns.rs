@@ -18,7 +18,7 @@ const TOOLS: &[(Tool, &str, char, &str)] = &[
     (Tool::Shade, "Shade", 'T', "Lighten what is there (right mouse darkens), once per stroke"), (Tool::Smudge, "Smudge", 'M', "Drags colours along the stroke"), (Tool::Picker, "Picker", 'I', "Pick a colour (or hold Alt with any tool)"),
 ];
 const BAYER: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-const CELLS: &[u32] = &[8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+const CELLS: &[u32] = &[8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048];
 #[derive(Clone, Copy)] enum Op { Set([u8; 4]), Dither([u8; 4]), Hatch([u8; 4]), Soft([u8; 4]), Shade(f32), Smudge }
 const SYMS: &[(&str, &str)] = &[("p1", "None (plain)"), ("mx", "Mirror H"), ("my", "Mirror V"), ("pmm", "Mirror both (pmm)"), ("diag", "Diagonal mirror"), ("p4", "4-fold rotation (p4)"), ("p4m", "4-fold + mirror (p4m)"), ("kal", "Kaleidoscope N-fold"), ("kalm", "Kaleidoscope + mirror")];
 const LAYOUTS: &[&str] = &["Straight grid", "Half-drop (columns offset)", "Brick (rows offset)"];
@@ -55,24 +55,25 @@ fn stamp_pixels(s: usize, rot: u32, flip: bool, scale: i32) -> Vec<(i32, i32, u8
 }
 fn over_px(dst: &mut [u8], di: usize, src: &[u8]) { let sa = src[3] as f32 / 255.0; let da = dst[di + 3] as f32 / 255.0; let oa = sa + da * (1.0 - sa); if oa <= 0.0 { return; } for k in 0..3 { dst[di + k] = ((src[k] as f32 * sa + dst[di + k] as f32 * da * (1.0 - sa)) / oa).round() as u8; } dst[di + 3] = (oa * 255.0).round() as u8; }
 
-struct Stroke { x0: i32, y0: i32, last: Pt, rgba: [u8; 4], base: Vec<u8>, shape: bool, touched: HashSet<usize>, carry: Option<[f32; 4]>, sec: bool }
+struct Stroke { x0: i32, y0: i32, last: Pt, rgba: [u8; 4], base: Vec<u8>, shape: bool, touched: HashSet<usize>, carry: Option<[f32; 4]>, sec: bool, /** anti-aliased strokes: best coverage per pixel so far, blended over `base` */ cov: HashMap<usize, f32> }
 struct Design {
     n: u32, img: Vec<u8>, undo: Vec<(u32, Vec<u8>)>, redo: Vec<(u32, Vec<u8>)>, tool: Tool, size: i32, round: bool, filled: bool, c1: [u8; 3], c2: [u8; 3],
     stamp: usize, srot: u32, sflip: bool, sscale: i32, sym: usize, kal: i32, wrap: bool, grid: bool, layout: u32, reps: u32, rot: f32, pal: usize, palette: Vec<[u8; 3]>,
     name: String, bake: u32, tex: Option<LabTex>, tex_id: Option<egui::TextureId>, tex_dirty: bool, stroke: Option<Stroke>, mouse: Option<Pt>, linked: Option<u32>, bake_tex: Option<LabTex>, rev: u32, baked_rev: u32, rng: u64,
     /// infinite canvas view: screen offset of the home tile from the canvas centre, screen pixels per cell pixel
-    pan: egui::Vec2, zoom: f32, fit: bool, dens: i32, gap: i32, flow: f32,
+    pan: egui::Vec2, zoom: f32, fit: bool, dens: i32, gap: i32, flow: f32, aa: bool,
 }
 impl Design {
     fn new() -> Self {
         let n = 32; let c2 = defs::hex_rgb("#2b3a55");
         Design { n, img: Self::blank(n, c2), undo: vec![], redo: vec![], tool: Tool::Pencil, size: 1, round: true, filled: false, c1: defs::hex_rgb("#e8dec4"), c2, stamp: 0, srot: 0, sflip: false, sscale: 1, sym: 0, kal: 6, wrap: true, grid: true, layout: 0, reps: 3, rot: 0.0,
             pal: 0, palette: defs::PALETTES[0].1.iter().map(|h| defs::hex_rgb(h)).collect(), name: "pattern".into(), bake: 1, tex: None, tex_id: None, tex_dirty: true, stroke: None, mouse: None, linked: None, bake_tex: None, rev: 1, baked_rev: 0, rng: ui::seed_from_time(),
-            pan: egui::Vec2::ZERO, zoom: 8.0, fit: true, dens: 8, gap: 4, flow: 0.35 }
+            pan: egui::Vec2::ZERO, zoom: 8.0, fit: true, dens: 8, gap: 4, flow: 0.35, aa: true }
     }
     fn blank(n: u32, c: [u8; 3]) -> Vec<u8> { (0..n * n).flat_map(|_| [c[0], c[1], c[2], 255]).collect() }
     fn snapshot(&self) -> (u32, Vec<u8>) { (self.n, self.img.clone()) }
-    fn push_undo(&mut self) { let s = self.snapshot(); self.undo.push(s); if self.undo.len() > 60 { self.undo.remove(0); } self.redo.clear(); }
+    /// Undo history capped at 60 steps and ~600 MB (a 2048 px cell is 16 MB per step).
+    fn push_undo(&mut self) { let s = self.snapshot(); self.undo.push(s); while self.undo.len() > 60 || (self.undo.len() > 2 && self.undo.iter().map(|u| u.1.len()).sum::<usize>() > 600 << 20) { self.undo.remove(0); } self.redo.clear(); }
     fn touch(&mut self) { self.tex_dirty = true; self.rev += 1; }
     fn do_undo(&mut self) { if let Some((n, d)) = self.undo.pop() { let s = self.snapshot(); self.redo.push(s); self.n = n; self.img = d; self.touch(); } }
     fn do_redo(&mut self) { if let Some((n, d)) = self.redo.pop() { let s = self.snapshot(); self.undo.push(s); self.n = n; self.img = d; self.touch(); } }
@@ -88,22 +89,31 @@ impl Design {
     fn targets(&self, x: i32, y: i32) -> Vec<Pt> { let (cx, cy) = self.cell_of(x, y); sym_points(SYMS[self.sym].0, cx, cy, self.n as i32, self.kal) }
     fn put_raw(&mut self, x: i32, y: i32, c: [u8; 4]) { for t in self.targets(x, y) { let i = self.idx(t); self.img[i..i + 4].copy_from_slice(&c); } }
     /// Brush footprint around the cursor: offsets and normalised distance from the centre (0 centre .. 1 rim).
-    fn footprint(&self) -> Vec<(i32, i32, f32)> {
+    /// Brush footprint around the cursor: offsets, normalised distance from the centre (0 centre .. 1 rim) and coverage (1 = fully inside;
+    /// fractional on the rim of an anti-aliased round brush).
+    fn footprint(&self) -> Vec<(i32, i32, f32, f32)> {
         let r = self.size.max(1); let lo = (r - 1) / 2; let c = (r - 1) as f32 / 2.0; let rad = (r as f32 / 2.0).max(0.5); let mut v = vec![];
-        for dy in 0..r { for dx in 0..r { let d = (dx as f32 - c).hypot(dy as f32 - c) / rad; if self.round && r > 2 && d > 1.0 { continue; } v.push((dx - lo, dy - lo, d.min(1.0))); } } v
+        if self.aa && r > 1 { let e = 1;
+            for dy in -e..r + e { for dx in -e..r + e { let d = (dx as f32 - c).hypot(dy as f32 - c); let cov = (rad + 0.5 - d).clamp(0.0, 1.0); if cov <= 0.0 { continue; } v.push((dx - lo, dy - lo, (d / rad).min(1.0), cov)); } }
+            return v; }
+        for dy in 0..r { for dx in 0..r { let d = (dx as f32 - c).hypot(dy as f32 - c) / rad; if self.round && r > 2 && d > 1.0 { continue; } v.push((dx - lo, dy - lo, d.min(1.0), 1.0)); } } v
     }
     fn put(&mut self, x: i32, y: i32, c: [u8; 4]) { self.brush(x, y, Op::Set(c), None); }
     fn brush(&mut self, x: i32, y: i32, op: Op, mut st: Option<&mut Stroke>) {
         let fp = self.footprint();
         if let (Op::Smudge, Some(s)) = (op, st.as_deref_mut()) {   // pick up a little of what is under the brush
-            let mut acc = [0f32; 4]; for (dx, dy, _) in &fp { let p = self.get(x + dx, y + dy); for k in 0..4 { acc[k] += p[k] as f32; } } for a in acc.iter_mut() { *a /= fp.len().max(1) as f32; }
+            let mut acc = [0f32; 4]; for (dx, dy, _, _) in &fp { let p = self.get(x + dx, y + dy); for k in 0..4 { acc[k] += p[k] as f32; } } for a in acc.iter_mut() { *a /= fp.len().max(1) as f32; }
             let c = s.carry.get_or_insert(acc); for k in 0..4 { c[k] += (acc[k] - c[k]) * 0.3; }
         }
         let carry = st.as_ref().and_then(|s| s.carry);
-        for (dx, dy, dd) in fp { for t in self.targets(x + dx, y + dy) {
+        for (dx, dy, dd, cov) in fp { for t in self.targets(x + dx, y + dy) {
             let i = self.idx(t); let p: [u8; 4] = self.img[i..i + 4].try_into().unwrap();
             let out = match op {
-                Op::Set(c) => c,
+                Op::Set(c) => { match st.as_deref_mut() {
+                    // anti-aliased: keep the best coverage of this stroke and blend from the pixel as it was before the stroke
+                    Some(s) if s.base.len() == self.img.len() => { let best = s.cov.entry(i).or_insert(0.0); if cov <= *best { continue } *best = cov; let mut q: [u8; 4] = s.base[i..i + 4].try_into().unwrap();
+                        if c[3] == 0 { q[3] = (q[3] as f32 * (1.0 - cov)).round() as u8; q } else { over_px(&mut q, 0, &[c[0], c[1], c[2], (cov * 255.0).round() as u8]); q } }
+                    _ => if cov >= 0.5 { c } else { continue } } }
                 Op::Dither(c) => { if BAYER[md(t.1, 4) as usize][md(t.0, 4) as usize] < self.dens { c } else { continue } }
                 Op::Hatch(c) => { if md(t.0 + t.1, self.gap.max(2)) == 0 { c } else { continue } }
                 Op::Soft(c) => { let a = self.flow * (1.0 - dd).powi(2); if a <= 0.002 { continue } let mut q = p; over_px(&mut q, 0, &[c[0], c[1], c[2], (a * 255.0).round() as u8]); q }
@@ -125,7 +135,7 @@ impl Design {
     fn apply_stroke(&mut self, x: i32, y: i32, c: [u8; 4], first: bool, st: Option<&mut Stroke>) {
         let sec = st.as_ref().is_some_and(|s| s.sec);
         match self.tool {
-            Tool::Pencil => self.put(x, y, c), Tool::Eraser => self.put(x, y, [0; 4]), Tool::Dither => self.brush(x, y, Op::Dither(c), st), Tool::Hatch => self.brush(x, y, Op::Hatch(c), st),
+            Tool::Pencil | Tool::Line | Tool::Rect | Tool::Ellipse => self.brush(x, y, Op::Set(c), st), Tool::Eraser => self.brush(x, y, Op::Set([0; 4]), st), Tool::Dither => self.brush(x, y, Op::Dither(c), st), Tool::Hatch => self.brush(x, y, Op::Hatch(c), st),
             Tool::Soft => self.brush(x, y, Op::Soft(c), st), Tool::Shade => self.brush(x, y, Op::Shade(if sec { -0.18 } else { 0.18 }), st), Tool::Smudge => self.brush(x, y, Op::Smudge, st),
             Tool::Spray => { let r = (self.size * 3).max(2); let keep = self.size; self.size = 1; for _ in 0..r * 2 { let a = ui::rand01(&mut self.rng) * 6.283; let d = ui::rand01(&mut self.rng) * r as f32; self.put((x as f32 + a.cos() * d).round() as i32, (y as f32 + a.sin() * d).round() as i32, c); } self.size = keep; }
             Tool::Stamp if first => { let c2 = [self.c2[0], self.c2[1], self.c2[2], 255]; for (dx, dy, k) in stamp_pixels(self.stamp, self.srot, self.sflip, self.sscale) { self.put_raw(x + dx, y + dy, if k == 2 { c2 } else { c }); } }
@@ -137,7 +147,7 @@ impl Design {
     fn resize(&mut self, n: u32) { self.push_undo(); let old = self.n; let mut o = vec![0u8; (n * n * 4) as usize]; for y in 0..n { for x in 0..n { let (sx, sy) = (x * old / n, y * old / n); let a = ((sy * old + sx) * 4) as usize; let b = ((y * n + x) * 4) as usize; o[b..b + 4].copy_from_slice(&self.img[a..a + 4]); } } self.zoom *= old as f32 / n as f32; self.n = n; self.img = o; self.touch(); }
     /// Arrange the cell by its layout and repeat k x k so a plain repeat is seamless (half-drop / brick are baked in).
     fn bake_image(&self) -> (u32, Vec<u8>) {
-        let n = self.n as i32; let k = (self.bake * if self.layout == 0 { 1 } else { 2 }) as i32; let sz = n * k; let mut out = vec![0u8; (sz * sz * 4) as usize];
+        let n = self.n as i32; let k = ((self.bake * if self.layout == 0 { 1 } else { 2 }) as i32).min((4096 / n).max(1)).max(if self.layout == 0 { 1 } else { 2 }); let sz = n * k; let mut out = vec![0u8; (sz * sz * 4) as usize];
         for j in 0..k { for i in 0..k { let (mut x, mut y) = (i * n, j * n); if self.layout == 2 && j & 1 == 1 { x += n / 2; } if self.layout == 1 && i & 1 == 1 { y += n / 2; }
             for cy in 0..n { for cx in 0..n { let s = ((cy * n + cx) * 4) as usize; if self.img[s + 3] == 0 { continue; } let (px, py) = (md(x + cx, sz), md(y + cy, sz)); over_px(&mut out, ((py * sz + px) * 4) as usize, &self.img[s..s + 4]); } } } }
         (sz as u32, out)
@@ -210,7 +220,7 @@ impl PatternsTab {
             let d = &mut self.d;
             ui::section(ui, "Brushes", true, |ui| {
                 ui.horizontal_wrapped(|ui| { for (t, l, k, tip) in TOOLS { if ui.selectable_label(d.tool == *t, *l).on_hover_text(format!("{tip}  [{k}]")).clicked() { d.tool = *t; } } });
-                ui.horizontal(|ui| { ui.label("size"); ui.add(egui::DragValue::new(&mut d.size).range(1..=64)).on_hover_text("[ and ] change it while drawing"); ui.checkbox(&mut d.round, "round"); ui.checkbox(&mut d.filled, "filled shapes"); });
+                ui.horizontal(|ui| { ui.label("size"); ui.add(egui::DragValue::new(&mut d.size).range(1..=256)).on_hover_text("[ and ] change it while drawing"); ui.checkbox(&mut d.aa, "anti-alias").on_hover_text("Smooth brush and shape edges. Off = hard pixels for pixel art"); ui.checkbox(&mut d.round, "round"); ui.checkbox(&mut d.filled, "filled shapes"); });
                 match d.tool { Tool::Dither => { ui.add(egui::Slider::new(&mut d.dens, 1..=15).text("density")); } Tool::Hatch => { ui.add(egui::Slider::new(&mut d.gap, 2..=16).text("spacing")); } Tool::Soft => { ui.add(egui::Slider::new(&mut d.flow, 0.05..=1.0).text("flow")); } _ => {} }
                 ui::hint(ui, "Right mouse = secondary colour (Shade: darken). Hold Alt to pick a colour. [ ] size, Ctrl+Z undo.");
             });
@@ -283,7 +293,7 @@ impl PatternsTab {
         let (typing, keys) = (ui.ctx().egui_wants_keyboard_input(), ui.input(|i| (i.key_down(egui::Key::Space), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::OpenBracket), i.key_pressed(egui::Key::CloseBracket), i.modifiers)));
         let (space, fkey, smaller, bigger, mods) = (keys.0 && !typing, keys.1 && !typing, keys.2 && !typing, keys.3 && !typing, keys.4);
         if resp.hovered() || resp.dragged() {
-            if fkey { d.fit = true; } if smaller { d.size = (d.size - 1).max(1); } if bigger { d.size = (d.size + 1).min(64); }
+            if fkey { d.fit = true; } if smaller { d.size = (d.size - (d.size / 8).max(1)).max(1); } if bigger { d.size = (d.size + (d.size / 8).max(1)).min(256); }
             if !typing && !mods.command && !mods.alt { for (t, _, k, _) in TOOLS { if let Some(key) = egui::Key::from_name(&k.to_string()) { if ui.input(|i| i.key_pressed(key)) && *k != 'F' { d.tool = *t; } } } }
             let (sc, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
             let f = (sc * 0.0015).exp() * pinch;
@@ -333,11 +343,11 @@ impl PatternsTab {
                 Tool::Fill => { for t in d.targets(x, y) { d.flood(t.0, t.1, rgba); } d.touch(); }
                 Tool::Recolor => { d.recolor(x, y, rgba); d.touch(); }
                 _ => { let shape = matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse);
-                    let mut st = Stroke { x0: x, y0: y, last: (x, y), rgba, base: if shape { d.img.clone() } else { vec![] }, shape, touched: HashSet::new(), carry: None, sec: sp };
+                    let mut st = Stroke { x0: x, y0: y, last: (x, y), rgba, base: if shape || d.aa { d.img.clone() } else { vec![] }, shape, cov: HashMap::new(), touched: HashSet::new(), carry: None, sec: sp };
                     if !shape { d.apply_stroke(x, y, rgba, true, Some(&mut st)); } d.stroke = Some(st); d.touch(); }
             } } }
         if (pd || sd) && self.d.stroke.is_some() { if let Some((x, y)) = hover { let d = &mut self.d; let mut st = d.stroke.take().unwrap();
-            if st.shape { d.img.copy_from_slice(&st.base); let fill = d.filled || shift; let pts = match d.tool { Tool::Line => line_pts(st.x0, st.y0, x, y), Tool::Rect => rect_pts(st.x0, st.y0, x, y, fill), _ => ellipse_pts(st.x0, st.y0, x, y, fill) }; for (a, b) in pts { d.put(a, b, st.rgba); } }
+            if st.shape { d.img.copy_from_slice(&st.base); let fill = d.filled || shift; let pts = match d.tool { Tool::Line => line_pts(st.x0, st.y0, x, y), Tool::Rect => rect_pts(st.x0, st.y0, x, y, fill), _ => ellipse_pts(st.x0, st.y0, x, y, fill) }; st.cov.clear(); let c = st.rgba; for (a, b) in pts { d.apply_stroke(a, b, c, false, Some(&mut st)); } }
             else if d.tool != Tool::Stamp && (x, y) != st.last { let (l, c) = (st.last, st.rgba); for (a, b) in line_pts(l.0, l.1, x, y).into_iter().skip(1) { d.apply_stroke(a, b, c, false, Some(&mut st)); } }
             st.last = (x, y); d.stroke = Some(st); d.touch(); } }
         if pr || sr { if self.d.stroke.take().is_some() { self.d.touch(); } }
@@ -432,7 +442,7 @@ impl Tab for PatternsTab {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         if let Some(st) = e.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) {
             self.mode = st.mode; let s = st.design; let d = &mut self.d;
-            d.n = s.cell.clamp(4, 512); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.wrap = s.wrap; d.grid = s.grid; d.layout = s.layout.min(2); d.reps = s.reps.clamp(2, 6); d.rot = s.rot; d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
+            d.n = s.cell.clamp(4, 2048); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.wrap = s.wrap; d.grid = s.grid; d.layout = s.layout.min(2); d.reps = s.reps.clamp(2, 6); d.rot = s.rot; d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
             let gs = st.genr; let g = &mut self.g; g.sel = gs.sel.min(defs::PATTERNS.len() + defs::FILTERS.len() - 1); g.size = gs.size.clamp(16, 16384); g.tiles = gs.tiles.clamp(1, 6); g.layout = gs.layout.min(2); g.rot = gs.rot; g.name = gs.name; g.linked = gs.linked; g.src = gs.src; g.auto_update = gs.auto_update;
             for (i, p) in defs::PATTERNS.iter().enumerate() { if let Some(v) = gs.pvals.get(p.id) { let mut v = v.clone(); v.fit(p.params, p.colors); g.pvals[i] = v; } }
             for (i, f) in defs::FILTERS.iter().enumerate() { if let Some(v) = gs.fvals.get(f.id) { let mut v = v.clone(); v.fit(f.params, f.colors); g.fvals[i] = v; } }
