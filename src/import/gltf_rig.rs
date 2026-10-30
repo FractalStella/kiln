@@ -188,9 +188,16 @@ mod export_fixture {
     #[test] #[ignore] fn write_godot_fixture() {
         let Ok(out) = std::env::var("KILN_FX_OUT") else { return };
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
-        let g = crate::gpu::blend_test::test_gpu().expect("gpu"); let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); let mut doc = crate::doc::Doc::from_gltf_rig(&g, rig);
+        let g = crate::gpu::blend_test::test_gpu().expect("gpu");
+        // KILN_DOC=<file.kiln>: a saved project's rig (with its own effect layers) instead of the witch
+        let kdoc = std::env::var("KILN_DOC").ok().map(|f| { let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();
+            let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
+            let mine: std::collections::HashMap<String, Vec<u8>> = all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();
+            crate::project::from_entries(&g, &mine).unwrap() });
+        let from_kiln = kdoc.is_some();
+        let mut doc = match kdoc { Some(d) => d, None => { let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); crate::doc::Doc::from_gltf_rig(&g, rig) } };
         let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
-        if !tpls.is_empty() && tpls[0] != "none" {
+        if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
             use crate::{doc::*, gpu::*, model::Blend, rig::*}; let id = doc.nodes.len();
             let ld = LayerData { w: 1, h: 1, pivot: [0.5, 0.5], src: [0.0, 0.0, 1.0, 1.0], blend: Blend::Normal, tint: [1.0; 3], color: GpuTex::rgba8(&g, 1, 1, &[0, 0, 0, 0]), geo: LayerGeo::new(&g, 1, 1), masks: vec![], clip: None, mesh: Mesh { cols: 1, rows: 1, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(1, 1, &[0, 0, 0, 0]) };
             doc.nodes.push(Node { name: "Effects".into(), parent: None, hidden: false, xf: Xf::default(), kind: Kind::Layer(ld) }); doc.roots.push(id);

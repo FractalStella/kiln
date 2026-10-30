@@ -134,23 +134,30 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     let fx_note = {
         let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
         while let Some(i) = st.pop() { if i >= doc.nodes.len() { continue; } order.push(i); for c in doc.children(i).iter().rev() { st.push(*c); } }
-        let mut groups: Vec<crate::screenfx::lang::SpatialGroup> = vec![]; let mut layer_shaders = 0; let mut mask_layers: Vec<usize> = vec![]; let mut dropped_masks = 0;
+        let mut groups: Vec<crate::screenfx::lang::SpatialGroup> = vec![]; let mut layer_shaders = 0; let mut mask_layers: Vec<usize> = vec![]; let mut dropped_masks = 0; let mut group_ids: Vec<usize> = vec![];
         for &id in &order { if !doc.is_live(id) || doc.nodes[id].hidden { continue; }
             if let Some(e) = doc.fx.effect_layers.get(&id) { let act: Vec<_> = e.stack.items.iter().filter(|i| i.active()).filter_map(|i| i.template().map(|t| (t, i))).collect(); if act.is_empty() { continue; }
                 // an effect layer with masks: they go into one channel of the shared mask image (red / green / blue = up to three masked effect layers)
                 let masked = !doc.ext.chain_defs(doc, id).is_empty(); let ch = if masked { if mask_layers.len() < 3 { mask_layers.push(id); Some(mask_layers.len() - 1) } else { dropped_masks += 1; None } } else { None };
                 // how Kiln composites the layer: its opacity and blend mode (the effects only run at full strength when both are at their defaults)
                 let (opacity, blend) = (rest.nodes[id].eff_alpha.clamp(0.0, 1.0), doc.layer(id).map_or(0, |l| crate::screenfx::lang::blend_from_layer(l.blend.index())));
-                groups.push(crate::screenfx::lang::SpatialGroup { items: act, mask: ch, opacity, blend, alpha_mask: e.alpha_mask }); }
+                groups.push(crate::screenfx::lang::SpatialGroup { items: act, mask: ch, opacity, blend, alpha_mask: e.alpha_mask }); group_ids.push(id); }
             if doc.fx.layer_stacks.get(&id).is_some_and(|s| s.any_active()) { layer_shaders += 1; } }
         let n_items: usize = groups.iter().map(|g| g.items.len()).sum();
         let mut note = String::new();
         if n_items > 0 {
+            // an effect layer only changes what is painted below it: the layers between two effect layers are one "slice" (kiln_slice on the mesh node), rendered on its own and laid
+            // over the result after the effect layer below it ran, exactly like Kiln's compositor
+            let mut slice = 0usize; let mut used = vec![false; groups.len() + 1];
+            for &id in &order { if group_ids.contains(&id) { slice += 1; continue; }
+                if let Some(&n) = node_of.get(&id) && doc.layer(id).is_some() && !doc.fx.is_effect(id) && nodes[n].get("mesh").is_some() {
+                    used[slice] = true; let o = nodes[n].as_object_mut().unwrap(); let e = o.entry("extras").or_insert(json!({})); e["kiln_slice"] = json!(slice); } }
             let mut passes: Vec<Value> = vec![];
             for (n, g) in groups.iter().enumerate() {
                 for (t, item) in &g.items { passes.push(json!({"t": "fx", "shader": crate::screenfx::lang::godot_pass(t, item, &format!("{} (layer {})", t.label, n + 1))})); }
-                passes.push(json!({"t": "grp", "shader": crate::screenfx::lang::godot_group_pass(g.opacity, g.blend, g.alpha_mask, g.mask, &format!("layer {}", n + 1))})); }
-            let extras = json!({"kiln_fx": {"passes": passes, "canvas_units": [doc.width as f32 * k, doc.height as f32 * k], "canvas_px": [doc.width, doc.height], "effects": n_items}});
+                passes.push(json!({"t": "grp", "shader": crate::screenfx::lang::godot_group_pass(g.opacity, g.blend, g.alpha_mask, g.mask, &format!("layer {}", n + 1))}));
+                if used[n + 1] { passes.push(json!({"t": "over", "slice": n + 1})); } }
+            let extras = json!({"kiln_fx": {"passes": passes, "canvas_units": [doc.width as f32 * k, doc.height as f32 * k], "canvas_px": [doc.width, doc.height], "effects": n_items, "slices": groups.len() + 1}});
             let pos = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0]; let pa = bin.f32s(&pos, "VEC3", 4, Some(([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]))); let idx: [u16; 6] = [0, 1, 2, 0, 2, 3]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
             let mut mat = json!({"name": "kiln_fx_hidden", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 0.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}});
             if !mask_layers.is_empty() {   // masks drawn in Kiln, rasterised at rest (stage coordinates, as the exported camera frames them), downscaled and packed into R / G / B
@@ -366,32 +373,29 @@ func _build() -> void:
 	var holder := Node.new()
 	holder.name = "Kiln_FX_Render"
 	add_child(holder)
-	# 1) the model, rendered alone with transparency
-	var vp0 := SubViewport.new()
-	vp0.size = size
-	vp0.transparent_bg = true
+	# 1) the model, rendered alone with transparency: one picture per slice (the layers between two effect layers; an effect layer only changes what is below it)
+	var n_slices := mini(int(info.get("slices", 1)), 20)
+	var vp0 := _slice_view(holder, size, chh, 0, null)
 	vp0.own_world_3d = true
-	vp0.msaa_3d = Viewport.MSAA_4X
-	vp0.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	holder.add_child(vp0)
-	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.size = chh
-	cam.position = Vector3(0, 0, 10)
-	vp0.add_child(cam)
-	cam.current = true
 	var copy := model.duplicate()
 	if copy is Node3D:
 		copy.transform = Transform3D.IDENTITY
 	vp0.add_child(copy)
+	if n_slices > 1:
+		_set_slices(copy)
+	var slices: Array[Texture2D] = [vp0.get_texture()]
+	for k in range(1, n_slices):
+		slices.append(_slice_view(holder, size, chh, k, vp0.find_world_3d()).get_texture())
 	_orig_ap = _find_ap(model)
 	_copy_ap = _find_ap(copy)
 	_hide_original(model)
 	# 2) the effects, one pass each
-	var cur: Texture2D = vp0.get_texture()
+	var cur: Texture2D = slices[0]
 	var base: Texture2D = cur
 	for p in info["passes"]:
+		var t := str(p["t"])
+		if t == "over" and int(p["slice"]) >= n_slices:
+			continue
 		var vp := SubViewport.new()
 		vp.size = size
 		vp.transparent_bg = true
@@ -402,9 +406,11 @@ func _build() -> void:
 		var cr := ColorRect.new()
 		cr.size = Vector2(size)
 		var sh := Shader.new()
-		sh.code = str(p["shader"])
+		sh.code = OVER_SHADER if t == "over" else str(p["shader"])
 		var mat := ShaderMaterial.new()
 		mat.shader = sh
+		if t == "over":
+			mat.set_shader_parameter("fx_top", slices[int(p["slice"])])
 		mat.set_shader_parameter("fx_screen", cur)
 		mat.set_shader_parameter("fx_base", base)
 		if masks != null:
@@ -412,7 +418,7 @@ func _build() -> void:
 		cr.material = mat
 		vp.add_child(cr)
 		cur = vp.get_texture()
-		if str(p["t"]) == "grp":
+		if t != "fx":
 			base = cur
 	# 3) the result on a plane the size of the canvas, where the model is
 	var quad := MeshInstance3D.new()
@@ -432,6 +438,39 @@ func _build() -> void:
 	if model is Node3D:
 		quad.transform = model.transform
 	add_child(quad)
+
+const OVER_SHADER := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\nuniform sampler2D fx_screen : repeat_disable, filter_linear;\nuniform sampler2D fx_top : repeat_disable, filter_linear;\nvoid fragment() {\n\tvec4 b = textureLod(fx_screen, UV, 0.0);\n\tvec4 t = textureLod(fx_top, UV, 0.0);\n\tCOLOR = t + b * (1.0 - t.a);\n}\n"
+
+# one picture of the model copy: only the meshes of slice k (render layer k + 1)
+func _slice_view(holder: Node, size: Vector2i, chh: float, k: int, world: World3D) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if world != null:
+		vp.world_3d = world
+	holder.add_child(vp)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.size = chh
+	cam.position = Vector3(0, 0, 10)
+	cam.cull_mask = 1 << k
+	vp.add_child(cam)
+	cam.current = true
+	return vp
+
+func _set_slices(n: Node) -> void:
+	if n is VisualInstance3D:
+		var k := 0
+		if n.has_meta("extras"):
+			var ex = n.get_meta("extras")
+			if typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_slice"):
+				k = mini(int(ex["kiln_slice"]), 19)
+		n.layers = 1 << k
+	for c in n.get_children():
+		_set_slices(c)
 
 # the original model keeps running (it is what the game moves and animates) but is not drawn: the plane shows it
 func _hide_original(n: Node) -> void:
