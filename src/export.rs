@@ -234,8 +234,12 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             let mine = clips.contains(&Some(ai)) || clips.contains(&None); let on = if mine { 1.0f32 } else { 0.0 };
             let o = bin.f32s(&[on, on, on], "VEC3", 1, None); samplers.push(json!({"input": t1, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": root, "path": "scale"}}));
             if mine && planes.len() > 1 { let idx: Vec<usize> = (0..nf).map(|f| ((((f as f32 / a.fps) * bfps) + 1e-3) as usize / stride).min(planes.len() - 1)).collect();
-                for (kf, &pn) in planes.iter().enumerate() { let data: Vec<f32> = idx.iter().flat_map(|i| { let v = if *i == kf { 1.0 } else { 0.0 }; [v, v, v] }).collect(); let o = bin.f32s(&data, "VEC3", nf, None);
-                    samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": pn, "path": "scale"}})); } } }
+                // two keys per frame (the value at the frame start and again just before the next frame) with LINEAR interpolation: a plane switches on / off within a
+                // millisecond whether or not the importer honours STEP (blending between frames would stack several planes into a grey sheet)
+                let times2: Vec<f32> = (0..nf).flat_map(|f| { let tf = f as f32 / a.fps; [tf, ((f + 1) as f32 / a.fps - 0.001).max(tf)] }).collect();
+                let t_fx = bin.f32s(&times2, "SCALAR", times2.len(), Some(([0.0; 3], [*times2.last().unwrap_or(&0.0), 0.0, 0.0])));
+                for (kf, &pn) in planes.iter().enumerate() { let data: Vec<f32> = idx.iter().flat_map(|i| { let v = if *i == kf { 1.0 } else { 0.0 }; [v, v, v, v, v, v] }).collect(); let o = bin.f32s(&data, "VEC3", times2.len(), None);
+                    samplers.push(json!({"input": t_fx, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": pn, "path": "scale"}})); } } }
         let _ = gname.len(); let _ = &names;
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
