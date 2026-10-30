@@ -208,7 +208,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
 pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;
-    ui.label(egui::RichText::new("Effect layers are baked into transparent planes inside the .glb (what the effects draw themselves: rain, light shafts, glow, fog...). Effects that only alter the picture (grade, vignette, CRT) cannot be baked: use \"Effect shaders\" or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
+    ui.label(egui::RichText::new("Screen effects are baked into transparent planes inside the .glb (per clip, as the difference to the plain model). They are tied to the canvas, not the camera, and replay the clip's effect loop. Or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
     ui.horizontal(|ui| { if ui.small_button("Bake to sprite sheet").clicked() { run = Some(1); } if ui.small_button("Bake to GIF").clicked() { run = Some(3); } });
     run
 }
