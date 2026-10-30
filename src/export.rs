@@ -157,7 +157,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
             materials.push(mat);
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
             let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": {"kiln_fx": {"shader": code, "effects": items.len()}}})); scene_roots.push(me);
-            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (set kiln_fx.gd as the Root Script of the import){}", items.len(), if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
+            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", items.len(), if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
         if layer_shaders > 0 { note.push_str(&format!(" · {layer_shaders} per-layer shader(s) cannot be exported"));} note
     };
     // animations (everything baked at the clip fps)
@@ -300,9 +300,9 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
 /// The helper script that turns the `Kiln_FX` quad of an exported .glb into live screen effects (written next to the .glb, set as its Root Script once).
 pub const KILN_FX_SCRIPT: &str = r#"@tool
 extends Node3D
-# Kiln FX - makes the screen effects of a Kiln .glb live.
-# One-time setup per .glb: select the .glb in the FileSystem dock > Import dock > "Root Script" (under Scene / Advanced...) > choose this file > Reimport.
-# It finds the "Kiln_FX" quad (its extras hold the shader) and gives it a ShaderMaterial that reads the 3D scene and applies the effects in order.
+# Kiln FX - makes the screen effects of a Kiln .glb live. The <name>.tscn saved next to the .glb already has this script on its root: just drag that scene into yours.
+# (Or set this file as the "Root Script" in the .glb's Import dock.) It finds the "Kiln_FX" quad (its extras hold the shader) and gives it a ShaderMaterial that reads
+# the 3D scene and applies the effects in order.
 
 func _ready() -> void:
 	_apply(self)
@@ -327,3 +327,18 @@ func _apply(n: Node) -> void:
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }
+
+/// `<name>.tscn`: the model with the helper script already attached, ready to drag into a scene. `res_dir` = the folder as a `res://` path.
+pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {
+    let stem = name.trim_end_matches(".glb"); let dir = res_dir.trim_end_matches('/');
+    let mut s = format!("[gd_scene load_steps={} format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{dir}/{name}\" id=\"1_model\"]\n", if with_fx { 3 } else { 2 });
+    if with_fx { s.push_str(&format!("[ext_resource type=\"Script\" path=\"{dir}/kiln_fx.gd\" id=\"2_fx\"]\n")); }
+    s.push_str(&format!("\n[node name=\"{stem}\" type=\"Node3D\"]\n")); if with_fx { s.push_str("script = ExtResource(\"2_fx\")\n"); }
+    s.push_str("\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"1_model\")]\n"); s
+}
+/// The folder as a Godot `res://` path: relative to the nearest folder above it that holds a project.godot (else just its own name).
+pub fn res_path(dir: &std::path::Path) -> String {
+    match dir.ancestors().find(|a| a.join("project.godot").exists()) {
+        Some(root) => { let rel = dir.strip_prefix(root).unwrap_or(std::path::Path::new("")).to_string_lossy().replace('\\', "/"); if rel.is_empty() { "res://".into() } else { format!("res://{rel}") } }
+        None => format!("res://{}", dir.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string())) }
+}

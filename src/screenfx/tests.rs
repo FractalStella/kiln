@@ -88,6 +88,14 @@ fn validate(src: &str) -> Result<(), String> {
     let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
     for t in TEMPLATES { std::fs::write(format!("{dir}/{}.gdshader", t.id), lang::godot_shader(t, &FxItem::new(1, t.id), "check")).unwrap(); }
 }
+/// `KILN_FX_DUMP=/dir cargo test --release dump_spatial -- --ignored`: every effect alone and all of them chained, as the spatial shader of the Godot export.
+#[test] #[ignore] fn dump_spatial_shaders() {
+    let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
+    let items: Vec<FxItem> = TEMPLATES.iter().enumerate().map(|(i, t)| FxItem::new(i as u32 + 1, t.id)).collect();
+    for it in &items { let t = it.template().unwrap(); std::fs::write(format!("{dir}/spatial_{}.gdshader", t.id), lang::godot_spatial_stack(&[(t, it, None)], "check")).unwrap(); }
+    let all: Vec<(&lib::Template, &FxItem, Option<usize>)> = items.iter().enumerate().map(|(i, it)| (it.template().unwrap(), it, if i % 2 == 0 { Some(i % 3) } else { None })).collect();
+    std::fs::write(format!("{dir}/spatial_all_chained.gdshader"), lang::godot_spatial_stack(&all, "check")).unwrap();
+}
 pub fn test_gpu()-> Option<crate::gpu::Gpu> {
     let instance = eframe::wgpu::Instance::new(eframe::wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster_block(instance.request_adapter(&Default::default())).ok()?;

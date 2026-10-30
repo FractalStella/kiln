@@ -208,7 +208,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
 pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;
-    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (needs the kiln_fx.gd helper that is saved next to it). Or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
+    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
     ui.horizontal(|ui| { if ui.small_button("Bake to sprite sheet").clicked() { run = Some(1); } if ui.small_button("Bake to GIF").clicked() { run = Some(3); } });
     run
 }

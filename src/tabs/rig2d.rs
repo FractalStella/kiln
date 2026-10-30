@@ -565,9 +565,10 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
-            match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name, bytes)]; if export::glb_has_fx(&files[0].1) { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
+            match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_has_fx(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into...".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
+                        files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));   // the model with the helper script attached: drag it into a scene
                         let mut done = vec![]; for (n, b) in &files { match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
                         Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note)) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
