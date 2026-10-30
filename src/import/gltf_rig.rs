@@ -65,7 +65,8 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     let wpos = |ni: usize| [world[ni].w_axis.x * s, world[ni].w_axis.y * s];
     let wrot = |ni: usize| z_deg(Quat::from_mat4(&world[ni]));
     let first_child: Vec<Option<usize>> = bone_nodes.iter().map(|&ni| bone_nodes.iter().copied().find(|&c| jparent(c) == Some(ni))).collect();
-    let aim: Vec<f32> = bone_nodes.iter().enumerate().map(|(b, &ni)| match first_child[b] { Some(c) => { let (p, q) = (wpos(ni), wpos(c)); (q[1] - p[1]).atan2(q[0] - p[0]).to_degrees() - wrot(ni) } None => 0.0 }).collect();
+    // bones keep the exported frames: re-aiming them at their children shears any bone that animates scale (Moho rigs do), so the animation would no longer match
+    let aim: Vec<f32> = vec![0.0; bone_nodes.len()];
     let mut pre: Vec<Mat4> = vec![Mat4::IDENTITY; bone_nodes.len()];   // transform of the non-joint ancestors above a root bone
     for (b, &ni) in bone_nodes.iter().enumerate() {
         let jp = jparent(ni).map(|q| bone_of[&q]); let ap = jp.map_or(0.0, |p| aim[p]);
