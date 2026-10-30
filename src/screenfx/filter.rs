@@ -24,12 +24,13 @@ pub fn make(label: &str) -> Option<FxStack> {
 /// Filter picker + its settings. Returns true when the filter changed.
 pub fn filter_ui(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>) -> bool {
     let mut changed = false; let cur = filter.as_ref().map_or("None".to_string(), |f| f.name.clone());
-    ui.horizontal(|ui| { ui.label("filter");
-        egui::ComboBox::from_id_salt(("vfilter", salt)).selected_text(&cur).show_ui(ui, |ui| {
-            if ui.selectable_label(filter.is_none(), "None").clicked() { *filter = None; changed = true; }
-            for (l, _, d) in FILTERS { if ui.selectable_label(cur == *l, *l).on_hover_text(*d).clicked() { *filter = make(l); changed = true; } } });
-        if let Some(f) = filter.as_mut() { let mut on = f.any_active(); if ui.checkbox(&mut on, "on").changed() { for it in f.items.iter_mut() { it.on = on; } changed = true; } }
+    // a flat list, not a ComboBox: these menus open inside popups, and a dropdown inside a popup closes it
+    ui.label(egui::RichText::new("FILTER").small().strong());
+    ui.horizontal_wrapped(|ui| {
+        if ui.selectable_label(filter.is_none(), "None").clicked() && filter.is_some() { *filter = None; changed = true; }
+        for (l, _, d) in FILTERS { if ui.selectable_label(cur == *l, *l).on_hover_text(*d).clicked() && cur != *l { *filter = make(l); changed = true; } }
     });
+    if let Some(f) = filter.as_mut() { let mut on = f.any_active(); if ui.checkbox(&mut on, "on").changed() { for it in f.items.iter_mut() { it.on = on; } changed = true; } }
     if let Some(f) = filter.as_mut() { egui::CollapsingHeader::new("filter settings").id_salt(("vfilter_set", salt)).show(ui, |ui| { let mut sl = None; let (c, _) = stack_editor(ui, f, salt, &mut NoAnim, &mut sl); changed |= c;
         ui.menu_button("+ add another effect", |ui| { if super::ui::add_menu(ui, f).is_some() { changed = true; } }); }); }
     changed
