@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod smartsel; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
+ mod smartsel; mod minipv; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -20,7 +20,7 @@ enum Drag {
 }
 
 pub struct Rig2d {
-    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>,
+    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>, clean: bool, mini: minipv::Mini,
     doc: Option<Doc>, dirty: bool, zoom: f32, pan: egui::Vec2, fit_next: bool, sel: Sel, tool: Tool, mode: Mode, anim: Option<u32>, t: f32, playing: bool,
     fx_on: bool, show_bones: bool, show_mesh: bool, opts: ImportOpts, status: String, loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
     drag: Option<Drag>, pose: Option<Pose>, layer_world: Vec<(Id, Vec<V2>)>, x: timeline::Ext, soft: f32, bind_set: HashSet<u32>, sharp: f32,
@@ -37,7 +37,7 @@ impl Rig2d {
     pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let (gpu, rs) = (gpu.clone(), rs.clone());
         let comp = Compositor::new(&gpu); procs::init(&gpu);
-        Self { gpu, rs, comp, tex_id: None, doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
+        Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
             drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default() }
     }
@@ -274,7 +274,7 @@ impl Rig2d {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
             let k = |key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
-            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot } if k(egui::Key::L) { self.set_tool(Tool::Liquid) } if k(egui::Key::K) { self.set_tool(Tool::Mask) } if k(egui::Key::J) { self.set_tool(Tool::Hole) }
+            if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::O) { self.tool = Tool::Pivot } if k(egui::Key::L) { self.set_tool(Tool::Liquid) } if k(egui::Key::K) { self.set_tool(Tool::Mask) } if k(egui::Key::J) { self.set_tool(Tool::Hole) } if k(egui::Key::H) && !self.multi.tl_hover { self.clean = !self.clean; } if k(egui::Key::P) { self.mini.on = !self.mini.on; }
             if k(egui::Key::Enter) && self.is_ext_tool() { self.ext_enter(); }
             // egui's focus navigation consumes Tab from `events`; the raw event list still has it
             if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
@@ -411,7 +411,9 @@ impl Rig2d {
         if resp.dragged() && !fx_took { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
         if resp.drag_stopped() && !fx_took { self.drag_end(); }
 
-        // ---- overlays
+        self.mini_preview(ui.ctx(), rect);
+        // ---- overlays (H toggles a clean view: no bones, meshes, handles or gizmos)
+        if self.clean { if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } } return; }
         let Some(doc) = &self.doc else { return }; let Some(pose) = &self.pose else { return };
         let hov = resp.hover_pos(); self.mesh_overlay(&painter, origin, hov); if self.tool == Tool::Weights { self.weights_overlay(&painter, origin); }
         let Some(doc) = &self.doc else { return };

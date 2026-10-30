@@ -48,7 +48,7 @@ impl BuildTab {
     fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.horizontal_wrapped(|ui| {
             for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] { if ui.selectable_label(self.cam.view == v, v.label()).clicked() { self.cam.set_view(v); } }
-            ui.separator(); ui.toggle_value(&mut self.snap, "SNAP");
+            ui.separator(); ui.toggle_value(&mut self.view.helpers, "BONES & HELPERS").on_hover_text("Show bones, lights, cameras, markers, outlines and the grid. Off = clean view of just the models"); ui.toggle_value(&mut self.snap, "SNAP");
             let mut g = scene.grid; egui::ComboBox::from_id_salt("grid").selected_text(format!("grid {g} m")).width(86.0).show_ui(ui, |ui| { for v in [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0] { ui.selectable_value(&mut g, v, format!("{v} m")); } });
             if g != scene.grid { scene.grid = g; self.commit(scene, "grid"); }
             ui.separator();

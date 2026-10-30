@@ -130,7 +130,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         let bid = doc.new_id(); let kk = doc.ext.bends.len() + 1;
         let mut b = Bend { id: bid, name: format!("Hole {kk}"), target: id, attract: true, origin: o, dir: d, lo, ld: [ldr[0] / k, ldr[1] / k], s0: s0 * k, s1: s1 * k, flip, range: len * 0.6, fit: 1.0, thick, ..Default::default() };
-        b.portal = Some(Portal { c, rx: rx.max(4.0), ry: (rx * 0.35).max(3.0), feather: 3.0, hide: true, body: anchor, anchor, depth_scale: len * 0.5, push_r: rx * 3.0, push: thick * 0.2, dimple: thick * 0.3, ..Default::default() });
+        b.portal = Some(Portal { c, rx: rx.max(4.0), ry: (rx * 0.35).max(3.0), feather: 3.0, hide: true, body: None, anchor, depth_scale: len * 0.5, push_r: rx * 2.0, push: 0.0, dimple: 0.0, ..Default::default() });
         if let Some(ps) = self.pose.as_ref() { b.set_hole(ps, c, n); }
         if let Some(doc) = self.doc.as_mut() { doc.ext.bends.push(b); }
         self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); let refit = self.fit_hole_mesh(id, thick); self.tool = Tool::Select;
@@ -217,7 +217,7 @@ impl Rig2d {
                     moved |= ui.checkbox(&mut p.hide, "hidden inside").changed();
                     sa!(ui, p.rx, 3.0..=600.0, "hole width", "Half width of the opening (also the pink rim handle)");
                     let mut give = p.dimple; let r = ui.add(egui::Slider::new(&mut give, 0.0..=120.0).text("surface give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in");
-                    if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; moved = true; } done |= r.drag_stopped();
+                    if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; p.body = if give > 0.0 { p.anchor } else { None }; moved = true; } done |= r.drag_stopped();
                     egui::CollapsingHeader::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| { sa!(ui, p.push_r, 10.0..=800.0, "give radius", ""); sa!(ui, p.ripple, 0.0..=40.0, "ripple", ""); sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", ""); sa!(ui, b.thick, 2.0..=400.0, "object half thickness", "Used for the fit"); moved |= ui.checkbox(&mut b.flip, "other end is the tip").changed(); });
                     b.portal = Some(p);
                 }

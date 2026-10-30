@@ -78,3 +78,7 @@ Wallpaper-Engine-style post effects (god rays, bloom, lens flare, rain, snow, pe
 - Click selection prefers bones / lights / markers over meshes even inside them (distance-scaled tolerance); click a selected bone again to reach the mesh behind it.
 ## Patterns: infinite canvas
 DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (with the half-drop / brick layout); drawing anywhere edits the one tile. Wheel zooms, middle-drag / Space pans, F recentres, [ ] brush size, hold Alt to pick (loupe shows the colour). Cells up to 512 px, brushes up to 64 px. Brushes: Pencil, Airbrush (soft, flow), Eraser, Fill, Recolor (replace a colour everywhere), Line / Rect / Ellipse, Stamp, Spray, Dither (Bayer density), Hatch (spacing), Shade (lighten / right mouse darken, once per stroke), Smudge, Picker.
+## View helpers, mini preview, Manga button
+- Rig 2D: **H** (or the eye button in VIEW) hides every helper drawn over the picture (bones, meshes, handles, hole / mask gizmos, the action bar) while clicks and drags keep working; **P** opens a small floating Preview that plays the current clip clean on its own loop (paused = follows the playhead). SCENE > **MANGA** adds a Manga effect layer above the selected layer in one click.
+- Build / Animate / World: a "bones & helpers" toggle hides bones, lights, cameras, markers, selection outlines and the grid.
+- Attract holes no longer deform anything but the object by default; "surface give" > 0 makes only the layer the hole is pinned to give.

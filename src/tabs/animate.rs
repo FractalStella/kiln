@@ -255,7 +255,7 @@ impl AnimateTab {
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         ui.heading("Pose"); ui.checkbox(&mut self.auto_key, "auto-key on transform").on_hover_text("Moving / rotating / scaling (gizmo or fields) keys the changed channels at the playhead. Off = preview only.");
         ui.horizontal(|ui| { for (m, l) in [(GizmoMode::Translate, "Move (W)"), (GizmoMode::Rotate, "Rotate (E)"), (GizmoMode::Scale, "Scale (R)")] { if ui.selectable_label(self.gizmo_mode == m, l).clicked() { self.gizmo_mode = m; } } });
-        ui.horizontal(|ui| { ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); let mut g = self.view.game; if ui.checkbox(&mut g, "game light").changed() { self.view.game = g; } });
+        ui.horizontal(|ui| { ui.toggle_value(&mut self.view.helpers, "bones & helpers").on_hover_text("Off = clean view of just the models (no bones, lights, outlines or grid)"); ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); let mut g = self.view.game; if ui.checkbox(&mut g, "game light").changed() { self.view.game = g; } });
         ui.separator();
         let Some(id) = self.sel.active() else { ui.label("Select an object (viewport or list) to pose and key it."); return };
         let Some(po) = self.posed.as_ref().and_then(|p| p.obj(id)).cloned() else { return };

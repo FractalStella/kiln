@@ -70,7 +70,7 @@ impl WorldTab {
             });
             egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
                 ui.label("WORLD shows the level with game lighting + fog. The same settings are written to <name>_env.tres and <name>.tscn on export.");
-                ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)");
+                ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)"); ui.checkbox(&mut self.view.helpers, "show bones & helpers");
                 ui.horizontal_wrapped(|ui| { ui.label("camera"); if ui.selectable_label(self.through.is_none(), "free").clicked() { self.through = None; self.cam.through = None; }
                     for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
             });

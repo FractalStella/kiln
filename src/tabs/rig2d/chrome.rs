@@ -54,6 +54,7 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "SCENE", |ui| {
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "effect", "MANGA", false, "Add a Manga layer above the selected layer: everything below it becomes black-and-white ink with screentones and hatching (select your top background layer first). Tune it in the inspector.")).clicked() { fx_layers::add_manga_layer(self); }
                 let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in ANIMATE mode.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
                 let r = theme::tool_button(ui, "camera", false, "Camera", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
@@ -69,6 +70,8 @@ impl Rig2d {
             vsep(ui);
             cluster(ui, "VIEW", |ui| {
                 if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() { self.fit_next = true; }
+                if theme::tool_button(ui, "eye", !self.clean, "Helpers (bones, meshes, handles)", "H", "Show or hide everything drawn on top of the picture: bones, meshes, handles, hole and mask gizmos. Off = clean view; clicking and dragging still work.").clicked() { self.clean = !self.clean; }
+                if theme::tool_button(ui, "play", self.mini.on, "Mini preview", "P", "A small floating window that plays the current animation on its own loop, clean, while you keep editing.").clicked() { self.mini.on = !self.mini.on; }
                 if theme::tool_button(ui, "bones", self.show_bones, "Bones overlay", "", "Show or hide the skeleton. While hidden, bones cannot be picked or box-selected.").clicked() { self.show_bones = !self.show_bones; }
                 if theme::tool_button(ui, "mesh", self.show_mesh, "Mesh overlay", "", "Show or hide the mesh wireframe of the selected layer.").clicked() { self.show_mesh = !self.show_mesh; }
                 if theme::tool_button(ui, "effect", self.fx_on, "Effects preview", "", "Preview layer effects and effect layers (wind, glow, rain, ...) in the view while playing or in ANIMATE mode.").clicked() { self.fx_on = !self.fx_on; self.dirty = true; }

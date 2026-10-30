@@ -18,6 +18,12 @@ pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
     if has && LIVE.with(|l| l.get()) && !app.playing { screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32()))); app.dirty = true; ctx.request_repaint(); } else { screenfx::set_clock(None); }
 }
 
+/// One click manga: an effect layer with the Manga screentone stack above the selection (select the top background layer first).
+pub fn add_manga_layer(app: &mut Rig2d) {
+    add_effect_layer(app); let Sel::Node(id) = app.sel else { return };
+    if let Some(d) = app.doc.as_mut() { if let Some(e) = d.fx.effect_layers.get_mut(&id) { let mut st = FxStack::new("Manga"); st.add("manga"); e.stack = st; } d.nodes[id].name = "Manga".into(); }
+    app.dirty = true; app.status = "Manga layer added: everything below it is inked + screentoned. Drag it in the Layers list to just above your backgrounds so characters on top stay in colour.".into(); app.commit();
+}
 /// Add an effect layer above the selection (inside it when a group is selected).
 pub fn add_effect_layer(app: &mut Rig2d) {
     let g = app.gpu.clone(); let sel = app.sel;

@@ -79,8 +79,8 @@ struct Pipes {
 }
 
 /// Everything the renderer needs to know about the view for one frame.
-pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool }
-impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true } } }
+pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool }
+impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true } } }
 pub struct FrameParams<'a> {
     pub scene: &'a BuildScene, pub shared: &'a Shared, pub cam: &'a Cam, pub px: (u32, u32), pub view: &'a ViewOpts, pub sel: &'a Sel, pub work_y: f32,
     pub hover: Hover, pub transient: &'a HelperGeo,
@@ -358,7 +358,7 @@ impl Renderer {
         let mut gl = Globals { view_proj: vp.to_cols_array(), inv_view_proj: vp.inverse().to_cols_array(), eye: [eye.x, eye.y, eye.z, fp.cam.is_ortho() as u32 as f32],
             psx: [view.psx as u32 as f32, tw as f32 * 0.5, th as f32 * 0.5, view.shading as f32], screen: [tw as f32, th as f32, scene.grid.max(0.0625), match fp.cam.view { ViewName::Front | ViewName::Back => 2.0, ViewName::Left | ViewName::Right => 0.0, _ => 1.0 }],
             sun_dir: if game { [sun.x, sun.y, sun.z, 1.0] } else { [headlight.x, headlight.y, headlight.z, 0.0] }, sun_col: [sc[0] * sunl, sc[1] * sunl, sc[2] * sunl, 0.0], amb_col: [ac[0] * env.ambient_energy * 1.6, ac[1] * env.ambient_energy * 1.6, ac[2] * env.ambient_energy * 1.6, 0.0],
-            fog_col: [fc[0], fc[1], fc[2], (game && env.fog.on) as u32 as f32], fog_p: [env.fog.near, env.fog.far, env.fog.density, env.fog.exp as u32 as f32], counts: [if game { self.lights.len() as f32 } else { 0.0 }, view.grid as u32 as f32, fp.work_y, view.wire as u32 as f32],
+            fog_col: [fc[0], fc[1], fc[2], (game && env.fog.on) as u32 as f32], fog_p: [env.fog.near, env.fog.far, env.fog.density, env.fog.exp as u32 as f32], counts: [if game { self.lights.len() as f32 } else { 0.0 }, (view.grid && view.helpers) as u32 as f32, fp.work_y, view.wire as u32 as f32],
             lp: [[0.0; 4]; MAX_LIGHTS], lc: [[0.0; 4]; MAX_LIGHTS], ld: [[0.0; 4]; MAX_LIGHTS],
             post: [tone_mode(&env.tonemap), if game && env.glow { env.glow_intensity } else { 0.0 }, 0.0, 0.0], sky_top: [env.sky.top[0], env.sky.top[1], env.sky.top[2], 0.0], sky_hor: [env.sky.horizon[0], env.sky.horizon[1], env.sky.horizon[2], 0.0], sky_gnd: [env.sky.ground[0], env.sky.ground[1], env.sky.ground[2], 0.0], view: fp.cam.view_matrix().to_cols_array(), proj: fp.cam.proj_matrix(aspect).to_cols_array() };
         for (i, (p, c, d)) in self.lights.iter().enumerate() { gl.lp[i] = *p; gl.lc[i] = *c; gl.ld[i] = *d; }
@@ -405,14 +405,14 @@ impl Renderer {
                 let (li, ti) = if top { (2, 3) } else { (0, 1) };
                 for (k, pipe) in [(li, &p.h_lines[!top as usize]), (ti, &p.h_tris[!top as usize])] { if let (Some(b), n) = (&bufs[k].buf, bufs[k].n) { if n > 0 { pass.set_pipeline(pipe); pass.set_vertex_buffer(0, b.slice(..)); pass.draw(0..n, 0..1); } } }
             };
-            draw_h(&mut pass, &self.hb, false); draw_h(&mut pass, &self.tb, false);
-            self.draw_outlines(&mut pass, pi);
+            if view.helpers { draw_h(&mut pass, &self.hb, false); } draw_h(&mut pass, &self.tb, false);
+            if view.helpers { self.draw_outlines(&mut pass, pi); }
             if let Some(id) = edit_model { let ov = &self.overlays[&id]; let dt = !view.xray as usize;
                 pass.set_bind_group(1, &ov.bg, &[]);
                 if fp.sel.mode == Mode::Face || fp.hover.face.is_some() { if ov.nt > 0 { pass.set_pipeline(&p.ov_tri[dt]); pass.draw(0..ov.nt * 3, 0..1); } }
                 if ov.ne > 0 { pass.set_pipeline(&p.ov_ln[dt]); pass.draw(0..6, 0..ov.ne); }
                 if ov.nv > 0 { pass.set_pipeline(&p.ov_pt[dt]); pass.draw(0..6, 0..ov.nv); } }
-            draw_h(&mut pass, &self.hb, true); draw_h(&mut pass, &self.tb, true);
+            if view.helpers { draw_h(&mut pass, &self.hb, true); } draw_h(&mut pass, &self.tb, true);
         }
         self.g.queue.submit([enc.finish()]);
         self.tex_id

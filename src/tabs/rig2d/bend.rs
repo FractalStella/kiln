@@ -111,7 +111,7 @@ impl Bend {
         State { path, insertion: ins, bulge: get(key(self.id, "swell"), self.bulge) }
     }
     pub fn affects_object(&self, doc: &crate::doc::Doc, id: usize) -> bool { self.enabled && in_subtree(doc, id, self.target) }
-    pub fn affects_body(&self, doc: &crate::doc::Doc, id: usize) -> bool { self.enabled && self.portal.as_ref().and_then(|p| p.body).is_some_and(|b| in_subtree(doc, id, b)) }
+    pub fn affects_body(&self, doc: &crate::doc::Doc, id: usize) -> bool { self.enabled && self.portal.as_ref().and_then(|p| p.body).is_some_and(|b| if self.attract { b == id && !in_subtree(doc, id, self.target) } else { in_subtree(doc, id, b) }) }
     /// Portal position along the path (arc length).
     pub fn portal_arc(&self, curve: &Curve) -> Option<f32> { self.portal.as_ref().map(|p| curve.nearest(p.c)) }
 
