@@ -2,7 +2,7 @@
 //! window / tab / last project, per-instance autosave + recovery, unsaved-changes prompt, toasts, Help overlay, scripted input for tests).
 use crate::{gpu::Gpu, inject::Script, project, theme, tabs::{self, library, *}};
 use eframe::{egui, egui_wgpu};
-use egui::{vec2, Color32};
+use egui::vec2;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::{mpsc, Arc}, time::{Duration, Instant}};
 

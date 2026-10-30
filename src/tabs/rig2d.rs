@@ -277,7 +277,6 @@ impl Rig2d {
         if let Some(doc) = self.doc.as_mut() { let want = if self.ext_ui.liq_preview && !(self.mode == Mode::Animate || self.playing) && !doc.ext.liquids.is_empty() { if self.ext_ui.liq_play { self.ext_ui.liq_t += dt; ctx.request_repaint(); } Some(self.ext_ui.liq_t) } else { None }; if doc.ext.preview_t != want { doc.ext.preview_t = want; self.dirty = true; } else if want.is_some() && self.ext_ui.liq_play { self.dirty = true; } }
         ctx.input(|i| { if let Some(f) = i.raw.dropped_files.first().map(|f| f.path().to_path_buf()) { self.start_open(f); } });
         // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
-        if let Some(id) = ctx.memory(|m| m.focused()) { if !ctx.text_edit_focused() { ctx.memory_mut(|m| m.surrender_focus(id)); } }
         let typing = ctx.text_edit_focused(); let modal = self.multi.confirm; self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover { self.select_all_layers(); }
