@@ -133,8 +133,9 @@ impl Rig2d {
         b.portal = Some(Portal { c, rx: rx.max(4.0), ry: (rx * 0.35).max(3.0), feather: 3.0, hide: true, body: anchor, anchor, depth_scale: len * 0.5, push_r: rx * 3.0, push: thick * 0.2, dimple: thick * 0.3, ..Default::default() });
         if let Some(ps) = self.pose.as_ref() { b.set_hole(ps, c, n); }
         if let Some(doc) = self.doc.as_mut() { doc.ext.bends.push(b); }
-        self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); self.auto_subdivide(bid); self.tool = Tool::Select;
-        self.status = "Hole made. Now just move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole.".into();
+        self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); let refit = self.fit_hole_mesh(id, thick); self.tool = Tool::Select;
+        let remeshed = if refit > 0 { format!(" ({refit} layer(s) got a tight mesh around their visible pixels so they bend cleanly)") } else { String::new() };
+        self.status = format!("Hole made{remeshed}. Now just move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole.");
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     /// World positions of the visible pixels of a layer / group (8 px blocks of the pick mask, mapped through the current deformed mesh).
@@ -160,6 +161,15 @@ impl Rig2d {
             all.extend(wv);
         }
         if out.len() >= 4 { out } else { all }
+    }
+    /// Layers that go into a hole need a mesh that hugs their visible pixels with vertices every few px across the object; a full-canvas
+    /// grid has cells far bigger than the object and its triangles fan out when it bends. Returns how many layers were re-meshed.
+    fn fit_hole_mesh(&mut self, target: Id, thick: f32) -> usize {
+        let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return 0 }; let spacing = (thick / 2.5).clamp(4.0, 16.0); let mut n = 0;
+        let mut ids = vec![]; let mut st = vec![target]; while let Some(x) = st.pop() { st.extend_from_slice(doc.children(x)); if doc.layer(x).is_some() { ids.push(x); } }
+        for id in ids { let Some(l) = doc.layer(id) else { continue }; if l.mesh.is_contour() && l.mesh.density > 0.0 && l.mesh.density <= spacing * 1.5 { continue; }
+            if doc.set_contour(&g, id, 2.5, spacing, 3.0).is_ok() { n += 1; } }
+        n
     }
     /// Give the bent layers enough grid cells along the long axis (<= 14 px per cell) so they can follow the curve smoothly.
     fn auto_subdivide(&mut self, bid: u32) {
@@ -198,6 +208,8 @@ impl Rig2d {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.pose.as_ref().and_then(|ps| b.live(ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
                 macro_rules! sa { ($ui:expr, $f:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = $ui.add(egui::Slider::new(&mut $f, $r).text($t)).on_hover_text($tip); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+                if let (Some(lv), Some(p)) = (self.pose.as_ref().and_then(|ps| b.live(ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
+                    conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
                 let ol = b.object_len();
                 sa!(ui, b.range, 1.0..=ol * 2.0, "reach px", "How far from the hole the tip starts bending toward it");
                 sa!(ui, b.fit, 0.0..=1.0, "fit to the hole", "How much it narrows to the hole's width as it enters");
