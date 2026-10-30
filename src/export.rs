@@ -317,13 +317,17 @@ extends Node3D
 # Kiln FX - the screen effects of a Kiln .glb, exactly as Kiln draws them. The <name>.tscn saved next to the .glb already has this script on its root: drag that scene into yours.
 # How it works: a copy of the model is rendered on its own (with real transparency) into a SubViewport, every effect runs as one pass on that picture (each reads the pass before it,
 # like Kiln's compositor), and the result is shown on a plane the size of the Kiln canvas where the model was. So the look does not depend on the camera angle, the sky or the lights.
-# The original model stays in the scene (hidden) and drives the copy: its AnimationPlayer is followed every frame.
+# The original model stays in the scene (hidden) and drives the copy: every frame its final pose (bone poses, node transforms, visibility) is copied over,
+# so anything that moves the original shows - AnimationPlayer blends and queues, AnimationTree, tweens, your own scripts. Animate the original as usual.
 
 const MAX_WIDTH := 1920
-var _orig_ap: AnimationPlayer = null
-var _copy_ap: AnimationPlayer = null
+var _model: Node3D = null
+var _quad: Node3D = null
+var _pairs: Array = []   # [original Node3D, copy Node3D]
+var _skels: Array = []   # [original Skeleton3D, copy Skeleton3D]
 
 func _ready() -> void:
+	process_priority = 1000   # after the animation players / trees of this frame
 	_build()
 
 func _is_fx(n: Node) -> bool:
@@ -341,14 +345,20 @@ func _find_fx(n: Node) -> Node:
 			return r
 	return null
 
-func _find_ap(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
-		return n
-	for c in n.get_children():
-		var r := _find_ap(c)
-		if r != null:
-			return r
-	return null
+# pair every node of the original with its twin in the copy (same names, same tree); the copy's own animation players / trees are switched off
+func _pair(o: Node, c: Node) -> void:
+	for oc in o.get_children():
+		var cc := c.get_node_or_null(NodePath(oc.name))
+		if cc == null:
+			continue
+		if cc is AnimationMixer:
+			cc.active = false
+		elif oc is Skeleton3D and cc is Skeleton3D:
+			_skels.append([oc, cc])
+			_pairs.append([oc, cc])
+		elif oc is Node3D and cc is Node3D:
+			_pairs.append([oc, cc])
+		_pair(oc, cc)
 
 func _build() -> void:
 	var old := get_node_or_null("Kiln_FX_Render")
@@ -386,8 +396,10 @@ func _build() -> void:
 	var slices: Array[Texture2D] = [vp0.get_texture()]
 	for k in range(1, n_slices):
 		slices.append(_slice_view(holder, size, chh, k, vp0.find_world_3d()).get_texture())
-	_orig_ap = _find_ap(model)
-	_copy_ap = _find_ap(copy)
+	_pairs.clear()
+	_skels.clear()
+	_pair(model, copy)
+	_model = model if model is Node3D else null
 	_hide_original(model)
 	# 2) the effects, one pass each
 	var cur: Texture2D = slices[0]
@@ -438,6 +450,7 @@ func _build() -> void:
 	if model is Node3D:
 		quad.transform = model.transform
 	add_child(quad)
+	_quad = quad
 
 const OVER_SHADER := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\nuniform sampler2D fx_screen : repeat_disable, filter_linear;\nuniform sampler2D fx_top : repeat_disable, filter_linear;\nvoid fragment() {\n\tvec4 b = textureLod(fx_screen, UV, 0.0);\n\tvec4 t = textureLod(fx_top, UV, 0.0);\n\tCOLOR = t + b * (1.0 - t.a);\n}\n"
 
@@ -480,14 +493,24 @@ func _hide_original(n: Node) -> void:
 		_hide_original(c)
 
 func _process(_d: float) -> void:
-	if _orig_ap == null or _copy_ap == null:
-		return
-	if _orig_ap.is_playing():
-		var a := _orig_ap.current_animation
-		if _copy_ap.current_animation != a:
-			_copy_ap.play(a)
-		_copy_ap.seek(_orig_ap.current_animation_position, true)
-		_copy_ap.pause()
+	for p in _pairs:
+		var o: Node3D = p[0]
+		var c: Node3D = p[1]
+		if not is_instance_valid(o) or not is_instance_valid(c):
+			continue
+		c.transform = o.transform
+		c.visible = o.visible
+	for s in _skels:
+		var o: Skeleton3D = s[0]
+		var c: Skeleton3D = s[1]
+		if not is_instance_valid(o) or not is_instance_valid(c):
+			continue
+		for i in mini(o.get_bone_count(), c.get_bone_count()):
+			c.set_bone_pose_position(i, o.get_bone_pose_position(i))
+			c.set_bone_pose_rotation(i, o.get_bone_pose_rotation(i))
+			c.set_bone_pose_scale(i, o.get_bone_pose_scale(i))
+	if _quad != null and _model != null and is_instance_valid(_model):
+		_quad.transform = _model.transform   # the plane follows the model when the game moves it
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }
