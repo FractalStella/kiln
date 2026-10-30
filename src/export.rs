@@ -134,16 +134,19 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     let fx_note = {
         let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
         while let Some(i) = st.pop() { if i >= doc.nodes.len() { continue; } order.push(i); for c in doc.children(i).iter().rev() { st.push(*c); } }
-        let mut items: Vec<(&crate::screenfx::lib::Template, &crate::screenfx::FxItem, Option<usize>)> = vec![]; let mut layer_shaders = 0; let mut mask_layers: Vec<usize> = vec![]; let mut dropped_masks = 0;
+        let mut groups: Vec<crate::screenfx::lang::SpatialGroup> = vec![]; let mut layer_shaders = 0; let mut mask_layers: Vec<usize> = vec![]; let mut dropped_masks = 0;
         for &id in &order { if !doc.is_live(id) || doc.nodes[id].hidden { continue; }
-            if let Some(e) = doc.fx.effect_layers.get(&id) { let act: Vec<_> = e.stack.items.iter().filter(|i| i.active() && i.template().is_some()).collect(); if act.is_empty() { continue; }
+            if let Some(e) = doc.fx.effect_layers.get(&id) { let act: Vec<_> = e.stack.items.iter().filter(|i| i.active()).filter_map(|i| i.template().map(|t| (t, i))).collect(); if act.is_empty() { continue; }
                 // an effect layer with masks: they go into one channel of the shared mask image (red / green / blue = up to three masked effect layers)
                 let masked = !doc.ext.chain_defs(doc, id).is_empty(); let ch = if masked { if mask_layers.len() < 3 { mask_layers.push(id); Some(mask_layers.len() - 1) } else { dropped_masks += 1; None } } else { None };
-                for it in act { items.push((it.template().unwrap(), it, ch)); } }
+                // how Kiln composites the layer: its opacity and blend mode (the effects only run at full strength when both are at their defaults)
+                let (opacity, blend) = (rest.nodes[id].eff_alpha.clamp(0.0, 1.0), doc.layer(id).map_or(0, |l| crate::screenfx::lang::blend_from_layer(l.blend.index())));
+                groups.push(crate::screenfx::lang::SpatialGroup { items: act, mask: ch, opacity, blend, alpha_mask: e.alpha_mask }); }
             if doc.fx.layer_stacks.get(&id).is_some_and(|s| s.any_active()) { layer_shaders += 1; } }
+        let n_items: usize = groups.iter().map(|g| g.items.len()).sum();
         let mut note = String::new();
-        if !items.is_empty() {
-            let code = crate::screenfx::lang::godot_spatial_stack(&items, "Kiln effects");
+        if n_items > 0 {
+            let code = crate::screenfx::lang::godot_spatial_stack(&groups, "Kiln effects");
             let pos = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0]; let pa = bin.f32s(&pos, "VEC3", 4, Some(([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]))); let idx: [u16; 6] = [0, 1, 2, 0, 2, 3]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
             let mut mat = json!({"name": "kiln_fx_hidden", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 0.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}});
             if !mask_layers.is_empty() {   // masks drawn in Kiln, rasterised at rest (stage coordinates, as the exported camera frames them), downscaled and packed into R / G / B
@@ -156,8 +159,8 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
                     mat["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index": textures.len() - 1}); } }
             materials.push(mat);
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
-            let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": {"kiln_fx": {"shader": code, "effects": items.len()}}})); scene_roots.push(me);
-            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", items.len(), if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
+            let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": {"kiln_fx": {"shader": code, "effects": n_items}}})); scene_roots.push(me);
+            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", n_items, if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
         if layer_shaders > 0 { note.push_str(&format!(" · {layer_shaders} per-layer shader(s) cannot be exported"));} note
     };
     // animations (everything baked at the clip fps)
@@ -330,7 +333,9 @@ func _apply(n: Node) -> void:
 			var old = c.mesh.surface_get_material(0) if c.mesh != null else null   # the imported material carries the mask image (R, G, B = up to three masked effect layers)
 			if old is BaseMaterial3D and old.albedo_texture != null:
 				mat.set_shader_parameter("fx_masks", old.albedo_texture)
-			mat.set_shader_parameter("fx_linear", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+			var compat: bool = RenderingServer.get_current_rendering_method() == "gl_compatibility"
+			mat.set_shader_parameter("fx_linear", 0.0 if compat else 1.0)
+			mat.set_shader_parameter("fx_far", 1.0 if compat else 0.0)
 			c.material_override = mat
 			c.extra_cull_margin = 16384.0
 			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

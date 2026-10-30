@@ -183,7 +183,7 @@ mod tests {
 
 #[cfg(test)]
 mod export_fixture {
-    use super::*;
+    use super::*; use image::ImageEncoder;
     /// `KILN_FX_OUT=/dir cargo test --release write_godot_fixture -- --ignored`: the witch rig with a few effect layers, exported like the Rig 2D export does (for checking in a real Godot).
     #[test] #[ignore] fn write_godot_fixture() {
         let Ok(out) = std::env::var("KILN_FX_OUT") else { return };
@@ -200,6 +200,10 @@ mod export_fixture {
         let fx = crate::export::glb_has_fx(&bytes); std::fs::write(format!("{out}/rig.glb"), &bytes).unwrap();
         if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
         std::fs::write(format!("{out}/rig.tscn"), crate::export::godot_scene("rig.glb", "res://", fx)).unwrap();
+        // the same picture through Kiln's own compositor (effects included) at the Godot test window size, over Kiln's background colour
+        { let (w, h) = (1130u32, 665u32); let k = w as f32 / doc.width as f32; let (dw, dh) = (doc.width as f32, doc.height as f32); let mut c = crate::gpu::Compositor::new(&g); c.resize(w, h);
+          let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]); c.compose(&list, [0.078, 0.067, 0.055], false); let px = c.read_display();
+          let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(&px, w, h, image::ExtendedColorType::Rgba8).unwrap(); std::fs::write(format!("{out}/kiln.png"), o).unwrap(); }
         eprintln!("canvas {}x{} fx={fx}", doc.width, doc.height);
     }
 }
