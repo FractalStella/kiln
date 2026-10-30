@@ -210,7 +210,7 @@ impl Rig2d {
                 if ui.small_button("bend path only").on_hover_text("A path this object follows, without an opening").clicked() { self.bend_template(id, false); } });
             return;
         }
-        let show = self.show_anim(); let mut del: Option<u32> = None; let mut conv: Option<(u32, Id, V2, V2)> = None;
+        let show = self.show_anim(); let mut del: Option<u32> = None; let mut conv: Option<(u32, Id, V2, V2)> = None; let mut want_sel: Option<Sel> = None;
         for b0 in mine {
             let mut b = b0.clone(); ui.separator();
             ui.horizontal(|ui| { ui.label(egui::RichText::new(&b.name).strong().color(accent())); ui.checkbox(&mut b.enabled, "on"); if ui.small_button("delete").clicked() { del = Some(b.id); } });
@@ -218,6 +218,19 @@ impl Rig2d {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
                 macro_rules! sa { ($ui:expr, $f:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = $ui.add(egui::Slider::new(&mut $f, $r).text($t)).on_hover_text($tip); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+                // what the hole is attached to: a layer / group, or a bone (it then moves with it)
+                if let (Some(doc), Some(pose)) = (self.doc.as_ref(), self.pose.as_ref()) { let p = b.portal.as_ref();
+                    let (an, ab) = (p.and_then(|p| p.anchor), p.and_then(|p| p.anchor_bone)); let tgt = b.target;
+                    let layer_name = |i: usize| doc.nodes.get(i).map_or("?".to_string(), |n| n.name.clone());
+                    let cur = match (ab, an) { (Some(bn), _) => format!("bone  {}", doc.bones.iter().find(|x| x.id == bn).map_or("?", |x| x.name.as_str())), (None, Some(i)) => format!("layer  {}", layer_name(i)), _ => "nothing (fixed in the scene)".to_string() };
+                    ui.horizontal(|ui| { ui.label(egui::RichText::new("Attached to").strong()); ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() { accent() } else { Color32::from_gray(150) })); if let (None, Some(i)) = (ab, an) { if ui.small_button("select").on_hover_text("Select the layer the hole is on").clicked() { want_sel = Some(Sel::Node(i)); } } if let Some(bn) = ab { if ui.small_button("select").on_hover_text("Select the bone the hole is on").clicked() { want_sel = Some(Sel::Bone(bn)); } } });
+                    let layers: Vec<(usize, String)> = (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && !doc.fx.is_effect(*i) && !bend::in_subtree(doc, *i, tgt)).map(|i| (i, doc.nodes[i].name.clone())).collect();
+                    ui.horizontal(|ui| { let mut pick: Option<(Option<usize>, Option<u32>)> = None;
+                        egui::ComboBox::from_id_salt(("holeon_layer", b.id)).selected_text("layer...").width(110.0).height(300.0).show_ui(ui, |ui| { for (i, n) in &layers { if ui.selectable_label(ab.is_none() && an == Some(*i), n).clicked() { pick = Some((Some(*i), None)); } } });
+                        if !doc.bones.is_empty() { egui::ComboBox::from_id_salt(("holeon_bone", b.id)).selected_text("bone...").width(110.0).height(300.0).show_ui(ui, |ui| { for bn in &doc.bones { if ui.selectable_label(ab == Some(bn.id), &bn.name).clicked() { pick = Some((None, Some(bn.id))); } } }); }
+                        if (an.is_some() || ab.is_some()) && ui.small_button("detach").on_hover_text("Keep the hole where it is but stop it following anything").clicked() { pick = Some((None, None)); }
+                        if let Some((n, bo)) = pick { b.reattach(pose, n, bo); moved = true; done = true; } });
+                    ui.weak("Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
                 if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
                     conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
                 // reach is a world distance (tip -> hole gap), so its range follows the object's length on screen, not its local length
@@ -284,6 +297,7 @@ impl Rig2d {
             if key_pts { for (i, p) in b.path.clone().iter().enumerate() { self.key_bend(b.id, &format!("p{i}x"), p[0]); self.key_bend(b.id, &format!("p{i}y"), p[1]); } }
             if done || (moved && false) { self.commit(); }
         }
+        if let Some(sl) = want_sel { self.sel_only(sl); }
         if let Some((bid, tgt, c, rim)) = conv { if let Some(d) = self.doc.as_mut() { if let Some(m) = d.ext.bends.iter().find(|b| b.id == bid).and_then(|b| b.mask_id) { d.ext.masks.retain(|x| x.id != m); } d.ext.bends.retain(|b| b.id != bid); }
             bump_rev(); self.refresh_pose(); self.make_hole(tgt, c, Some(rim)); return; }
         if let Some(bid) = del { if let Some(d) = self.doc.as_mut() { if let Some(m) = d.ext.bends.iter().find(|b| b.id == bid).and_then(|b| b.mask_id) { d.ext.masks.retain(|x| x.id != m); } d.ext.bends.retain(|b| b.id != bid); } self.ext_ui.x2.sel_bend = None; bump_rev(); self.dirty = true; self.commit(); }
@@ -334,6 +348,11 @@ impl Rig2d {
                 painter.circle_stroke(t0, 6.0, Stroke::new(1.5, Color32::from_rgb(255, 214, 120)));
                 let label = if lv.w <= 0.0 { "out of reach".to_string() } else if Bend::depth(&lv) > 0.0 { format!("{:.0} px in", Bend::depth(&lv)) } else { format!("{:.0}%", lv.w * 100.0) };
                 painter.text(t1 + vec2(p.rx * self.zoom + 8.0, -8.0), egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(11.5), pc);
+                // what it is attached to: a dotted link to the bone / layer origin and its name
+                let (link, nm) = match (p.anchor_bone, p.anchor) { (Some(bn), _) => (self.bone_ends(bn).map(|(h, t, _)| [(h[0] + t[0]) / 2.0, (h[1] + t[1]) / 2.0]), self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == bn)).map(|x| format!("on bone {}", x.name))),
+                    (None, Some(an)) => (self.pose.as_ref().and_then(|ps| ps.nodes.get(an)).map(|n| [n.world[4], n.world[5]]), self.doc.as_ref().and_then(|d| d.nodes.get(an)).map(|n| format!("on layer {}", n.name))), _ => (None, Some("not attached".to_string())) };
+                if let Some(l) = link { painter.extend(egui::Shape::dashed_line(&[t1, s(l)], Stroke::new(1.2, pc.gamma_multiply(0.7)), 3.0, 4.0)); painter.circle_filled(s(l), 3.5, pc); }
+                if let Some(nm) = nm { painter.text(t1 + vec2(p.rx * self.zoom + 8.0, 6.0), egui::Align2::LEFT_TOP, nm, egui::FontId::proportional(11.0), pc.gamma_multiply(0.85)); }
                 continue; }
             let st = b.state(if self.show_anim() { self.cur_anim() } else { None }, self.t); let curve = Curve::new(&st.path, b.smooth);
             let n = 80; let pts: Vec<Pos2> = (0..=n).map(|i| s(curve.at(curve.len() * i as f32 / n as f32).0)).collect(); painter.add(egui::Shape::line(pts, Stroke::new(2.0, col)));

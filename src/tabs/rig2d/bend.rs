@@ -18,8 +18,10 @@ pub struct Portal {
     /// attract holes: the node the hole is pinned to (it moves with it); `lc` / `ln` = centre and unit "into" direction in that node's
     /// frame (world when there is no anchor)
     pub anchor: Option<usize>, pub lc: V2, pub ln: V2,
+    /// the hole rides a bone instead (takes precedence over `anchor`); `lc` / `ln` are then in the bone's frame
+    pub anchor_bone: Option<u32>,
 }
-impl Default for Portal { fn default() -> Self { Portal { c: [0.0; 2], rx: 60.0, ry: 24.0, rot: 0.0, feather: 6.0, hide: true, body: None, push: 14.0, push_r: 120.0, dimple: 18.0, ripple: 4.0, ripple_freq: 0.12, depth_scale: 120.0, anchor: None, lc: [0.0; 2], ln: [0.0, 1.0] } } }
+impl Default for Portal { fn default() -> Self { Portal { c: [0.0; 2], rx: 60.0, ry: 24.0, rot: 0.0, feather: 6.0, hide: true, body: None, push: 14.0, push_r: 120.0, dimple: 18.0, ripple: 4.0, ripple_freq: 0.12, depth_scale: 120.0, anchor: None, lc: [0.0; 2], ln: [0.0, 1.0], anchor_bone: None } } }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
@@ -152,10 +154,17 @@ impl Bend {
     /// Hole centre and unit "into" direction in world space (follows its anchor node).
     pub fn hole(&self, pose: &Pose) -> Option<(V2, V2)> {
         let p = self.portal.as_ref()?;
-        match p.anchor.and_then(|a| pose.nodes.get(a)) { Some(a) => Some((apply(&a.world, p.lc[0], p.lc[1]), unit(lin(&a.world, p.ln)).unwrap_or([0.0, 1.0]))), None => Some((p.lc, unit(p.ln).unwrap_or([0.0, 1.0]))) }
+        if p.anchor_bone.is_some_and(|b| !pose.bones.contains_key(&b)) { return None; }   // its bone was deleted: the hole stops working instead of jumping
+        let m = self.anchor_matrix(pose); if p.anchor_bone.is_some_and(|b| pose.bones.contains_key(&b)) || p.anchor.is_some_and(|a| pose.nodes.get(a).is_some()) { return Some((apply(&m, p.lc[0], p.lc[1]), unit(lin(&m, p.ln)).unwrap_or([0.0, 1.0]))); }
+        Some((p.lc, unit(p.ln).unwrap_or([0.0, 1.0])))
+    }
+    /// Re-attach the hole to a layer / group, a bone or nothing without moving it in the scene.
+    pub fn reattach(&mut self, pose: &Pose, node: Option<usize>, bone: Option<u32>) {
+        let Some((c, n)) = self.hole(pose) else { return }; if let Some(p) = self.portal.as_mut() { p.anchor = node; p.anchor_bone = bone; } self.set_hole(pose, c, n);
     }
     /// World <- anchor frame helpers for editing the hole.
-    pub fn anchor_matrix(&self, pose: &Pose) -> Aff { self.portal.as_ref().and_then(|p| p.anchor).and_then(|a| pose.nodes.get(a)).map_or(crate::rig::IDENT, |n| n.world) }
+    pub fn anchor_matrix(&self, pose: &Pose) -> Aff { let Some(p) = self.portal.as_ref() else { return crate::rig::IDENT };
+        if let Some(b) = p.anchor_bone.and_then(|b| pose.bones.get(&b)) { return b.world; } p.anchor.and_then(|a| pose.nodes.get(a)).map_or(crate::rig::IDENT, |n| n.world) }
     pub fn set_hole(&mut self, pose: &Pose, c: V2, n: V2) {
         let m = self.anchor_matrix(pose); let im = inv(&m);
         if let Some(p) = self.portal.as_mut() { p.lc = apply(&im, c[0], c[1]); p.ln = unit(lin(&im, n)).unwrap_or([0.0, 1.0]); p.c = c; p.rot = (-n[0]).atan2(n[1]).to_degrees(); }
