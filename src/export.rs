@@ -146,7 +146,11 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         let n_items: usize = groups.iter().map(|g| g.items.len()).sum();
         let mut note = String::new();
         if n_items > 0 {
-            let code = crate::screenfx::lang::godot_spatial_stack(&groups, "Kiln effects");
+            let mut passes: Vec<Value> = vec![];
+            for (n, g) in groups.iter().enumerate() {
+                for (t, item) in &g.items { passes.push(json!({"t": "fx", "shader": crate::screenfx::lang::godot_pass(t, item, &format!("{} (layer {})", t.label, n + 1))})); }
+                passes.push(json!({"t": "grp", "shader": crate::screenfx::lang::godot_group_pass(g.opacity, g.blend, g.alpha_mask, g.mask, &format!("layer {}", n + 1))})); }
+            let extras = json!({"kiln_fx": {"passes": passes, "canvas_units": [doc.width as f32 * k, doc.height as f32 * k], "canvas_px": [doc.width, doc.height], "effects": n_items}});
             let pos = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0]; let pa = bin.f32s(&pos, "VEC3", 4, Some(([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0]))); let idx: [u16; 6] = [0, 1, 2, 0, 2, 3]; let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
             let mut mat = json!({"name": "kiln_fx_hidden", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 0.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}});
             if !mask_layers.is_empty() {   // masks drawn in Kiln, rasterised at rest (stage coordinates, as the exported camera frames them), downscaled and packed into R / G / B
@@ -159,7 +163,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
                     mat["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index": textures.len() - 1}); } }
             materials.push(mat);
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
-            let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": {"kiln_fx": {"shader": code, "effects": n_items}}})); scene_roots.push(me);
+            let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": extras})); scene_roots.push(me);
             note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", n_items, if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
         if layer_shaders > 0 { note.push_str(&format!(" · {layer_shaders} per-layer shader(s) cannot be exported"));} note
     };
@@ -303,41 +307,17 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
 /// The helper script that turns the `Kiln_FX` quad of an exported .glb into live screen effects (written next to the .glb, set as its Root Script once).
 pub const KILN_FX_SCRIPT: &str = r#"@tool
 extends Node3D
-# Kiln FX - makes the screen effects of a Kiln .glb live. The <name>.tscn saved next to the .glb already has this script on its root: just drag that scene into yours.
-# (Or set this file as the "Root Script" in the .glb's Import dock.) It finds the "Kiln_FX" quad (its extras hold the shader) and gives it a ShaderMaterial that reads
-# the 3D scene and applies the effects in order. A screen-reading shader only sees OPAQUE geometry, so while effects are present the model's alpha-blended layers are
-# switched to alpha-tested ones (with alpha-to-coverage smoothing: turn on MSAA 3D in the project settings for soft edges).
+# Kiln FX - the screen effects of a Kiln .glb, exactly as Kiln draws them. The <name>.tscn saved next to the .glb already has this script on its root: drag that scene into yours.
+# How it works: a copy of the model is rendered on its own (with real transparency) into a SubViewport, every effect runs as one pass on that picture (each reads the pass before it,
+# like Kiln's compositor), and the result is shown on a plane the size of the Kiln canvas where the model was. So the look does not depend on the camera angle, the sky or the lights.
+# The original model stays in the scene (hidden) and drives the copy: its AnimationPlayer is followed every frame.
 
-var _fx_found := false
-var _mats: Array = []
+const MAX_WIDTH := 1920
+var _orig_ap: AnimationPlayer = null
+var _copy_ap: AnimationPlayer = null
 
 func _ready() -> void:
-	_apply(self)
-	if _fx_found:
-		_opaque(self)
-
-func _process(_d: float) -> void:
-	if _mats.is_empty() or RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		return
-	var sky := _sky()
-	for m in _mats:
-		m.set_shader_parameter("fx_sky", sky)
-
-# Compatibility has no depth texture, so the shader recognises the empty background by its flat colour (project clear colour, or the Environment's background colour)
-func _sky() -> Vector3:
-	var env: Environment = null
-	var cam := get_viewport().get_camera_3d()
-	if cam != null:
-		env = cam.environment
-	if env == null and get_world_3d() != null:
-		env = get_world_3d().environment
-	if env == null or env.background_mode == Environment.BG_CLEAR_COLOR:
-		var c := RenderingServer.get_default_clear_color()
-		return Vector3(c.r, c.g, c.b)
-	if env.background_mode == Environment.BG_COLOR:
-		var c2 := env.background_color
-		return Vector3(c2.r, c2.g, c2.b)
-	return Vector3(-1.0, -1.0, -1.0)
+	_build()
 
 func _is_fx(n: Node) -> bool:
 	if n is MeshInstance3D and n.has_meta("extras"):
@@ -345,39 +325,130 @@ func _is_fx(n: Node) -> bool:
 		return typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_fx")
 	return false
 
-func _apply(n: Node) -> void:
+func _find_fx(n: Node) -> Node:
 	for c in n.get_children():
 		if _is_fx(c):
-			var ex = c.get_meta("extras")
-			var sh := Shader.new()
-			sh.code = str(ex["kiln_fx"]["shader"])
-			var mat := ShaderMaterial.new()
-			mat.shader = sh
-			mat.render_priority = 100
-			var old = c.mesh.surface_get_material(0) if c.mesh != null else null   # the imported material carries the mask image (R, G, B = up to three masked effect layers)
-			if old is BaseMaterial3D and old.albedo_texture != null:
-				mat.set_shader_parameter("fx_masks", old.albedo_texture)
-			var compat: bool = RenderingServer.get_current_rendering_method() == "gl_compatibility"
-			mat.set_shader_parameter("fx_linear", 0.0 if compat else 1.0)
-			mat.set_shader_parameter("fx_use_depth", 0.0 if compat else 1.0)
-			_mats.append(mat)
-			c.material_override = mat
-			c.extra_cull_margin = 16384.0
-			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_fx_found = true
-		_apply(c)
+			return c
+		var r := _find_fx(c)
+		if r != null:
+			return r
+	return null
 
-func _opaque(n: Node) -> void:
+func _find_ap(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
 	for c in n.get_children():
-		if c is MeshInstance3D and not _is_fx(c) and c.mesh != null:
-			for i in c.mesh.get_surface_count():
-				var m = c.mesh.surface_get_material(i)
-				if m is BaseMaterial3D and (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS):   # glTF BLEND imports as the depth-pre-pass kind
-					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-					m.alpha_scissor_threshold = 0.5
-					# alpha-to-coverage smooths the cut edges but needs MSAA (without it Forward+ drops the pixels)
-					m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) > 0 else BaseMaterial3D.ALPHA_ANTIALIASING_OFF
-		_opaque(c)
+		var r := _find_ap(c)
+		if r != null:
+			return r
+	return null
+
+func _build() -> void:
+	var old := get_node_or_null("Kiln_FX_Render")
+	if old != null:
+		old.free()
+	var fx := _find_fx(self)
+	if fx == null:
+		return
+	var info: Dictionary = fx.get_meta("extras")["kiln_fx"]
+	var cw := float(info["canvas_units"][0])
+	var chh := float(info["canvas_units"][1])
+	var sx := mini(int(info["canvas_px"][0]), MAX_WIDTH)
+	var size := Vector2i(sx, maxi(int(round(float(sx) * chh / cw)), 8))
+	var model: Node = fx
+	while model.get_parent() != self:
+		model = model.get_parent()
+	var masks: Texture2D = null
+	if fx.mesh != null:
+		var mm = fx.mesh.surface_get_material(0)
+		if mm is BaseMaterial3D and mm.albedo_texture != null:
+			masks = mm.albedo_texture
+	var holder := Node.new()
+	holder.name = "Kiln_FX_Render"
+	add_child(holder)
+	# 1) the model, rendered alone with transparency
+	var vp0 := SubViewport.new()
+	vp0.size = size
+	vp0.transparent_bg = true
+	vp0.own_world_3d = true
+	vp0.msaa_3d = Viewport.MSAA_4X
+	vp0.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	holder.add_child(vp0)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.size = chh
+	cam.position = Vector3(0, 0, 10)
+	vp0.add_child(cam)
+	cam.current = true
+	var copy := model.duplicate()
+	if copy is Node3D:
+		copy.transform = Transform3D.IDENTITY
+	vp0.add_child(copy)
+	_orig_ap = _find_ap(model)
+	_copy_ap = _find_ap(copy)
+	_hide_original(model)
+	# 2) the effects, one pass each
+	var cur: Texture2D = vp0.get_texture()
+	var base: Texture2D = cur
+	for p in info["passes"]:
+		var vp := SubViewport.new()
+		vp.size = size
+		vp.transparent_bg = true
+		vp.use_hdr_2d = RenderingServer.get_current_rendering_method() == "gl_compatibility"   # keeps values above 1 between passes, like Kiln (Forward+ HDR is linear, so it stays 8-bit there)
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		holder.add_child(vp)
+		var cr := ColorRect.new()
+		cr.size = Vector2(size)
+		var sh := Shader.new()
+		sh.code = str(p["shader"])
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("fx_screen", cur)
+		mat.set_shader_parameter("fx_base", base)
+		if masks != null:
+			mat.set_shader_parameter("fx_masks", masks)
+		cr.material = mat
+		vp.add_child(cr)
+		cur = vp.get_texture()
+		if str(p["t"]) == "grp":
+			base = cur
+	# 3) the result on a plane the size of the canvas, where the model is
+	var quad := MeshInstance3D.new()
+	quad.name = "Kiln_FX_Plane"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(cw, chh)
+	quad.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA   # the viewport texture is premultiplied
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	m.albedo_texture = cur
+	quad.material_override = m
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if model is Node3D:
+		quad.transform = model.transform
+	add_child(quad)
+
+# the original model keeps running (it is what the game moves and animates) but is not drawn: the plane shows it
+func _hide_original(n: Node) -> void:
+	if n is MeshInstance3D:
+		RenderingServer.instance_set_visible(n.get_instance(), false)
+	for c in n.get_children():
+		_hide_original(c)
+
+func _process(_d: float) -> void:
+	if _orig_ap == null or _copy_ap == null:
+		return
+	if _orig_ap.is_playing():
+		var a := _orig_ap.current_animation
+		if _copy_ap.current_animation != a:
+			_copy_ap.play(a)
+		_copy_ap.seek(_orig_ap.current_animation_position, true)
+		_copy_ap.pause()
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }

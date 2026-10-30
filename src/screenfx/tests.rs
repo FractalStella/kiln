@@ -88,14 +88,12 @@ fn validate(src: &str) -> Result<(), String> {
     let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
     for t in TEMPLATES { std::fs::write(format!("{dir}/{}.gdshader", t.id), lang::godot_shader(t, &FxItem::new(1, t.id), "check")).unwrap(); }
 }
-/// `KILN_FX_DUMP=/dir cargo test --release dump_spatial -- --ignored`: every effect alone and all of them chained, as the spatial shader of the Godot export.
-#[test] #[ignore] fn dump_spatial_shaders() {
+/// `KILN_FX_DUMP=/dir cargo test --release dump_passes -- --ignored`: every effect as a pass of the multi-pass Godot export plus a group composite (compile check in Godot).
+#[test] #[ignore] fn dump_passes() {
     let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
-    let items: Vec<FxItem> = TEMPLATES.iter().enumerate().map(|(i, t)| FxItem::new(i as u32 + 1, t.id)).collect();
-    for it in &items { let t = it.template().unwrap(); std::fs::write(format!("{dir}/spatial_{}.gdshader", t.id), lang::godot_spatial_stack(&[lang::SpatialGroup { items: vec![(t, it)], mask: None, opacity: 1.0, blend: 0, alpha_mask: false }], "check")).unwrap(); }
-    let pairs: Vec<(&lib::Template, &FxItem)> = items.iter().map(|it| (it.template().unwrap(), it)).collect();
-    let groups: Vec<lang::SpatialGroup> = pairs.chunks(3).enumerate().map(|(i, c)| lang::SpatialGroup { items: c.to_vec(), mask: if i % 2 == 0 { Some(i % 3) } else { None }, opacity: 0.6, blend: (i % 5) as u32, alpha_mask: i % 3 == 0 }).collect();
-    std::fs::write(format!("{dir}/spatial_all_chained.gdshader"), lang::godot_spatial_stack(&groups, "check")).unwrap();
+    for t in TEMPLATES { let it = FxItem::new(1, t.id); std::fs::write(format!("{dir}/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check")).unwrap(); }
+    std::fs::write(format!("{dir}/group_normal.gdshader"), lang::godot_group_pass(0.6, 0, false, None, "check")).unwrap();
+    std::fs::write(format!("{dir}/group_masked.gdshader"), lang::godot_group_pass(1.0, 3, true, Some(1), "check")).unwrap();
 }
 pub fn test_gpu()-> Option<crate::gpu::Gpu> {
     let instance = eframe::wgpu::Instance::new(eframe::wgpu::InstanceDescriptor::new_without_display_handle());
@@ -112,18 +110,3 @@ fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     loop { if let Poll::Ready(v) = f.as_mut().poll(&mut cx) { return v; } std::thread::yield_now(); }
 }
 
-#[test] fn godot_spatial_stack_is_well_formed() {
-    use super::{lang, lib, FxItem};
-    let items: Vec<FxItem> = lib::TEMPLATES.iter().enumerate().map(|(i, t)| FxItem::new(i as u32 + 1, t.id)).collect();
-    let pairs: Vec<(&lib::Template, &FxItem)> = items.iter().map(|it| (it.template().unwrap(), it)).collect();
-    let groups: Vec<lang::SpatialGroup> = pairs.chunks(3).enumerate().map(|(i, c)| lang::SpatialGroup { items: c.to_vec(), mask: if i % 2 == 0 { Some(i % 3) } else { None }, opacity: 0.6, blend: (i % 5) as u32, alpha_mask: i % 3 == 0 }).collect();
-    let src = lang::godot_spatial_stack(&groups, "all");
-    assert_eq!(src.matches('{').count(), src.matches('}').count(), "unbalanced braces");
-    assert!(src.contains("shader_type spatial;") && src.contains("POSITION = vec4(VERTEX.xy, 1.0, 1.0)") && src.contains("hint_screen_texture"));
-    for k in 1..=pairs.len() { assert!(src.contains(&format!("effect{k}(uv, c)")), "effect{k} not called"); }
-    // every dialect token must have been renamed (p_x / c_x per effect, RES / AMOUNT / ... to Godot names)
-    let code: String = src.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");   // comments may use ordinary words
-    let ident = |w: &str| -> bool { code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|t| t == w) };
-    for bad in ["RES", "AMOUNT", "BLENDMODE", "MASKMODE", "LIGHT", "LOOP", "effect"] { assert!(!ident(bad), "dialect token {bad} left in the shader"); }
-    assert!(!code.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|t| t.starts_with("p_") || t.starts_with("c_")), "unrenamed parameter left");
-}
