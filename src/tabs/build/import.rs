@@ -26,7 +26,7 @@ fn b64(s: &str) -> Option<Vec<u8>> {
         acc = acc << 6 | v; bits += 6; if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8); acc &= (1 << bits) - 1; } }
     Some(out)
 }
-fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
+pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
     if let Some(rest) = uri.strip_prefix("data:") { let (_, data) = rest.split_once(',').ok_or_else(|| anyhow!("bad data uri"))?; return b64(data).ok_or_else(|| anyhow!("bad base64")); }
     let dec: String = { let mut o = String::new(); let b = uri.as_bytes(); let mut i = 0; while i < b.len() { if b[i] == b'%' && i + 2 < b.len() { if let Ok(v) = u8::from_str_radix(&uri[i + 1..i + 3], 16) { o.push(v as char); i += 3; continue; } } o.push(b[i] as char); i += 1; } o };
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec); Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)

@@ -57,7 +57,7 @@ impl Rig2d {
                 let (mut l, mut g) = (0, 0); for n in &doc.nodes { match n.kind { Kind::Layer(_) => l += 1, Kind::Group { .. } => g += 1 } }
                 self.status = format!("{} — {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { format!(" · {} note(s)", doc.notes.len()) });
                 self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
-                self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.anim = None; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev();
+                let first = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.anim = first; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev();
             }
             Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
         }
@@ -366,7 +366,7 @@ impl Rig2d {
         let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
         for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
-    fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Layered images", &["clip", "psd", "psb", "png", "jpg"]).pick_file() { self.start_open(p); } }
+    fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file() { self.start_open(p); } }
     fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; } self.tool = t; }
     fn set_mode(&mut self, m: Mode) {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
@@ -605,6 +605,11 @@ impl Tab for Rig2d {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
+    /// glTF / GLB rigs (Moho exports) open here only while this tab is showing; otherwise the Build tab keeps claiming them as 3D models
+    fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { self.start_open(p.to_path_buf()); return true; }
+        self.open_path(p, cx)
+    }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg"].contains(&e.to_lowercase().as_str()));
         if ok { self.start_open(p.to_path_buf()); } ok

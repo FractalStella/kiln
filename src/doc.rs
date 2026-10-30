@@ -73,11 +73,33 @@ fn rect_of(n: &ImpNode) -> [f32; 4] {   // doc px rect (x0, y0, x1, y1) of a nod
 impl Doc {
     pub fn new_id(&mut self) -> u32 { self.next_id += 1; self.next_id }
     pub fn from_import(g: &Gpu, imp: ImpDoc) -> Doc {
+        if let Some(rig) = imp.rig { return Doc::from_gltf_rig(g, rig); }
         let mut doc = Doc { width: imp.width, height: imp.height, nodes: vec![], roots: vec![], notes: imp.notes, bones: vec![], anims: vec![], next_id: 100, ext: Default::default(), fx: Default::default() };
         let mut masks: HashMap<*const Mask, Arc<GpuMask>> = HashMap::new();
         let (cx, cy) = (imp.width as f32 / 2.0, imp.height as f32 / 2.0);
         // world space is y-up around the document centre; groups put their origin at the centre of their children
         doc.roots = doc.add_children(g, imp.nodes, None, [cx, cy], &mut masks);
+        doc
+    }
+    /// Build a document from an imported glTF rig: bones, one contour-mesh layer per textured primitive (skinned when the file has a skin) and the clips.
+    pub fn from_gltf_rig(g: &Gpu, rig: crate::import::gltf_rig::GltfRig) -> Doc {
+        let mut doc = Doc { width: rig.width, height: rig.height, nodes: vec![], roots: vec![], notes: rig.notes.clone(), bones: vec![], anims: vec![], next_id: 100, ext: Default::default(), fx: Default::default() };
+        let ids: Vec<u32> = rig.bones.iter().map(|_| doc.new_id()).collect();
+        for (i, b) in rig.bones.iter().enumerate() { doc.bones.push(Bone { id: ids[i], name: b.name.clone(), parent: b.parent.map(|p| ids[p]), x: b.x, y: b.y, rot: b.rot, sx: b.sx, sy: b.sy, len: b.len, phys: Default::default() }); }
+        for l in rig.layers {
+            let (w, h) = (l.w, l.h); let color = GpuTex::rgba8(g, w, h, &l.rgba);
+            let mut ld = LayerData { w, h, pivot: [0.5, 0.5], src: [0.0, 0.0, w as f32, h as f32], blend: Blend::Normal, tint: [1.0; 3], color, geo: LayerGeo::new(g, 1, 1), masks: vec![], clip: None,
+                mesh: Mesh { cols: 1, rows: 1, off: l.off, tight: true, contour: true, rest: l.rest, tris: l.tris, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &l.rgba) };
+            ld.bind = l.bind.map(|b| Bind { bones: b.bones.iter().map(|i| ids[*i]).collect(), idx: b.idx, wt: b.wt });
+            ld.rebuild_geo(g);
+            let id = doc.nodes.len(); doc.nodes.push(Node { name: l.name, parent: None, hidden: false, xf: Xf::default(), kind: Kind::Layer(ld) }); doc.roots.push(id); doc.update_src(id);
+        }
+        for c in rig.clips {
+            let mut a = Anim::new(doc.new_id(), &c.name); a.length = c.length.max(0.1); a.fps = 30.0;
+            for (b, ch, keys) in c.tracks { let tr = a.bones.entry(ids[b]).or_default(); let v = match ch { Chan::X => &mut tr.x, Chan::Y => &mut tr.y, Chan::Rot => &mut tr.rot, Chan::Sx => &mut tr.sx, Chan::Sy => &mut tr.sy, Chan::Alpha => &mut tr.alpha };
+                *v = keys.into_iter().map(|(t, val, e)| Key::new(t, val, e)).collect(); }
+            doc.anims.push(a);
+        }
         doc
     }
     fn add_children(&mut self, g: &Gpu, nodes: Vec<ImpNode>, parent: Option<Id>, origin: [f32; 2], masks: &mut HashMap<*const Mask, Arc<GpuMask>>) -> Vec<Id> {

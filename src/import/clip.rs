@@ -172,7 +172,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         }
         let root_row = layers.get(&root).ok_or_else(|| anyhow!("no root folder"))?;
         let nodes = walk(root_row.first_child, false, &[], 0, &layers, opts, &mut notes, &decode_mask, &decode_color);
-        Ok(ImpDoc { width: cw as u32, height: ch as u32, nodes, notes })
+        Ok(ImpDoc { rig: None, width: cw as u32, height: ch as u32, nodes, notes })
     })();
     let _ = std::fs::remove_file(&tmp);
     r

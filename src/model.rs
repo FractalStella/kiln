@@ -28,7 +28,7 @@ pub enum ImpNode {
     Group { name: String, opacity: f32, hidden: bool, blend: Blend, isolated: bool, children: Vec<ImpNode> },
     Layer { name: String, opacity: f32, hidden: bool, blend: Blend, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, masks: Vec<Arc<Mask>>, clip_base: Option<usize> },
 }
-pub struct ImpDoc { pub width: u32, pub height: u32, pub nodes: Vec<ImpNode>, pub notes: Vec<String> }
+pub struct ImpDoc { pub width: u32, pub height: u32, pub nodes: Vec<ImpNode>, pub notes: Vec<String>, /** glTF / GLB rigs bring bones, skins and clips (see import/gltf_rig.rs) */ pub rig: Option<crate::import::gltf_rig::GltfRig> }
 
 #[derive(Clone, Copy, Debug)]
 pub struct ImportOpts { pub hidden: bool, pub paper: bool, pub masks: bool, pub clip: bool }

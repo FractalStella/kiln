@@ -166,7 +166,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         if !rec.clipping { bases[top] = Some(stack[top].len() - 1); }
     }
     while stack.len() > 1 { let kids = stack.pop().unwrap(); stack.last_mut().unwrap().extend(kids); }
-    Ok(ImpDoc { width, height, nodes: stack.pop().unwrap_or_default(), notes })
+    Ok(ImpDoc { rig: None, width, height, nodes: stack.pop().unwrap_or_default(), notes })
 }
 
 fn group_mask(rec: &Rec, planes: &[(i16, Option<Vec<u8>>)], opts: &ImportOpts) -> Option<Arc<Mask>> {
@@ -203,5 +203,5 @@ fn finish_flat(planes: Vec<Option<Vec<u8>>>, w: u32, h: u32, path: &Path) -> Res
     let n = w as usize * h as usize; let mut rgba = vec![255u8; n * 4];
     let p0 = planes.first().and_then(|p| p.as_ref()).ok_or_else(|| anyhow!("could not decode image"))?;
     for i in 0..n { rgba[i * 4] = p0[i]; rgba[i * 4 + 1] = planes.get(1).and_then(|p| p.as_ref()).map_or(p0[i], |p| p[i]); rgba[i * 4 + 2] = planes.get(2).and_then(|p| p.as_ref()).map_or(p0[i], |p| p[i]); }
-    Ok(ImpDoc { width: w, height: h, nodes: vec![ImpNode::Layer { name: path.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default(), opacity: 1.0, hidden: false, blend: Blend::Normal, x: 0, y: 0, w, h, rgba, masks: vec![], clip_base: None }], notes: vec!["flat PSD: imported the merged image".into()] })
+    Ok(ImpDoc { rig: None, width: w, height: h, nodes: vec![ImpNode::Layer { name: path.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default(), opacity: 1.0, hidden: false, blend: Blend::Normal, x: 0, y: 0, w, h, rgba, masks: vec![], clip_base: None }], notes: vec!["flat PSD: imported the merged image".into()] })
 }
