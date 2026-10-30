@@ -6,7 +6,7 @@ use std::sync::Arc;
 pub mod procs;
 pub mod maskmix;
 pub mod liq2;
-#[cfg(test)] mod blend_test;
+#[cfg(test)] pub(crate) mod blend_test;
 #[cfg(test)] mod mask_fx_test;
 #[cfg(test)] mod group_test;
 

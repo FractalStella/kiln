@@ -5,7 +5,7 @@ use crate::model::Blend;
 
 /// One shared headless device for every GPU test of the process (the liquid pass keeps device resources in process-wide registries keyed by texture id, and ids of
 /// separate wgpu instances collide), so all tests see the same adapter.
-pub(super) fn test_gpu() -> Option<Gpu> { static G: std::sync::OnceLock<Option<Gpu>> = std::sync::OnceLock::new(); G.get_or_init(new_test_gpu).clone() }
+pub(crate) fn test_gpu() -> Option<Gpu> { static G: std::sync::OnceLock<Option<Gpu>> = std::sync::OnceLock::new(); G.get_or_init(new_test_gpu).clone() }
 fn new_test_gpu() -> Option<Gpu> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = block(instance.request_adapter(&Default::default())).ok()?;
