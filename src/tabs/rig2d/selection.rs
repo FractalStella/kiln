@@ -18,6 +18,8 @@ pub struct Multi {
     pub nodes: Vec<Id>, pub bones: Vec<u32>, seen: Option<Sel>, pub anchor: Option<Sel>, pub band: Option<Band>,
     /// ANIMATE-mode delete is confirmed in a small dialog.
     pub confirm: bool, pub tl_hover: bool, pub scene_hover: bool, pub mods: egui::Modifiers,
+    /// screen position of the last plain canvas click (a repeat on the same spot digs to the layer below)
+    pub last_click: std::cell::Cell<Option<Pos2>>,
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers (unit tested)
@@ -125,7 +127,7 @@ impl Rig2d {
     pub(super) fn hit_item(&self, origin: Pos2, p: Pos2, w: V2) -> Option<Sel> {
         if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { return Some(Sel::Bone(b)); } }
         if let Some(c) = self.camera_hit(origin, p) { return Some(Sel::Node(c)); }
-        self.pick(w).map(Sel::Node)
+        let hit = self.smart_pick(p, w); self.multi.last_click.set(Some(p)); hit.map(Sel::Node)
     }
     /// Plain click on the canvas: select / Shift or Ctrl add / Ctrl toggle.
     pub(super) fn canvas_select(&mut self, hit: Option<Sel>) {

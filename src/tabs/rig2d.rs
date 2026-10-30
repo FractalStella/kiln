@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
+ mod smartsel; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -165,7 +165,9 @@ impl Rig2d {
     fn w2s(&self, origin: Pos2, p: V2) -> Pos2 { let d = self.doc.as_ref().unwrap(); origin + vec2(p[0] + d.width as f32 / 2.0, d.height as f32 / 2.0 - p[1]) * self.zoom }
     fn s2w(&self, origin: Pos2, p: Pos2) -> V2 { let d = self.doc.as_ref().unwrap(); let q = (p - origin) / self.zoom; [q.x - d.width as f32 / 2.0, d.height as f32 / 2.0 - q.y] }
 
-    fn pick(&self, w: V2) -> Option<Id> {
+    fn pick(&self, w: V2) -> Option<Id> { self.pick_stack(w).first().copied() }
+    #[allow(dead_code)]
+    fn pick_any(&self, w: V2) -> Option<Id> {
         let doc = self.doc.as_ref()?;
         for (id, verts) in self.layer_world.iter().rev() {
             if self.node_locked(*id) { continue; } let l = doc.layer(*id)?; let (tris, uvs) = (l.tris(), l.uvs());
@@ -432,6 +434,7 @@ impl Rig2d {
         let _ = pose;
         self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin); self.camera_overlay(&painter, origin);
         if self.drag.is_none() && !resp.dragged() { self.action_bar(ui, origin, rect); }
+        self.smart_overlay(&painter, origin, resp.hover_pos().or(ptr));
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
     }
 

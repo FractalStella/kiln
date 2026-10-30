@@ -1,7 +1,7 @@
 //! Spline bend + portal: a general deformer that makes a layer / group follow an editable path (its long axis is mapped onto the curve), with insertion depth,
 //! stretch / squash compensation, ribbon twist, a travelling swelling and a pulse, plus an optional portal (aperture) that hides the part of the object beyond
 //! the opening and pushes / dimples / ripples a surrounding body layer. Everything is a pure function of the parameters and the time (preview and exporters share it).
-use crate::rig::{sample_keys, Anim, V2};
+use crate::rig::{apply, inv, sample_keys, Aff, Anim, Pose, V2};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -15,8 +15,11 @@ pub struct Portal {
     pub push: f32, pub push_r: f32, pub dimple: f32, pub ripple: f32, pub ripple_freq: f32,
     /// insertion distance (px past the opening) at which the body deformation is complete
     pub depth_scale: f32,
+    /// attract holes: the node the hole is pinned to (it moves with it); `lc` / `ln` = centre and unit "into" direction in that node's
+    /// frame (world when there is no anchor)
+    pub anchor: Option<usize>, pub lc: V2, pub ln: V2,
 }
-impl Default for Portal { fn default() -> Self { Portal { c: [0.0; 2], rx: 60.0, ry: 24.0, rot: 0.0, feather: 6.0, hide: true, body: None, push: 14.0, push_r: 120.0, dimple: 18.0, ripple: 4.0, ripple_freq: 0.12, depth_scale: 120.0 } } }
+impl Default for Portal { fn default() -> Self { Portal { c: [0.0; 2], rx: 60.0, ry: 24.0, rot: 0.0, feather: 6.0, hide: true, body: None, push: 14.0, push_r: 120.0, dimple: 18.0, ripple: 4.0, ripple_freq: 0.12, depth_scale: 120.0, anchor: None, lc: [0.0; 2], ln: [0.0, 1.0] } } }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
@@ -42,10 +45,15 @@ pub struct Bend {
     /// sinusoidal insertion pulse: amplitude px, cycles per second
     pub pulse_amp: f32, pub pulse_hz: f32,
     pub portal: Option<Portal>, pub mask_id: Option<u32>,
+    /// attract mode (DPS / SPS style): no path. The object keeps its own pose; when its tip comes within `range` of the hole it bends
+    /// toward it, enters along the hole's direction and narrows to fit (`fit`); what passes the rim folds away inside.
+    /// `lo` / `ld` = the object's axis in the target node's frame (`s0` / `s1` measured along `ld` in that frame), `thick` = half thickness.
+    pub attract: bool, pub lo: V2, pub ld: V2, pub range: f32, pub fit: f32, pub thick: f32,
 }
 impl Default for Bend {
     fn default() -> Self { Bend { id: 0, name: "Bend path".into(), enabled: true, target: 0, path: vec![[0.0, 0.0], [100.0, 0.0]], smooth: true, origin: [0.0; 2], dir: [1.0, 0.0], s0: 0.0, s1: 100.0, flip: false,
-        insertion: 100.0, length: 0.0, preserve: 0.5, twist: 0.0, bulge: 0.0, bulge_w: 60.0, bulge_pos: 0.0, bulge_speed: 0.0, squeeze: 0.0, squeeze_w: 40.0, pulse_amp: 0.0, pulse_hz: 1.0, portal: None, mask_id: None } }
+        insertion: 100.0, length: 0.0, preserve: 0.5, twist: 0.0, bulge: 0.0, bulge_w: 60.0, bulge_pos: 0.0, bulge_speed: 0.0, squeeze: 0.0, squeeze_w: 40.0, pulse_amp: 0.0, pulse_hz: 1.0, portal: None, mask_id: None,
+        attract: false, lo: [0.0; 2], ld: [1.0, 0.0], range: 120.0, fit: 1.0, thick: 20.0 } }
 }
 
 /// Dense arc-length table of a path with linear extrapolation past both ends.
@@ -132,8 +140,57 @@ impl Bend {
     }
     /// Polygon (world) of the region beyond the opening that the object is hidden in: the half plane past the portal, perpendicular to the path there.
     pub fn hide_polygon(&self) -> Option<Vec<V2>> {
-        let p = self.portal.as_ref()?; let curve = Curve::new(&self.path, self.smooth); let pa = curve.nearest(p.c); let (pos, tg) = curve.at(pa); let nrm = [-tg[1], tg[0]]; const B: f32 = 8000.0;
+        if self.attract { return None; } let p = self.portal.as_ref()?; let curve = Curve::new(&self.path, self.smooth); let pa = curve.nearest(p.c); let (pos, tg) = curve.at(pa); let nrm = [-tg[1], tg[0]]; const B: f32 = 8000.0;
         Some(vec![[pos[0] + nrm[0] * B, pos[1] + nrm[1] * B], [pos[0] + nrm[0] * B + tg[0] * B, pos[1] + nrm[1] * B + tg[1] * B], [pos[0] - nrm[0] * B + tg[0] * B, pos[1] - nrm[1] * B + tg[1] * B], [pos[0] - nrm[0] * B, pos[1] - nrm[1] * B]])
+    }
+}
+fn unit(v: V2) -> Option<V2> { let l = v[0].hypot(v[1]); if l < 1e-6 { None } else { Some([v[0] / l, v[1] / l]) } }
+fn lin(m: &Aff, v: V2) -> V2 { [m[0] * v[0] + m[2] * v[1], m[1] * v[0] + m[3] * v[1]] }
+/// Everything an attract hole needs for one frame, from the current pose.
+pub struct Live { pub base: V2, pub tip: V2, pub e: V2, pub len: f32, pub c: V2, pub n: V2, pub w: f32, pub entry: f32, curve: Option<Curve> }
+impl Bend {
+    /// Hole centre and unit "into" direction in world space (follows its anchor node).
+    pub fn hole(&self, pose: &Pose) -> Option<(V2, V2)> {
+        let p = self.portal.as_ref()?;
+        match p.anchor.and_then(|a| pose.nodes.get(a)) { Some(a) => Some((apply(&a.world, p.lc[0], p.lc[1]), unit(lin(&a.world, p.ln)).unwrap_or([0.0, 1.0]))), None => Some((p.lc, unit(p.ln).unwrap_or([0.0, 1.0]))) }
+    }
+    /// World <- anchor frame helpers for editing the hole.
+    pub fn anchor_matrix(&self, pose: &Pose) -> Aff { self.portal.as_ref().and_then(|p| p.anchor).and_then(|a| pose.nodes.get(a)).map_or(crate::rig::IDENT, |n| n.world) }
+    pub fn set_hole(&mut self, pose: &Pose, c: V2, n: V2) {
+        let m = self.anchor_matrix(pose); let im = inv(&m);
+        if let Some(p) = self.portal.as_mut() { p.lc = apply(&im, c[0], c[1]); p.ln = unit(lin(&im, n)).unwrap_or([0.0, 1.0]); p.c = c; p.rot = (-n[0]).atan2(n[1]).to_degrees(); }
+    }
+    pub fn live(&self, pose: &Pose) -> Option<Live> {
+        let m = pose.nodes.get(self.target)?.world; let (st, sp) = if self.flip { (self.s1, self.s0) } else { (self.s0, self.s1) };
+        let at = |s: f32| { let q = [self.lo[0] + self.ld[0] * s, self.lo[1] + self.ld[1] * s]; apply(&m, q[0], q[1]) };
+        let (base, tip) = (at(st), at(sp)); let len = (tip[0] - base[0]).hypot(tip[1] - base[1]); let e = unit([tip[0] - base[0], tip[1] - base[1]])?;
+        let (c, n) = self.hole(pose)?; let bc = [c[0] - base[0], c[1] - base[1]]; let dist = bc[0].hypot(bc[1]);
+        let gap = dist - len; let mut w = 1.0 - smooth(gap / self.range.max(1.0));
+        let facing = unit(bc).map_or(1.0, |u| u[0] * e[0] + u[1] * e[1]); w *= smooth((facing + 0.25) / 0.6);
+        if !self.enabled || w <= 1e-3 { return Some(Live { base, tip, e, len, c, n, w: 0.0, entry: dist, curve: None }); }
+        let h = dist * 0.45; let (p1, p2) = ([base[0] + e[0] * h, base[1] + e[1] * h], [c[0] - n[0] * h, c[1] - n[1] * h]);
+        let mut pts: Vec<V2> = (0..=40).map(|i| { let t = i as f32 / 40.0; let k = 1.0 - t; [0, 1].map(|j| k * k * k * base[j] + 3.0 * k * k * t * p1[j] + 3.0 * k * t * t * p2[j] + t * t * t * c[j]) }).collect();
+        let entry = Curve::new(&pts, false).len(); pts.push([c[0] + n[0] * len * 2.0, c[1] + n[1] * len * 2.0]);
+        Some(Live { base, tip, e, len, c, n, w, entry, curve: Some(Curve::new(&pts, false)) })
+    }
+    /// How far the object is in, px past the rim (0 when outside).
+    pub fn depth(lv: &Live) -> f32 { if lv.w >= 0.999 { (lv.len - lv.entry).max(0.0) } else { 0.0 } }
+    /// Attract-mode position of an object vertex `q` (world).
+    pub fn map_attract(&self, lv: &Live, q: V2) -> V2 {
+        let Some(curve) = &lv.curve else { return q }; let rel = [q[0] - lv.base[0], q[1] - lv.base[1]];
+        let s = rel[0] * lv.e[0] + rel[1] * lv.e[1]; let off = -lv.e[1] * rel[0] + lv.e[0] * rel[1];
+        let rx = self.portal.as_ref().map_or(1e9, |p| p.rx); let fit = (rx * 0.9 / self.thick.max(1.0)).min(1.0); let ht = self.thick.max(4.0);
+        let k = if s >= lv.entry { 1.0 } else { gauss((lv.entry - s) / (ht * 2.0)) }; let tf = 1.0 + (fit - 1.0) * k * self.fit.clamp(0.0, 1.0);
+        let hide = self.portal.as_ref().is_some_and(|p| p.hide);
+        let (p, tg) = curve.at(if hide && s > lv.entry { lv.entry } else { s }); let nrm = [-tg[1], tg[0]];
+        let a = [p[0] + nrm[0] * off * tf, p[1] + nrm[1] * off * tf];
+        [q[0] + (a[0] - q[0]) * lv.w, q[1] + (a[1] - q[1]) * lv.w]
+    }
+    /// Attract-mode give of the surface around the hole.
+    pub fn body_attract(&self, lv: &Live, q: V2, t: f32) -> V2 {
+        let Some(p) = &self.portal else { return [0.0; 2] }; let df = smooth(Self::depth(lv) / p.depth_scale.max(1.0)) * lv.w; if df <= 0.0 { return [0.0; 2]; }
+        let (dx, dy) = (q[0] - lv.c[0], q[1] - lv.c[1]); let r = dx.hypot(dy).max(1e-4); let f = gauss(r / p.push_r.max(1.0)) * df; let radial = (p.push + p.ripple * (r * p.ripple_freq - t * 6.0).sin()) * f;
+        [dx / r * radial + lv.n[0] * p.dimple * f, dy / r * radial + lv.n[1] * p.dimple * f]
     }
 }
 pub fn in_subtree(doc: &crate::doc::Doc, mut id: usize, root: usize) -> bool {

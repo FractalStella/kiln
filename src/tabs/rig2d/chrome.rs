@@ -47,7 +47,7 @@ impl Rig2d {
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
                     (Tool::Liquid, "liquid", "Liquid", "L", "Draw a path to create a glossy liquid layer that grows, sags and drips."),
                     (Tool::Mask, "mask", "Mask", "K", "Draw a vector mask on the selected layer or group to reveal or hide parts of it."),
-                    (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag where the hole is. It bends along a path into the hole and disappears inside; drag its glowing tip to push it in or pull it out (keys in ANIMATE)."),
+                    (Tool::Hole, "hole", "Hole", "J", "Select the thing that goes in, then drag across the opening. Afterwards just move / rotate / animate the object: when its tip comes near, it bends into the hole and disappears inside (like DPS / SPS)."),
                 ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive", "", "Drive controls: sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
@@ -133,7 +133,7 @@ impl Rig2d {
             Tool::Pivot => "Click where the selected layer should rotate and scale from.".into(),
             Tool::Liquid => "Drag from start to end (or click a polyline, double-click to finish) to create a liquid layer.".into(),
             Tool::Mask => "Select a layer or group, then draw its mask: polygon, freehand, ellipse or brush (options in the bar above).".into(),
-            Tool::Hole => if self.sel_node().is_some() { "Drag across the opening where the hole is (or just click it). Then drag the glowing tip to push it in; the pink rim resizes, the dots reshape the bend.".into() } else { "Select the layer or group that should go into the hole first.".into() },
+            Tool::Hole => if self.sel_node().is_some() { "Drag across the opening (its width and tilt), or just click it. Then move the object toward the hole: it bends in on its own. Pink handles move / size the hole.".into() } else { "Select the layer or group that should go into the hole first.".into() },
         };
         format!("{mode}{tool}")
     }
