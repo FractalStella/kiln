@@ -15,6 +15,9 @@ use tools::*;
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Paint::new(gpu, rs)) }
 
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
+const MAX_BRUSH: i32 = 128;
+/// Holding I longer than this (or picking while it is held) springs back to the previous tool on release; a quick tap selects the Picker.
+const SPRING: Duration = Duration::from_millis(250);
 
 struct Doc { id: u32, buf: PixBuf, gpu: GpuDoc, rev: u32, push_at: Cell<Option<Instant>> }
 
@@ -47,6 +50,8 @@ pub struct Paint {
     adj: [f32; 4], extract_n: i32, quant_cols: i32, levels: i32, noise_amt: f32, off_xy: [i32; 2], seam_blend: f32,
     anims: HashMap<u32, QuickAnim>, dialog: Option<Dialog>, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     status: String, start: Instant, ev_cursor: u64, pressure: Option<f32>, pen_pressure: bool,
+    /// held I = momentary eyedropper: tool to return to on release, when I went down, whether a pick happened meanwhile
+    spring: Option<(Tool, Instant, bool)>,
 }
 
 fn c32(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
@@ -60,7 +65,7 @@ impl Paint {
         Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
-            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true }
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None }
     }
 
     // ------------------------------------------------------------ documents / shared textures
@@ -131,7 +136,7 @@ impl Paint {
     /// Brush options with the pen pressure applied (touch / pen events carrying `force`; size scales 25%..100% of the slider).
     fn eff_opts(&self) -> Opts { let mut o = self.opts.clone(); if let (true, Some(p)) = (self.pen_pressure, self.pressure) { o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1); } o }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
-        if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); return; }
+        if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); if let Some(s) = &mut self.spring { s.2 = true; } return; }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool; doc.buf.begin(); self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         let mut d = Draw { tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
@@ -187,8 +192,12 @@ impl Paint {
             _ => {}
         }
     }
+    /// Texel under a canvas position for sampling: wrapped into the texture while the tile preview shows its neighbours, else None outside it.
+    fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
+        if self.opts.tile { Some((x.rem_euclid(doc.buf.w), y.rem_euclid(doc.buf.h))) } else if x < 0 || y < 0 || x >= doc.buf.w || y >= doc.buf.h { None } else { Some((x, y)) }
+    }
     fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
-        if x < 0 || y < 0 || x >= doc.buf.w || y >= doc.buf.h { return; }
+        let Some((x, y)) = self.sample_xy(doc, x, y) else { return };
         let p = doc.buf.get(x, y); let c = [p[0], p[1], p[2]]; self.set_color(button, c); self.push_recent(c);
     }
 
@@ -255,7 +264,7 @@ impl Paint {
             ui.separator(); ui.heading("Brush & options");
             let o = &mut self.opts; let t = self.tool;
             if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.horizontal(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=8)); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
+                ui.horizontal(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
             }
             if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
             if t == Tool::Fill { ui.horizontal(|ui| { ui.label("Tolerance %"); ui.add(egui::DragValue::new(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
@@ -410,14 +419,17 @@ impl Paint {
         let ctx = ui.ctx(); if ctx.text_edit_focused() { return; }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers)); let mut copied = false;
         for e in &events { match e {
+            egui::Event::Key { key: egui::Key::I, pressed: false, .. } => { if let Some((t, at, used)) = self.spring.take() { if used || at.elapsed() > SPRING { self.tool = t; } } }
+            // hold I = momentary eyedropper, tap I = Picker tool
+            egui::Event::Key { key: egui::Key::I, pressed: true, repeat, modifiers, .. } if !modifiers.command && !modifiers.alt => { if *repeat { continue; } if self.tool != Tool::Pick && self.spring.is_none() { self.spring = Some((self.tool, Instant::now(), false)); } self.tool = Tool::Pick; }
             egui::Event::Copy => { self.copy_sel(doc); copied = true; } egui::Event::Cut => { self.copy_sel(doc); self.clear_sel(doc); copied = true; }
             egui::Event::Paste(_) => self.paste(doc),
             egui::Event::Key { key, pressed: true, modifiers, repeat, .. } if !*repeat || matches!(key, egui::Key::OpenBracket | egui::Key::CloseBracket) => {
                 use egui::Key as K; let m = modifiers.command;
                 if m { match key { K::Z => { if modifiers.shift { self.redo(doc) } else { self.undo(doc) } } K::Y => self.redo(doc), K::A => self.sel = Some(doc.buf.full()),
                     K::C if !copied => self.copy_sel(doc), K::X if !copied => { self.copy_sel(doc); self.clear_sel(doc); } _ => {} } continue; }
-                if let Some((t, ..)) = TOOLS.iter().find(|(_, _, c)| key.name().eq_ignore_ascii_case(&c.to_string())) { self.tool = *t; continue; }
-                match key { K::X => self.swap_colors(), K::OpenBracket => self.opts.size = (self.opts.size - 1).max(1), K::CloseBracket => self.opts.size = (self.opts.size + 1).min(8),
+                if let Some((t, ..)) = TOOLS.iter().find(|(_, _, c)| key.name().eq_ignore_ascii_case(&c.to_string())) { self.tool = *t; self.spring = None; continue; }
+                match key { K::X => self.swap_colors(), K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1), K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
                     K::H => self.opts.grid = !self.opts.grid, K::T => { self.opts.tile = !self.opts.tile; self.fit_pending = true; } K::Delete | K::Backspace => self.clear_sel(doc), K::Escape => { self.sel = None; self.adj = [0.0; 4]; } _ => {} }
             }
             _ => {}
@@ -482,10 +494,9 @@ impl Paint {
             let r = ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
             painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
         } }
-        // eyedropper loupe while Alt is held (or the picker is active): the colour under the cursor next to the current primary
-        if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) { if mx >= 0 && my >= 0 && mx < d.buf.w && my < d.buf.h {
-            let p = d.buf.get(mx, my); let at = tp(mx as f32 + 0.5, my as f32 + 0.5) + vec2(26.0, -26.0);
-            painter.circle_filled(at, 17.0, Color32::from_rgb(self.c1[0], self.c1[1], self.c1[2])); painter.circle_filled(at, 12.0, Color32::from_rgb(p[0], p[1], p[2])); painter.circle_stroke(at, 17.0, EStroke::new(1.5, Color32::BLACK)); painter.circle_stroke(at, 12.0, EStroke::new(1.0, Color32::WHITE));
+        // eyedropper loupe while Alt is held (or the picker is active): the sampled colour (over a checker, so alpha shows) inside the current primary
+        if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) { if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
+            crate::texgen::ui::loupe(&painter, ERect::from_min_max(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)), rect, self.c1, d.buf.get(sx, sy));
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         } }
         if self.drag.is_some() || d.push_at.get().is_some() { ctx.request_repaint(); }
@@ -612,7 +623,7 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 
 impl Tab for Paint {
     fn id(&self) -> &'static str { "paint" }
-    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary colour\nAlt+click - pick colour      X - swap colours\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
+    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary colour\nAlt+click or hold I - pick colour (tap I = Picker tool)      X - swap colours\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
     fn title(&self) -> &'static str { "PAINT" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

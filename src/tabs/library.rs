@@ -27,13 +27,16 @@ fn nav(id: &str) { if let Ok(mut n) = NAV.lock() { *n = Some(id.to_string()); } 
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Library::new(gpu, rs)) }
 
-fn accent() -> Color32 { Color32::from_rgb(255, 138, 42) }
-fn panel_bg() -> Color32 { Color32::from_rgb(20, 17, 13) }
+use crate::theme::{CARD, CARD_HOVER, CARD_SEL, DANGER, EMBER_HI, GOLD, INK0, PANEL_BG, WELL};
+fn accent() -> Color32 { EMBER_HI }
+fn panel_bg() -> Color32 { PANEL_BG }
 const MAX_LIVE: usize = 96;
 const MAX_SRC: usize = 64;
 
 #[derive(Clone, PartialEq)] enum Scope { Selected, All, One(Key) }
 struct ExportReq { scope: Scope, opts: ExportOpts }
+struct ImportJob { rx: mpsc::Receiver<ImportResult>, progress: Arc<AtomicUsize>, total: Arc<AtomicUsize> }
+struct ImportResult { imgs: Vec<(String, u32, u32, Vec<u8>)>, files: Vec<(String, String, Vec<u8>)>, skipped: usize }
 struct Running { rx: mpsc::Receiver<Report>, progress: Arc<AtomicUsize>, total: usize, label: String }
 enum Act { Rename(u32, String), Duplicate(Vec<Key>), Delete(Vec<Key>), Quick(Vec<u32>, Option<QuickOpts>), RemoveFile(u32), RenameFile(u32, String) }
 struct SrcTex { rev: u32, tex: LabTex, used: u64 }
@@ -46,7 +49,7 @@ pub struct Library {
     sig: u64, dirty: bool, last_refresh: Instant, refreshed: bool, time: f32,
     src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
-    acts: Vec<Act>, exp: Option<ExportReq>, job: Option<Running>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
+    acts: Vec<Act>, exp: Option<ExportReq>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
 }
 
 impl Library {
@@ -55,7 +58,7 @@ impl Library {
         Library { gpu: gpu.clone(), lab: Lab::global(gpu), atlas: Atlas::new(gpu, rs), detail: (d, did), items: vec![], index: HashMap::new(), view: vec![], tex_pos: HashMap::new(), filter: Filter::default(), counts: [0; 7], anim_count: 0,
             sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
             src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
-            acts: vec![], exp: None, job: None, confirm: None, status: "Drop PNG / JPG / WAV / GLB / .gdshader files here to import them.".into(), last_ms: 0.0 }
+            acts: vec![], exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0 }
     }
 
     // ------------------------------------------------------------------------------------------------ data refresh
@@ -123,24 +126,46 @@ impl Library {
         } else if kind == Kind::Material { let c = self.items[idx].color; let h = (c[0] * 255.0) as u64 * 65536 + (c[1] * 255.0) as u64 * 256 + (c[2] * 255.0) as u64; slot = self.atlas.get((1, 0, h), || Job::Flat(c)); }
         else if kind == Kind::Model { if let Some(parts) = self.items[idx].parts.clone() { let r = rev as u64; let id = if let Key::Model(i) = key { i } else { 0 }; slot = self.atlas.get((2, id, r), || Job::Model(parts)); } }
         else { glyph(p, rect, kind); return; }
-        match slot { Some(s) => { p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE); } None => { p.rect_filled(rect, 2.0, Color32::from_rgb(38, 32, 26)); } }
+        match slot { Some(s) => { p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE); } None => { p.rect_filled(rect, 2.0, WELL); } }
     }
 
     // ------------------------------------------------------------------------------------------------ import
-    fn import_paths(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut TabCtx) -> usize {
+    /// Import files / folders (recursive) on a worker thread: files found inside folders are filtered by `classify()` (supported types only),
+    /// decoding runs in parallel, progress shows in the status row and the result is confirmed with counts. False when nothing was started.
+    fn import_paths(&mut self, paths: Vec<std::path::PathBuf>, _cx: &mut TabCtx) -> bool {
         use rayon::prelude::*;
-        fn walk(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u32) {
-            if p.is_dir() && depth < 6 { if let Ok(rd) = std::fs::read_dir(p) { let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect(); v.sort(); for c in v { walk(&c, out, depth + 1); } } } else if p.is_file() { out.push(p.to_path_buf()); }
-        }
-        let mut all = vec![]; for p in &paths { walk(p, &mut all, 0); }
-        let ext = |p: &std::path::Path| p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        let stem = |p: &std::path::Path| p.file_stem().and_then(|e| e.to_str()).unwrap_or("asset").to_string();
-        let (imgs, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| is_image_ext(&ext(p)));
-        let decoded: Vec<Option<(String, u32, u32, Vec<u8>)>> = imgs.par_iter().map(|p| std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px))).collect();
-        let mut n = 0;
-        for d in decoded.into_iter().flatten() { let id = cx.shared.add_texture(&d.0, d.1, d.2, d.3); if self.focus.is_none() { self.focus = Some(Key::Tex(id)); } n += 1; }
-        for p in others { if let Ok(b) = std::fs::read(&p) { let id = self.next_file; self.next_file += 1; self.files.push(FileAsset { id, name: stem(&p), ext: ext(&p), bytes: Arc::new(b) }); n += 1; } }
-        self.dirty = true; self.status = format!("Imported {n} file(s)."); n
+        if self.import.is_some() { notify(Level::Warn, "An import is already running"); return false; }
+        let (tx, rx) = mpsc::channel(); let progress = Arc::new(AtomicUsize::new(0)); let total = Arc::new(AtomicUsize::new(0)); let (pr, tot) = (progress.clone(), total.clone());
+        std::thread::spawn(move || {
+            fn walk(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u32, from_dir: bool) {
+                if p.is_dir() { if depth < 12 { if let Ok(rd) = std::fs::read_dir(p) { let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect(); v.sort(); for c in v { walk(&c, out, depth + 1, true); } } } }
+                else if p.is_file() { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                    // inside a folder only known asset types are taken (no .DS_Store / .txt / .zip noise); a file named explicitly is taken as given
+                    if !from_dir || matches!(ext.as_str(), "png" | "jpg" | "jpeg") || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { out.push(p.to_path_buf()); } }
+            }
+            let mut all = vec![]; for p in &paths { walk(p, &mut all, 0, false); }
+            tot.store(all.len(), Ordering::Relaxed);
+            let ext = |p: &std::path::Path| p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+            let stem = |p: &std::path::Path| p.file_stem().and_then(|e| e.to_str()).unwrap_or("asset").to_string();
+            let (imgs, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| is_image_ext(&ext(p)));
+            let decoded: Vec<Option<(String, u32, u32, Vec<u8>)>> = imgs.par_iter().map(|p| { let r = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px)); pr.fetch_add(1, Ordering::Relaxed); r }).collect();
+            let mut res = ImportResult { imgs: vec![], files: vec![], skipped: 0 };
+            for d in decoded { match d { Some(d) => res.imgs.push(d), None => res.skipped += 1 } }
+            for p in others { match std::fs::read(&p) { Ok(b) => res.files.push((stem(&p), ext(&p), b)), Err(_) => res.skipped += 1 } pr.fetch_add(1, Ordering::Relaxed); }
+            let _ = tx.send(res);
+        });
+        self.import = Some(ImportJob { rx, progress, total }); true
+    }
+    fn poll_import(&mut self, cx: &mut TabCtx) {
+        let Some(j) = &self.import else { return };
+        let res = match j.rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => { notify(Level::Error, "Import failed: the import worker stopped unexpectedly"); self.import = None; return } };
+        self.import = None;
+        let (ni, nf) = (res.imgs.len(), res.files.len());
+        for d in res.imgs { let id = cx.shared.add_texture(&d.0, d.1, d.2, d.3); if self.focus.is_none() { self.focus = Some(Key::Tex(id)); } }
+        for (name, ext, b) in res.files { let id = self.next_file; self.next_file += 1; self.files.push(FileAsset { id, name, ext, bytes: Arc::new(b) }); }
+        self.dirty = true;
+        notify(if ni + nf == 0 || res.skipped > 0 { Level::Warn } else { Level::Success }, format!("Imported {ni} image(s) and {nf} other file(s){}", if res.skipped > 0 { format!("; {} could not be read", res.skipped) } else { String::new() }));
     }
 
     // ------------------------------------------------------------------------------------------------ actions
@@ -180,7 +205,12 @@ impl Library {
     }
     fn poll_job(&mut self) {
         let Some(j) = &self.job else { return };
-        if let Ok(r) = j.rx.try_recv() { self.status = if r.errors.is_empty() { format!("Exported {} file(s) to {}", r.files, r.dir.display()) } else { format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0]) }; self.job = None; }
+        match j.rx.try_recv() {
+            Ok(r) => { self.status = if r.errors.is_empty() { format!("Exported {} file(s) to {}", r.files, r.dir.display()) } else { format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0]) }; self.job = None; }
+            // the export thread panicked: clear the job instead of showing progress forever
+            Err(mpsc::TryRecvError::Disconnected) => { self.status = "Export failed: the export worker stopped unexpectedly".into(); self.job = None; }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ UI
@@ -206,12 +236,12 @@ impl Library {
             egui::ComboBox::from_id_salt("lib_sort").selected_text(format!("{cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut self.filter.sort, s, format!("{s:?}")).clicked() { self.refilter(); } } }); });
         ui.horizontal(|ui| { ui.label("tile"); ui.add(egui::Slider::new(&mut self.tile, 64.0..=192.0).show_value(false)); });
         ui.separator();
-        if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files / folder...")).clicked() {
+        if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files...")).clicked() {
             if let Some(ps) = rfd::FileDialog::new().set_title("Import assets").pick_files() { self.import_paths(ps, cx); }
         }
-        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)...")).clicked() { if let Some(p) = rfd::FileDialog::new().pick_folder() { self.import_paths(vec![p], cx); } }
+        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)...")).on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { if let Some(p) = rfd::FileDialog::new().pick_folder() { self.import_paths(vec![p], cx); } }
         ui.add_space(6.0);
-        if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export for Godot (whole project)").strong()).fill(Color32::from_rgb(120, 56, 12))).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
+        if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export for Godot (whole project)").strong()).fill(crate::theme::ACTION_FILL)).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
         ui.separator(); ui.label(RichText::new("Make something new").strong());
         ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Music", "music")] { if ui.button(l).clicked() { nav(t); } } });
         ui.add_space(6.0);
@@ -249,7 +279,7 @@ impl Library {
         let idx = self.view[vi]; let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
         let (key, kind, animated) = { let it = &self.items[idx]; (it.key, it.kind, it.animated) };
         let p = ui.painter_at(rect); let sel = self.sel.contains(&key); let hov = resp.hovered();
-        p.rect_filled(rect, 4.0, if sel { Color32::from_rgb(52, 36, 20) } else if hov { Color32::from_rgb(34, 29, 23) } else { Color32::from_rgb(27, 23, 18) });
+        p.rect_filled(rect, 4.0, if sel { CARD_SEL } else if hov { CARD_HOVER } else { CARD });
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
         self.paint_thumb(&p, tr, idx, shared);
         let it = &self.items[idx];
@@ -302,10 +332,10 @@ impl Library {
                     Key::Tex(id) => {
                         if ui.button("Animate (Nodes)").clicked() { nav("nodes"); } if ui.button("Open in Paint").clicked() { nav("paint"); } if ui.button("Use in Build").clicked() { nav("build"); }
                         if ui.button("Duplicate").clicked() { self.acts.push(Act::Duplicate(vec![it.key])); }
-                        if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.confirm = Some(vec![it.key]); }
+                        if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); }
                         let _ = id;
                     }
-                    Key::File(_) => { if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.confirm = Some(vec![it.key]); } }
+                    Key::File(_) => { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); } }
                     Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Build").clicked() { nav("build"); } }
                     Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(&p.source); } } }
                 }
@@ -387,51 +417,56 @@ impl Library {
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        egui::Window::new("Delete").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            ui.label(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", ")));
+        let m = egui::Modal::new(egui::Id::new("lib_confirm_delete")).show(ctx, |ui| {
+            ui.heading("Delete"); ui.label(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", ")));
             ui.label(RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.").small().color(Color32::GRAY));
-            ui.horizontal(|ui| { if ui.button(RichText::new("Delete").color(Color32::from_rgb(255, 110, 90))).clicked() { self.acts.push(Act::Delete(keys.clone())); self.confirm = None; } if ui.button("Cancel").clicked() { self.confirm = None; } });
+            ui.horizontal(|ui| { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.acts.push(Act::Delete(keys.clone())); self.confirm = None; } if ui.button("Cancel").clicked() { self.confirm = None; } });
         });
+        if self.confirm.is_some() && m.should_close() { self.confirm = None; }
     }
 }
 
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
-    p.rect_filled(r, 2.0, Color32::from_rgb(38, 32, 26)); let s = Stroke::new(3.0, Color32::from_rgb(255, 210, 63)); let c = r.center(); let u = r.width() / 96.0;
+    p.rect_filled(r, 2.0, WELL); let s = Stroke::new(3.0, GOLD); let c = r.center(); let u = r.width() / 96.0;
     match kind {
         Kind::Audio => { let pts: Vec<egui::Pos2> = (0..=40).map(|i| pos2(r.min.x + (10.0 + i as f32 * 1.9) * u, c.y + (i as f32 * 0.5).sin() * (1.0 - i as f32 / 48.0) * 26.0 * u)).collect(); p.add(egui::Shape::line(pts, s)); }
         Kind::Shader => { let d = 34.0 * u; p.add(egui::Shape::closed_line(vec![pos2(c.x, c.y - d), pos2(c.x + d * 0.7, c.y), pos2(c.x, c.y + d), pos2(c.x - d * 0.7, c.y)], s)); }
         Kind::Dialogue => { let b = Rect::from_center_size(c - vec2(0.0, 6.0 * u), vec2(64.0 * u, 42.0 * u)); p.rect_stroke(b, 4.0, s, StrokeKind::Middle); p.add(egui::Shape::line(vec![b.left_bottom() + vec2(10.0 * u, 0.0), b.left_bottom() + vec2(8.0 * u, 14.0 * u), b.left_bottom() + vec2(22.0 * u, 0.0)], s)); }
-        _ => { let b = Rect::from_center_size(c, vec2(48.0 * u, 62.0 * u)); p.rect_stroke(b, 3.0, s, StrokeKind::Middle); for i in 0..3 { let y = b.min.y + (16.0 + i as f32 * 12.0) * u; p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, Color32::from_rgb(255, 210, 63))); } }
+        _ => { let b = Rect::from_center_size(c, vec2(48.0 * u, 62.0 * u)); p.rect_stroke(b, 3.0, s, StrokeKind::Middle); for i in 0..3 { let y = b.min.y + (16.0 + i as f32 * 12.0) * u; p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, GOLD)); } }
     }
 }
 
 impl Tab for Library {
     fn id(&self) -> &'static str { "library" }
     // ---- help overlay text (QA) ----
-    fn help(&self) -> &'static str { "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDrop PNG / WAV / GLB / .gdshader files - import" }
+    fn help(&self) -> &'static str { "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDelete - remove the selected textures / files (asks first)\nDrop PNG / WAV / GLB / .gdshader files or folders - import" }
     fn title(&self) -> &'static str { "LIBRARY" }
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
-        // extra dropped files (the shell hands the first one to `open_path`)
-        let extra: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().skip(1).filter_map(|f| Some(f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty())).collect()); if !extra.is_empty() { self.import_paths(extra, cx); }
+        // dropped files are imported by the shell, which hands each one to `open_path` (re-importing them here made duplicates)
+        self.poll_import(cx);
+        if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
+            let keys: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect(); if !keys.is_empty() { self.confirm = Some(keys); }
+        }
         if self.dirty || self.last_refresh.elapsed() > Duration::from_millis(500) { self.last_refresh = Instant::now(); self.refresh(cx); self.refreshed = true; }
         self.atlas.begin_frame(); self.poll_job();
         egui::Panel::left("lib_left").default_size(230.0).resizable(false).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.left_panel(ui, cx));
         egui::Panel::right("lib_right").default_size(310.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.details(ui, cx));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(14, 12, 9)).inner_margin(8.0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(INK0).inner_margin(8.0)).show(ui, |ui| {
             self.top_bar(ui);
             if let Some(j) = &self.job { let d = j.progress.load(Ordering::Relaxed); ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total))); ctx.request_repaint(); }
+            else if let Some(j) = &self.import { let (d, t) = (j.progress.load(Ordering::Relaxed), j.total.load(Ordering::Relaxed)); ui.add(egui::ProgressBar::new(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 { "Scanning folders...".to_string() } else { format!("Importing {d}/{t}") })); ctx.request_repaint(); }
             else if !self.status.is_empty() { ui.label(RichText::new(&self.status).small().color(Color32::GRAY)); }
             ui.add_space(2.0); self.grid(ui, cx);
             if ctx.input(|i| !i.raw.hovered_files.is_empty()) { let r = ui.max_rect(); ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 40)); ui.painter().text(r.center(), Align2::CENTER_CENTER, "Drop to import", FontId::proportional(24.0), Color32::WHITE); }
         });
-        self.export_dialog(&ctx, cx); self.confirm_dialog(&ctx); self.apply_acts(cx);
+        self.export_dialog(&ctx, cx); self.confirm_dialog(&ctx); self.apply_acts(cx); flush_status(&mut self.status);
         if self.live_drawn > 0 || self.focus.and_then(|k| self.item(k)).is_some_and(|i| i.animated) || self.atlas.pending() > 0 { ctx.request_repaint_after(Duration::from_millis(16)); }
     }
     fn open_path(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        if p.is_dir() || is_image_ext(&ext) || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { self.import_paths(vec![p.to_path_buf()], cx) > 0 } else { false }
+        if p.is_dir() || is_image_ext(&ext) || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { self.import_paths(vec![p.to_path_buf()], cx) } else { false }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.files.is_empty() { return vec![]; }
@@ -440,11 +475,16 @@ impl Tab for Library {
         for f in &self.files { out.push((format!("file/{}", f.id), (*f.bytes).clone())); } out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        let Some(v) = e.get("library.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
+        let Some(v) = e.get("library.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { notify(Level::Error, "Could not read the Library data of this project"); return };
         self.files.clear();
         for f in v["files"].as_array().cloned().unwrap_or_default() { let id = f["id"].as_u64().unwrap_or(0) as u32; if let Some(b) = e.get(&format!("file/{id}")) { self.files.push(FileAsset { id, name: f["name"].as_str().unwrap_or("file").into(), ext: f["ext"].as_str().unwrap_or("bin").into(), bytes: Arc::new(b.clone()) }); } }
         self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32; self.dirty = true; self.atlas.forget_all(); self.src.clear();
     }
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool {
+        self.files.clear(); self.next_file = 1; self.sel.clear(); self.focus = None; self.anchor = None; self.confirm = None; self.exp = None; self.acts.clear(); self.import = None;
+        self.anims.clear(); self.src.clear(); self.atlas.forget_all(); self.dirty = true; self.status.clear(); self.rename_buf = (None, String::new()); self.quick_for = None; true
+    }
+    fn revision(&self) -> Option<u64> { let mut h = self.next_file as u64; for f in &self.files { h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20); for c in f.name.bytes() { h = h.wrapping_mul(31) ^ c as u64; } } Some(h) }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         // procedural textures of several sizes, a few animated; two Build models + materials; a few files and a provided song
         let kinds = ["scroll", "water", "pulse", "flicker", "flipbook", "spin", "blink", "breathe"];

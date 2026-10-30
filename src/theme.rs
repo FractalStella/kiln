@@ -154,7 +154,7 @@ pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
     let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
     p.add(Shape::closed_line(vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)], st));
     for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() { if i == 1 { p.circle_filled(pt(*x, 1.5), 1.9, col); } else { p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150))); } }
-    resp.on_hover_text("Switch folder: exactly one option is shown");
+    resp.on_hover_text("Swap set: exactly one option is shown");
 }
 /// Drive-control icon: a slider track with a knob.
 pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
@@ -212,9 +212,20 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "camera" => { p.rect_stroke(Rect::from_center_size(pt(-1.5, 0.0), vec2(11.0, 9.0)), 1.5, st, StrokeKind::Inside); p.add(Shape::convex_polygon(vec![pt(4.5, -1.5), pt(8.5, -4.0), pt(8.5, 4.0), pt(4.5, 1.5)], soft, thin)); p.circle_filled(pt(-1.5, 0.0), 1.7, col); }
         "camview" => { for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { p.add(Shape::line(vec![pt(sx * 7.5, sy * 3.0), pt(sx * 7.5, sy * 5.5), pt(sx * 4.5, sy * 5.5)], st)); } p.circle_stroke(c, 2.0, thin); }
         "anchor" => { p.circle_stroke(pt(0.0, -5.0), 2.0, st); l((0.0, -3.0), (0.0, 6.0), st); l((-3.0, -0.5), (3.0, -0.5), thin); p.add(Shape::line(arc(0.0, 1.0, 6.0, 0.2, PI - 0.2), st)); }
+        "fxlayer" => { p.rect_stroke(Rect::from_min_size(pt(-8.0, -1.0), vec2(16.0, 7.5)), 1.0, thin, StrokeKind::Inside); p.add(Shape::convex_polygon(vec![pt(0.0, -8.5), pt(1.4, -4.4), pt(5.5, -3.0), pt(1.4, -1.6), pt(0.0, 2.5), pt(-1.4, -1.6), pt(-5.5, -3.0), pt(-1.4, -4.4)], soft, st)); }
+        "filter" => { p.circle_stroke(pt(-2.5, 0.0), 5.5, st); p.circle_filled(pt(2.5, 0.0), 5.5, soft); p.circle_stroke(pt(2.5, 0.0), 5.5, thin); }
+        "blend" => { p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110)); p.circle_stroke(pt(2.5, 0.0), 4.8, thin); }
+        "mirror" => { l((0.0, -8.0), (0.0, 8.0), Stroke::new(1.0, a(col, 140))); p.add(Shape::convex_polygon(vec![pt(-2.0, -5.0), pt(-2.0, 5.0), pt(-7.5, 5.0)], soft, thin)); p.add(Shape::closed_line(vec![pt(2.0, -5.0), pt(2.0, 5.0), pt(7.5, 5.0)], thin)); }
+        "switch" => { p.add(Shape::closed_line(vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)], thin)); for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() { if i == 1 { p.circle_filled(pt(*x, 1.5), 1.9, col); } else { p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150))); } } }
+        "create" => { p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 2.0, thin, StrokeKind::Inside); l((0.0, -4.0), (0.0, 4.0), st); l((-4.0, 0.0), (4.0, 0.0), st); }
+        "overlays" => { p.rect_stroke(Rect::from_min_size(pt(-7.5, -7.5), vec2(11.0, 11.0)), 1.0, thin, StrokeKind::Inside); p.rect_filled(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, soft); p.rect_stroke(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, st, StrokeKind::Inside); }
+        "wire" => { p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin)); l((-7.0, -6.0), (7.0, 6.0), thin); l((0.0, -6.0), (0.0, 6.0), thin); l((-7.0, 0.0), (7.0, 0.0), thin); for (x, y) in [(-7.0, -6.0), (7.0, 6.0), (0.0, 0.0)] { p.circle_filled(pt(x, y), 1.5, col); } }
+        "sparkle" => { for (x, y, r) in [(-3.0f32, -2.0f32, 5.0f32), (4.5, 4.0, 3.0)] { p.add(Shape::convex_polygon(vec![pt(x, y - r), pt(x + r * 0.28, y - r * 0.28), pt(x + r, y), pt(x + r * 0.28, y + r * 0.28), pt(x, y + r), pt(x - r * 0.28, y + r * 0.28), pt(x - r, y), pt(x - r * 0.28, y - r * 0.28)], soft, thin)); } }
         _ => { p.circle_stroke(c, 5.0, st); }
     }
 }
+/// The ember accent at alpha `al` (chips, washes).
+pub fn a_ember(al: u8) -> Color32 { a(EMBER, al) }
 
 /// Square icon button for toolbars. `selected` = ember underline + warm wash. Tooltip: title + shortcut, then a one-line description.
 pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
@@ -236,3 +247,23 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     p.text(pos2(rect.min.x + 28.0, rect.center().y), egui::Align2::LEFT_CENTER, text, FontId::new(12.5, semibold()), if selected { BONE } else { col });
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
+
+// ---- semantic tokens (shell toasts, Library / Dialogue / Music)
+/// Side-panel background.
+pub const PANEL_BG: Color32 = Color32::from_rgb(20, 17, 13);
+/// Card / list-row backgrounds: idle, hovered, selected.
+pub const CARD: Color32 = Color32::from_rgb(27, 23, 18);
+pub const CARD_HOVER: Color32 = Color32::from_rgb(34, 29, 23);
+pub const CARD_SEL: Color32 = Color32::from_rgb(52, 36, 20);
+/// Recessed wells: thumbnails, portraits, waveform backgrounds.
+pub const WELL: Color32 = Color32::from_rgb(38, 32, 26);
+/// Neutral borders on framed boxes.
+pub const FRAME: Color32 = Color32::from_rgb(92, 80, 62);
+/// Highlight drawing colour (waveforms, envelopes, glyphs).
+pub const GOLD: Color32 = Color32::from_rgb(255, 210, 63);
+/// Destructive actions and error text.
+pub const DANGER: Color32 = Color32::from_rgb(240, 96, 74);
+/// Warnings.
+pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
+/// Primary-action button fill (ember, darkened so white text reads).
+pub const ACTION_FILL: Color32 = Color32::from_rgb(160, 70, 18);

@@ -160,10 +160,25 @@ impl Bend {
         let m = self.anchor_matrix(pose); let im = inv(&m);
         if let Some(p) = self.portal.as_mut() { p.lc = apply(&im, c[0], c[1]); p.ln = unit(lin(&im, n)).unwrap_or([0.0, 1.0]); p.c = c; p.rot = (-n[0]).atan2(n[1]).to_degrees(); }
     }
-    pub fn live(&self, pose: &Pose) -> Option<Live> {
+    /// The object's axis (base, tip) in world space: carried by the target node's pose, or by the bones when its layers are skinned
+    /// (a bound layer ignores its node transform, so the node world would leave the axis behind).
+    fn axis(&self, doc: Option<&crate::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
         let m = pose.nodes.get(self.target)?.world; let (st, sp) = if self.flip { (self.s1, self.s0) } else { (self.s0, self.s1) };
-        let at = |s: f32| { let q = [self.lo[0] + self.ld[0] * s, self.lo[1] + self.ld[1] * s]; apply(&m, q[0], q[1]) };
-        let (base, tip) = (at(st), at(sp)); let len = (tip[0] - base[0]).hypot(tip[1] - base[1]); let e = unit([tip[0] - base[0], tip[1] - base[1]])?;
+        let loc = |s: f32| [self.lo[0] + self.ld[0] * s, self.lo[1] + self.ld[1] * s];
+        if let Some(d) = doc.filter(|d| self.target < d.nodes.len()) {
+            let mut ids = vec![]; let mut stk = vec![self.target]; while let Some(x) = stk.pop() { stk.extend_from_slice(d.children(x)); if d.is_bound(x) { ids.push(x); } }
+            if !ids.is_empty() { let rest = d.rest_pose(); let rm = rest.nodes[self.target].world;
+                let sk = |s: f32| { let q = loc(s); let r = apply(&rm, q[0], q[1]); d.skin_point(&ids, pose, &rest, r) };
+                if let (Some(a), Some(b)) = (sk(st), sk(sp)) { return Some((a, b)); } }
+        }
+        let at = |s: f32| { let q = loc(s); apply(&m, q[0], q[1]) }; Some((at(st), at(sp)))
+    }
+    /// `live_in` without the document (ignores skinning of the target).
+    pub fn live(&self, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(None, pose)?; self.live_from(pose, b, t) }
+    /// Everything an attract hole needs for this frame; follows bone-driven (skinned) targets.
+    pub fn live_in(&self, doc: &crate::doc::Doc, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(Some(doc), pose)?; self.live_from(pose, b, t) }
+    fn live_from(&self, pose: &Pose, base: V2, tip: V2) -> Option<Live> {
+        let len = (tip[0] - base[0]).hypot(tip[1] - base[1]); let e = unit([tip[0] - base[0], tip[1] - base[1]])?;
         let (c, n) = self.hole(pose)?; let bc = [c[0] - base[0], c[1] - base[1]]; let dist = bc[0].hypot(bc[1]);
         let gap = dist - len; let mut w = 1.0 - smooth(gap / self.range.max(1.0));
         let facing = unit(bc).map_or(1.0, |u| u[0] * e[0] + u[1] * e[1]); w *= smooth((facing + 0.25) / 0.6);

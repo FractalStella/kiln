@@ -69,7 +69,7 @@ pub struct Object {
     /// Smooth shading: corner normals averaged across faces within 60 degrees (hard edges stay hard).
     #[serde(default)] pub smooth: bool,
     pub morphs: Vec<Morph>,
-    /// Imported glTF skin (deformed on the CPU in the viewport by the joint objects' poses). Additive: absent in older projects.
+    /// Imported glTF skin (deformed on the GPU in the viewport by the joint objects' poses). Additive: absent in older projects.
     #[serde(default)] pub skin: Option<Skin>,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
@@ -88,6 +88,10 @@ impl Object {
         let (s, q, t) = m.to_scale_rotation_translation(); let (x, y, z) = q.to_euler(EulerRot::XYZ);
         self.pos = t.to_array(); self.rot = [x, y, z]; self.scl = s.to_array();
     }
+    /// The mesh's skin when it matches the current vertex count (what the renderer / picker / exporter deform with).
+    pub fn valid_skin(&self) -> Option<&Skin> { self.skin.as_ref().filter(|s| self.is_mesh() && !s.joints.is_empty() && s.j.len() == self.mesh.verts.len() && s.w.len() == s.j.len()) }
+    /// Shape keys that are active and match the mesh.
+    pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> { let n = self.mesh.verts.len(); self.morphs.iter().filter(move |k| k.weight != 0.0 && k.verts.len() == n) }
     /// Drop shape keys whose vertex count no longer matches the mesh. Returns true if any were dropped.
     pub fn fix_morphs(&mut self) -> bool { let n = self.mesh.verts.len(); if self.morphs.iter().any(|m| m.verts.len() != n) { self.morphs.clear(); true } else { false } }
 }
@@ -259,6 +263,18 @@ impl BuildScene {
         for k in 0..8 { let c = Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z }); let p = w.transform_point3(c); a = a.min(p); b = b.max(p); }
         (a, b)
     }
+    /// Joint matrices of a skinned mesh (index into `objects`): `inverse(mesh world) * joint world * inverse bind`, i.e. mesh-local skinning
+    /// (the mesh's own transform is then applied as usual). `world` is aligned with `objects`. `None` when the object has no valid skin.
+    pub fn skin_matrices(&self, i: usize, world: &[Mat4]) -> Option<Vec<Mat4>> {
+        let o = self.objects.get(i)?; let sk = o.valid_skin()?; let inv = world.get(i)?.inverse();
+        Some(sk.joints.iter().enumerate().map(|(k, id)| { let jw = self.idx(*id).and_then(|ji| world.get(ji).copied()).unwrap_or(Mat4::IDENTITY); inv * jw * sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array) }).collect())
+    }
+    /// One-line skin health for the inspector: `None` for unskinned objects.
+    pub fn skin_status(&self, o: &Object) -> Option<String> {
+        let sk = o.skin.as_ref()?; let missing = sk.joints.iter().filter(|j| self.idx(**j).is_none()).count();
+        Some(if o.valid_skin().is_none() { format!("Skin: invalid ({} weights for {} vertices) - shown unskinned", sk.j.len(), o.mesh.verts.len()) }
+            else if missing > 0 { format!("Skin: {} joints, {missing} missing", sk.joints.len()) } else { format!("Skin: {} joints OK", sk.joints.len()) })
+    }
     pub fn tri_count(&self) -> usize { self.objects.iter().map(|o| o.mesh.tri_count()).sum() }
     /// Keep skins valid after an edit, using the previous undo state: joints that were deleted hand their vertices to the nearest
     /// surviving ancestor (or the mesh itself) with an inverse bind chosen so nothing moves, and a mesh whose vertex count changed
@@ -278,10 +294,13 @@ impl BuildScene {
                 let nb = tw.inverse() * pw[pi] * ibm; if k < sk.ibm.len() { sk.ibm[k] = nb.to_cols_array(); }
                 sk.joints[k] = tgt; dirty = true;
             }
-            if sk.j.len() != nverts {
-                if let Some(po) = prev.obj(oid).filter(|po| po.skin.as_ref().is_some_and(|s| s.j.len() == po.mesh.verts.len() && s.w.len() == s.j.len())) {
-                    let ps = po.skin.as_ref().unwrap(); let (j, w) = transfer_weights(&po.mesh.verts, &ps.j, &ps.w, &self.objects[i].mesh.verts); sk.j = j; sk.w = w; dirty = true;
-                }
+            // weights follow the vertices: a new vertex count transfers by position; the same count re-maps vertices that were reordered
+            // (moved vertices keep their own weights, a plain move must not re-skin them)
+            let po = prev.obj(oid).filter(|po| !Arc::ptr_eq(&po.mesh, &self.objects[i].mesh) && po.skin.as_ref().is_some_and(|s| s.j.len() == po.mesh.verts.len() && s.w.len() == s.j.len()));
+            if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
+                let ps = po.skin.as_ref().unwrap(); let nv = &self.objects[i].mesh.verts;
+                let (j, w) = transfer_weights_ex(&po.mesh.verts, &ps.j, &ps.w, nv, po.mesh.verts.len() == nv.len());
+                if j != sk.j || w != sk.w { sk.j = j; sk.w = w; dirty = true; }
             }
             if dirty { let o = &mut self.objects[i]; o.skin = Some(sk); o.rev = next_gen(); changed = true; }
         }
@@ -290,29 +309,53 @@ impl BuildScene {
 }
 
 /// Per new vertex: the weights of the old vertex at the same place, else an inverse-distance blend of the 4 nearest old vertices.
-pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
+/// Never leaves a vertex unweighted while any old vertex is weighted (falls back to the nearest weighted old vertex, no search cap).
+pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) { transfer_weights_ex(old, oj, ow, new, false) }
+/// `keep_index` (same vertex count): vertex `i` keeps old vertex `i`'s weights unless it now sits exactly on another old vertex (reordered).
+pub fn transfer_weights_ex(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]], keep_index: bool) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
     use rayon::prelude::*;
     if old.is_empty() { return (vec![[0; 4]; new.len()], vec![[0.0; 4]; new.len()]); }
+    let weighted = |i: usize| ow[i].iter().any(|w| *w > 0.0);
+    let nearest_weighted = |p: Vec3| -> Option<usize> { (0..old.len()).filter(|&i| weighted(i)).min_by(|&a, &b| Vec3::from(old[a]).distance_squared(p).total_cmp(&Vec3::from(old[b]).distance_squared(p))) };
     let (mut mn, mut mx) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)); for p in old { mn = mn.min(Vec3::from(*p)); mx = mx.max(Vec3::from(*p)); }
     let ext = (mx - mn).max_element().max(1e-4); let cell = (ext / (old.len() as f32).cbrt().max(1.0)).max(1e-4); let eps = ext * 1e-5;
     let key = |p: Vec3| { let q = ((p - mn) / cell).floor(); (q.x as i32, q.y as i32, q.z as i32) };
     let mut grid: HashMap<(i32, i32, i32), Vec<u32>> = HashMap::new(); for (i, p) in old.iter().enumerate() { grid.entry(key(Vec3::from(*p))).or_default().push(i as u32); }
-    let res: Vec<([u16; 4], [f32; 4])> = new.par_iter().map(|p| {
+    let res: Vec<([u16; 4], [f32; 4])> = new.par_iter().enumerate().map(|(vi, p)| {
         let p = Vec3::from(*p); let c = key(p); let mut best: Vec<(f32, u32)> = vec![];
+        let own = keep_index && vi < old.len() && weighted(vi); if own && Vec3::from(old[vi]).distance(p) <= eps { return (oj[vi], ow[vi]); }
         for r in 0..48i32 {
             for x in -r..=r { for y in -r..=r { for z in -r..=r { if x.abs().max(y.abs()).max(z.abs()) != r { continue; }
                 if let Some(v) = grid.get(&(c.0 + x, c.1 + y, c.2 + z)) { for &i in v { best.push((Vec3::from(old[i as usize]).distance_squared(p), i)); } } } } }
             // a ring of radius r only guarantees neighbours closer than (r) cells
             if best.len() >= 4 { best.sort_by(|a, b| a.0.total_cmp(&b.0)); if best[3].0.sqrt() <= r as f32 * cell { break; } }
         }
-        if best.is_empty() { return ([0; 4], [0.0; 4]); } best.sort_by(|a, b| a.0.total_cmp(&b.0)); best.truncate(4);
-        if best[0].0.sqrt() <= eps { let i = best[0].1 as usize; return (oj[i], ow[i]); }
+        let fallback = || nearest_weighted(p).map(|i| (oj[i], ow[i])).unwrap_or(([0; 4], [0.0; 4]));
+        best.sort_by(|a, b| a.0.total_cmp(&b.0)); best.truncate(4);
+        if let Some(&(d, i)) = best.first() { if d.sqrt() <= eps && weighted(i as usize) { return (oj[i as usize], ow[i as usize]); } }
+        if own { return (oj[vi], ow[vi]); } // same vertex count, moved: keep its own weights
+        if best.is_empty() { return fallback(); }
         let mut acc: Vec<(u16, f32)> = vec![];
         for (d, i) in &best { let f = 1.0 / d.max(1e-12); for k in 0..4 { let (jj, ww) = (oj[*i as usize][k], ow[*i as usize][k]); if ww <= 0.0 { continue; } match acc.iter_mut().find(|e| e.0 == jj) { Some(e) => e.1 += ww * f, None => acc.push((jj, ww * f)) } } }
         acc.sort_by(|a, b| b.1.total_cmp(&a.1)); acc.truncate(4); let t: f32 = acc.iter().map(|e| e.1).sum(); let (mut j, mut w) = ([0u16; 4], [0f32; 4]);
-        if t > 0.0 { for (k, e) in acc.iter().enumerate() { j[k] = e.0; w[k] = e.1 / t; } } (j, w)
+        if t > 0.0 { for (k, e) in acc.iter().enumerate() { j[k] = e.0; w[k] = e.1 / t; } (j, w) } else { fallback() }
     }).collect();
     res.into_iter().unzip()
+}
+
+/// Displayed vertex positions (mesh-local) of a mesh: shape keys blended, then linear-blend skinned with `mats` (from `skin_matrices`).
+/// `None` when neither applies (the rest positions are the displayed ones). Same maths as the renderer's GPU path.
+pub fn deformed_verts(o: &Object, mats: Option<&[Mat4]>) -> Option<Vec<P3>> {
+    use rayon::prelude::*;
+    let act: Vec<&Morph> = o.active_morphs().collect(); let sk = mats.and(o.valid_skin()); if act.is_empty() && sk.is_none() { return None; }
+    let m = &*o.mesh;
+    Some(m.verts.par_iter().enumerate().map(|(i, b)| {
+        let mut p = *b; for k in &act { for c in 0..3 { p[c] += k.weight * (k.verts[i][c] - b[c]); } }
+        if let (Some(sk), Some(mats)) = (sk, mats) { let (j, w) = (sk.j[i], sk.w[i]); let mut acc = Vec3::ZERO; let mut ws = 0.0;
+            for k in 0..4 { if w[k] > 0.0 { if let Some(mm) = mats.get(j[k] as usize) { acc += mm.transform_point3(Vec3::from(p)) * w[k]; ws += w[k]; } } }
+            if ws > 1e-6 { p = (acc / ws).to_array(); } }
+        p
+    }).collect())
 }
 
 // ---------------------------------------------------------------- persistence

@@ -84,11 +84,32 @@ fn letter(t: &TextDef) -> (usize, usize, Vec<f32>) {
     }
     (w, h, a)
 }
+/// Outline of the lettering: everything within `r` px of the letters (exact Euclidean distance transform, two separable passes, O(w h)).
 fn dilate(a: &[f32], w: usize, h: usize, r: f32) -> Vec<f32> {
-    if r <= 0.0 { return a.to_vec(); } let ri = r.ceil() as i32; let mut out = vec![0f32; a.len()];
-    let offs: Vec<(i32, i32, f32)> = (-ri..=ri).flat_map(|dy| (-ri..=ri).map(move |dx| (dx, dy))).filter_map(|(dx, dy)| { let d = ((dx * dx + dy * dy) as f32).sqrt(); if d <= r + 0.5 { Some((dx, dy, (r + 0.5 - d).clamp(0.0, 1.0))) } else { None } }).collect();
-    for y in 0..h as i32 { for x in 0..w as i32 { let mut m = 0f32; for &(dx, dy, f) in &offs { let (sx, sy) = (x + dx, y + dy); if sx >= 0 && sy >= 0 && (sx as usize) < w && (sy as usize) < h { m = m.max(a[sy as usize * w + sx as usize] * f); if m >= 1.0 { break; } } } out[y as usize * w + x as usize] = m; } }
-    out
+    if r <= 0.0 { return a.to_vec(); } const BIG: f64 = 1e18;
+    // squared distance to the nearest pixel that is at least half covered
+    let mut d: Vec<f64> = a.iter().map(|c| if *c >= 0.5 { 0.0 } else { BIG }).collect();
+    fn edt1(f: &[f64], out: &mut [f64], v: &mut [usize], z: &mut [f64]) {
+        let n = f.len(); if n == 0 { return; } let mut k = 0usize; v[0] = 0; z[0] = f64::NEG_INFINITY; z[1] = f64::INFINITY;
+        for q in 1..n { let qf = q as f64;
+            loop { let p = v[k]; let pf = p as f64; let s = ((f[q] + qf * qf) - (f[p] + pf * pf)) / (2.0 * (qf - pf));
+                if s <= z[k] && k > 0 { k -= 1; continue; } if s <= z[k] { v[0] = q; z[1] = f64::INFINITY; break; }
+                k += 1; v[k] = q; z[k] = s; z[k + 1] = f64::INFINITY; break; } }
+        k = 0; for q in 0..n { while z[k + 1] < q as f64 { k += 1; } let p = v[k]; let dq = q as f64 - p as f64; out[q] = dq * dq + f[p]; }
+    }
+    let m = w.max(h); let (mut f, mut o, mut v, mut z) = (vec![0f64; m], vec![0f64; m], vec![0usize; m], vec![0f64; m + 1]);
+    for x in 0..w { for y in 0..h { f[y] = d[y * w + x]; } edt1(&f[..h], &mut o[..h], &mut v, &mut z); for y in 0..h { d[y * w + x] = o[y]; } }
+    for y in 0..h { f[..w].copy_from_slice(&d[y * w..(y + 1) * w]); edt1(&f[..w], &mut o[..w], &mut v, &mut z); d[y * w..(y + 1) * w].copy_from_slice(&o[..w]); }
+    a.iter().zip(&d).map(|(c, dd)| c.max((r + 0.5 - (dd.min(1e12) as f32).sqrt()).clamp(0.0, 1.0))).collect()
+}
+/// Lettering coverage + outline, cached on the fields that shape them, so tail / bubble / colour edits do not lay out and dilate the text again.
+type Letters = std::rc::Rc<(usize, usize, Vec<f32>, Option<Vec<f32>>)>;
+fn letters(t: &TextDef) -> Letters {
+    thread_local! { static CACHE: std::cell::RefCell<Vec<(Vec<u32>, String, String, Letters)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    let key: Vec<u32> = [t.size, t.outline, t.italic, t.line, t.wrap].iter().map(|f| f.to_bits()).collect();
+    if let Some(hit) = CACHE.with(|c| c.borrow().iter().find(|e| e.0 == key && e.1 == t.text && e.2 == t.font).map(|e| e.3.clone())) { return hit; }
+    let (lw, lh, la) = letter(t); let outl = if t.outline > 0.0 { Some(dilate(&la, lw, lh, t.outline)) } else { None }; let v: Letters = std::rc::Rc::new((lw, lh, la, outl));
+    CACHE.with(|c| { let mut c = c.borrow_mut(); c.insert(0, (key, t.text.clone(), t.font.clone(), v.clone())); c.truncate(6); }); v
 }
 fn sd_ellipse(p: [f32; 2], r: [f32; 2]) -> f32 { let k = ((p[0] / r[0]).powi(2) + (p[1] / r[1]).powi(2)).sqrt(); (k - 1.0) * r[0].min(r[1]) }
 fn sd_round_rect(p: [f32; 2], b: [f32; 2], rad: f32) -> f32 { let q = [p[0].abs() - b[0] + rad, p[1].abs() - b[1] + rad]; let o = [q[0].max(0.0), q[1].max(0.0)]; o[0].hypot(o[1]) + q[0].max(q[1]).min(0.0) - rad }
@@ -99,7 +120,7 @@ fn sd_tri(p: [f32; 2], a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
 }
 /// Rasterise to straight RGBA. Returns (w, h, rgba, bubble centre in image px from the top-left).
 pub fn render(t: &TextDef) -> (u32, u32, Vec<u8>, [f32; 2]) {
-    let (lw, lh, la) = letter(t); let outl = if t.outline > 0.0 { Some(dilate(&la, lw, lh, t.outline)) } else { None };
+    let lt = letters(t); let (lw, lh, la, outl) = (lt.0, lt.1, &lt.2, &lt.3);
     let (hw, hh) = (lw as f32 / 2.0, lh as f32 / 2.0); let pad = t.pad.max(0.0);
     let (bw, bh) = match t.bubble { Bubble::Speech | Bubble::Whisper | Bubble::Thought => ((hw + pad) * 1.3, (hh + pad) * 1.3), Bubble::Shout => ((hw + pad) * 1.45, (hh + pad) * 1.5), Bubble::Plain => (hw, hh), _ => (hw + pad, hh + pad) };
     let tail = if t.bubble.has_tail() { Some([t.tail[0], -t.tail[1]]) } else { None }; // image space: y down
@@ -128,40 +149,64 @@ pub fn render(t: &TextDef) -> (u32, u32, Vec<u8>, [f32; 2]) {
             if t.bubble == Bubble::Whisper { let a = p[1].atan2(p[0]); if ((a * (bw + bh) / 14.0).sin()) < 0.0 { band = 0.0; } }
             over(dst, t.border, band); }
         let (lx, ly) = (x as f32 - (c[0] - hw), y as f32 - (c[1] - hh)); if lx >= 0.0 && ly >= 0.0 && (lx as usize) < lw && (ly as usize) < lh { let j = ly as usize * lw + lx as usize;
-            if let Some(o) = &outl { over(dst, t.outline_color, o[j]); } over(dst, t.color, la[j]); }
+            if let Some(o) = outl { over(dst, t.outline_color, o[j]); } over(dst, t.color, la[j]); }
     } }
     (w as u32, h as u32, px, c)
 }
 
+/// Layer name for a text: "Speech: first line" / "Text: first line".
+pub fn layer_name(td: &TextDef) -> String { let nm = td.text.lines().next().unwrap_or("").chars().take(40).collect::<String>(); if td.bubble == Bubble::Plain { format!("Text: {nm}") } else { format!("{}: {nm}", td.bubble.label()) } }
+impl Doc {
+    /// Re-rasterise text layer `id` from its `TextDef` into the layer: only the pixels, size, pick mask, pivot (the bubble centre stays where it is
+    /// in the world) and `src` change; tint, effects, clip, masks, skin and the mesh are kept. `live` = an interactive edit: a contour mesh is
+    /// re-fitted to the new shape (re-skinned with `sharp`); otherwise (undo / load) the stored mesh is authoritative and only rebuilt.
+    pub fn apply_text(&mut self, g: &Gpu, id: Id, sharp: f32, live: bool) -> bool {
+        let Some(td) = self.ext.texts.get(&id).cloned() else { return false }; if id >= self.nodes.len() || self.layer(id).is_none() { return false; }
+        let (w, h, px, c) = render(&td);
+        let contour = { let l = self.layer_mut(id).unwrap();
+            l.color = GpuTex::rgba8(g, w, h, &px); l.w = w; l.h = h; l.pick = PickMask::from_rgba(w, h, &px); l.pivot = [c[0] / w as f32, 1.0 - c[1] / h as f32];
+            if live && l.mesh.is_contour() { Some((l.mesh.detail, l.mesh.density, l.mesh.margin)) } else { l.rebuild_geo(g); None } };
+        if let Some((d, de, m)) = contour { let a: Vec<u8> = px.chunks_exact(4).map(|p| p[3]).collect(); if self.set_contour_alpha(g, id, &a, d, de, m, sharp).is_err() { if let Some(l) = self.layer_mut(id) { l.rebuild_geo(g); } } }
+        self.update_src(id); self.ext.text_drawn.insert(id, td); true
+    }
+    /// After undo / redo / load: re-rasterise every text layer whose pixels were not drawn from its current `TextDef`.
+    pub fn fix_texts(&mut self, g: &Gpu) {
+        let texts = &self.ext.texts; self.ext.text_drawn.retain(|k, _| texts.contains_key(k));
+        let stale: Vec<Id> = self.ext.texts.iter().filter(|(id, td)| self.ext.text_drawn.get(id) != Some(*td)).map(|(id, _)| *id).collect();
+        for id in stale { self.apply_text(g, id, 2.0, false); }
+    }
+}
+
 impl Rig2d {
-    /// Re-rasterise text layer `id` from its `TextDef`, keeping the bubble centre where it is in the world.
+    /// Re-rasterise text layer `id` from its `TextDef`, keeping the bubble centre where it is in the world (and everything else about the layer).
     pub(super) fn rebuild_text(&mut self, id: Id) {
-        let Some(td) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return }; let (w, h, px, c) = render(&td);
-        let g = self.gpu.clone(); let Some(doc) = self.doc.as_ref() else { return }; let Some(n) = doc.nodes.get(id) else { return };
-        let mut node = self.blank_layer(&n.name, n.parent, n.xf, w, h, GpuTex::rgba8(&g, w, h, &px), Some(&px));
-        let bones = doc.layer(id).and_then(|l| l.bind.as_ref()).map(|b| b.bones.clone()); let (blend, hidden) = (doc.layer(id).map_or(Blend::Normal, |l| l.blend), n.hidden);
-        if let Kind::Layer(l) = &mut node.kind { l.pivot = [c[0] / w as f32, 1.0 - c[1] / h as f32]; l.blend = blend; } node.hidden = hidden;
-        let sharp = self.sharp; let doc = self.doc.as_mut().unwrap(); doc.nodes[id] = node; doc.update_src(id); if let Some(b) = bones { doc.auto_bind(id, &b, sharp); }
-        bump_rev(); self.dirty = true; self.refresh_pose();
+        let (g, sharp) = (self.gpu.clone(), self.sharp); let Some(doc) = self.doc.as_mut() else { return };
+        if doc.apply_text(&g, id, sharp, true) { bump_rev(); self.dirty = true; self.refresh_pose(); }
     }
     /// New text / bubble layer at `at` (inside the selected group, or next to the selected layer).
     pub(super) fn add_text(&mut self, at: V2, td: TextDef) {
         let g = self.gpu.clone(); let (w, h, px, c) = render(&td); let sel = self.sel; let Some(doc) = self.doc.as_ref() else { return };
         let parent = match sel { Sel::Node(i) if i < doc.nodes.len() => if matches!(doc.nodes[i].kind, Kind::Group { .. }) { Some(i) } else { doc.nodes[i].parent }, _ => None };
         let pw = parent.and_then(|p| self.pose.as_ref().and_then(|ps| ps.nodes.get(p)).map(|n| n.world)).unwrap_or(IDENT); let l = apply(&inv(&pw), at[0], at[1]);
-        let name = if td.bubble == Bubble::Plain { format!("Text: {}", td.text.lines().next().unwrap_or("")) } else { format!("{}: {}", td.bubble.label(), td.text.lines().next().unwrap_or("")) };
+        let name = layer_name(&td);
         let mut node = self.blank_layer(&name, parent, Xf { x: l[0], y: l[1], ..Default::default() }, w, h, GpuTex::rgba8(&g, w, h, &px), Some(&px));
         if let Kind::Layer(ld) = &mut node.kind { ld.pivot = [c[0] / w as f32, 1.0 - c[1] / h as f32]; }
         let doc = self.doc.as_mut().unwrap(); let id = doc.nodes.len(); doc.nodes.push(node);
         match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children.push(id) }, None => doc.roots.push(id) }
-        doc.update_src(id); doc.ext.texts.insert(id, td); self.sel_only(Sel::Node(id)); self.text_edit = Some(id);
+        doc.update_src(id); doc.ext.text_drawn.insert(id, td.clone()); doc.ext.texts.insert(id, td); self.sel_only(Sel::Node(id)); self.text_edit = Some(id);
         self.status = "Text added: type in the box, drag the white dot to aim the tail. Styles in the bar above / the inspector.".into(); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     pub(super) fn text_tail_world(&self, id: Id) -> Option<V2> {
         let td = self.doc.as_ref()?.ext.texts.get(&id)?; if !td.bubble.has_tail() { return None; } let m = self.pose.as_ref()?.nodes.get(id)?.world; Some(apply(&m, td.tail[0], td.tail[1]))
     }
     /// Canvas side of text layers: drag the tail tip, and the in-place editor box next to the selected text.
+    /// Is the in-place text editor showing (see `text_overlay`)?
+    fn text_editor_open(&self) -> bool { let Sel::Node(id) = self.sel else { return false }; (self.text_edit == Some(id) || self.tool == Tool::Text) && self.doc.as_ref().is_some_and(|d| d.ext.texts.contains_key(&id)) }
     pub(super) fn text_interact(&mut self, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
+        // with the editor open, a click on empty canvas (or on a non-text layer) with the Text tool only closes it; the next click places a new bubble
+        if self.tool == Tool::Text && resp.clicked() && self.text_editor_open() { if let Some(p) = resp.interact_pointer_pos() {
+            let hit = self.pick(self.s2w(origin, p)).filter(|i| self.doc.as_ref().is_some_and(|d| d.ext.texts.contains_key(i)));
+            if hit.is_none() { self.text_edit = None; self.text_drag = false; self.sel_only(Sel::None); self.status = "Text editor closed. Click again to place a new bubble.".into(); return true; } } }
         let Sel::Node(id) = self.sel else { self.text_edit = None; return false }; if !self.doc.as_ref().is_some_and(|d| d.ext.texts.contains_key(&id)) { self.text_edit = None; return false; }
         if resp.double_clicked() { if let Some(p) = resp.interact_pointer_pos() { if self.pick(self.s2w(origin, p)) == Some(id) { self.text_edit = Some(id); self.text_focus = true; return true; } } }
         if let Some(tp) = self.text_tail_world(id) {
@@ -175,14 +220,18 @@ impl Rig2d {
         let Sel::Node(id) = self.sel else { return }; let Some(td) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return };
         if let Some(tp) = self.text_tail_world(id) { let s = self.w2s(origin, tp); painter.circle_filled(s, 6.0, Color32::WHITE); painter.circle_stroke(s, 6.0, Stroke::new(1.5, Color32::BLACK)); }
         if self.text_edit != Some(id) && self.tool != Tool::Text { return; }
-        let Some(m) = self.pose.as_ref().and_then(|ps| ps.nodes.get(id)).map(|n| n.world) else { return }; let at = self.w2s(origin, [m[4], m[5]]);
+        // below the layer's screen bounds (the tail included), so the box never covers the bubble being edited; kept inside the canvas
+        let Some(m) = self.pose.as_ref().and_then(|ps| ps.nodes.get(id)).map(|n| n.world) else { return };
+        let pts: Vec<Pos2> = match self.layer_world.iter().find(|(i, _)| *i == id) { Some((_, v)) if !v.is_empty() => v.iter().map(|q| self.w2s(origin, *q)).collect(), _ => vec![self.w2s(origin, [m[4], m[5]])] };
+        let (x0, x1, y1) = pts.iter().fold((f32::MAX, f32::MIN, f32::MIN), |a, p| (a.0.min(p.x), a.1.max(p.x), a.2.max(p.y))); let clip = painter.clip_rect();
+        let at = pos2(((x0 + x1) / 2.0 - 140.0).clamp(clip.min.x + 4.0, (clip.max.x - 290.0).max(clip.min.x + 4.0)), (y1 + 12.0).min(clip.max.y - 110.0).max(clip.min.y + 4.0));
         let mut txt = td.text.clone(); let mut changed = false; let mut done = false;
-        egui::Area::new(egui::Id::new(("rig2d_textedit", id))).fixed_pos(at + vec2(-130.0, 40.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::new(("rig2d_textedit", id))).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| { let r = ui.add(egui::TextEdit::multiline(&mut txt).desired_width(260.0).desired_rows(2).hint_text("Type here (Enter = new line)"));
                 if self.text_focus { r.request_focus(); self.text_focus = false; } changed = r.changed(); done = r.lost_focus();
                 ui.horizontal(|ui| { for b in Bubble::ALL { if ui.selectable_label(td.bubble == b, b.label()).clicked() { if let Some(t) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) { t.bubble = b; } changed = true; done = true; } } }); });
         });
-        if changed { if let Some(t) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) { t.text = txt.clone(); } let nm = txt.lines().next().unwrap_or("").to_string(); if let Some(d) = self.doc.as_mut() { let b = d.ext.texts.get(&id).map(|t| t.bubble).unwrap_or_default(); d.nodes[id].name = if b == Bubble::Plain { format!("Text: {nm}") } else { format!("{}: {nm}", b.label()) }; } self.rebuild_text(id); }
+        if changed { if let Some(d) = self.doc.as_mut() { if let Some(t) = d.ext.texts.get_mut(&id) { t.text = txt.clone(); let nm = layer_name(t); d.nodes[id].name = nm; } } self.rebuild_text(id); }
         if done { self.commit(); }
     }
     pub(super) fn text_options_bar(&mut self, ui: &mut egui::Ui) {
@@ -206,7 +255,11 @@ impl Rig2d {
         ui.horizontal(|ui| { done |= col(ui, &mut t.color, "letters"); done |= col(ui, &mut t.outline_color, "letter outline"); });
         sl!(t.size, 8.0..=300.0, "size"); sl!(t.outline, 0.0..=16.0, "letter outline px"); sl!(t.italic, -0.4..=0.4, "slant"); sl!(t.wrap, 0.0..=2000.0, "wrap width (0 = none)"); sl!(t.line, 0.7..=2.0, "line spacing");
         if t.bubble != Bubble::Plain { ui.horizontal(|ui| { done |= col(ui, &mut t.fill, "bubble"); done |= col(ui, &mut t.border, "border"); }); sl!(t.border_w, 0.0..=16.0, "border px"); sl!(t.pad, 0.0..=120.0, "padding");
-            if t.bubble == Bubble::Shout { sl!(t.spikes, 4.0..=40.0, "spikes"); } if t.bubble.has_tail() { sl!(t.tail_w, 0.05..=0.9, "tail width"); } }
-        if t != t0 { if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) { *x = t; } self.rebuild_text(id); if done { self.commit(); } }
+            if t.bubble == Bubble::Shout { sl!(t.spikes, 4.0..=40.0, "spikes"); } if t.bubble.has_tail() && t.bubble != Bubble::Thought { sl!(t.tail_w, 0.05..=0.9, "tail width"); } }
+        if t != t0 { let rename = t.text != t0.text || t.bubble != t0.bubble;
+            if let Some(d) = self.doc.as_mut() { let first = t0.text.lines().next().unwrap_or(""); let auto = [layer_name(&t0), format!("Text: {first}"), format!("{}: {first}", t0.bubble.label())];   // only names the app gave it
+                if rename && d.nodes.get(id).is_some_and(|n| auto.contains(&n.name)) { d.nodes[id].name = layer_name(&t); } if let Some(x) = d.ext.texts.get_mut(&id) { *x = t; } }
+            self.rebuild_text(id); }
+        if done { self.commit(); }
     }
 }

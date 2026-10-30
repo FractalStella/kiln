@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi;
+ mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod chrome; mod multi; mod inspector; mod canvasbar;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole, Text }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -16,7 +16,7 @@ use crate::theme;
 enum Drag {
     Pan, Move { t: Target, w0: V2, x0: f32, y0: f32, pw: Aff }, Rot { t: Target, rot0: f32, a0: f32 }, Scale { t: Target, sx0: f32, sy0: f32, d0: f32 },
     BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
-     Mesh(meshui::MDrag), Paint, Key, Ext, Group(selection::GroupDrag), Band,
+     Mesh(meshui::MDrag), Paint, Key, Ext, Group(selection::GroupDrag), Band, Pivot { id: Id, w: V2 },
 }
 
 pub struct Rig2d {
@@ -48,7 +48,7 @@ impl Rig2d {
     }
     fn poll_loading(&mut self) {
         let Some((path, rx, t0)) = &self.loading else { return };
-        let Ok(res) = rx.try_recv() else { return };
+        let res = match rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return, Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("the importer stopped unexpectedly (the file may be corrupt)")) };
         let (path, t0) = (path.clone(), *t0); self.loading = None;
         match res {
             Ok(imp) => {
@@ -70,8 +70,10 @@ impl Rig2d {
         if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); if self.undo.len() > 200 { self.undo.remove(0); } }
         self.dirty = true;
     }
-    fn do_undo(&mut self) { if self.undo.len() > 1 { let cur = self.undo.pop().unwrap(); self.redo.push(cur); let s = self.undo.last().unwrap().clone(); if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.dirty = true; self.fix_sel(); } }
-    fn do_redo(&mut self) { if let Some(s) = self.redo.pop() { if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.undo.push(s); self.dirty = true; self.fix_sel(); } }
+    fn do_undo(&mut self) { self.cancel_drag(); if self.undo.len() > 1 { let cur = self.undo.pop().unwrap(); self.redo.push(cur); let s = self.undo.last().unwrap().clone(); if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.dirty = true; self.fix_sel(); } }
+    fn do_redo(&mut self) { self.cancel_drag(); if let Some(s) = self.redo.pop() { if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.undo.push(s); self.dirty = true; self.fix_sel(); } }
+    /// Undo / redo during a canvas drag: drop the drag so its stale start state is never committed on release.
+    fn cancel_drag(&mut self) { self.drag = None; self.multi.band = None; }
     fn fix_sel(&mut self) {
         let Some(d) = &self.doc else { return };
         match self.sel { Sel::Node(i) if i >= d.nodes.len() => self.sel = Sel::None, Sel::Bone(b) if !d.bones.iter().any(|x| x.id == b) => self.sel = Sel::None, _ => {} }
@@ -224,23 +226,34 @@ impl Rig2d {
         if doc.ext.scene.attach.contains_key(&id) { doc.ext.scene.attach.remove(&id); }   // moving a layer to another group ends its bone attachment (its position was already computed for the new parent)
         let n = &mut doc.nodes[id]; n.parent = new_parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy; self.commit();
     }
+    /// Dissolve a group: its children take its place in the parent (same draw order, same on-screen pose), only the group goes. One undo step.
     fn ungroup(&mut self, id: Id) {
-        let Some(doc) = self.doc.as_mut() else { return }; let Kind::Group { children } = &doc.nodes[id].kind else { return }; let kids = children.clone(); let parent = doc.nodes[id].parent;
-        for k in kids { let _ = k; }
-        self.sel = Sel::Node(id); if let Some(d) = self.doc.as_mut() { d.ext.deform.remove(&id); }
-        let kids: Vec<Id> = self.doc.as_ref().unwrap().children(id).to_vec();
-        for k in kids { self.reparent(k, parent); }
-        self.delete_sel();
+        let Some(doc) = self.doc.as_mut() else { return }; if id >= doc.nodes.len() || doc.ext.scene.cameras.contains_key(&id) { return; }
+        let Kind::Group { children } = &doc.nodes[id].kind else { return }; let kids = children.clone(); let parent = doc.nodes[id].parent;
+        let rest = doc.eval_pose(None, 0.0); let ipw = inv(&parent.map_or(IDENT, |p| rest.nodes[p].world));
+        for &k in &kids { let d = decompose(&mul(&ipw, &rest.nodes[k].world)); let n = &mut doc.nodes[k]; n.parent = parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy; }
+        if let Kind::Group { children } = &mut doc.nodes[id].kind { children.clear(); }
+        let sib = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots };
+        let at = sib.iter().position(|x| *x == id).unwrap_or(sib.len()); sib.retain(|x| *x != id); let at = at.min(sib.len()); for (k, c) in kids.iter().enumerate() { sib.insert(at + k, *c); }
+        doc.nodes[id].parent = None; doc.ext.deform.remove(&id); doc.ext.groups.remove(&id); doc.ext.rigx.switches.remove(&id); doc.ext.locked.remove(&id); doc.ext.scene.attach.remove(&id);
+        doc.ext.masks.retain(|m| m.target != id); for a in &mut doc.anims { a.nodes.remove(&id); }
+        let n = kids.len(); self.set_items(kids, vec![], None); self.status = format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     fn create_bone(&mut self, head: V2, tail: V2, parent: Option<u32>) {
         let (Some(doc), Some(pose)) = (self.doc.as_mut(), self.pose.as_ref()) else { return };
         let pw = parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |b| b.world); let iv = inv(&pw);
         let lh = apply(&iv, head[0], head[1]); let dir = [tail[0] - head[0], tail[1] - head[1]]; let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
-        let id = doc.new_id(); let n = doc.bones.len() + 1;
+        let id = doc.new_id(); let n = doc.bones.len() + 1; if !self.bind_set.is_empty() { self.bind_set.insert(id); }   // ticked bone sets keep up with new bones
         doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
         self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose();
         let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = format!("New bone joined {g} deform group(s): re-skinned"); self.refresh_pose(); }
         self.commit();
+    }
+    /// Move a layer's pivot to the world point `w` (Pivot tool click, Alt-drag of the origin cross).
+    fn pivot_at_world(&mut self, id: Id, w: V2) {
+        let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return }; let Some(l) = doc.layer(id) else { return }; if id >= pose.nodes.len() { return; }
+        let loc = apply(&inv(&pose.nodes[id].world), w[0], w[1]); let (px, py, lw, lh) = (l.pivot[0], l.pivot[1], l.w as f32, l.h as f32);
+        self.set_pivot(id, loc[0] / lw + px, loc[1] / lh + py);
     }
     fn set_pivot(&mut self, id: Id, nx: f32, ny: f32) {
         let Some(doc) = self.doc.as_mut() else { return };
@@ -266,7 +279,6 @@ impl Rig2d {
         // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
         if let Some(id) = ctx.memory(|m| m.focused()) { if !ctx.text_edit_focused() { ctx.memory_mut(|m| m.surrender_focus(id)); } }
         let typing = ctx.text_edit_focused(); let modal = self.multi.confirm; self.multi.mods = ctx.input(|i| i.modifiers);
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) { self.open_dialog(); }
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover { self.select_all_layers(); }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::D)) { self.duplicate_selection(); }
@@ -292,7 +304,7 @@ impl Rig2d {
 
         self.multi.tl_hover = false; self.multi.scene_hover = false;
         egui::Panel::top("top").show(ui, |ui| self.toolbar(ui));
-        if self.is_ext_tool() { egui::Panel::top("ext_options").show(ui, |ui| self.ext_options_bar(ui)); }
+        if self.has_options_bar() { egui::Panel::top("ext_options").show(ui, |ui| self.ext_options_bar(ui)); }
         self.status_bar(ui);
         egui::Panel::bottom("timeline").default_size(360.0).min_size(300.0).show(ui, |ui| { self.timeline(ui); });
         egui::Panel::left("layers").default_size(360.0).show(ui, |ui| self.layers_panel(ui));
@@ -373,13 +385,13 @@ impl Rig2d {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In ANIMATE mode you are asked first.").clicked() { self.request_delete(); }
                 if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
-                if theme::tool_button(ui, "effect", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
+                if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
                 if theme::tool_button(ui, "group", false, "Group", "Ctrl+G", "Put the selected layers into a new group. With nothing selected, adds an empty group.").clicked() { self.group_selection(); }
-                if theme::tool_button(ui, "switch", false, "Switch", "", "Switch folder: wraps the selected layer or group as an option of which only one is shown. Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty switch folder.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
+                if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
             });
         });
-        egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } });
-        ui.separator(); ui.horizontal(|ui| { ui.heading("Bones"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "delete", false, "Delete bones", "Del", "Delete the selected bones and their children.").clicked() { if !self.sel_items().1.is_empty() { self.request_delete(); } } }); });
+        egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } }); self.apply_layer_drop();
+        ui.separator(); ui.horizontal(|ui| { ui.heading("Bones"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "delete", false, "Delete bones", "Del", "Delete the selected bones and their children (selected layers are kept).").clicked() { let b = self.sel_items().1; if !b.is_empty() { self.set_items(vec![], b, None); self.request_delete(); } } }); });
         egui::ScrollArea::vertical().id_salt("bones_scroll").show(ui, |ui| {
             self.bones_list(ui);
         });
@@ -435,7 +447,8 @@ impl Rig2d {
         fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
         let _ = pose;
         self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin); self.camera_overlay(&painter, origin); self.text_overlay(ui, &painter, origin);
-        if self.drag.is_none() && !resp.dragged() { self.action_bar(ui, origin, rect); }
+        if let Some(Drag::Pivot { w, .. }) = &self.drag { let p = self.w2s(origin, *w); painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::EMBER_HI)); painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::EMBER_HI)); painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::EMBER_HI)); }
+        if self.drag.is_none() && !resp.dragged() { self.action_bar(ui, origin, rect); self.canvas_bar(ui, origin, rect); }
         self.smart_overlay(&painter, origin, resp.hover_pos().or(ptr));
         if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } }
     }
@@ -444,9 +457,7 @@ impl Rig2d {
         let w = self.s2w(origin, p);
         match self.tool {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_click(origin, p),
-            Tool::Pivot => if let Sel::Node(id) = self.sel { if let (Some(doc), Some(pose)) = (&self.doc, &self.pose) { if let Some(l) = doc.layer(id) {
-                let loc = apply(&inv(&pose.nodes[id].world), w[0], w[1]); let (px, py) = (l.pivot[0], l.pivot[1]);
-                self.set_pivot(id, (loc[0] / l.w as f32) + px, (loc[1] / l.h as f32) + py); } } },
+            Tool::Pivot => if let Sel::Node(id) = self.sel { self.pivot_at_world(id, w); },
             Tool::Weights => {
                 if let Some(b) = self.hit_bone(origin, p) { self.wp_bone = Some(b); return; }
                 if let Sel::Node(id) = self.sel { if self.wp_bone.is_some() && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some_and(|l| l.bind.is_some())) && self.pick(w) == Some(id) { self.paint_weights(origin, p); self.commit(); return; } }
@@ -471,7 +482,7 @@ impl Rig2d {
                 self.drag = Some(Drag::BoneDraw { head, tail: head, parent }); }
             Tool::Weights => {
                 if let Sel::Node(id) = self.sel { if self.wp_bone.is_some() && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some_and(|l| l.bind.is_some())) { self.drag = Some(Drag::Paint); self.paint_weights(origin, p); return; } }
-                self.status = "Weights: select a skinned layer, pick the bone to paint in the inspector (or click a bone), then drag over the mesh".into(); self.drag = Some(Drag::Pan);
+                self.status = "Weights: select a skinned layer, pick the bone in the tool bar (or click a bone), then drag over the mesh".into(); self.drag = Some(Drag::Pan);
             }
             Tool::Mesh => self.mesh_drag_begin(origin, p),
             _ => {
@@ -483,7 +494,7 @@ impl Rig2d {
                         if !locked {
                             if (p - r).length() < 10.0 { self.drag = Some(Drag::Rot { t, rot0: self.cur_val(t, Chan::Rot), a0: (o.y - p.y).atan2(p.x - o.x) }); return; }
                             if (p - s).length() < 10.0 { self.drag = Some(Drag::Scale { t, sx0: self.cur_val(t, Chan::Sx), sy0: self.cur_val(t, Chan::Sy), d0: (p - o).length().max(1.0) }); return; }
-                            if (p - o).length() < 12.0 { self.begin_move(t, w); return; }
+                            if (p - o).length() < 12.0 { if self.multi.mods.alt && self.doc.as_ref().is_some_and(|d| d.layer(id).is_some()) { self.drag = Some(Drag::Pivot { id, w }); return; } self.begin_move(t, w); return; }
                         }
                     },
                     Sel::Bone(id) => if let (false, Some((h, t, _))) = (self.bone_locked(id), self.bone_ends(id)) {
@@ -531,8 +542,9 @@ impl Rig2d {
             Drag::Ext => self.ext_drag_move(origin, p),
             Drag::Group(g) => self.group_drag_update(g, origin, p),
             Drag::Band => self.band_update(p),
+            Drag::Pivot { .. } => {}
         }
-        if let Drag::BoneDraw { head, parent, .. } = &d { self.drag = Some(Drag::BoneDraw { head: *head, tail: w, parent: *parent }); } else { self.drag = Some(d); }
+        match &d { Drag::BoneDraw { head, parent, .. } => self.drag = Some(Drag::BoneDraw { head: *head, tail: w, parent: *parent }), Drag::Pivot { id, .. } => self.drag = Some(Drag::Pivot { id: *id, w }), _ => self.drag = Some(d) }
     }
     fn drag_end(&mut self) {
         let Some(d) = self.drag.take() else { return };
@@ -541,109 +553,13 @@ impl Rig2d {
             Drag::Pan | Drag::Key => {}
             Drag::Ext => self.ext_drag_end(),
             Drag::Band => self.band_end(),
+            Drag::Pivot { id, w } => self.pivot_at_world(id, w),
             _ => self.commit(),
         }
         self.dirty = true;
     }
 
     // ------------------------------------------------------------ inspector
-    fn chan_field(&mut self, ui: &mut egui::Ui, t: Target, c: Chan, speed: f32) {
-        let mut v = self.cur_val(t, c);
-        ui.horizontal(|ui| {
-            ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new(chrome::chan_name(c)).small())).on_hover_text(chrome::chan_help(c)); let r = ui.add(egui::DragValue::new(&mut v).speed(speed).max_decimals(2));
-            if r.changed() { self.set_chan(t, c, v); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
-            if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record a key for this value at the playhead").clicked() { self.set_chan(t, c, v); self.commit(); }
-        });
-    }
-    fn inspector(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Inspector"); self.multi_inspector(ui);
-        match self.sel {
-            Sel::None => { ui.weak("Select a layer, group or bone."); }
-            Sel::Bone(b) => {
-                let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
-                let mut name = bone.name.clone(); if ui.text_edit_singleline(&mut name).changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.name = name; } }
-                let t = Target::Bone(b); for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }); }
-                let mut len = bone.len; if ui.add(egui::DragValue::new(&mut len).speed(1.0).range(1.0..=10000.0).prefix("length ")).changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.len = len; } self.dirty = true; self.refresh_pose(); }
-                self.bone_attach_ui(ui, b);
-                self.bone_extras(ui, b);
-            }
-            Sel::Node(id) => self.node_inspector(ui, id),
-        }
-        ui.add_space(6.0); if chrome::sec(ui, "export", "Export", false) { self.export_ui(ui); }
-    }
-    fn node_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
-        let Some(doc) = &self.doc else { return }; if id >= doc.nodes.len() { return; }
-        let is_layer = doc.layer(id).is_some();
-        let mut name = doc.nodes[id].name.clone(); let mut hidden = doc.nodes[id].hidden;
-        if chrome::sec(ui, "node", if is_layer { "Layer" } else { "Group" }, true) {
-            if ui.text_edit_singleline(&mut name).changed() { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = name; } }
-            ui.horizontal(|ui| {
-                if self.mode == Mode::Animate { hidden = !self.own_visible(id); }
-                if ui.checkbox(&mut hidden, "Hidden (not drawn)").on_hover_text(if self.mode == Mode::Animate { "ANIMATE: records a stepped visibility key at the playhead" } else { "Hide this layer in the view and in exports" }).changed() { self.set_visible(id, !hidden); }
-                let own = self.doc.as_ref().is_some_and(|d| d.ext.locked.contains(&id)); let mut lk = own;
-                if ui.checkbox(&mut lk, "Locked").on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas; they stay editable here and in the lists").changed() { self.set_locks(&[id], &[], lk); }
-            });
-        }
-        let sn = { let (n, _) = self.sel_items(); if n.contains(&id) { n } else { vec![id] } };
-        self.text_inspector(ui, id);
-        if chrome::sec(ui, "opacity", if sn.len() > 1 { "Opacity (all selected)" } else { "Opacity" }, true) { self.opacity_slider(ui, &sn); }
-        self.camera_inspector(ui, id);
-        if chrome::sec(ui, "xf", "Transform (numbers)", false) { let t = Target::Node(id); for c in Chan::ALL { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy | Chan::Alpha) { 0.02 } else { 1.0 }); } }
-        // move between groups
-        let groups: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && *i != id && self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some() && matches!(n.kind, Kind::Group { .. }) && *i != id).map(|(i, n)| (i, n.name.clone())).collect();
-        let hier = chrome::sec(ui, "hier", "Hierarchy & draw order", false);
-        if hier { ui.horizontal(|ui| { ui.menu_button("Move to group...", |ui| { if ui.button("(none)").clicked() { self.reparent(id, None); ui.close(); } for (gid, gn) in &groups { if ui.button(gn).clicked() { self.reparent(id, Some(*gid)); ui.close(); } } });
-            if ui.small_button("Up").on_hover_text("Move above its neighbour in the draw order").clicked() { self.move_in_parent(id, 1); } if ui.small_button("Down").on_hover_text("Move below its neighbour in the draw order").clicked() { self.move_in_parent(id, -1); }
-            if !is_layer && ui.small_button("Ungroup").clicked() { self.ungroup(id); } }); }
-        if chrome::sec(ui, "attach", "Attach to bone", false) { self.attach_ui(ui, &[id]); }
-        self.ext_inspector(ui, id);
-        self.rigx_inspector(ui, id);
-        if !is_layer { self.group_blend_ui(ui, id); return; }
-        if self.doc.as_ref().is_some_and(|d| d.fx.is_effect(id)) { fx_layers::effect_inspector(self, ui, id); return; }
-        ui.separator();
-        let (mut blend, mut cols, mut rows_n) = { let l = self.doc.as_ref().unwrap().layer(id).unwrap(); (l.blend, l.mesh.cols, l.mesh.rows) };
-        let before = blend;
-        if chrome::sec(ui, "blend", if blend == Blend::Normal { "Blending".to_string() } else { format!("Blending: {}", blend.label()) }.as_str(), false) {
-            egui::ComboBox::from_label("Blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } });
-            if blend != before { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = blend; } self.commit(); }
-            if blend != Blend::Normal { ui.weak("Blend modes show in the preview and sprite sheets. glTF has none, so .glb export uses Normal."); }
-        }
-        self.mesh_inspector(ui, id);
-        // effects
-        let n_fx0 = self.doc.as_ref().unwrap().layer(id).map_or(0, |l| l.fx.len());
-        if !chrome::sec(ui, "lfx", &if n_fx0 > 0 { format!("Effects ({n_fx0})") } else { "Effects".to_string() }, n_fx0 > 0) { fx_layers::layer_shader_section(self, ui, id); return; }
-        ui.horizontal(|ui| { ui.strong("Effects"); ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(egui::RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.commit(); ui.close(); } } } }); });
-        if !self.show_anim() { ui.weak("Effects preview while playing (Space) or in ANIMATE mode."); }
-        let n_fx = self.doc.as_ref().unwrap().layer(id).map_or(0, |l| l.fx.len()); let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
-        for i in 0..n_fx {
-            let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break }; let fx = &mut l.fx[i]; let Some(def) = fx_def(&fx.ty) else { continue };
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.horizontal(|ui| { let on = ui.checkbox(&mut fx.on, "").changed(); changed |= on; committed |= on; ui.label(egui::RichText::new(def.label).strong().color(accent())).on_hover_text(def.desc); if ui.small_button("x").clicked() { remove = Some(i); } });
-                for p in def.params {
-                    let mut v = fx.param(p.key);
-                    if !p.choice.is_empty() { let mut ix = v as usize; egui::ComboBox::from_id_salt((id, i, p.key)).selected_text(p.choice[ix.min(p.choice.len() - 1)]).show_ui(ui, |ui| { for (k, c) in p.choice.iter().enumerate() { if ui.selectable_value(&mut ix, k, *c).changed() { committed = true; } } }); if ix as f32 != v { fx.p.insert(p.key.into(), ix as f32); changed = true; } }
-                    else { let r = ui.add(egui::Slider::new(&mut v, p.min..=p.max).text(p.label)); if r.changed() { fx.p.insert(p.key.into(), v); changed = true; } if r.drag_stopped() { committed = true; } }
-                }
-                if fx.ty == "tint" { let mut c = egui::Color32::from_rgb((fx.color[0] * 255.0) as u8, (fx.color[1] * 255.0) as u8, (fx.color[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { fx.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; changed = true; committed = true; } }
-                let r1 = ui.add(egui::Slider::new(&mut fx.amount, 0.0..=3.0).text("amount")); let r2 = ui.add(egui::DragValue::new(&mut fx.start).speed(0.05).range(0.0..=600.0).prefix("from ")); let r3 = ui.add(egui::DragValue::new(&mut fx.end).speed(0.05).range(0.0..=600.0).prefix("to "));
-                changed |= r1.changed() || r2.changed() || r3.changed(); committed |= r1.drag_stopped() || r2.lost_focus() || r3.lost_focus();
-            });
-        }
-        if let Some(i) = remove { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.remove(i); } changed = true; committed = true; }
-        if changed { bump_rev(); self.dirty = true; } if committed { self.commit(); }
-        fx_layers::layer_shader_section(self, ui, id);
-    }
-    /// Group compositing: an isolated group is composited on its own, then blended onto what is below with the group's opacity and blend mode.
-    fn group_blend_ui(&mut self, ui: &mut egui::Ui, id: Id) {
-        let Some(doc) = self.doc.as_ref() else { return }; let gp0 = doc.ext.groups.get(&id).copied().unwrap_or_default(); let mut gp = gp0;
-        if !chrome::sec(ui, "gblend", "Group blending", gp0 != GroupProps::default()) { return; }
-        let mut blend = gp.blend();
-        egui::ComboBox::from_label("Group blend mode").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } }).response
-            .on_hover_text("How the group's combined result is blended onto what is below it. Only takes effect when the group is isolated.");
-        gp.blend = blend.index();
-        ui.checkbox(&mut gp.isolated, "Isolate group").on_hover_text("On: the children are composited together first, then the group's opacity and blend mode apply to that result as a whole (Clip Studio folders, Photoshop groups). Off: children are drawn straight onto the layers below (\"pass through\").");
-        if gp != gp0 { if let Some(d) = self.doc.as_mut() { if gp == GroupProps::default() { d.ext.groups.remove(&id); } else { d.ext.groups.insert(id, gp); } } bump_rev(); self.dirty = true; self.commit(); }
-    }
     fn run_export(&mut self, kind: u8) {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
@@ -686,6 +602,7 @@ fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::co
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }

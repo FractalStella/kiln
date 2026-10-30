@@ -50,9 +50,13 @@ impl Rig2d {
         fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
                 ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0); ui.spacing_mut().item_spacing.x = 3.0;
-                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); }
-                    let nb = app.bound_count(*id); let txt = format!("{} {name}{}{}{}", if depth > 0 { "└" } else { "/" }, if *ph { "  ~" } else { "" }, if app.mirror_of(*id).is_some() { "  \u{21C6}" } else { "" }, if nb > 0 { format!("  [{nb}]") } else { String::new() });
-                    let r = ui.add(egui::Button::new(txt).selected(sb.contains(id)).sense(egui::Sense::click_and_drag())).on_hover_text(format!("{nb} layer(s) skinned to this bone. Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent."));
+                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if depth > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
+                    let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::EMBER_HI } else { theme::BONE2 };
+                    chrome::inline_glyph(ui, "bone", tint);
+                    let r = ui.add(egui::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
+                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::TEAL); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
+                    if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::BONE3); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
+                    if nb > 0 { let (rr, h) = ui.allocate_exact_size(vec2(26.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "box", rr.center() - vec2(5.0, 0.0), theme::BONE3); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(10.0), theme::BONE3); h.on_hover_text(format!("{nb} layer(s) skinned to this bone")); }
                     if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);
                     if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } }
@@ -63,30 +67,44 @@ impl Rig2d {
         walk(self, ui, &bones, None, 0, &mut drop, &sb, &order);
         if let Some((b, np)) = drop { self.reparent_bone(b, np); }
     }
-    pub(super) fn bone_extras(&mut self, ui: &mut egui::Ui, b: u32) {
+    /// Bone section: length and parent.
+    pub(super) fn bone_section(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(doc) = &self.doc else { return }; let Some(bone) = doc.bones.iter().find(|x| x.id == b).cloned() else { return };
+        if !chrome::sec(ui, "bone", "Bone", true) { return; }
         let banned: Vec<u32> = doc.bone_descendants(b).into_iter().map(|(i, _)| i).chain(std::iter::once(b)).collect();
         let cands: Vec<(u32, String)> = doc.bones.iter().filter(|x| !banned.contains(&x.id)).map(|x| (x.id, x.name.clone())).collect();
         let cur = bone.parent.and_then(|p| doc.bones.iter().find(|x| x.id == p)).map_or("(none)".to_string(), |x| x.name.clone());
+        let mut len = bone.len;
+        ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Length").small())); let r = ui.add(egui::DragValue::new(&mut len).speed(1.0).range(1.0..=10000.0).suffix(" px"));
+            if r.changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.len = len; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); } });
         let mut pick: Option<Option<u32>> = None;
-        ui.horizontal(|ui| { ui.label("Parent"); egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() { pick = Some(None); } for (id, n) in &cands { if ui.selectable_label(bone.parent == Some(*id), n).clicked() { pick = Some(Some(*id)); } } }); });
+        ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Parent").small())); egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() { pick = Some(None); } for (id, n) in &cands { if ui.selectable_label(bone.parent == Some(*id), n).clicked() { pick = Some(Some(*id)); } } }); });
         if let Some(np) = pick { self.reparent_bone(b, np); }
-        ui.separator(); ui.label(egui::RichText::new("Physics").strong()); let mut ph = bone.phys.clone(); let (mut changed, mut done) = (false, false);
-        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "simulate"); changed |= r.changed(); done |= r.changed(); let r = ui.checkbox(&mut ph.pin, "pin").on_hover_text("Pinned bones stay on their animated pose (but can still anchor a chain)"); changed |= r.changed(); done |= r.changed(); });
+        ui.horizontal(|ui| { if theme::icon_text_button(ui, "bone", "Draw child bone", false, "Bone tool: drag from this bone's tip to add a child (keep dragging for a chain)").clicked() { self.set_tool(Tool::Bone); } });
+    }
+    /// Physics section: on / off in the header line, presets first, sliders under Advanced.
+    pub(super) fn bone_physics(&mut self, ui: &mut egui::Ui, b: u32) {
+        let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
+        if !chrome::sec(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) { return; }
+        let mut ph = bone.phys.clone(); let (mut changed, mut done) = (false, false);
+        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "Simulate").on_hover_text("Jiggle, gravity and wind on this bone (previewed while playing / in ANIMATE, baked into exports)"); changed |= r.changed(); done |= r.changed();
+            let r = ui.checkbox(&mut ph.pin, "Keep animated pose").on_hover_text("This bone stays exactly on its animated pose (it can still anchor a simulated chain below it)"); changed |= r.changed(); done |= r.changed(); });
+        ui.label(egui::RichText::new("Presets (this bone and its children):").small().color(theme::BONE3));
+        ui.horizontal_wrapped(|ui| { for (name, tip) in phys::PRESETS { if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() { self.apply_phys_preset(b, name); } }
+            if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() { self.apply_phys_preset(b, ""); } });
         if ph.on {
-            macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(egui::Slider::new(&mut $v, $r).text($t)).on_hover_text($tip); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
-            sl!(ph.stiffness, 1.0..=400.0, "stiffness", "Spring strength pulling the bone back to its animated pose"); sl!(ph.damping, 0.0..=40.0, "damping", "Friction: higher settles faster"); sl!(ph.mass, 0.1..=10.0, "mass", "Heavier bones react slower to springs and wind");
-            sl!(ph.gravity, 0.0..=300.0, "gravity", "Pull strength; 0 = off"); sl!(ph.gravity_dir, -180.0..=180.0, "gravity dir °", "-90 = down");
-            sl!(ph.wind_mul, 0.0..=3.0, "global wind x", "How strongly the global wind (toolbar > Wind) pushes this bone: 1 = fully, 0 = not at all"); sl!(ph.wind, 0.0..=300.0, "own wind", "This bone's own wind force, added on top of the global wind; 0 = off"); sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right"); sl!(ph.wind_speed, 0.05..=4.0, "wind speed", "Gusts per second (snapped to whole cycles per loop in looping clips)"); sl!(ph.turbulence, 0.0..=1.0, "turbulence", "Irregularity of the gusts");
-            sl!(ph.chain, 0.0..=1.0, "chain", "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)");
-            let r = ui.checkbox(&mut ph.limit, "rotation limits"); changed |= r.changed(); done |= r.changed();
-            if ph.limit { sl!(ph.lim_min, -180.0..=0.0, "min °", "Most the bone may swing backwards from its pose"); sl!(ph.lim_max, 0.0..=180.0, "max °", "Most the bone may swing forwards"); }
+            egui::CollapsingHeader::new("Advanced").id_salt(("phys_adv", b)).show(ui, |ui| {
+                macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(egui::Slider::new(&mut $v, $r).text($t)).on_hover_text($tip); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+                sl!(ph.stiffness, 1.0..=400.0, "stiffness", "Spring strength pulling the bone back to its animated pose"); sl!(ph.damping, 0.0..=40.0, "damping", "Friction: higher settles faster"); sl!(ph.mass, 0.1..=10.0, "mass", "Heavier bones react slower to springs and wind");
+                sl!(ph.gravity, 0.0..=300.0, "gravity", "Pull strength; 0 = off"); sl!(ph.gravity_dir, -180.0..=180.0, "gravity dir °", "-90 = down");
+                sl!(ph.wind_mul, 0.0..=3.0, "global wind x", "How strongly the global wind (toolbar > Wind) pushes this bone: 1 = fully, 0 = not at all"); sl!(ph.wind, 0.0..=300.0, "own wind", "This bone's own wind force, added on top of the global wind; 0 = off"); sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right"); sl!(ph.wind_speed, 0.05..=4.0, "wind speed", "Gusts per second (snapped to whole cycles per loop in looping clips)"); sl!(ph.turbulence, 0.0..=1.0, "turbulence", "Irregularity of the gusts");
+                sl!(ph.chain, 0.0..=1.0, "follow-through", "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)");
+                let r = ui.checkbox(&mut ph.limit, "rotation limits"); changed |= r.changed(); done |= r.changed();
+                if ph.limit { sl!(ph.lim_min, -180.0..=0.0, "min °", "Most the bone may swing backwards from its pose"); sl!(ph.lim_max, 0.0..=180.0, "max °", "Most the bone may swing forwards"); }
+            });
         }
         if changed { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.phys = ph; } bump_rev(); self.dirty = true; self.refresh_pose(); }
         if done { self.commit(); }
-        ui.horizontal_wrapped(|ui| { for (name, tip) in phys::PRESETS { if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() { self.apply_phys_preset(b, name); } }
-            if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() { self.apply_phys_preset(b, ""); } });
-        if bone.phys.on && !self.show_anim() { ui.weak("Physics previews while playing (Space) or in ANIMATE mode, and is baked into exports."); }
     }
     pub(super) fn apply_phys_preset(&mut self, b: u32, name: &str) {
         let Some(doc) = self.doc.as_mut() else { return }; let mut list = vec![(b, 0usize)]; list.extend(doc.bone_descendants(b));

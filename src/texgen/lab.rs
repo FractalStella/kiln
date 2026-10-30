@@ -24,6 +24,13 @@ impl LabTex {
     pub fn upload(&self, g: &Gpu, rgba: &[u8]) {
         g.queue.write_texture(self.tex.as_image_copy(), rgba, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: Some(self.h) }, wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 });
     }
+    /// Upload only the sub-rectangle (x, y, w, h) of a full-size tightly packed RGBA image (the whole texture's worth of pixels).
+    pub fn upload_rect(&self, g: &Gpu, rgba: &[u8], x: u32, y: u32, w: u32, h: u32) {
+        let (w, h) = (w.min(self.w.saturating_sub(x)), h.min(self.h.saturating_sub(y))); if w == 0 || h == 0 { return; }
+        let off = ((y * self.w + x) * 4) as usize;
+        g.queue.write_texture(wgpu::TexelCopyTextureInfo { texture: &self.tex, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All }, &rgba[off..],
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+    }
     pub fn read(&self, g: &Gpu) -> Vec<u8> { g.read_tex(&GpuTex { tex: self.tex.clone(), view: self.view.clone(), w: self.w, h: self.h }, 4) }
 }
 

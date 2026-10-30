@@ -1,4 +1,4 @@
-// GPU linear-blend skinning: rest vertices (11 floats: pos, nrm, uv, col) -> the mesh's vertex buffer, in place of the CPU path.
+// GPU linear-blend skinning: rest vertices (11 floats: pos, nrm, uv, col) -> the mesh's vertex buffer (the viewport's only skinning path).
 struct SkinV { j: vec4<u32>, w: vec4<f32> };
 @group(0) @binding(0) var<storage, read> rest: array<f32>;
 @group(0) @binding(1) var<storage, read> sk: array<SkinV>;
@@ -14,6 +14,10 @@ struct SkinV { j: vec4<u32>, w: vec4<f32> };
   var m = mat4x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0)); var ws = 0.0;
   for (var k = 0u; k < 4u; k++) { let w = s.w[k]; let j = s.j[k]; if (w > 0.0 && j < nj) { m = m + mats[j] * w; ws += w; } }
   var pp = p.xyz; var nn = n.xyz;
-  if (ws > 1e-6) { m = m * (1.0 / ws); pp = (m * p).xyz; nn = normalize((m * n).xyz + vec3<f32>(0.0, 1e-9, 0.0)); }
+  if (ws > 1e-6) { m = m * (1.0 / ws); pp = (m * p).xyz;
+    // normals use the inverse-transpose of the blended 3x3 (cofactor matrix, sign-corrected): correct under non-uniform scale and mirroring
+    let a0 = m[0].xyz; let a1 = m[1].xyz; let a2 = m[2].xyz; let c0 = cross(a1, a2); let c1 = cross(a2, a0); let c2 = cross(a0, a1);
+    let sg = select(1.0, -1.0, dot(a0, c0) < 0.0); let tn = (c0 * n.x + c1 * n.y + c2 * n.z) * sg;
+    nn = select(nn, normalize(tn), dot(tn, tn) > 1e-20); }
   outv[b] = pp.x; outv[b + 1u] = pp.y; outv[b + 2u] = pp.z; outv[b + 3u] = nn.x; outv[b + 4u] = nn.y; outv[b + 5u] = nn.z;
 }

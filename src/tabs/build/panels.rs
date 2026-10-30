@@ -48,7 +48,8 @@ impl BuildTab {
     fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.horizontal_wrapped(|ui| {
             for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] { if ui.selectable_label(self.cam.view == v, v.label()).clicked() { self.cam.set_view(v); } }
-            ui.separator(); let fl = format!("FILTER: {}", self.view.filter.as_ref().map_or("none".to_string(), |f| f.name.clone())); ui.menu_button(fl, |ui| { ui.set_min_width(300.0); ui.weak("A look for the whole view (Manga, cel, pixel art, CRT...). Exported shaders: SHADERS > Screen FX."); crate::screenfx::filter::filter_ui(ui, "build", &mut self.view.filter); }); if crate::screenfx::filter::animates(&self.view.filter) { ui.ctx().request_repaint(); } ui.toggle_value(&mut self.view.helpers, "BONES & HELPERS").on_hover_text("Show bones, lights, cameras, markers, outlines and the grid. Off = clean view of just the models"); ui.toggle_value(&mut self.snap, "SNAP");
+            ui.separator(); ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "build", &mut self.view, render::ViewUi { game: true, xray: true, shading: true }); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
+            ui.toggle_value(&mut self.view.helpers, "HELPERS").on_hover_text("Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models"); ui.toggle_value(&mut self.snap, "SNAP");
             let mut g = scene.grid; egui::ComboBox::from_id_salt("grid").selected_text(format!("grid {g} m")).width(86.0).show_ui(ui, |ui| { for v in [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0] { ui.selectable_value(&mut g, v, format!("{v} m")); } });
             if g != scene.grid { scene.grid = g; self.commit(scene, "grid"); }
             ui.separator();
@@ -66,7 +67,8 @@ impl BuildTab {
         if self.undo.is_empty() { self.initialized = true; self.push_snap(scene, "open"); }
         let (rep, roots) = import::import_file(scene, cx.shared, p).map_err(|e| e.to_string())?;
         self.sel.mode = Mode::Object; self.sel.set_objs(roots, scene); if self.active_mat.is_none_or(|m| scene.mat(m).is_none()) { self.active_mat = scene.materials.first().map(|m| m.id); }
-        self.commit(scene, "import glb"); self.focus(scene); Ok(format!("Imported {}: {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
+        self.commit(scene, "import glb"); self.focus(scene); let warn = match rep.warnings.len() { 0 => String::new(), 1 => format!(" - warning: {}", rep.warnings[0]), n => format!(" - {n} warnings, first: {}", rep.warnings[0]) };
+        Ok(format!("Imported {}: {}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
     }
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
         let files = glb::godot_bundle(scene, shared, &format!("res://levels/{}", glb::slug(&scene.name)))?;
@@ -125,7 +127,7 @@ impl BuildTab {
         ui.separator();
         egui::ScrollArea::vertical().show(ui, |ui| match self.side {
             SideTab::Scene => { self.shelf(ui, scene, cx); self.scene_list(ui, scene); }
-            SideTab::Edit => { self.inspector(ui, scene); self.mesh_panel(ui, scene, cx); self.uv_panel(ui, scene, cx); self.shape_keys(ui, scene); }
+            SideTab::Edit => { self.inspector(ui, scene); self.mesh_panel(ui, scene, cx); self.shape_keys(ui, scene); }
             SideTab::Look => { self.material_panel(ui, scene, cx); self.paint_panel(ui, scene, cx); self.vcolor_panel(ui, scene); self.view_panel(ui, scene); self.env_panel(ui, scene); }
         });
     }
@@ -171,7 +173,7 @@ impl BuildTab {
         for (id, k) in toggles { if let Some(o) = scene.obj_mut(id) { if k == 0 { o.visible = !o.visible; } else { o.locked = !o.locked; } } scene.touch(); self.commit(scene, if k == 0 { "visibility" } else { "lock" }); }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); } if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); }
-            if ui.button("Join").clicked() { self.run(scene, |s, sel| ops::join(s, sel)); } if ui.button("Parent -> active").clicked() { self.run(scene, |s, sel| ops::parent_to_active(s, sel)); }
+            if ui.button("Join").clicked() { self.run(scene, |s, sel| ops::join(s, sel)); } if ui.button("Parent to active").clicked() { self.run(scene, |s, sel| ops::parent_to_active(s, sel)); }
             if ui.button("Unparent").clicked() { self.run(scene, |s, sel| ops::clear_parent(s, sel)); } if ui.button("Children").clicked() { ops::select_children(scene, &mut self.sel); }
         });
     }
@@ -195,41 +197,52 @@ impl BuildTab {
             for k in keys { ui.horizontal(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::new(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
-        if o.is_mesh() { ui.horizontal_wrapped(|ui| { if ui.button("Apply scale").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } if ui.button("Origin->center").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
+        if o.is_mesh() { ui.horizontal_wrapped(|ui| { if ui.button("Apply scale").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } if ui.button("Origin to centre").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
             if ui.button("Mirror X").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 0)); } if ui.button("Mirror Z").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 2)); } }); }
         if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; } if structural { scene.touch(); } else { scene.touch_xf(); } }
         if done && changed { self.commit(scene, "inspector"); }
     }
 
-    fn mesh_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
+    fn mesh_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.separator(); ui.label(egui::RichText::new("Edit geometry").strong());
         let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) else { ui.weak("Select a mesh. Tab toggles edit mode - 1 vert, 2 edge, 3 face."); return };
-        let (verts, faces) = (o.mesh.verts.len(), o.mesh.faces.len()); let (sym, smooth) = (o.sym_x, o.smooth);
+        let (verts, faces) = (o.mesh.verts.len(), o.mesh.faces.len()); let sym = o.sym_x; let skin = scene.skin_status(o);
         ui.small(format!("{verts} verts, {faces} faces"));
-        ui.horizontal(|ui| { ui.label("shading");
-            for (on, label, tip) in [(false, "Flat", "Hard faceted look"), (true, "Smooth", "Blender's Shade Smooth: normals averaged across faces less than 60 degrees apart (hard edges stay hard)")] {
-                if ui.selectable_label(smooth == on, label).on_hover_text(format!("{tip}. Applies to every selected mesh.")).clicked() && smooth != on {
-                    let ids: Vec<_> = self.sel.objs.clone(); for id in ids { if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) { o.smooth = on; o.rev = super::model::next_gen(); } } self.commit(scene, if on { "shade smooth" } else { "shade flat" }); } } });
-        if self.sel.mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit faces").clicked() { self.set_mode(scene, Mode::Face); } if ui.button("Edit verts").clicked() { self.set_mode(scene, Mode::Vertex); } if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); } }); return; }
-        ui.small(format!("{}: {} selected", self.sel.mode.label(), self.sel.sub_count()));
-        ui.horizontal(|ui| { ui.label("extrude"); ui.add(egui::DragValue::new(&mut self.extrude_dist).speed(0.05)); if ui.button("Go (S-E)").clicked() { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } });
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Inset").clicked() { let t = self.inset_t; self.run(scene, |s, sel| ops::inset(s, sel, t)); } if ui.button("Subdivide").clicked() { self.run(scene, |s, sel| ops::subdivide(s, sel)); }
-            if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); } if ui.button("Merge verts").clicked() { self.run(scene, |s, sel| ops::weld(s, sel, 0.02)); }
-            if ui.button("Make face").clicked() { let m = self.active_mat; self.run(scene, |s, sel| ops::make_face_from_verts(s, sel, m)); } if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); }
-            if ui.button("Separate (P)").clicked() { self.run(scene, |s, sel| ops::separate(s, sel)); } if ui.button("Snap->grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
-            if ui.button("Linked (L)").clicked() { ops::select_linked(scene, &mut self.sel); } if ui.button("Grow").clicked() { ops::grow(scene, &mut self.sel); } if ui.button("Invert").clicked() { ops::invert(scene, &mut self.sel); }
-            if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); } });
-        ui.horizontal(|ui| { ui.label("bevel"); ui.add(egui::DragValue::new(&mut self.bevel_w).speed(0.01).range(0.005..=2.0)); if ui.button("Bevel edges (Ctrl+B)").on_hover_text("Edge mode: selected edges. Face mode: border of the selection. Vertex mode: edges at the vertices. Object mode: all edges.").clicked() { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } });
-        ui.separator(); ui.small("hard-surface & characters");
-        ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
-        ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
-        let mut s = sym; if ui.checkbox(&mut s, "Mirror-X editing (symmetry)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.sym_x = s; } self.commit(scene, "mirror editing"); } }
-        ui.horizontal_wrapped(|ui| { if ui.button("Symmetrize +X->-X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, 1.0)); } if ui.button("Symmetrize -X->+X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, -1.0)); } });
+        if let Some(st) = skin { let bad = !st.ends_with("OK"); ui.label(egui::RichText::new(st).small().color(if bad { Color32::from_rgb(240, 150, 70) } else { Color32::from_gray(170) })); }
+        // each group remembers its open state per mode; by default the group that matters in the current mode is open
+        let mode = self.sel.mode;
+        egui::CollapsingHeader::new("Shading").id_salt(("geo_shading", mode as u8)).default_open(mode == Mode::Object).show(ui, |ui| {
+            let meshes: Vec<bool> = self.sel.objs.iter().filter_map(|i| scene.obj(*i)).filter(|o| o.is_mesh()).map(|o| o.smooth).collect();
+            ui.horizontal(|ui| {
+                for (on, label, tip) in [(false, "Flat", "Hard faceted look"), (true, "Smooth", "Blender's Shade Smooth: normals averaged across faces less than 60 degrees apart (hard edges stay hard)")] {
+                    let all = !meshes.is_empty() && meshes.iter().all(|s| *s == on);
+                    if ui.selectable_label(all, label).on_hover_text(format!("{tip}. Applies to every selected mesh.")).clicked() && !all {
+                        let ids: Vec<_> = self.sel.objs.clone(); for id in ids { if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) { o.smooth = on; o.rev = super::model::next_gen(); } } scene.touch(); self.commit(scene, if on { "shade smooth" } else { "shade flat" }); } }
+                if meshes.iter().any(|s| *s) && meshes.iter().any(|s| !*s) { ui.weak("(mixed)"); } });
+            if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); }
+        });
+        egui::CollapsingHeader::new("Modelling").id_salt(("geo_model", mode as u8)).default_open(mode != Mode::Object).show(ui, |ui| {
+            if mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit faces").clicked() { self.set_mode(scene, Mode::Face); } if ui.button("Edit verts").clicked() { self.set_mode(scene, Mode::Vertex); } }); ui.small("Tab toggles edit mode - 1 vert, 2 edge, 3 face."); return; }
+            ui.small(format!("{}: {} selected", mode.label(), self.sel.sub_count()));
+            ui.horizontal(|ui| { ui.label("extrude"); ui.add(egui::DragValue::new(&mut self.extrude_dist).speed(0.05)); if ui.button("Extrude (S-E)").clicked() { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } });
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Inset").clicked() { let t = self.inset_t; self.run(scene, |s, sel| ops::inset(s, sel, t)); } if ui.button("Subdivide").clicked() { self.run(scene, |s, sel| ops::subdivide(s, sel)); }
+                if ui.button("Merge verts").clicked() { self.run(scene, |s, sel| ops::weld(s, sel, 0.02)); }
+                if ui.button("Make face").clicked() { let m = self.active_mat; self.run(scene, |s, sel| ops::make_face_from_verts(s, sel, m)); } if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); }
+                if ui.button("Separate (P)").clicked() { self.run(scene, |s, sel| ops::separate(s, sel)); } if ui.button("Snap to grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
+                if ui.button("Linked (L)").clicked() { ops::select_linked(scene, &mut self.sel); } if ui.button("Grow").clicked() { ops::grow(scene, &mut self.sel); } if ui.button("Invert").clicked() { ops::invert(scene, &mut self.sel); }
+                if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); } });
+            ui.horizontal(|ui| { ui.label("bevel"); ui.add(egui::DragValue::new(&mut self.bevel_w).speed(0.01).range(0.005..=2.0)); if ui.button("Bevel edges (Ctrl+B)").on_hover_text("Edge mode: selected edges. Face mode: border of the selection. Vertex mode: edges at the vertices. Object mode: all edges.").clicked() { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } });
+            ui.separator(); ui.small("hard-surface & characters");
+            ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
+            ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
+            let mut s = sym; if ui.checkbox(&mut s, "Mirror-X editing (symmetry)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.sym_x = s; } self.commit(scene, "mirror editing"); } }
+            ui.horizontal_wrapped(|ui| { if ui.button("Symmetrize +X to -X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, 1.0)); } if ui.button("Symmetrize -X to +X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, -1.0)); } });
+        });
+        egui::CollapsingHeader::new("UV / texture mapping").id_salt(("geo_uv", mode as u8)).default_open(mode == Mode::Face).show(ui, |ui| self.uv_panel(ui, scene, cx));
     }
 
     fn uv_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        ui.separator(); ui.label(egui::RichText::new("Texture mapping").strong());
         let Some((id, faces)) = ops::target_faces(scene, &self.sel) else { ui.weak("Select faces (3) or an object to edit mapping."); return };
         let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else { ui.weak("No faces selected."); return };
         let mut tx = f0.tx; let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
@@ -273,7 +286,7 @@ impl BuildTab {
           ui.horizontal(|ui| { ui.label("shader"); egui::ComboBox::from_id_salt("mshader").selected_text(cur).show_ui(ui, |ui| { ui.selectable_value(&mut m.shader_id, None, "- none -"); for s in list.iter() { ui.selectable_value(&mut m.shader_id, Some(s.id.clone()), &s.name); } }); });
           if list.is_empty() { ui.small("Create shaders in the SHADERS tab; they appear here."); }
           if m.shader_id.is_none() { if let Some(t) = m.tex { if crate::texgen::anim::store_get(t).is_some() { ui.small("animated texture (GENERATE / LIBRARY): plays live, exported as a ShaderMaterial"); } } } }
-        ui.horizontal(|ui| { ui.checkbox(&mut m.unlit, "unlit (vertex-lit)"); ui.checkbox(&mut m.double_sided, "double sided"); });
+        ui.horizontal(|ui| { ui.checkbox(&mut m.unlit, "Unlit (vertex colours only)"); ui.checkbox(&mut m.double_sided, "double sided"); });
         ui.horizontal(|ui| { ui.label("rough"); ui.add(egui::DragValue::new(&mut m.roughness).speed(0.01).range(0.0..=1.0)); ui.label("metal"); ui.add(egui::DragValue::new(&mut m.metallic).speed(0.01).range(0.0..=1.0)); });
         if m != before { if let Some(t) = scene.mat_mut(mid) { *t = m; } scene.touch(); self.commit(scene, "material"); }
     }
@@ -288,9 +301,7 @@ impl BuildTab {
     }
     fn view_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         ui.separator(); ui.label(egui::RichText::new("View & PSX look").strong());
-        ui.horizontal(|ui| { ui.label("shading"); for (v, l) in [(0u8, "Textured+lit"), (1, "Unlit"), (2, "Flat color")] { ui.selectable_value(&mut self.view.shading, v, l); } });
-        ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)"); ui.checkbox(&mut self.view.game, "game lighting"); ui.checkbox(&mut self.view.grid, "grid"); ui.checkbox(&mut self.view.xray, "x-ray edit"); ui.checkbox(&mut self.view.wire, "wireframe"); });
-        ui.horizontal(|ui| { ui.label("PSX res"); for v in [240u32, 320, 480, 640] { ui.selectable_value(&mut self.view.psx_res, v, format!("{v}")); } });
+        render::view_ui(ui, "build_side", &mut self.view, render::ViewUi { game: true, xray: true, shading: true });
         ui.horizontal(|ui| { ui.label("gizmo"); ui.selectable_value(&mut self.local_space, false, "World"); ui.selectable_value(&mut self.local_space, true, "Local"); });
     }
     fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {

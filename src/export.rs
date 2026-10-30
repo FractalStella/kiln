@@ -75,7 +75,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         if let Some(animated) = doc.bake_masks(g, i, &mut px) { if animated { bake_notes.push(format!("'{}': animated mask exported as its rest-pose shape (use sprite sheet / GIF / video for the animated cut)", doc.nodes[i].name)); } }
         if doc.ext.liquids.contains_key(&i) { bake_notes.push(format!("'{}': liquid exported as one developed still (glTF cannot play procedural drips; use sprite sheet / GIF / video)", doc.nodes[i].name)); }
         (i, px, l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(_, px, w, h)| if rest.nodes[0].hidden && false { None } else { png(w, h, &px).ok() }).collect();
-    warnings.extend(bake_notes);
+    warnings.extend(bake_notes); if let Some(n) = filter_note(doc, true) { warnings.push(n); }
     for (li, &id) in layer_ids.iter().enumerate() {
         if !ever[id] { continue; } let l = doc.layer(id).unwrap(); let z = order * 0.002; order += 1.0;
         let bound = doc.is_bound(id); let m0 = rest.nodes[id].world; let v = doc.rest_local(id); let n = v.len();
@@ -96,8 +96,8 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
         if deforms { let total: usize = doc.anims.iter().map(|a| a.frames()).sum();
             if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
-                for a in &doc.anims { ranges.push((a.id, tnames.len(), a.frames()));
-                    let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (mut dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true); doc.ext.bend_local(doc, id, Some(a), f as f32 / a.fps, &rest.nodes[id].world, &mut dv);
+                for (ai, a) in doc.anims.iter().enumerate() { ranges.push((a.id, tnames.len(), a.frames()));
+                    let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (mut dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true); doc.ext.bend_local(doc, id, Some(a), f as f32 / a.fps, anim_poses[ai].get(f), Some(&rest), &mut dv);
                         dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
                     for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
         // a skinned layer ignores its node's scale: its visibility is baked into a far-away morph target instead
@@ -176,6 +176,14 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(files.len() as u16).to_le_bytes()); out.extend_from_slice(&(central.len() as u32).to_le_bytes()); out.extend_from_slice(&cd.to_le_bytes()); out.extend_from_slice(&[0, 0]); out
 }
 
+/// Note for the export status when a whole-picture filter (or another active effect layer) is in the document: frame exports render the whole
+/// canvas (effects work in stage coordinates), glTF cannot carry it at all.
+pub fn filter_note(doc: &Doc, glb: bool) -> Option<String> {
+    let f = doc.ext.filter_layer.filter(|id| *id < doc.nodes.len() && doc.is_live(*id) && doc.fx.is_effect(*id)); let any = doc.fx.any_effect_active(doc);
+    if glb { return (f.is_some() || any).then(|| "the whole-picture filter / effect layers are not part of glTF (screen effects only render in video / GIF / sprite exports)".to_string()); }
+    if export_camera(doc).is_some() || !any { return None; }
+    Some(if f.is_some() { "the whole-picture filter is on, so frames cover the full canvas instead of the animation's bounds (remove the filter or add a camera for tight frames)" } else { "effect layers are on, so frames cover the full canvas instead of the animation's bounds" }.to_string())
+}
 /// Stage rectangle (x0, y0, x1, y1 in world units, y up) covering every frame of `a`, padded; None when nothing is visible.
 /// The camera every frame export renders through (the active camera, unless exports were switched back to auto bounds).
 pub fn export_camera(doc: &Doc) -> Option<Id> { if doc.ext.scene.cam_export { doc.active_camera() } else { None } }
@@ -185,6 +193,7 @@ pub fn anim_bounds(doc: &Doc, a: &Anim) -> Option<(f32, f32, f32, f32)> {
     // Screen FX effect layers work in stage coordinates (light position, vignette...): render the whole document frame so they look as in the editor
     if doc.fx.any_effect_active(doc) { let (w, h) = (doc.width as f32, doc.height as f32); return Some((-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)); }
     let nf = a.frames(); let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    let _rs = doc.rest_scope();
     for f in 0..nf { let t = f as f32 / a.fps; let pose = doc.eval_pose(Some(a), t); for (id, n) in doc.nodes.iter().enumerate() { if matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { for p in doc.deform(id, Some(a), t, &pose, true).world { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } } } }
     if x0 > x1 { return None; }
     let pad = 8.0; Some(((x0 - pad).floor(), (y0 - pad).floor(), (x1 + pad).ceil(), (y1 + pad).ceil()))
@@ -217,7 +226,8 @@ pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32
     let mut frames = Vec::with_capacity(nf); let (fw, fh) = render_frames(c, doc, a, scale, nf, |_, px| { frames.push(px); Ok(()) })?;
     if fmt == crate::texgen::animenc::Format::Gif && (fw > 65535 || fh > 65535) { bail!("frame too large for GIF"); }
     let t0 = std::time::Instant::now(); let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, a.fps); let bytes = crate::texgen::animenc::encode(fmt, &clip)?;
-    let base = slug(&a.name); let note = format!("{nf} frames of {fw}x{fh}px at {} fps, encoded in {:.0} ms ({} KB)", a.fps, t0.elapsed().as_secs_f64() * 1000.0, bytes.len() / 1024);
+    let base = slug(&a.name); let mut note = format!("{nf} frames of {fw}x{fh}px at {} fps, encoded in {:.0} ms ({} KB)", a.fps, t0.elapsed().as_secs_f64() * 1000.0, bytes.len() / 1024);
+    if let Some(n) = filter_note(doc, false) { note.push_str(" · "); note.push_str(&n); }
     Ok((format!("{base}.{}", if fmt == crate::texgen::animenc::Format::Apng { "apng" } else { fmt.ext() }), bytes, note))
 }
 
@@ -241,7 +251,8 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
         Ok(())
     })?;
     if frames_only { flush(&mut pending, &mut files); }
-    if frames_only { return Ok((base, files, format!("{nf} frames of {fw}x{fh}px"))); }
+    let fnote = filter_note(doc, false).map_or(String::new(), |n| format!(" · {n}"));
+    if frames_only { return Ok((base, files, format!("{nf} frames of {fw}x{fh}px{fnote}"))); }
     let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
     let frames: Vec<Value> = (0..nf).map(|f| json!({"name": format!("{base}_{f:04}"), "x": (f % cols) as u32 * fw, "y": (f / cols) as u32 * fh, "w": fw, "h": fh})).collect();
     let meta = serde_json::to_string_pretty(&json!({"frames": frames, "meta": {"image": format!("{base}.png"), "size": {"w": sw, "h": sh}, "fps": a.fps, "loop": a.looping, "frame": {"w": fw, "h": fh}}}))?;
@@ -249,5 +260,5 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
     let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
     files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes())); files.push((format!("{base}.tres"), tres.into_bytes()));
-    Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}")))
+    Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))
 }

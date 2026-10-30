@@ -1,5 +1,5 @@
 //! egui toolkit shared by the three texture workspaces: parameter sliders + colors, GPU thumbnails, tiled/animated preview, animation panel, PNG export.
-use super::{anim::{self, Graph, QuickOpts}, animenc::{self, Format}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Family, Lab, LabTex}};
+use super::{anim::{self, Graph, QuickOpts}, animenc::{self, Format}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Lab, LabTex}};
 use crate::tabs::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
 use egui::{vec2, Color32, RichText};
@@ -8,6 +8,19 @@ use std::{collections::HashMap, sync::Arc};
 
 pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
+/// Whether a square texture of side `s` fits this device: the texture limit and the (row-padded) readback buffer used when publishing.
+pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool { let l = dev.limits(); s <= l.max_texture_dimension_2d && (s as u64 * 4).div_ceil(256) * 256 * s as u64 <= l.max_buffer_size }
+/// Largest entry of `SIZES` that is <= `s` and fits the device (for clamping loaded settings).
+pub fn fit_size(dev: &wgpu::Device, s: u32) -> u32 { SIZES.iter().copied().filter(|&k| k <= s.max(SIZES[0]) && size_fits(dev, k)).max().unwrap_or(SIZES[0]) }
+/// Size picker over `SIZES`; sizes the GPU cannot handle are greyed out with the reason. Returns true when the size changed.
+pub fn size_combo(ui: &mut egui::Ui, dev: &wgpu::Device, id: &str, size: &mut u32, label: impl Fn(u32) -> String) -> bool {
+    let before = *size;
+    egui::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| { for &s in SIZES {
+        if size_fits(dev, s) { ui.selectable_value(size, s, label(s)); }
+        else { ui.add_enabled(false, egui::Button::selectable(false, label(s))).on_disabled_hover_text(format!("Too large for this GPU (max texture {} px, max buffer {} MiB)", dev.limits().max_texture_dimension_2d, dev.limits().max_buffer_size >> 20)); }
+    } });
+    *size != before
+}
 
 /// What happened to a parameter widget this frame. `released` = value is final (slider let go / typed) - the moment to publish or read back.
 #[derive(Clone, Copy, Default)]
@@ -48,6 +61,16 @@ pub fn simple_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, min: f32, max:
 
 pub fn section(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
     egui::CollapsingHeader::new(RichText::new(title).strong().color(ACCENT)).default_open(open).show(ui, body);
+}
+/// Eyedropper loupe next to the hovered pixel `px` (screen rect of one texel): the current primary as a ring around the sampled RGBA over a checker.
+/// Sits above-right of the cursor and flips to the other side near the edges of `clip`.
+pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 3], c: [u8; 4]) {
+    let (r, s) = (17.0, 8.0); let dx = if px.center().x + 26.0 + r > clip.right() { -26.0 } else { 26.0 }; let dy = if px.center().y - 26.0 - r < clip.top() { 26.0 } else { -26.0 };
+    let at = px.center() + vec2(dx, dy);
+    p.circle_filled(at, r, Color32::from_rgb(primary[0], primary[1], primary[2])); p.circle_stroke(at, r, egui::Stroke::new(1.5, Color32::BLACK));
+    let sq = egui::Rect::from_center_size(at, vec2(2.0 * s, 2.0 * s)); let h = s / 2.0;
+    for j in 0..4 { for i in 0..4 { p.rect_filled(egui::Rect::from_min_size(sq.min + vec2(i as f32 * h, j as f32 * h), vec2(h, h)), 0.0, if (i + j) & 1 == 0 { Color32::from_gray(200) } else { Color32::from_gray(120) }); } }
+    p.rect_filled(sq, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Outside);
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) { ui.label(RichText::new(s).small().weak()); }
 

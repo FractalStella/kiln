@@ -40,7 +40,7 @@ impl Rig2d {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag()); let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
         let lm = 48.0; let plot = Rect::from_min_max(rect.min + vec2(lm, 0.0), rect.max);
         if self.x.cv.fit_pending { self.fit_curves(plot.width(), plot.height()); }
-        if ui.ctx().input(|i| i.key_pressed(egui::Key::H)) && !ui.ctx().text_edit_focused() { self.x.cv.fit_pending = true; }
+        if self.multi.tl_hover && ui.ctx().input(|i| i.key_pressed(egui::Key::H)) && !ui.ctx().text_edit_focused() { self.x.cv.fit_pending = true; }
         let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { if let Some(m) = resp.hover_pos() { let f = (sc * 0.0015).exp(); let cv = &mut self.x.cv;
             if ctrl || shift { let v = cv.vc - (m.y - plot.center().y) / cv.ppv; cv.ppv = (cv.ppv * f).clamp(1e-4, 1e5); cv.vc = v + (m.y - plot.center().y) / cv.ppv; }

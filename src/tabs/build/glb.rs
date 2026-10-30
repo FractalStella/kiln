@@ -1,4 +1,4 @@
-//! GLB export (meshes grouped per material, vertex colours, shape keys, lights, cameras, bones as named nodes, collision suffixes,
+//! GLB export (meshes grouped per material, auto-projected UVs, smooth normals, vertex colours, shape keys, skins, lights, cameras, bones as named nodes, collision suffixes,
 //! custom props as extras) and the Godot bundle (.glb + textures + environment + .tscn + post-import script).
 use super::{emesh::*, model::*, render::lin3};
 use crate::tabs::Shared;
@@ -45,15 +45,18 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
         mat_index.insert(m.id, materials.len()); materials.push(j);
     }
     let default_mat = materials.len(); materials.push(json!({"name": "default", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
+    // auto-UV faces are projected exactly like the viewport does (texture size of the face's material, scene texel density)
+    let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
+    let size_fn = |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
     // nodes
-    let mut node_of: HashMap<ObjId, usize> = HashMap::new();
+    let mut node_of: HashMap<ObjId, usize> = HashMap::new(); let mut skinned: Vec<(usize, ObjId)> = vec![];
     for o in &scene.objects {
         let mut n = json!({"name": names[&o.id]}); let q = o.quat();
         if o.pos != [0.0; 3] { n["translation"] = json!(o.pos); } if o.rot != [0.0; 3] { n["rotation"] = json!([q.x, q.y, q.z, q.w]); } if o.scl != [1.0; 3] { n["scale"] = json!(o.scl); }
         let mut extras = serde_json::Map::new(); for (k, v) in &o.props { extras.insert(k.clone(), json!(v)); }
         match o.kind {
             ObjKind::Mesh if !o.mesh.faces.is_empty() => {
-                let (mesh, morph_names) = build_mesh_json(o, &mut bin, &mat_index, default_mat); meshes.push(mesh); n["mesh"] = json!(meshes.len() - 1);
+                let (mesh, morph_names) = build_mesh_json(o, &mut bin, &mat_index, default_mat, &size_fn, scene.texel); if o.valid_skin().is_some() { skinned.push((nodes.len(), o.id)); } meshes.push(mesh); n["mesh"] = json!(meshes.len() - 1);
                 if !morph_names.is_empty() { meshes.last_mut().unwrap()["extras"] = json!({"targetNames": morph_names}); }
             }
             ObjKind::Light => { let l = o.light.clone().unwrap_or_default(); let c = lin3(l.color);
@@ -73,9 +76,16 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
         let me = node_of[&o.id]; let ok = o.parent.filter(|p| scene.obj(*p).is_some() && !scene.obj(*p).is_some_and(|po| scene.is_descendant(po, o.id)));
         match ok { Some(p) => { let pn = node_of[&p]; nodes[pn]["children"].as_array_mut().map(|a| a.push(json!(me))).unwrap_or_else(|| nodes[pn]["children"] = json!([me])); } None => roots.push(me) } let _ = i;
     }
+    // skins: joints by node, inverse bind matrices (the skinned node's own transform is ignored by glTF, as in the viewport)
+    let mut skins: Vec<Value> = vec![];
+    for (ni, oid) in skinned { let Some(sk) = scene.obj(oid).and_then(|o| o.valid_skin()) else { continue };
+        if sk.joints.iter().any(|j| !node_of.contains_key(j)) { continue; }
+        let ibm: Vec<f32> = (0..sk.joints.len()).flat_map(|k| sk.ibm.get(k).copied().unwrap_or(glam::Mat4::IDENTITY.to_cols_array())).collect();
+        let acc = bin.f32s(&ibm, "MAT4", sk.joints.len(), None);
+        skins.push(json!({"joints": sk.joints.iter().map(|j| node_of[j]).collect::<Vec<_>>(), "inverseBindMatrices": acc})); nodes[ni]["skin"] = json!(skins.len() - 1); }
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
     if !meshes.is_empty() { root["meshes"] = json!(meshes); } if !textures.is_empty() { root["textures"] = json!(textures); root["images"] = json!(images); root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]); }
-    if !cameras.is_empty() { root["cameras"] = json!(cameras); }
+    if !cameras.is_empty() { root["cameras"] = json!(cameras); } if !skins.is_empty() { root["skins"] = json!(skins); }
     // ANIMATE tab clips -> glTF animations (see animate/export.rs; eased segments are baked, looping clips get the `-loop` suffix)
     let clips = crate::tabs::animate::export::clips_out(scene, &|o| if o.is_mesh() && !o.mesh.faces.is_empty() { o.morphs.iter().filter(|mo| mo.verts.len() == o.mesh.verts.len()).map(|mo| (mo.name.clone(), mo.weight)).collect() } else { vec![] });
     if !clips.is_empty() {
@@ -98,18 +108,27 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
     out.extend_from_slice(&(b.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&b); Ok(out)
 }
 
-fn build_mesh_json(o: &Object, bin: &mut Bin, mat_index: &HashMap<MatId, usize>, default_mat: usize) -> (Value, Vec<String>) {
+fn build_mesh_json(o: &Object, bin: &mut Bin, mat_index: &HashMap<MatId, usize>, default_mat: usize, size_fn: &dyn Fn(Option<u32>) -> (u32, u32), texel: f32) -> (Value, Vec<String>) {
     let m = &*o.mesh; let mut order: Vec<usize> = (0..m.faces.len()).collect(); order.sort_by_key(|&f| m.faces[f].m.map(|x| x as i64).unwrap_or(-1));
     let morphs: Vec<&Morph> = o.morphs.iter().filter(|mo| mo.verts.len() == m.verts.len()).collect();
+    let sm = if o.smooth { Some(SmoothNormals::new(&m.verts, m)) } else { None }; let skin = o.valid_skin();
     let mut prims = vec![]; let mut i = 0;
     while i < order.len() {
         let mt = m.faces[order[i]].m; let mut j = i; while j < order.len() && m.faces[order[j]].m == mt { j += 1; }
         let (mut pos, mut nrm, mut uv, mut col): (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) = (vec![], vec![], vec![], vec![]); let mut corner: Vec<u32> = vec![];
-        for &fi in &order[i..j] { let f = &m.faces[fi]; let n = m.face_normal(f);
-            let push = |c: usize, pos: &mut Vec<f32>, nrm: &mut Vec<f32>, uv: &mut Vec<f32>, col: &mut Vec<f32>, corner: &mut Vec<u32>| { pos.extend_from_slice(&m.verts[f.v[c] as usize]); nrm.extend_from_slice(&n.to_array()); let u = f.uv.get(c).copied().unwrap_or([0.0; 2]); uv.extend_from_slice(&[u[0], 1.0 - u[1]]); col.extend_from_slice(&f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3])); corner.push(f.v[c]); };
-            for k in 1..f.v.len().saturating_sub(1) { for c in [0, k, k + 1] { push(c, &mut pos, &mut nrm, &mut uv, &mut col, &mut corner); } } }
+        for &fi in &order[i..j] { let f = &m.faces[fi]; let n = m.face_normal(f).to_array();
+            let fuv = if f.tx.auto { let (w, h) = size_fn(f.m); project_face(m, f, o.scl, w, h, texel) } else { f.uv.clone() };
+            let mut push = |c: usize| { pos.extend_from_slice(&m.verts[f.v[c] as usize]); nrm.extend_from_slice(&match &sm { Some(s) => s.corner(fi, f.v[c], n), None => n });
+                let u = fuv.get(c).copied().unwrap_or([0.0; 2]); uv.extend_from_slice(&[u[0], 1.0 - u[1]]); col.extend_from_slice(&f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3])); corner.push(f.v[c]); };
+            for k in 1..f.v.len().saturating_sub(1) { for c in [0, k, k + 1] { push(c); } } }
         let count = pos.len() / 3; let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]); for p in pos.chunks(3) { for c in 0..3 { mn[c] = mn[c].min(p[c]); mx[c] = mx[c].max(p[c]); } }
-        let attrs = json!({"POSITION": bin.f32s(&pos, "VEC3", count, Some((mn, mx))), "NORMAL": bin.f32s(&nrm, "VEC3", count, None), "TEXCOORD_0": bin.f32s(&uv, "VEC2", count, None), "COLOR_0": bin.f32s(&col, "VEC3", count, None)});
+        let mut attrs = json!({"POSITION": bin.f32s(&pos, "VEC3", count, Some((mn, mx))), "NORMAL": bin.f32s(&nrm, "VEC3", count, None), "TEXCOORD_0": bin.f32s(&uv, "VEC2", count, None), "COLOR_0": bin.f32s(&col, "VEC3", count, None)});
+        if let Some(sk) = skin { // JOINTS_0 (u16) / WEIGHTS_0 per corner, weights normalised, unused slots zeroed
+            let nj = sk.joints.len() as u16; let (mut jv, mut wv): (Vec<u16>, Vec<f32>) = (Vec::with_capacity(count * 4), Vec::with_capacity(count * 4));
+            for &v in &corner { let (jj, ww) = (sk.j[v as usize], sk.w[v as usize]); let ok = |k: usize| ww[k] > 0.0 && jj[k] < nj; let t: f32 = (0..4).filter(|&k| ok(k)).map(|k| ww[k]).sum();
+                for k in 0..4 { let on = ok(k) && t > 0.0; jv.push(if on { jj[k] } else { 0 }); wv.push(if on { ww[k] / t } else if t <= 0.0 && k == 0 { 1.0 } else { 0.0 }); } }
+            let bv = bin.view(bytemuck::cast_slice(&jv)); bin.accs.push(json!({"bufferView": bv, "componentType": 5123, "count": count, "type": "VEC4"})); attrs["JOINTS_0"] = json!(bin.accs.len() - 1);
+            attrs["WEIGHTS_0"] = json!(bin.f32s(&wv, "VEC4", count, None)); }
         let mut prim = json!({"attributes": attrs, "material": mt.and_then(|x| mat_index.get(&x).copied()).unwrap_or(default_mat), "mode": 4});
         if !morphs.is_empty() { let t: Vec<Value> = morphs.iter().map(|mo| { let d: Vec<f32> = corner.iter().flat_map(|&v| { let (a, b) = (mo.verts[v as usize], m.verts[v as usize]); [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }).collect(); json!({"POSITION": bin.f32s(&d, "VEC3", count, None)}) }).collect(); prim["targets"] = json!(t); }
         prims.push(prim); i = j;

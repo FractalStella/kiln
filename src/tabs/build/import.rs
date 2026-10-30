@@ -5,7 +5,7 @@
 //! * Nodes -> objects with their TRS and hierarchy; joints -> `Bone` objects; cameras, KHR lights, custom `extras` -> props.
 //! * Materials: base colour factor + texture (decoded in parallel into `Shared`), alpha mode, emissive, unlit, double sided.
 //! * Animations: translation / rotation / scale / morph weights -> `BuildScene::anims` (Animate clips). CUBICSPLINE is resampled at 30 fps.
-//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the CPU by the renderer. Smooth normals set `Object::smooth` (renderer averages corner normals). Not imported: sparse accessors beyond what `gltf` reads.
+//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the GPU by the renderer (compute pass, `shaders/skin.wgsl`). Smooth normals set `Object::smooth` (renderer averages corner normals). Not imported: sparse accessors beyond what `gltf` reads.
 use super::{emesh::*, model::*};
 use crate::tabs::{animate::clip::{self, Anim, Chan, Ease, Key}, Shared};
 use anyhow::{anyhow, Result};
@@ -136,7 +136,8 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     for n in doc.nodes() {
         let (Some(m), Some(sk)) = (n.mesh(), n.skin()) else { continue }; let (Some(&oid), b) = (node_obj.get(&n.index()), &meshes[m.index()]) else { continue };
         if b.vskin.is_empty() || b.vskin.len() != b.mesh.verts.len() { rep.warnings.push(format!("{}: skin weights not imported", n.name().unwrap_or("mesh"))); continue; }
-        let joints: Vec<ObjId> = sk.joints().filter_map(|j| node_obj.get(&j.index()).copied()).collect(); if joints.len() != sk.joints().count() { continue; }
+        let joints: Vec<ObjId> = sk.joints().filter_map(|j| node_obj.get(&j.index()).copied()).collect();
+        if joints.len() != sk.joints().count() { rep.warnings.push(format!("{}: skin skipped ({} of {} joints are not in the imported scene)", n.name().unwrap_or("mesh"), sk.joints().count() - joints.len(), sk.joints().count())); continue; }
         let ibm: Vec<[f32; 16]> = match sk.reader(|b| bufs.get(b.index()).map(|v| v.as_slice())).read_inverse_bind_matrices() { Some(it) => it.map(|m| { let mut o = [0.0; 16]; for c in 0..4 { for r in 0..4 { o[c * 4 + r] = m[c][r]; } } o }).collect(), None => vec![Mat4::IDENTITY.to_cols_array(); joints.len()] };
         scene.obj_mut(oid).unwrap().skin = Some(Skin { joints, ibm, j: b.vskin.iter().map(|v| v.0).collect(), w: b.vskin.iter().map(|v| v.1).collect() });
     }

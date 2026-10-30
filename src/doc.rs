@@ -5,6 +5,9 @@ use crate::rig::*;
 use std::{collections::HashMap, sync::Arc};
 
 pub type Id = usize;
+static DRAWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Counts the draw lists built while liquids are live (the editor canvas, exports): a changed value means the picture may have changed.
+pub fn draw_generation() -> u64 { DRAWS.load(std::sync::atomic::Ordering::Relaxed) }
 pub struct LayerData {
     pub w: u32, pub h: u32, pub pivot: [f32; 2], pub src: [f32; 4], pub blend: Blend, pub tint: [f32; 3],
     pub color: GpuTex, pub geo: LayerGeo, pub masks: Vec<Arc<GpuMask>>, pub clip: Option<Id>,
@@ -112,7 +115,7 @@ impl Doc {
     /// Layers bottom -> top, deformed + posed, mapped into target pixels by `to_px`.
     pub fn draw_list(&self, anim: Option<&Anim>, t: f32, with_fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2]) -> (Vec<DrawLayer<'_>>, Pose) {
         let fx_anim = anim.and_then(|a| self.drive_effect_anim(a, t)); let anim = fx_anim.as_ref().or(anim);   // drive-adjusted Screen FX parameters
-        let pose = self.eval_pose(anim, t);
+        let pose = self.eval_pose(anim, t); let _rs = self.rest_scope(); if !self.ext.frozen.load(std::sync::atomic::Ordering::Relaxed) { DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
         let mut out = Vec::new();
         fn go<'a>(d: &'a Doc, ids: &[Id], pose: &Pose, anim: Option<&Anim>, t: f32, fx: bool, to_px: &dyn Fn([f32; 2]) -> [f32; 2], out: &mut Vec<DrawLayer<'a>>, base: f32) {
             for &id in ids {
@@ -160,17 +163,24 @@ impl Doc {
     }
     /// Replace a layer's mesh with a contour-fitted triangle mesh built from its alpha (reads the layer's pixels back once). Drops offsets and deform keys;
     /// a skinned layer is re-skinned to the same bones with automatic weights. Returns (vertices, triangles).
-    pub fn set_contour(&mut self, g: &Gpu, id: Id, detail: f32, density: f32, margin: f32) -> anyhow::Result<(usize, usize)> {
+    pub fn set_contour(&mut self, g: &Gpu, id: Id, detail: f32, density: f32, margin: f32) -> anyhow::Result<(usize, usize)> { self.set_contour_sharp(g, id, detail, density, margin, 2.0) }
+    /// `set_contour` re-skinning with the given weight sharpness.
+    pub fn set_contour_sharp(&mut self, g: &Gpu, id: Id, detail: f32, density: f32, margin: f32, sharp: f32) -> anyhow::Result<(usize, usize)> {
+        let Some(l) = self.layer(id) else { anyhow::bail!("not a layer") };
+        let px = g.read_tex(&l.color, 4); let alpha: Vec<u8> = px.chunks_exact(4).map(|p| p[3]).collect(); self.set_contour_alpha(g, id, &alpha, detail, density, margin, sharp)
+    }
+    /// `set_contour` from the layer's alpha (w x h) already on the CPU.
+    pub fn set_contour_alpha(&mut self, g: &Gpu, id: Id, alpha: &[u8], detail: f32, density: f32, margin: f32, sharp: f32) -> anyhow::Result<(usize, usize)> {
         let Some(l) = self.layer(id) else { anyhow::bail!("not a layer") }; let (w, h, pv) = (l.w as usize, l.h as usize, l.pivot);
-        let px = g.read_tex(&l.color, 4); let alpha: Vec<u8> = px.chunks_exact(4).map(|p| p[3]).collect();
-        let mg = crate::rig::meshgen::generate(&alpha, w, h, &meshgen::Params { detail, density, margin });
+        if alpha.len() < w * h { anyhow::bail!("pixel size mismatch"); }
+        let mg = crate::rig::meshgen::generate(alpha, w, h, &meshgen::Params { detail, density, margin });
         if mg.tris.is_empty() { anyhow::bail!("the layer has no visible pixels to fit a contour to"); }
         let (x0, y1) = (-pv[0] * w as f32, (1.0 - pv[1]) * h as f32);
         let rest: Vec<f32> = mg.pts.iter().flat_map(|p| [x0 + p[0], y1 - p[1]]).collect(); let counts = (mg.pts.len(), mg.tris.len() / 3);
         let bound: Option<Vec<u32>> = l.bind.as_ref().map(|b| b.bones.clone());
         if let Some(l) = self.layer_mut(id) { l.mesh = Mesh { cols: l.mesh.cols.max(1), rows: l.mesh.rows.max(1), off: vec![], tight: true, contour: true, rest, tris: mg.tris, detail, density, margin, shade: l.mesh.shade, ..Default::default() }; l.rebuild_geo(g); l.bind = None; }
         for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.ffd.clear(); } }
-        if let Some(b) = bound { self.auto_bind(id, &b, 2.0); }
+        if let Some(b) = bound { self.auto_bind(id, &b, sharp); }
         Ok(counts)
     }
 }
@@ -202,8 +212,8 @@ impl Doc {
             }
         }
         self.roots = st.roots; self.bones = st.bones; self.anims = st.anims; self.next_id = st.next_id; self.fx = st.fx;
-        let (pt, fz) = (self.ext.preview_t, self.ext.frozen.load(std::sync::atomic::Ordering::Relaxed)); self.ext = st.ext; self.ext.preview_t = pt; self.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed);
-        self.fix_procedural(g); for id in self.ext.liquids.keys().copied().collect::<Vec<_>>() { self.update_src(id); }
+        let (pt, fz, drawn) = (self.ext.preview_t, self.ext.frozen.load(std::sync::atomic::Ordering::Relaxed), std::mem::take(&mut self.ext.text_drawn)); self.ext = st.ext; self.ext.preview_t = pt; self.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed); self.ext.text_drawn = drawn;
+        self.fix_procedural(g); self.fix_texts(g); for id in self.ext.liquids.keys().copied().collect::<Vec<_>>() { self.update_src(id); }
         bump_rev();
     }
 }
@@ -241,6 +251,6 @@ impl Doc {
             nodes.push(Node { name: ns.name, parent: ns.parent, hidden: ns.hidden, xf: ns.xf, kind });
         }
         let mut doc = Doc { width: p.width, height: p.height, nodes, roots: st.roots, notes: p.notes, bones: st.bones, anims: st.anims, next_id: st.next_id, ext: st.ext, fx: st.fx };
-        doc.fix_procedural(g); Ok(doc)
+        doc.fix_procedural(g); doc.fix_texts(g); Ok(doc)
     }
 }

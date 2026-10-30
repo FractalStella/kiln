@@ -3,8 +3,8 @@
 use super::{selection::top_level, *};
 use crate::{rig::scene::Attach, theme};
 
-pub const ATTACH_TIP: &str = "ATTACH pins the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
-pub const BIND_TIP: &str = "BIND = auto-weight skinning: every vertex follows its nearest bones, so the layer bends (arms, tails, hair). Use ATTACH instead to pin a whole layer rigidly to one bone.";
+pub const ATTACH_TIP: &str = "PINNED fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
+pub const BIND_TIP: &str = "SKINNED = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use PINNED instead to move a whole layer rigidly with one bone.";
 
 impl Rig2d {
     pub(super) fn bone_name(&self, id: u32) -> String { self.doc.as_ref().and_then(|d| d.bones.iter().find(|b| b.id == id)).map_or("?".into(), |b| b.name.clone()) }
@@ -30,50 +30,90 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
 
-    /// "Attach to bone" controls for one or several nodes (inspector, multi-selection summary).
-    pub(super) fn attach_ui(&mut self, ui: &mut egui::Ui, nodes: &[Id]) {
-        let Some(doc) = &self.doc else { return };
-        let cur: Vec<Option<Attach>> = nodes.iter().map(|i| doc.attach_of(*i).cloned()).collect(); let first = cur.first().cloned().flatten();
-        let same = cur.iter().all(|c| c.as_ref().map(|a| a.bone) == first.as_ref().map(|a| a.bone));
-        let bones: Vec<(u32, String)> = doc.bones.iter().map(|b| (b.id, b.name.clone())).collect();
-        let text = if !same { "(mixed)".to_string() } else { first.as_ref().map_or("(none)".to_string(), |a| self.bone_name(a.bone)) };
-        let (rot, scale) = first.as_ref().map_or((true, true), |a| (a.rot, a.scale)); let mut pick: Option<Option<u32>> = None;
-        ui.horizontal(|ui| {
-            ui.label("Attach to bone").on_hover_text(ATTACH_TIP);
-            egui::ComboBox::from_id_salt(("attach_bone", nodes.first().copied())).selected_text(text).show_ui(ui, |ui| {
-                if ui.selectable_label(same && first.is_none(), "(none)  follows its parent").on_hover_text("Detach: the layer keeps its on-screen position").clicked() { pick = Some(None); }
-                for (id, n) in &bones { if ui.selectable_label(same && first.as_ref().is_some_and(|a| a.bone == *id), n).on_hover_text(ATTACH_TIP).clicked() { pick = Some(Some(*id)); } }
-            }).response.on_hover_text(ATTACH_TIP);
-        });
-        if bones.is_empty() { ui.weak("Draw bones (B) first, then attach layers to them."); }
-        let mut flags = (rot, scale); let attached = same && first.is_some();
-        if attached { ui.horizontal(|ui| { ui.checkbox(&mut flags.0, "Follow rotation").on_hover_text("Off: the layer follows the bone's position only and stays upright"); ui.checkbox(&mut flags.1, "Follow scale").on_hover_text("Off: the layer keeps its size when the bone is scaled"); }); }
-        if let Some(p) = pick { self.attach_nodes(nodes, p.map(|bone| Attach { bone, rot, scale })); }
-        else if attached && flags != (rot, scale) { let bone = first.unwrap().bone; self.attach_nodes(nodes, Some(Attach { bone, rot: flags.0, scale: flags.1 })); }
-        if attached { ui.label(egui::RichText::new("Rigid: moves with the bone, no deformation. Transform fields are now relative to the bone.").small().color(theme::BONE3)); }
+    /// Bone nearest to the centre of a node's pixels (rest pose) - the default when pinning / painting.
+    pub(super) fn nearest_bone(&self, id: Id) -> Option<u32> {
+        let d = self.doc.as_ref()?; let mut pts: Vec<V2> = vec![]; let mut st = vec![id]; while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); if let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == n) { pts.extend(v.iter().copied()); } }
+        let c = if pts.is_empty() { self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|p| [p.world[4], p.world[5]])? } else { let n = pts.len() as f32; [pts.iter().map(|p| p[0]).sum::<f32>() / n, pts.iter().map(|p| p[1]).sum::<f32>() / n] };
+        d.bones.iter().filter_map(|b| self.bone_ends(b.id).map(|(h, t, _)| (b.id, ((h[0] + t[0]) / 2.0 - c[0]).hypot((h[1] + t[1]) / 2.0 - c[1])))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
     }
-
-    /// Bone inspector section: attach / bind the selected layers to this bone, list what is attached.
-    pub(super) fn bone_attach_ui(&mut self, ui: &mut egui::Ui, b: u32) {
-        let (nodes, _) = self.sel_items(); let Some(doc) = &self.doc else { return };
-        let mine: Vec<(Id, String)> = doc.ext.scene.attach.iter().filter(|(i, a)| a.bone == b && **i < doc.nodes.len() && doc.is_live(**i)).map(|(i, _)| (*i, doc.nodes[*i].name.clone())).collect();
-        if !chrome::sec(ui, "battach", "Attach / bind layers", true) { return; }
-        let can = !nodes.is_empty();
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(can, egui::Button::new("Attach selected layers")).on_hover_text(format!("{ATTACH_TIP}\n\nSelect layers (Ctrl+click for several, e.g. in the layer list), keep Ctrl held and click this bone to add it, then press this.")).clicked() { self.attach_nodes(&nodes, Some(Attach { bone: b, ..Default::default() })); }
-            if ui.add_enabled(can, egui::Button::new("Bind selected to this chain")).on_hover_text(format!("{BIND_TIP}\n\nSkins every selected layer to this bone and all its child bones in one go.")).clicked() { self.bind_nodes_to_chain(&nodes, b); }
+    /// Rig section of a layer / group / camera: one choice "Free | Pinned to bone | Skinned to bones" (attach and bind merged), its options below.
+    pub(super) fn rig_section(&mut self, ui: &mut egui::Ui, id: Id) {
+        let Some(doc) = &self.doc else { return }; if id >= doc.nodes.len() { return; }
+        let is_layer = doc.layer(id).is_some(); let is_cam = doc.ext.scene.cameras.contains_key(&id);
+        let att = doc.attach_of(id).cloned(); let bind: Option<Vec<u32>> = doc.layer(id).and_then(|l| l.bind.as_ref().map(|b| b.bones.clone()));
+        let inner_bound = !is_layer && self.layers_under(&[id]).iter().any(|l| doc.layer(*l).is_some_and(|x| x.bind.is_some()));
+        let bones: Vec<(u32, String)> = doc.bones.iter().map(|b| (b.id, b.name.clone())).collect();
+        let state = if att.is_some() { 1 } else if bind.is_some() || inner_bound { 2 } else { 0 };
+        let title = match state { 1 => format!("Rig  ·  pinned to {}", att.as_ref().map_or("?".into(), |a| self.bone_name(a.bone))), 2 => "Rig  ·  skinned".to_string(), _ => "Rig".to_string() };
+        if !chrome::sec(ui, "rig", &title, state != 0) { return; }
+        if bones.is_empty() { ui.label(egui::RichText::new("Draw bones first (B, SETUP mode): then pin or skin this to them.").small().color(theme::BONE3)); return; }
+        let mut pick = state;
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut pick, 0, "Free").on_hover_text("Follows only its parent group");
+            ui.selectable_value(&mut pick, 1, "Pinned to bone").on_hover_text(ATTACH_TIP);
+            if !is_cam { ui.selectable_value(&mut pick, 2, "Skinned to bones").on_hover_text(BIND_TIP); }
         });
-        if !can { ui.label(egui::RichText::new("Tip: select layers in the list (Ctrl+click for several), then Ctrl+click this bone, or use 'Rig the selection' that appears in the inspector.").small().color(theme::BONE3)); }
-        if mine.is_empty() { ui.label(egui::RichText::new("No layer is attached to this bone.").small().color(theme::BONE3)); }
-        else { ui.label(egui::RichText::new(format!("Attached to this bone ({}):", mine.len())).small().color(theme::BONE2));
-            for (id, name) in mine { ui.horizontal(|ui| { if ui.small_button(&name).on_hover_text("Select this layer").clicked() { self.sel_only(Sel::Node(id)); } if ui.small_button("x").on_hover_text("Detach (keeps its position on screen)").clicked() { self.attach_nodes(&[id], None); } }); } }
+        if pick != state {
+            let layers = if is_layer { vec![id] } else { self.layers_under(&[id]) };
+            if state == 1 { self.attach_nodes(&[id], None); }
+            if state == 2 && pick != 2 { for l in &layers { if let Some(x) = self.doc.as_mut().and_then(|d| d.layer_mut(*l)) { x.bind = None; } } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            match pick {
+                1 => { let b = self.nearest_bone(id).unwrap_or(bones[0].0); self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() })); }
+                2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let set: Vec<u32> = if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
+                    let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { d.auto_bind(*l, &set, sh); } } self.status = format!("Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)", layers.len(), set.len()); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+                _ => {}
+            }
+            return;
+        }
+        match state {
+            1 => { let a = att.unwrap(); let mut np: Option<u32> = None;
+                ui.horizontal(|ui| { ui.label("Bone"); egui::ComboBox::from_id_salt(("pin_bone", id)).selected_text(self.bone_name(a.bone)).show_ui(ui, |ui| { for (b, n) in &bones { if ui.selectable_label(a.bone == *b, n).clicked() { np = Some(*b); } } }); });
+                let mut fl = (a.rot, a.scale);
+                ui.horizontal(|ui| { ui.checkbox(&mut fl.0, "Follow rotation").on_hover_text("Off: follows the bone's position only and stays upright"); ui.checkbox(&mut fl.1, "Follow scale").on_hover_text("Off: keeps its size when the bone is scaled"); });
+                if np.is_some() || fl != (a.rot, a.scale) { self.attach_nodes(&[id], Some(Attach { bone: np.unwrap_or(a.bone), rot: fl.0, scale: fl.1 })); }
+                ui.label(egui::RichText::new("Moves rigidly with the bone; Transform values are relative to it.").small().color(theme::BONE3)); }
+            2 => {
+                // per-layer bone ticks: what the layer is skinned to (groups: the union of their layers); toggling re-skins right away
+                let cur: Vec<u32> = if let Some(b) = &bind { b.clone() } else { let d = self.doc.as_ref().unwrap(); let mut v: Vec<u32> = self.layers_under(&[id]).iter().filter_map(|l| d.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.clone()).collect(); v.sort(); v.dedup(); v };
+                let mut set = cur.clone();
+                ui.label(egui::RichText::new("Bones that bend it:").small().color(theme::BONE2));
+                ui.horizontal_wrapped(|ui| { for (b, n) in &bones { let mut on = set.contains(b); if ui.checkbox(&mut on, n).changed() { if on { set.push(*b); } else { set.retain(|x| x != b); } } } });
+                let mut smooth = 8.5 - self.sharp; let r = ui.add(egui::Slider::new(&mut smooth, 0.5..=8.0).text("Smoothness").show_value(false)).on_hover_text("How softly the weights blend between bones: right = soft rubbery bends, left = stiff segments");
+                self.sharp = 8.5 - smooth;
+                let rebind = set != cur || r.drag_stopped() || r.lost_focus();
+                ui.horizontal(|ui| {
+                    if theme::icon_text_button(ui, "weights", "Paint weights", self.tool == Tool::Weights, "Weights tool (W): paint how strongly each bone moves this layer").clicked() { self.set_tool(Tool::Weights); }
+                    if ui.button("Re-skin").on_hover_text("Recompute the automatic weights (painted weights are replaced)").clicked() { self.reskin(id, &set); }
+                });
+                if rebind && !set.is_empty() { self.bind_set = set.iter().copied().collect(); self.reskin(id, &set); }
+            }
+            _ => {}
+        }
+    }
+    fn reskin(&mut self, id: Id, set: &[u32]) {
+        let layers = { let d = self.doc.as_ref(); if d.is_some_and(|d| d.layer(id).is_some()) { vec![id] } else { self.layers_under(&[id]) } };
+        let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { if !d.ext.scene.attach.contains_key(l) { d.auto_bind(*l, set, sh); } } }
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+    }
+    /// Bone inspector: the layers pinned or skinned to this bone, each selectable and detachable.
+    pub(super) fn bone_layers_ui(&mut self, ui: &mut egui::Ui, b: u32) {
+        let Some(doc) = &self.doc else { return };
+        let pinned: Vec<(Id, String)> = doc.ext.scene.attach.iter().filter(|(i, a)| a.bone == b && **i < doc.nodes.len() && doc.is_live(**i)).map(|(i, _)| (*i, doc.nodes[*i].name.clone())).collect();
+        let skinned: Vec<(Id, String)> = (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.bones.contains(&b)))).map(|i| (i, doc.nodes[i].name.clone())).collect();
+        if !chrome::sec(ui, "blayers", &format!("Layers on this bone  ·  {}", pinned.len() + skinned.len()), false) { return; }
+        if pinned.is_empty() && skinned.is_empty() { ui.label(egui::RichText::new("None yet. Select layers and this bone together (Ctrl+click) to pin or skin them, or use a layer's Rig section.").small().color(theme::BONE3)); }
+        for (list, pin) in [(pinned, true), (skinned, false)] { for (id, name) in list { ui.horizontal(|ui| {
+            chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::BONE2);
+            if ui.link(&name).on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" }).clicked() { self.sel_only(Sel::Node(id)); }
+            if pin && ui.small_button("Unpin").on_hover_text("Detach (keeps its position on screen)").clicked() { self.attach_nodes(&[id], None); }
+        }); } }
     }
 
     /// Multi-selection helper block: pick a bone once, attach or bind every selected layer to it.
     pub(super) fn rig_selection_ui(&mut self, ui: &mut egui::Ui, nodes: &[Id], bones: &[u32]) {
         let Some(doc) = &self.doc else { return }; if nodes.is_empty() || doc.bones.is_empty() { return; }
         let list: Vec<(u32, String)> = doc.bones.iter().map(|b| (b.id, b.name.clone())).collect();
-        ui.label(egui::RichText::new("Rig the selection").strong().small());
+        ui.label(egui::RichText::new("Rig the selection").strong().small().color(theme::BONE2));
         let t: Option<u32> = if let Some(b) = bones.first() { ui.label(format!("Bone: {}  (the selected bone)", self.bone_name(*b))); Some(*b) } else {
             let mut pick = self.sc.rig_bone.filter(|b| list.iter().any(|x| x.0 == *b));
             ui.horizontal(|ui| { ui.label("Bone").on_hover_text("Pick the bone, or Ctrl+click one in the bone list");
@@ -81,9 +121,9 @@ impl Rig2d {
                 egui::ComboBox::from_id_salt("rig_sel_bone").selected_text(text).show_ui(ui, |ui| { for (id, n) in &list { ui.selectable_value(&mut pick, Some(*id), n); } }); });
             self.sc.rig_bone = pick; pick };
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(t.is_some(), egui::Button::new("Attach all to bone")).on_hover_text(ATTACH_TIP).clicked() { if let Some(b) = t { self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() })); } }
-            if ui.add_enabled(t.is_some(), egui::Button::new("Bind all to bone chain")).on_hover_text(BIND_TIP).clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } }
-            if ui.button("Detach all").on_hover_text("Detach the selected layers from their bones (they keep their on-screen position)").clicked() { self.attach_nodes(nodes, None); }
+            if ui.add_enabled(t.is_some(), egui::Button::new("Pin all to bone")).on_hover_text(ATTACH_TIP).clicked() { if let Some(b) = t { self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() })); } }
+            if ui.add_enabled(t.is_some(), egui::Button::new("Skin all to bone chain")).on_hover_text(BIND_TIP).clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } }
+            if ui.button("Free all").on_hover_text("Detach the selected layers from their bones (they keep their on-screen position)").clicked() { self.attach_nodes(nodes, None); }
         });
     }
 }

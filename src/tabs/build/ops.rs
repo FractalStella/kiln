@@ -62,14 +62,28 @@ pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
         for &id in &sel.objs { let Some(s) = scene.obj(id).cloned() else { continue }; let nid = scene.alloc_obj_id(); let mut c = s.clone(); c.id = nid; c.name = scene.unique_name(&s.name, None); c.rev = next_gen();
             if s.parent.is_none_or(|p| !sel.objs.contains(&p)) { c.pos[0] += grid; c.pos[2] += grid; } map.insert(id, nid); scene.objects.push(c); ids.push(nid); scene.reindex(); }
         for &id in &ids { if let Some(o) = scene.obj_mut(id) { if let Some(p) = o.parent { if let Some(n) = map.get(&p) { o.parent = Some(*n); } } } }
-        // a copied mesh follows the copied bones (joints duplicated alongside it), the rest of its skeleton stays shared
-        for &id in &ids { if let Some(sk) = scene.obj_mut(id).and_then(|o| o.skin.as_mut()) { for j in sk.joints.iter_mut() { if let Some(n) = map.get(j) { *j = *n; } } } }
-        scene.touch(); sel.set_objs(ids, scene); return Ok("duplicate");
+        let extra = dup_skeletons(scene, &ids, &mut map, Vec3::new(grid, 0.0, grid)); let mut sel_ids = ids; sel_ids.extend(extra);
+        scene.touch(); sel.set_objs(sel_ids, scene); return Ok("duplicate");
     }
     if sel.mode != Mode::Face { return Err("Duplicate needs faces (press 3)".into()); }
     with_mesh(scene, sel, "duplicate faces", |o, s| { let m = o.mesh_mut(); let mut map = HashMap::new(); let base = m.faces.len(); let mut fs: Vec<usize> = s.faces.iter().copied().collect(); fs.sort_unstable();
         for fi in fs { let f = m.faces[fi].clone(); let v = f.v.iter().map(|&i| *map.entry(i).or_insert_with(|| { m.verts.push(m.verts[i as usize]); m.verts.len() as u32 - 1 })).collect(); m.faces.push(Face { v, ..f }); }
         s.clear_sub(); for i in base..m.faces.len() { s.faces.insert(i); } })
+}
+/// Skinned copies (`ids`, `map` = original -> copy) must not share bones with their originals: the skin cancels the mesh transform, so a copy
+/// driven by the original skeleton would sit on it and could not be moved. Joints not copied yet are duplicated with their bone ancestors
+/// (up to the skeleton root), offset by `offset` (world) and remapped. Returns the copied skeleton roots (selected with the copy, so moving
+/// the selection moves the copy).
+pub fn dup_skeletons(scene: &mut BuildScene, ids: &[ObjId], map: &mut HashMap<ObjId, ObjId>, offset: Vec3) -> Vec<ObjId> {
+    let mut need: Vec<ObjId> = vec![];
+    for &id in ids { if let Some(sk) = scene.obj(id).and_then(|o| o.skin.as_ref()) { for &j in &sk.joints { if map.contains_key(&j) || scene.obj(j).is_none() { continue; }
+        let mut c = Some(j); let mut g = 0; while let Some(q) = c { if map.contains_key(&q) || need.contains(&q) || g > 64 { break; } let Some(o) = scene.obj(q) else { break }; if q != j && o.kind != ObjKind::Bone { break; } need.push(q); c = o.parent; g += 1; } } } }
+    need.sort_by_key(|q| scene.obj(*q).map_or(0, |o| scene.depth_of(o))); let mut roots = vec![];
+    for q in need { let Some(src) = scene.obj(q).cloned() else { continue }; let nid = scene.alloc_obj_id(); let mut c = src.clone(); c.id = nid; c.name = scene.unique_name(&src.name, None); c.rev = next_gen();
+        match src.parent.and_then(|p| map.get(&p).copied()) { Some(np) => c.parent = Some(np), None => { let pinv = src.parent.map(|p| scene.world_of(p).inverse()).unwrap_or(Mat4::IDENTITY); let d = pinv.transform_vector3(offset); for k in 0..3 { c.pos[k] += d[k]; } roots.push(nid); } }
+        map.insert(q, nid); scene.objects.push(c); scene.reindex(); }
+    for &id in ids { if let Some(sk) = scene.obj_mut(id).and_then(|o| o.skin.as_mut()) { for j in sk.joints.iter_mut() { if let Some(n) = map.get(j) { *j = *n; } } } }
+    roots
 }
 pub fn join(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let ids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.len() < 2 { return Err("Select 2+ meshes (active one is kept)".into()); }

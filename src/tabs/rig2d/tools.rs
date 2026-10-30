@@ -25,6 +25,8 @@ impl Default for ExtUi {
 
 impl Rig2d {
     pub(super) fn is_ext_tool(&self) -> bool { matches!(self.tool, Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text) }
+    /// Tools whose settings live in the options bar under the toolbar.
+    pub(super) fn has_options_bar(&self) -> bool { self.doc.is_some() && self.tool != Tool::Select }
     /// Escape: drop a half-drawn shape. Returns true if there was one.
     pub(super) fn ext_cancel(&mut self) -> bool {
         let u = &mut self.ext_ui; let had = !u.liq_draft.is_empty() || !u.mask_draft.is_empty() || u.liq_start.is_some() || u.drag0.is_some();
@@ -236,34 +238,57 @@ impl Rig2d {
                 ui.checkbox(&mut self.ext_ui.follow_layer, "follow layer").on_hover_text("The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)");
                 ui.weak(if self.ext_ui.mask_kind == MaskKind::Polygon { "click points, click the first one / double-click / Enter to close" } else { "drag in the view" });
             }); }
+            Tool::Mesh => self.mesh_options(ui),
+            Tool::Weights => self.weights_options(ui),
+            Tool::Pivot => { ui.horizontal(|ui| { ui.strong("Pivot"); ui.separator();
+                match self.sel_node().filter(|i| self.doc.as_ref().is_some_and(|d| d.layer(*i).is_some())) { Some(id) => { ui.label("Snap to"); self.pivot_grid(ui, id); ui.weak("or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross."); } None => { ui.weak("Select a layer, then click where it should rotate and scale from."); } } }); }
+            Tool::Bone => { ui.horizontal(|ui| { ui.strong("Bone"); ui.separator(); ui.weak(if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone; keep dragging for a chain. Esc ends the chain, Alt+drag draws an unparented bone." } else { "Drag to draw a root bone. The next bone auto-parents to it. Alt+drag draws unparented." }); }); }
             _ => {}
         }
     }
+    /// 3x3 pivot grid (corners, edges, centre of the layer's picture).
+    pub(super) fn pivot_grid(&mut self, ui: &mut egui::Ui, id: Id) {
+        let Some(pv) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.pivot) else { return };
+        let (rect, resp) = ui.allocate_exact_size(vec2(54.0, 40.0), egui::Sense::click()); let p = ui.painter(); p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+        let at = |x: f32, y: f32| pos2(rect.min.x + 6.0 + x * (rect.width() - 12.0), rect.max.y - 6.0 - y * (rect.height() - 12.0));
+        let hov = resp.hover_pos(); let mut pick = None;
+        for y in [0.0f32, 0.5, 1.0] { for x in [0.0f32, 0.5, 1.0] { let c = at(x, y); let on = (pv[0] - x).abs() < 0.02 && (pv[1] - y).abs() < 0.02; let hot = hov.is_some_and(|h| (h - c).length() < 7.0);
+            if on { p.circle_filled(c, 4.0, theme::EMBER_HI); } else { p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { Color32::WHITE } else { theme::BONE3 })); }
+            if hot && resp.clicked() { pick = Some((x, y)); } } }
+        let resp = resp.on_hover_text("Pivot: the point the layer rotates and scales around");
+        let _ = resp; if let Some((x, y)) = pick { self.set_pivot(id, x, y); }
+    }
 
     // ------------------------------------------------------------ inspector sections
-    pub(super) fn ext_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
-        let is_layer = self.doc.as_ref().is_some_and(|d| d.layer(id).is_some());
-        if self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) { ui.separator(); self.liquid2_section(ui, id); self.liquid_inspector(ui, id); }
-        if self.doc.as_ref().is_some_and(|d| d.ext.fills.contains_key(&id)) { ui.separator(); self.fill_inspector(ui, id); }
-        self.bend_inspector(ui, id);
-        ui.separator(); self.mask_inspector(ui, id, is_layer);
+    /// Liquid card: mode / style (liquid2) then preview and the look; the many simulation sliders sit under Advanced.
+    pub(super) fn liquid_card(&mut self, ui: &mut egui::Ui, id: Id) {
+        if !self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) { return; }
+        if !chrome::sec(ui, "liquid", "Liquid", true) { return; }
+        self.liquid2_section(ui, id); self.liquid_inspector(ui, id);
+    }
+    pub(super) fn fill_card(&mut self, ui: &mut egui::Ui, id: Id) {
+        if !self.doc.as_ref().is_some_and(|d| d.ext.fills.contains_key(&id)) { return; }
+        if !chrome::sec(ui, "fill", "Tiled fill", true) { return; }
+        self.fill_inspector(ui, id);
     }
     fn liquid_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut lq) = self.doc.as_ref().and_then(|d| d.ext.liquids.get(&id)).cloned() else { return }; let before = lq.clone();
         let (mut done, mut moved) = (false, false);
-        ui.label(egui::RichText::new("Liquid").strong().color(accent()));
-        ui.horizontal(|ui| { if ui.button("Re-aim path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in SETUP mode too (ANIMATE / playback always shows it)").changed() { self.dirty = true; }
+        ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in SETUP mode too (ANIMATE / playback always shows it)").changed() { self.dirty = true; }
             if self.ext_ui.liq_preview { if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() { self.ext_ui.liq_play = !self.ext_ui.liq_play; } } });
         if self.ext_ui.liq_preview { let r = ui.add(egui::Slider::new(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
         macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         ui.horizontal(|ui| { let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; moved = true; done = true; } ui.label("colour"); });
+        sl!(lq.thickness, 2.0..=160.0, "thickness px"); sl!(lq.amount, 0.0..=2.0, "amount of liquid"); sl!(lq.grow, 0.0..=10.0, "grow duration s");
+        egui::CollapsingHeader::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
+        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         sl!(lq.opacity, 0.1..=1.0, "opacity"); sl!(lq.gloss, 0.0..=2.0, "specular"); sl!(lq.edge_dark, 0.0..=1.0, "edge darkening");
-        sl!(lq.thickness, 2.0..=160.0, "thickness px"); sl!(lq.thick_var, 0.0..=1.0, "thickness variation");
-        sl!(lq.amount, 0.0..=2.0, "amount of liquid"); sl!(lq.viscosity, 0.0..=1.0, "viscosity");
+        sl!(lq.thick_var, 0.0..=1.0, "thickness variation"); sl!(lq.viscosity, 0.0..=1.0, "viscosity");
         { let mut d = lq.drips as i32; let r = ui.add(egui::Slider::new(&mut d, 0..=liquid::MAX_DRIPS as i32).text("drip count")); lq.drips = d as u32; moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }
         sl!(lq.drip_speed, 0.1..=4.0, "drip speed"); sl!(lq.gravity, 0.1..=4.0, "gravity"); sl!(lq.sag, 0.0..=240.0, "sag px"); sl!(lq.wobble, 0.0..=2.0, "wobble");
-        sl!(lq.grow, 0.0..=10.0, "grow duration s"); sl!(lq.start, 0.0..=20.0, "start time s"); sl!(lq.loop_len, 0.0..=20.0, "loop length s (0 = free)"); sl!(lq.fall, 0.0..=1500.0, "fall distance px");
+        sl!(lq.start, 0.0..=20.0, "start time s"); sl!(lq.loop_len, 0.0..=20.0, "loop length s (0 = free)"); sl!(lq.fall, 0.0..=1500.0, "fall distance px");
         { let mut sd = lq.seed as i32; let r = ui.add(egui::DragValue::new(&mut sd).range(0..=9999).prefix("seed ")); lq.seed = sd as u32; moved |= r.changed(); done |= r.lost_focus() || r.drag_stopped(); }
+        });
         if lq != before {
             let g = self.gpu.clone(); if let Some(doc) = self.doc.as_mut() { doc.ext.liquids.insert(id, lq); doc.relayout_liquid(&g, id, false); }
             bump_rev(); self.dirty = true; self.refresh_pose();
@@ -272,7 +297,6 @@ impl Rig2d {
     }
     fn fill_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut f) = self.doc.as_ref().and_then(|d| d.ext.fills.get(&id)).cloned() else { return }; let before = f.clone(); let mut done = false;
-        ui.label(egui::RichText::new("Tiled fill").strong().color(accent()));
         let name = self.ext_ui.shared.iter().find(|t| t.id == f.tex).map_or("(texture missing)".to_string(), |t| t.name.clone());
         egui::ComboBox::from_id_salt("fill_tex").selected_text(name).show_ui(ui, |ui| { for t in &self.ext_ui.shared { ui.selectable_value(&mut f.tex, t.id, &t.name); } });
         macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); done |= r.drag_stopped() || r.lost_focus(); }}; }
@@ -282,28 +306,33 @@ impl Rig2d {
         if done { self.commit(); }
         ui.weak("Re-rendered on the GPU from the library texture; the result is saved with the layer.");
     }
-    fn mask_inspector(&mut self, ui: &mut egui::Ui, id: Id, is_layer: bool) {
-        ui.horizontal(|ui| { ui.strong("Masks"); if ui.small_button("+ draw (K)").on_hover_text("Mask tool: polygon, freehand, ellipse or brush shapes on this layer / group").clicked() { self.tool = Tool::Mask; } });
-        ui.horizontal_wrapped(|ui| {
-            if ui.small_button("Insertion mask").on_hover_text("Hide this layer beyond an opening: draw the region where it must disappear (e.g. behind a front lip layer) so it appears to slide in / out").clicked() { self.tool = Tool::Mask; self.ext_ui.mask_op = MaskMode::Subtract; self.ext_ui.mask_kind = MaskKind::Polygon; self.ext_ui.tpl_name = Some("Opening (hidden beyond)".into()); self.status = "Insertion mask: click the outline of the region where the layer must be hidden".into(); }
-            if ui.small_button("Reveal wipe").on_hover_text("A soft-edged wipe driven by a 'Wipe' group; moves 0 -> full over 1 s (edit its keys in the timeline)").clicked() { self.make_wipe(id); }
+    /// Masks & clipping: "+ Add mask" (draw / hide beyond an opening / reveal wipe), clip target, one card per mask.
+    pub(super) fn mask_section(&mut self, ui: &mut egui::Ui, id: Id, is_layer: bool) {
+        let (n, clip) = { let d = self.doc.as_ref().unwrap(); (d.ext.masks_of(id).count(), d.layer(id).and_then(|l| l.clip)) };
+        let title = if n + clip.is_some() as usize == 0 { "Masks & clipping".to_string() } else { format!("Masks & clipping  ·  {}", n + clip.is_some() as usize) };
+        if !chrome::sec(ui, "masks", &title, n > 0 || clip.is_some()) { return; }
+        ui.menu_button("+ Add mask", |ui| {
+            if chrome::menu_item(ui, "mask", "Draw a mask  (K)", "Mask tool: polygon, freehand, ellipse or brush shapes that show / hide parts of it").clicked() { self.tool = Tool::Mask; ui.close(); }
+            if chrome::menu_item(ui, "hole", "Hide beyond an opening", "Draw the region where it must disappear (e.g. behind a front lip layer) so it seems to slide in / out").clicked() { self.tool = Tool::Mask; self.ext_ui.mask_op = MaskMode::Subtract; self.ext_ui.mask_kind = MaskKind::Polygon; self.ext_ui.tpl_name = Some("Opening (hidden beyond)".into()); self.status = "Hide beyond an opening: click the outline of the region where it must be hidden".into(); ui.close(); }
+            if chrome::menu_item(ui, "camview", "Reveal wipe", "A soft-edged wipe that uncovers it over 1 s, driven by a 'Wipe control' group (edit its keys in the timeline)").clicked() { self.make_wipe(id); ui.close(); }
         });
         if is_layer {
-            let others: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, n)| *i != id && matches!(n.kind, Kind::Layer(_)) && self.layer_world.iter().any(|(l, _)| l == i)).map(|(i, n)| (i, n.name.clone())).collect();
-            let cur = self.doc.as_ref().unwrap().layer(id).and_then(|l| l.clip);
+            let d = self.doc.as_ref().unwrap();
+            let others: Vec<(Id, String)> = d.nodes.iter().enumerate().filter(|(i, n)| *i != id && matches!(n.kind, Kind::Layer(_)) && d.is_live(*i)).map(|(i, n)| (i, n.name.clone())).collect();
+            let cur = d.layer(id).and_then(|l| l.clip);
             let mut pick = cur;
-            ui.horizontal(|ui| { ui.label("clip to layer"); egui::ComboBox::from_id_salt("clip_to").selected_text(cur.and_then(|c| others.iter().find(|o| o.0 == c).map(|o| o.1.clone())).unwrap_or_else(|| "none".into())).show_ui(ui, |ui| { ui.selectable_value(&mut pick, None, "none"); for (i, n) in &others { ui.selectable_value(&mut pick, Some(*i), n); } }); });
+            ui.horizontal(|ui| { ui.label("Clip to").on_hover_text("Only draw where this other layer has pixels (like a clipping layer in Photoshop / Clip Studio)"); egui::ComboBox::from_id_salt("clip_to").selected_text(cur.and_then(|c| others.iter().find(|o| o.0 == c).map(|o| o.1.clone())).unwrap_or_else(|| "nothing".into())).show_ui(ui, |ui| { ui.selectable_value(&mut pick, None, "nothing"); for (i, n) in &others { ui.selectable_value(&mut pick, Some(*i), n); } }); });
             if pick != cur { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.clip = pick; } self.dirty = true; self.commit(); }
         }
         let list: Vec<MaskDef> = self.doc.as_ref().unwrap().ext.masks_of(id).cloned().collect();
-        if list.is_empty() { ui.weak("No masks. Masks are non-destructive vector shapes; a group's masks cut everything inside it."); }
-        let nodes: Vec<(Id, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, _)| self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some()).map(|(i, n)| (i, n.name.clone())).collect();
+        if list.is_empty() { ui.label(egui::RichText::new("No masks. Masks are vector shapes that never change the pixels; a group's masks cut everything inside it.").small().color(theme::BONE3)); }
+        let nodes: Vec<(Id, String)> = { let d = self.doc.as_ref().unwrap(); d.nodes.iter().enumerate().filter(|(i, _)| d.is_live(*i)).map(|(i, n)| (i, n.name.clone())).collect() };
         let bones: Vec<(u32, String)> = self.doc.as_ref().unwrap().bones.iter().map(|b| (b.id, b.name.clone())).collect();
         let (mut del, mut changed, mut commit) = (None, false, false); let mut new_follow: Option<(u32, Follow)> = None;
         for mut m in list {
             let before = m.clone(); let sel = self.ext_ui.sel_mask == Some(m.id);
             egui::Frame::group(ui.style()).fill(if sel { Color32::from_rgb(40, 30, 20) } else { Color32::TRANSPARENT }).show(ui, |ui| {
-                ui.horizontal(|ui| { if ui.checkbox(&mut m.enabled, "").changed() { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if ui.small_button("x").on_hover_text("delete").clicked() { del = Some(m.id); } });
+                ui.horizontal(|ui| { if ui.checkbox(&mut m.enabled, "").changed() { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if ui.small_button("x").on_hover_text("Delete this mask").clicked() { del = Some(m.id); } });
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| { for k in MaskMode::ALL { if ui.selectable_value(&mut m.mode, k, k.label()).changed() { commit = true; } } });
                     if ui.checkbox(&mut m.invert, "invert").changed() { commit = true; }
@@ -311,7 +340,7 @@ impl Rig2d {
                     if let Shape::Brush { radius, .. } = &mut m.shape { let r = ui.add(egui::DragValue::new(radius).range(1.0..=500.0).prefix("radius ")); if r.drag_stopped() || r.lost_focus() { commit = true; } }
                 });
                 let cur = match m.follow { Follow::None => "scene (fixed)".to_string(), Follow::Node(n) => format!("node: {}", nodes.iter().find(|x| x.0 == n).map_or("?", |x| x.1.as_str())), Follow::Bone(b) => format!("bone: {}", bones.iter().find(|x| x.0 == b).map_or("?", |x| x.1.as_str())) };
-                ui.horizontal(|ui| { ui.label("follows"); egui::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
+                ui.horizontal(|ui| { ui.label("moves with"); egui::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
                     if ui.selectable_label(m.follow == Follow::None, "scene (fixed)").clicked() { new_follow = Some((m.id, Follow::None)); }
                     if ui.selectable_label(m.follow == Follow::Node(id), "this layer / group").clicked() { new_follow = Some((m.id, Follow::Node(id))); }
                     for (n, nm) in &nodes { if *n != id && ui.selectable_label(m.follow == Follow::Node(*n), format!("node: {nm}")).clicked() { new_follow = Some((m.id, Follow::Node(*n))); } }

@@ -20,6 +20,8 @@ pub struct Multi {
     pub confirm: bool, pub tl_hover: bool, pub scene_hover: bool, pub mods: egui::Modifiers,
     /// screen position of the last plain canvas click (a repeat on the same spot digs to the layer below)
     pub last_click: std::cell::Cell<Option<Pos2>>,
+    /// layer-row drop waiting to be applied after the tree is drawn: (dragged, onto, 0 into / 1 above / -1 below)
+    pub drop: Option<(Id, Id, i8)>,
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers (unit tested)
@@ -217,7 +219,7 @@ impl Rig2d {
     }
 
     // ------------------------------------------------------------------------------------------------ overlays
-    fn node_screen_bounds(&self, origin: Pos2, id: Id) -> Option<Rect> {
+    pub(super) fn node_screen_bounds(&self, origin: Pos2, id: Id) -> Option<Rect> {
         let doc = self.doc.as_ref()?; let mut stack = vec![id]; let mut pts: Vec<Pos2> = vec![];
         while let Some(i) = stack.pop() { if i >= doc.nodes.len() { continue; } match &doc.nodes[i].kind { Kind::Group { children } => stack.extend(children.iter().copied()), Kind::Layer(_) => if let Some((_, v)) = self.layer_world.iter().find(|(x, _)| *x == i) { pts.extend(v.iter().map(|q| self.w2s(origin, *q))); } } }
         bounds_of(pts.into_iter())
@@ -246,7 +248,9 @@ impl Rig2d {
     // ------------------------------------------------------------------------------------------------ delete / group / duplicate
     /// Delete key (canvas, trees, lists): keys win while the timeline is hovered (or the pointer is off the scene); otherwise the whole selection.
     pub(super) fn delete_pressed(&mut self) {
-        if !self.x.ksel.is_empty() && (self.multi.tl_hover || !self.multi.scene_hover) { self.delete_key(); return; }
+        // over the timeline Del only ever deletes keys (effect keys are handled by fx_tracks in the same frame): never the selected layers
+        if self.multi.tl_hover { if !self.x.ksel.is_empty() { self.delete_key(); } return; }
+        if !self.x.ksel.is_empty() && !self.multi.scene_hover { self.delete_key(); return; }
         self.request_delete();
     }
     pub(super) fn request_delete(&mut self) {
@@ -272,9 +276,21 @@ impl Rig2d {
         let mut rebind: Vec<(Id, Vec<u32>)> = vec![];
         for (i, n) in doc.nodes.iter_mut().enumerate() { if let Kind::Layer(l) = &mut n.kind { if let Some(bd) = l.bind.as_ref().filter(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { let left: Vec<u32> = bd.bones.iter().copied().filter(|x| !gone_b.contains(x)).collect(); if left.is_empty() { l.bind = None; } else { rebind.push((i, left)); } } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
         let sharp = self.sharp; for (i, left) in &rebind { if !gone.contains(i) { doc.auto_bind(*i, left, sharp); } }
-        for g in &gone { doc.ext.scene.attach.remove(g); doc.ext.scene.cameras.remove(g); if doc.ext.scene.active_cam == Some(*g) { doc.ext.scene.active_cam = None; } }
-        for g in &gone { doc.ext.texts.remove(g); doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); } for g in &gone_b { doc.ext.locked_bones.remove(g); }
-        doc.ext.masks.retain(|m| !gone.contains(&m.target));
+        for g in &gone { doc.ext.scene.attach.remove(g); doc.ext.scene.cameras.remove(g); }
+        if doc.ext.scene.active_cam.is_some_and(|c| gone.contains(&c)) { doc.ext.scene.active_cam = doc.ext.scene.cameras.keys().copied().find(|c| *c < doc.nodes.len() && doc.is_live(*c)); }   // another camera takes over
+        for g in &gone { doc.ext.texts.remove(g); doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); doc.ext.groups.remove(g); doc.ext.deform.remove(g); doc.ext.rigx.switches.remove(g); doc.fx.effect_layers.remove(g); doc.fx.layer_stacks.remove(g); }
+        for g in &gone_b { doc.ext.locked_bones.remove(g); }
+        if doc.ext.filter_layer.is_some_and(|f| gone.contains(&f)) { doc.ext.filter_layer = None; }
+        // no dangling references: bends on deleted nodes (and their hide masks), portal surfaces, mask / camera follow targets, mirror links
+        let dead_bend_masks: Vec<u32> = doc.ext.bends.iter().filter(|b| gone.contains(&b.target)).filter_map(|b| b.mask_id).collect();
+        doc.ext.bends.retain(|b| !gone.contains(&b.target));
+        for b in &mut doc.ext.bends { if let Some(p) = &mut b.portal { if p.body.is_some_and(|x| gone.contains(&x)) { p.body = None; } if p.anchor.is_some_and(|x| gone.contains(&x)) { p.anchor = None; } } }
+        doc.ext.masks.retain(|m| !gone.contains(&m.target) && !dead_bend_masks.contains(&m.id));
+        for m in &mut doc.ext.masks { let dead = match m.follow { masks::Follow::Node(n) => gone.contains(&n), masks::Follow::Bone(b) => gone_b.contains(&b), masks::Follow::None => false }; if dead { m.follow = masks::Follow::None; m.follow_ref = IDENT; } }
+        for c in doc.ext.scene.cameras.values_mut() { let dead = match c.follow.target { Some(crate::rig::scene::FTarget::Node(n)) => gone.contains(&n), Some(crate::rig::scene::FTarget::Bone(b)) => gone_b.contains(&b), None => false }; if dead { c.follow.target = None; } }
+        doc.ext.scene.mirror.retain(|l| !gone_b.contains(&l.a) && !gone_b.contains(&l.b));
+        if self.wp_bone.is_some_and(|b| gone_b.contains(&b)) { self.wp_bone = None; } for b in &gone_b { self.bind_set.remove(b); }
+        if self.ext_ui.sel_mask.is_some_and(|m| !doc.ext.masks.iter().any(|x| x.id == m)) { self.ext_ui.sel_mask = None; }
         if !gone_b.is_empty() { self.refresh_deform_groups(None); }
         let count = tops.len() + bones.len(); self.set_items(vec![], vec![], None); self.x.ksel.clear();
         self.status = format!("Deleted {count} item(s) (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.commit();
@@ -303,7 +319,8 @@ impl Rig2d {
         if made.is_empty() { self.status = "Nothing to duplicate (effect layers cannot be duplicated)".into(); return; }
         let n = made.len(); self.set_items(made, vec![], None); self.status = format!("Duplicated {n} item(s), offset a little so the copy is visible"); bump_rev(); self.dirty = true; self.commit();
     }
-    pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) { if let Some(d) = self.doc.as_mut() { for i in ids { if *i < d.nodes.len() { d.nodes[*i].hidden = hidden; } } } self.commit(); }
+    /// Show / hide several nodes in one undo step (ANIMATE: stepped visibility keys, like the eye).
+    pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) { self.set_visible_many(ids, !hidden); }
     pub(super) fn selection_set_blend(&mut self, b: Blend) { let ids = self.sel_items().0; if let Some(d) = self.doc.as_mut() { for i in ids { if let Some(l) = d.layer_mut(i) { l.blend = b; } } } self.commit(); }
 }
 
@@ -329,7 +346,10 @@ impl Doc {
           match after.and_then(|a| sib.iter().position(|x| *x == a)) { Some(i) => sib.insert(i + 1, new_id), None => sib.push(new_id) } }
         for k in kids { self.duplicate_node(g, k, Some(new_id), None, false); }
         if let Some(l) = self.ext.liquids.get(&id).cloned() { self.ext.liquids.insert(new_id, l); } if let Some(f) = self.ext.fills.get(&id).cloned() { self.ext.fills.insert(new_id, f); }
-        let ms: Vec<_> = self.ext.masks.iter().filter(|m| m.target == id).cloned().collect(); for mut m in ms { m.id = self.ext.next_mask_id(); m.target = new_id; self.ext.masks.push(m); }
+        if let Some(t) = self.ext.texts.get(&id).cloned() { self.ext.texts.insert(new_id, t); } if let Some(gp) = self.ext.groups.get(&id).copied() { self.ext.groups.insert(new_id, gp); }
+        if self.ext.deform.contains(&id) { self.ext.deform.insert(new_id); } if let Some(st) = self.fx.layer_stacks.get(&id).cloned() { self.fx.layer_stacks.insert(new_id, st); }
+        let portal_masks: Vec<u32> = self.ext.bends.iter().filter_map(|b| b.mask_id).collect();   // a hole's hide mask belongs to its bend, not to the copy
+        let ms: Vec<_> = self.ext.masks.iter().filter(|m| m.target == id && !portal_masks.contains(&m.id)).cloned().collect(); for mut m in ms { m.id = self.ext.next_mask_id(); m.target = new_id; self.ext.masks.push(m); }
         for a in &mut self.anims { if let Some(t) = a.nodes.get(&id).cloned() { a.nodes.insert(new_id, t); } }
         if self.ext.liquids.contains_key(&new_id) || self.ext.fills.contains_key(&new_id) { self.fix_procedural(g); self.update_src(new_id); }
         Some(new_id)

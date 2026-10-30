@@ -46,6 +46,13 @@ impl Rig2d {
         } else if let Some(d) = self.doc.as_mut() { d.nodes[id].hidden = !visible; }
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
+    /// `set_visible` for several nodes at once: one pose refresh, one undo step.
+    pub(super) fn set_visible_many(&mut self, ids: &[Id], visible: bool) {
+        let aid = if self.mode == Mode::Animate { self.ensure_anim() } else { None }; let t = self.t;
+        if let Some(d) = self.doc.as_mut() { for &id in ids { if id >= d.nodes.len() { continue; }
+            if self.mode == Mode::Animate { if let Some(a) = aid.and_then(|aid| d.anims.iter_mut().find(|a| a.id == aid)) { set_step_key(&mut a.nodes.entry(id).or_default().vis, t, if visible { 1.0 } else { 0.0 }); } } else { d.nodes[id].hidden = !visible; } } }
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+    }
     /// "Key visibility": record the current visibility of the selection at the playhead.
     pub(super) fn key_visibility(&mut self) {
         let Sel::Node(id) = self.sel else { self.status = "Select a layer or group first".into(); return };

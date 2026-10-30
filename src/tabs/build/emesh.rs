@@ -81,6 +81,31 @@ impl EdgeTable {
     pub fn index(&self) -> HashMap<Edge, u32> { self.edges.iter().enumerate().map(|(i, e)| (*e, i as u32)).collect() }
 }
 
+// ---------------------------------------------------------------- smooth normals
+/// Area-weighted (unnormalised) Newell normal of `f` over the positions `verts` (may differ from `m.verts`, e.g. shape-key blended).
+pub fn newell_raw(verts: &[P3], f: &Face) -> Vec3 {
+    let mut n = Vec3::ZERO; let l = f.v.len();
+    for i in 0..l { let (a, b) = (v3(verts[f.v[i] as usize]), v3(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
+    n
+}
+/// "Shade smooth" corner normals (shared by the viewport and the GLB exporter): a corner averages the area-weighted normals of the faces
+/// around its vertex that are within 60 degrees of its own face (hard edges stay hard).
+pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>> }
+impl SmoothNormals {
+    pub fn new(verts: &[P3], m: &EMesh) -> Self {
+        let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
+        let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
+        for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
+        SmoothNormals { fnr, adj }
+    }
+    /// Normal of the corner of face `fi` at vertex `v`; `flat` when the face is degenerate.
+    pub fn corner(&self, fi: usize, v: u32, flat: [f32; 3]) -> [f32; 3] {
+        let fu = self.fnr[fi].normalize_or_zero(); if fu == Vec3::ZERO { return flat; }
+        let mut acc = Vec3::ZERO; for &g in self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > 0.5 { acc += gv; } }
+        acc.try_normalize().unwrap_or(fu).to_array()
+    }
+}
+
 // ---------------------------------------------------------------- UV projection
 pub fn project_face(m: &EMesh, f: &Face, scl: P3, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> {
     let n = m.face_normal(f);

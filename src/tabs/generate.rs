@@ -2,7 +2,7 @@
 //! The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
 use super::*;
 use serde::{Deserialize, Serialize};
-use crate::texgen::{anim::{self, QuickOpts}, defs::{self, Group}, post::PostFx, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, Change, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
+use crate::texgen::{anim::QuickOpts, defs::{self, Group}, post::PostFx, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
 
 #[derive(Serialize, Deserialize, Default)]
 struct State { gen_id: String, size: u32, seed: u32, vals: HashMap<String, Vals>, post: Option<PostFx>, tile: bool, name: String, linked: Option<u32>, auto_update: bool, quick: Option<QuickOpts>, flip: Option<FlipSettings> }
@@ -117,7 +117,7 @@ impl GenerateTab {
             });
         });
         egui::Panel::top("gen_top").show(ui, |ui| { ui.horizontal(|ui| {
-            ui.label("size"); egui::ComboBox::from_id_salt("gen_size").selected_text(format!("{0} x {0}", self.size)).show_ui(ui, |ui| { for s in ui::SIZES { if ui.selectable_value(&mut self.size, *s, format!("{s} x {s}")).clicked() { self.dirty = true; } } });
+            ui.label("size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} x {s}")) { self.dirty = true; }
             ui.label("seed"); if ui.add(egui::DragValue::new(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
             ui.checkbox(&mut self.tile, "Tile 3x3 preview"); ui.checkbox(&mut self.cube_on, "3D cube");
             ui.separator(); let s = self.size; ui.weak(format!("{} - {s}x{s} - seed {} - {:.1} ms GPU", self.def().name, self.seed, self.render_ms));
@@ -150,7 +150,7 @@ impl Tab for GenerateTab {
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let Some(st) = entries.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) else { return };
         if let Some(i) = defs::GENS.iter().position(|d| d.id == st.gen_id) { self.sel = i; }
-        self.size = if st.size >= 16 { st.size.min(16384) } else { 512 }; self.seed = st.seed.max(1); self.tile = st.tile; self.name = st.name; self.linked = st.linked; self.auto_update = st.auto_update;
+        self.size = if st.size >= 16 { ui::fit_size(&self.gpu.device, st.size) } else { 512 }; self.seed = st.seed.max(1); self.tile = st.tile; self.name = st.name; self.linked = st.linked; self.auto_update = st.auto_update;
         for (i, d) in defs::GENS.iter().enumerate() { if let Some(v) = st.vals.get(d.id) { let mut v = v.clone(); v.fit(d.params, d.colors); self.vals[i] = v; } }
         if let Some(mut p) = st.post { p.fix(); self.post = p; }
         if let Some(q) = st.quick { self.anim.o = q; } if let Some(f) = st.flip { self.anim.flip = f; }

@@ -45,6 +45,11 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
     let mut remove = None; let mut mv: Option<(usize, i32)> = None;
     let n = stack.items.len();
     ui.spacing_mut().slider_width = 90.0;
+    // only one card is expanded at a time: the one last clicked, or the newest item when one is added (state kept in egui memory per stack)
+    let mem = egui::Id::unique((salt, "fx_open")); let (mut open, seen) = ui.ctx().data(|d| d.get_temp::<(Option<u32>, u32)>(mem)).unwrap_or((None, u32::MAX));
+    let newest = stack.items.iter().map(|i| i.uid).max().unwrap_or(0);
+    if seen != u32::MAX && newest > seen { open = Some(newest); }
+    if seen == u32::MAX || open.is_some_and(|u| !stack.items.iter().any(|i| i.uid == u)) { open = stack.items.last().map(|i| i.uid); }
     for idx in 0..n {
         let it = &mut stack.items[idx]; let Some(t) = it.template() else { continue };
         let uid = it.uid;
@@ -52,14 +57,15 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() { changed = true; released = true; }
                 { let mut rel = false; key_ui(ui, anim, uid, "on", it.on as u32 as f32, &mut rel, None); if rel { released = true; } }
-                ui.label(RichText::new(t.label).strong().color(if it.on { ACC } else { Color32::GRAY })).on_hover_text(t.desc);
+                let is_open = open == Some(uid);
+                if ui.add(egui::Label::new(RichText::new(format!("{} {}", if is_open { "v" } else { ">" }, t.label)).strong().color(if it.on { ACC } else { Color32::GRAY })).sense(egui::Sense::click())).on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" })).clicked() { open = if is_open { None } else { Some(uid) }; }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("x").on_hover_text("remove").clicked() { remove = Some(idx); }
                     if ui.add_enabled(idx + 1 < n, egui::Button::new("v").small()).on_hover_text("move down").clicked() { mv = Some((idx, 1)); }
                     if ui.add_enabled(idx > 0, egui::Button::new("^").small()).on_hover_text("move up").clicked() { mv = Some((idx, -1)); }
                 });
             });
-            egui::CollapsingHeader::new(RichText::new("settings").small()).id_salt((salt, uid)).default_open(true).show(ui, |ui| {
+            if open == Some(uid) { ui.scope(|ui| {
                 ui.label(RichText::new(t.desc).small().weak());
                 let mut row = |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
                     ui.horizontal(|ui| {
@@ -101,9 +107,10 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                     let mut m = it.mask as usize; egui::ComboBox::from_id_salt((salt, uid, "mask")).selected_text(format!("mask: {}", ["all", "on content", "behind"][m.min(2)])).width(130.0).show_ui(ui, |ui| { for (k, nme) in lang::MASK_NAMES.iter().enumerate() { ui.selectable_value(&mut m, k, *nme); } });
                     if m as u8 != it.mask { it.mask = m as u8; changed = true; released = true; }
                 });
-            });
+            }); }
         });
     }
+    ui.ctx().data_mut(|d| d.insert_temp(mem, (open, newest)));
     if let Some(i) = remove { stack.items.remove(i); changed = true; released = true; }
     if let Some((i, d)) = mv { let j = (i as i32 + d) as usize; if j < stack.items.len() { stack.items.swap(i, j); changed = true; released = true; } }
     (changed, released)

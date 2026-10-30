@@ -70,7 +70,7 @@ impl WorldTab {
             });
             egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
                 ui.label("WORLD shows the level with game lighting + fog. The same settings are written to <name>_env.tres and <name>.tscn on export.");
-                ui.checkbox(&mut self.view.psx, "PSX look (affine UV, vertex snap, 15-bit dither)"); ui.checkbox(&mut self.view.helpers, "show bones & helpers"); if crate::screenfx::filter::filter_ui(ui, "world", &mut self.view.filter) { self.dirty = true; } if crate::screenfx::filter::animates(&self.view.filter) { ui.ctx().request_repaint(); }
+                render::view_ui(ui, "world", &mut self.view, render::ViewUi { game: false, xray: false, shading: false }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
                 ui.horizontal_wrapped(|ui| { ui.label("camera"); if ui.selectable_label(self.through.is_none(), "free").clicked() { self.through = None; self.cam.through = None; }
                     for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
             });
@@ -100,11 +100,11 @@ impl WorldTab {
         if let (Some(a), true) = (self.marq, released) { self.marq = None; let b = ptr.unwrap_or(a); let additive = mods.shift || mods.command || mods.ctrl;
             if a.distance(b) < 4.0 {
                 let ray = self.cam.ray(glam::Vec2::new((a.x - rect.min.x) / size.x * 2.0 - 1.0, 1.0 - (a.y - rect.min.y) / size.y * 2.0), size.x / size.y);
-                let (wm, vis) = (scene.world_matrices(), scene.effective_visible()); let hit = self.picker.pick(scene, &wm, &vis, ray.0, ray.1, &|_| true).map(|h| h.id);
+                let (wm, vis) = (scene.world_matrices(), scene.effective_visible()); let hv = self.view.helpers; let hit = self.picker.pick_select(scene, &wm, &vis, ray.0, ray.1, &|_| true, &[], hv).map(|h| h.id);
                 let ids = build::multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, scene);
             } else {
                 let r = egui::Rect::from_two_pos(egui::pos2(a.x - rect.min.x, a.y - rect.min.y), egui::pos2(b.x - rect.min.x, b.y - rect.min.y));
-                let ids = build::multisel::box_ids(scene, &self.cam, size, r, &|_| true); let all = build::multisel::merge(&self.sel.objs, ids, additive); self.sel.set_objs(all, scene);
+                let hv = self.view.helpers; let ids = build::multisel::box_ids(scene, &self.cam, size, r, &move |o| hv || o.is_mesh()); let all = build::multisel::merge(&self.sel.objs, ids, additive); self.sel.set_objs(all, scene);
             } }
         if let (Some(a), Some(b)) = (self.marq, ptr) { build::multisel::draw_marquee(&ui.painter_at(rect), a, b); }
     }
@@ -136,6 +136,7 @@ impl Tab for WorldTab {
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());
+            let warn = render::take_warnings(); if let Some(w) = warn.last() { self.msg = w.clone(); }
             let p = ui.painter_at(rect); let galley = p.layout_no_wrap(hud, egui::FontId::monospace(12.0), Color32::from_gray(235)); let r = egui::Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - galley.size().y), galley.size());
             p.rect_filled(r.expand(4.0), 3.0, Color32::from_black_alpha(150)); p.galley(r.min, galley, Color32::WHITE);
         });

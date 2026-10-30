@@ -89,7 +89,7 @@ impl Rig2d {
         let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { hint("WEIGHTS: click a layer to paint its skin weights"); return };
         if doc.bones.is_empty() { hint("WEIGHTS: draw bones first (B in SETUP), then skin and paint"); return; }
         let Some(l) = doc.layer(id) else { hint("WEIGHTS: select a layer (not a group)"); return };
-        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { hint("WEIGHTS: pick a paint bone in the inspector"); return };
+        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { hint("WEIGHTS: pick the paint bone in the tool bar above (or click a bone)"); return };
         let Some(slot) = bd.bones.iter().position(|b| *b == bone) else { hint("WEIGHTS: this bone does not influence the layer yet - paint with add to give it weight"); return };
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
         let w_of = |k: usize| -> f32 { (0..4).filter(|m| bd.idx.get(k * 4 + m).copied().map(|x| x as usize) == Some(slot)).map(|m| bd.wt[k * 4 + m]).sum() };
@@ -141,51 +141,66 @@ impl Rig2d {
             if let Some(b) = bound { doc.auto_bind(id, &b, 2.0); } self.status = format!("Grid mesh {c}x{r}"); }
         bump_rev(); self.dirty = true; self.commit();
     }
-    pub(super) fn mesh_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
+    /// Mesh section of a layer: Grid / Fitted, one Detail slider (the rest under Advanced), reset, shading. Tool settings (soft radius, falloff) live in the Mesh tool's options bar.
+    pub(super) fn mesh_section(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(l) = self.doc.as_ref().and_then(|d| d.layer(id)) else { return };
-        let (mut cols, mut rows_n, contour, nv, nt, mut detail, mut density, mut margin, lw, lh) = (l.mesh.cols, l.mesh.rows, l.mesh.is_contour(), l.mesh.n_verts(), l.tris().len() / 3, l.mesh.detail, l.mesh.density, l.mesh.margin, l.w, l.h);
-        ui.separator(); ui.label(egui::RichText::new("Mesh & skin").strong()); (|ui: &mut egui::Ui| {
-            ui.horizontal(|ui| { ui.label("type"); if ui.selectable_label(!contour, "Grid").on_hover_text("Regular grid of quads").clicked() && contour { self.mesh_apply(id, false); } if ui.selectable_label(contour, "Tight").on_hover_text("Triangles fitted to the layer's opaque outline, with interior points").clicked() && !contour { self.mesh_apply(id, true); } });
-            ui.label(egui::RichText::new(format!("{nv} vertices · {nt} triangles")).color(theme::BONE2));
-            let mut set = |me: &mut Self, f: &dyn Fn(&mut Mesh)| { if let Some(l) = me.doc.as_mut().and_then(|d| d.layer_mut(id)) { f(&mut l.mesh); } };
-            if contour {
-                let a = ui.add(egui::Slider::new(&mut detail, 0.5..=24.0).text("detail px").logarithmic(true)).on_hover_text("Outline simplification tolerance: small = hugs the pixels with many boundary points");
-                let b = ui.add(egui::Slider::new(&mut density, 0.0..=400.0).text("density px")).on_hover_text("Spacing of interior points; 0 = automatic (smaller = more vertices)");
-                let c = ui.add(egui::Slider::new(&mut margin, -30.0..=80.0).text("margin px")).on_hover_text("Expand (+) or shrink (-) the outline");
-                if a.changed() || b.changed() || c.changed() { set(self, &|m| { m.detail = detail; m.density = density; m.margin = margin; }); }
-                if a.drag_stopped() || b.drag_stopped() || c.drag_stopped() || a.lost_focus() || b.lost_focus() || c.lost_focus() || ui.button("Regenerate").clicked() { self.mesh_apply(id, true); }
-            } else {
-                let cell = if density > 1.0 { density } else { (lw as f32 / cols.max(1) as f32).max(2.0) };
-                ui.horizontal(|ui| { let a = ui.add(egui::DragValue::new(&mut cols).range(1..=120).prefix("cols ")); let b = ui.add(egui::DragValue::new(&mut rows_n).range(1..=120).prefix("rows "));
+        let (mut cols, mut rows_n, contour, nv, nt, mut detail, mut density, mut margin, lw, lh, shaped) = (l.mesh.cols, l.mesh.rows, l.mesh.is_contour(), l.mesh.n_verts(), l.tris().len() / 3, l.mesh.detail, l.mesh.density, l.mesh.margin, l.w, l.h, !l.mesh.off.is_empty());
+        if !chrome::sec(ui, "mesh", &format!("Mesh  ·  {nv} points"), false) { return; }
+        ui.horizontal(|ui| {
+            if ui.selectable_label(!contour, "Grid").on_hover_text("A regular grid of squares over the whole picture").clicked() && contour { self.mesh_apply(id, false); }
+            if ui.selectable_label(contour, "Fitted").on_hover_text("Triangles that hug the picture's visible outline (fewer wasted points, cleaner bends)").clicked() && !contour { self.mesh_apply(id, true); }
+            ui.label(egui::RichText::new(format!("{nt} triangles")).small().color(theme::BONE3));
+        });
+        let set = |me: &mut Self, f: &dyn Fn(&mut Mesh)| { if let Some(l) = me.doc.as_mut().and_then(|d| d.layer_mut(id)) { f(&mut l.mesh); } };
+        if contour {
+            // Detail 0..100: maps onto the outline tolerance (log scale, 24 px .. 0.5 px)
+            let mut pct = ((24.0f32 / detail.clamp(0.5, 24.0)).ln() / 48.0f32.ln() * 100.0).clamp(0.0, 100.0);
+            let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("How closely the mesh follows the outline: more detail = more points, smoother bends");
+            if r.changed() { detail = 24.0 / 48.0f32.powf(pct / 100.0); set(self, &|m| m.detail = detail); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, true); }
+            egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
+                let b = ui.add(egui::Slider::new(&mut density, 0.0..=400.0).text("inner spacing px")).on_hover_text("Distance between the points inside the outline; 0 = automatic (smaller = more points)");
+                let c = ui.add(egui::Slider::new(&mut margin, -30.0..=80.0).text("outline margin px")).on_hover_text("Grow (+) or shrink (-) the outline");
+                if b.changed() || c.changed() { set(self, &|m| { m.density = density; m.margin = margin; }); }
+                if b.drag_stopped() || c.drag_stopped() || b.lost_focus() || c.lost_focus() { self.mesh_apply(id, true); }
+            });
+        } else {
+            let cell = if density > 1.0 { density } else { (lw as f32 / cols.max(1) as f32).max(2.0) }; let maxc = (lw.max(lh) as f32 / 2.0).max(16.0);
+            let mut pct = ((maxc / cell.clamp(8.0, maxc)).ln() / (maxc / 8.0).ln().max(1e-3) * 100.0).clamp(0.0, 100.0);
+            let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("Size of the grid squares: more detail = smaller squares = smoother bends");
+            if r.changed() { let dd = maxc / (maxc / 8.0).powf(pct / 100.0); set(self, &|m| m.density = dd); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, false); }
+            egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
+                ui.horizontal(|ui| { let a = ui.add(egui::DragValue::new(&mut cols).range(1..=120).prefix("columns ")); let b = ui.add(egui::DragValue::new(&mut rows_n).range(1..=120).prefix("rows "));
                     if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() { let g = self.gpu.clone(); let bound = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref().map(|b| b.bones.clone())); if let Some(d) = self.doc.as_mut() { if d.layer(id).is_some_and(|l| l.mesh.cols != cols || l.mesh.rows != rows_n) { d.set_grid(&g, id, cols, rows_n); if let Some(b) = bound { d.auto_bind(id, &b, 2.0); } } } bump_rev(); self.commit(); } });
-                let mut dd = cell; let r = ui.add(egui::Slider::new(&mut dd, 8.0..=(lw.max(lh) as f32 / 2.0).max(16.0)).text("cell px").logarithmic(true));
-                if r.changed() { set(self, &|m| m.density = dd); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, false); }
-            }
-            ui.horizontal(|ui| { if ui.button("Reset shape").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.commit(); } if ui.button("Mesh tool (M)").clicked() { self.tool = Tool::Mesh; } });
-            ui.separator(); ui.label(egui::RichText::new("Soft select (Mesh tool)").strong());
-            ui.add(egui::Slider::new(&mut self.soft, 0.0..=400.0).text("radius px")).on_hover_text("Screen-space radius: vertices inside it follow the dragged one");
-            ui.horizontal(|ui| { ui.label("falloff"); for (k, n) in CURVES.iter().enumerate() { ui.selectable_value(&mut self.x.soft_curve, k as u8, *n); } });
-            { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(220.0), 34.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
-              let pts: Vec<Pos2> = (0..=40).map(|i| { let x = i as f32 / 40.0; pos2(rect.min.x + 4.0 + x * (rect.width() - 8.0), rect.max.y - 4.0 - falloff(self.x.soft_curve, x) * (rect.height() - 8.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI))); }
-            ui.horizontal(|ui| { ui.label("pivot"); for (l, x, y) in [("ctr", 0.5, 0.5), ("bottom", 0.5, 0.0), ("top", 0.5, 1.0), ("left", 0.0, 0.5), ("right", 1.0, 0.5)] { if ui.small_button(l).clicked() { self.set_pivot(id, x, y); } } if ui.small_button("pick").clicked() { self.tool = Tool::Pivot; } });
-            self.shade_ui(ui, id);
-            let bones: Vec<(u32, String)> = self.doc.as_ref().unwrap().bones.iter().map(|b| (b.id, b.name.clone())).collect();
-            if bones.is_empty() { ui.weak("Draw bones (B) to skin this layer."); } else {
-                if self.bind_set.is_empty() { self.bind_set = bones.iter().map(|b| b.0).collect(); }
-                ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { let mut on = self.bind_set.contains(bid); if ui.checkbox(&mut on, bn).changed() { if on { self.bind_set.insert(*bid); } else { self.bind_set.remove(bid); } } } });
-                ui.add(egui::Slider::new(&mut self.sharp, 0.5..=8.0).text("sharpness"));
-                let bound = self.doc.as_ref().unwrap().layer(id).is_some_and(|l| l.bind.is_some());
-                if self.bind_targets(id).len() > 1 { ui.label(egui::RichText::new(format!("Bind / Unbind apply to all {} selected layers", self.bind_targets(id).len())).small().color(theme::BONE3)); }
-                ui.horizontal(|ui| { if ui.button(if bound { "Re-bind (auto weights)" } else { "Bind (auto weights)" }).clicked() { let set: Vec<u32> = bones.iter().map(|b| b.0).filter(|b| self.bind_set.contains(b)).collect(); let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in &tg { if !d.ext.scene.attach.contains_key(t) { d.auto_bind(*t, &set, sh); } } } self.status = format!("Bound {} layer(s) to {} bone(s)", tg.len(), set.len()); bump_rev(); self.commit(); }
-                    if ui.button("Unbind").clicked() { for t in self.bind_targets(id) { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(t)) { l.bind = None; } } bump_rev(); self.commit(); } });
-                ui.separator(); ui.label(egui::RichText::new("Weight brush (W)").strong());
-                ui.horizontal_wrapped(|ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } });
-                ui.horizontal(|ui| { for (m, l) in [(0u8, "add"), (1, "subtract"), (2, "smooth")] { ui.selectable_value(&mut self.wp_mode, m, l); } });
-                ui.add(egui::Slider::new(&mut self.wp_radius, 5.0..=300.0).text("radius px")); ui.add(egui::Slider::new(&mut self.wp_strength, 0.02..=1.0).text("strength"));
-                let r = ui.add(egui::Slider::new(&mut self.x.wp_bend, -90.0..=90.0).text("bend preview °")).on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting (SETUP mode)"); if r.changed() { self.dirty = true; }
-                if ui.button("Weights tool (W)").clicked() { self.set_tool(Tool::Weights); }
-            }
-        })(ui);
+            });
+        }
+        ui.horizontal(|ui| {
+            if theme::icon_text_button(ui, "mesh", "Edit points", self.tool == Tool::Mesh, "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the tool bar)").clicked() { self.tool = Tool::Mesh; }
+            if ui.add_enabled(shaped, egui::Button::new("Reset shape")).on_hover_text("Undo every point you dragged in SETUP (keys in ANIMATE stay)").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.dirty = true; self.commit(); }
+        });
+        self.shade_ui(ui, id);
+    }
+    /// Mesh tool options bar: soft-select radius and falloff.
+    pub(super) fn mesh_options(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| { ui.strong("Mesh"); ui.separator();
+            ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point"); ui.add(egui::Slider::new(&mut self.soft, 0.0..=400.0).suffix(" px"));
+            ui.label("Falloff"); for (k, n) in CURVES.iter().enumerate() { ui.selectable_value(&mut self.x.soft_curve, k as u8, *n); }
+            let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
+            let pts: Vec<Pos2> = (0..=24).map(|i| { let x = i as f32 / 24.0; pos2(rect.min.x + 3.0 + x * (rect.width() - 6.0), rect.max.y - 3.0 - falloff(self.x.soft_curve, x) * (rect.height() - 6.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI)));
+            ui.separator(); ui.weak(if self.mode == Mode::Animate { "ANIMATE: drags record a deform key" } else { "SETUP: drags reshape the rest mesh" });
+        });
+    }
+    /// Weights tool options bar: paint bone, add / subtract / smooth, radius, strength, bend preview.
+    pub(super) fn weights_options(&mut self, ui: &mut egui::Ui) {
+        let bones: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
+        ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
+            if bones.is_empty() { ui.weak("Draw bones first (B in SETUP)."); return; }
+            ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
+            egui::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
+            for (m, l, tip) in [(0u8, "Add", "More influence of this bone"), (1, "Remove", "Less influence of this bone"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
+            ui.label("Size"); ui.add(egui::Slider::new(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
+            ui.label("Strength"); ui.add(egui::Slider::new(&mut self.wp_strength, 0.02..=1.0));
+            if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(egui::Slider::new(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
+        });
     }
 }
 /// per-vertex inverse of d(world)/d(local) for a layer in the current pose (2x2, column major [a b c d])

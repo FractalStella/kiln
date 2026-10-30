@@ -14,9 +14,7 @@ use runner::{Event, Runner, State, TagVal};
 
 pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(DialogueTab::new()) }
 
-const BONE: Color32 = Color32::from_rgb(232, 222, 196);
-const DIM: Color32 = Color32::from_rgb(160, 148, 122);
-const RED: Color32 = Color32::from_rgb(230, 90, 70);
+use crate::theme::{ACTION_FILL, BONE, BONE2 as DIM, DANGER as RED, FRAME, WELL};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 // ------------------------------------------------------------ portrait images
@@ -278,7 +276,7 @@ impl DialogueTab {
                     self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") };
                 }
             }
-            if ui.add(egui::Button::new(RichText::new("Export dialogue + Godot addon...").color(Color32::WHITE)).small().fill(Color32::from_rgb(190, 80, 20))).clicked() { self.export = Some(addon::slug("story")); }
+            if ui.add(egui::Button::new(RichText::new("Export dialogue + Godot addon...").color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
         });
     }
 
@@ -336,7 +334,7 @@ impl DialogueTab {
 
     fn character_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, ci: usize, cx: &mut TabCtx) {
         ui.separator(); let mut ch = false; let mut remove_char = false; let mut remove_portrait = None; let mut edit_portrait: Option<u32> = None; let cid = self.d.characters[ci].id.clone();
-        { let c = &mut self.d.characters[ci];
+        { let c = &mut self.d.characters[ci]; let n_portraits = c.portraits.len();
             ui.horizontal(|ui| { ui.label("name"); ch |= ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY)).changed(); });
             ui.horizontal(|ui| { ui.label("color"); let mut rgb = parse_hex(&c.color); if ui.color_edit_button_srgb(&mut rgb).changed() { c.color = color_hex(rgb); ch = true; } });
             ui.label(RichText::new("expressions & portraits").small().color(DIM));
@@ -344,10 +342,10 @@ impl DialogueTab {
             egui::Grid::new("dlg_portraits").num_columns(cols).spacing([6.0, 6.0]).show(ui, |ui| {
                 for (i, p) in c.portraits.iter_mut().enumerate() {
                     ui.vertical(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, Color32::from_rgb(58, 50, 39));
+                        let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                         ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
-                        ui.horizontal(|ui| { if ui.small_button("remove").clicked() { remove_portrait = Some(i); }
+                        ui.horizontal(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
                             if ui.add_enabled(p.tex.is_some(), egui::Button::new("PAINT").small()).on_hover_text("Edit this portrait in the PAINT tab").clicked() { edit_portrait = p.tex; } });
                     });
                     if (i + 1) % cols == 0 { ui.end_row(); }
@@ -355,7 +353,7 @@ impl DialogueTab {
             });
         }
         if let Some(t) = edit_portrait { self.edit_in_paint(t, cx); }
-        if let Some(i) = remove_portrait { self.d.characters[ci].portraits.remove(i); ch = true; }
+        if let Some(i) = remove_portrait { let ps = &mut self.d.characters[ci].portraits; if ps.len() > 1 { ps.remove(i); ch = true; } }
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ From texture...").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
             if ui.button("Import image...").clicked() { if let Some(ps) = rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg"]).pick_files() { let n = self.import_images(&cid, ps, cx); self.status = format!("Imported {n} portrait(s)"); } }
@@ -408,7 +406,7 @@ impl DialogueTab {
         match ty {
             Ty::Line => {
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, Color32::from_rgb(58, 50, 39));
+                    let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                     if let Some(t) = face { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                     ui.vertical(|ui| {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
@@ -416,8 +414,9 @@ impl DialogueTab {
                             if ui.selectable_value(&mut n.speaker, String::new(), "(narrator)").changed() { ch = true; }
                             for (id, nm) in &chars { if ui.selectable_value(&mut n.speaker, id.clone(), nm).changed() { ch = true; } } }); });
                         let exprs: Vec<String> = speaker_ch.as_ref().map(|c| c.portraits.iter().map(|p| p.name.clone()).collect()).unwrap_or_else(|| vec!["neutral".into()]);
-                        if !exprs.contains(&n.expression) { n.expression = exprs[0].clone(); }
-                        ui.horizontal(|ui| { ui.label("face"); egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| { for e in &exprs { if ui.selectable_value(&mut n.expression, e.clone(), e).changed() { ch = true; } } }); });
+                        // an expression the speaker lacks is shown as such (and flagged) but not rewritten: only an explicit pick changes the node
+                        let missing = !exprs.contains(&n.expression);
+                        ui.horizontal(|ui| { ui.label("face"); if missing { ui.label(RichText::new("!").color(RED)).on_hover_text("This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it."); } egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| { for e in &exprs { if ui.selectable_value(&mut n.expression, e.clone(), e).changed() { ch = true; } } }); });
                         ui.horizontal(|ui| { ui.label("side"); egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| { for s in ["left", "right"] { if ui.selectable_value(&mut n.side, s.to_string(), s).changed() { ch = true; } } }); });
                     });
                 });
@@ -476,10 +475,10 @@ impl DialogueTab {
 
     fn playtest(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let mut act: Option<u8> = None; let mut choose = None;
-        egui::Frame::new().fill(Color32::from_rgb(20, 17, 13)).stroke(egui::Stroke::new(2.0, Color32::from_rgb(92, 80, 62))).inner_margin(8.0).show(ui, |ui| {
+        egui::Frame::new().fill(crate::theme::PANEL_BG).stroke(egui::Stroke::new(2.0, FRAME)).inner_margin(8.0).show(ui, |ui| {
             ui.set_min_height(112.0); ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, Color32::from_rgb(58, 50, 39));
+                let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                 if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 ui.vertical(|ui| {
                     if self.stage.active { ui.label(RichText::new(&self.stage.who).strong().color(self.stage.color.unwrap_or(BONE))); }
@@ -493,7 +492,7 @@ impl DialogueTab {
         ui.add_space(4.0);
         for (i, c) in self.stage.choices.iter().enumerate() { if ui.add_sized([ui.available_width(), 22.0], egui::Button::new(c)).clicked() { choose = Some(i); } }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Start").fill(Color32::from_rgb(190, 80, 20))).clicked() { act = Some(2); }
+            if ui.add(egui::Button::new("Start").fill(ACTION_FILL)).clicked() { act = Some(2); }
             if ui.button("From selected").clicked() { act = Some(3); }
             let can = self.runner.as_ref().is_some_and(|r| r.state == State::Line || r.state == State::Wait);
             if ui.add_enabled(can, egui::Button::new("Continue")).clicked() { act = Some(1); }
@@ -501,7 +500,7 @@ impl DialogueTab {
         });
         ui.label(RichText::new("variables").small().color(DIM));
         let vars = match &self.runner { Some(r) => r.vars.0.iter().map(|(k, v)| (k.clone(), v.display())).collect::<Vec<_>>(), None => self.d.variables.iter().map(|v| (v.name.clone(), v.default_value().display())).collect() };
-        ui.horizontal_wrapped(|ui| { for (k, v) in &vars { egui::Frame::new().stroke(egui::Stroke::new(1.0, Color32::from_rgb(92, 80, 62))).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| { ui.label(RichText::new(k).small()); ui.label(RichText::new(v).small().strong().color(Color32::from_rgb(255, 170, 80))); }); } if vars.is_empty() { ui.label(RichText::new("none").color(DIM)); } });
+        ui.horizontal_wrapped(|ui| { for (k, v) in &vars { egui::Frame::new().stroke(egui::Stroke::new(1.0, FRAME)).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| { ui.label(RichText::new(k).small()); ui.label(RichText::new(v).small().strong().color(crate::theme::EMBER_HI)); }); } if vars.is_empty() { ui.label(RichText::new("none").color(DIM)); } });
         ui.label(RichText::new("log").small().color(DIM));
         egui::ScrollArea::vertical().id_salt("dlg_log").max_height(120.0).show(ui, |ui| { for l in self.rlog.iter().rev() { ui.label(RichText::new(l).monospace().small().color(DIM)); } });
         match act { Some(1) => self.advance(), Some(2) => self.start_test(false), Some(3) => self.start_test(true), Some(4) => { self.runner = None; self.stage = Stage::default(); let r = Runner::new(&self.d, self.seed >> 1); self.runner = Some(r); self.pump(); self.rlog.push("- variables reset -".into()); } _ => {} }
@@ -517,7 +516,7 @@ impl DialogueTab {
             ui.label(RichText::new("Pick your Godot PROJECT folder (the one with project.godot). KILN writes:").small().color(DIM));
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
             ui.label(RichText::new("Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.").small().color(DIM));
-            ui.horizontal(|ui| { if ui.add(egui::Button::new("Choose Godot project folder...").fill(Color32::from_rgb(190, 80, 20))).clicked() { run = Some(1); } if ui.button("Save .zip...").clicked() { run = Some(2); } });
+            ui.horizontal(|ui| { if ui.add(egui::Button::new("Choose Godot project folder...").fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip...").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
@@ -590,12 +589,12 @@ impl Tab for DialogueTab {
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
                 let info = match self.gi() { Some(gi) => format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms) - drag from a port to connect, right-click canvas to add, double-click a wire to cut it, scroll to zoom", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms), None => "No conversation yet - create one or load the sample.".into() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
-                if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(Color32::from_rgb(120, 200, 120))); }
+                if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS)); }
             });
             egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { let t = std::time::Instant::now(); let mut imgs = std::mem::take(&mut self.images); self.canvas(ui, &mut imgs); self.images = imgs; self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1; });
         });
         self.export_window(&ctx); self.prompt_window(&ctx);
-        self.flush_undo(&ctx);
+        self.flush_undo(&ctx); flush_status(&mut self.status);
     }
     fn help(&self) -> &'static str { "Right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the PAINT tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
@@ -614,21 +613,35 @@ impl Tab for DialogueTab {
         if self.d.graphs.is_empty() && self.d.characters.is_empty() && self.d.variables.is_empty() { return vec![]; }
         let used: HashSet<u32> = self.d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).collect();
         let imgs: Vec<_> = self.images.list.iter().filter(|i| used.contains(&i.id)).collect();
-        let meta = serde_json::json!({"dialogue": self.d, "images": imgs.iter().map(|i| serde_json::json!({"id": i.id, "name": i.name})).collect::<Vec<_>>(), "next_img": self.images.next, "gid": self.gid, "charid": self.charid});
+        let meta = serde_json::json!({"dialogue": self.d, "images": imgs.iter().map(|i| serde_json::json!({"id": i.id, "name": i.name, "shared": i.shared, "rev": i.rev})).collect::<Vec<_>>(), "next_img": self.images.next, "gid": self.gid, "charid": self.charid});
         let mut out = vec![("doc.json".to_string(), serde_json::to_vec(&meta).unwrap_or_default())];
         for i in imgs { if let Some(b) = self.images.png(i.id) { out.push((format!("img/{}.png", i.id), b)); } }
         out
     }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        let Some(v) = e.get("doc.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
-        let Ok(d) = serde_json::from_value::<Dialogue>(v["dialogue"].clone()) else { return };
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        let Some(v) = e.get("doc.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { notify(Level::Error, "Could not read the Dialogue data of this project"); return };
+        let d = match serde_json::from_value::<Dialogue>(v["dialogue"].clone()) { Ok(d) => d, Err(er) => { notify(Level::Error, format!("Could not load the Dialogue data of this project: {er}")); return } };
         let mut images = Images { list: vec![], next: v["next_img"].as_u64().unwrap_or(0) as u32 };
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let id = im["id"].as_u64().unwrap_or(0) as u32;
-            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) { images.list.push(Img { id, name: im["name"].as_str().unwrap_or("portrait").into(), w, h, rgba: std::sync::Arc::new(px), tex: None, shared: None, rev: 0 }); images.next = images.next.max(id); }
+            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) { // relink to the shared-library texture this portrait mirrored (shared textures are loaded before the tabs), so PAINT edits still flow back
+                let link = im["shared"].as_u64().map(|s| s as u32).and_then(|s| cx.shared.texture(s).map(|t| (s, t.rev)));
+                images.list.push(Img { id, name: im["name"].as_str().unwrap_or("portrait").into(), w, h, rgba: std::sync::Arc::new(px), tex: None, shared: link.map(|l| l.0), rev: link.map_or(0, |l| l.1) }); images.next = images.next.max(id); }
         }
         self.d = d; self.images = images; self.gid = v["gid"].as_str().unwrap_or("").into(); self.charid = v["charid"].as_str().unwrap_or("").into(); self.sel.clear();
         self.undo = vec![serde_json::to_string(&self.d).unwrap_or_default()]; self.redo.clear(); self.dirty = false; self.cv.fit_next = true; self.fix_refs();
+        self.ev_cursor = cx.shared.cursor(); // history from before the load is irrelevant (its `Reset` must not unlink what we just relinked)
+    }
+    fn reset(&mut self, cx: &mut TabCtx) -> bool {
+        let d = Dialogue::default(); self.undo = vec![serde_json::to_string(&d).unwrap_or_default()]; self.redo.clear(); self.d = d; self.images = Images::default(); self.gid.clear(); self.sel.clear(); self.charid.clear();
+        self.cv = canvas::Cv::default(); self.dirty = false; self.runner = None; self.stage = Stage::default(); self.rlog.clear(); self.export = None; self.prompt = None; self.pick = None; self.test_result.clear(); self.status.clear();
+        self.ev_cursor = cx.shared.cursor(); true
+    }
+    fn revision(&self) -> Option<u64> {
+        // the undo stack's top is the committed JSON of `d` (pending edits commit within a frame of the pointer / text field being released)
+        let mut h = 0xcbf29ce484222325u64; if let Some(t) = self.undo.last() { for b in t.bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } }
+        for i in &self.images.list { h = (h ^ i.id as u64 ^ ((i.rev as u64) << 32) ^ ((i.rgba.len() as u64) << 8)).wrapping_mul(0x100000001b3); }
+        Some(h)
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
 }

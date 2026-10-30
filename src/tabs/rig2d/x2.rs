@@ -13,17 +13,21 @@ impl Ext {
     pub fn apply_bends(&self, doc: &Doc, id: usize, anim: Option<&Anim>, t: f32, pose: &Pose, world: &mut [V2]) {
         for b in &self.bends {
             let (obj, body) = (b.affects_object(doc, id), b.affects_body(doc, id)); if !obj && !body { continue; }
-            if b.attract { let Some(lv) = b.live(pose) else { continue }; if lv.w <= 0.0 { continue; }
+            if b.attract { let Some(lv) = b.live_in(doc, pose) else { continue }; if lv.w <= 0.0 { continue; }
                 for q in world.iter_mut() { if body { let o = b.body_attract(&lv, *q, t); q[0] += o[0]; q[1] += o[1]; } if obj { *q = b.map_attract(&lv, *q); } } continue; }
             let st = b.state(anim, t); let curve = Curve::new(&st.path, b.smooth);
             for q in world.iter_mut() { if body { let o = b.body_offset(&curve, &st, *q, t); q[0] += o[0]; q[1] += o[1]; } if obj { *q = b.map(&curve, &st, *q, t); } }
         }
     }
-    /// glTF baking works in the node's local space: bend `v` (local) using the node's rest world matrix `m`.
-    pub fn bend_local(&self, doc: &Doc, id: usize, anim: Option<&Anim>, t: f32, m: &Aff, v: &mut [V2]) {
+    /// glTF baking works in the layer's local (pre-skin) space: map `v` to the world with the animated pose (node world, or each vertex's
+    /// skin matrix for a bound layer), bend it, and map it back with the inverse of the same matrices. `pose` / `rest` are evaluated when not given.
+    pub fn bend_local(&self, doc: &Doc, id: usize, anim: Option<&Anim>, t: f32, pose: Option<&Pose>, rest: Option<&Pose>, v: &mut [V2]) {
         if !self.bends_touch(doc, id) { return; }
-        let pose = doc.eval_pose(anim, t); let mut w: Vec<V2> = v.iter().map(|p| apply(m, p[0], p[1])).collect(); self.apply_bends(doc, id, anim, t, &pose, &mut w);
-        let im = inv(m); for (p, q) in v.iter_mut().zip(&w) { *p = apply(&im, q[0], q[1]); }
+        let own_p; let pose = match pose { Some(p) => p, None => { own_p = doc.eval_pose(anim, t); &own_p } };
+        let own_r; let rest = match rest { Some(r) => r, None => { own_r = doc.eval_pose(None, 0.0); &own_r } };
+        let mats = doc.vertex_mats(id, pose, rest); if mats.len() != v.len() { return; }
+        let mut w: Vec<V2> = v.iter().zip(&mats).map(|(p, m)| apply(m, p[0], p[1])).collect(); self.apply_bends(doc, id, anim, t, pose, &mut w);
+        for ((p, q), m) in v.iter_mut().zip(&w).zip(&mats) { *p = apply(&inv(m), q[0], q[1]); }
     }
     /// Stage-sized runtime mask for an effect layer: its own masks and those of every ancestor group (empty when there are none).
     pub fn rt_masks_stage(&self, doc: &Doc, id: usize, pose: &Pose, to_px: &dyn Fn(V2) -> V2) -> Vec<Arc<GpuMask>> {

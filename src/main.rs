@@ -18,7 +18,7 @@ fn shot(input: &str, out: &str) -> anyhow::Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster_block(instance.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() }))?;
     println!("GPU: {} ({:?})", adapter.get_info().name, adapter.get_info().backend);
-    let mut limits = wgpu::Limits::default(); limits.max_texture_dimension_2d = adapter.limits().max_texture_dimension_2d;
+    let mut limits = wgpu::Limits::default(); let al = adapter.limits(); limits.max_texture_dimension_2d = al.max_texture_dimension_2d; limits.max_buffer_size = al.max_buffer_size; limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
     let (device, queue) = pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() }))?;
     let g = gpu::Gpu { device, queue };
     let t = std::time::Instant::now();
@@ -65,14 +65,17 @@ fn main() -> anyhow::Result<()> {
     let data_dir = shell::data_dir(test_mode);
     let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
-    let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(prefs.size.unwrap_or([1600.0, 900.0])).with_title("Kiln");
-    if let Some(p) = prefs.pos { vp = vp.with_position(p); }
-    options.viewport = vp;
+    // window geometry comes only from our prefs (eframe's own window persistence is off so the two never fight)
+    let (size, pos) = shell::restore_geometry(&prefs);
+    let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(size).with_title("Kiln").with_maximized(prefs.maximized);
+    if let Some(p) = pos { vp = vp.with_position(p); }
+    options.viewport = vp; options.persist_window = false;
     options.renderer = eframe::Renderer::Wgpu;
     let cfg = &mut options.wgpu_options;
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut cfg.wgpu_setup {
         c.power_preference = wgpu::PowerPreference::HighPerformance;
-        c.device_descriptor = std::sync::Arc::new(|adapter| wgpu::DeviceDescriptor { label: Some("kiln"), required_limits: wgpu::Limits { max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d, ..wgpu::Limits::default() }, ..Default::default() });
+        // big skinned meshes / texture readbacks need more than the 256 MiB buffer / 128 MiB storage-binding defaults: take what the adapter offers
+        c.device_descriptor = std::sync::Arc::new(|adapter| { let a = adapter.limits(); wgpu::DeviceDescriptor { label: Some("kiln"), required_limits: wgpu::Limits { max_texture_dimension_2d: a.max_texture_dimension_2d, max_buffer_size: a.max_buffer_size, max_storage_buffer_binding_size: a.max_storage_buffer_binding_size, ..wgpu::Limits::default() }, ..Default::default() } });
     }
     eframe::run_native("Kiln", options, Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), auto.clone(), data_dir.clone()))))).map_err(|e| anyhow::anyhow!("{e}"))
 }

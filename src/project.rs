@@ -23,11 +23,26 @@ pub fn from_entries(g: &Gpu, e: &HashMap<String, Vec<u8>>) -> Result<Doc> {
     Doc::from_project(g, json, &|id| dec.get(&format!("layer/{id}.png")).cloned(), &|i| dec.get(&format!("mask/{i}.png")).map(|(w, h, a)| LoadedMask { w: *w, h: *h, a: a.clone() }))
 }
 
+/// Crash-safe write: `fill` writes into a temp file next to `path`, which is flushed to disk (`sync_all`) and renamed over `path`.
+/// On any error the temp file is removed and `path` is left untouched.
+pub fn write_atomic(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<()> {
+    if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) { std::fs::create_dir_all(d)?; }
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let r = (|| -> Result<()> { let mut f = std::fs::File::create(&tmp)?; fill(&mut f)?; f.sync_all()?; drop(f); std::fs::rename(&tmp, path)?; Ok(()) })();
+    if r.is_err() { let _ = std::fs::remove_file(&tmp); }
+    #[cfg(unix)] if r.is_ok() { if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) { if let Ok(f) = std::fs::File::open(d) { let _ = f.sync_all(); } } }
+    r
+}
+/// [`write_atomic`] for a byte buffer.
+pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<()> { write_atomic(path, |f| { f.write_all(bytes)?; Ok(()) }) }
+
 pub fn write_zip(path: &Path, entries: &[(String, Vec<u8>)]) -> Result<()> {
-    let tmp = path.with_extension("kiln.tmp"); let f = std::fs::File::create(&tmp)?; let mut z = zip::ZipWriter::new(f);
-    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    for (n, b) in entries { z.start_file(n, opt)?; z.write_all(b)?; }
-    z.finish()?; std::fs::rename(&tmp, path)?; Ok(())
+    write_atomic(path, |f| {
+        let mut z = zip::ZipWriter::new(std::io::BufWriter::new(f)); let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(entries.iter().any(|e| e.1.len() as u64 >= u32::MAX as u64));
+        for (n, b) in entries { z.start_file(n, opt)?; z.write_all(b)?; }
+        z.finish()?.flush()?; Ok(())
+    })
 }
 pub fn read_zip(path: &Path) -> Result<HashMap<String, Vec<u8>>> {
     let f = std::fs::File::open(path)?; let mut z = zip::ZipArchive::new(f)?; let mut out = HashMap::new();

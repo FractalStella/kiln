@@ -10,9 +10,9 @@ const FX_ALLOWED: &str = "0124ABCDFQS";
 const SUB_X: [f32; 8] = [0.0, 4.0, 5.0, 7.0, 8.0, 10.0, 11.0, 12.0];
 const SUB_W: [f32; 8] = [3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
 
-const BG: Color32 = Color32::from_rgb(20, 17, 13); const ALT: Color32 = Color32::from_rgb(27, 23, 18); const BEAT: Color32 = Color32::from_rgb(36, 30, 22); const BAR: Color32 = Color32::from_rgb(46, 37, 26);
-const TEXT: Color32 = Color32::from_rgb(232, 222, 196); const DIM: Color32 = Color32::from_rgb(91, 82, 64); const INST: Color32 = Color32::from_rgb(127, 214, 200); const VOL: Color32 = Color32::from_rgb(200, 255, 122);
-const FX: Color32 = Color32::from_rgb(255, 154, 90); const NOTE: Color32 = Color32::from_rgb(255, 210, 63); const CUR: Color32 = Color32::from_rgb(232, 64, 12); const LINE: Color32 = Color32::from_rgb(58, 49, 38);
+const BG: Color32 = crate::theme::PANEL_BG; const ALT: Color32 = crate::theme::CARD; const BEAT: Color32 = Color32::from_rgb(36, 30, 22); const BAR: Color32 = Color32::from_rgb(46, 37, 26);
+const TEXT: Color32 = crate::theme::BONE; const DIM: Color32 = Color32::from_rgb(91, 82, 64); const INST: Color32 = Color32::from_rgb(127, 214, 200); const VOL: Color32 = Color32::from_rgb(200, 255, 122);
+const FX: Color32 = Color32::from_rgb(255, 154, 90); const NOTE: Color32 = crate::theme::GOLD; const CUR: Color32 = Color32::from_rgb(232, 64, 12); const LINE: Color32 = crate::theme::LINE;
 
 pub fn note_key(k: Key) -> Option<i32> {
     use Key::*;
@@ -33,7 +33,7 @@ impl Default for TrackerUi { fn default() -> Self { Self { ord: 0, row: 0, ch: 0
 impl TrackerUi {
     pub fn clamp(&mut self, t: &TrackerData) {
         self.ord = self.ord.min(t.order.len().saturating_sub(1)); self.ch = self.ch.min(t.chan.len().saturating_sub(1));
-        if let Some(p) = t.patterns.get(t.order[self.ord]) { self.row = self.row.min(p.rows.saturating_sub(1)); }
+        if let Some(p) = t.order.get(self.ord).and_then(|&o| t.patterns.get(o)) { self.row = self.row.min(p.rows.saturating_sub(1)); }
     }
     fn pat<'a>(&self, t: &'a TrackerData) -> Option<&'a Pattern> { t.patterns.get(*t.order.get(self.ord)?) }
     fn mv(&mut self, t: &TrackerData, dr: i32) {
@@ -45,13 +45,20 @@ impl TrackerUi {
     pub fn play_from_cursor(&self) -> (usize, usize) { (self.ord, self.row) }
 }
 
+/// Repair data a hand-edited / old file can carry: no channels, no patterns, an empty order list.
+fn sanitize(t: &mut TrackerData) {
+    if t.chan.is_empty() { t.chan.push(Mix::default()); }
+    if t.patterns.is_empty() { t.patterns.push(Pattern::blank(64, t.chan.len())); }
+    if t.order.is_empty() { t.order.push(0); }
+    let np = t.patterns.len(); for o in t.order.iter_mut() { if *o >= np { *o = np - 1; } }
+}
 fn cell_mut<'a>(st: &TrackerUi, t: &'a mut TrackerData) -> Option<&'a mut Cell> { let pi = *t.order.get(st.ord)?; t.patterns.get_mut(pi)?.ch.get_mut(st.ch)?.get_mut(st.row) }
 fn set_nibble(cur: u32, hi: bool, d: u32, max: u32) -> u32 { let (mut h, mut l) = ((cur >> 4) & 15, cur & 15); if hi { h = d } else { l = d } ((h << 4) | l).min(max) }
 
 /// Draw the grid. `play` = (order position, row) of the playhead.
 pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song, n_insts: usize, inst_names: &[String], play: Option<(usize, usize)>, out: &mut Out) {
     let Some(t) = song.tr.as_mut() else { return };
-    for p in t.patterns.iter_mut() { p.fit(t.chan.len()); } st.clamp(t);
+    sanitize(t); for p in t.patterns.iter_mut() { p.fit(t.chan.len()); } st.clamp(t);
     let font = FontId::monospace(13.0); let cw = ui.painter().layout_no_wrap("0".into(), font.clone(), TEXT).size().x; let chw = (cw * 13.0 + 22.0).ceil();
     // playhead follows into the right pattern
     if let Some((po, _)) = play { if st.last_play_ord != Some(po) { st.last_play_ord = Some(po); st.ord = po.min(t.order.len().saturating_sub(1)); } } else { st.last_play_ord = None; }
@@ -88,7 +95,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
                 if play.is_some_and(|(_, pr)| pr == r) { painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(185, 227, 75, 72)); }
                 let cy = y + RH / 2.0; painter.text(pos2(rect.min.x + 10.0, cy), Align2::LEFT_CENTER, hex2(r), font.clone(), if r % 4 == 0 { TEXT } else { DIM });
                 for c in 0..n {
-                    let ce = p.ch[c][r]; let x0 = rect.min.x + ROWW + c as f32 * chw + 8.0; let put = |txt: String, ox: f32, col: Color32| { painter.text(pos2(x0 + ox * cw, cy), Align2::LEFT_CENTER, txt, font.clone(), col); };
+                    let Some(&ce) = p.ch.get(c).and_then(|ch| ch.get(r)) else { continue }; let x0 = rect.min.x + ROWW + c as f32 * chw + 8.0; let put = |txt: String, ox: f32, col: Color32| { painter.text(pos2(x0 + ox * cw, cy), Align2::LEFT_CENTER, txt, font.clone(), col); };
                     put(ce.n.map_or("···".into(), note_name), 0.0, if ce.n.is_some() { NOTE } else { DIM });
                     put(ce.i.map_or("··".into(), |i| hex2(i + 1)), 4.0, if ce.i.is_some() { INST } else { DIM });
                     put(ce.v.map_or("··".into(), |v| hex2(v as usize)), 7.0, if ce.v.is_some() { VOL } else { DIM });
@@ -99,7 +106,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
             // cursor
             let cx = rect.min.x + sub_x(cur_ch, cur_sub) - 1.0; let cy = rect.min.y + HEAD + cur_row as f32 * RH; let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
             painter.rect_filled(cr, 0.0, if focused { CUR } else { Color32::from_rgb(120, 60, 30) });
-            let ce = p.ch[cur_ch][cur_row]; let txt = sub_text(&ce, cur_sub); painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, txt, font.clone(), Color32::BLACK);
+            if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) { painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, sub_text(ce, cur_sub), font.clone(), Color32::BLACK); }
             if want_scroll { ui.scroll_to_rect(Rect::from_min_size(pos2(rect.min.x + sub_x(cur_ch, 0) - 40.0, cy - RH * 2.0), vec2(chw + 80.0, RH * 5.0)), None); }
         }
         // sticky channel header
@@ -138,10 +145,10 @@ fn handle_keys(ui: &mut egui::Ui, st: &mut TrackerUi, t: &mut TrackerData, n_ins
         if m.alt { match k { Key::ArrowUp => st.octave = (st.octave + 1).min(8), Key::ArrowDown => st.octave = (st.octave - 1).max(0), _ => {} } continue; }
         match k {
             Key::ArrowUp => { st.mv(t, -1); continue; } Key::ArrowDown => { st.mv(t, 1); continue; } Key::PageUp => { st.mv(t, -16); continue; } Key::PageDown => { st.mv(t, 16); continue; }
-            Key::Home => { st.row = 0; st.scroll_to = true; continue; } Key::End => { st.row = st.pat(t).map_or(64, |p| p.rows) - 1; st.scroll_to = true; continue; }
+            Key::Home => { st.row = 0; st.scroll_to = true; continue; } Key::End => { st.row = st.pat(t).map_or(64, |p| p.rows).saturating_sub(1); st.scroll_to = true; continue; }
             Key::ArrowLeft => { if st.sub > 0 { st.sub -= 1; } else if st.ch > 0 { st.ch -= 1; st.sub = 7; } st.scroll_to = true; continue; }
             Key::ArrowRight => { if st.sub < 7 { st.sub += 1; } else if st.ch + 1 < t.chan.len() { st.ch += 1; st.sub = 0; } st.scroll_to = true; continue; }
-            Key::Tab => { let n = t.chan.len(); st.ch = (st.ch + if m.shift { n - 1 } else { 1 }) % n; st.sub = 0; st.scroll_to = true; continue; }
+            Key::Tab => { let n = t.chan.len(); if n > 0 { st.ch = (st.ch + if m.shift { n - 1 } else { 1 }) % n; } st.sub = 0; st.scroll_to = true; continue; }
             Key::Enter => { out.play_row = Some(st.play_from_cursor()); continue; }
             Key::Space => { out.toggle_play = true; continue; }
             Key::Delete | Key::Backspace => {
@@ -179,6 +186,7 @@ fn handle_keys(ui: &mut egui::Ui, st: &mut TrackerUi, t: &mut TrackerData, n_ins
 /// Order list + pattern settings (left of the grid).
 pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: &mut Out) {
     let Some(t) = song.tr.as_mut() else { return };
+    sanitize(t); st.clamp(t);
     ui.label(egui::RichText::new("ORDER LIST").small().weak());
     egui::ScrollArea::vertical().id_salt("order").max_height(220.0).show(ui, |ui| {
         for i in 0..t.order.len() { if ui.selectable_label(i == st.ord, format!("{}  Pattern {}", hex2(i), hex2(t.order[i]))).clicked() { st.ord = i; st.row = 0; st.scroll_to = true; } }

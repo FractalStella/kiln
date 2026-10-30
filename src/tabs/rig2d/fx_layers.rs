@@ -4,7 +4,9 @@ use super::*;
 use crate::screenfx::{self, rigdoc::{self, EffectLayer, FxDoc}, stack::FxItem, ui::{self as fxui, ParamAnim}, FxStack};
 use std::cell::Cell;
 
-thread_local! { static LIGHT_DRAG: Cell<Option<(usize, u32)>> = const { Cell::new(None) }; static LIVE: Cell<bool> = const { Cell::new(true) }; static T0: std::time::Instant = std::time::Instant::now(); }
+thread_local! { static LIGHT_DRAG: Cell<Option<(usize, u32)>> = const { Cell::new(None) }; static LIVE: Cell<bool> = const { Cell::new(true) }; static T0: std::time::Instant = std::time::Instant::now();
+    /// a `set_filter_live` change waits for the pointer to be released before it becomes one undo step
+    static FILTER_PENDING: Cell<bool> = const { Cell::new(false) }; }
 
 /// "[fx] " / " (shader)" decoration for the layer tree.
 pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
@@ -13,27 +15,43 @@ pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
 
 /// Called every frame before composing: keeps effects animating while idle (rain, fog...) when a live preview is wanted.
 pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
-    // the whole-picture filter stays above every layer added later
-    if let Some(d) = app.doc.as_mut() { if let Some(id) = d.ext.filter_layer { if d.roots.last() != Some(&id) && d.roots.contains(&id) { d.roots.retain(|x| *x != id); d.roots.push(id); app.dirty = true; } } }
+    // the whole-picture filter stays a root above every layer added later; dragged into a group it is pulled back out (a deleted one is left alone)
+    if let Some(d) = app.doc.as_mut() { if let Some(id) = d.ext.filter_layer.filter(|id| *id < d.nodes.len()) {
+        if let Some(p) = d.nodes[id].parent.filter(|p| *p < d.nodes.len() && d.children(*p).contains(&id) && linked(d, *p)) {
+            if let Kind::Group { children } = &mut d.nodes[p].kind { children.retain(|x| *x != id); } d.nodes[id].parent = None; d.nodes[id].xf = Xf::default(); d.roots.push(id); app.dirty = true; }
+        if d.roots.last() != Some(&id) && d.roots.contains(&id) { d.roots.retain(|x| *x != id); d.roots.push(id); app.dirty = true; } } }
+    if FILTER_PENDING.with(|f| f.get()) && !ctx.input(|i| i.pointer.any_down()) { FILTER_PENDING.with(|f| f.set(false)); app.commit(); }
     let Some(doc) = &app.doc else { return };
     let has = doc.fx.any_effect(doc);
     if has && LIVE.with(|l| l.get()) && !app.playing { screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32()))); app.dirty = true; ctx.request_repaint(); } else { screenfx::set_clock(None); }
 }
 
 /// The whole-picture filter: one effect layer kept on top of everything (`Ext::filter_layer`). `None` removes it.
-pub fn current_filter(app: &Rig2d) -> Option<FxStack> { let d = app.doc.as_ref()?; let id = d.ext.filter_layer?; d.fx.effect_layers.get(&id).map(|e| e.stack.clone()) }
-pub fn set_filter(app: &mut Rig2d, f: Option<FxStack>) {
-    let existing = app.doc.as_ref().and_then(|d| d.ext.filter_layer.filter(|id| d.fx.effect_layers.contains_key(id) && d.roots.contains(id)));
+pub fn current_filter(app: &Rig2d) -> Option<FxStack> { let d = app.doc.as_ref()?; let id = live_filter(d)?; d.fx.effect_layers.get(&id).map(|e| e.stack.clone()) }
+/// The filter layer, only while it is still in the document (not deleted).
+fn live_filter(d: &Doc) -> Option<Id> { d.ext.filter_layer.filter(|id| *id < d.nodes.len() && d.fx.effect_layers.contains_key(id) && linked(d, *id)) }
+/// Reachable from the roots through the children lists (a deleted node may keep a stale `parent`).
+fn linked(d: &Doc, id: Id) -> bool { match d.nodes[id].parent { None => d.roots.contains(&id), Some(p) => p < d.nodes.len() && d.children(p).contains(&id) && linked(d, p) } }
+/// Name of the current filter preset (for buttons / popups), None when there is no filter.
+pub fn filter_label(app: &Rig2d) -> Option<String> { current_filter(app).map(|f| f.name) }
+/// Set / replace / remove the whole-picture filter as one undo step (commits immediately).
+pub fn set_filter(app: &mut Rig2d, f: Option<FxStack>) { apply_filter(app, f); FILTER_PENDING.with(|p| p.set(false)); app.commit(); }
+/// Like `set_filter` but for continuous edits (sliders in the filter popup): the undo step is committed by `tick` once the pointer is released.
+pub fn set_filter_live(app: &mut Rig2d, f: Option<FxStack>) { apply_filter(app, f); FILTER_PENDING.with(|p| p.set(true)); }
+fn apply_filter(app: &mut Rig2d, f: Option<FxStack>) {
+    let existing = app.doc.as_ref().and_then(live_filter);
     match (f, existing) {
-        (Some(st), Some(id)) => { if let Some(d) = app.doc.as_mut() { if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } } }
-        (Some(st), None) => { let keep = app.sel; app.sel = Sel::None; add_effect_layer(app); if let Sel::Node(id) = app.sel { if let Some(d) = app.doc.as_mut() { d.nodes[id].name = format!("Filter: {}", st.name); if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } d.ext.filter_layer = Some(id); } } app.sel = keep; }
-        (None, Some(id)) => { if let Some(d) = app.doc.as_mut() { d.roots.retain(|x| *x != id); d.fx.effect_layers.remove(&id); d.ext.filter_layer = None; } }
+        (Some(st), Some(id)) => { if let Some(d) = app.doc.as_mut() { d.nodes[id].name = format!("Filter: {}", st.name); if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } } }
+        (Some(st), None) => { let keep = app.sel; app.sel = Sel::None; add_effect_layer_nc(app); if let Sel::Node(id) = app.sel { if let Some(d) = app.doc.as_mut() { d.nodes[id].name = format!("Filter: {}", st.name); if let Some(e) = d.fx.effect_layers.get_mut(&id) { e.stack = st; } d.ext.filter_layer = Some(id); } } app.sel = keep; }
+        (None, Some(id)) => { if let Some(d) = app.doc.as_mut() { d.roots.retain(|x| *x != id); if let Some(p) = d.nodes[id].parent { if let Kind::Group { children } = &mut d.nodes[p].kind { children.retain(|x| *x != id); } } d.fx.effect_layers.remove(&id); d.ext.filter_layer = None; } }
         (None, None) => {}
     }
-    app.dirty = true; app.status = "Filter updated: it applies to the whole picture (and to video / GIF / sprite exports).".into(); app.commit();
+    app.dirty = true; app.status = match app.doc.as_ref().and_then(live_filter).and_then(|id| app.doc.as_ref().map(|d| d.nodes[id].name.clone())) { Some(n) => format!("{n}: applies to the whole picture (and to video / GIF / sprite exports)."), None => "Filter removed.".into() };
 }
 /// Add an effect layer above the selection (inside it when a group is selected).
-pub fn add_effect_layer(app: &mut Rig2d) {
+pub fn add_effect_layer(app: &mut Rig2d) { add_effect_layer_nc(app); app.commit(); }
+/// `add_effect_layer` without the undo commit (callers that finish a bigger edit commit once).
+fn add_effect_layer_nc(app: &mut Rig2d) {
     let g = app.gpu.clone(); let sel = app.sel;
     let Some(doc) = app.doc.as_mut() else { return };
     let id = doc.nodes.len();
@@ -46,7 +64,7 @@ pub fn add_effect_layer(app: &mut Rig2d) {
     match after.and_then(|a| siblings.iter().position(|x| *x == a)) { Some(pos) => siblings.insert(pos + 1, id), None => siblings.push(id) }
     let mut st = FxStack::new("Effects"); st.add("god_rays"); st.add("vignette");
     doc.fx.effect_layers.insert(id, EffectLayer { stack: st, alpha_mask: false });
-    app.sel = Sel::Node(id); app.dirty = true; app.status = "Effect layer added: it affects everything below it. Drag its light handle in the view.".into(); app.commit();
+    app.sel = Sel::Node(id); app.dirty = true; app.status = "Effect layer added: it affects everything below it. Drag its light handle in the view.".into();
 }
 
 struct Hook { params: HashMap<String, Vec<Key>>, node: usize, can: bool, pending: Vec<(u32, String, f32)>, clears: Vec<(u32, String)> }

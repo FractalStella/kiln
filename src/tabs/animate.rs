@@ -38,7 +38,8 @@ pub struct AnimateTab {
 }
 
 // ---------------------------------------------------------------- pose helpers (pure-ish, unit tested)
-/// Shape-key blended copy of an object's mesh: `base + sum(w_i * (key_i - base))`.
+/// Shape-key blended copy of an object's mesh: `base + sum(w_i * (key_i - base))`. (The viewport / picker blend on their own from the
+/// weights; this is for code that needs the blended geometry as a mesh.)
 pub fn blend_mesh(o: &Object) -> EMesh {
     let mut m = (*o.mesh).clone(); let n = m.verts.len();
     for mo in o.morphs.iter().filter(|mo| mo.weight != 0.0 && mo.verts.len() == n) { let w = mo.weight; for (i, v) in m.verts.iter_mut().enumerate() { let (b, k) = (o.mesh.verts[i], mo.verts[i]); for c in 0..3 { v[c] += w * (k[c] - b[c]); } } }
@@ -59,10 +60,9 @@ pub fn eval_pose(real: &BuildScene, p: &mut BuildScene, a: Option<&Anim>, t: f32
         for (&id, tr) in &a.tracks {
             let (Some(ro), Some(po)) = (real.obj(id), p.obj_mut(id)) else { continue }; let s = tr.sample(t);
             if let Some(v) = s.pos { po.pos = v; } if let Some(v) = s.rot { po.rot = v; } if let Some(v) = s.scl { po.scl = v; }
-            if !s.morph.is_empty() {
-                for (n, w) in &s.morph { if let Some(m) = po.morphs.iter_mut().find(|m| &m.name == n) { m.weight = *w; } }
-                if ro.is_mesh() { po.mesh = Arc::new(blend_mesh(po)); po.rev = next_gen(); }
-            }
+            // shape keys: only the weights are set; the renderer blends them (vertex buffer rebuilt only when a weight changes) and the
+            // picker blends the same way, so nothing is baked here (baking + weights would apply the keys twice)
+            if ro.is_mesh() { for (n, w) in &s.morph { if let Some(m) = po.morphs.iter_mut().find(|m| &m.name == n) { m.weight = *w; } } }
             overridden.insert(id);
         }
     }
@@ -199,13 +199,14 @@ impl AnimateTab {
             } else if let Some(po) = self.posed.as_ref() {
                 let ray = self.cam.ray(ndc(p), w / h); let (wm, vis) = (po.world_matrices(), po.effective_visible());
                 let skip: Vec<ObjId> = if !mods.shift && !mods.ctrl && !mods.command && self.sel.objs.len() == 1 && po.obj(self.sel.objs[0]).is_some_and(|o| !o.is_mesh()) { self.sel.objs.clone() } else { vec![] };
-                let hit = self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &skip).or_else(|| self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &[])).map(|h| h.id);
-                if hit.is_some() { let ids = multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, real); } else { self.marq = Some(p); }
+                let hv = self.view.helpers; let hit = self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &skip, hv).or_else(|| if skip.is_empty() { None } else { self.picker.pick_select(po, &wm, &vis, ray.0, ray.1, &|_| true, &[], hv) }).map(|h| h.id);
+                if let Some(h) = hit { let fresh = !self.sel.objs.contains(&h); let ids = multisel::click_ids(&self.sel.objs, hit, mods); self.sel.set_objs(ids, real);
+                    if fresh && !mods.shift && !mods.ctrl && !mods.command && po.obj(h).is_some_and(|o| !o.is_mesh()) { self.toast("Click again to select what's behind it"); } } else { self.marq = Some(p); }
             }
         } }
         if let (Some(a), true) = (self.marq, released) { self.marq = None; let b = ptr.unwrap_or(a);
             if a.distance(b) < 4.0 { let ids = multisel::click_ids(&self.sel.objs, None, mods); self.sel.set_objs(ids, real); }
-            else if let Some(po) = self.posed.as_ref() { let r = Rect::from_two_pos(pos2(a.x - rect.min.x, a.y - rect.min.y), pos2(b.x - rect.min.x, b.y - rect.min.y)); let ids = multisel::box_ids(po, &self.cam, size, r, &|_| true);
+            else if let Some(po) = self.posed.as_ref() { let r = Rect::from_two_pos(pos2(a.x - rect.min.x, a.y - rect.min.y), pos2(b.x - rect.min.x, b.y - rect.min.y)); let hv = self.view.helpers; let ids = multisel::box_ids(po, &self.cam, size, r, &move |o| hv || o.is_mesh());
                 let all = multisel::merge(&self.sel.objs, ids, mods.shift || mods.command || mods.ctrl); self.sel.set_objs(all, real); } }
         if let (Some(g), Some(p)) = (&self.gdrag, ptr) {
             let ray = self.cam.ray(ndc(p), w / h); let snap = if self.snap { real.grid.max(0.0001) } else { 0.0 };
@@ -231,6 +232,7 @@ impl AnimateTab {
         let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "PLAYING" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
         painter.text(rect.right_top() + vec2(-10.0, 8.0), egui::Align2::RIGHT_TOP, "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play", egui::FontId::proportional(10.5), Color32::from_gray(150));
+        for w in render::take_warnings() { self.toast(w); }
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); } }
         let _ = down;
     }
@@ -255,7 +257,8 @@ impl AnimateTab {
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         ui.heading("Pose"); ui.checkbox(&mut self.auto_key, "auto-key on transform").on_hover_text("Moving / rotating / scaling (gizmo or fields) keys the changed channels at the playhead. Off = preview only.");
         ui.horizontal(|ui| { for (m, l) in [(GizmoMode::Translate, "Move (W)"), (GizmoMode::Rotate, "Rotate (E)"), (GizmoMode::Scale, "Scale (R)")] { if ui.selectable_label(self.gizmo_mode == m, l).clicked() { self.gizmo_mode = m; } } });
-        ui.horizontal(|ui| { let fl = format!("FILTER: {}", self.view.filter.as_ref().map_or("none".to_string(), |f| f.name.clone())); ui.menu_button(fl, |ui| { ui.set_min_width(300.0); ui.weak("A look for the whole view (Manga, cel, pixel art, CRT...). Exported shaders: SHADERS > Screen FX."); crate::screenfx::filter::filter_ui(ui, "animate", &mut self.view.filter); }); if crate::screenfx::filter::animates(&self.view.filter) { ui.ctx().request_repaint(); } ui.toggle_value(&mut self.view.helpers, "bones & helpers").on_hover_text("Off = clean view of just the models (no bones, lights, outlines or grid)"); ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); let mut g = self.view.game; if ui.checkbox(&mut g, "game light").changed() { self.view.game = g; } });
+        ui.horizontal(|ui| { ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false }); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
+            ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); });
         ui.separator();
         let Some(id) = self.sel.active() else { ui.label("Select an object (viewport or list) to pose and key it."); return };
         let Some(po) = self.posed.as_ref().and_then(|p| p.obj(id)).cloned() else { return };
@@ -280,7 +283,7 @@ impl AnimateTab {
                 let mut w = m.weight; if ui.add(egui::Slider::new(&mut w, 0.0..=1.0)).changed() { morph_edit = Some((i, w)); }
                 if ui.small_button("key").clicked() { key = Some(Chan::Morph(m.name.clone())); } }); } }
         if let Some(e) = edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.pos = e.pos; ob.rot = e.rot; ob.scl = e.scl; } p.touch_xf(); self.commit_live(real, &[id]); if !self.auto_key { self.toast("auto-key is off: preview only"); } } }
-        if let Some((i, w)) = morph_edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.morphs[i].weight = w; if ob.is_mesh() { ob.mesh = Arc::new(blend_mesh(ob)); ob.rev = next_gen(); } } p.touch_xf(); self.commit_live(real, &[id]); } }
+        if let Some((i, w)) = morph_edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.morphs[i].weight = w; } p.touch_xf(); self.commit_live(real, &[id]); } }
         if let Some(c) = key { self.ensure_anim(real); let v = self.posed.as_ref().and_then(|p| p.obj(id)).map(|o| trs_of(o, &c)).unwrap_or([0.0; 3]); self.key_chan(real, id, &c, v); self.touch(real); self.commit(real); }
         ui.separator();
         if ui.button("Key selected (I)").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }

@@ -8,9 +8,11 @@ pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: 
 pub struct Ext {
     pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32,
     pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
+    /// clip waiting for the delete confirmation
+    pub del_clip: Option<u32>,
 }
 impl Default for Ext {
-    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None } }
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, del_clip: None } }
 }
 
 impl Rig2d {
@@ -33,55 +35,71 @@ impl Rig2d {
         self.status = if n > 0 { format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }) } else { "nothing to loop: select a target with keys (or tick All targets)".into() };
     }
 
+    /// Clip menu: new / duplicate / rename / delete (delete asks first).
+    fn clip_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("New clip").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } ui.close(); }
+        if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } ui.close(); }
+        if let Some(aid) = self.anim { let mut done = false;
+            if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0)); done = r.lost_focus(); }); }
+            if done { self.commit(); }
+            ui.separator(); if ui.button("Delete clip...").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
+    }
+    /// Key operations on the selected keys (Keys menu and right-click on the dope sheet).
+    pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
+        let n = self.x.ksel.len(); ui.label(egui::RichText::new(format!("{n} key(s) selected")).small().color(theme::BONE3));
+        if ui.button("Select all  (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); ui.close(); }
+        if ui.add_enabled(n > 0, egui::Button::new("Select none")).clicked() { self.x.ksel.clear(); ui.close(); }
+        ui.separator();
+        if n > 0 { let first = self.cur_anim().and_then(|a| self.x.ksel.first().and_then(|s| { let tr = track_of(a, s.target)?; s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e) }));
+            ui.menu_button(format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| { for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] { if ui.selectable_label(first == Some(x), format!("{x:?}")).clicked() { self.edit_keys(|a, sel| { set_ease(a, sel, x); true }); ui.close(); } } }); }
+        if ui.add_enabled(n > 0, egui::Button::new("Copy  (Ctrl+C)")).clicked() { self.copy_keys_cmd(); ui.close(); }
+        if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
+        if ui.add_enabled(n > 0, egui::Button::new("Delete  (Del)")).clicked() { self.delete_key(); ui.close(); }
+        ui.separator();
+        ui.add_enabled_ui(n > 0, |ui| ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x ")); if ui.button("Scale timing").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
+            let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }));
+        ui.separator();
+        if ui.button("Loop: ping-pong").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key. Extends the clip.").clicked() { self.loop_cmd(true); ui.close(); }
+        if ui.button("Loop: repeat the first key").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); ui.close(); }
+        ui.checkbox(&mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
+    }
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
         let typing = ui.ctx().text_edit_focused(); self.multi.tl_hover = ui.ui_contains_pointer();
         if !typing {
             let (ctrl_a, all, copy, paste) = ui.ctx().input(|i| (i.modifiers.command && i.key_pressed(egui::Key::A), i.modifiers.shift, i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(egui::Key::C)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || (i.modifiers.command && i.key_pressed(egui::Key::V))));
             if ctrl_a && self.multi.tl_hover { self.select_all_keys(all); } if copy { self.copy_keys_cmd(); } if paste { self.paste_keys_cmd(); }
         }
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
-            let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "— none —".into());
-            egui::ComboBox::from_id_salt("anim").selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.dirty = true; self.refresh_pose(); } } });
-            if ui.button("+").on_hover_text("new animation").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } }
-            if ui.button("Dup").on_hover_text("duplicate").clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } }
-            if ui.button("Del").on_hover_text("delete").clicked() { if let (Some(aid), Some(d)) = (self.anim, self.doc.as_mut()) { d.anims.retain(|a| a.id != aid); self.anim = d.anims.first().map(|a| a.id); self.playing = false; self.commit(); } }
+            let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
+            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.dirty = true; self.refresh_pose(); } } }).response.on_hover_text("The animation clip being edited");
+            ui.menu_button("Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
-            if ui.add(egui::DragValue::new(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).changed() { self.dirty = true; self.refresh_pose(); }
-            if let Some(aid) = self.anim { let mut changed = false;
+            if ui.add(egui::DragValue::new(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
+            if let Some(aid) = self.anim { let (mut changed, mut done) = (false, false);
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
-                    changed |= ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("len ").suffix(" s")).changed();
-                    changed |= ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=120.0).prefix("fps ")).changed();
-                    changed |= ui.checkbox(&mut a.looping, "loop").changed();
-                    let n = &mut a.name; ui.add(egui::TextEdit::singleline(n).desired_width(90.0));
+                    let r = ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
+                    let r = ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=120.0).suffix(" fps")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
+                    let r = ui.checkbox(&mut a.looping, "Loop").on_hover_text("Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
                 }
-                if changed { bump_rev(); self.commit(); } }
-            if ui.button("Key (I)").clicked() { self.key_selected(); }
+                if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
+            if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             ui.separator();
-            if ui.selectable_label(!self.x.curves, "Dope sheet").clicked() { self.x.curves = false; } if ui.selectable_label(self.x.curves, "Curves").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }
+            if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }
+            if theme::tool_button(ui, "curve", self.x.curves, "Curves", "", "Value-over-time graph with Bezier handles").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }
             ui.checkbox(&mut self.x.tl_all, "All targets").on_hover_text("Show / select / loop the keys of every animated bone and layer, not just the selection");
-        });
-        ui.horizontal_wrapped(|ui| {
-            let n = self.x.ksel.len(); ui.label(egui::RichText::new(format!("{n} selected")).color(if n > 0 { theme::EMBER_HI } else { theme::BONE3 }));
-            if ui.button("Select all (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); }
-            if ui.button("None").clicked() { self.x.ksel.clear(); }
-            let first = self.cur_anim().and_then(|a| self.x.ksel.first().and_then(|s| { let tr = track_of(a, s.target)?; s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e) }));
-            if n > 0 { let mut e = first.unwrap_or(Ease::Linear); let before = e;
-                egui::ComboBox::from_id_salt("ease").selected_text(format!("ease: {e:?}")).show_ui(ui, |ui| { for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] { ui.selectable_value(&mut e, x, format!("{x:?}")); } });
-                if e != before || (first.is_none() && e != Ease::Linear) { self.edit_keys(|a, sel| { set_ease(a, sel, e); true }); }
-                if ui.button("Delete").clicked() { self.delete_key(); }
-                if ui.button("Copy").clicked() { self.copy_keys_cmd(); } }
-            if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste")).on_hover_text("At the playhead (a clipboard from one target can be pasted onto another selected bone / layer)").clicked() { self.paste_keys_cmd(); }
-            if n > 0 { ui.add(egui::DragValue::new(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("time x ")); if ui.button("Scale").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
-                let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }
+            let n = self.x.ksel.len();
+            ui.menu_button(if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui)).response.on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
             fx_tracks::toolbar(self, ui);
-            ui.separator();
-            if ui.button("Loop keys (ping-pong)").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key (the last key is not duplicated). Extends the clip.").clicked() { self.loop_cmd(true); }
-            if ui.button("Loop first").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); }
-            ui.checkbox(&mut self.x.loop_at_playhead, "at playhead").on_hover_text("Loop first: place the copy at the playhead instead of the clip end");
         });
+        if let Some(cid) = self.x.del_clip { let name = self.doc.as_ref().and_then(|d| d.anims.iter().find(|a| a.id == cid)).map(|a| a.name.clone());
+            match name { None => self.x.del_clip = None, Some(name) => { let mut act = None;
+                egui::Window::new("Delete clip?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ui.ctx(), |ui| {
+                    ui.label(format!("Delete the animation clip '{name}' and all its keys?")); ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::BONE3));
+                    ui.horizontal(|ui| { if ui.button("Delete").clicked() { act = Some(true); } if ui.button("Cancel").clicked() { act = Some(false); } }); });
+                match act { Some(true) => { if let Some(d) = self.doc.as_mut() { d.anims.retain(|a| a.id != cid); self.anim = d.anims.first().map(|a| a.id); } self.playing = false; self.x.ksel.clear(); self.x.del_clip = None; self.dirty = true; self.commit(); } Some(false) => self.x.del_clip = None, None => {} } } } }
         if self.x.curves { self.curves_view(ui); } else { self.dope(ui); }
     }
 
@@ -98,7 +116,7 @@ impl Rig2d {
         let fxr = fx_tracks::rows(self); let has_fx = !fxr.is_empty();
         rows.extend(fxr.into_iter().map(|r| Row { label: r.label, target: Target::Node(usize::MAX), ch: None, head: r.name.is_none(), fx: r.name }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
-        let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
+        let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
         let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
         let vis = ((rect.height() - ruler) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;

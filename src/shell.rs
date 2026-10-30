@@ -1,19 +1,38 @@
-//! The window: a rail of workspace tabs, project open/save, the shared texture library, and session handling (remembered window / tab /
-//! last project, autosave + recovery, unsaved-changes prompt, Help overlay, scripted input for tests).
-use crate::{gpu::Gpu, inject::Script, project, tabs::{self, library, *}};
+//! The window: a rail of workspace tabs, project new/open/save (+ recent projects), the shared texture library, and session handling (remembered
+//! window / tab / last project, per-instance autosave + recovery, unsaved-changes prompt, toasts, Help overlay, scripted input for tests).
+use crate::{gpu::Gpu, inject::Script, project, theme, tabs::{self, library, *}};
 use eframe::{egui, egui_wgpu};
 use egui::{vec2, Color32};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, path::{Path, PathBuf}, time::{Duration, Instant}};
+use std::{collections::HashMap, path::{Path, PathBuf}, sync::{mpsc, Arc}, time::{Duration, Instant}};
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
+const RECENT_MAX: usize = 8;
+const N_TABS: usize = 12;
 
-/// Remembered between runs (`prefs.json` in the data dir).
+/// Tab constructors in rail order; also used to rebuild a tab that cannot `reset` itself.
+fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
+    match i {
+        0 => Box::new(rig2d::Rig2d::new(g, rs)), 1 => build::new(g, rs), 2 => world::new(g, rs), 3 => animate::new(g, rs), 4 => paint::new(g, rs), 5 => generate::new(g, rs),
+        6 => patterns::new(g, rs), 7 => shaders::new(g, rs), 8 => nodes::new(g, rs), 9 => dialogue::new(g, rs), 10 => music::new(g, rs), _ => library::new(g, rs),
+    }
+}
+
+/// Remembered between runs (`prefs.json` in the data dir). Window geometry is ours alone (eframe's window persistence is off).
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
-pub struct Prefs { pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String> }
+pub struct Prefs { pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String> }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
-    pub fn save(&self, dir: &Path) { let _ = std::fs::create_dir_all(dir); let _ = std::fs::write(dir.join("prefs.json"), serde_json::to_vec_pretty(self).unwrap_or_default()); }
+    pub fn save(&self, dir: &Path) -> anyhow::Result<()> { project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?) }
+    fn add_recent(&mut self, p: &Path) { let s = p.display().to_string(); self.recent.retain(|x| *x != s); self.recent.insert(0, s.clone()); self.recent.truncate(RECENT_MAX); self.last_project = Some(s); }
+}
+/// Initial inner size + outer position from the prefs, kept reachable: at least 640x400, no bigger than the last known monitor, the title bar
+/// on screen vertically and at least 160 px of the window visible horizontally (positions right of the monitor are kept: a second screen).
+pub fn restore_geometry(p: &Prefs) -> ([f32; 2], Option<[f32; 2]>) {
+    let mut size = p.size.unwrap_or([1600.0, 900.0]); size = [size[0].max(640.0), size[1].max(400.0)];
+    if let Some(m) = p.monitor { size = [size[0].min(m[0].max(640.0)), size[1].min(m[1].max(400.0))]; }
+    let pos = p.pos.filter(|q| q[0].is_finite() && q[1].is_finite()).map(|q| { let x = q[0].max(160.0 - size[0]); let y = match p.monitor { Some(m) => q[1].clamp(0.0, (m[1] - 80.0).max(0.0)), None => q[1].max(0.0) }; [x, y] });
+    (size, pos)
 }
 /// Where session files live. `KILN_DATA_DIR` overrides; headless test runs (auto-shot / scripted input) persist nothing unless it is set.
 pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
@@ -25,109 +44,222 @@ pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
 /// Cheap content fingerprint (names + bytes) used to tell whether the project changed since the last save.
 fn fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
     let mut h = 0xcbf29ce484222325u64; let mut mix = |w: u64| { h = (h ^ w).wrapping_mul(0x100000001b3); h ^= h >> 29; };
-    for (n, b) in entries { for c in n.bytes() { mix(c as u64); } mix(b.len() as u64); let mut ch = b.chunks_exact(8); for c in &mut ch { mix(u64::from_le_bytes(c.try_into().unwrap())); } for &c in ch.remainder() { mix(c as u64); } }
+    for (n, b) in entries { for c in n.bytes() { mix(c as u64); } mix(b.len() as u64); let mut ch = b.chunks_exact(8); for c in &mut ch { mix(u64::from_le_bytes(c.try_into().unwrap_or_default())); } for &c in ch.remainder() { mix(c as u64); } }
     h
 }
+fn mix64(h: u64, w: u64) -> u64 { let h = (h ^ w).wrapping_mul(0x100000001b3); h ^ (h >> 29) }
+
+/// Shared textures still to be PNG-encoded (done off the UI thread for autosaves).
+type PendingPng = Vec<(u32, u32, u32, Arc<Vec<u8>>)>;
+fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
+    use rayon::prelude::*;
+    texs.into_par_iter().filter_map(|(id, w, h, px)| project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b))).collect()
+}
+
+/// Something that replaces / ends the current project: runs right away, or after the Save / Don't save / Cancel prompt when there are unsaved changes.
+#[derive(Clone, Debug)]
+enum Act { New, Open(PathBuf), Recover(PathBuf), Close }
+
+struct Toast { level: Level, msg: String, until: Instant }
+struct AutosaveJob { rx: mpsc::Receiver<Result<(), String>>, handle: Option<std::thread::JoinHandle<()>> }
+
+/// Per-instance autosave: `<data>/autosave/<pid>.kiln`, guarded by `<pid>.lock` which this process keeps exclusively locked while it runs,
+/// so a second Kiln never touches it and a crashed instance's file is recognisable (its lock is free) and offered for recovery.
+struct Session { dir: PathBuf, own: PathBuf, lock_path: PathBuf, _lock: Option<std::fs::File> }
+impl Session {
+    fn start(data: &Path) -> (Option<Session>, Vec<PathBuf>) {
+        let dir = data.join("autosave"); if std::fs::create_dir_all(&dir).is_err() { return (None, vec![]); }
+        let pid = std::process::id(); let own = dir.join(format!("{pid}.kiln")); let lock_path = dir.join(format!("{pid}.lock"));
+        let lock = std::fs::File::create(&lock_path).ok().filter(|f| f.try_lock().is_ok());
+        // recovery candidates: autosaves whose owner is gone (lock free or missing), plus the pre-instance `autosave.kiln`
+        let mut found: Vec<(std::time::SystemTime, PathBuf)> = vec![];
+        let legacy = data.join("autosave.kiln"); if legacy.exists() { found.push((mtime(&legacy), legacy)); }
+        if let Ok(rd) = std::fs::read_dir(&dir) { for e in rd.flatten() { let p = e.path(); let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+            match p.extension().and_then(|x| x.to_str()) {
+                Some("kiln") if stem != pid.to_string() => { if !lock_held(&dir.join(format!("{stem}.lock"))) { found.push((mtime(&p), p)); } }
+                // stale lock without an autosave: its instance exited cleanly or never saved
+                Some("lock") if stem != pid.to_string() => { if !dir.join(format!("{stem}.kiln")).exists() && !lock_held(&p) { let _ = std::fs::remove_file(&p); } }
+                _ => {}
+            } } }
+        found.sort_by(|a, b| b.0.cmp(&a.0));
+        (Some(Session { dir, own, lock_path, _lock: lock }), found.into_iter().map(|x| x.1).collect())
+    }
+    /// Remove a handled autosave (and the lock of the instance that wrote it).
+    fn forget(&self, p: &Path) { let _ = std::fs::remove_file(p); if p.parent() == Some(self.dir.as_path()) { if let Some(stem) = p.file_stem() { let l = self.dir.join(format!("{}.lock", stem.to_string_lossy())); if l != self.lock_path { let _ = std::fs::remove_file(l); } } } }
+}
+fn mtime(p: &Path) -> std::time::SystemTime { std::fs::metadata(p).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH) }
+/// True while another live process holds the lock file.
+fn lock_held(p: &Path) -> bool { match std::fs::OpenOptions::new().write(true).open(p) { Ok(f) => matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)), Err(_) => false } }
 
 pub struct Shell {
-    gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, status: String, project_path: Option<PathBuf>,
+    gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, project_path: Option<PathBuf>,
     auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: Instant, frame: u64, asset_sig: HashMap<&'static str, String>,
     // session
-    data_dir: Option<PathBuf>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, help: bool,
-    autosave_at: Instant, baseline: Option<u64>, baseline_frame: u64, recover: Option<PathBuf>, close_prompt: bool, allow_close: bool,
+    data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
+    autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
+    recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
     // scripted input
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
 }
+
+macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, shared: &mut $s.shared, dt: $dt } }; }
 
 impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
         let rs = cc.wgpu_render_state.clone().expect("wgpu backend");
         let gpu = Gpu { device: rs.device.clone(), queue: rs.queue.clone() };
-        crate::theme::apply(&cc.egui_ctx);
-        let tabs: Vec<Box<dyn Tab>> = vec![
-            Box::new(rig2d::Rig2d::new(&gpu, &rs)), build::new(&gpu, &rs), world::new(&gpu, &rs), animate::new(&gpu, &rs), paint::new(&gpu, &rs), generate::new(&gpu, &rs), patterns::new(&gpu, &rs),
-            shaders::new(&gpu, &rs), nodes::new(&gpu, &rs), dialogue::new(&gpu, &rs), music::new(&gpu, &rs), library::new(&gpu, &rs),
-        ];
+        theme::apply(&cc.egui_ctx);
+        let tabs: Vec<Box<dyn Tab>> = (0..N_TABS).map(|i| make_tab(i, &gpu, &rs)).collect();
         let prefs = data_dir.as_deref().map(Prefs::load).unwrap_or_default();
         let cur = tab.or(prefs.tab.clone()).and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match std::env::var("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
         let shot_frame = std::env::var("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
-        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), status: String::new(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
-            prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), help: false, autosave_at: Instant::now(), baseline: None, baseline_frame: 0, recover: None, close_prompt: false, allow_close: false,
-            script, input_frame: 0, shot_frame, ready: false, data_dir };
-        let explicit = open.is_some();
-        if let Some(p) = open { s.open_path(p); }
-        else if let Some(p) = s.prefs.last_project.clone().map(PathBuf::from).filter(|p| p.exists() && s.data_dir.is_some()) { s.open_project(&p); }
-        if !explicit { if let Some(dir) = &s.data_dir { let a = dir.join("autosave.kiln"); if a.exists() { s.recover = Some(a); } } }
+        let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
+        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
+            prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
+            dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
+            script, input_frame: 0, shot_frame, ready: false, data_dir, session };
+        // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
+        if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
+        else if let Some(p) = s.prefs.last_project.clone().map(PathBuf::from).filter(|p| p.exists() && s.data_dir.is_some()) { s.open_project(&p, false); }
         s.baseline_frame = 30; s
     }
 
-    /// Every tab's entries plus the shared library. `with_png` = false skips PNG encoding of shared textures (fingerprinting).
-    fn collect_entries(&mut self, with_png: bool) -> Vec<(String, Vec<u8>)> {
+    // ------------------------------------------------------------------ project content
+    /// Every tab's entries plus the shared library metadata; the shared textures' PNGs are returned separately so they can be encoded off-thread.
+    fn collect_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
-        for i in 0..self.tabs.len() { let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; let id = self.tabs[i].id(); for (n, b) in self.tabs[i].save_entries(&mut cx) { entries.push((format!("{id}/{n}"), b)); } }
+        for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); let id = self.tabs[i].id(); for (n, b) in self.tabs[i].save_entries(&mut cx) { entries.push((format!("{id}/{n}"), b)); } }
         let meta: Vec<serde_json::Value> = self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
         entries.push(("shared.json".into(), serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default()));
-        for t in &self.shared.textures {
-            if with_png { if let Ok(b) = project::png(t.w, t.h, &t.rgba, image::ExtendedColorType::Rgba8) { entries.push((format!("shared/{}.png", t.id), b)); } }
-            else { entries.push((format!("shared/{}.rev", t.id), t.rev.to_le_bytes().to_vec())); }
-        }
-        entries
+        (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
     }
-    fn current_fp(&mut self) -> u64 { let e = self.collect_entries(false); fingerprint(&e) }
-    fn dirty(&mut self) -> bool { let fp = self.current_fp(); self.baseline.is_some_and(|b| b != fp) }
+    /// Project fingerprint. Tabs with a cheap `revision()` are always current; the others are re-hashed from `save_entries` only when `full`
+    /// (autosave tick, close, before replacing the project), so the title-bar dot can be refreshed often without stalling.
+    fn current_fp(&mut self, full: bool) -> u64 {
+        let mut h = 0xcbf29ce484222325u64;
+        for i in 0..self.tabs.len() {
+            if let Some(r) = self.tabs[i].revision() { self.tab_fp[i] = mix64(1, r); }
+            else if full { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); self.tab_fp[i] = fingerprint(&e); }
+            h = mix64(h, self.tab_fp[i]);
+        }
+        h = mix64(h, self.shared.next_id as u64);
+        for t in &self.shared.textures { h = mix64(h, t.id as u64); h = mix64(h, t.rev as u64); for c in t.name.bytes() { h = mix64(h, c as u64); } }
+        h
+    }
+    /// Unsaved changes? Headless test runs (no data dir) never prompt.
+    fn dirty(&mut self, full: bool) -> bool { if self.data_dir.is_none() { return false; } let Some(b) = self.baseline else { return false }; self.current_fp(full) != b }
     fn mark_clean_soon(&mut self) { self.baseline = None; self.baseline_frame = self.frame + 30; }
-    fn autosave_path(&self) -> Option<PathBuf> { self.data_dir.as_ref().map(|d| d.join("autosave.kiln")) }
-    fn remove_autosave(&self) { if let Some(p) = self.autosave_path() { let _ = std::fs::remove_file(p); } }
+    fn remove_own_autosave(&self) { if let Some(s) = &self.session { let _ = std::fs::remove_file(&s.own); } }
     fn autosave(&mut self) {
-        let Some(path) = self.autosave_path() else { return }; if !self.dirty() { return; }
-        if let Some(d) = path.parent() { let _ = std::fs::create_dir_all(d); }
-        let entries = self.collect_entries(true); let t = Instant::now();
-        match project::write_zip(&path, &entries) { Ok(_) => self.status = format!("Autosaved ({:.0} ms)", t.elapsed().as_secs_f64() * 1000.0), Err(e) => self.status = format!("Autosave failed: {e}") }
+        let Some(path) = self.session.as_ref().map(|s| s.own.clone()) else { return };
+        if self.autosave_job.is_some() || !self.dirty(true) { return; }
+        // tabs serialise on the UI thread (they own their data); PNG encoding of shared textures, zipping and the disk write run on a worker
+        let (mut entries, texs) = self.collect_entries(); let (tx, rx) = mpsc::channel();
+        let handle = std::thread::Builder::new().name("kiln-autosave".into()).spawn(move || { entries.extend(encode_shared(texs)); let _ = tx.send(project::write_zip(&path, &entries).map_err(|e| e.to_string())); }).ok();
+        if handle.is_none() { notify(Level::Error, "Autosave failed: could not start the worker thread"); return; }
+        self.autosave_job = Some(AutosaveJob { rx, handle });
+    }
+    fn poll_autosave(&mut self, wait: bool) {
+        let Some(j) = &mut self.autosave_job else { return };
+        let r = if wait { j.rx.recv().map_err(|_| mpsc::TryRecvError::Disconnected) } else { j.rx.try_recv() };
+        match r {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => notify(Level::Error, format!("Autosave failed: {e}")),
+            Err(mpsc::TryRecvError::Disconnected) => notify(Level::Error, "Autosave failed: the worker stopped unexpectedly"),
+            Err(mpsc::TryRecvError::Empty) => return,
+        }
+        if let Some(h) = j.handle.take() { let _ = h.join(); } self.autosave_job = None;
+    }
+
+    // ------------------------------------------------------------------ project actions
+    /// Run `a` now, or ask about unsaved changes first.
+    fn request(&mut self, a: Act, ctx: &egui::Context) {
+        if self.unsaved.is_some() { return; }
+        if self.dirty(true) { self.unsaved = Some(a); } else { self.perform(a, ctx); }
+    }
+    fn perform(&mut self, a: Act, ctx: &egui::Context) {
+        match a {
+            Act::New => { self.poll_autosave(true); self.reset_all(); self.project_path = None; self.prefs.last_project = None; self.remove_own_autosave(); self.mark_clean_soon(); notify(Level::Info, "New project"); }
+            Act::Open(p) => { self.poll_autosave(true); if self.open_project(&p, true) { self.remove_own_autosave(); } }
+            Act::Recover(p) => {
+                self.poll_autosave(true);
+                if self.open_project(&p, true) {
+                    // keep the recovered work on disk as this instance's autosave until it is saved (a crash now must not lose it again)
+                    self.project_path = None; self.prefs.last_project = None; self.baseline = Some(0); self.baseline_frame = u64::MAX;
+                    if let Some(s) = &self.session { if std::fs::rename(&p, &s.own).is_err() { let _ = std::fs::copy(&p, &s.own); } s.forget(&p); }
+                    notify(Level::Success, "Recovered unsaved work - save it to keep it");
+                }
+            }
+            Act::Close => { self.allow_close = true; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+        }
+    }
+    /// Forget the current project in every tab and the shared library. Tabs that cannot reset themselves are rebuilt.
+    fn reset_all(&mut self) {
+        self.shared.reset(); self.shared.sync_events();
+        for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); if !self.tabs[i].reset(&mut cx) { self.tabs[i] = make_tab(i, &self.gpu, &self.rs); } }
+        self.shared.sync_events();
     }
 
     pub fn open_path(&mut self, p: PathBuf) {
-        if p.extension().is_some_and(|e| e == "kiln") { self.open_project(&p); return; }
         // the visible tab gets first refusal (it may claim e.g. images only while active), then every other tab
-        { let i = self.cur; let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; if self.tabs[i].open_path_active(&p, &mut cx) { return; } }
+        { let i = self.cur; let mut cx = cx!(self, 0.0); if self.tabs[i].open_path_active(&p, &mut cx) { return; } }
         let order: Vec<usize> = (0..self.tabs.len()).filter(|i| *i != self.cur).collect();
-        for i in order { let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; if self.tabs[i].open_path(&p, &mut cx) { self.cur = i; return; } }
-        self.status = format!("No workspace can open {}", p.display());
+        for i in order { let mut cx = cx!(self, 0.0); if self.tabs[i].open_path(&p, &mut cx) { self.cur = i; return; } }
+        notify(Level::Warn, format!("No workspace can open {}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())));
     }
-    fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Kiln projects & assets", &["kiln", "clip", "psd", "psb", "png", "jpg", "jpeg", "json", "kdlg", "sf2", "wav", "ogg", "mp3", "flac"]).pick_file() { self.open_path(p); } }
-    fn save_project(&mut self, as_new: bool) {
-        let path = match (&self.project_path, as_new) { (Some(p), false) => Some(p.clone()), _ => rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).set_file_name("untitled.kiln").save_file().map(|p| if p.extension().is_some_and(|e| e == "kiln") { p } else { p.with_extension("kiln") }) };
-        if let Some(p) = path { self.save_to(p); }
+    fn open_dialog(&mut self, ctx: &egui::Context) {
+        let all = ["kiln", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
+        let Some(p) = rfd::FileDialog::new().add_filter("All supported", &all).add_filter("Kiln project", &["kiln"]).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &["png", "jpg", "jpeg"])
+            .add_filter("3D models (.glb .gltf)", &["glb", "gltf"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
+            .add_filter("Godot shaders", &["gdshader"]).add_filter("All files", &["*"]).pick_file() else { return };
+        if p.extension().is_some_and(|e| e == "kiln") { self.request(Act::Open(p), ctx); } else { self.open_path(p); }
+    }
+    fn save_project(&mut self, as_new: bool) -> bool {
+        let path = match (&self.project_path, as_new) { (Some(p), false) => Some(p.clone()), _ => {
+            let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("untitled.kiln".to_string(), |n| n.to_string_lossy().to_string());
+            let mut d = rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).set_file_name(name); if let Some(dir) = self.project_path.as_ref().and_then(|p| p.parent()) { d = d.set_directory(dir); }
+            d.save_file().map(|p| if p.extension().is_some_and(|e| e == "kiln") { p } else { p.with_extension("kiln") }) } };
+        match path { Some(p) => self.save_to(p), None => false }
     }
     fn save_to(&mut self, path: PathBuf) -> bool {
-        let t = Instant::now(); let entries = self.collect_entries(true);
+        let t = Instant::now(); let (mut entries, texs) = self.collect_entries(); entries.extend(encode_shared(texs));
         match project::write_zip(&path, &entries) {
-            Ok(_) => { self.status = format!("Saved {} in {:.0} ms", path.display(), t.elapsed().as_secs_f64() * 1000.0); self.prefs.last_project = Some(path.display().to_string()); self.project_path = Some(path); self.mark_clean_soon(); self.remove_autosave(); true }
-            Err(e) => { self.status = format!("Save failed: {e}"); false }
+            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); self.prefs.add_recent(&path); self.project_path = Some(path); self.mark_clean_soon(); self.poll_autosave(true); self.remove_own_autosave(); true }
+            Err(e) => { notify(Level::Error, format!("Save failed: {e}")); false }
         }
     }
-    fn open_project(&mut self, p: &PathBuf) {
+    /// Open a `.kiln`. The file is read first: an unreadable file leaves the current project untouched. `reset` clears every tab first so
+    /// tabs without entries in the file do not keep the previous project's data. Returns true on success.
+    fn open_project(&mut self, p: &Path, reset: bool) -> bool {
         let t = Instant::now();
-        let all = match project::read_zip(p) { Ok(a) => a, Err(e) => { self.status = format!("Could not open project: {e}"); return; } };
+        let all = match project::read_zip(p) { Ok(a) => a, Err(e) => { notify(Level::Error, format!("Could not open {}: {e}", p.display())); return false; } };
+        if reset { self.reset_all(); }
         if let Some(m) = all.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
             self.shared.reset(); self.shared.next_id = m["next_id"].as_u64().unwrap_or(0) as u32;
-            for t in m["textures"].as_array().cloned().unwrap_or_default() { let id = t["id"].as_u64().unwrap_or(0) as u32; if let Some((w, h, px)) = all.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) { self.shared.textures.push(SharedTex { id, name: t["name"].as_str().unwrap_or("tex").into(), w, h, rgba: std::sync::Arc::new(px), rev: 1 }); } }
+            for t in m["textures"].as_array().cloned().unwrap_or_default() { let id = t["id"].as_u64().unwrap_or(0) as u32; if let Some((w, h, px)) = all.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) { self.shared.textures.push(SharedTex { id, name: t["name"].as_str().unwrap_or("tex").into(), w, h, rgba: Arc::new(px), rev: 1 }); } }
+            self.shared.next_id = self.shared.next_id.max(self.shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
             self.shared.sync_events();
         }
         for i in 0..self.tabs.len() {
             let id = self.tabs[i].id(); let prefix = format!("{id}/");
             let mine: HashMap<String, Vec<u8>> = all.iter().filter_map(|(k, v)| k.strip_prefix(&prefix).map(|r| (r.to_string(), v.clone()))).collect();
-            if !mine.is_empty() { let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; self.tabs[i].load_entries(&mine, &mut cx); }
+            if !mine.is_empty() { let mut cx = cx!(self, 0.0); self.tabs[i].load_entries(&mine, &mut cx); }
         }
-        self.status = format!("Opened {} in {:.0} ms", p.display(), t.elapsed().as_secs_f64() * 1000.0); self.project_path = Some(p.clone()); self.prefs.last_project = Some(p.display().to_string()); self.mark_clean_soon();
+        self.shared.sync_events();
+        notify(Level::Info, format!("Opened {} ({:.0} ms)", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0));
+        self.project_path = Some(p.to_path_buf()); self.prefs.add_recent(p); self.mark_clean_soon(); true
     }
 
+    // ------------------------------------------------------------------ windows
     fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new("Help - shortcuts").open(&mut open).default_width(560.0).default_height(520.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new("Help - shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.strong("Everywhere"); ui.monospace("Ctrl+O - open project / file      Ctrl+S - save (Shift: save as)\nF1 - this help      Drop files onto the window to import them (all of them)");
-                ui.label("Projects autosave every 2 minutes; unsaved work is offered back after a crash.");
+                ui.strong("Project (everywhere)");
+                ui.monospace("Ctrl+N - new project            Ctrl+O - open project / import a file\nCtrl+S - save                   Ctrl+Shift+S - save as\nF1 - this help                  Esc - release keyboard focus from a button / field\nDrop files onto the window - import them (a .kiln opens as the project)");
+                ui.label("Undo / redo belong to each workspace: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, in the tab you are looking at. Opening or creating a project clears undo history.");
+                ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
                 let order: Vec<usize> = std::iter::once(self.cur).chain((0..self.tabs.len()).filter(|i| *i != self.cur)).collect();
                 for i in order { ui.separator(); let h = self.tabs[i].help(); ui.strong(format!("{}{}", self.tabs[i].title(), if i == self.cur { "  (current)" } else { "" }));
                     if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); } }
@@ -136,32 +268,127 @@ impl Shell {
         self.help = open;
     }
     fn session_windows(&mut self, ctx: &egui::Context) {
-        if let Some(a) = self.recover.clone() {
-            egui::Window::new("Recover unsaved work?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-                let age = std::fs::metadata(&a).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(String::new(), |d| format!(" from {} min ago", d.as_secs() / 60));
-                ui.label(format!("Kiln found an autosave{age}. Restore it?"));
+        if self.unsaved.is_none() { if let Some(a) = self.recover.first().cloned() {
+            let mut choice = None;
+            egui::Modal::new(egui::Id::new("kiln_recover")).show(ctx, |ui| {
+                ui.set_max_width(420.0); ui.heading("Recover unsaved work?");
+                let age = mtime(&a).elapsed().ok().map_or(String::new(), |d| { let m = d.as_secs() / 60; if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) } });
+                ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
+                if self.recover.len() > 1 { ui.weak(format!("{} more autosave(s) will be offered after this one.", self.recover.len() - 1)); }
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Recover").clicked() { self.open_project(&a); self.project_path = None; self.baseline = Some(0); self.baseline_frame = u64::MAX; self.recover = None; }
-                    if ui.button("Discard").clicked() { let _ = std::fs::remove_file(&a); self.recover = None; }
+                    if ui.button(egui::RichText::new("Recover").strong()).on_hover_text("Open it as an unsaved project (your current project is asked about first)").clicked() { choice = Some(0); }
+                    if ui.button(egui::RichText::new("Discard").color(theme::DANGER)).on_hover_text("Delete this autosave permanently").clicked() { choice = Some(1); }
+                    if ui.button("Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() { choice = Some(2); }
                 });
             });
-        }
-        if self.close_prompt {
-            egui::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-                ui.label("The project has changes that are not saved.");
-                ui.horizontal(|ui| {
-                    if ui.button("Save").clicked() { let p = self.project_path.clone().or_else(|| rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).set_file_name("untitled.kiln").save_file().map(|p| p.with_extension("kiln"))); if let Some(p) = p { if self.save_to(p) { self.allow_close = true; self.close_prompt = false; ctx.send_viewport_cmd(egui::ViewportCommand::Close); } } }
-                    if ui.button("Discard").clicked() { self.allow_close = true; self.close_prompt = false; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
-                    if ui.button("Cancel").clicked() { self.close_prompt = false; }
-                });
+            match choice {
+                Some(0) => { self.recover.remove(0); self.request(Act::Recover(a), ctx); }
+                Some(1) => { self.recover.remove(0); if let Some(s) = &self.session { s.forget(&a); } else { let _ = std::fs::remove_file(&a); } }
+                Some(2) => { self.recover.remove(0); }
+                _ => {}
+            }
+        } }
+        if let Some(act) = self.unsaved.clone() {
+            let mut choice = None;
+            let m = egui::Modal::new(egui::Id::new("kiln_unsaved")).show(ctx, |ui| {
+                ui.set_max_width(420.0); ui.heading("Save changes?");
+                let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("The untitled project".to_string(), |n| format!("\"{}\"", n.to_string_lossy()));
+                let what = match act { Act::Close => "before closing", Act::New => "before starting a new project", Act::Open(_) => "before opening another project", Act::Recover(_) => "before recovering the autosave" };
+                ui.label(format!("{name} has changes that are not saved. Save them {what}?")); ui.add_space(8.0);
+                ui.horizontal(|ui| { if ui.button(egui::RichText::new("Save").strong()).clicked() { choice = Some(0); } if ui.button(egui::RichText::new("Don't save").color(theme::DANGER)).clicked() { choice = Some(1); } if ui.button("Cancel").clicked() { choice = Some(2); } });
             });
+            if choice.is_none() && m.should_close() { choice = Some(2); }
+            match choice {
+                Some(0) => { if self.save_project(false) { self.unsaved = None; self.perform(act, ctx); } }
+                Some(1) => { self.unsaved = None; self.perform(act, ctx); }
+                Some(2) => { if let Act::Recover(p) = act { self.recover.insert(0, p); } self.unsaved = None; }
+                _ => {}
+            }
         }
+    }
+    fn toasts(&mut self, ctx: &egui::Context) {
+        for (level, msg) in tabs::take_notes() {
+            let secs = match level { Level::Error => 10, Level::Warn => 7, _ => 4 };
+            if let Some(t) = self.toasts.iter_mut().find(|t| t.msg == msg) { t.until = Instant::now() + Duration::from_secs(secs); continue; }
+            self.toasts.push(Toast { level, msg, until: Instant::now() + Duration::from_secs(secs) });
+        }
+        let now = Instant::now(); self.toasts.retain(|t| t.until > now); if self.toasts.len() > 5 { let k = self.toasts.len() - 5; self.toasts.drain(..k); }
+        if self.toasts.is_empty() { return; }
+        let mut dismiss = None;
+        egui::Area::new(egui::Id::new("kiln_toasts")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).order(egui::Order::Foreground).interactable(true).show(ctx, |ui| {
+            ui.set_max_width(420.0);
+            for (i, t) in self.toasts.iter().enumerate() {
+                let (accent, label) = match t.level { Level::Error => (theme::DANGER, "Error"), Level::Warn => (theme::WARN, "Warning"), Level::Success => (theme::MOSS, ""), Level::Info => (theme::BONE3, "") };
+                let r = egui::Frame::new().fill(theme::INK2).stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::LINE })).corner_radius(4.0).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(ui, |ui| {
+                    ui.horizontal(|ui| { if !label.is_empty() { ui.label(egui::RichText::new(label).strong().color(accent)); } ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::BONE)).wrap()); });
+                }).response;
+                ui.painter().rect_filled(egui::Rect::from_min_size(r.rect.min, vec2(3.0, r.rect.height())), 2.0, accent);
+                if r.interact(egui::Sense::click()).on_hover_text("Click to dismiss").clicked() { dismiss = Some(i); }
+                ui.add_space(6.0);
+            }
+        });
+        if let Some(i) = dismiss { self.toasts.remove(i); }
+        if let Some(next) = self.toasts.iter().map(|t| t.until).min() { ctx.request_repaint_after(next.saturating_duration_since(now) + Duration::from_millis(20)); }
     }
     fn remember_window(&mut self, ctx: &egui::Context) {
         let Some(dir) = self.data_dir.clone() else { return };
-        ctx.input(|i| { let v = i.viewport(); if let Some(r) = v.inner_rect { if !v.maximized.unwrap_or(false) && !v.fullscreen.unwrap_or(false) { self.prefs.size = Some([r.width(), r.height()]); } } if let Some(r) = v.outer_rect { self.prefs.pos = Some([r.min.x, r.min.y]); } });
+        ctx.input(|i| { let v = i.viewport(); let maxed = v.maximized.unwrap_or(false); let full = v.fullscreen.unwrap_or(false); self.prefs.maximized = maxed;
+            if !maxed && !full { if let Some(r) = v.inner_rect { self.prefs.size = Some([r.width(), r.height()]); } if let Some(r) = v.outer_rect { self.prefs.pos = Some([r.min.x, r.min.y]); } }
+            if let Some(m) = v.monitor_size { self.prefs.monitor = Some([m.x, m.y]); } });
         self.prefs.tab = Some(self.tabs[self.cur].id().to_string());
-        if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) { self.prefs.save(&dir); self.prefs_saved = self.prefs.clone(); self.prefs_at = Instant::now(); }
+        if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
+            match self.prefs.save(&dir) { Ok(_) => self.prefs_saved = self.prefs.clone(), Err(e) => if !self.prefs_warned { self.prefs_warned = true; notify(Level::Warn, format!("Could not save preferences: {e}")); } }
+            self.prefs_at = Instant::now();
+        }
+    }
+    fn update_title(&mut self, ctx: &egui::Context) {
+        if self.dirty_at.elapsed() > Duration::from_millis(700) { self.dirty_at = Instant::now(); self.dirty_shown = self.dirty(false); }
+        let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
+        let t = format!("{name}{} \u{2014} Kiln", if self.dirty_shown { " \u{2022}" } else { "" });
+        if t != self.title { ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone())); self.title = t; }
+    }
+    /// A click leaves keyboard focus on the clicked button, which makes `egui_wants_keyboard_input()` true and silences every tab's hotkeys
+    /// (Space would also re-press the button). Drop such focus, but keep it for text fields, for widgets that edit with the keyboard
+    /// ([`tabs::keyboard_owner`]: tracker, piano roll) and when it arrived by keyboard navigation (Tab / arrows). Esc releases any non-text focus.
+    fn manage_focus(&mut self, ctx: &egui::Context) {
+        let focused = ctx.memory(|m| m.focused());
+        if focused != self.last_focus {
+            self.focus_by_key = ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab | egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight, pressed: true, .. })));
+            self.last_focus = focused;
+        }
+        let Some(id) = focused else { return };
+        if ctx.text_edit_focused() || tabs::is_keyboard_owner(id) { return; }
+        if !self.focus_by_key || ctx.input(|i| i.key_pressed(egui::Key::Escape)) { ctx.memory_mut(|m| m.surrender_focus(id)); }
+    }
+    fn rail(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        egui::Panel::left("rail").exact_size(138.0).frame(egui::Frame::NONE.fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::LINE))).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+            theme::logo(ui);
+            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), egui::Sense::hover()); theme::ember_line(ui, line);
+            ui.add_space(8.0);
+            for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
+            ui.add_space(14.0);
+            let busy = self.unsaved.is_some() || !self.recover.is_empty();
+            ui.vertical_centered(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
+                ui.add_enabled_ui(!busy, |ui| {
+                    let b = |ui: &mut egui::Ui, l: &str, tip: &str| ui.add_sized([112.0, 24.0], egui::Button::new(l)).on_hover_text(tip).clicked();
+                    if b(ui, "New", "New project  (Ctrl+N)\nAsks to save unsaved changes first") { self.request(Act::New, ctx); }
+                    if b(ui, "Open...", "Open a project or import a file  (Ctrl+O)") { self.open_dialog(ctx); }
+                    if b(ui, "Save", "Save the project  (Ctrl+S)") { self.save_project(false); }
+                    if b(ui, "Save as...", "Save under a new name  (Ctrl+Shift+S)") { self.save_project(true); }
+                    let recent: Vec<String> = self.prefs.recent.clone();
+                    ui.add_enabled_ui(!recent.is_empty(), |ui| { ui.menu_button("Recent", |ui| {
+                        let mut pick = None;
+                        for r in &recent { let p = Path::new(r); let n = p.file_name().map_or(r.clone(), |n| n.to_string_lossy().to_string()); if ui.button(n).on_hover_text(r).clicked() { pick = Some(PathBuf::from(r)); ui.close(); } }
+                        ui.separator(); if ui.button("Clear list").clicked() { self.prefs.recent.clear(); ui.close(); }
+                        if let Some(p) = pick { if p.exists() { self.request(Act::Open(p), ctx); } else { let s = p.display().to_string(); self.prefs.recent.retain(|x| *x != s); notify(Level::Warn, format!("{s} was not found (moved or deleted)")); } }
+                    }).response.on_hover_text("Recently opened / saved projects"); });
+                });
+                if ui.add_sized([112.0, 24.0], egui::Button::new("Help").selected(self.help)).on_hover_text("Shortcuts and tips  (F1)").clicked() { self.help = !self.help; }
+            });
+            ui.add_space(10.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); });
+        });
     }
 }
 
@@ -173,66 +400,62 @@ impl eframe::App for Shell {
         if std::env::var("KILN_DEBUG").is_ok() { eprintln!("hook ready={} f={}", self.ready, self.input_frame); } if self.ready { self.input_frame += 1; if let Some(s) = &mut self.script { s.inject(self.input_frame, raw, screen); } }
     }
     fn on_exit(&mut self) {
-        if let Some(dir) = &self.data_dir { self.prefs.save(dir); }
-        if self.allow_close { self.remove_autosave(); }
+        if let Some(dir) = &self.data_dir { if let Err(e) = self.prefs.save(dir) { eprintln!("prefs: {e}"); } }
+        self.poll_autosave(true);
+        // a clean close (saved, discarded or nothing changed) drops this instance's autosave; otherwise it stays for recovery
+        if self.allow_close { self.remove_own_autosave(); }
+        if let Some(s) = &self.session { if !s.own.exists() { let _ = std::fs::remove_file(&s.lock_path); } }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone(); let ctx = &ctx;
-        // Tab/click can leave keyboard focus on a button, which makes `egui_wants_keyboard_input()` true and silences every tab's hotkeys: only text fields keep focus.
-        if let Some(id) = ctx.memory(|m| m.focused()) { if !ctx.text_edit_focused() { ctx.memory_mut(|m| m.surrender_focus(id)); } }
+        self.manage_focus(ctx);
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;
         self.ready = self.tabs[self.cur].ready();
-        // ---- files (every dropped file, in order)
+        let modal = self.unsaved.is_some() || !self.recover.is_empty();
+        // ---- files: every dropped file, in order; a .kiln replaces the project (with the unsaved-changes prompt)
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        for p in dropped { self.open_path(p); }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) { self.open_dialog(); }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) { let shift = ctx.input(|i| i.modifiers.shift); self.save_project(shift); }
-        if ctx.input(|i| i.key_pressed(egui::Key::F1)) { self.help = !self.help; }
+        if !modal { for p in dropped { if p.extension().is_some_and(|e| e == "kiln") { self.request(Act::Open(p), ctx); } else { self.open_path(p); } } }
+        // ---- project shortcuts: consumed so tabs never see them as well
+        let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
+        if !modal {
+            if kn { self.request(Act::New, ctx); } if ko { self.open_dialog(ctx); }
+            if kss { self.save_project(true); } else if ks { self.save_project(false); }
+        }
+        if kf1 { self.help = !self.help; }
         // ---- close with unsaved changes
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if self.data_dir.is_some() && self.baseline.is_some() && self.dirty() { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.close_prompt = true; } else { self.allow_close = true; }
+            if self.unsaved.is_some() { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); }
+            else if self.dirty(true) { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.unsaved = Some(Act::Close); } else { self.allow_close = true; }
         }
-        egui::Panel::left("rail").exact_size(138.0).frame(egui::Frame::NONE.fill(crate::theme::INK0).stroke(egui::Stroke::new(1.0, crate::theme::LINE))).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-            crate::theme::logo(ui);
-            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), egui::Sense::hover()); crate::theme::ember_line(ui, line);
-            ui.add_space(8.0);
-            for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if crate::theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
-            ui.add_space(14.0);
-            ui.vertical_centered(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (label, tip) in [("Open", "Ctrl+O"), ("Save", "Ctrl+S"), ("Help", "F1")] {
-                    let b = ui.add_sized([112.0, 26.0], egui::Button::new(label).selected(label == "Help" && self.help)).on_hover_text(tip);
-                    if b.clicked() { match label { "Open" => self.open_dialog(), "Save" => self.save_project(false), _ => self.help = !self.help } }
-                } });
-            ui.add_space(10.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(crate::theme::BONE3)); });
-        });
-        if !self.status.is_empty() { egui::Panel::bottom("shell_status").show(ui, |ui| { ui.label(&self.status); }); }
+        self.rail(ui, ctx);
         self.frame += 1;
         if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let list = self.tabs[i].assets(); let id = self.tabs[i].id();
             let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
             if self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } } }
         self.shared.sync_events();
-        let cur = self.cur; let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt };
+        let cur = self.cur; let mut cx = cx!(self, dt);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.tabs[cur].ui(ui, &mut cx); });
         self.shared.sync_events();
         if let Some(t) = tabs::take_tab_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
-        self.help_window(ctx); self.session_windows(ctx); self.remember_window(ctx);
-        // ---- project baseline + autosave
-        if self.baseline.is_none() && self.frame >= self.baseline_frame && self.recover.is_none() { self.baseline = Some(self.current_fp()); self.autosave_at = Instant::now(); }
-        if self.data_dir.is_some() && self.baseline.is_some() && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
+        self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+        // ---- project baseline + autosave (off the UI thread)
+        if self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
+        self.poll_autosave(false);
+        if self.session.is_some() && self.baseline.is_some() && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
+        if self.data_dir.is_some() { self.update_title(ctx); }
         // ---- headless testing
         let shoot = |p: PathBuf, exit: bool| screenshot(ctx, p, exit);
         if let Some(s) = &self.script { for p in s.shots_at(self.input_frame) { shoot(p, false); } }
         if self.script.is_some() {
             if let Some((path, _)) = &self.auto_shot {
-                if self.input_frame == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; self.tabs[self.cur].test_scenario(&mut cx); }
+                if self.input_frame == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
                 if self.input_frame == self.shot_frame && self.ready { shoot(path.clone(), true); }
                 if self.input_frame > self.shot_frame + 120 { std::process::exit(2); }
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
             if self.tabs[self.cur].ready() { *frames += 1; }
-            if *frames == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; self.tabs[self.cur].test_scenario(&mut cx); }
+            if *frames == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
             if *frames == 10 { shoot(path.clone(), true); }
             if *frames > 90 { std::process::exit(2); }
             ctx.request_repaint();

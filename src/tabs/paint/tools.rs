@@ -11,9 +11,9 @@ pub const TOOLS: [(Tool, &str, char); 11] = [
     (Tool::Rect, "Rect", 'R'), (Tool::Ellipse, "Ellipse", 'O'), (Tool::Gradient, "Gradient", 'J'), (Tool::Pick, "Picker", 'I'), (Tool::Select, "Select", 'M'),
 ];
 pub fn hint(t: Tool) -> &'static str { match t {
-    Tool::Pencil => "LMB primary - RMB secondary - Alt = pick", Tool::Eraser => "Paints transparent", Tool::Fill => "Flood fill, tolerance in options", Tool::Dither => "Mixes primary/secondary with a pattern",
+    Tool::Pencil => "LMB primary - RMB secondary - hold Alt or I = pick", Tool::Eraser => "Paints transparent", Tool::Fill => "Flood fill, tolerance in options", Tool::Dither => "Mixes primary/secondary with a pattern",
     Tool::Spray => "Random scatter", Tool::Line => "Shift = 45 degree snap", Tool::Rect => "Shift = square", Tool::Ellipse => "Shift = circle", Tool::Gradient => "Drag primary to secondary (dither optional)",
-    Tool::Pick => "LMB = primary, RMB = secondary", Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears" } }
+    Tool::Pick => "LMB = primary, RMB = secondary - hold Alt or I to pick with any tool", Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears" } }
 pub fn is_brush(t: Tool) -> bool { matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
@@ -57,9 +57,11 @@ pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8;
     }
 }
 /// Interpolated brush stroke between two pointer samples (no gaps however fast the pointer moves).
+/// Pencil / eraser / dither give the same pixels however often a dab repeats, so big brushes space dabs a quarter brush apart (always dabbing the end point).
 pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4], o: [u8; 4]) {
     let mut pts = vec![]; ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
-    for (i, &(x, y)) in pts.iter().enumerate() { if i == 0 && pts.len() > 1 { continue; } brush_at(b, c, tool, x, y, a, o); }
+    let sp = if tool == Tool::Spray { 1 } else { (c.o.size / 4).max(1) as usize }; let last = pts.len() - 1;
+    for (i, &(x, y)) in pts.iter().enumerate() { if i == 0 && pts.len() > 1 { continue; } if i % sp != 0 && i != last { continue; } brush_at(b, c, tool, x, y, a, o); }
 }
 pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {
     if shift { let r = ops::constrain(tool == Tool::Line, x0, y0, x1, y1); x1 = r.0; y1 = r.1; }

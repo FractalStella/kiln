@@ -66,10 +66,12 @@ impl Bvh {
 pub struct MeshBvh { bvh: Bvh, tris: Vec<[Vec3; 3]>, face: Vec<u32> }
 pub struct Hit { pub t: f32, pub face: u32, pub normal: Vec3 }
 impl MeshBvh {
-    pub fn build(m: &super::emesh::EMesh) -> MeshBvh {
+    pub fn build(m: &super::emesh::EMesh) -> MeshBvh { Self::build_with(m, &m.verts) }
+    /// Same topology as `m`, positions from `verts` (shape-key blended / skinned).
+    pub fn build_with(m: &super::emesh::EMesh, verts: &[super::emesh::P3]) -> MeshBvh {
         use rayon::prelude::*;
         let t = m.triangles();
-        let tris: Vec<[Vec3; 3]> = t.par_iter().map(|&(_, a, b, c)| [super::emesh::v3(m.verts[a as usize]), super::emesh::v3(m.verts[b as usize]), super::emesh::v3(m.verts[c as usize])]).collect();
+        let tris: Vec<[Vec3; 3]> = t.par_iter().map(|&(_, a, b, c)| [super::emesh::v3(verts[a as usize]), super::emesh::v3(verts[b as usize]), super::emesh::v3(verts[c as usize])]).collect();
         let lo: Vec<Vec3> = tris.par_iter().map(|t| t[0].min(t[1]).min(t[2])).collect(); let hi: Vec<Vec3> = tris.par_iter().map(|t| t[0].max(t[1]).max(t[2])).collect();
         MeshBvh { bvh: Bvh::build(&lo, &hi), tris, face: t.iter().map(|x| x.0).collect() }
     }

@@ -188,7 +188,10 @@ pub struct Deformed { pub world: Vec<V2>, pub alpha: f32, pub tint: Option<([f32
 
 use crate::doc::{Doc, Id, Kind};
 
-thread_local! { static SIM: RefCell<HashMap<(Id, u32, u32), Sim>> = RefCell::new(HashMap::new()); }
+thread_local! { static SIM: RefCell<HashMap<(Id, u32, u32), Sim>> = RefCell::new(HashMap::new()); static REST: RefCell<Option<(usize, std::rc::Rc<Pose>)>> = const { RefCell::new(None) }; }
+/// See `Doc::rest_scope`.
+pub struct RestScope<'a> { owner: bool, _d: std::marker::PhantomData<&'a Doc> }
+impl Drop for RestScope<'_> { fn drop(&mut self) { if self.owner { REST.with(|r| *r.borrow_mut() = None); } } }
 pub fn bump_rev() { SIM.with(|s| s.borrow_mut().clear()); phys::clear(); scene::clear_follow(); }
 struct Sim { d: Vec<V2>, tip: V2, vel: V2, i: usize, key: [f32; 3] }
 
@@ -274,10 +277,45 @@ impl Doc {
         let mut world = self.to_world(id, pose, &local); self.ext.apply_bends(self, id, anim, t, pose, &mut world);
         Deformed { world, alpha: alpha * pose.nodes[id].eff_alpha, tint, local }
     }
+    /// The undriven rest pose (None, 0): the cached one while a `rest_scope` of this document is alive, else evaluated now.
+    pub fn rest_pose(&self) -> std::rc::Rc<Pose> {
+        let key = self as *const Doc as usize;
+        if let Some(p) = REST.with(|r| r.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, p)| p.clone())) { return p; }
+        std::rc::Rc::new(self.eval_pose(None, 0.0))
+    }
+    /// Cache the rest pose for a batch of deforms (draw lists, bounds, export loops). The guard borrows the document, so it cannot be
+    /// edited (and the cache cannot go stale) while the scope lives; nested scopes reuse the outer one.
+    pub fn rest_scope(&self) -> RestScope<'_> {
+        let key = self as *const Doc as usize;
+        if REST.with(|r| r.borrow().as_ref().is_some_and(|(k, _)| *k == key)) { return RestScope { owner: false, _d: std::marker::PhantomData }; }
+        let p = std::rc::Rc::new(self.eval_pose(None, 0.0)); REST.with(|r| *r.borrow_mut() = Some((key, p)));
+        RestScope { owner: true, _d: std::marker::PhantomData }
+    }
+    /// World <- layer-local matrix of every vertex of layer `id` at `pose` (the linear-blend skin matrix for a bound layer, the node world otherwise).
+    pub fn vertex_mats(&self, id: Id, pose: &Pose, rest: &Pose) -> Vec<Aff> {
+        let Kind::Layer(l) = &self.nodes[id].kind else { return vec![] }; let n = l.mesh.n_verts();
+        if !self.is_bound(id) { return vec![pose.nodes[id].world; n]; }
+        let bind = l.bind.as_ref().unwrap(); let m0 = rest.nodes[id].world;
+        let sk: Vec<Aff> = bind.bones.iter().map(|b| mul(&pose.bones[b].world, &inv(&rest.bones[b].world))).collect();
+        (0..n).map(|i| { let mut m = [0f32; 6]; let mut tw = 0.0;
+            for k in 0..4 { let w = bind.wt.get(i * 4 + k).copied().unwrap_or(0.0); if w <= 0.0 { continue; } let Some(s) = sk.get(bind.idx[i * 4 + k] as usize) else { continue }; for j in 0..6 { m[j] += w * s[j]; } tw += w; }
+            if tw < 1e-6 { m0 } else { let r = (1.0 - tw).max(0.0); for j in 0..6 { m[j] += r * IDENT[j]; } mul(&m, &m0) } }).collect()
+    }
+    /// Where the rest-world point `q` goes when it is carried by the skinned layers `ids` (inverse-distance blend of the skin of the nearest
+    /// rest vertices). None when none of them is bound.
+    pub fn skin_point(&self, ids: &[Id], pose: &Pose, rest: &Pose, q: V2) -> Option<V2> {
+        let mut near: Vec<(f32, Aff)> = vec![];
+        for &id in ids { if !self.is_bound(id) { continue; } let m0 = rest.nodes[id].world; let mats = self.vertex_mats(id, pose, rest); let im0 = inv(&m0);
+            for (p, m) in self.rest_local(id).iter().zip(&mats) { let r = apply(&m0, p[0], p[1]); let d = (r[0] - q[0]).hypot(r[1] - q[1]);
+                if near.len() < 4 || d < near[3].0 { near.push((d, mul(m, &im0))); near.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)); near.truncate(4); } } }
+        if near.is_empty() { return None; }
+        let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0); for (d, m) in &near { let w = 1.0 / (d + 1.0).powi(2); let p = apply(m, q[0], q[1]); x += w * p[0]; y += w * p[1]; tw += w; }
+        Some([x / tw, y / tw])
+    }
     pub fn to_world(&self, id: Id, pose: &Pose, v: &[V2]) -> Vec<V2> {
         let Kind::Layer(l) = &self.nodes[id].kind else { return vec![] };
         if self.is_bound(id) {
-            let bind = l.bind.as_ref().unwrap(); let rest = self.eval_pose(None, 0.0); let m0 = rest.nodes[id].world;
+            let bind = l.bind.as_ref().unwrap(); let rest = self.rest_pose(); let m0 = rest.nodes[id].world;
             let sk: Vec<Aff> = bind.bones.iter().map(|b| mul(&pose.bones[b].world, &inv(&rest.bones[b].world))).collect();
             v.iter().enumerate().map(|(i, p)| {
                 let q = apply(&m0, p[0], p[1]); let (mut x, mut y, mut tw) = (0.0, 0.0, 0.0);
@@ -290,7 +328,7 @@ impl Doc {
     pub fn auto_bind(&mut self, id: Id, bone_ids: &[u32], sharp: f32) {
         let ids: Vec<u32> = bone_ids.iter().copied().filter(|b| self.bones.iter().any(|x| x.id == *b)).collect();
         if ids.is_empty() { if let Kind::Layer(l) = &mut self.nodes[id].kind { l.bind = None; } return; }
-        let rest = self.eval_pose(None, 0.0); let v = self.rest_local(id); let m0 = rest.nodes[id].world;
+        let rest = self.rest_pose(); let v = self.rest_local(id); let m0 = rest.nodes[id].world;
         let seg: Vec<(V2, V2)> = ids.iter().map(|b| { let len = self.bones.iter().find(|x| x.id == *b).unwrap().len; let w = &rest.bones[b].world; (apply(w, 0.0, 0.0), apply(w, len, 0.0)) }).collect();
         let (mut idx, mut wt) = (vec![0u8; v.len() * 4], vec![0f32; v.len() * 4]);
         for (i, p) in v.iter().enumerate() {

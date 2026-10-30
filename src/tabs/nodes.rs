@@ -96,8 +96,11 @@ impl NodesTab {
                     ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, pd.label, egui::FontId::proportional(11.0), Color32::from_gray(190));
                     let mut v = g.node(id).unwrap().p[j]; let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0)); if ui.put(rr, egui::DragValue::new(&mut v).speed(pd.step as f64)).changed() { g.node_mut(id).unwrap().p[j] = v; changed = true; } row_y += ROW; }
                 if plot { let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0)); ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(20, 17, 13));
-                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect(); let (mut mn, mut mx) = (pts.iter().cloned().fold(f32::MAX, f32::min), pts.iter().cloned().fold(f32::MIN, f32::max)); if mx - mn < 1e-6 { mn -= 1.0; mx += 1.0; }
-                    let line: Vec<Pos2> = pts.iter().enumerate().map(|(i, v)| pos2(pr.left() + i as f32 / 80.0 * pr.width(), pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0))).collect(); ui.painter().add(egui::Shape::line(line, Stroke::new(1.5, Color32::from_rgb(255, 106, 26))));
+                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect(); // NaN / inf samples (e.g. division by zero) break the line instead of poisoning the range
+                    let (mut mn, mut mx) = pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v))); if mn > mx { mn = 0.0; mx = 1.0; } if mx - mn < 1e-6 { mn -= 1.0; mx += 1.0; }
+                    let mut line: Vec<Pos2> = vec![]; let st = Stroke::new(1.5, Color32::from_rgb(255, 106, 26));
+                    for (i, v) in pts.iter().enumerate() { if v.is_finite() { line.push(pos2(pr.left() + i as f32 / 80.0 * pr.width(), pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0))); } else if !line.is_empty() { ui.painter().add(egui::Shape::line(std::mem::take(&mut line), st)); } }
+                    if line.len() > 1 { ui.painter().add(egui::Shape::line(line, st)); }
                     let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width(); ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, Color32::from_rgb(255, 210, 63))); row_y += 48.0; }
                 if ty == Ty::Out {
                     ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, "flipbook", egui::FontId::proportional(11.0), Color32::from_gray(190));

@@ -47,6 +47,10 @@ struct Group { mat: Option<u32>, start: u32, count: u32 }
 struct GpuMesh { key: MeshKey, vb: Option<wgpu::Buffer>, groups: Vec<Group>, skin: Option<GpuSkin> }
 /// GPU skinning state of one mesh: rest vertices + per-vertex joints / weights, joint matrices rewritten when the pose changes.
 struct GpuSkin { _rest: wgpu::Buffer, _sk: wgpu::Buffer, mats: wgpu::Buffer, bg: wgpu::BindGroup, n: u32, hash: u64 }
+/// View-filter state: Screen FX renderer, its output texture (w, h) and the bind group the composite pass samples it with.
+struct Post { fx: crate::screenfx::render::FxRenderer, _tex: wgpu::Texture, view: wgpu::TextureView, w: u32, h: u32, bg: wgpu::BindGroup }
+/// Fullscreen copy of the filtered picture into the viewport target (before helpers / overlays are drawn on top).
+const BLIT_WGSL: &str = "@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\nstruct VO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };\n@vertex fn vs(@builtin(vertex_index) i: u32) -> VO { let x = f32((i << 1u) & 2u); let y = f32(i & 2u); var o: VO; o.p = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0); o.uv = vec2<f32>(x, y); return o; }\n@fragment fn fs(v: VO) -> @location(0) vec4<f32> { return vec4<f32>(textureSampleLevel(t, s, v.uv, 0.0).rgb, 1.0); }\n";
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkinV { j: [u32; 4], w: [f32; 4] }
 #[derive(PartialEq, Clone, Copy)]
@@ -79,8 +83,36 @@ struct Pipes {
 }
 
 /// Everything the renderer needs to know about the view for one frame.
-pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool, /** whole-picture look run over the finished frame (Screen FX stack) */ pub filter: Option<crate::screenfx::FxStack> }
-impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, filter: None } } }
+pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool,
+    /** whole-picture look run over the rendered scene (Screen FX stack); helpers and edit overlays are drawn on top, unfiltered */ pub filter: Option<crate::screenfx::FxStack>, /** stack-level enable of `filter` (keeps the items' own on/off) */ pub filter_on: bool }
+impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, filter: None, filter_on: true } } }
+impl ViewOpts {
+    /// The filter that is actually applied (enabled and with at least one active effect).
+    pub fn active_filter(&self) -> Option<&crate::screenfx::FxStack> { self.filter.as_ref().filter(|s| self.filter_on && s.any_active()) }
+    /// Does the view need continuous repaints for an animated filter?
+    pub fn filter_animates(&self) -> bool { self.filter_on && crate::screenfx::filter::animates(&self.filter) }
+    /// Label of the View menu button (shows the active filter).
+    pub fn menu_label(&self) -> String { match self.active_filter() { Some(f) => format!("VIEW: {}", f.name), None => "VIEW".into() } }
+}
+/// Which optional rows the shared View widget shows in a tab.
+#[derive(Clone, Copy, Default)] pub struct ViewUi { pub game: bool, pub xray: bool, pub shading: bool }
+/// The View options shared by Build / Animate / World (same names and order everywhere). Returns true when anything changed.
+pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) -> bool {
+    let mut ch = false;
+    ch |= ui.checkbox(&mut v.helpers, "Helpers").on_hover_text("Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models").changed();
+    ch |= ui.add_enabled(v.helpers, egui::Checkbox::new(&mut v.grid, "Grid")).on_disabled_hover_text("The grid is hidden together with the helpers: turn Helpers on to show it").changed();
+    if show.game { ch |= ui.checkbox(&mut v.game, "Game lighting").on_hover_text("Sun, lights, fog and sky as set in WORLD. Off = neutral editor light").changed(); }
+    ch |= ui.checkbox(&mut v.wire, "Wireframe").changed();
+    if show.xray { ch |= ui.checkbox(&mut v.xray, "Select through mesh").on_hover_text("Edit mode: vertices and edges behind the surface are shown and can be clicked / box-selected").changed(); }
+    ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut v.psx, "PSX look").on_hover_text("Low resolution, affine UVs, vertex snapping, 15-bit dither").changed();
+        if v.psx { for r in [240u32, 320, 480, 640] { ch |= ui.selectable_value(&mut v.psx_res, r, format!("{r}p")).changed(); } } });
+    if show.shading { ui.horizontal(|ui| { ui.label("Shading"); for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat colour")] { ch |= ui.selectable_value(&mut v.shading, s, l).changed(); } }); }
+    ui.separator(); ch |= crate::screenfx::filter::filter_ui_on(ui, salt, &mut v.filter, &mut v.filter_on);
+    ch
+}
+static WARNINGS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// Renderer warnings for the user (e.g. a skinned mesh too large for GPU skinning), each reported once. Tabs show them as toasts.
+pub fn take_warnings() -> Vec<String> { WARNINGS.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default() }
 pub struct FrameParams<'a> {
     pub scene: &'a BuildScene, pub shared: &'a Shared, pub cam: &'a Cam, pub px: (u32, u32), pub view: &'a ViewOpts, pub sel: &'a Sel, pub work_y: f32,
     pub hover: Hover, pub transient: &'a HelperGeo,
@@ -102,8 +134,10 @@ pub struct Renderer {
     help_key: (u64, u64, u64), hb: [HBuf; 4], tb: [HBuf; 4], target: Option<Target>, pub tex_id: Option<egui::TextureId>, tex_filter: wgpu::FilterMode,
     pub stats: Stats,
     id_tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView, u32, u32)>,
-    /// view filter: Screen FX renderer, its output texture (w, h) and the egui id of that output
-    post: Option<(crate::screenfx::render::FxRenderer, wgpu::Texture, wgpu::TextureView, u32, u32, egui::TextureId)>,
+    /// view filter (see `Post`), the composite pipelines [1x, 4x MSAA] and their layout
+    post: Option<Post>, bgl_blit: wgpu::BindGroupLayout, blit: [wgpu::RenderPipeline; 2],
+    /// skinning: (scene xgen, sgen, mesh epoch) the joint matrices were last checked for; meshes already warned about
+    skin_key: (u64, u64, u32), skin_warned: HashSet<ObjId>,
 }
 #[derive(Default, Clone, Copy)]
 pub struct Stats { pub mesh_rebuilds: u32, pub bundle_rebuilds: u32, pub draw_groups: u32, pub tris: u64 }
@@ -176,10 +210,17 @@ impl Renderer {
         let samp_near = d.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, mipmap_filter: wgpu::MipmapFilterMode::Nearest, address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, lod_max_clamp: 0.0, ..Default::default() });
         let dummy = d.create_texture_with_data(&g.queue, &wgpu::TextureDescriptor { label: Some("white"), size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, &[255, 255, 255, 255]);
         let dummy_tex = dummy.create_view(&Default::default());
+        let bgl_blit = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("blit"), entries: &[bgl_entry(0, wgpu::ShaderStages::FRAGMENT, wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }), bgl_entry(1, wgpu::ShaderStages::FRAGMENT, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering))] });
+        let m_blit = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("blit"), source: wgpu::ShaderSource::Wgsl(BLIT_WGSL.into()) }); let pl_blit = pl(&[&bgl_blit]);
+        let blit = [1u32, 4].map(|samples| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("blit"), layout: Some(&pl_blit),
+            vertex: wgpu::VertexState { module: &m_blit, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState { format: DEPTH_FMT, depth_write_enabled: Some(false), depth_compare: Some(wgpu::CompareFunction::Always), stencil: Default::default(), bias: Default::default() }),
+            multisample: wgpu::MultisampleState { count: samples, mask: !0, alpha_to_coverage_enabled: false },
+            fragment: Some(wgpu::FragmentState { module: &m_blit, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: COLOR_FMT, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None }));
         let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
             dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
             world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
-            stats: Stats::default(), id_tex: None, post: None };
+            stats: Stats::default(), id_tex: None, post: None, bgl_blit, blit, skin_key: (0, 0, 0), skin_warned: HashSet::new() };
         r.default_mat = Some(r.make_mat(&Material::new(0, "default", None), None, [0.82, 0.8, 0.76]));
         r
     }
@@ -227,18 +268,24 @@ impl Renderer {
     }
 
     // ------------------------------------------------------------------ meshes
-    fn sync_meshes(&mut self, scene: &BuildScene, shared: &Shared, view: &ViewOpts) {
+    /// `rest`: mesh shown without skinning (the one being edited, so the edit overlays - which use rest positions - match it).
+    fn sync_meshes(&mut self, scene: &BuildScene, shared: &Shared, view: &ViewOpts, rest: Option<ObjId>) {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
         // the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
-        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: valid_skin(o).map_or(0, |s| (s.joints.len() as u64) << 1 | 1) };
+        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1) };
         let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(o)).unwrap_or(true)).map(|(i, _)| i).collect();
         if !dirty.is_empty() {
             let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
-                let sk = valid_skin(o).map(|s| corner_sources(o).into_iter().map(|vi| { let (j, w) = (s.j[vi as usize], s.w[vi as usize]); SkinV { j: j.map(|x| x as u32), w } }).collect());
+                let sk = o.valid_skin().filter(|_| Some(o.id) != rest).map(|s| corner_sources(o).into_iter().map(|vi| { let (j, w) = (s.j[vi as usize], s.w[vi as usize]); SkinV { j: j.map(|x| x as u32), w } }).collect());
                 (o.id, key_of(o), v, g, sk) }).collect();
+            let lim = self.g.device.limits(); let (max_bind, max_buf) = (lim.max_storage_buffer_binding_size as u64, lim.max_buffer_size);
             for (id, key, v, groups, sk) in built {
-                let skinned = sk.as_ref().is_some_and(|s| s.len() == v.len());
+                // GPU skinning binds the vertex buffer as storage: skip it (rest pose + one warning) when the mesh exceeds the device limits
+                let fits = |n: usize| { let (vb, sv) = (n as u64 * std::mem::size_of::<Vertex>() as u64, n as u64 * std::mem::size_of::<SkinV>() as u64); vb.max(sv) <= max_bind.min(max_buf) && (key.skin >> 1) * 64 <= max_bind.min(max_buf) };
+                let mut skinned = sk.as_ref().is_some_and(|s| s.len() == v.len());
+                if skinned && !fits(v.len()) { skinned = false; if self.skin_warned.insert(id) { let name = scene.obj(id).map(|o| o.name.clone()).unwrap_or_default();
+                    if let Ok(mut w) = WARNINGS.lock() { w.push(format!("\"{name}\" is too large for GPU skinning on this graphics card ({} vertices): shown in rest pose", v.len())); } } }
                 let usage = if skinned { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::VERTEX };
                 let vb = if v.is_empty() { None } else { Some(self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("mesh"), contents: bytemuck::cast_slice(&v), usage })) };
                 let skin = match (skinned, &vb, sk) { (true, Some(vb), Some(sk)) => Some(self.make_skin(vb, &v, &sk, (key.skin >> 1).max(1) as usize)), _ => None };
@@ -251,7 +298,6 @@ impl Renderer {
             let before = self.meshes.len(); self.meshes.retain(|id, _| ids.contains(id)); if self.meshes.len() != before { self.mesh_epoch += 1; }
             self.overlays.retain(|id, _| scene.obj(*id).is_some());
         }
-        self.run_skins(scene);
     }
     fn make_skin(&self, vb: &wgpu::Buffer, rest: &[Vertex], sk: &[SkinV], nj: usize) -> GpuSkin {
         let d = &self.g.device; let st = wgpu::BufferUsages::STORAGE;
@@ -262,12 +308,15 @@ impl Renderer {
         GpuSkin { _rest: r, _sk: k, mats, bg, n: sk.len() as u32, hash: 0 }
     }
     /// Rewrite joint matrices of skinned meshes whose pose changed and deform them with one compute dispatch each.
+    /// Runs after the instance update (uses `self.world`); skipped entirely while no transform / structure / mesh buffer changed.
     fn run_skins(&mut self, scene: &BuildScene) {
         if !self.meshes.values().any(|m| m.skin.is_some()) { return; }
-        let mats = skin_mats(scene); let mut enc: Option<wgpu::CommandEncoder> = None;
-        for (id, (h, m)) in mats {
-            let Some(gs) = self.meshes.get_mut(&id).and_then(|g| g.skin.as_mut()) else { continue }; if gs.hash == h { continue; } gs.hash = h;
-            let flat: Vec<[f32; 16]> = m.iter().map(|x| x.to_cols_array()).collect(); if flat.len() as u64 * 64 > gs.mats.size() { continue; }
+        let key = (scene.xgen, scene.sgen, self.mesh_epoch); if key == self.skin_key { return; } self.skin_key = key;
+        let mut enc: Option<wgpu::CommandEncoder> = None;
+        for (i, o) in scene.objects.iter().enumerate() {
+            let Some(gs) = self.meshes.get_mut(&o.id).and_then(|g| g.skin.as_mut()) else { continue }; let Some(m) = scene.skin_matrices(i, &self.world) else { continue };
+            let flat: Vec<[f32; 16]> = m.iter().map(|x| x.to_cols_array()).collect(); let mut h = 0u64; for f in flat.iter().flatten() { hash64(&mut h, f.to_bits() as u64); } let h = h | 1;
+            if gs.hash == h { continue; } gs.hash = h; if flat.len() as u64 * 64 > gs.mats.size() { continue; }
             self.g.queue.write_buffer(&gs.mats, 0, bytemuck::cast_slice(&flat));
             let e = enc.get_or_insert_with(|| self.g.device.create_command_encoder(&Default::default()));
             let mut cp = e.begin_compute_pass(&Default::default()); cp.set_pipeline(&self.cs_skin); cp.set_bind_group(0, &gs.bg, &[]);
@@ -338,7 +387,8 @@ impl Renderer {
         let (tw, th) = if view.psx { let s = (view.psx_res as f32 / pw as f32).min(1.0); (((pw as f32 * s) as u32).max(8), ((ph as f32 * s) as u32).max(8)) } else { (pw, ph) };
         let msaa = if view.psx { 1 } else { 4 };
         self.ensure_target(tw, th, msaa, if view.psx { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear });
-        self.sync_materials(scene, fp.shared); self.sync_meshes(scene, fp.shared, view);
+        let edit_obj = if fp.sel.mode != Mode::Object { fp.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()) } else { None };
+        self.sync_materials(scene, fp.shared); self.sync_meshes(scene, fp.shared, view, edit_obj.map(|o| o.id));
         // instance matrices / visibility / lights (only when something changed)
         let changed_struct = self.inst_key.0 != scene.sgen; let changed_xf = self.inst_key.1 != scene.xgen;
         if changed_struct || changed_xf || self.world.len() != scene.objects.len() {
@@ -352,6 +402,7 @@ impl Renderer {
                 ([p.x, p.y, p.z, l.range], [c[0] * l.energy * 6.0, c[1] * l.energy * 6.0, c[2] * l.energy * 6.0, kind], [dir.x, dir.y, dir.z, l.angle.to_radians().cos()]) }).collect();
             self.inst_key = (scene.sgen, scene.xgen);
         }
+        self.run_skins(scene);
         // globals
         let aspect = tw as f32 / th as f32; let vp = fp.cam.view_proj(aspect); let eye = fp.cam.eye();
         let env = &scene.env; let game = view.game;
@@ -381,7 +432,6 @@ impl Renderer {
         }
         let t = fp.transient; self.tb[0].upload(&self.g, &t.lines); self.tb[1].upload(&self.g, &t.tris); self.tb[2].upload(&self.g, &t.lines_top); self.tb[3].upload(&self.g, &t.tris_top);
         // overlays
-        let edit_obj = if fp.sel.mode != Mode::Object { fp.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()) } else { None };
         self.update_outlines(scene, fp.sel);
         let mut edit_model = None;
         if let Some(o) = edit_obj { if let Some(i) = scene.idx(o.id) {
@@ -389,49 +439,58 @@ impl Renderer {
             let h = fp.hover; let hv = [h.vert.map(|v| v + 1).unwrap_or(0), h.edge.and_then(|e| self.overlays[&o.id].edge_index_lookup(e)).map(|i| i + 1).unwrap_or(0), h.face.map(|f| f + 1).unwrap_or(0), 0];
             self.write_ov_uniform(o.id, self.world[i], [if fp.sel.mode == Mode::Vertex { 7.0 } else { 4.5 }, 1.8, if view.xray { 0.0 } else { -0.0004 }, 0.0], hv); edit_model = Some(o.id);
         } }
-        // draw
+        // draw: scene (sky + bundle); with a view filter the filtered picture is composited back and helpers / overlays go on top unfiltered
+        let filter = view.active_filter().cloned(); if filter.is_some() { self.ensure_post(tw, th); }
         let tgt = self.target.as_ref().unwrap(); let pi = if msaa > 1 { 1 } else { 0 }; let p = &self.pipes[pi];
         let bg_col = if game { let c = env.sky.horizon; [c[0] as f64, c[1] as f64, c[2] as f64] } else { [0.043, 0.039, 0.031] };
         let bg_col = if game && env.fog.on { let c = env.fog.color; [c[0] as f64, c[1] as f64, c[2] as f64] } else { bg_col };
+        let (color_view, resolve) = match &tgt.msaa_view { Some(m) => (m, Some(&tgt.resolve_view)), None => (&tgt.resolve_view, None) };
+        let g0 = &self.g0.as_ref().unwrap().0;
         let mut enc = self.g.device.create_command_encoder(&Default::default());
         {
-            let (color_view, resolve) = match &tgt.msaa_view { Some(m) => (m, Some(&tgt.resolve_view)), None => (&tgt.resolve_view, None) };
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("build"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: color_view, depth_slice: None, resolve_target: resolve, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: bg_col[0], g: bg_col[1], b: bg_col[2], a: 1.0 }), store: wgpu::StoreOp::Store } })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
-            let g0 = &self.g0.as_ref().unwrap().0;
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if filter.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
             if game && !env.fog.on { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); } // procedural sky gradient (fog on = fog colour, like Godot's default fog_sky_affect)
             if let Some(b) = &self.bundle { pass.execute_bundles([b]); }
-            pass.set_bind_group(0, g0, &[]);
-            if view.grid { pass.set_pipeline(&p.grid); pass.draw(0..3, 0..1); }
-            let draw_h = |pass: &mut wgpu::RenderPass, bufs: &[HBuf; 4], top: bool| {
-                let (li, ti) = if top { (2, 3) } else { (0, 1) };
-                for (k, pipe) in [(li, &p.h_lines[!top as usize]), (ti, &p.h_tris[!top as usize])] { if let (Some(b), n) = (&bufs[k].buf, bufs[k].n) { if n > 0 { pass.set_pipeline(pipe); pass.set_vertex_buffer(0, b.slice(..)); pass.draw(0..n, 0..1); } } }
-            };
-            if view.helpers { draw_h(&mut pass, &self.hb, false); } draw_h(&mut pass, &self.tb, false);
-            if view.helpers { self.draw_outlines(&mut pass, pi); }
-            if let Some(id) = edit_model { let ov = &self.overlays[&id]; let dt = !view.xray as usize;
-                pass.set_bind_group(1, &ov.bg, &[]);
-                if fp.sel.mode == Mode::Face || fp.hover.face.is_some() { if ov.nt > 0 { pass.set_pipeline(&p.ov_tri[dt]); pass.draw(0..ov.nt * 3, 0..1); } }
-                if ov.ne > 0 { pass.set_pipeline(&p.ov_ln[dt]); pass.draw(0..6, 0..ov.ne); }
-                if ov.nv > 0 { pass.set_pipeline(&p.ov_pt[dt]); pass.draw(0..6, 0..ov.nv); } }
-            if view.helpers { draw_h(&mut pass, &self.hb, true); } draw_h(&mut pass, &self.tb, true);
+            if filter.is_none() { self.draw_top(&mut pass, pi, view, fp, edit_model); }
+        }
+        if let (Some(stack), Some(post)) = (&filter, self.post.as_mut()) {
+            static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); let time = T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
+            post.fx.record(&mut enc, stack, &tgt.resolve_view, (tw, th), time, &post.view, false, false);
+            let post = self.post.as_ref().unwrap();
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("build top"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: color_view, depth_slice: None, resolve_target: resolve, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+            pass.set_pipeline(&self.blit[pi]); pass.set_bind_group(0, &post.bg, &[]); pass.draw(0..3, 0..1);
+            self.draw_top(&mut pass, pi, view, fp, edit_model);
         }
         self.g.queue.submit([enc.finish()]);
-        if let Some(stack) = view.filter.as_ref().filter(|s| s.any_active()) { return self.run_filter(stack, tw, th); }
         self.tex_id
     }
-    /// Run the view filter over the finished frame into its own texture and show that instead.
-    fn run_filter(&mut self, stack: &crate::screenfx::FxStack, w: u32, h: u32) -> Option<egui::TextureId> {
-        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); let time = T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32();
-        if self.post.as_ref().is_none_or(|p| p.3 != w || p.4 != h) {
-            let fx = self.post.take().map(|p| { self.rs.renderer.write().free_texture(&p.5); p.0 }).unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
-            let tex = self.g.device.create_texture(&wgpu::TextureDescriptor { label: Some("view filter"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: crate::screenfx::render::FX_FMT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
-            let view = tex.create_view(&Default::default()); let id = self.rs.renderer.write().register_native_texture(&self.g.device, &view, self.tex_filter);
-            self.post = Some((fx, tex, view, w, h, id));
-        }
-        let src = self.target.as_ref()?.resolve_view.clone(); let p = self.post.as_mut()?;
-        let mut enc = self.g.device.create_command_encoder(&Default::default()); p.0.record(&mut enc, stack, &src, (w, h), time, &p.2, false, false); self.g.queue.submit([enc.finish()]);
-        Some(p.5)
+    /// Grid, helpers (bones, lights...), selection outlines, edit overlays and tool previews: everything that is not the scene itself.
+    fn draw_top(&self, pass: &mut wgpu::RenderPass<'_>, pi: usize, view: &ViewOpts, fp: &FrameParams, edit_model: Option<ObjId>) {
+        let p = &self.pipes[pi]; let g0 = &self.g0.as_ref().unwrap().0; pass.set_bind_group(0, g0, &[]);
+        if view.grid && view.helpers { pass.set_pipeline(&p.grid); pass.draw(0..3, 0..1); }
+        let draw_h = |pass: &mut wgpu::RenderPass, bufs: &[HBuf; 4], top: bool| {
+            let (li, ti) = if top { (2, 3) } else { (0, 1) };
+            for (k, pipe) in [(li, &p.h_lines[!top as usize]), (ti, &p.h_tris[!top as usize])] { if let (Some(b), n) = (&bufs[k].buf, bufs[k].n) { if n > 0 { pass.set_pipeline(pipe); pass.set_vertex_buffer(0, b.slice(..)); pass.draw(0..n, 0..1); } } }
+        };
+        if view.helpers { draw_h(pass, &self.hb, false); } draw_h(pass, &self.tb, false);
+        if view.helpers { self.draw_outlines(pass, pi); }
+        if let Some(id) = edit_model { let ov = &self.overlays[&id]; let dt = !view.xray as usize;
+            pass.set_bind_group(1, &ov.bg, &[]);
+            if fp.sel.mode == Mode::Face || fp.hover.face.is_some() { if ov.nt > 0 { pass.set_pipeline(&p.ov_tri[dt]); pass.draw(0..ov.nt * 3, 0..1); } }
+            if ov.ne > 0 { pass.set_pipeline(&p.ov_ln[dt]); pass.draw(0..6, 0..ov.ne); }
+            if ov.nv > 0 { pass.set_pipeline(&p.ov_pt[dt]); pass.draw(0..6, 0..ov.nv); } }
+        if view.helpers { draw_h(pass, &self.hb, true); } draw_h(pass, &self.tb, true);
+    }
+    /// (Re)create the view-filter output texture at the target size.
+    fn ensure_post(&mut self, w: u32, h: u32) {
+        if self.post.as_ref().is_some_and(|p| p.w == w && p.h == h) { return; }
+        let fx = self.post.take().map(|p| p.fx).unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
+        let tex = self.g.device.create_texture(&wgpu::TextureDescriptor { label: Some("view filter"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: crate::screenfx::render::FX_FMT, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+        let view = tex.create_view(&Default::default());
+        let bg = self.g.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("blitbg"), layout: &self.bgl_blit, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp_near) }] });
+        self.post = Some(Post { fx, _tex: tex, view, w, h, bg });
     }
 
     fn record_bundle(&mut self, scene: &BuildScene, msaa: u32) {
@@ -549,23 +608,9 @@ impl Overlay { fn edge_index_lookup(&self, e: Edge2) -> Option<u32> { match &sel
 fn morph_sig(o: &Object) -> u64 { let mut h = 0u64; for (i, m) in o.morphs.iter().enumerate() { if m.weight != 0.0 && m.verts.len() == o.mesh.verts.len() { hash64(&mut h, i as u64 + 1); hash64(&mut h, m.weight.to_bits() as u64); } } h }
 /// Shape-key blended positions (`base + sum w_i * (key_i - base)`), or `None` when no key is active. Parallel over vertices.
 fn morphed(o: &Object) -> Option<Vec<[f32; 3]>> {
-    let m = &*o.mesh; let act: Vec<&Morph> = o.morphs.iter().filter(|k| k.weight != 0.0 && k.verts.len() == m.verts.len()).collect(); if act.is_empty() { return None; }
+    let m = &*o.mesh; let act: Vec<&Morph> = o.active_morphs().collect(); if act.is_empty() { return None; }
     Some(m.verts.par_iter().enumerate().map(|(i, b)| { let mut p = *b; for k in &act { for c in 0..3 { p[c] += k.weight * (k.verts[i][c] - b[c]); } } p }).collect())
 }
-/// Per skinned mesh: (hash of the joint matrices, `inverse(mesh world) * joint world * inverse bind` per joint). Empty when the scene has no skins.
-fn skin_mats(scene: &BuildScene) -> HashMap<ObjId, (u64, Vec<Mat4>)> {
-    let mut out = HashMap::new(); if !scene.objects.iter().any(|o| o.skin.is_some() && o.is_mesh()) { return out; }
-    let w = scene.world_matrices();
-    for (i, o) in scene.objects.iter().enumerate() {
-        let Some(sk) = valid_skin(o) else { continue };
-        let inv = w[i].inverse(); let mut h = 0u64;
-        let mats: Vec<Mat4> = sk.joints.iter().enumerate().map(|(k, id)| { let jw = scene.idx(*id).map_or(Mat4::IDENTITY, |ji| w[ji]); let m = inv * jw * sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array); for f in m.to_cols_array() { hash64(&mut h, f.to_bits() as u64); } m }).collect();
-        out.insert(o.id, (h | 1, mats));
-    }
-    out
-}
-/// The mesh's skin when it matches the current vertex count.
-fn valid_skin(o: &Object) -> Option<&Skin> { o.skin.as_ref().filter(|s| o.is_mesh() && !s.joints.is_empty() && s.j.len() == o.mesh.verts.len() && s.w.len() == s.j.len()) }
 /// Source mesh vertex of every vertex `build_vertices` emits (same face order and fan triangulation).
 fn corner_sources(o: &Object) -> Vec<u32> {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect(); order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
@@ -576,19 +621,6 @@ fn newell(verts: &[[f32; 3]], f: &super::emesh::Face) -> [f32; 3] {
     for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n.try_normalize().unwrap_or(Vec3::Y).to_array()
 }
-/// Area-weighted (unnormalised) Newell normal.
-fn newell_raw(verts: &[[f32; 3]], f: &super::emesh::Face) -> Vec3 {
-    let mut n = Vec3::ZERO; let l = f.v.len();
-    for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
-    n
-}
-/// Per-vertex adjacency + raw face normals for smooth shading.
-fn smooth_data(verts: &[[f32; 3]], m: &super::emesh::EMesh) -> (Vec<Vec3>, Vec<Vec<u32>>) {
-    let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
-    let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
-    for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
-    (fnr, adj)
-}
 fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool) -> (Vec<Vertex>, Vec<Group>) {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect();
     order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
@@ -597,15 +629,14 @@ fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32
     let mut groups: Vec<Group> = vec![]; let mut at = 0usize;
     for (k, &f) in order.iter().enumerate() { let mt = m.faces[f as usize].m; if groups.last().map(|g| g.mat != mt).unwrap_or(true) { groups.push(Group { mat: mt, start: at as u32, count: 0 }); } groups.last_mut().unwrap().count += counts[k] as u32; at += counts[k]; }
     let disp = morphed(o); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
-    let sm = if o.smooth { Some(smooth_data(disp.as_deref().unwrap_or(&m.verts), m)) } else { None };
+    let sm = if o.smooth { Some(super::emesh::SmoothNormals::new(disp.as_deref().unwrap_or(&m.verts), m)) } else { None };
     let mut slices: Vec<&mut [Vertex]> = Vec::with_capacity(order.len()); let mut rest: &mut [Vertex] = &mut verts;
     for &c in &counts { let (a, b) = rest.split_at_mut(c); slices.push(a); rest = b; }
     slices.par_iter_mut().zip(order.par_iter()).for_each(|(out, &fi)| {
         if out.is_empty() { return; }
         let f = &m.faces[fi as usize]; let n = match &disp { Some(d) => newell(d, f), None => f.normal_for(m) }; let uv = if f.tx.auto { let (w, h) = size_fn(f.m); super::emesh::project_face(m, f, o.scl, w, h, texel) } else { f.uv.clone() };
-        let fu = sm.as_ref().map(|(fnr, _)| fnr[fi as usize].normalize_or_zero());
         let corner = |c: usize| { let p = match &disp { Some(d) => d[f.v[c] as usize], None => m.verts[f.v[c] as usize] };
-            let n = match (&sm, fu) { (Some((fnr, adj)), Some(fu)) if fu != Vec3::ZERO => { let mut acc = Vec3::ZERO; for &g in &adj[f.v[c] as usize] { let gv = fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > 0.5 { acc += gv; } } acc.try_normalize().unwrap_or(fu).to_array() } _ => n }; let col = if colors { f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3]) } else { [1.0; 3] }; Vertex { pos: p, nrm: n, uv: { let u = uv.get(c).copied().unwrap_or([0.0; 2]); [u[0], 1.0 - u[1]] }, col } };
+            let n = match &sm { Some(sn) => sn.corner(fi as usize, f.v[c], n), None => n }; let col = if colors { f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3]) } else { [1.0; 3] }; Vertex { pos: p, nrm: n, uv: { let u = uv.get(c).copied().unwrap_or([0.0; 2]); [u[0], 1.0 - u[1]] }, col } };
         for i in 1..f.v.len() - 1 { let k = (i - 1) * 3; out[k] = corner(0); out[k + 1] = corner(i); out[k + 2] = corner(i + 1); }
     });
     (verts, groups)

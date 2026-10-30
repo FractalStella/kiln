@@ -6,8 +6,11 @@ use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags};
 use std::{collections::HashMap, io::Read, path::Path, sync::Arc};
 
-fn be32(b: &[u8], o: usize) -> u32 { u32::from_be_bytes(b[o..o + 4].try_into().unwrap()) }
-fn be64(b: &[u8], o: usize) -> u64 { u64::from_be_bytes(b[o..o + 8].try_into().unwrap()) }
+// every read is bounds-checked: a truncated / hostile file yields None / an error, never a panic
+fn be32(b: &[u8], o: usize) -> Option<u32> { Some(u32::from_be_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?)) }
+fn be64(b: &[u8], o: usize) -> Option<u64> { Some(u64::from_be_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?)) }
+/// Largest pixel count we are willing to allocate for one layer / mask.
+const MAX_PIXELS: usize = 1 << 28;
 
 #[derive(Clone)]
 struct Row { id: i64, name: String, ltype: i64, folder: i64, vis: i64, opacity: i64, comp: i64, clip: i64, masking: i64, next: i64, first_child: i64, render_mip: i64, mask_mip: i64 }
@@ -38,14 +41,15 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     while pos + 16 <= buf.len() {
         let id = &buf[pos..pos + 8];
         if !id.starts_with(b"CHNK") { break; }
-        let sz = be64(&buf, pos + 8) as usize;
-        if id == b"CHNKSQLi" { sql = Some(pos + 16..pos + 16 + sz); }
-        pos += 16 + sz;
+        let sz = usize::try_from(be64(&buf, pos + 8).ok_or_else(|| anyhow!("truncated chunk header"))?).unwrap_or(usize::MAX);
+        let Some(end) = (pos + 16).checked_add(sz).filter(|e| *e <= buf.len()) else { if id == b"CHNKSQLi" { bail!("truncated layer database"); } break };
+        if id == b"CHNKSQLi" { sql = Some(pos + 16..end); }
+        pos = end;
     }
     let sql = sql.ok_or_else(|| anyhow!("no layer database"))?;
     // rusqlite opens files; the database is small, so go through a private temp file
     let tmp = std::env::temp_dir().join(format!("kiln-clip-{}-{}.db", std::process::id(), buf.len()));
-    std::fs::write(&tmp, &buf[sql])?;
+    std::fs::write(&tmp, buf.get(sql).ok_or_else(|| anyhow!("layer database out of range"))?)?;
     let r = (|| -> Result<ImpDoc> {
         let db = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let (cw, ch, root): (f64, f64, i64) = db.query_row("select CanvasWidth, CanvasHeight, CanvasRootFolder from Canvas", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
@@ -67,20 +71,26 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             let info = mips.get(&mip).and_then(|m| infos.get(m))?;
             let (attr, bd) = offs.get(info)?;
             let at = find16(attr, "Parameter")?;
-            let (w, h, gw) = (be32(attr, at) as usize, be32(attr, at + 4) as usize, be32(attr, at + 8) as usize);
-            let init = find16(attr, "InitColor").filter(|&ic| be32(attr, ic + 4) != 0).map(|ic| (be32(attr, ic + 8) & 255) as u8).unwrap_or(0);
+            let (w, h, gw) = (be32(attr, at)? as usize, be32(attr, at.checked_add(4)?)? as usize, be32(attr, at.checked_add(8)?)? as usize);
+            let init = find16(attr, "InitColor").filter(|&ic| be32(attr, ic.saturating_add(4)).is_some_and(|v| v != 0)).and_then(|ic| be32(attr, ic.checked_add(8)?)).map(|v| (v & 255) as u8).unwrap_or(0);
             let eo = *ext.get(std::str::from_utf8(bd).ok()?)?;
-            if w == 0 || h == 0 || gw == 0 { return None; }
-            let nl = be64(&buf, eo + 16) as usize;
-            let start = eo + 24 + nl + 8; let end = start + be64(&buf, eo + 24 + nl) as usize;
+            if w == 0 || h == 0 || gw == 0 || w.checked_mul(h).is_none_or(|n| n > MAX_PIXELS) { return None; }
+            let nl = usize::try_from(be64(&buf, eo.checked_add(16)?)?).ok()?;
+            let h0 = eo.checked_add(24)?.checked_add(nl)?; let start = h0.checked_add(8)?;
+            let end = start.checked_add(usize::try_from(be64(&buf, h0)?).ok()?)?.min(buf.len());
             let mut tiles = Vec::new(); let mut p = start;
-            while p + 8 < end {
-                let (rl, nm) = (be32(&buf, p) as usize, be32(&buf, p + 4) as usize);
+            while p.checked_add(8)? < end {
+                let (rl, nm) = (be32(&buf, p)? as usize, be32(&buf, p + 4)? as usize);
                 if nm != 19 || rl < 8 { break; }
-                let b = p + 8 + nm * 2;
-                let (idx, bw, bh, has) = (be32(&buf, b) as usize, be32(&buf, b + 8) as usize, be32(&buf, b + 12) as usize, be32(&buf, b + 16));
-                if has != 0 { let zl = u32::from_le_bytes(buf[b + 24..b + 28].try_into().unwrap()) as usize; tiles.push(Tile { idx, bw, bh, z: b + 28..b + 28 + zl }); }
-                p += rl;
+                let b = p.checked_add(8)?.checked_add(nm * 2)?;
+                let (idx, bw, bh, has) = (be32(&buf, b)? as usize, be32(&buf, b + 8)? as usize, be32(&buf, b + 12)? as usize, be32(&buf, b + 16)?);
+                if has != 0 {
+                    // tiles are at most 256x256; anything else is corrupt (and would size a huge allocation)
+                    if bw == 0 || bh == 0 || bw > 256 || bh > 256 { return None; }
+                    let zl = u32::from_le_bytes(buf.get(b + 24..b + 28)?.try_into().ok()?) as usize; let zend = (b + 28).checked_add(zl)?; if zend > buf.len() { return None; }
+                    tiles.push(Tile { idx, bw, bh, z: b + 28..zend });
+                }
+                p = p.checked_add(rl)?;
             }
             Some(Offscreen { w, h, gw, init, tiles, eo })
         };
@@ -102,7 +112,8 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             let (mut minx, mut miny, mut maxx, mut maxy) = (usize::MAX, usize::MAX, 0usize, 0usize);
             for t in &o.tiles { let (tx, ty) = (t.idx % o.gw, t.idx / o.gw); minx = minx.min(tx); maxx = maxx.max(tx); miny = miny.min(ty); maxy = maxy.max(ty); }
             let (cx0, cy0) = (minx * 256, miny * 256);
-            let (cw, chh) = (((maxx + 1) * 256).min(o.w) - cx0, ((maxy + 1) * 256).min(o.h) - cy0);
+            let (cw, chh) = (((maxx + 1) * 256).min(o.w).saturating_sub(cx0), ((maxy + 1) * 256).min(o.h).saturating_sub(cy0));
+            if cw == 0 || chh == 0 || cw.checked_mul(chh).is_none_or(|n| n > MAX_PIXELS) { return None; }
             // decode + swizzle each tile on its own thread: [alpha n][B G R X n*4] -> RGBA
             let tiles: Vec<(usize, Vec<u8>)> = o.tiles.par_iter().filter_map(|t| {
                 let n = t.bw * t.bh; let raw = inflate(&buf[t.z.clone()], n * 5)?; if raw.len() != n * 5 { return None; }
@@ -112,7 +123,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             }).collect();
             let mut rgba = vec![0u8; cw * chh * 4];
             for (idx, px) in &tiles {
-                let t = o.tiles.iter().find(|t| t.idx == *idx).unwrap();
+                let Some(t) = o.tiles.iter().find(|t| t.idx == *idx) else { continue };
                 let (gx, gy) = ((idx % o.gw) * 256 - cx0, (idx / o.gw) * 256 - cy0);
                 for y in 0..t.bh { if gy + y >= chh { break; } let n = t.bw.min(cw.saturating_sub(gx)); rgba[((gy + y) * cw + gx) * 4..((gy + y) * cw + gx + n) * 4].copy_from_slice(&px[y * t.bw * 4..(y * t.bw + n) * 4]); }
             }

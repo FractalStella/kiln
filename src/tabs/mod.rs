@@ -83,6 +83,37 @@ impl<T: Any> AsAnyMut for T { fn as_any_mut_(&mut self) -> &mut dyn Any { self }
 pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> { tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>()) }
 
 pub struct TabCtx<'a> { pub gpu: &'a Gpu, pub rs: &'a egui_wgpu::RenderState, pub shared: &'a mut Shared, pub dt: f32 }
+impl TabCtx<'_> {
+    /// Show a timed toast in the shell (see [`notify`]).
+    pub fn notify(&self, level: Level, msg: impl Into<String>) { notify(level, msg); }
+}
+
+/// Severity of a shell notification (toast colour + how long it stays).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level { Info, Success, Warn, Error }
+impl Level {
+    /// Best guess from a status sentence, for tabs that still build plain status strings.
+    pub fn guess(msg: &str) -> Level {
+        let m = msg.to_lowercase();
+        if ["fail", "could not", "error", "cannot", "can't", "not a ", "invalid", "unsupported", "corrupt"].iter().any(|k| m.contains(k)) { Level::Error }
+        else if ["already running", " first", "keep at least", "nothing to", "no audio", "not found", "is full", "skipped"].iter().any(|k| m.contains(k)) { Level::Warn }
+        else if ["saved", "wrote", "exported", "imported", "zipped", "loaded", "added", "deleted"].iter().any(|k| m.contains(k)) { Level::Success }
+        else { Level::Info }
+    }
+}
+static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
+/// Queue a notification; the shell shows it as a toast (errors stay longer). Callable from any thread.
+pub fn notify(level: Level, msg: impl Into<String>) { let m = msg.into(); if m.trim().is_empty() { return; } if let Ok(mut n) = NOTES.lock() { if n.len() < 64 { n.push((level, m)); } } }
+/// Shell side: drain queued notifications.
+pub fn take_notes() -> Vec<(Level, String)> { NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default() }
+/// Turn a tab's one-shot status string into a toast (level guessed from the wording) and clear it.
+pub fn flush_status(s: &mut String) { if !s.is_empty() { let m = std::mem::take(s); notify(Level::guess(&m), m); } }
+
+static KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+/// Register a custom widget id that edits with the keyboard while focused (tracker grid, piano roll ...). The shell normally drops focus that a
+/// click left on a non-text widget (so a focused button does not swallow Space / tab hotkeys); registered ids keep it.
+pub fn keyboard_owner(id: egui::Id) { if let Ok(mut v) = KEY_OWNERS.lock() { if !v.contains(&id) { v.push(id); } } }
+pub fn is_keyboard_owner(id: egui::Id) -> bool { KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)) }
 
 pub trait Tab: AsAnyMut {
     fn id(&self) -> &'static str;
@@ -100,6 +131,13 @@ pub trait Tab: AsAnyMut {
     /// Project IO: named binary entries stored (namespaced by tab id) inside the `.kiln` zip.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![] }
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    /// Forget the current project (New project, and before every project open so tabs the file has no entries for do not keep old data).
+    /// Return true when the tab cleared itself. The default returns false, and the shell then REBUILDS the tab from its constructor, which is
+    /// always correct but loses view state and GPU caches; implement this to do better. Called with the shared library already reset.
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool { false }
+    /// Cheap project-content revision for the unsaved-changes / autosave check: any value that changes whenever `save_entries` would change
+    /// (a counter, a hash of an existing snapshot ...). `None` (default) makes the shell call `save_entries` and hash the bytes instead.
+    fn revision(&self) -> Option<u64> { None }
     /// Assets this tab can export, published to the Library (polled by the shell once a second; only re-published when the list changes).
     fn assets(&self) -> Vec<library::Provided> { vec![] }
     /// True once the tab has something to show (gates the headless screenshot).

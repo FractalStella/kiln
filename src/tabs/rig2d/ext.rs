@@ -39,6 +39,8 @@ pub struct Ext {
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
     #[serde(skip)] pub frozen: AtomicBool,
+    /// Editor-only: the `TextDef` each text layer's pixels were last rasterised from (undo / load re-rasterise the ones that differ).
+    #[serde(skip)] pub text_drawn: HashMap<usize, super::text::TextDef>,
 }
 impl Ext {
     pub fn is_empty(&self) -> bool { self.liquids.is_empty() && self.masks.is_empty() }
@@ -76,6 +78,34 @@ fn node_animated(doc: &Doc, mut id: Option<usize>) -> bool {
     while let Some(n) = id { if doc.anims.iter().any(|a| a.nodes.get(&n).is_some_and(|t| t.animates_trs())) { return true; } id = doc.nodes[n].parent; } false
 }
 impl Doc {
+    /// The deform group (see multi.rs) that layer / group `id` belongs to: its nearest ancestor that is one.
+    pub fn deform_group_of(&self, id: usize) -> Option<usize> {
+        let mut p = self.nodes.get(id)?.parent; let mut n = 0; while let Some(x) = p { if self.ext.deform.contains(&x) { return Some(x); } p = self.nodes.get(x)?.parent; n += 1; if n > 64 { break; } } None
+    }
+    /// Keep every deform group skinned to ONE bone set: the union of the (still existing) bones its layers use, plus `added` when that new
+    /// bone belongs to the group (the group had no bones yet, its parent bone is in the set, or it lies over the group's layers). Layers not
+    /// skinned to exactly that set (new members, layers that lost a deleted bone, unbound ones) are re-skinned with automatic weights (`sharp`);
+    /// the others keep their weights. Call it after bones are added / deleted and after layers are moved into a group. Returns the groups touched.
+    pub fn reskin_deform_groups(&mut self, added: Option<u32>, sharp: f32) -> usize {
+        let groups: Vec<usize> = self.ext.deform.iter().copied().filter(|g| *g < self.nodes.len() && matches!(self.nodes[*g].kind, Kind::Group { .. }) && self.is_live(*g)).collect(); let mut n = 0;
+        for g in groups {
+            let mut layers = vec![]; let mut st = vec![g]; while let Some(x) = st.pop() { match &self.nodes[x].kind { Kind::Group { children } => st.extend(children.iter().copied()), Kind::Layer(_) => if !self.fx.is_effect(x) && !self.ext.scene.attach.contains_key(&x) && !self.ext.liquids.contains_key(&x) { layers.push(x) } } }
+            if layers.is_empty() { continue; }
+            let mut set: Vec<u32> = layers.iter().filter_map(|l| self.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.iter().copied()).filter(|b| self.bones.iter().any(|x| x.id == *b)).collect(); set.sort(); set.dedup();
+            if let Some(b) = added.and_then(|b| self.bones.iter().find(|x| x.id == b)).cloned() { if !set.contains(&b.id) {
+                let rest = self.rest_pose(); let (h, t) = rest.bones.get(&b.id).map(|w| (apply(&w.world, 0.0, 0.0), apply(&w.world, b.len, 0.0))).unwrap_or(([0.0; 2], [0.0; 2]));
+                let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                for l in &layers { for p in self.to_world(*l, &rest, &self.rest_local(*l)) { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); } }
+                let m = ((x1 - x0).max(y1 - y0) * 0.1).max(8.0); let inside = |p: V2| p[0] >= x0 - m && p[0] <= x1 + m && p[1] >= y0 - m && p[1] <= y1 + m;
+                if set.is_empty() || b.parent.is_some_and(|p| set.contains(&p)) || inside(h) || inside(t) { set.push(b.id); set.sort(); } } }
+            if set.is_empty() { continue; }
+            let mut touched = false;
+            for l in &layers { let same = self.layer(*l).and_then(|x| x.bind.as_ref()).is_some_and(|b| { let mut v = b.bones.clone(); v.sort(); v == set });
+                if !same { self.auto_bind(*l, &set, sharp); touched = true; } }
+            if touched { n += 1; }
+        }
+        n
+    }
     /// After loading / undo: liquid and fill layers need render-target textures of the right size.
     pub fn fix_procedural(&mut self, g: &Gpu) {
         for lq in self.ext.liquids.values_mut() { super::liquid2::sanitize(lq); }

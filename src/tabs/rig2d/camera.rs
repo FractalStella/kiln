@@ -125,7 +125,6 @@ impl Rig2d {
             let r = ui.add(egui::DragValue::new(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x ")); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
             if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked() { ch = true; done = true; z = zoom; self.key_selected(); } });
         if ch && (z - zoom).abs() > 1e-6 { let s = 1.0 / z.max(1e-4); if self.set_chan(t, Chan::Sx, s) { self.set_chan(t, Chan::Sy, s); } } if done { self.commit(); }
-        ui.label(egui::RichText::new("Position / rotation / zoom are in the Transform section (ScaleX = 1 / zoom) and key like any layer.").small().color(theme::BONE3));
         // shake
         ui.separator(); ui.label(egui::RichText::new("Shake / handheld").strong().small());
         let (mut sh, mut sr, mut sf, mut ss) = (cam.shake, cam.shake_rot, cam.shake_freq, cam.shake_seed); let mut ch = false; let mut done = false;
@@ -147,7 +146,7 @@ impl Rig2d {
         if let Some(p) = pick { self.cam_edit(id, |c| c.follow.target = p); self.commit(); }
         if cam.follow.target.is_some() { let mut dmp = cam.follow.damping; let r = ui.add(egui::Slider::new(&mut dmp, 0.0..=2.0).text("damping s")).on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
             if r.changed() { self.cam_edit(id, |c| c.follow.damping = dmp); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
-        ui.label(egui::RichText::new("Parent: put the camera in a group in the layer list, or use Attach to bone (below) to ride a bone.").small().color(theme::BONE3));
+        ui.label(egui::RichText::new("To ride a bone, use Rig > Pinned to bone below; to move with a group, drag the camera into it in the layer list.").small().color(theme::BONE3));
     }
 
     /// Toolbar popover: add cameras, choose the active one, export / view switches.

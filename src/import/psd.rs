@@ -12,8 +12,9 @@ impl<'a> R<'a> {
     fn u32(&mut self) -> Result<u32> { Ok(u32::from_be_bytes(self.take(4)?.try_into()?)) }
     fn i32(&mut self) -> Result<i32> { Ok(self.u32()? as i32) }
     fn u64(&mut self) -> Result<u64> { Ok(u64::from_be_bytes(self.take(8)?.try_into()?)) }
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> { if self.p + n > self.b.len() { bail!("PSD truncated"); } let s = &self.b[self.p..self.p + n]; self.p += n; Ok(s) }
-    fn len(&mut self, big: bool) -> Result<usize> { Ok(if big { self.u64()? as usize } else { self.u32()? as usize }) }
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> { let e = self.p.checked_add(n).filter(|e| *e <= self.b.len()).ok_or_else(|| anyhow!("PSD truncated"))?; let s = &self.b[self.p..e]; self.p = e; Ok(s) }
+    fn skip(&mut self, n: usize) { self.p = self.p.saturating_add(n); }
+    fn len(&mut self, big: bool) -> Result<usize> { Ok(if big { usize::try_from(self.u64()?).unwrap_or(usize::MAX) } else { self.u32()? as usize }) }
 }
 
 fn blend_of(key: &[u8]) -> (Blend, bool) {
@@ -39,14 +40,15 @@ fn unpack_bits(src: &[u8], dst: &mut [u8]) {
 /// -> 8-bit plane w*h
 fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Option<Vec<u8>> {
     if w == 0 || h == 0 { return None; }
-    let bps = depth / 8; let row = w * bps; let mut raw = vec![0u8; row * h];
+    let bps = depth / 8; let row = w.checked_mul(bps)?; let total = row.checked_mul(h)?; if total > 1 << 31 || w.checked_mul(h)? > 1 << 29 { return None; }
+    let mut raw = vec![0u8; total];
     let comp = u16::from_be_bytes(data.get(0..2)?.try_into().ok()?); let d = &data[2..];
     match comp {
         0 => { let n = raw.len().min(d.len()); raw[..n].copy_from_slice(&d[..n]); }
         1 => {
             let cs = if big { 4 } else { 2 }; let mut off = h * cs;
             for y in 0..h { let c = if big { u32::from_be_bytes(d.get(y * 4..y * 4 + 4)?.try_into().ok()?) as usize } else { u16::from_be_bytes(d.get(y * 2..y * 2 + 2)?.try_into().ok()?) as usize };
-                unpack_bits(d.get(off..off + c)?, &mut raw[y * row..(y + 1) * row]); off += c; }
+                unpack_bits(d.get(off..off.checked_add(c)?)?, &mut raw[y * row..(y + 1) * row]); off = off.checked_add(c)?; }
         }
         2 | 3 => {
             let mut o = Vec::with_capacity(raw.len()); flate2::read::ZlibDecoder::new(d).read_to_end(&mut o).ok()?; let n = raw.len().min(o.len()); raw[..n].copy_from_slice(&o[..n]);
@@ -70,55 +72,58 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     if ![8, 16, 32].contains(&depth) { bail!("unsupported bit depth {depth}"); }
     if mode != 3 && mode != 1 { bail!("unsupported colour mode {mode} (only RGB and grayscale)"); }
     let n = r.u32()? as usize; r.take(n)?; let n = r.u32()? as usize; r.take(n)?;
-    let lm_len = r.len(big)?; let lm_end = (r.p + lm_len).min(buf.len());
+    let lm_len = r.len(big)?; let lm_end = r.p.saturating_add(lm_len).min(buf.len());
     let mut info_range: Option<(usize, usize)> = None;
     if lm_len > 0 {
-        let il = r.len(big)?; if il > 0 { info_range = Some((r.p, (r.p + il).min(lm_end))); }
-        let after = r.p + il; r.p = after.min(lm_end);
+        let il = r.len(big)?; if il > 0 { info_range = Some((r.p, r.p.saturating_add(il).min(lm_end))); }
+        let after = r.p.saturating_add(il); r.p = after.min(lm_end);
         // global mask info, then tagged blocks (16/32-bit files keep their layers in Lr16 / Lr32)
         if info_range.is_none() && r.p + 4 <= lm_end {
-            let gl = r.u32()? as usize; r.p = (r.p + gl).min(lm_end);
-            while r.p + 12 <= lm_end { let sig = r.take(4)?; if sig != b"8BIM" && sig != b"8B64" { break; } let key = r.take(4)?.to_vec(); let l = r.len(big && matches!(&key[..], b"LMsk" | b"Lr16" | b"Lr32" | b"Layr" | b"Mt16" | b"Mt32" | b"Mtrn" | b"Alph" | b"FMsk" | b"lnk2" | b"FEid" | b"FXid" | b"PxSD"))?; if &key[..] == b"Lr16" || &key[..] == b"Lr32" || &key[..] == b"Layr" { info_range = Some((r.p, (r.p + l).min(lm_end))); break; } r.p = (r.p + l + (l & 1)).min(lm_end); }
+            let gl = r.u32()? as usize; r.p = r.p.saturating_add(gl).min(lm_end);
+            while r.p + 12 <= lm_end { let sig = r.take(4)?; if sig != b"8BIM" && sig != b"8B64" { break; } let key = r.take(4)?.to_vec(); let l = r.len(big && matches!(&key[..], b"LMsk" | b"Lr16" | b"Lr32" | b"Layr" | b"Mt16" | b"Mt32" | b"Mtrn" | b"Alph" | b"FMsk" | b"lnk2" | b"FEid" | b"FXid" | b"PxSD"))?; if &key[..] == b"Lr16" || &key[..] == b"Lr32" || &key[..] == b"Layr" { info_range = Some((r.p, r.p.saturating_add(l).min(lm_end))); break; } r.p = r.p.saturating_add(l).saturating_add(l & 1).min(lm_end); }
         }
     }
     let Some((is, ie)) = info_range else { return flat(&buf, lm_end, width, height, depth, mode, big, path); };
+    if is > ie { bail!("PSD layer section out of range"); }
     let mut r = R { b: &buf[..ie], p: is };
     let count = r.i16()?.unsigned_abs() as usize;
     let mut recs: Vec<Rec> = Vec::with_capacity(count);
     for _ in 0..count {
         let (top, left, bottom, right) = (r.i32()?, r.i32()?, r.i32()?, r.i32()?);
+        // rectangles come from the file: keep their differences from overflowing / sizing absurd allocations
+        if (bottom as i64 - top as i64).unsigned_abs() > 1 << 20 || (right as i64 - left as i64).unsigned_abs() > 1 << 20 { bail!("PSD layer size is not plausible"); }
         let nc = r.u16()? as usize; let mut chans = Vec::new();
         for _ in 0..nc { let id = r.i16()?; let len = r.len(big)?; chans.push(Chan { id, len }); }
         r.take(4)?; let blend: [u8; 4] = r.take(4)?.try_into()?; let opacity = r.u8()?; let clipping = r.u8()? != 0; let flags = r.u8()?; r.u8()?;
-        let extra = r.u32()? as usize; let end = r.p + extra;
+        let extra = r.u32()? as usize; let end = r.p.saturating_add(extra).min(r.b.len());
         let mut rec = Rec { top, left, bottom, right, chans, blend, opacity, clipping, hidden: flags & 2 != 0, name: String::new(), divider: 0, mask: None };
         let ml = r.u32()? as usize;
-        if ml >= 18 { let mend = r.p + ml; let (t, l, b, rr) = (r.i32()?, r.i32()?, r.i32()?, r.i32()?); let dc = r.u8()?; let fl = r.u8()?; rec.mask = Some((t, l, b, rr, dc, fl)); r.p = mend; } else { r.p += ml; }
-        let bl = r.u32()? as usize; r.p += bl;
-        let nl = r.u8()? as usize; let pname = r.take(nl)?; rec.name = String::from_utf8_lossy(pname).into_owned(); r.p += (4 - ((nl + 1) % 4)) % 4;
-        while r.p + 12 <= end {
+        if ml >= 18 { let mend = r.p.saturating_add(ml); let (t, l, b, rr) = (r.i32()?, r.i32()?, r.i32()?, r.i32()?); let dc = r.u8()?; let fl = r.u8()?; rec.mask = Some((t, l, b, rr, dc, fl)); r.p = mend; } else { r.skip(ml); }
+        let bl = r.u32()? as usize; r.skip(bl);
+        let nl = r.u8()? as usize; let pname = r.take(nl)?; rec.name = String::from_utf8_lossy(pname).into_owned(); r.skip((4 - ((nl + 1) % 4)) % 4);
+        while r.p.saturating_add(12) <= end {
             let sig = r.take(4)?; if sig != b"8BIM" && sig != b"8B64" { break; }
             let key: [u8; 4] = r.take(4)?.try_into()?;
             let l = r.len(big && matches!(&key, b"LMsk" | b"Lr16" | b"Lr32" | b"Layr" | b"Mt16" | b"Mt32" | b"Mtrn" | b"Alph" | b"FMsk" | b"lnk2" | b"FEid" | b"FXid" | b"PxSD"))?; let ds = r.p;
             match &key {
-                b"luni" if l >= 4 => { let n = u32::from_be_bytes(buf[ds..ds + 4].try_into()?) as usize; let u: Vec<u16> = (0..n).filter_map(|i| buf.get(ds + 4 + i * 2..ds + 6 + i * 2).map(|c| u16::from_be_bytes([c[0], c[1]]))).collect(); rec.name = String::from_utf16_lossy(&u); }
-                b"lsct" | b"lsdk" if l >= 4 => rec.divider = u32::from_be_bytes(buf[ds..ds + 4].try_into()?),
+                b"luni" if l >= 4 && ds.saturating_add(4) <= buf.len() => { let n = u32::from_be_bytes(buf[ds..ds + 4].try_into()?) as usize; let u: Vec<u16> = (0..n).filter_map(|i| buf.get(ds + 4 + i * 2..ds + 6 + i * 2).map(|c| u16::from_be_bytes([c[0], c[1]]))).collect(); rec.name = String::from_utf16_lossy(&u); }
+                b"lsct" | b"lsdk" if l >= 4 && ds.saturating_add(4) <= buf.len() => rec.divider = u32::from_be_bytes(buf[ds..ds + 4].try_into()?),
                 _ => {}
             }
-            r.p = (ds + l).min(end);
+            r.p = ds.saturating_add(l).min(end);
         }
         r.p = end; recs.push(rec);
     }
     // channel data follows the records, layer by layer
     let mut slices: Vec<Vec<(i16, usize, usize)>> = Vec::new(); let mut p = r.p;
-    for rec in &recs { let mut v = Vec::new(); for c in &rec.chans { v.push((c.id, p, c.len)); p += c.len; } slices.push(v); }
+    for rec in &recs { let mut v = Vec::new(); for c in &rec.chans { v.push((c.id, p, c.len)); p = p.saturating_add(c.len); } slices.push(v); }
     let dims = |rec: &Rec, id: i16| -> (usize, usize) {
-        if id == -2 || id == -3 { if let Some((t, l, b, rr, ..)) = rec.mask { return ((rr - l).max(0) as usize, (b - t).max(0) as usize); } }
-        ((rec.right - rec.left).max(0) as usize, (rec.bottom - rec.top).max(0) as usize)
+        if id == -2 || id == -3 { if let Some((t, l, b, rr, ..)) = rec.mask { return (rr.saturating_sub(l).max(0) as usize, b.saturating_sub(t).max(0) as usize); } }
+        (rec.right.saturating_sub(rec.left).max(0) as usize, rec.bottom.saturating_sub(rec.top).max(0) as usize)
     };
     type Planes = Vec<(i16, Option<Vec<u8>>)>;
     let planes: Vec<Planes> = recs.par_iter().zip(slices.par_iter()).map(|(rec, sl)| {
-        sl.iter().map(|&(id, off, len)| { let (w, h) = dims(rec, id); (id, if len > 2 && off + len <= buf.len() && (id >= -2 || id == -3) { decode_plane(&buf[off..off + len], w, h, depth, big) } else { None }) }).collect()
+        sl.iter().map(|&(id, off, len)| { let (w, h) = dims(rec, id); (id, if len > 2 && off.checked_add(len).is_some_and(|e| e <= buf.len()) && (id >= -2 || id == -3) { decode_plane(&buf[off..off + len], w, h, depth, big) } else { None }) }).collect()
     }).collect();
 
     let mut notes = Vec::new();
@@ -141,7 +146,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             }
             _ => {}
         }
-        let (w, h) = ((rec.right - rec.left).max(0) as usize, (rec.bottom - rec.top).max(0) as usize);
+        let (w, h) = (rec.right.saturating_sub(rec.left).max(0) as usize, rec.bottom.saturating_sub(rec.top).max(0) as usize);
         let top = stack.len() - 1;
         if w == 0 || h == 0 { if !rec.clipping { bases[top] = None; } continue; }
         if rec.hidden && !opts.hidden { if !rec.clipping { bases[top] = None; } continue; }
@@ -155,7 +160,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         let mut masks = Vec::new();
         if opts.masks { if let (Some((t, l, b, rr, dc, fl)), Some(Some(mp))) = (rec.mask, planes[i].iter().find(|(c, _)| *c == -2).map(|(_, p)| p)) { if fl & 2 == 0 {
             let (ox, oy) = if fl & 1 != 0 { (rec.left, rec.top) } else { (0, 0) };
-            masks.push(Arc::new(Mask { x: l + ox, y: t + oy, w: (rr - l).max(0) as u32, h: (b - t).max(0) as u32, a: mp.clone(), init: dc })); } } }
+            masks.push(Arc::new(Mask { x: l.saturating_add(ox), y: t.saturating_add(oy), w: rr.saturating_sub(l).max(0) as u32, h: b.saturating_sub(t).max(0) as u32, a: mp.clone(), init: dc })); } } }
         let clip_base = if rec.clipping && opts.clip { bases[top] } else { None };
         stack[top].push(ImpNode::Layer { name: rec.name.clone(), opacity: rec.opacity as f32 / 255.0, hidden: rec.hidden, blend, x: rec.left, y: rec.top, w: w as u32, h: h as u32, rgba, masks, clip_base });
         if !rec.clipping { bases[top] = Some(stack[top].len() - 1); }
@@ -168,7 +173,7 @@ fn group_mask(rec: &Rec, planes: &[(i16, Option<Vec<u8>>)], opts: &ImportOpts) -
     if !opts.masks { return None; }
     let (t, l, b, rr, dc, fl) = rec.mask?; if fl & 2 != 0 { return None; }
     let a = planes.iter().find(|(c, _)| *c == -2)?.1.as_ref()?;
-    Some(Arc::new(Mask { x: l, y: t, w: (rr - l).max(0) as u32, h: (b - t).max(0) as u32, a: a.clone(), init: dc }))
+    Some(Arc::new(Mask { x: l, y: t, w: rr.saturating_sub(l).max(0) as u32, h: b.saturating_sub(t).max(0) as u32, a: a.clone(), init: dc }))
 }
 fn push_mask_front(nodes: &mut [ImpNode], m: &Arc<Mask>) {
     for n in nodes { match n { ImpNode::Layer { masks, .. } => masks.insert(0, m.clone()), ImpNode::Group { children, .. } => push_mask_front(children, m) } }
@@ -177,23 +182,25 @@ fn push_mask_front(nodes: &mut [ImpNode], m: &Arc<Mask>) {
 /// No layer section (flat file): import the merged image as one layer.
 fn flat(buf: &[u8], lm_end: usize, w: u32, h: u32, depth: usize, mode: u16, big: bool, path: &Path) -> Result<ImpDoc> {
     let mut r = R { b: buf, p: lm_end };
-    let comp = r.u16()?; let ch = if mode == 1 { 1 } else { 3 }; let rest = &buf[r.p..]; let (wu, hu) = (w as usize, h as usize);
-    let bps = depth / 8; let plane = wu * hu * bps;
+    let comp = r.u16()?; let ch = if mode == 1 { 1 } else { 3 }; let rest = buf.get(r.p..).ok_or_else(|| anyhow!("PSD truncated"))?; let (wu, hu) = (w as usize, h as usize);
+    let bps = depth / 8; if wu.checked_mul(hu).is_none_or(|n| n == 0 || n > 1 << 29) { bail!("PSD canvas size is not plausible"); } let plane = wu * hu * bps;
     let mut data: Vec<Vec<u8>> = Vec::new();
     if comp == 0 { for c in 0..ch { let mut d = vec![0, 0]; d.extend_from_slice(rest.get(c * plane..(c + 1) * plane).ok_or_else(|| anyhow!("truncated"))?); data.push(d); } }
     else if comp == 1 {
         let cs = if big { 4 } else { 2 }; let counts_len = hu * ch * cs; let mut off = counts_len;
         for c in 0..ch { let mut d = vec![0u8, 1]; let mut sizes = Vec::new(); let mut tot = 0usize;
-            for y in 0..hu { let i = (c * hu + y) * cs; let n = if big { u32::from_be_bytes(rest[i..i + 4].try_into()?) as usize } else { u16::from_be_bytes(rest[i..i + 2].try_into()?) as usize }; sizes.push(n); tot += n; }
-            for &n in &sizes { d.extend_from_slice(&(n as u16).to_be_bytes()); } d.extend_from_slice(rest.get(off..off + tot).ok_or_else(|| anyhow!("truncated"))?); off += tot; data.push(d); }
-        let planes: Vec<Option<Vec<u8>>> = data.iter().map(|d| decode_plane(d, wu, hu, depth, false)).collect();
+            for y in 0..hu { let i = (c * hu + y) * cs; let n = if big { u32::from_be_bytes(rest.get(i..i + 4).ok_or_else(|| anyhow!("truncated"))?.try_into()?) as usize } else { u16::from_be_bytes(rest.get(i..i + 2).ok_or_else(|| anyhow!("truncated"))?.try_into()?) as usize }; sizes.push(n); tot = tot.checked_add(n).ok_or_else(|| anyhow!("truncated"))?; }
+            // PSB stores 4-byte row counts: re-emit them at the same width (truncating to u16 corrupted every PSB row)
+            for &n in &sizes { if big { d.extend_from_slice(&(n as u32).to_be_bytes()); } else { d.extend_from_slice(&(n as u16).to_be_bytes()); } }
+            d.extend_from_slice(rest.get(off..off.checked_add(tot).ok_or_else(|| anyhow!("truncated"))?).ok_or_else(|| anyhow!("truncated"))?); off += tot; data.push(d); }
+        let planes: Vec<Option<Vec<u8>>> = data.iter().map(|d| decode_plane(d, wu, hu, depth, big)).collect();
         return finish_flat(planes, w, h, path);
     } else { bail!("unsupported merged-image compression {comp}"); }
     let planes: Vec<Option<Vec<u8>>> = data.iter().map(|d| decode_plane(d, wu, hu, depth, big)).collect();
     finish_flat(planes, w, h, path)
 }
 fn finish_flat(planes: Vec<Option<Vec<u8>>>, w: u32, h: u32, path: &Path) -> Result<ImpDoc> {
-    let n = (w * h) as usize; let mut rgba = vec![255u8; n * 4];
+    let n = w as usize * h as usize; let mut rgba = vec![255u8; n * 4];
     let p0 = planes.first().and_then(|p| p.as_ref()).ok_or_else(|| anyhow!("could not decode image"))?;
     for i in 0..n { rgba[i * 4] = p0[i]; rgba[i * 4 + 1] = planes.get(1).and_then(|p| p.as_ref()).map_or(p0[i], |p| p[i]); rgba[i * 4 + 2] = planes.get(2).and_then(|p| p.as_ref()).map_or(p0[i], |p| p[i]); }
     Ok(ImpDoc { width: w, height: h, nodes: vec![ImpNode::Layer { name: path.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default(), opacity: 1.0, hidden: false, blend: Blend::Normal, x: 0, y: 0, w, h, rgba, masks: vec![], clip_base: None }], notes: vec!["flat PSD: imported the merged image".into()] })
