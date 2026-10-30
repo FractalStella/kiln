@@ -325,6 +325,75 @@ vec4 effect(vec2 uv, vec4 c) {
   float al = sat(f * p_density * hb);
   return over(vec4(c_tint * al, al), c);
 }"## },
+    Template { id: "steam", label: "Steam / vapour mist", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
+        desc: "Warm, soft wisps of vapour that rise and curl, like body heat or a hot bath. With 'Rise from the picture' up, the mist only forms above the opaque shapes below the effect (a body, a cup, a vent); at 0 it fills the whole frame. Put it on an effect layer above the characters.",
+        params: &[fp("density", "Density", 0.0, 1.5, 0.7), fp("scale", "Wisp size (higher = smaller)", 1.0, 10.0, 3.2), fp("stretch", "Height (lower = taller wisps)", 0.2, 3.0, 0.6), fp("speed", "Rise speed", 0.0, 1.0, 0.12),
+            fp("curl", "Curl / sway", 0.0, 2.0, 1.0), fp("cutoff", "Thickness (higher = thinner)", 0.2, 0.8, 0.42), fp("soft", "Softness", 0.05, 0.6, 0.3), fp("follow", "Rise from the picture", 0.0, 1.0, 0.7), fp("reach", "Rise height", 0.5, 4.0, 2.0),
+            cp("tint", "Colour", [0.97, 0.93, 0.95])],
+        code: r##"
+vec4 effect(vec2 uv, vec4 c) {
+  float asp = RES.x / RES.y; float t = TIME * p_speed;
+  vec2 p = vec2(uv.x * asp, uv.y);
+  vec2 q = vec2(p.x * p_scale, p.y * p_scale * p_stretch + t);
+  float warp = fbm(q * 0.7 + vec2(4.1, t * 0.5)) - 0.5;
+  vec2 q2 = vec2(q.x + warp * p_curl * 2.0 + sinr(t * 0.6 + p.y * 3.0) * 0.15 * p_curl, q.y * 1.3 + 9.0 - t * 0.35);
+  float n = fbm(q + vec2(warp * p_curl, 0.0)) * 0.6 + fbm(q2) * 0.4;
+  float wisp = smoothstep(p_cutoff, p_cutoff + p_soft, n);
+  float emit = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float a = tex(uv + vec2(0.0, (fi + 1.0) * 0.025 * p_reach)).a;
+    emit = max(emit, a * (1.0 - fi / 8.0));
+  }
+  float src = mix(1.0, emit, p_follow);
+  float al = sat(wisp * src * p_density);
+  vec3 col = c_tint * (0.85 + 0.15 * n);
+  return over(vec4(col * al, al), c);
+}"## },
+    Template { id: "sweat", label: "Sweat / wet skin", group: "Layer", uses_light: false, light: [0.5, 0.5],
+        desc: "Glossy beads of sweat on the opaque parts of the picture, some of them running down in streaks, plus a soft wet sheen. Each bead magnifies the skin under it and has a dark rim and a bright highlight. Works on an effect layer (everything below) or as a layer shader.",
+        params: &[fp("amount", "Bead amount", 0.0, 1.0, 0.35), fp("size", "Bead spacing (px)", 8.0, 90.0, 28.0), fp("bead", "Bead size", 0.3, 2.0, 1.0), fp("run", "Beads that run", 0.0, 1.0, 0.4), fp("run_len", "Run length", 0.2, 1.2, 0.8), fp("run_speed", "Run speed", 0.0, 0.6, 0.12),
+            fp("shine", "Highlight", 0.0, 2.0, 1.0), fp("edge", "Rim darkness", 0.0, 1.0, 0.5), fp("refract", "Magnify skin", 0.0, 1.0, 0.4), fp("wet", "Bead clarity", 0.0, 1.0, 0.6), fp("gloss", "Wet sheen", 0.0, 1.0, 0.25)],
+        code: r##"
+vec4 effect(vec2 uv, vec4 c) {
+  float cs = max(p_size, 6.0);
+  vec2 px = uv * RES;
+  vec2 gi = floor(px / cs);
+  vec3 add = vec3(0.0); float dark = 0.0; vec2 off = vec2(0.0); float wet = 0.0;
+  for (int j = 0; j < 3; j++) {
+    for (int i = 0; i < 3; i++) {
+      vec2 cell = gi + vec2(float(i) - 1.0, float(j) - 1.0);
+      float h1 = hash21(cell + vec2(11.0, 3.0)); float h2 = hash21(cell + vec2(5.0, 17.0)); float h3 = hash21(cell + vec2(23.0, 9.0)); float h4 = hash21(cell + vec2(31.0, 41.0));
+      vec2 cp = (cell + vec2(0.2 + 0.6 * h2, 0.1 + 0.4 * h3)) * cs;
+      float on = tex(cp / RES).a;
+      if (h1 < p_amount && on > 0.5) {
+        float r = cs * (0.1 + 0.14 * h4) * p_bead;
+        float run = 0.0;
+        if (hash21(cell + vec2(2.0, 71.0)) < p_run) { run = fract(TIME * p_run_speed * (0.5 + h3) + h1 * 7.0) * cs * 0.9 * p_run_len; }
+        vec2 pa = px - cp; vec2 ba = vec2(0.0, run);
+        float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+        float dist = length(pa - ba * hh);
+        float rr = r * (0.55 + 0.45 * hh);
+        float cov = 1.0 - smoothstep(rr - 1.0, rr + 1.0, dist);
+        if (cov > 0.0) {
+          vec2 lp = (pa - ba * hh) / max(rr, 1.0);
+          vec2 hv = lp - vec2(-0.35, -0.4);
+          float hl = exp(-3.0 * dot(hv, hv));
+          float rim = smoothstep(0.5, 1.0, length(lp));
+          add = add + vec3(1.0) * hl * cov * p_shine;
+          dark = max(dark, cov * rim * p_edge);
+          off = off + lp * cov * p_refract * rr;
+          wet = max(wet, cov * p_wet);
+        }
+      }
+    }
+  }
+  vec4 base = mix(c, tex(uv - off / RES), sat(wet));
+  float sh = fbm(px / (cs * 2.5) + vec2(TIME * 0.03, 0.0));
+  vec3 gloss = vec3(1.0, 0.97, 0.92) * smoothstep(0.55, 0.85, sh) * p_gloss * c.a;
+  vec3 rgb = base.rgb * (1.0 - sat(dark) * 0.55) + (add + gloss) * c.a;
+  return vec4(rgb, base.a);
+}"## },
     Template { id: "haze", label: "Heat haze / water ripple", group: "Atmosphere", uses_light: true, light: [0.5, 0.5],
         desc: "Wobbling refraction. Haze = rising heat shimmer; Ripple = concentric water rings spreading from the light point.",
         params: &[ch("mode", "Mode", &["Heat haze", "Water ripple"], 0.0), fp("strength", "Strength", 0.0, 0.05, 0.006), fp("scale", "Scale", 1.0, 40.0, 8.0), fp("speed", "Speed", 0.0, 4.0, 1.0), fp("reach", "Ripple reach", 0.2, 6.0, 2.0)],
