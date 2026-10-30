@@ -214,7 +214,7 @@ fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// canvas (effects work in stage coordinates), glTF cannot carry it at all.
 pub fn filter_note(doc: &Doc, glb: bool) -> Option<String> {
     let f = doc.ext.filter_layer.filter(|id| *id < doc.nodes.len() && doc.is_live(*id) && doc.fx.is_effect(*id)); let any = doc.fx.any_effect_active(doc);
-    if glb { return (f.is_some() || any).then(|| "the whole-picture filter / effect layers are not part of glTF (screen effects only render in video / GIF / sprite exports)".to_string()); }
+    if glb { return None; }   // screen effects travel inside the .glb as a live Godot shader (see glb())
     if export_camera(doc).is_some() || !any { return None; }
     Some(if f.is_some() { "the whole-picture filter is on, so frames cover the full canvas instead of the animation's bounds (remove the filter or add a camera for tight frames)" } else { "effect layers are on, so frames cover the full canvas instead of the animation's bounds" }.to_string())
 }
@@ -342,10 +342,11 @@ func _opaque(n: Node) -> void:
 		if c is MeshInstance3D and not _is_fx(c) and c.mesh != null:
 			for i in c.mesh.get_surface_count():
 				var m = c.mesh.surface_get_material(i)
-				if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+				if m is BaseMaterial3D and (m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS):   # glTF BLEND imports as the depth-pre-pass kind
 					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 					m.alpha_scissor_threshold = 0.5
-					m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+					# alpha-to-coverage smooths the cut edges but needs MSAA (without it Forward+ drops the pixels)
+					m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) > 0 else BaseMaterial3D.ALPHA_ANTIALIASING_OFF
 		_opaque(c)
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
@@ -353,7 +354,7 @@ pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_f
 
 /// `<name>.tscn`: the model with the helper script already attached, ready to drag into a scene. `res_dir` = the folder as a `res://` path.
 pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {
-    let stem = name.trim_end_matches(".glb"); let dir = res_dir.trim_end_matches('/');
+    let stem = name.trim_end_matches(".glb"); let dir = res_dir.trim_end_matches('/'); let dir = if dir == "res:" { "res:/" } else { dir };   // the project root is "res://": "res:/" + "/name"
     let mut s = format!("[gd_scene load_steps={} format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{dir}/{name}\" id=\"1_model\"]\n", if with_fx { 3 } else { 2 });
     if with_fx { s.push_str(&format!("[ext_resource type=\"Script\" path=\"{dir}/kiln_fx.gd\" id=\"2_fx\"]\n")); }
     s.push_str(&format!("\n[node name=\"{stem}\" type=\"Node3D\"]\n")); if with_fx { s.push_str("script = ExtResource(\"2_fx\")\n"); }

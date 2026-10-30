@@ -180,3 +180,26 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod export_fixture {
+    use super::*;
+    /// `KILN_FX_OUT=/dir cargo test --release write_godot_fixture -- --ignored`: the witch rig with a few effect layers, exported like the Rig 2D export does (for checking in a real Godot).
+    #[test] #[ignore] fn write_godot_fixture() {
+        let Ok(out) = std::env::var("KILN_FX_OUT") else { return };
+        let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
+        let g = crate::gpu::blend_test::test_gpu().expect("gpu"); let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); let mut doc = crate::doc::Doc::from_gltf_rig(&g, rig);
+        let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
+        if !tpls.is_empty() && tpls[0] != "none" {
+            use crate::{doc::*, gpu::*, model::Blend, rig::*}; let id = doc.nodes.len();
+            let ld = LayerData { w: 1, h: 1, pivot: [0.5, 0.5], src: [0.0, 0.0, 1.0, 1.0], blend: Blend::Normal, tint: [1.0; 3], color: GpuTex::rgba8(&g, 1, 1, &[0, 0, 0, 0]), geo: LayerGeo::new(&g, 1, 1), masks: vec![], clip: None, mesh: Mesh { cols: 1, rows: 1, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(1, 1, &[0, 0, 0, 0]) };
+            doc.nodes.push(Node { name: "Effects".into(), parent: None, hidden: false, xf: Xf::default(), kind: Kind::Layer(ld) }); doc.roots.push(id);
+            let mut st = crate::screenfx::FxStack::new("fx"); for t in &tpls { st.add(t); } doc.fx.effect_layers.insert(id, crate::screenfx::rigdoc::EffectLayer { stack: st, alpha_mask: false });
+        }
+        let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
+        let fx = crate::export::glb_has_fx(&bytes); std::fs::write(format!("{out}/rig.glb"), &bytes).unwrap();
+        if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
+        std::fs::write(format!("{out}/rig.tscn"), crate::export::godot_scene("rig.glb", "res://", fx)).unwrap();
+        eprintln!("canvas {}x{} fx={fx}", doc.width, doc.height);
+    }
+}

@@ -244,7 +244,7 @@ pub fn godot_spatial_stack(items: &[(&Template, &super::stack::FxItem, Option<us
     s.push_str("\nvoid fragment() {\n\tvec2 uv = SCREEN_UV;\n\tvec4 c = tex(uv);\n");
     for (k, (_, _, ch)) in items.iter().enumerate() { let k = k + 1; let call = format!("combine(c, effect{k}(uv, c), f{k}_amount, f{k}_blend, f{k}_mask)");
         match ch { Some(ch) => s.push_str(&format!("\t{{ vec4 c0 = c; c = mix(c0, {call}, fx_mask_at(uv, {ch})); }}\n")), None => s.push_str(&format!("\tc = {call};\n")) } }
-    s.push_str("\tALBEDO = pow(clamp(c.rgb / max(c.a, 0.0001), vec3(0.0), vec3(1.0)), vec3(2.2));\n\tALPHA = 1.0;\n}\n");
+    s.push_str("\tvec3 o = clamp(c.rgb / max(c.a, 0.0001), vec3(0.0), vec3(1.0));\n\tALBEDO = mix(o, pow(o, vec3(2.2)), fx_linear);   // Forward+ / Mobile write linear colour, Compatibility writes the screen colour as it is\n\tALPHA = 1.0;\n}\n");
     s
 }
 fn f(v: f32) -> String { if v.fract() == 0.0 { format!("{v:.1}") } else { format!("{v}") } }
