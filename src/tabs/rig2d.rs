@@ -20,7 +20,7 @@ enum Drag {
 }
 
 pub struct Rig2d {
-    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>, clean: bool, mini: minipv::Mini, text_edit: Option<Id>, text_drag: bool, text_focus: bool, text_preset: String, font_query: String,
+    gpu: Gpu, rs: egui_wgpu::RenderState, comp: Compositor, tex_id: Option<egui::TextureId>, clean: bool, mini: minipv::Mini, pick_rx: Option<mpsc::Receiver<Option<PathBuf>>>, text_edit: Option<Id>, text_drag: bool, text_focus: bool, text_preset: String, font_query: String,
     doc: Option<Doc>, dirty: bool, zoom: f32, pan: egui::Vec2, fit_next: bool, sel: Sel, tool: Tool, mode: Mode, anim: Option<u32>, t: f32, playing: bool,
     fx_on: bool, show_bones: bool, show_mesh: bool, opts: ImportOpts, status: String, loading: Option<(PathBuf, mpsc::Receiver<anyhow::Result<ImpDoc>>, std::time::Instant)>,
     drag: Option<Drag>, pose: Option<Pose>, layer_world: Vec<(Id, Vec<V2>)>, x: timeline::Ext, soft: f32, bind_set: HashSet<u32>, sharp: f32,
@@ -37,7 +37,7 @@ impl Rig2d {
     pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let (gpu, rs) = (gpu.clone(), rs.clone());
         let comp = Compositor::new(&gpu); procs::init(&gpu);
-        Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
+        Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), pick_rx: None, text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
             drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default() }
     }
@@ -47,6 +47,7 @@ impl Rig2d {
         self.status = format!("Loading {}…", path.display()); self.loading = Some((path, rx, std::time::Instant::now()));
     }
     fn poll_loading(&mut self) {
+        if let Some(rx) = &self.pick_rx { match rx.try_recv() { Ok(Some(p)) => { self.pick_rx = None; self.start_open(p); } Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let Some((path, rx, t0)) = &self.loading else { return };
         let res = match rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return, Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("the importer stopped unexpectedly (the file may be corrupt)")) };
         let (path, t0) = (path.clone(), *t0); self.loading = None;
@@ -366,7 +367,7 @@ impl Rig2d {
         let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
         for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
-    fn open_dialog(&mut self) { if let Some(p) = rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file() { self.start_open(p); } }
+    fn open_dialog(&mut self, ctx: &egui::Context) { if self.pick_rx.is_none() { self.pick_rx = Some(super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file())); } }
     fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; } self.tool = t; }
     fn set_mode(&mut self, m: Mode) {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }

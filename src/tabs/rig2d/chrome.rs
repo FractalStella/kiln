@@ -108,7 +108,7 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "IMPORT / EXPORT", |ui| {
-                if theme::icon_text_button(ui, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(); }
+                if theme::icon_text_button(ui, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
                 let r = theme::icon_text_button(ui, "import", "Import", false, "What to bring in the next time you open a file: masks, clipping groups, hidden layers, the paper layer.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
@@ -186,7 +186,7 @@ impl Rig2d {
                 if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} ...", p.file_name().unwrap_or_default().to_string_lossy())); }); }
                 else {
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Open file...").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(); }
+                        if ui.add(egui::Button::new(RichText::new("Open file...").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(ui.ctx()); }
                         ui.label(RichText::new("or drop a PSD, CLIP or PNG anywhere on this window").color(theme::BONE2));
                     });
                 }

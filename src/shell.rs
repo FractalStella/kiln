@@ -59,6 +59,8 @@ fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
 /// Something that replaces / ends the current project: runs right away, or after the Save / Don't save / Cancel prompt when there are unsaved changes.
 #[derive(Clone, Debug)]
 enum Act { New, Open(PathBuf), Recover(PathBuf), Close }
+/// A native file dialog running on its own thread: open a file, or choose where to save (then continue with `Act`).
+enum Dlg { Open, SaveAs(Option<Act>) }
 
 struct Toast { level: Level, msg: String, until: Instant }
 struct AutosaveJob { rx: mpsc::Receiver<Result<(), String>>, handle: Option<std::thread::JoinHandle<()>> }
@@ -97,7 +99,7 @@ pub struct Shell {
     // session
     data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
-    recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
+    dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
     // scripted input
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
 }
@@ -118,7 +120,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            script, input_frame: 0, shot_frame, ready: false, data_dir, session };
+            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None };
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
         else if let Some(p) = s.prefs.last_project.clone().map(PathBuf::from).filter(|p| p.exists() && s.data_dir.is_some()) { s.open_project(&p, false); }
@@ -208,19 +210,38 @@ impl Shell {
         for i in order { let mut cx = cx!(self, 0.0); if self.tabs[i].open_path(&p, &mut cx) { self.cur = i; return; } }
         notify(Level::Warn, format!("No workspace can open {}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())));
     }
+    /// Folder the dialogs start in: the current project's, else the most recent one's.
+    fn dialog_dir(&self) -> Option<PathBuf> { self.project_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).or_else(|| self.prefs.recent.first().and_then(|r| Path::new(r).parent().map(|d| d.to_path_buf()))).filter(|d| d.is_dir()) }
     fn open_dialog(&mut self, ctx: &egui::Context) {
-        let all = ["kiln", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
-        let Some(p) = rfd::FileDialog::new().add_filter("All supported", &all).add_filter("Kiln project", &["kiln"]).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &["png", "jpg", "jpeg"])
-            .add_filter("3D models (.glb .gltf)", &["glb", "gltf"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
-            .add_filter("Godot shaders", &["gdshader"]).add_filter("All files", &["*"]).pick_file() else { return };
-        if p.extension().is_some_and(|e| e == "kiln") { self.request(Act::Open(p), ctx); } else { self.open_path(p); }
+        if self.dlg.is_some() { return; } let start = self.dialog_dir();
+        let rx = crate::tabs::dialog_thread(ctx, move || {
+            let all = ["kiln", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
+            let mut d = rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &["png", "jpg", "jpeg"])
+                .add_filter("3D models and rigs (.glb .gltf)", &["glb", "gltf"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
+                .add_filter("Godot shaders", &["gdshader"]);
+            if let Some(dir) = start { d = d.set_directory(dir); } d.pick_file() });
+        self.dlg = Some((Dlg::Open, rx));
     }
-    fn save_project(&mut self, as_new: bool) -> bool {
-        let path = match (&self.project_path, as_new) { (Some(p), false) => Some(p.clone()), _ => {
-            let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("untitled.kiln".to_string(), |n| n.to_string_lossy().to_string());
-            let mut d = rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).set_file_name(name); if let Some(dir) = self.project_path.as_ref().and_then(|p| p.parent()) { d = d.set_directory(dir); }
-            d.save_file().map(|p| if p.extension().is_some_and(|e| e == "kiln") { p } else { p.with_extension("kiln") }) } };
-        match path { Some(p) => self.save_to(p), None => false }
+    fn begin_save_dialog(&mut self, ctx: &egui::Context, after: Option<Act>) {
+        if self.dlg.is_some() { return; } let start = self.dialog_dir();
+        let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("untitled.kiln".to_string(), |n| n.to_string_lossy().to_string());
+        let rx = crate::tabs::dialog_thread(ctx, move || { let mut d = rfd::FileDialog::new().add_filter("Kiln project", &["kiln"]).set_file_name(name); if let Some(dir) = start { d = d.set_directory(dir); } d.save_file() });
+        self.dlg = Some((Dlg::SaveAs(after), rx));
+    }
+    /// Collect the result of a dialog that finished since the last frame.
+    fn poll_dialog(&mut self, ctx: &egui::Context) {
+        let Some((_, rx)) = &self.dlg else { return };
+        let res = match rx.try_recv() { Ok(r) => r, Err(std::sync::mpsc::TryRecvError::Empty) => { ctx.request_repaint_after(std::time::Duration::from_millis(120)); return } Err(_) => None };
+        let Some((kind, _)) = self.dlg.take() else { return };
+        let Some(p) = res else { return };
+        match kind {
+            Dlg::Open => { if p.extension().is_some_and(|e| e == "kiln") { self.request(Act::Open(p), ctx); } else { self.open_path(p); } }
+            Dlg::SaveAs(after) => { let p = if p.extension().is_some_and(|e| e == "kiln") { p } else { p.with_extension("kiln") }; if self.save_to(p) { if let Some(a) = after { self.perform(a, ctx); } } }
+        }
+    }
+    /// Save to the known path now, or ask where first (the dialog is asynchronous: returns false until the file is written).
+    fn save_project(&mut self, ctx: &egui::Context, as_new: bool) -> bool {
+        match (&self.project_path, as_new) { (Some(p), false) => { let p = p.clone(); self.save_to(p) } _ => { self.begin_save_dialog(ctx, None); false } }
     }
     fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now(); let (mut entries, texs) = self.collect_entries(); entries.extend(encode_shared(texs));
@@ -300,7 +321,7 @@ impl Shell {
             });
             if choice.is_none() && m.should_close() { choice = Some(2); }
             match choice {
-                Some(0) => { if self.save_project(false) { self.unsaved = None; self.perform(act, ctx); } }
+                Some(0) => { if self.project_path.is_some() { if self.save_project(ctx, false) { self.unsaved = None; self.perform(act, ctx); } } else { self.unsaved = None; self.begin_save_dialog(ctx, Some(act)); } }
                 Some(1) => { self.unsaved = None; self.perform(act, ctx); }
                 Some(2) => { if let Act::Recover(p) = act { self.recover.insert(0, p); } self.unsaved = None; }
                 _ => {}
@@ -375,8 +396,8 @@ impl Shell {
                     let b = |ui: &mut egui::Ui, l: &str, tip: &str| ui.add_sized([112.0, 24.0], egui::Button::new(l)).on_hover_text(tip).clicked();
                     if b(ui, "New", "New project  (Ctrl+N)\nAsks to save unsaved changes first") { self.request(Act::New, ctx); }
                     if b(ui, "Open...", "Open a project or import a file  (Ctrl+O)") { self.open_dialog(ctx); }
-                    if b(ui, "Save", "Save the project  (Ctrl+S)") { self.save_project(false); }
-                    if b(ui, "Save as...", "Save under a new name  (Ctrl+Shift+S)") { self.save_project(true); }
+                    if b(ui, "Save", "Save the project  (Ctrl+S)") { self.save_project(ctx, false); }
+                    if b(ui, "Save as...", "Save under a new name  (Ctrl+Shift+S)") { self.save_project(ctx, true); }
                     let recent: Vec<String> = self.prefs.recent.clone();
                     ui.add_enabled_ui(!recent.is_empty(), |ui| { ui.menu_button("Recent", |ui| {
                         let mut pick = None;
@@ -419,7 +440,7 @@ impl eframe::App for Shell {
         let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
         if !modal {
             if kn { self.request(Act::New, ctx); } if ko { self.open_dialog(ctx); }
-            if kss { self.save_project(true); } else if ks { self.save_project(false); }
+            if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); }
         }
         if kf1 { self.help = !self.help; }
         // ---- close with unsaved changes
@@ -442,6 +463,7 @@ impl eframe::App for Shell {
         if self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
         self.poll_autosave(false);
         if self.session.is_some() && self.baseline.is_some() && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
+        self.poll_dialog(ctx);
         if self.data_dir.is_some() { self.update_title(ctx); }
         // ---- headless testing
         let shoot = |p: PathBuf, exit: bool| screenshot(ctx, p, exit);

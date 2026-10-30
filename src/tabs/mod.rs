@@ -112,6 +112,11 @@ pub fn flush_status(s: &mut String) { if !s.is_empty() { let m = std::mem::take(
 static KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
 /// Register a custom widget id that edits with the keyboard while focused (tracker grid, piano roll ...). The shell normally drops focus that a
 /// click left on a non-text widget (so a focused button does not swallow Space / tab hotkeys); registered ids keep it.
+/// Run a blocking native file dialog on its own thread and get the result through a channel. Dialogs opened on the UI thread block the event loop, and on Wayland
+/// the compositor then offers to terminate the "unresponsive" app; the window repaints when the result arrives.
+pub fn dialog_thread<T: Send + 'static>(ctx: &egui::Context, f: impl FnOnce() -> T + Send + 'static) -> std::sync::mpsc::Receiver<T> {
+    let (tx, rx) = std::sync::mpsc::channel(); let ctx = ctx.clone(); std::thread::spawn(move || { let _ = tx.send(f()); ctx.request_repaint(); }); rx
+}
 pub fn keyboard_owner(id: egui::Id) { if let Ok(mut v) = KEY_OWNERS.lock() { if !v.contains(&id) { v.push(id); } } }
 pub fn is_keyboard_owner(id: egui::Id) -> bool { KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)) }
 
