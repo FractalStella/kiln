@@ -133,7 +133,7 @@ impl FxLab {
         self.cur = (v["cur"].as_u64().unwrap_or(0) as usize).min(self.stacks.len().saturating_sub(1)); self.sel_light = None;
     }
     #[cfg(test)] pub fn set_time(&mut self, t: f32, play: bool) { self.time = t; self.play = play; }
-    pub fn select_template_for_test(&mut self, tpl: &str) { let mut s = FxStack::new(tpl); s.add(tpl); self.stacks.push(s); self.cur = self.stacks.len() - 1; }
+    #[cfg(test)] pub fn select_template_for_test(&mut self, tpl: &str) { let mut s = FxStack::new(tpl); s.add(tpl); self.stacks.push(s); self.cur = self.stacks.len() - 1; }
 
     fn left(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0); ui.label(RichText::new("SCREEN FX STACKS").strong());

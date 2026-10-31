@@ -130,7 +130,7 @@ impl FxRenderer {
         self.record(enc, &fp.stack, &color.view, (color.w, color.h), fp.time, &dst, true, true); dst
     }
     /// Pure helper: `render(stack, input, time) -> texture` (straight-alpha RGBA16F in, premultiplied RGBA16F out).
-    pub fn render(&mut self, stack: &FxStack, input: &GpuTex, time: f32) -> wgpu::Texture {
+    #[cfg(test)] pub fn render(&mut self, stack: &FxStack, input: &GpuTex, time: f32) -> wgpu::Texture {
         let (w, h) = (input.w, input.h);
         let tex = self.g.device.create_texture(&wgpu::TextureDescriptor { label: Some("fx-out"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: FX_FMT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });

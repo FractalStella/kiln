@@ -124,7 +124,7 @@ pub fn project_face(m: &EMesh, f: &Face, scl: P3, tw: u32, th: u32, texel: f32) 
     }).collect()
 }
 /// Re-project every `auto` face (parallel). `tex_size` maps a material id to its texture size.
-pub fn project_all(m: &mut EMesh, scl: P3, tex_size: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), texel: f32) {
+#[cfg(test)] pub fn project_all(m: &mut EMesh, scl: P3, tex_size: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), texel: f32) {
     let uvs: Vec<Option<Vec<[f32; 2]>>> = m.faces.par_iter().map(|f| if f.tx.auto { let (w, h) = tex_size(f.m); Some(project_face(m, f, scl, w, h, texel)) } else { None }).collect();
     for (f, u) in m.faces.iter_mut().zip(uvs) { if let Some(u) = u { f.uv = u; } }
 }
@@ -553,7 +553,7 @@ pub fn verts_of_edges(es: &HashSet<Edge>) -> HashSet<u32> { let mut r = HashSet:
 pub fn edges_of_verts(m: &EMesh, vs: &HashSet<u32>) -> HashSet<Edge> {
     m.faces.par_iter().flat_map_iter(|f| { let n = f.v.len(); (0..n).filter_map(move |k| { let (a, b) = (f.v[k], f.v[(k + 1) % n]); if vs.contains(&a) && vs.contains(&b) { Some(edge_key(a, b)) } else { None } }) }).collect::<Vec<_>>().into_iter().collect()
 }
-pub fn faces_of_edges(m: &EMesh, es: &HashSet<Edge>) -> HashSet<usize> {
+#[cfg(test)] pub fn faces_of_edges(m: &EMesh, es: &HashSet<Edge>) -> HashSet<usize> {
     m.faces.par_iter().enumerate().filter(|(_, f)| { let n = f.v.len(); (0..n).any(|k| es.contains(&edge_key(f.v[k], f.v[(k + 1) % n]))) }).map(|(i, _)| i).collect()
 }
 pub fn connected_faces(m: &EMesh, start: usize) -> HashSet<usize> {

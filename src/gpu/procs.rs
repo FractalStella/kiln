@@ -11,10 +11,10 @@ pub const MAX_PTS: usize = 512;
 
 /// One tapered capsule of the liquid field, in target pixels (y down).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Prim { pub a: [f32; 2], pub b: [f32; 2], pub r0: f32, pub r1: f32, pub k: f32 }
+#[cfg(test)] pub struct Prim { pub a: [f32; 2], pub b: [f32; 2], pub r0: f32, pub r1: f32, pub k: f32 }
 /// Liquid look: base colour, opacity, specular strength, rim darkening, smooth-union width in px.
 #[derive(Clone, Copy, Debug)]
-pub struct LiquidStyle { pub color: [f32; 3], pub opacity: f32, pub gloss: f32, pub edge_dark: f32, pub blend: f32 }
+#[cfg(test)] pub struct LiquidStyle { pub color: [f32; 3], pub opacity: f32, pub gloss: f32, pub edge_dark: f32, pub blend: f32 }
 /// One mask shape in target pixels. `kind` 0 = closed polygon, 1 = brush strokes (points flagged `brk` start a new stroke).
 #[derive(Clone, Debug)]
 pub struct MaskShape { pub pts: Vec<([f32; 2], bool)>, pub kind: u8, pub radius: f32, pub feather: f32, pub mode: u8, pub invert: bool, pub new_stack: bool }
@@ -69,7 +69,7 @@ impl Procs {
     fn ubuf(&self, bytes: &[u8]) -> wgpu::Buffer { self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: wgpu::BufferUsages::UNIFORM }) }
 
     /// Render the liquid field (`prims`, target px) into `t` (must be a render target).
-    pub fn render_liquid(&self, t: &GpuTex, prims: &[Prim], st: &LiquidStyle) {
+    #[cfg(test)] pub fn render_liquid(&self, t: &GpuTex, prims: &[Prim], st: &LiquidStyle) {
         let n = prims.len().min(MAX_PRIMS); let mut b = Vec::with_capacity(48 + 768 * 16);
         f32b(&mut b, &[t.w as f32, t.h as f32]); u32b(&mut b, &[n as u32, 0]);
         f32b(&mut b, &[st.color[0], st.color[1], st.color[2], st.opacity]); f32b(&mut b, &[st.gloss, st.edge_dark, st.blend, 0.0]);

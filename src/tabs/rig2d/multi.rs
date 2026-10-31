@@ -13,7 +13,7 @@ impl Rig2d {
         let sn = self.sel_items().0; if sn.len() > 1 && sn.contains(&id) { let l = self.layers_under(&sn); if !l.is_empty() { return l; } } vec![id]
     }
     /// Bone names a layer is skinned to (empty = not bound).
-    pub(super) fn bound_bone_names(&self, id: Id) -> Vec<String> {
+    #[cfg(test)] pub(super) fn bound_bone_names(&self, id: Id) -> Vec<String> {
         let Some(bd) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()) else { return vec![] };
         bd.used().iter().map(|b| self.bone_name(*b)).collect()
     }

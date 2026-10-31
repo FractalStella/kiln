@@ -220,7 +220,7 @@ impl Rig2d {
         if let Some(i) = siblings.iter().position(|x| *x == id) { let j = i as i32 + dir; if j >= 0 && (j as usize) < siblings.len() { siblings.swap(i, j as usize); } }
         self.commit();
     }
-    fn reparent(&mut self, id: Id, new_parent: Option<Id>) {
+    #[cfg(test)] fn reparent(&mut self, id: Id, new_parent: Option<Id>) {
         let Some(doc) = self.doc.as_mut() else { return };
         if doc.ext.scene.attach.contains_key(&id) { doc.set_attach(&[id], None); }   // detach first (keeps the position) so the move below starts from the real parent frame
         let mut p = new_parent; while let Some(x) = p { if x == id { return; } p = doc.nodes[x].parent; }       // no cycles

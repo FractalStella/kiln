@@ -42,7 +42,7 @@ pub struct AnimateTab {
 // ---------------------------------------------------------------- pose helpers (pure-ish, unit tested)
 /// Shape-key blended copy of an object's mesh: `base + sum(w_i * (key_i - base))`. (The viewport / picker blend on their own from the
 /// weights; this is for code that needs the blended geometry as a mesh.)
-pub fn blend_mesh(o: &Object) -> EMesh {
+#[cfg(test)] pub fn blend_mesh(o: &Object) -> EMesh {
     let mut m = (*o.mesh).clone(); let n = m.verts.len();
     for mo in o.morphs.iter().filter(|mo| mo.weight != 0.0 && mo.verts.len() == n) { let w = mo.weight; for (i, v) in m.verts.iter_mut().enumerate() { let (b, k) = (o.mesh.verts[i], mo.verts[i]); for c in 0..3 { v[c] += w * (k[c] - b[c]); } } }
     m

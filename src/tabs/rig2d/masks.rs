@@ -71,7 +71,7 @@ pub fn pack(defs: &[&MaskDef], pose: &Pose, to_px: &dyn Fn(V2) -> V2, origin: V2
     let init = outside_value(&kept, &flags); (out, init)
 }
 /// Bounding box of everything the shapes can cover in target pixels (x0, y0, x1, y1), including feather and brush radius.
-pub fn px_bounds(shapes: &[MaskShape]) -> Option<[f32; 4]> {
+#[cfg(test)] pub fn px_bounds(shapes: &[MaskShape]) -> Option<[f32; 4]> {
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for s in shapes { let pad = s.radius + s.feather + 2.0; for (p, _) in &s.pts { b = [b[0].min(p[0] - pad), b[1].min(p[1] - pad), b[2].max(p[0] + pad), b[3].max(p[1] + pad)]; } }
     if b[0] > b[2] { None } else { Some(b) }

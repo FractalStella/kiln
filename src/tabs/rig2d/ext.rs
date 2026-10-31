@@ -79,7 +79,7 @@ fn node_animated(doc: &Doc, mut id: Option<usize>) -> bool {
 }
 impl Doc {
     /// The deform group (see multi.rs) that layer / group `id` belongs to: its nearest ancestor that is one.
-    pub fn deform_group_of(&self, id: usize) -> Option<usize> {
+    #[cfg(test)] pub fn deform_group_of(&self, id: usize) -> Option<usize> {
         let mut p = self.nodes.get(id)?.parent; let mut n = 0; while let Some(x) = p { if self.ext.deform.contains(&x) { return Some(x); } p = self.nodes.get(x)?.parent; n += 1; if n > 64 { break; } } None
     }
     /// Keep every deform group skinned to ONE bone set: the union of the (still existing) bones its layers use, plus `added` when that new

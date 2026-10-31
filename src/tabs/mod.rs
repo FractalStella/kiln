@@ -154,9 +154,9 @@ pub trait Tab: AsAnyMut {
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
 }
 
-/// Placeholder for tabs that are not ported yet.
-pub struct Placeholder { pub id: &'static str, pub title: &'static str }
-impl Tab for Placeholder {
+/// Minimal tab used by the tab-registry tests.
+#[cfg(test)] pub struct Placeholder { pub id: &'static str, pub title: &'static str }
+#[cfg(test)] impl Tab for Placeholder {
     fn id(&self) -> &'static str { self.id }
     fn title(&self) -> &'static str { self.title }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) { ui.centered_and_justified(|ui| { ui.label(format!("{} — not ported to the native app yet", self.title)); }); }

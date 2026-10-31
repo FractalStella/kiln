@@ -5,7 +5,7 @@ GPU-native rewrite of Kiln. `./install.sh` builds a release binary and installs 
 Tabs (all ported): RIG 2D, BUILD (3D), WORLD, ANIMATE (3D), PAINT, GENERATE, PATTERNS, SHADERS, ANIM NODES, DIALOGUE, MUSIC, LIBRARY.
 Ctrl+O / Ctrl+S open and save a `.kiln` project (a zip holding every tab's data plus the shared texture library).
 
-Testing: `kiln-rs --tab <id> --auto-shot out.png` (add `KILN_SCENARIO=1` for the tab's scripted session; Rig 2D needs a file argument), `kiln-rs --probe file`, `kiln-rs --shot in out.png`, `cargo test --release` (148 tests).
+Testing: `kiln-rs --tab <id> --auto-shot out.png` (add `KILN_SCENARIO=1` for the tab's scripted session; Rig 2D needs a file argument), `kiln-rs --probe file`, `kiln-rs --shot in out.png`, `cargo test --release`.
 ## Session handling
 The window size/position, current tab and last project are remembered in `~/.local/share/kiln-native/prefs.json` (override the directory with `KILN_DATA_DIR`; headless runs with `--auto-shot` / `KILN_INPUT` persist nothing unless it is set). The project autosaves every 2 minutes to `autosave.kiln` in that directory when it changed; the next start offers to recover it. Closing with unsaved changes asks Save / Discard / Cancel. F1 opens a Help overlay (each tab's `Tab::help()`).
 
@@ -43,7 +43,7 @@ Theme: `src/theme.rs` ("Forge": charcoal + ember, Chakra Petch / JetBrains Mono 
 - **Manga / screentone ink** (group Stylize): inked edges, rotated screentone dots for mid tones, hatching / cross-hatching / solid ink shadows, paper grain, optional colour. Use it on a Rig 2D effect layer above the background layers.
 Wallpaper-Engine-style post effects (god rays, bloom, lens flare, rain, snow, petals, fog, CRT, VHS, glitch, DoF, aurora, colour grade, outline/shadow/glow...). Each template is written once in a small GLSL-like dialect (`lang.rs`, catalogue in `lib.rs`) that is translated to WGSL (wgpu preview + Rig 2D compositor) and to Godot 4 `canvas_item` text (ColorRect + `hint_screen_texture`). `render.rs` runs a stack with cached pipelines and ping-pong targets; slider changes only rewrite a uniform block.
 - SHADERS tab > "Screen FX": browse templates, build stacks, live preview on a demo scene or any library texture (drag the light handle), export `.gdshader` + `.tres` + `.tscn` per stack; stacks are saved in the project (`shaders/screenfx.json`) and published via `screenfx::published_stacks()`.
-- RIG 2D: "+ Effect" adds an effect layer (adjustment layer: applies to everything below it in the scene; opacity = Alpha, blend mode, mask by alpha); any layer can get its own stack in the inspector ("Shader / FX"), from a Screen FX stack or a 3D ShaderDef converted to 2D (`fx_layers::shader_picker`). Effect parameters and light positions are keyframed with the `key` buttons (stored as `Anim::params`). Sprite sheet / PNG / GIF / APNG / video exports go through the compositor, so effects are included (effect layers render the whole document frame); .glb cannot hold them and offers to bake instead.
+- RIG 2D: "+ Effect" adds an effect layer (adjustment layer: applies to everything below it in the scene; opacity = Alpha, blend mode, mask by alpha); any layer can get its own stack in the inspector ("Shader / FX"), from a Screen FX stack or a 3D ShaderDef converted to 2D (`fx_layers::shader_picker`). Effect parameters and light positions are keyframed with the `key` buttons (stored as `Anim::params`). Sprite sheet / PNG / GIF / APNG / video exports go through the compositor, so effects are included (effect layers render the whole document frame); the Godot export carries them live (see "Godot export" below).
 - Validation: `cargo test --release screenfx` (every template through naga and as a real wgpu pipeline, compositor pixel tests). Godot check: `KILN_FX_DUMP=dir cargo test --release dump_godot -- --ignored`, then run `tests/godot_fx/check.gd` in a Godot 4 project with the dumped files (`godot --headless -s check.gd`; compile errors print as SHADER ERROR).
 ## Rig 2D: meshes, weights, physics, keys, curves
 - **Mesh tool (M)**: select a layer, drag its vertex dots (soft radius + smooth/linear/sharp falloff drawn live). Inspector `Mesh & skin`: `Grid` (cell px) or `Tight` (contour-fitted triangles around the opaque pixels: detail / density / margin sliders, generated on the CPU with rayon, `src/rig/meshgen.rs`). Meshes are indexed triangle meshes (`Mesh.rest/tris`), skin, deform keys and glTF export work for both.
@@ -96,3 +96,13 @@ DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (
 - The app checks the latest release at start (not for builds run from `target/`), shows "Update to x.y.z" under the workspace rail, downloads the
   binary for this platform next to the running one, swaps it in and restarts on request (`src/update.rs`). Click the version label to check by hand.
 - Windows keeps its settings in `%APPDATA%\Kiln`.
+
+## Godot export (Rig 2D and 3D bundles)
+- Rig 2D "Godot" export writes `rig2d.glb`, `rig2d.tscn` (drag it into a scene) and, when needed, `kiln_fx.gd` plus `rig2d_sfx/*.wav`.
+- Screen effects travel as shader passes in the glTF extras of a `Kiln_FX` marker node; `kiln_fx.gd` renders a hidden copy of the model in
+  per-slice SubViewports (layers between two effect layers are one slice, so an effect only changes what is below it), runs each effect as a
+  pass and shows the result on a canvas-sized plane. Every frame the copy mirrors the original's bone poses, node transforms, visibility and
+  material overrides, so animate and edit the ORIGINAL model as usual (AnimationPlayer blends, AnimationTree and scripts all show).
+- Clip sounds travel as an event table on a `Kiln_SFX` node; the same script plays them when the AnimationPlayer passes their time
+  (exports: `sfx_bus`, `sfx_3d`, `sfx_in_editor`). 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
+- Compatibility renderer matches Kiln closely; Forward+ renders bright effects over bloom somewhat dimmer (see docs/AUDIT.md P0.3).

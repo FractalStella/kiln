@@ -205,7 +205,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
     changed
 }
 
-/// Under the .glb button: effects cannot be exported to glTF; offers to bake instead. Returns the export kind to run (1 sheet, 3 GIF).
+/// Under the .glb button: plain .glb files cannot hold live effects (the Godot export carries them); offers a baked sheet / GIF instead. Returns the export kind to run (1 sheet, 3 GIF).
 pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;

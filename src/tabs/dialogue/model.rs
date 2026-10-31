@@ -68,7 +68,7 @@ impl Node {
         n
     }
     /// Output ports as (port id, label).
-    pub fn ports(&self) -> Vec<(String, String)> {
+    #[cfg(test)] pub fn ports(&self) -> Vec<(String, String)> {
         match self.ty {
             Ty::Start | Ty::Line | Ty::Set | Ty::Call | Ty::Wait => vec![("next".into(), "next".into())],
             Ty::Condition => vec![("t".into(), "true".into()), ("f".into(), "false".into())],

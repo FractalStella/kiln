@@ -31,7 +31,7 @@ impl Liquid {
     fn amt(&self) -> f32 { 0.55 + 0.45 * self.amount.max(0.0) }
     /// Ribbon radius scale including the amount of liquid.
     pub fn radius(&self) -> f32 { self.thickness.max(1.0) * self.amt() }
-    pub fn path_len(&self) -> f32 { self.path.windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum() }
+    #[cfg(test)] pub fn path_len(&self) -> f32 { self.path.windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum() }
     /// Bounding box (x0, y0, x1, y1; local y up) of everything the effect can draw, padded.
     pub fn bounds(&self) -> [f32; 4] { super::liquid2::bounds(self) }
     /// Pixel size of the layer texture.

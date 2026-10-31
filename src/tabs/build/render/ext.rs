@@ -220,7 +220,7 @@ impl Renderer {
     pub fn paint_apply(&mut self, dabs: &[Dab], rgb: [f32; 3], erase: bool) { if let Some(c) = &mut self.x.paint { c.apply(&self.g, &self.x.paint_pipe, dabs, rgb, erase); } }
     /// Finish: read the canvas back. The caller stores it with `Shared::update_texture` (bumping the revision, which refreshes mips here).
     pub fn paint_end(&mut self) -> Option<(u32, u32, u32, Vec<u8>)> { let c = self.x.paint.take()?; let px = c.read_back(&self.g); Some((c.tex_id, c.w, c.h, px)) }
-    pub fn paint_dabs_applied(&self) -> u64 { self.x.paint.as_ref().map(|c| c.dabs_applied).unwrap_or(0) }
+    #[cfg(test)] pub fn paint_dabs_applied(&self) -> u64 { self.x.paint.as_ref().map(|c| c.dabs_applied).unwrap_or(0) }
 }
 
 #[cfg(test)]

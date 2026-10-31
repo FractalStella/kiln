@@ -14,7 +14,7 @@ pub struct XRow { pub label: String, pub kind: XKind, pub keys: Vec<(f32, Option
 pub fn xkeys_mut(a: &mut Anim, k: XKind) -> Option<&mut Vec<Key>> {
     match k { XKind::Vis(i) => a.nodes.get_mut(&i).map(|t| &mut t.vis), XKind::Sw(i) => a.nodes.get_mut(&i).map(|t| &mut t.sw), XKind::Drv(d, ax) => a.params.get_mut(&param_name(d, ax)) }
 }
-pub fn xkeys(a: &Anim, k: XKind) -> &[Key] {
+#[cfg(test)] pub fn xkeys(a: &Anim, k: XKind) -> &[Key] {
     match k { XKind::Vis(i) => a.nodes.get(&i).map_or(&[][..], |t| &t.vis), XKind::Sw(i) => a.nodes.get(&i).map_or(&[][..], |t| &t.sw), XKind::Drv(d, ax) => a.params.get(&param_name(d, ax)).map_or(&[][..], |v| v) }
 }
 /// Move the selected extra keys by `dt` (clamped to the clip, keys landing on others replace them). Returns the shift applied.
@@ -54,7 +54,7 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     /// "Key visibility": record the current visibility of the selection at the playhead.
-    pub(super) fn key_visibility(&mut self) {
+    #[cfg(test)] pub(super) fn key_visibility(&mut self) {
         let Sel::Node(id) = self.sel else { self.status = "Select a layer or group first".into(); return };
         if self.mode != Mode::Animate { self.set_mode(Mode::Animate); }
         let v = self.own_visible(id); self.set_visible(id, v); self.status = format!("visibility key at {:.2}s ({})", self.t, if v { "shown" } else { "hidden" });

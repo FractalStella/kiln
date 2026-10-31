@@ -19,7 +19,7 @@ impl Ease {
 pub struct Key { pub t: f32, pub v: [f32; 3], #[serde(default)] pub e: Ease }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum Kind { Pos, Rot, Scl }
+#[cfg(test)] pub enum Kind { Pos, Rot, Scl }
 /// A keyed channel of a track.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Chan { Pos, Rot, Scl, Morph(String) }

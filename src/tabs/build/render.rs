@@ -592,7 +592,7 @@ impl Renderer {
         let data = slice.get_mapped_range().unwrap(); let res: Vec<bool> = bytemuck::pod_collect_to_vec::<u8, u32>(&data).iter().map(|v| *v != 0).collect(); drop(data); rb.unmap(); res
     }
     /// Read the displayed viewport back as tightly packed RGBA8 (for headless screenshots / tests).
-    pub fn read_viewport(&self) -> Option<(u32, u32, Vec<u8>)> {
+    #[cfg(test)] pub fn read_viewport(&self) -> Option<(u32, u32, Vec<u8>)> {
         let t = self.target.as_ref()?; let (w, h) = (t.w, t.h); let bpr = (w * 4 + 255) / 256 * 256; let d = &self.g.device;
         let rb = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
         let mut enc = d.create_command_encoder(&Default::default());
