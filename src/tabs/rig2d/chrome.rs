@@ -28,17 +28,18 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
 pub fn chan_name(c: Chan) -> &'static str { match c { Chan::X => "Position X", Chan::Y => "Position Y", Chan::Rot => "Rotation °", Chan::Sx => "Scale X", Chan::Sy => "Scale Y", Chan::Alpha => "Opacity" } }
 pub fn chan_help(c: Chan) -> &'static str { match c { Chan::X => "Horizontal position relative to the parent (document units, right is positive)", Chan::Y => "Vertical position relative to the parent (up is positive)", Chan::Rot => "Rotation around the pivot in degrees (counter-clockwise is positive)", Chan::Sx => "Horizontal scale, 1 = original size (negative flips)", Chan::Sy => "Vertical scale, 1 = original size (negative flips)", Chan::Alpha => "Opacity, 1 = fully visible" } }
 
+thread_local! { static COMPACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 fn cluster(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 1.0; ui.label(RichText::new(title).size(9.5).extra_letter_spacing(1.4).color(theme::BONE3)); ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); }); });
+    ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 1.0; if !COMPACT.with(|c| c.get()) { ui.add(egui::Label::new(RichText::new(title).size(9.5).extra_letter_spacing(1.4).color(theme::BONE3)).extend()); } ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); }); });
 }
 fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response { if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) } }
 fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some(); let compact = ui.available_width() < 1240.0;   // narrow window: labelled buttons become icons (tooltips keep the names)
-        // clusters wrap onto a second row on narrow windows instead of running off the right edge
-        ui.horizontal_wrapped(|ui| {
+        let has = self.doc.is_some(); let compact = ui.available_width() < 1240.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));   // narrow window: labelled buttons become icons (tooltips keep the names), very narrow: no cluster titles
+        // one row: on narrow windows the labelled buttons turn into icons, cluster titles go and the row scrolls sideways if it still does not fit
+        egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
             cluster(ui, "TOOLS", |ui| {
                 for (t, g, title, key, desc) in [
@@ -122,7 +123,7 @@ impl Rig2d {
                 let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "export", "Export", false, "Export the rig: Godot .glb model, sprite sheet, PNG frames, GIF, APNG or video."));
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_ui(ui); });
             });
-        });
+        }));
     }
 
     /// Export settings and buttons (the toolbar Export menu).
@@ -166,7 +167,7 @@ impl Rig2d {
         let (last, since): (String, f64) = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
         let since = if last != self.status { ui.ctx().data_mut(|d| d.insert_temp(key, (self.status.clone(), now))); now } else { since };
         let fresh = !self.status.is_empty() && now - since < 6.0; if fresh { ui.ctx().request_repaint_after(std::time::Duration::from_millis(500)); }
-        egui::Panel::bottom("status").show(ui, |ui| {
+        egui::Panel::bottom("status").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 if fresh { ui.label(RichText::new("●").color(theme::EMBER_HI)); ui.label(RichText::new(&self.status).color(theme::BONE)); }
                 else { ui.label(RichText::new(">").strong().color(theme::EMBER_HI)); ui.label(RichText::new(self.coach()).color(theme::BONE2)).on_hover_text(&self.status); }

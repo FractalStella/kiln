@@ -33,6 +33,13 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
     out
 }
 pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
+/// Inter Medium (buttons, emphasis) and Chakra Petch (display: workspace names, big numbers).
+pub fn medium() -> FontFamily { FontFamily::Name("medium".into()) }
+pub fn display() -> FontFamily { FontFamily::Name("display".into()) }
+/// Forge 2 floating panel: a rounded, softly shadowed card with a hairline edge; the stage (`INK0`) shows in the margin around it.
+pub fn card() -> egui::Frame { egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(5)).corner_radius(CornerRadius::same(10)).stroke(Stroke::new(1.0, a(BONE, 16))).shadow(Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(100) }) }
+/// A slimmer card for bars (toolbar, status).
+pub fn bar_card() -> egui::Frame { card().inner_margin(egui::Margin::symmetric(8, 4)) }
 
 pub fn apply(ctx: &egui::Context) {
     // ---- fonts
@@ -40,7 +47,12 @@ pub fn apply(ctx: &egui::Context) {
     fonts.font_data.insert("petch".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf")).into());
     fonts.font_data.insert("petch-semi".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-SemiBold.ttf")).into());
     fonts.font_data.insert("jbmono".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/JetBrainsMono.ttf")).into());
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "petch".into());
+    // Forge 2: Inter (highly legible at 12-13 px) for body text, labels and fields; Chakra Petch stays the display face (headings, `semibold()`)
+    fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into());
+    fonts.font_data.insert("inter-med".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf")).into());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
+    fonts.families.insert(FontFamily::Name("medium".into()), vec!["inter-med".into(), "inter".into()]);
+    fonts.families.insert(FontFamily::Name("display".into()), vec!["petch".into(), "inter".into()]);
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "jbmono".into());
     fonts.families.insert(semibold(), vec!["petch-semi".into(), "petch".into()]);
     ctx.set_fonts(fonts);
@@ -48,26 +60,28 @@ pub fn apply(ctx: &egui::Context) {
     // ---- text
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(15.0, semibold())), (TextStyle::Body, FontId::new(13.5, FontFamily::Proportional)), (TextStyle::Button, FontId::new(13.5, FontFamily::Proportional)),
-        (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace)),
+        (TextStyle::Heading, FontId::new(15.0, semibold())), (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)), (TextStyle::Button, FontId::new(13.0, FontFamily::Name("medium".into()))),
+        (TextStyle::Small, FontId::new(11.0, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ].into();
-    style.spacing.item_spacing = vec2(7.0, 5.0); style.spacing.button_padding = vec2(9.0, 4.0); style.spacing.interact_size = vec2(34.0, 23.0);
+    style.spacing.item_spacing = vec2(6.0, 6.0); style.spacing.button_padding = vec2(10.0, 4.0); style.spacing.interact_size = vec2(34.0, 24.0);
     style.spacing.slider_width = 130.0; style.spacing.indent = 14.0; style.spacing.scroll.bar_width = 8.0; style.spacing.scroll.floating = false;
 
     // ---- colour
     let v = &mut style.visuals; *v = egui::Visuals::dark();
     v.override_text_color = None; v.panel_fill = INK1; v.window_fill = INK2; v.extreme_bg_color = INK0; v.faint_bg_color = INK2; v.code_bg_color = INK0;
-    v.window_stroke = Stroke::new(1.0, EMBER_DIM); v.hyperlink_color = TEAL; v.warn_fg_color = EMBER_HI; v.error_fg_color = RUST;
-    v.window_corner_radius = CornerRadius::same(2); v.menu_corner_radius = CornerRadius::same(2);
-    v.window_shadow = Shadow { offset: [5, 5], blur: 0, spread: 0, color: Color32::from_black_alpha(170) }; v.popup_shadow = Shadow { offset: [4, 4], blur: 0, spread: 0, color: Color32::from_black_alpha(170) };
+    // Forge 2 depth: rounded popovers with soft shadows, hairline borders (the ember accent is kept for selection and the primary action)
+    v.window_stroke = Stroke::new(1.0, a(BONE, 22)); v.hyperlink_color = TEAL; v.warn_fg_color = EMBER_HI; v.error_fg_color = RUST;
+    v.window_corner_radius = CornerRadius::same(10); v.menu_corner_radius = CornerRadius::same(8);
+    v.window_shadow = Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(140) }; v.popup_shadow = Shadow { offset: [0, 6], blur: 16, spread: 0, color: Color32::from_black_alpha(130) };
     v.selection.bg_fill = a(EMBER, 95); v.selection.stroke = Stroke::new(1.0, EMBER_HI);
-    v.slider_trailing_fill = true; v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 0.45 };
+    v.slider_trailing_fill = true; v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(BONE3); v.striped = false; v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
-    let r = CornerRadius::same(2);
+    let r = CornerRadius::same(5);
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
-    w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = Stroke::new(1.0, LINE); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
-    w.hovered.bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.weak_bg_fill = Color32::from_rgb(56, 43, 30); w.hovered.bg_stroke = Stroke::new(1.0, EMBER); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
+    w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = Stroke::new(1.0, a(BONE, 10)); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
+    // hover is a calm lift (lighter surface, hairline), not an orange outline on everything under the pointer
+    w.hovered.bg_fill = Color32::from_rgb(52, 45, 36); w.hovered.weak_bg_fill = Color32::from_rgb(52, 45, 36); w.hovered.bg_stroke = Stroke::new(1.0, a(BONE, 40)); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
     w.active.bg_fill = EMBER; w.active.weak_bg_fill = EMBER; w.active.bg_stroke = Stroke::new(1.0, EMBER_HI); w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.active.corner_radius = r; w.active.expansion = 0.0;
     w.open.bg_fill = INK2; w.open.weak_bg_fill = INK2; w.open.bg_stroke = Stroke::new(1.0, EMBER_DIM); w.open.fg_stroke = Stroke::new(1.0, BONE); w.open.corner_radius = r;
     ctx.set_global_style(style);

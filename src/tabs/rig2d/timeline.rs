@@ -124,8 +124,9 @@ impl Rig2d {
         let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
         let first = self.x.tl_scroll.round() as usize;
-        let step = if pps > 160.0 { 0.1 } else if pps > 60.0 { 0.25 } else if pps > 28.0 { 0.5 } else { 1.0 };
-        let mut t = 0.0; while t <= a.length + 1e-4 { let x = t2x(t); painter.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); painter.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, format!("{t:.2}"), egui::FontId::proportional(10.0), theme::BONE3); t += step; }
+        // ruler step: the finest one whose labels still have room (about 44 px each)
+        let step = [0.1f32, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 44.0).unwrap_or(120.0);
+        let mut t = 0.0; while t <= a.length + 1e-4 { let x = t2x(t); painter.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); painter.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") }, egui::FontId::proportional(10.0), theme::BONE3); t += step; }
         // frame ticks when zoomed in
         if pps / a.fps > 5.0 { for f in 0..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); painter.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));

@@ -14,6 +14,15 @@ Evidence was gathered by: `cargo build/test --release`, a grep sweep, and `--aut
 1265×1385 window (empty state + `KILN_SCENARIO=1` populated state) — re-take them the same way to verify UX fixes:
 `KILN_DATA_DIR=/tmp/k KILN_AUDIO=off ./target/release/kiln-rs --tab <id> --auto-shot out.png` (Rig 2D needs a file argument).
 
+## Progress (2026-10-31)
+Done: P0.1 crash containment · P0.2 Rig 2D undo budget + change token · P1.2 responsive panels/toolbars · P1.3 overlaps · P1.4 developer
+overlay (Ctrl+Shift+D) · P1.5 actionable empty states (World, Animate, Anim Nodes) · P1.7 undo in Generate / Anim Nodes / Shaders (shell undo) ·
+P1.8 F1 help for Animate / World · P1.9 project name + unsaved dot in the rail · P2 Rig 2D names / bone chips / bone filter / quiet bones / opacity
+column · P3 warnings ~140 -> 43, legacy liquid code removed, README · UX_VISION milestone 1 started: Forge 2 theme (Inter, rounded, soft
+shadows, calm hover), Rig 2D floating cards on a stage, one-row toolbar.
+Open: P0.3 Forward+ parity · P1.1 shared toolbar for the other tabs · P1.6 shared export sheet · remaining P2 per-tab items · UX_VISION
+milestones 2-5.
+
 ---
 
 ## 0. Regression status (baseline for every change)
