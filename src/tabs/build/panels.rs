@@ -79,17 +79,34 @@ impl BuildTab {
     }
 
     // ------------------------------------------------------------ toolbox
+    /// Tool column: icon buttons in groups (tooltip = name, shortcut, purpose), like the other workspaces' toolbars.
     fn tool_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let btn = |ui: &mut egui::Ui, on: bool, label: &str, key: &str| ui.add_sized([92.0, 22.0], egui::Button::new(format!("{label}  [{key}]")).selected(on)).clicked();
-        ui.small("DRAW");
-        if btn(ui, self.tool == Tool::Select && false, "Select", "Q") { self.set_tool(Tool::Select); } if btn(ui, self.tool == Tool::Block, "Block", "B") { self.set_tool(Tool::Block); } if btn(ui, self.tool == Tool::Room, "Room", "N") { self.set_tool(Tool::Room); }
-        ui.small("TRANSFORM"); let sel = self.tool == Tool::Select;
-        for (g, l, k) in [(GizmoMode::Translate, "Move", "W"), (GizmoMode::Rotate, "Rotate", "E"), (GizmoMode::Scale, "Scale", "R")] { if btn(ui, sel && self.gizmo_mode == g, l, k) { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
-        ui.small("RIG"); if btn(ui, self.tool == Tool::Bone, "Bone", "J") { self.set_tool(Tool::Bone); } if btn(ui, self.tool == Tool::Pose, "Pose", "P") { self.set_tool(Tool::Pose); }
-        ui.small("ADD"); if btn(ui, self.tool == Tool::Light, "Light", "S-L") { self.set_tool(Tool::Light); } if btn(ui, self.tool == Tool::Camera, "Camera", "S-K") { self.set_tool(Tool::Camera); }
-        ui.small("PAINT"); if btn(ui, self.tool == Tool::TexPaint, "Texture", "T") { self.set_tool(Tool::TexPaint); } if btn(ui, self.tool == Tool::VPaint, "V-Color", "C") { self.set_tool(Tool::VPaint); } if btn(ui, self.tool == Tool::ModelPaint, "Paint 3D", "M") { self.set_tool(Tool::ModelPaint); }
-        ui.add_space(6.0); ui.small("EDIT");
-        for (m, k) in [(Mode::Object, "4"), (Mode::Face, "3"), (Mode::Edge, "2"), (Mode::Vertex, "1")] { if btn(ui, self.sel.mode == m, m.label(), k) { self.set_mode(scene, m); } }
+        let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(4.0); ui.label(egui::RichText::new(t).size(9.5).extra_letter_spacing(1.4).color(crate::theme::BONE3)); };
+        let tb = |ui: &mut egui::Ui, on: bool, icon: &str, name: &str, key: &str, tip: &str| crate::theme::tool_button(ui, icon, on, name, key, tip).clicked();
+        let sel = self.tool == Tool::Select;
+        head(ui, "DRAW");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", "Q", "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
+            if tb(ui, self.tool == Tool::Block, "cube", "Block", "B", "Drag on the grid or a surface to draw a box") { self.set_tool(Tool::Block); }
+            if tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); } });
+        head(ui, "TRANSFORM");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] {
+                if tb(ui, sel && self.gizmo_mode == g, icon, l, k, "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } } });
+        head(ui, "RIG & ADD");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if tb(ui, self.tool == Tool::Bone, "bone", "Bone", "J", "Drag to draw a bone chain") { self.set_tool(Tool::Bone); }
+            if tb(ui, self.tool == Tool::Pose, "pose", "Pose", "P", "Rotate bones to test the skin") { self.set_tool(Tool::Pose); }
+            if tb(ui, self.tool == Tool::Light, "light", "Light", "Shift+L", "Click to place a light") { self.set_tool(Tool::Light); }
+            if tb(ui, self.tool == Tool::Camera, "camera", "Camera", "Shift+K", "Click to place a camera") { self.set_tool(Tool::Camera); } });
+        head(ui, "PAINT");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if tb(ui, self.tool == Tool::TexPaint, "brush", "Texture", "T", "Click faces to apply the active texture") { self.set_tool(Tool::TexPaint); }
+            if tb(ui, self.tool == Tool::VPaint, "vcolor", "Vertex colour", "C", "Paint colours onto vertices") { self.set_tool(Tool::VPaint); }
+            if tb(ui, self.tool == Tool::ModelPaint, "paint3d", "Paint 3D", "M", "Paint directly on the model's texture") { self.set_tool(Tool::ModelPaint); } });
+        head(ui, "EDIT");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for (m, icon, k) in [(Mode::Object, "obj", "4"), (Mode::Face, "face", "3"), (Mode::Edge, "edge", "2"), (Mode::Vertex, "vertex", "1")] { if tb(ui, self.sel.mode == m, icon, m.label(), k, "Selection mode (Tab toggles object / face)") { self.set_mode(scene, m); } } });
     }
 
     // ------------------------------------------------------------ texture strip
@@ -332,7 +349,7 @@ impl Tab for BuildTab {
         self.ensure_defaults(scene, cx);
         if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
-        egui::Panel::left("build_tools").exact_size(132.0).frame(crate::theme::card()).show(ui, |ui| self.tool_panel(ui, scene));
+        egui::Panel::left("build_tools").exact_size(142.0).frame(crate::theme::card()).show(ui, |ui| self.tool_panel(ui, scene));
         egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.side_panel(ui, scene, cx));
         egui::Panel::bottom("build_strip").frame(crate::theme::card()).show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.viewport(ui, scene, cx); });
