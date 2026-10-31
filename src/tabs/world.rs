@@ -126,7 +126,7 @@ impl Tab for WorldTab {
             if moved { scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
         let mut act = Action::None;
-        egui::Panel::right("world_side").default_size(320.0).show(ui, |ui| { act = self.env_panel(ui, scene, cx); });
+        egui::Panel::right("world_side").default_size(320.0).size_range(230.0..=380.0).show(ui, |ui| { act = self.env_panel(ui, scene, cx); });
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }

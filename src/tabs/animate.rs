@@ -426,8 +426,8 @@ impl Tab for AnimateTab {
         self.sfx_was = self.playing;
         self.apply_pose(real);
         egui::Panel::bottom("anim_tl").resizable(true).default_size(250.0).show(ui, |ui| { self.toolbar(ui, real); ui.separator(); self.timeline(ui, real); });
-        egui::Panel::left("anim_objs").default_size(200.0).show(ui, |ui| self.outliner(ui, real));
-        egui::Panel::right("anim_insp").default_size(300.0).show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real)));
+        egui::Panel::left("anim_objs").default_size(200.0).size_range(180.0..=320.0).show(ui, |ui| self.outliner(ui, real));
+        egui::Panel::right("anim_insp").default_size(300.0).size_range(230.0..=380.0).show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real)));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport(ui, real, cx));
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) { self.commit(real); }
         self.sync_posed(real);

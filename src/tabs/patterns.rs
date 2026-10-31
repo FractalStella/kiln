@@ -408,7 +408,7 @@ impl PatternsTab {
     fn design_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.sync_cell_tex();
         self.design_keys(&ui.ctx().clone());
-        egui::Panel::left("pd_left").default_size(250.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Panel::left("pd_left").default_size(250.0).size_range(180.0..=320.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let d = &mut self.d;
             ui::section(ui, "Tools", true, |ui| {
                 let w = ((ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0).floor().max(40.0);
@@ -480,7 +480,7 @@ impl PatternsTab {
                 if d.n >= 1024 { ui::hint(ui, &format!("Large cell: each undo step keeps a {} MB copy and big brushes get slower.", d.n as u64 * d.n as u64 * 4 >> 20)); }
             });
         }); });
-        egui::Panel::right("pd_right").default_size(300.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Panel::right("pd_right").default_size(300.0).size_range(230.0..=380.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui::section(ui, "Colors", true, |ui| {
                 let d = &mut self.d;
                 ui.horizontal(|ui| { ui.label("primary"); ui.color_edit_button_srgb(&mut d.c1); ui.label("secondary"); ui.color_edit_button_srgb(&mut d.c2); if ui.button("swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
@@ -516,7 +516,7 @@ impl PatternsTab {
         }); });
         egui::Panel::top("pd_top").show(ui, |ui| { ui.horizontal(|ui| {
             if ui.button("Recentre (F)").clicked() { self.d.fit = true; } ui.checkbox(&mut self.cube_on, "3D cube"); ui.separator(); let n = self.d.n;
-            ui.weak(format!("{n}x{n} tile - {} - zoom {:.2}x - wheel zooms, middle-drag / Space pans, hold Alt or I to pick", SYMS[self.d.sym].1, self.d.zoom)); }); });
+            ui.weak(format!("{n}x{n} tile · {} · zoom {:.1}x", SYMS[self.d.sym].1, self.d.zoom)).on_hover_text("Wheel zooms, middle-drag or Space+drag pans, hold Alt or I to pick a colour"); }); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
             let cw = 260.0f32; let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_d.graph.clone(), self.anim_d.t, self.cube_on);
             ui.horizontal_top(|ui| {
@@ -640,7 +640,7 @@ impl PatternsTab {
     // ------------------------------------------------------------------ GENERATE
     fn generate_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.thumbs.new_frame(); let np = self.np();
-        egui::Panel::left("pg_left").default_size(250.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Panel::left("pg_left").default_size(250.0).size_range(180.0..=320.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for (grp, title, sub) in [(Some(Group::Patterns), "PATTERNS", "seamless tiles"), (Some(Group::Motifs), "MOTIFS", "scatter pixel motifs"), (None, "FILTERS", "work on an existing texture")] {
                 ui.add_space(4.0); ui.label(egui::RichText::new(title).strong().color(ui::ACCENT)); ui::hint(ui, sub);
                 if let Some(gp) = grp { for (i, d) in defs::PATTERNS.iter().enumerate().filter(|(_, d)| d.group == gp) { let v = Vals::new(d.params, d.colors);
@@ -649,7 +649,7 @@ impl PatternsTab {
                 else { for (i, f) in defs::FILTERS.iter().enumerate() { if ui.selectable_label(self.g.sel == np + i, f.name).clicked() { self.g.sel = np + i; self.g.name = f.id.into(); self.g.dirty = true; } } }
             }
         }); });
-        egui::Panel::right("pg_right").default_size(310.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Panel::right("pg_right").default_size(310.0).size_range(230.0..=380.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let sel = self.g.sel; let is_f = sel >= np; let mut released = false;
             let title = if is_f { defs::FILTERS[sel - np].name } else { defs::PATTERNS[sel].name };
             ui::section(ui, &format!("Tweak - {title}"), true, |ui| {

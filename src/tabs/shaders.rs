@@ -251,8 +251,8 @@ impl Tab for ShadersTab {
         publish_shaders(&self.shaders);
         egui::Panel::top("sl_mode").show(ui, |ui| ui.horizontal(|ui| { ui.selectable_value(&mut self.fx_mode, false, "3D shader stack"); ui.selectable_value(&mut self.fx_mode, true, "Screen FX (god rays, rain, bloom...)"); }));
         if self.fx_mode { self.fx.ui(ui, cx); return; }
-        egui::Panel::left("sl_list").default_size(210.0).resizable(false).show(ui, |ui| self.list_panel(ui));
-        egui::Panel::right("sl_fx").default_size(320.0).resizable(false).show(ui, |ui| self.fx_panel(ui));
+        egui::Panel::left("sl_list").default_size(210.0).size_range(180.0..=320.0).show(ui, |ui| self.list_panel(ui));
+        egui::Panel::right("sl_fx").default_size(320.0).size_range(230.0..=380.0).show(ui, |ui| self.fx_panel(ui));
         egui::Panel::bottom("sl_code").default_size(300.0).resizable(true).show(ui, |ui| self.code_panel(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview_panel(ui, cx));
     }

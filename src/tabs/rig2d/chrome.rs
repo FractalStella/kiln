@@ -36,7 +36,8 @@ fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0)
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let has = self.doc.is_some();
-        ui.horizontal(|ui| {
+        // clusters wrap onto a second row on narrow windows instead of running off the right edge
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
             cluster(ui, "TOOLS", |ui| {
                 for (t, g, title, key, desc) in [

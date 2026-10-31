@@ -452,8 +452,8 @@ impl Tab for Library {
         }
         if self.dirty || self.last_refresh.elapsed() > Duration::from_millis(500) { self.last_refresh = Instant::now(); self.refresh(cx); self.refreshed = true; }
         self.atlas.begin_frame(); self.poll_job();
-        egui::Panel::left("lib_left").default_size(230.0).resizable(false).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.left_panel(ui, cx));
-        egui::Panel::right("lib_right").default_size(310.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.details(ui, cx));
+        egui::Panel::left("lib_left").default_size(230.0).size_range(180.0..=320.0).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.left_panel(ui, cx));
+        egui::Panel::right("lib_right").default_size(310.0).size_range(230.0..=380.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| self.details(ui, cx));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(INK0).inner_margin(8.0)).show(ui, |ui| {
             self.top_bar(ui);
             if let Some(j) = &self.job { let d = j.progress.load(Ordering::Relaxed); ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total))); ctx.request_repaint(); }

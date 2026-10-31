@@ -313,9 +313,11 @@ impl Rig2d {
         egui::Panel::top("top").show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() { egui::Panel::top("ext_options").show(ui, |ui| self.ext_options_bar(ui)); }
         self.status_bar(ui);
-        egui::Panel::bottom("timeline").default_size(360.0).min_size(300.0).show(ui, |ui| { self.timeline(ui); });
-        egui::Panel::left("layers").default_size(360.0).show(ui, |ui| self.layers_panel(ui));
-        egui::Panel::right("inspector").default_size(300.0).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui)); });
+        // the canvas keeps at least half the window: side panels and the timeline are capped relative to the window and resizable within that
+        let (w, h) = (ui.available_width(), ui.available_height());
+        egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).show(ui, |ui| { self.timeline(ui); });
+        egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).show(ui, |ui| self.layers_panel(ui));
+        egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui)); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(20, 17, 14))).show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx); self.confirm_dialog(ctx); self.drive_window(ctx);
         // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
