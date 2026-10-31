@@ -49,7 +49,7 @@ pub struct Library {
     sig: u64, dirty: bool, last_refresh: Instant, refreshed: bool, time: f32,
     src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
-    acts: Vec<Act>, exp: Option<ExportReq>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
+    acts: Vec<Act>, exp: Option<ExportReq>, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
 }
 
 impl Library {
@@ -58,7 +58,7 @@ impl Library {
         Library { gpu: gpu.clone(), lab: Lab::global(gpu), atlas: Atlas::new(gpu, rs), detail: (d, did), items: vec![], index: HashMap::new(), view: vec![], tex_pos: HashMap::new(), filter: Filter::default(), counts: [0; 7], anim_count: 0,
             sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
             src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
-            acts: vec![], exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0 }
+            acts: vec![], exp: None, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0 }
     }
 
     // ------------------------------------------------------------------------------------------------ data refresh
@@ -191,10 +191,17 @@ impl Library {
         }
     }
 
-    fn start_export(&mut self, scope: Scope, opts: ExportOpts, cx: &TabCtx) {
+    /// Ask for the destination folder off the UI thread; the export runs when the answer arrives (`poll_dialogs`).
+    fn start_export(&mut self, scope: Scope, opts: ExportOpts, _cx: &TabCtx) {
+        self.pending_exp = Some((scope, opts)); super::fd::pick_folder("lib_export", || rfd::FileDialog::new().set_title("Export into folder"));
+    }
+    fn poll_dialogs(&mut self, cx: &mut TabCtx) {
+        if let Some(dir) = super::fd::take("lib_export") { if let Some((s, o)) = self.pending_exp.take() { self.export_into(s, o, dir, cx); } }
+        if let Some(ps) = super::fd::take_many("lib_import") { self.import_paths(ps, cx); }
+    }
+    fn export_into(&mut self, scope: Scope, opts: ExportOpts, dir: std::path::PathBuf, cx: &TabCtx) {
         let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
         if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
-        let Some(dir) = rfd::FileDialog::new().set_title("Export into folder").pick_folder() else { return };
         let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
         let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone()); drop(scene);
         for it in &items { plan.add_item(it, &self.files); } if scope == Scope::All && opts.level { plan.add_level(); }
@@ -237,9 +244,9 @@ impl Library {
         ui.horizontal(|ui| { ui.label("tile"); ui.add(egui::Slider::new(&mut self.tile, 64.0..=192.0).show_value(false)); });
         ui.separator();
         if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files...")).clicked() {
-            if let Some(ps) = rfd::FileDialog::new().set_title("Import assets").pick_files() { self.import_paths(ps, cx); }
+            super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets"));
         }
-        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)...")).on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { if let Some(p) = rfd::FileDialog::new().pick_folder() { self.import_paths(vec![p], cx); } }
+        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)...")).on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { super::fd::pick_folder("lib_import", || rfd::FileDialog::new().set_title("Import every supported file in this folder")); }
         ui.add_space(6.0);
         if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export for Godot (whole project)").strong()).fill(crate::theme::ACTION_FILL)).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
         ui.separator(); ui.label(RichText::new("Make something new").strong());
@@ -444,6 +451,7 @@ impl Tab for Library {
     fn title(&self) -> &'static str { "LIBRARY" }
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.poll_dialogs(cx);
         let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
         // dropped files are imported by the shell, which hands each one to `open_path` (re-importing them here made duplicates)
         self.poll_import(cx);

@@ -126,7 +126,7 @@ impl Shell {
             prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
             script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
-        crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
+        crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
         else if let Some(p) = s.prefs.last_project.clone().map(PathBuf::from).filter(|p| p.exists() && s.data_dir.is_some()) { s.open_project(&p, false); }

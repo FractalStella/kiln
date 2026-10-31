@@ -34,7 +34,11 @@ fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { 
 /// Baked effects: per clip, every frame is composed twice (as it looks with all screen effects / liquids, and without the screen effects) and the difference is
 /// stored as a transparent overlay, so a plane in front of the plain model reproduces the final picture: `plane over model = model * (1 - a) + c * a` is solved
 /// per pixel and channel (premultiplied). That also recreates effects that only alter the picture (grade, vignette, bloom, CRT), not just the ones that draw light / particles.
-pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> {
+/// The Godot flavour: live screen effects (Kiln_FX), clip sounds (Kiln_SFX) and "-loop" clip names, read by kiln_fx.gd / Godot's importer.
+pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> { glb_for(g, doc, ppu, cutout, true) }
+/// A plain glTF binary for any 3D app (Blender, Unity, Unreal, three.js...): meshes, skin, cameras and clips only, no Kiln marker nodes.
+pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> { glb_for(g, doc, ppu, cutout, false) }
+pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let rest = doc.eval_pose(None, 0.0);
     // every clip's poses (also tell which nodes are ever visible: switch options / visibility keys are baked, see below)
@@ -131,7 +135,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         scene_roots.push(me); cam_nodes.push((cid, me, cams_json.len() - 1)); } }
     // live screen effects: ONE full-screen quad whose extras carry the chained Godot shader of every active effect layer (paint order, the whole-picture filter on top).
     // kiln_fx.gd (Root Script of the import) turns it into a ShaderMaterial; without the script the quad is fully transparent and harmless.
-    let fx_note = {
+    let fx_note = if !godot { if doc.fx.effect_layers.values().any(|e| e.stack.any_active()) { " · screen effects are not in a plain glTF (use the Godot export, or bake to a sheet / GIF)".to_string() } else { String::new() } } else {
         let mut order: Vec<usize> = vec![]; let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
         while let Some(i) = st.pop() { if i >= doc.nodes.len() { continue; } order.push(i); for c in doc.children(i).iter().rev() { st.push(*c); } }
         let mut groups: Vec<crate::screenfx::lang::SpatialGroup> = vec![]; let mut layer_shaders = 0; let mut mask_layers: Vec<usize> = vec![]; let mut dropped_masks = 0; let mut group_ids: Vec<usize> = vec![];
@@ -198,11 +202,11 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
                 for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)] { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
                     samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/cameras/{ci}/orthographic/{axis}")}}}})); } } }
         let _ = gname.len(); let _ = &names;
-        if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
+        if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping && godot { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
     for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
     // sounds: a marker node whose extras hold the event table (kiln_fx.gd plays it); `sfx_files` writes the audio next to the .glb
-    let sfx_note = match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") { Some((t, files)) => { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); scene_roots.push(me); format!(" · {} sound file(s) in rig2d_sfx/", files.len()) } None => String::new() };
+    let sfx_note = if !godot { String::new() } else { match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") { Some((t, files)) => { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); scene_roots.push(me); format!(" · {} sound file(s) in rig2d_sfx/", files.len()) } None => String::new() } };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
     if !cams_json.is_empty() { root["cameras"] = json!(cams_json); } if uses_pointer { root["extensionsUsed"].as_array_mut().unwrap().push(json!("KHR_animation_pointer")); }
     if !images.is_empty() { root["images"] = json!(images); root["textures"] = json!(textures); root["samplers"] = json!([{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]); }

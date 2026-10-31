@@ -74,12 +74,14 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) { ui.label(RichText::new(s).small().weak()); }
 
+/// Save a PNG: the dialog and the write run off the UI thread and report through a notification (so this returns None).
 pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
-    let p = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")).save_file()?;
-    image::save_buffer(&p, rgba, w, h, image::ColorType::Rgba8).ok().map(|_| p.display().to_string())
+    let (px, n) = (rgba.to_vec(), format!("{name}.png"));
+    crate::tabs::fd::save(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), move |p| image::save_buffer(p, &px, w, h, image::ColorType::Rgba8).map(|_| format!("Saved {}", p.display())).map_err(|e| format!("Could not save: {e}")));
+    None
 }
 pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
-    let p = rfd::FileDialog::new().set_file_name(format!("{name}.{ext}")).save_file()?; std::fs::write(&p, text).ok().map(|_| p.display().to_string())
+    let n = format!("{name}.{ext}"); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n), text.as_bytes().to_vec()); None
 }
 pub fn slug(s: &str) -> String { let mut r = String::new(); for c in s.to_lowercase().chars() { if c.is_ascii_alphanumeric() { r.push(c); } else if !r.ends_with('_') { r.push('_'); } } let r = r.trim_matches('_'); if r.is_empty() { "texture".into() } else { r.into() } }
 #[cfg(test)] mod slug_tests { #[test] fn slug_collapses_runs() { assert_eq!(super::slug("Clouds / fbm"), "clouds_fbm"); assert_eq!(super::slug("  "), "texture"); assert_eq!(super::slug("Leaf cluster (bush / canopy)"), "leaf_cluster_bush_canopy"); } }

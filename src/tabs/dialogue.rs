@@ -266,16 +266,9 @@ impl DialogueTab {
             if ui.small_button("Undo").clicked() { self.do_undo(); }
             if ui.small_button("Redo").clicked() { self.do_redo(); }
             ui.add_space(12.0);
-            if ui.small_button("Export JSON...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json").save_file() {
-                    self.status = match std::fs::write(&p, serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default()) { Ok(_) => format!("Wrote {}", p.display()), Err(e) => format!("Export failed: {e}") };
-                }
-            }
-            if ui.small_button("Import JSON...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).pick_file() {
-                    self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") };
-                }
-            }
+            if ui.small_button("Export JSON...").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
+            if ui.small_button("Import JSON...").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
+            if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
             if ui.add(egui::Button::new(RichText::new("Export dialogue + Godot addon...").color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
         });
     }
@@ -356,7 +349,8 @@ impl DialogueTab {
         if let Some(i) = remove_portrait { let ps = &mut self.d.characters[ci].portraits; if ps.len() > 1 { ps.remove(i); ch = true; } }
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ From texture...").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
-            if ui.button("Import image...").clicked() { if let Some(ps) = rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg"]).pick_files() { let n = self.import_images(&cid, ps, cx); self.status = format!("Imported {n} portrait(s)"); } }
+            if ui.button("Import image...").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg", "webp"])); }
+            if let Some(ps) = super::fd::take_many("dlg_portraits") { let n = self.import_images(&cid, ps, cx); self.status = format!("Imported {n} portrait(s)"); }
             if ui.button("Placeholder").clicked() { self.placeholder(&cid, cx); }
             if ui.button(RichText::new("Delete char").color(RED)).clicked() { remove_char = true; }
         });
@@ -520,12 +514,10 @@ impl DialogueTab {
         });
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
-            Some(1) => if let Some(dir) = rfd::FileDialog::new().set_title("Godot project folder").pick_folder() {
-                let files = self.files(&nm); self.status = match addon::write_dir(&dir, &files) { Ok(_) => format!("Wrote {} files into {}", files.len(), dir.display()), Err(e) => format!("Export failed: {e}") }; self.export = None;
-            },
-            Some(2) => if let Some(p) = rfd::FileDialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip").save_file() {
-                let files = self.files(&nm); self.status = match addon::write_zip(&p, &files) { Ok(_) => format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display()), Err(e) => format!("Zip failed: {e}") }; self.export = None;
-            },
+            Some(1) => { let files = self.files(&nm); self.export = None;
+                super::fd::save_into(|| rfd::FileDialog::new().set_title("Godot project folder"), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
+            Some(2) => { let files = self.files(&nm); self.export = None;
+                super::fd::save(|| rfd::FileDialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
             _ => {}
         }
     }

@@ -26,8 +26,18 @@ impl Bin {
 }
 
 /// Build a binary glTF for the whole scene. Returns the .glb bytes.
-pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
-    let names = export_names(scene); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
+/// The Godot flavour: collision hints in node names ("-col", "-convcol"...), "-loop" clip names and the Kiln_SFX sound table.
+pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> { export_glb_for(scene, shared, true) }
+/// A plain glTF binary for any 3D app: no engine naming hints and no Kiln marker nodes (collision-only meshes are named "<name>_collision").
+pub fn export_glb_plain(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> { export_glb_for(scene, shared, false) }
+fn plain_names(scene: &BuildScene) -> HashMap<ObjId, String> {
+    let mut used = HashSet::new(); let mut m = HashMap::new();
+    for o in &scene.objects { let base = slug(&o.name) + if o.is_mesh() && matches!(o.collision, Collision::ColOnly | Collision::ConvColOnly) { "_collision" } else { "" };
+        let mut n = base.clone(); let mut i = 1; while !used.insert(n.clone()) { i += 1; n = format!("{base}_{i}"); } m.insert(o.id, n); }
+    m
+}
+pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Result<Vec<u8>> {
+    let names = if godot { export_names(scene) } else { plain_names(scene) }; let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut nodes: Vec<Value> = vec![]; let mut meshes = vec![]; let mut materials: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut lights: Vec<Value> = vec![]; let mut cameras: Vec<Value> = vec![];
     // textures (PNG encode in parallel) + materials
     let used_tex: Vec<u32> = { let mut v: Vec<u32> = scene.materials.iter().filter_map(|m| m.tex).filter(|t| shared.texture(*t).is_some()).collect(); v.sort_unstable(); v.dedup(); v };
@@ -85,7 +95,7 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
         skins.push(json!({"joints": sk.joints.iter().map(|j| node_of[j]).collect::<Vec<_>>(), "inverseBindMatrices": acc})); nodes[ni]["skin"] = json!(skins.len() - 1); }
     // ANIMATE clip sounds: a marker node whose extras hold the event table (kiln_fx.gd in the bundle plays it)
     let (mut nodes, mut roots) = (nodes, roots);
-    if let Some((t, _)) = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)) { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); roots.push(me); }
+    if !godot { } else if let Some((t, _)) = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)) { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); roots.push(me); }
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
     if !meshes.is_empty() { root["meshes"] = json!(meshes); } if !textures.is_empty() { root["textures"] = json!(textures); root["images"] = json!(images); root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]); }
     if !cameras.is_empty() { root["cameras"] = json!(cameras); } if !skins.is_empty() { root["skins"] = json!(skins); }
@@ -99,7 +109,7 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
                 let output = bin.f32s(&ch.values, match (ch.path, ch.stride) { ("weights", _) => "SCALAR", (_, 4) => "VEC4", _ => "VEC3" }, ch.values.len() / match ch.path { "weights" => 1, _ => ch.stride }, None);
                 samplers.push(json!({"input": input, "output": output, "interpolation": "LINEAR"}));
                 chans.push(json!({"sampler": samplers.len() - 1, "target": {"node": node_of[&ch.obj], "path": ch.path}})); }
-            anims.push(json!({"name": c.name, "samplers": samplers, "channels": chans})); }
+            anims.push(json!({"name": if godot { c.name.clone() } else { c.name.trim_end_matches("-loop").to_string() }, "samplers": samplers, "channels": chans})); }
         root["animations"] = json!(anims); root["accessors"] = json!(bin.accs); root["bufferViews"] = json!(bin.views); root["buffers"] = json!([{"byteLength": bin.data.len()}]); // refresh: animation data was appended after `root` was built
     }
     let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); }
@@ -184,6 +194,8 @@ fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name
 /// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script, plus `shaders/*.gdshader` and
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    // the project root is "res://": joined as "res:/" + "/name" (a plain trim would give "res:///name")
+    let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/" } else { r } };
     let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
     let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
     for m in &scene.materials { for (n, b) in material_files(m, shared, &shaders, res)? { if seen_file.insert(n.clone()) { files.push((n, b)); } } if custom_kind(m, &shaders).is_some() { custom_mats.push(m); } }
@@ -221,6 +233,10 @@ mod tests {
         assert!(names.contains(&"kiln_fx.gd") && names.iter().any(|n| n.starts_with("lvl_sfx/door_")), "{names:?}");
         let tscn = String::from_utf8(files.iter().find(|f| f.0 == "lvl.tscn").unwrap().1.clone()).unwrap(); assert!(tscn.contains("script = ExtResource(\"s\")") && tscn.contains("res://levels/lvl/kiln_fx.gd"));
         assert!(crate::export::glb_needs_script(&files[0].1));
+        // the plain glTF for other apps: no Kiln markers, no Godot naming hints
+        { let o = s.obj_mut(id).unwrap(); o.collision = Collision::Trimesh; }
+        let plain = export_glb_plain(&s, &sh).unwrap(); let txt = String::from_utf8_lossy(&plain);
+        assert!(!crate::export::glb_needs_script(&plain), "kiln markers"); assert!(!txt.contains("-col"), "col hint"); assert!(!txt.contains("-loop"), "loop hint");
     }
     #[test] fn glb_roundtrip_parses() {
         let mut s = BuildScene::default(); let mut sh = Shared::default(); let t = sh.add_texture("chk", 2, 2, vec![255; 16]); let m = s.new_material("m", Some(t));

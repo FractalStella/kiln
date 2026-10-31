@@ -220,8 +220,8 @@ impl Paint {
     }
     fn apply_adj(&mut self, doc: &mut Doc) { let a = self.adj; if a == [0.0; 4] { return; } self.filter(doc, false, |mut i| { ops::hsbc(&mut i, a[0], a[1], a[2], a[3]); i }); self.adj = [0.0; 4]; }
     fn export_png(&mut self, doc: &Doc, name: &str) {
-        let Some(p) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(format!("{name}.png")).save_file() else { return };
-        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.buf.px, image::ExtendedColorType::Rgba8).and_then(|b| Ok(std::fs::write(&p, b)?)) { Ok(_) => self.status = format!("Exported {}", p.display()), Err(e) => self.status = format!("Export failed: {e}") }
+        let n = format!("{name}.png");
+        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.buf.px, image::ExtendedColorType::Rgba8).map(|b| super::fd::save_bytes(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b)) { Ok(_) => {}, Err(e) => self.status = format!("Export failed: {e}") }
     }
     fn start_import(&mut self, p: &std::path::Path) {
         let Ok(b) = std::fs::read(p) else { self.status = format!("Could not read {}", p.display()); return };
@@ -284,7 +284,8 @@ impl Paint {
             ui.weak(hint(t));
             ui.separator(); ui.heading("Image file");
             ui.horizontal(|ui| {
-                if ui.button("Import image...").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg"]).pick_file() { self.start_import(&p); } }
+                if ui.button("Import image...").clicked() { super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])); }
+                if let Some(p) = super::fd::take("paint_img") { self.start_import(&p); }
                 if ui.add_enabled(doc.is_some(), egui::Button::new("Export PNG")).clicked() { if let Some(d) = doc.as_ref() { let n = cx.shared.texture(d.id).map_or("texture".to_string(), |t| t.name.clone()); self.export_png(d, &n); } }
             });
             ui.weak("Drop an image onto the window to import it as a new texture.");
@@ -325,8 +326,9 @@ impl Paint {
                 ui.weak("Click = primary - Right = secondary - Shift = remove");
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("+ Primary").clicked() { self.palette.push(self.c1); } if ui.button("Clear").clicked() { self.palette.clear(); }
-                    if ui.button("Import...").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"]).pick_file() { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } } }
-                    if ui.button("Export...").clicked() { if let Some(p) = rfd::FileDialog::new().set_file_name("palette.hex").save_file() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); let _ = std::fs::write(p, t); } }
+                    if ui.button("Import...").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); }
+                    if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
+                    if ui.button("Export...").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
                 });
                 ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
             });

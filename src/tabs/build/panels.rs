@@ -56,9 +56,12 @@ impl BuildTab {
             if ui.add_enabled(self.undo_idx > 0, egui::Button::new("Undo")).clicked() { self.do_undo(scene); }
             if ui.add_enabled(self.undo_idx + 1 < self.undo.len(), egui::Button::new("Redo")).clicked() { self.do_redo(scene); }
             ui.separator();
-            if ui.button("Import GLB").on_hover_text("Import a .glb / .gltf (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("glTF", &["glb", "gltf"]).pick_file() { match self.import_path(scene, cx, &p) { Ok(m) => self.toast(m), Err(e) => self.toast(format!("Import failed: {e}")) } } }
-            if ui.button("Export GLB").clicked() { if let Some(p) = rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(format!("{}.glb", glb::slug(&scene.name))).save_file() { self.export_msg = match glb::export_glb(scene, cx.shared).and_then(|b| Ok(std::fs::write(&p, b)?)) { Ok(_) => format!("Exported {}", p.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
-            if ui.button("Godot bundle").on_hover_text("glb + textures + environment + scene + post-import script").clicked() { if let Some(d) = rfd::FileDialog::new().pick_folder() { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => format!("Wrote {n} files to {}", d.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); } }
+            if ui.button("Import GLB").on_hover_text("Import a .glb / .gltf (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { crate::tabs::fd::pick("build_import", || rfd::FileDialog::new().add_filter("glTF", &["glb", "gltf"])); }
+            if let Some(p) = crate::tabs::fd::take("build_import") { match self.import_path(scene, cx, &p) { Ok(m) => self.toast(m), Err(e) => self.toast(format!("Import failed: {e}")) } }
+            if ui.button("Export glTF").on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras").clicked() {
+                match glb::export_glb_plain(scene, cx.shared) { Ok(b) => { let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } }
+            if ui.button("Godot bundle").on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)").clicked() { crate::tabs::fd::pick_folder("build_bundle", || rfd::FileDialog::new().set_title("Export the Godot bundle into this folder (inside your Godot project)")); }
+            if let Some(d) = crate::tabs::fd::take("build_bundle") { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => format!("Wrote {n} files to {}", d.display()), Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); }
             ui.label(egui::RichText::new(&scene.name).weak());
         });
     }
@@ -71,7 +74,7 @@ impl BuildTab {
         Ok(format!("Imported {}: {}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
     }
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
-        let files = glb::godot_bundle(scene, shared, &format!("res://levels/{}", glb::slug(&scene.name)))?;
+        let files = glb::godot_bundle(scene, shared, &crate::export::res_path(dir))?;
         for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa)?; } std::fs::write(p, b)?; } Ok(files.len())
     }
 

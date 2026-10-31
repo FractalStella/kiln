@@ -3,7 +3,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod animate; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod world;
+pub mod animate; pub mod fd; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod world;
 
 /// A named RGBA8 image (straight alpha) visible to every tab: Paint / Generate / Patterns publish textures, Build / Shaders / Library consume them.
 #[derive(Clone)]

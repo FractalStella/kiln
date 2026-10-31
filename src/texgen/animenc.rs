@@ -205,13 +205,12 @@ pub fn texture_anim(gpu: &Gpu, w: u32, h: u32, rgba: &[u8], g: &Graph, fpx: u32,
 }
 
 /// Ask for a path, bake + encode, write. Returns a status line.
+/// Bake + encode now (it needs the GPU), then ask where to save on a worker: the result arrives as a notification.
 pub fn save_texture_anim(gpu: &Gpu, src: &LabTex, g: &Graph, name: &str, fpx: u32, fps: f32, secs: f32, f: Format) -> Option<String> {
-    let p = rfd::FileDialog::new().add_filter(f.label(), &[f.ext()]).set_file_name(format!("{name}.{}", f.ext())).save_file()?;
-    let t0 = std::time::Instant::now();
-    Some(match texture_anim_tex(gpu, src, g, fpx, fps, secs, f).and_then(|b| { std::fs::write(&p, &b)?; Ok(b.len()) }) {
-        Ok(n) => format!("Saved {} ({} KB, {:.0} ms)", p.display(), n / 1024, t0.elapsed().as_secs_f64() * 1000.0),
-        Err(e) => format!("{} export failed: {e}", f.label()),
-    })
+    match texture_anim_tex(gpu, src, g, fpx, fps, secs, f) {
+        Ok(b) => { let (n, label, ext) = (format!("{name}.{}", f.ext()), f.label().to_string(), f.ext().to_string()); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b); None }
+        Err(e) => Some(format!("{} export failed: {e}", f.label())),
+    }
 }
 
 #[cfg(test)]

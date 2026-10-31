@@ -133,6 +133,7 @@ impl Rig2d {
         ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in Godot)");
         if chrome_item(ui, "export", "Godot model (.glb)", "Pick a folder: the .glb is saved into it. Screen effects travel inside the .glb as a live Godot shader; a ready-to-drag <name>.tscn (and kiln_fx.gd when there are effects) is saved next to it").clicked() { self.run_export(0); }
         if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
+        if chrome_item(ui, "export", "glTF model (.glb) - any 3D app", "A standard .glb for Blender, Unity, Unreal, three.js...: meshes, skin, cameras and clips. No Godot extras (screen effects and sounds stay out; bake effects to a sheet / GIF if you need them).").clicked() { self.run_export(8); }
         ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
         ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
         if chrome_item(ui, "dope", "Sprite sheet + .tres", "One sheet image plus a Godot SpriteFrames resource").clicked() { self.run_export(1); }

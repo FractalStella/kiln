@@ -124,7 +124,7 @@ impl Editor {
         });
         ui.horizontal(|ui| {
             if ui.button("Duplicate").clicked() { let nid = bank().derive(id, &format!("{name} copy"), e.clone()); self.sel = nid; }
-            if ui.button("Export WAV...").clicked() { if let Some(pc) = bank().rendered(id) { if let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.wav", super::slugify(&name))).save_file() { self.status = match std::fs::write(&path, super::bank::wav(&pc)) { Ok(_) => format!("Saved {}", path.display()), Err(er) => format!("Write failed: {er}") }; } } }
+            if ui.button("Export WAV...").clicked() { if let Some(pc) = bank().rendered(id) { let n = format!("{}.wav", super::slugify(&name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n).add_filter("WAV", &["wav"]), super::bank::wav(&pc)); } }
             if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { bank().remove(id); self.sel = None; return; }
             ui.separator(); ui.toggle_value(&mut self.split, "Split into sounds...").on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });

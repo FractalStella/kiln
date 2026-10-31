@@ -167,7 +167,8 @@ impl FxLab {
         ui.horizontal(|ui| {
             ui.label(RichText::new("GODOT 4 - canvas_item").small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
             if ui.button("Export stack (.gdshader + .tres + .tscn)...").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() { let files = super::godot_files(&st, "shaders/fx"); let mut n = 0; for (name, data) in &files { if std::fs::write(dir.join(name), data).is_ok() { n += 1; } } self.status = format!("Wrote {n} files to {}", dir.display()); }
+                let files = super::godot_files(&st, "shaders/fx");
+                crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your Godot project)"), move |dir| { let mut n = 0; for (name, data) in &files { let p = dir.join(name); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(p, data).is_ok() { n += 1; } } Ok(format!("Wrote {n} files to {}", dir.display())) });
             }
             let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();
             if ui.button("Copy shader").clicked() { if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) { ui.ctx().copy_text(lang::godot_shader(it.template().unwrap(), it, &st.name)); self.status = "Shader copied".into(); } }

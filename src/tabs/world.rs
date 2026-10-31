@@ -148,7 +148,9 @@ impl Tab for WorldTab {
             let a = serde_json::to_string(&scene.env).unwrap_or_default(); let b = serde_json::to_string(&self.undo[self.undo_idx]).unwrap_or_default();
             if a != b { self.undo.truncate(self.undo_idx + 1); self.undo.push(scene.env.clone()); self.undo_idx = self.undo.len() - 1; if self.undo.len() > 100 { self.undo.remove(0); self.undo_idx -= 1; } scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
-        let snapshot = if matches!(act, Action::None) { None } else { Some(scene.clone()) }; drop(g);
+        // a bundle folder chosen in an earlier frame (the dialog runs off the UI thread) exports like a button press
+        let pending = crate::tabs::fd::take_peek("world_bundle");
+        let snapshot = if matches!(act, Action::None) && !pending { None } else { Some(scene.clone()) }; drop(g);
         if let Some(s) = snapshot { self.export(act, &s, cx); }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
@@ -178,15 +180,15 @@ impl WorldTab {
     fn export(&mut self, act: Action, scene: &BuildScene, cx: &mut TabCtx) {
         let base = glb::slug(&scene.name);
         match act {
-            Action::SaveTres => { if let Some(p) = rfd::FileDialog::new().add_filter("Godot resource", &["tres"]).set_file_name(format!("{base}_env.tres")).save_file() {
-                self.msg = match std::fs::write(&p, glb::env_tres(&scene.env)) { Ok(_) => format!("Saved {}", p.display()), Err(e) => format!("Save failed: {e}") }; } }
-            Action::Bundle => { if let Some(dir) = rfd::FileDialog::new().set_title("Export Godot bundle into folder").pick_folder() {
-                let res = format!("res://levels/{base}");
+            Action::SaveTres => { let n = format!("{base}_env.tres"); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("Godot resource", &["tres"]).set_file_name(&n), glb::env_tres(&scene.env).into_bytes()); }
+            Action::Bundle => { crate::tabs::fd::pick_folder("world_bundle", || rfd::FileDialog::new().set_title("Export the Godot bundle into this folder (inside your Godot project)")); }
+            Action::None => {}
+        }
+        if let Some(dir) = crate::tabs::fd::take("world_bundle") { {
+                let res = crate::export::res_path(&dir);
                 self.msg = match glb::godot_bundle(scene, cx.shared, &res) {
                     Ok(files) => { let n = files.len(); let r: std::io::Result<()> = files.into_iter().try_for_each(|(name, bytes)| { let p = dir.join(&name); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) });
                         match r { Ok(_) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }
                     Err(e) => format!("Export failed: {e}") }; } }
-            Action::None => {}
-        }
     }
 }
