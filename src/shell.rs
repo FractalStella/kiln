@@ -38,7 +38,8 @@ pub fn restore_geometry(p: &Prefs) -> ([f32; 2], Option<[f32; 2]>) {
 pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
     if let Ok(d) = std::env::var("KILN_DATA_DIR") { return Some(PathBuf::from(d)); }
     if test_mode { return None; }
-    std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local/share/kiln-native"))
+    #[cfg(windows)] { return std::env::var("APPDATA").ok().map(|h| PathBuf::from(h).join("Kiln")); }
+    #[cfg(not(windows))] { std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local/share/kiln-native")) }
 }
 
 /// Cheap content fingerprint (names + bytes) used to tell whether the project changed since the last save.
@@ -121,6 +122,7 @@ impl Shell {
             prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
             script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None };
+        crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
         else if let Some(p) = s.prefs.last_project.clone().map(PathBuf::from).filter(|p| p.exists() && s.data_dir.is_some()) { s.open_project(&p, false); }
@@ -410,7 +412,7 @@ impl Shell {
                 });
                 if ui.add_sized([112.0, 24.0], egui::Button::new("Help").selected(self.help)).on_hover_text("Shortcuts and tips  (F1)").clicked() { self.help = !self.help; }
             });
-            ui.add_space(10.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); });
+            ui.add_space(10.0); ui.vertical_centered(|ui| update_ui(ui));
         });
     }
 }
@@ -423,6 +425,7 @@ impl eframe::App for Shell {
         if std::env::var("KILN_DEBUG").is_ok() { eprintln!("hook ready={} f={}", self.ready, self.input_frame); } if self.ready { self.input_frame += 1; if let Some(s) = &mut self.script { s.inject(self.input_frame, raw, screen); } }
     }
     fn on_exit(&mut self) {
+        crate::update::relaunch_if_requested();
         if let Some(dir) = &self.data_dir { if let Err(e) = self.prefs.save(dir) { eprintln!("prefs: {e}"); } }
         self.poll_autosave(true);
         // a clean close (saved, discarded or nothing changed) drops this instance's autosave; otherwise it stays for recovery
@@ -493,3 +496,16 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
         let px: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
         let _ = image::save_buffer(&p, &px, image.width() as u32, image.height() as u32, image::ColorType::Rgba8); if exit { std::process::exit(0); } });
 }
+
+    /// Version + updates under the rail: a quiet version label (click to check), an ember button when a new version exists.
+fn update_ui(ui: &mut egui::Ui) {
+        use crate::update::{self, State};
+        let ctx = ui.ctx().clone();
+        match update::state() {
+            State::Available { ver, notes, .. } => { if ui.add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACTION_FILL)).on_hover_text(if notes.is_empty() { "Download and install the new version".to_string() } else { notes }).clicked() { update::install(&ctx); } }
+            State::Downloading { .. } => { ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading")); }
+            State::Ready { ver } => { if ui.add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACTION_FILL)).on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)")).clicked() { update::request_relaunch(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); } }
+            st => { let (txt, tip) = match &st { State::Checking => ("checking...".to_string(), "Looking for a newer version".to_string()), State::UpToDate => (format!("v{} · up to date", update::VERSION), "Click to check again".into()), State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")), _ => (format!("v{}", update::VERSION), "Click to check for updates".into()) };
+                if ui.add(egui::Label::new(egui::RichText::new(txt).small().color(theme::BONE3)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { update::check(&ctx); } }
+        }
+    }

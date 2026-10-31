@@ -48,7 +48,9 @@ pub fn font_list() -> &'static Vec<(String, String)> {
     L.get_or_init(|| {
         let mut v: Vec<(String, String)> = BUILTIN.iter().map(|(n, _)| (n.to_string(), format!("builtin:{n}"))).collect(); let mut sys = vec![];
         let home = std::env::var("HOME").unwrap_or_default();
-        for dir in ["/usr/share/fonts".to_string(), "/usr/local/share/fonts".into(), format!("{home}/.local/share/fonts"), format!("{home}/.fonts")] {
+        let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()); let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+        for dir in ["/usr/share/fonts".to_string(), "/usr/local/share/fonts".into(), format!("{home}/.local/share/fonts"), format!("{home}/.fonts"), "/Library/Fonts".into(), format!("{home}/Library/Fonts"),
+            format!("{windir}\\Fonts"), format!("{local}\\Microsoft\\Windows\\Fonts")] {
             let mut st = vec![std::path::PathBuf::from(dir)];
             while let Some(d) = st.pop() { let Ok(rd) = std::fs::read_dir(&d) else { continue }; for e in rd.flatten() { let p = e.path(); if p.is_dir() { st.push(p); continue; }
                 if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("ttf") || e.eq_ignore_ascii_case("otf")) { if let Some(n) = p.file_stem().and_then(|s| s.to_str()) { sys.push((n.to_string(), p.display().to_string())); } } } }

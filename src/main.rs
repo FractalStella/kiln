@@ -1,3 +1,5 @@
+// no console window behind the app on Windows release builds
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod doc;
 mod inject;
 mod shell;
@@ -12,6 +14,7 @@ mod project;
 mod rig;
 mod screenfx;
 mod sfx;
+mod update;
 use eframe::wgpu;
 
 /// Headless render of a document to a PNG — used for testing (`--shot in.clip out.png`).

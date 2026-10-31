@@ -87,3 +87,12 @@ DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (
 - **View filters** (`screenfx/filter.rs`): Manga, Manga + colour, Cel, Pixel art, CRT, VHS, Film, Dreamy glow, Glitch. Build / Animate / World: FILTER menu (run over the finished 3D frame). Rig 2D: SCENE > FILTER keeps one effect layer on top of everything.
 - Mini preview (P) is resizable and shows the active camera's framing.
 - Patterns: anti-aliased brushes and shapes (toggle off for hard pixels), cells up to 2048 px, brushes up to 256 px; undo is capped by memory.
+
+## Releases and updates
+- Source: private `FractalStella/kiln`. Builds: public `FractalStella/kiln-releases` (assets `kiln-linux-x86_64`, `kiln-windows-x86_64.exe`).
+- `.github/workflows/release.yml` builds Linux (ubuntu-22.04) and Windows on every push to `master`; when `version` in `Cargo.toml` has no release
+  yet it publishes `v<version>` to kiln-releases. So: bump the version, push, and the release appears. Actions > "Build and release" > Run workflow
+  re-uploads the current version. Needs the `RELEASES_TOKEN` secret (fine-grained token, Contents read/write on kiln-releases).
+- The app checks the latest release at start (not for builds run from `target/`), shows "Update to x.y.z" under the workspace rail, downloads the
+  binary for this platform next to the running one, swaps it in and restarts on request (`src/update.rs`). Click the version label to check by hand.
+- Windows keeps its settings in `%APPDATA%\Kiln`.
