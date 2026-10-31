@@ -78,7 +78,7 @@ impl BuildTab {
         let cr = Rect::from_min_size(rect.left_bottom() + vec2(12.0, -52.0), vec2(w.min(560.0) - 24.0, 44.0));
         painter.rect_filled(cr, 4.0, Color32::from_black_alpha(150)); painter.text(cr.min + vec2(8.0, 4.0), Align2::LEFT_TOP, &step, egui::FontId::proportional(11.0), Color32::from_rgb(255, 130, 40));
         painter.text(cr.min + vec2(8.0, 20.0), Align2::LEFT_TOP, &msg, egui::FontId::proportional(11.5), Color32::from_gray(210));
-        let st = format!("{} objects  {} tris  {} draw groups   {}", scene.objects.len(), self.r.stats.tris, self.r.stats.draw_groups, if self.view.psx { "PSX" } else { "" });
+        let st = if crate::theme::dev() { format!("{} objects  {} tris  {} draw groups   {}", scene.objects.len(), self.r.stats.tris, self.r.stats.draw_groups, if self.view.psx { "PSX" } else { "" }) } else { format!("{} objects · {} triangles{}", scene.objects.len(), self.r.stats.tris, if self.view.psx { " · PSX" } else { "" }) };
         painter.text(rect.right_bottom() - vec2(10.0, 8.0), Align2::RIGHT_BOTTOM, st, egui::FontId::monospace(10.5), Color32::from_gray(140));
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); ctx.request_repaint_after(std::time::Duration::from_millis(500)); } else { self.toast = None; } }
     }

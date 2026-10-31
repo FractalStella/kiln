@@ -233,7 +233,9 @@ impl AnimateTab {
         if let (Some(a), Some(b)) = (self.marq, ptr) { multisel::draw_marquee(&painter, a, b); }
         let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "PLAYING" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
-        painter.text(rect.right_top() + vec2(-10.0, 8.0), egui::Align2::RIGHT_TOP, "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play", egui::FontId::proportional(10.5), Color32::from_gray(150));
+        // controls hint along the bottom edge, only when it fits (it used to collide with the clip readout at the top)
+        { let hint = "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play"; let g = painter.layout_no_wrap(hint.into(), egui::FontId::proportional(10.5), Color32::from_gray(150));
+          if g.size().x + 20.0 < rect.width() { painter.galley(rect.left_bottom() + vec2(10.0, -8.0 - g.size().y), g, Color32::from_gray(150)); } }
         for w in render::take_warnings() { self.toast(w); }
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); } }
         let _ = down;

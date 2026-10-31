@@ -391,25 +391,22 @@ impl Paint {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.opts.grid, "Grid"); if ui.checkbox(&mut self.opts.tile, "Tile 3x3").changed() { self.fit_pending = true; }
             ui.checkbox(&mut self.pen_pressure, "Pen pressure").on_hover_text("Brush size follows touch/pen force when the windowing system reports it (egui exposes force on touch events only; tilt is not available)");
             ui.checkbox(&mut self.opts.wrap, "Wrap draw"); ui.checkbox(&mut self.opts.sym_x, "Mirror X"); ui.checkbox(&mut self.opts.sym_y, "Mirror Y");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(d) = doc.as_mut() {
-                    if ui.add_enabled(d.buf.can_redo(), egui::Button::new("Redo")).clicked() { self.redo(d); }
-                    if ui.add_enabled(d.buf.can_undo(), egui::Button::new("Undo")).clicked() { self.undo(d); }
-                    if ui.button("Fit").clicked() { self.fit_pending = true; }
-                    ui.label(format!("{}%  {}x{}", (self.zoom * 100.0).round(), d.buf.w, d.buf.h));
-                }
-            });
+            // wraps to a second row on narrow windows instead of painting over the checkboxes; size + zoom live in the status bar
+            if let Some(d) = doc.as_mut() { ui.separator();
+                if ui.button("Fit").clicked() { self.fit_pending = true; }
+                if ui.add_enabled(d.buf.can_undo(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.undo(d); }
+                if ui.add_enabled(d.buf.can_redo(), egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { self.redo(d); } }
         });
     }
 
     fn status_bar(&self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
         ui.horizontal(|ui| {
             let Some(d) = doc else { ui.label("No texture - create one with + New"); return };
-            ui.strong(cx.shared.texture(d.id).map_or("", |t| t.name.as_str())); ui.label(format!("{}x{}", d.buf.w, d.buf.h));
+            ui.strong(cx.shared.texture(d.id).map_or("", |t| t.name.as_str())); ui.label(format!("{}x{}  ·  {}%", d.buf.w, d.buf.h, (self.zoom * 100.0).round()));
             if let Some((x, y)) = self.mouse { if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h { let p = d.buf.get(x, y); ui.monospace(format!("{x},{y}  {}{}", ops::rgb2hex([p[0], p[1], p[2]]), if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() })); } }
             if !self.status.is_empty() { ui.colored_label(Color32::from_rgb(232, 184, 106), &self.status); }
         });

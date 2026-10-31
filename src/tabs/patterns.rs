@@ -686,7 +686,7 @@ impl PatternsTab {
             ui.label("preview"); egui::ComboBox::from_id_salt("pg_tiles").selected_text(format!("{0}x{0}", self.g.tiles)).show_ui(ui, |ui| { for n in 1..=6u32 { ui.selectable_value(&mut self.g.tiles, n, format!("{n}x{n}")); } });
             ui.label("layout"); egui::ComboBox::from_id_salt("pg_layout").selected_text(LAYOUTS[self.g.layout as usize]).show_ui(ui, |ui| { for (i, s) in LAYOUTS.iter().enumerate() { ui.selectable_value(&mut self.g.layout, i as u32, *s); } });
             ui.label("rotate"); ui.add(egui::Slider::new(&mut self.g.rot, 0.0..=359.0).max_decimals(0)); ui.checkbox(&mut self.cube_on, "3D cube");
-            ui.separator(); if let Some(r) = &self.g.res { ui.weak(format!("{}x{} tile - {:.1} ms GPU", r.w, r.h, self.g.ms)); }
+            ui.separator(); if let Some(r) = &self.g.res { ui.weak(if crate::theme::dev() { format!("{}x{} tile - {:.1} ms GPU", r.w, r.h, self.g.ms) } else { format!("{}x{} tile", r.w, r.h) }); }
         }); });
         if self.g.dirty { self.gen_render(cx); }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {

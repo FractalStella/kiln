@@ -168,7 +168,7 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 if fresh { ui.label(RichText::new("●").color(theme::EMBER_HI)); ui.label(RichText::new(&self.status).color(theme::BONE)); }
                 else { ui.label(RichText::new(">").strong().color(theme::EMBER_HI)); ui.label(RichText::new(self.coach()).color(theme::BONE2)).on_hover_text(&self.status); }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); let n = self.sel_count(); if n > 0 { ui.label(RichText::new(format!("{n} selected")).small().color(theme::EMBER_HI)); } });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::dev() { ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); } let n = self.sel_count(); if n > 0 { ui.label(RichText::new(format!("{n} selected")).small().color(theme::EMBER_HI)); } });
             });
         });
     }

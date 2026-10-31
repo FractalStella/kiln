@@ -587,7 +587,7 @@ impl Tab for DialogueTab {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::top("dlg_bar").show(ui, |ui| self.toolbar(ui));
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
-                let info = match self.gi() { Some(gi) => format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms) - drag from a port to connect, right-click canvas to add, double-click a wire to cut it, scroll to zoom", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms), None => "No conversation yet - create one or load the sample.".into() };
+                let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => "No conversation yet - create one or load the sample.".into() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
                 if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS)); }
             });

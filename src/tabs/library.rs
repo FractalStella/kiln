@@ -245,7 +245,8 @@ impl Library {
         ui.separator(); ui.label(RichText::new("Make something new").strong());
         ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Music", "music")] { if ui.button(l).clicked() { nav(t); } } });
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms)).small().color(Color32::GRAY));
+        let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { format!("{total} items") } else { format!("{} of {total} items", self.view.len()) };
+        ui.label(RichText::new(line).small().color(Color32::GRAY));
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
@@ -253,11 +254,11 @@ impl Library {
             ui.label(RichText::new(self.filter.kind.map_or("Everything", |k| k.label())).strong().size(15.0)); ui.label(RichText::new(format!("{} shown", self.view.len())).color(Color32::GRAY));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let n = self.sel.len();
-                if ui.add_enabled(n > 0, egui::Button::new(format!("Export {n} selected..."))).clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
+                if ui.add_enabled(n > 0, egui::Button::new(if n > 0 { format!("Export {n} selected...") } else { "Export selected...".into() })).clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
                 let tex_sel: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
                 if ui.add_enabled(!tex_sel.is_empty(), egui::Button::new("Delete")).clicked() { self.confirm = Some(tex_sel); }
-                if ui.button("Clear").clicked() { self.sel.clear(); }
-                if ui.button("Select all shown").clicked() { for &i in &self.view { self.sel.insert(self.items[i].key); } }
+                if ui.add_enabled(n > 0, egui::Button::new("Deselect")).clicked() { self.sel.clear(); }
+                if ui.add_enabled(!self.view.is_empty(), egui::Button::new("Select all shown")).clicked() { for &i in &self.view { self.sel.insert(self.items[i].key); } }
             });
         });
     }

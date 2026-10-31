@@ -18,6 +18,10 @@ pub const MOSS: Color32 = Color32::from_rgb(185, 227, 75);
 pub const RUST: Color32 = Color32::from_rgb(217, 72, 43);
 
 fn a(c: Color32, alpha: u8) -> Color32 { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha) }
+static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Developer overlay (Ctrl+Shift+D): timings and internal counters are shown only while it is on.
+pub fn dev() -> bool { DEV.load(std::sync::atomic::Ordering::Relaxed) }
+pub fn toggle_dev() -> bool { !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed) }
 pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
 
 pub fn apply(ctx: &egui::Context) {

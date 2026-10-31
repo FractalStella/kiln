@@ -228,7 +228,13 @@ impl Music {
             }
             let pos = self.position(); ui.monospace(format!("{}:{:04.1}", (pos / 60.0) as u32, pos % 60.0));
             if let Some(e) = self.eng.as_ref() { let (l, r) = e.shared.peaks(); for p in [l, r] { let (rc, _) = ui.allocate_exact_size(vec2(60.0, 6.0), Sense::hover()); ui.painter().rect_filled(rc, 1.0, WELL); let w = (p.min(1.0).sqrt()) * rc.width(); ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(w, rc.height())), 1.0, if p > 0.98 { DANGER } else { MOSS }); } }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.weak(format!("undo {} / redo {}", self.undo.len(), self.redo.len())); ui.separator(); ui.weak(self.eng.as_ref().map_or_else(|| if self.eng_rx.is_some() { "Starting audio...".to_string() } else { "Audio starts with the first play".to_string() }, |e| e.note.clone())); });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // audio status as a dot (details on hover) instead of a long line that ran over the transport
+                let note: String = self.eng.as_ref().map_or_else(|| if self.eng_rx.is_some() { "Starting audio...".to_string() } else { "Audio starts with the first play".to_string() }, |e| e.note.clone());
+                let ok = self.eng.as_ref().is_some_and(|e| e.device.is_some()); let (rc, r) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                ui.painter().circle_filled(rc.center(), 4.5, if ok { MOSS } else if self.eng_rx.is_some() { crate::theme::WARN } else { crate::theme::BONE3 }); r.on_hover_text(note);
+                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { self.do_redo(); }
+                if ui.add_enabled(self.undo.len() > 1, egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.do_undo(); } });
         });
     }
 

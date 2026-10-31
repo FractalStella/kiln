@@ -449,6 +449,7 @@ impl eframe::App for Shell {
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !modal { for p in dropped { if p.extension().is_some_and(|e| e == "kiln") { self.request(Act::Open(p), ctx); } else { self.open_path(p); } } }
         // ---- project shortcuts: consumed so tabs never see them as well
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::D)) { notify(Level::Info, if theme::toggle_dev() { "Developer overlay on (timings and counters) - Ctrl+Shift+D hides it" } else { "Developer overlay off" }); }
         let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
         if !modal {
             if kn { self.request(Act::New, ctx); } if ko { self.open_dialog(ctx); }
