@@ -398,7 +398,13 @@ impl Shell {
             ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
             theme::logo(ui);
             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), egui::Sense::hover()); theme::ember_line(ui, line);
-            ui.add_space(8.0);
+            // which project this is, and whether it has unsaved changes (click: save)
+            { let name = self.project_path.as_ref().and_then(|p| p.file_stem()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
+              ui.add_space(6.0); ui.horizontal(|ui| { ui.add_space(10.0); let (r, _) = ui.allocate_exact_size(vec2(8.0, 14.0), egui::Sense::hover()); if dirty { ui.painter().circle_filled(r.center(), 3.5, theme::EMBER); }
+                  let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes - click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet - click to save (Ctrl+S)".into() };
+                  let busy = self.unsaved.is_some() || !self.recover.is_empty();
+                  if ui.add_sized([112.0, 16.0], egui::Label::new(egui::RichText::new(name).size(12.0).color(if dirty { theme::BONE } else { theme::BONE2 })).truncate().sense(egui::Sense::click())).on_hover_text(tip).clicked() && !busy { self.save_project(ctx, false); } }); }
+            ui.add_space(6.0);
             for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
             ui.add_space(14.0);
             let busy = self.unsaved.is_some() || !self.recover.is_empty();

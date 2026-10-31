@@ -114,6 +114,7 @@ enum Action { None, SaveTres, Bundle }
 
 impl Tab for WorldTab {
     fn id(&self) -> &'static str { "world" }
+    fn help(&self) -> &'static str { "Right-drag - orbit      Middle-drag - pan      Wheel - zoom      Click - select (Ctrl+A all)\nFog, sky, sun, ambient light, tonemap and glow on the right are exported as <name>_env.tres and in the Godot bundle\nFilter (preview only): try a look; add it in SHADERS > Screen FX to use it in the game\nCamera: look through a scene camera instead of the free view" }
     fn title(&self) -> &'static str { "WORLD" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
@@ -133,6 +134,7 @@ impl Tab for WorldTab {
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
             self.select(ui, rect, &resp, scene);
+            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "WORLD lights and fogs the level you build in BUILD.", &["Start a level in BUILD"]) == Some(0) { crate::tabs::request_tab("build"); } }
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());

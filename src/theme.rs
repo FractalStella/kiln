@@ -22,6 +22,16 @@ static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(f
 /// Developer overlay (Ctrl+Shift+D): timings and internal counters are shown only while it is on.
 pub fn dev() -> bool { DEV.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn toggle_dev() -> bool { !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed) }
+/// Empty state: a headline, one line of explanation and up to three buttons (returns the index of the clicked one).
+pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    let mut out = None; let w = 460.0f32.min(rect.width() - 24.0); let r = Rect::from_center_size(rect.center(), vec2(w, 150.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| { ui.vertical_centered(|ui| {
+        ui.label(egui::RichText::new(title).size(20.0).color(BONE)); ui.add_space(4.0); ui.label(egui::RichText::new(body).color(BONE2)); ui.add_space(12.0);
+        ui.horizontal(|ui| { let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 30.0).sum(); ui.add_space(((ui.available_width() - bw) / 2.0).max(0.0));
+            for (i, b) in buttons.iter().enumerate() { let btn = egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0)); if ui.add(if i == 0 { btn.fill(ACTION_FILL) } else { btn }).clicked() { out = Some(i); } } });
+    }); });
+    out
+}
 pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
 
 pub fn apply(ctx: &egui::Context) {

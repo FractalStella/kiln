@@ -186,7 +186,8 @@ impl Tab for NodesTab {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(227, 216, 186).gamma_multiply(0.18))).show(ui, |ui| {
             match graph.as_mut() {
                 Some(g) => { let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
-                None => { ui.centered_and_justified(|ui| { ui.label(if self.sel_tex.is_some() { "No animation on this texture yet. Pick a preset on the left, e.g. Scroll or Water." } else { "No texture. Create one in GENERATE or PATTERNS first." }); }); }
+                None => { let r = ui.max_rect(); if self.sel_tex.is_some() { crate::theme::empty_state(ui, r, "Pick a preset", "Choose an animation on the left (Scroll, Water, Flicker...) or start Empty and wire your own.", &[]); }
+                    else { match crate::theme::empty_state(ui, r, "No texture to animate", "Make a texture first, then animate it here.", &["Generate one", "Draw a pattern", "Paint one"]) { Some(0) => crate::tabs::request_tab("generate"), Some(1) => crate::tabs::request_tab("patterns"), Some(2) => crate::tabs::request_tab("paint"), _ => {} } } }
             }
         });
     }

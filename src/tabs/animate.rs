@@ -246,6 +246,7 @@ impl AnimateTab {
         ui.horizontal(|ui| { ui.label("Objects"); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter").desired_width(100.0)); });
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
+        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Build something first - objects from BUILD appear here.").color(crate::theme::BONE2)); if ui.button("Open BUILD").clicked() { crate::tabs::request_tab("build"); } return; }
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
         let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
@@ -404,6 +405,7 @@ impl AnimateTab {
 
 impl Tab for AnimateTab {
     fn id(&self) -> &'static str { "animate" }
+    fn help(&self) -> &'static str { "+ (timeline) - new clip      Space - play / stop      Left / Right - step a frame\nW / E / R - move / rotate / scale gizmo      I - key the selection (auto-key keys every change)\nClick keys to select, Shift-click to add, drag to move them; Ctrl+C / Ctrl+V copy and paste keys; Del deletes them\nCtrl+wheel on the timeline zooms, wheel scrolls\nSounds lane (bottom of the timeline): right-click to add a sound, drag to move; drop an audio file to place it at the playhead\nClips export with the GLB / Godot bundle (looping clips get -loop)" }
     /// An audio file dropped while ANIMATE is open: into the sound bank and onto the current clip at the playhead.
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if !crate::sfx::ui::is_audio(p) { return false; }
