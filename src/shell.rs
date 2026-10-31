@@ -102,6 +102,8 @@ pub struct Shell {
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     /// a workspace whose ui() panicked: (tab index, crash details); it shows a recovery card until "Try again"
     crashed: Option<(usize, String)>,
+    /// generic undo for tabs that opt in (`Tab::shell_undo`): per tab (current snapshot + hash, undo stack, redo stack)
+    sundo: HashMap<usize, ShellUndo>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
     // scripted input
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
@@ -123,7 +125,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None };
+            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
         crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
@@ -149,7 +151,7 @@ impl Shell {
         let mut h = 0xcbf29ce484222325u64;
         for i in 0..self.tabs.len() {
             if let Some(r) = self.tabs[i].revision() { self.tab_fp[i] = mix64(1, r); }
-            else if full { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); self.tab_fp[i] = fingerprint(&e); }
+            else if full { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); self.tab_fp[i] = canon_fingerprint(&e); }
             h = mix64(h, self.tab_fp[i]);
         }
         h = mix64(h, self.shared.next_id as u64); h = mix64(h, crate::sfx::bank().rev);
@@ -479,6 +481,7 @@ impl eframe::App for Shell {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         });
+        if self.crashed.is_none() { self.shell_undo_tick(ctx); }
         if crash_now { let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into()); self.crashed = Some((cur, msg)); self.autosave_now(true);
             notify(Level::Error, format!("{} hit a problem. Your project was saved for recovery; the other workspaces keep working.", self.tabs[cur].title())); }
         if self.crashed.is_some() && self.auto_shot.is_some() { ctx.request_repaint(); }   // scripted screenshots count frames
@@ -559,4 +562,39 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
         ui.add_space(10.0); ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::BONE3));
     });
     out
+}
+
+// ------------------------------------------------------------------ generic undo for tabs without their own
+#[derive(Default)]
+struct ShellUndo { cur: Option<(u64, Vec<(String, Vec<u8>)>)>, undo: Vec<Vec<(String, Vec<u8>)>>, redo: Vec<Vec<(String, Vec<u8>)>> }
+impl Shell {
+    /// After each interaction (pointer / key released) snapshot the tab when it changed; Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) step through them.
+    fn shell_undo_tick(&mut self, ctx: &egui::Context) {
+        let i = self.cur; if !self.tabs[i].shell_undo() { return; }
+        let typing = ctx.text_edit_focused();
+        let (z, y) = if typing { (false, false) } else { ctx.input_mut(|inp| (inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Z), inp.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Y))) };
+        // an interaction just ended (button or key released), or a periodic check while nothing is held (typing, wheel)
+        let settled = ctx.input(|inp| inp.pointer.any_released() || inp.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: false, .. })) || (self.frame % 30 == 0 && !inp.pointer.any_down()));
+        let first = self.sundo.get(&i).is_none_or(|s| s.cur.is_none());   // baseline as soon as the tab shows
+        if settled || z || y || first { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); let h = canon_fingerprint(&e); let st = self.sundo.entry(i).or_default();
+            match &st.cur { None => st.cur = Some((h, e)), Some((ch, _)) if *ch != h => { let old = st.cur.replace((h, e)).unwrap().1; st.undo.push(old); st.redo.clear(); let mut b: usize = st.undo.iter().map(|s| s.iter().map(|x| x.1.len()).sum::<usize>()).sum(); while st.undo.len() > 1 && (st.undo.len() > 100 || b > 64 << 20) { b -= st.undo.remove(0).iter().map(|x| x.1.len()).sum::<usize>(); } } _ => {} } }
+        let step = if z { -1 } else if y { 1 } else { 0 }; if step == 0 { return; }
+        let st = self.sundo.entry(i).or_default(); let next = if step < 0 { st.undo.pop() } else { st.redo.pop() };
+        let Some(next) = next else { notify(Level::Info, if step < 0 { "Nothing to undo" } else { "Nothing to redo" }); return };
+        if let Some((_, cur)) = st.cur.take() { if step < 0 { st.redo.push(cur); } else { st.undo.push(cur); } }
+        st.cur = Some((canon_fingerprint(&next), next.clone()));
+        let map: HashMap<String, Vec<u8>> = next.into_iter().collect(); let mut cx = cx!(self, 0.0); self.tabs[i].load_entries(&map, &mut cx);
+    }
+}
+
+/// Like `fingerprint`, but JSON entries are compared by content with object keys sorted: tabs serialise HashMaps, whose key order changes
+/// between calls, so raw bytes would differ although nothing changed.
+fn canon_fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
+    fn canon(v: &serde_json::Value, out: &mut String) {
+        match v { serde_json::Value::Object(m) => { let mut ks: Vec<&String> = m.keys().collect(); ks.sort(); out.push('{'); for k in ks { out.push_str(k); out.push(':'); canon(&m[k], out); out.push(','); } out.push('}'); }
+            serde_json::Value::Array(a) => { out.push('['); for x in a { canon(x, out); out.push(','); } out.push(']'); }
+            x => out.push_str(&x.to_string()) }
+    }
+    let norm: Vec<(String, Vec<u8>)> = entries.iter().map(|(n, b)| { let c = if n.ends_with(".json") { serde_json::from_slice::<serde_json::Value>(b).ok().map(|v| { let mut s = String::new(); canon(&v, &mut s); s.into_bytes() }) } else { None }; (n.clone(), c.unwrap_or_else(|| b.clone())) }).collect();
+    fingerprint(&norm)
 }

@@ -127,6 +127,9 @@ pub trait Tab: AsAnyMut {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     /// Downcast hook (default works for every tab): `tab.as_any_mut().downcast_mut::<Paint>()`.
     fn as_any_mut(&mut self) -> &mut dyn Any { self.as_any_mut_() }
+    /// Opt into the shell's generic undo (Ctrl+Z / Ctrl+Shift+Z): it snapshots `save_entries` after each interaction and restores with
+    /// `load_entries`. For tabs with small state and no undo of their own.
+    fn shell_undo(&self) -> bool { false }
     /// Keyboard / mouse shortcuts shown in the Help overlay (F1), one per line: `Key - what it does`.
     fn help(&self) -> &'static str { "" }
     /// Like `open_path`, but only offered to the tab that is currently showing (lets a tab claim e.g. dropped images only while active). Defaults to `open_path`.
