@@ -794,7 +794,7 @@ fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
 fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
     ui.horizontal(|ui| {
         let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
-        ui.menu_button(format!("{cur} ▾"), |ui| {
+        ui.menu_button(format!("{cur}..."), |ui| {
             ui.set_min_width(330.0);
             ui.add(egui::TextEdit::singleline(&mut d.pal_q).hint_text("search palettes").desired_width(f32::INFINITY));
             let q = d.pal_q.to_lowercase(); let mut pick: Option<Vec<[u8; 3]>> = None; let mut del = None;
@@ -811,7 +811,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             if let Some(k) = del { d.custom.remove(k); }
             if let Some(c) = pick { d.palette = c; ui.close(); }
         }).response.on_hover_text("Choose a palette: every preset shows its colours");
-        ui.menu_button("Make ▾", |ui| {
+        ui.menu_button("Make...", |ui| {
             let (h, s, _) = rgb_hsv(d.c1); let s = s.max(0.25); let mut out: Option<Vec<[u8; 3]>> = None;
             ui.label(egui::RichText::new("From the primary colour").small().weak());
             if ui.button("Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() { out = Some(ramp(h, s, 8, false)); }
