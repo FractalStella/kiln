@@ -628,10 +628,10 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
-        egui::Panel::left("paint_left").default_size(250.0).size_range(180.0..=320.0).show(ui, |ui| self.left_panel(ui, cx, &mut doc));
-        egui::Panel::right("paint_right").default_size(260.0).size_range(230.0..=380.0).show(ui, |ui| self.right_panel(ui, cx, &mut doc));
-        egui::Panel::top("paint_top").show(ui, |ui| self.top_bar(ui, &mut doc));
-        egui::Panel::bottom("paint_status").show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
+        egui::Panel::left("paint_left").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| self.left_panel(ui, cx, &mut doc));
+        egui::Panel::right("paint_right").default_size(260.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.right_panel(ui, cx, &mut doc));
+        egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, &mut doc));
+        egui::Panel::bottom("paint_status").frame(crate::theme::card()).show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc));
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc { self.docs.insert(d.id, d); }

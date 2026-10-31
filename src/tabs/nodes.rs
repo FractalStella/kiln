@@ -138,7 +138,7 @@ impl Tab for NodesTab {
         if self.sel_tex.is_none() { self.sel_tex = cx.shared.textures.first().map(|t| t.id); }
         let dt = ui.input(|i| i.stable_dt).min(0.1); if self.playing { self.t += dt * self.speed; ui.ctx().request_repaint(); }
         let mut graph = self.graph();
-        egui::Panel::left("nd_left").default_size(240.0).size_range(190.0..=320.0).show(ui, |ui| {
+        egui::Panel::left("nd_left").default_size(240.0).size_range(190.0..=320.0).frame(crate::theme::card()).show(ui, |ui| {
             ui::section(ui, "1. Pick a texture", true, |ui| {
                 egui::ScrollArea::vertical().id_salt("nd_tex").max_height(260.0).show(ui, |ui| {
                     for t in &cx.shared.textures { let has = anim::store_get(t.id).is_some(); if ui.selectable_label(self.sel_tex == Some(t.id), format!("{} ({}px){}", t.name, t.w, if has { "  [anim]" } else { "" })).clicked() { self.sel_tex = Some(t.id); self.sel_node = None; self.scene = Rect::ZERO; } }
@@ -153,7 +153,7 @@ impl Tab for NodesTab {
             });
             ui::hint(ui, "Wire value nodes into the Output node. Time drives everything; waves turn it into motion. Drag from an orange dot to a green dot; click a green dot to disconnect.");
         });
-        egui::Panel::right("nd_right").default_size(290.0).size_range(240.0..=360.0).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Panel::right("nd_right").default_size(290.0).size_range(240.0..=360.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui::section(ui, "Live preview (GPU)", true, |ui| {
                 ui.horizontal(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label("x"); ui.add(egui::DragValue::new(&mut self.speed).range(0.0..=8.0).speed(0.05)); });
                 let src = self.sel_tex.and_then(|id| self.sgpu.get(&self.lab, cx, id));
@@ -177,7 +177,7 @@ impl Tab for NodesTab {
                 if !self.status.is_empty() { ui::hint(ui, &self.status); }
             });
         }); });
-        egui::Panel::top("nd_tools").show(ui, |ui| { ui.horizontal_wrapped(|ui| {
+        egui::Panel::top("nd_tools").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             if let Some(g) = &mut graph { let mut add = None; ui.label(egui::RichText::new("ADD").small().strong()); for ty in ADDABLE { if ui.small_button(anim::ndef(*ty).label).clicked() { add = Some(*ty); } }
                 if let Some(ty) = add { let c = self.scene.center(); let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0); self.sel_node = Some(id); self.set_graph(Some(g.clone())); }
                 if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } }

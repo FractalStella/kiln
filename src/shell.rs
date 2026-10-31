@@ -477,7 +477,8 @@ impl eframe::App for Shell {
         self.shared.sync_events();
         let cur = self.cur; let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match &crashed {
+        // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         });

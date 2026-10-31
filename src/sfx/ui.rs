@@ -82,7 +82,7 @@ impl Editor {
         if let Some(rx) = &self.import { if let Ok(r) = rx.try_recv() { self.import = None; if let Some(ps) = r { self.import_paths(&ps); } } }
         let list = bank().sounds.iter().map(|s| (s.id, s.name.clone())).collect::<Vec<_>>(); if self.sel.is_some_and(|id| !list.iter().any(|s| s.0 == id)) { self.sel = list.first().map(|s| s.0); }
         if self.sel.is_none() { self.sel = list.first().map(|s| s.0); }
-        egui::Panel::left("snd_list").default_size(230.0).show(ui, |ui| {
+        egui::Panel::left("snd_list").default_size(230.0).frame(crate::theme::card()).show(ui, |ui| {
             ui.horizontal(|ui| { ui.strong("SOUNDS"); if ui.button("Import...").on_hover_text("WAV, OGG, MP3 or FLAC (or drop files on the window)").clicked() { self.import = Some(pick_audio(ui.ctx())); } });
             ui.label(egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them to Godot.").small().weak());
             egui::ScrollArea::vertical().show(ui, |ui| { for (id, n) in &list { let r = ui.add(egui::Button::selectable(self.sel == Some(*id), egui::RichText::new(n)).min_size(vec2(ui.available_width(), 22.0)));

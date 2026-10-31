@@ -332,9 +332,9 @@ impl Tab for BuildTab {
         self.ensure_defaults(scene, cx);
         if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
-        egui::Panel::left("build_tools").exact_size(110.0).show(ui, |ui| self.tool_panel(ui, scene));
-        egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).show(ui, |ui| self.side_panel(ui, scene, cx));
-        egui::Panel::bottom("build_strip").show(ui, |ui| self.strip(ui, scene, cx));
+        egui::Panel::left("build_tools").exact_size(132.0).frame(crate::theme::card()).show(ui, |ui| self.tool_panel(ui, scene));
+        egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.side_panel(ui, scene, cx));
+        egui::Panel::bottom("build_strip").frame(crate::theme::card()).show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.viewport(ui, scene, cx); });
     }
     fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {

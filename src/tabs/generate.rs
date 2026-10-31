@@ -70,7 +70,7 @@ impl GenerateTab {
         self.thumbs.new_frame();
         if self.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.linked = None; self.anim.target = None; }
         let mut released = false;
-        egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).show(ui, |ui| {
+        egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| {
             ui.heading("Pick a generator");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for (g, title, sub) in [(Group::Noise, "NOISE", "tweak scale, octaves, contrast"), (Group::Foliage, "FOLIAGE", "alpha cutout cards, bark"), (Group::Surfaces, "SURFACES", "brick, stone, planks, metal, tiles")] {
@@ -83,7 +83,7 @@ impl GenerateTab {
                 }
             });
         });
-        egui::Panel::right("gen_right").default_size(310.0).size_range(230.0..=380.0).show(ui, |ui| {
+        egui::Panel::right("gen_right").default_size(310.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let d = self.def();
                 ui::section(ui, &format!("Tweak - {}", d.name), true, |ui| {
@@ -116,7 +116,7 @@ impl GenerateTab {
                 });
             });
         });
-        egui::Panel::top("gen_top").show(ui, |ui| { ui.horizontal_wrapped(|ui| {
+        egui::Panel::top("gen_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             ui.label("size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} x {s}")) { self.dirty = true; }
             ui.label("seed"); if ui.add(egui::DragValue::new(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
             ui.checkbox(&mut self.tile, "Tile 3x3 preview"); ui.checkbox(&mut self.cube_on, "3D cube");

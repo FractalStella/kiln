@@ -655,10 +655,10 @@ impl Tab for Music {
             let focused = ctx.memory(|m| m.focused()); let canvas_focus = focused == Some(self.trk_id) || focused == Some(self.roll_id);
             if !canvas_focus && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.toggle_play(); }
         }
-        egui::Panel::top("mtop").show(ui, |ui| self.top_bar(ui));
+        egui::Panel::top("mtop").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
         if self.view == View::Sounds { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| self.snd.ui(ui)); flush_status(&mut self.snd.status); self.confirm_window(&ctx); flush_status(&mut self.status); return; }
-        egui::Panel::left("mleft").default_size(235.0).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui)); });
-        if self.view == View::Song && self.song_idx().is_some() { egui::Panel::right("mright").default_size(260.0).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("rightscroll").show(ui, |ui| self.right_panel(ui)); }); }
+        egui::Panel::left("mleft").default_size(235.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui)); });
+        if self.view == View::Song && self.song_idx().is_some() { egui::Panel::right("mright").default_size(260.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("rightscroll").show(ui, |ui| self.right_panel(ui)); }); }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| match self.view { View::Song => self.song_view(ui), View::Inst => self.inst_view(ui), View::Sfx => self.sfx_view(ui), View::Sounds => {}, View::Export => self.export_view(ui) });
         self.confirm_window(&ctx); flush_status(&mut self.status);
     }

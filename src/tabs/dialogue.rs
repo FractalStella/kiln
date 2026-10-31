@@ -569,15 +569,15 @@ impl Tab for DialogueTab {
         self.tick_stage(cx.dt, &ctx);
         if let Some(sz) = self.want_size.take() { ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0))); }
         let aw = ui.available_width();
-        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(210.0, 290.0)).size_range(170.0..=420.0).show(ui, |ui| self.left_ui(ui, cx)); }
-        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.24).clamp(240.0, 330.0)).size_range(200.0..=480.0).show(ui, |ui| {
+        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(210.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| self.left_ui(ui, cx)); }
+        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.24).clamp(240.0, 330.0)).size_range(200.0..=480.0).frame(crate::theme::card()).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| {
                 ui.label(RichText::new("SELECTED NODE").small().color(DIM)); self.inspector(ui, &ctx);
                 ui.separator(); ui.label(RichText::new("PLAYTEST").small().color(DIM)); self.playtest(ui, &ctx);
             });
         }); }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            egui::Panel::top("dlg_bar").show(ui, |ui| self.toolbar(ui));
+            egui::Panel::top("dlg_bar").frame(crate::theme::bar_card()).show(ui, |ui| self.toolbar(ui));
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
                 let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => "No conversation yet - create one or load the sample.".into() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
