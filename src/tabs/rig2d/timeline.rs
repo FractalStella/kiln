@@ -10,9 +10,11 @@ pub struct Ext {
     pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
     /// clip waiting for the delete confirmation
     pub del_clip: Option<u32>,
+    /// the Sounds lane under the dope sheet
+    pub sfx_lane: crate::sfx::ui::Lane,
 }
 impl Default for Ext {
-    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, del_clip: None } }
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None } }
 }
 
 impl Rig2d {
@@ -119,7 +121,7 @@ impl Rig2d {
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
         let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
-        let vis = ((rect.height() - ruler) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
+        let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
         let first = self.x.tl_scroll.round() as usize;
         let step = if pps > 160.0 { 0.1 } else if pps > 60.0 { 0.25 } else if pps > 28.0 { 0.5 } else { 1.0 };
@@ -130,7 +132,7 @@ impl Rig2d {
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         for (r, row) in rows.iter().enumerate().skip(first) {
-            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y + 1.0 { break; }
+            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h + 1.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
             if row.target == Target::Node(usize::MAX) {
@@ -169,6 +171,10 @@ impl Rig2d {
             else { if !shift { self.x.ksel.clear(); } self.t = snap(x2t(p.x)); }
             self.dirty = true; self.refresh_pose(); } }
         if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }
+        // Sounds lane along the bottom (same time axis)
+        let lane = Rect::from_min_max(pos2(rect.min.x, rect.max.y - lane_h), rect.max); let mut evs = a.sfx.clone();
+        let o = crate::sfx::ui::lane(ui, lane, &t2x, &x2t, a.length, a.fps, &mut evs, &mut self.x.sfx_lane);
+        if o.changed { if let Some(an) = self.anim_mut() { an.sfx = evs; } self.dirty = true; } if o.commit { self.commit(); }
     }
     /// like `edit_keys` but without committing (used while dragging)
     pub(super) fn edit_keys_quiet(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>)) { let mut sel = std::mem::take(&mut self.x.ksel); if let Some(a) = self.anim_mut() { f(a, &mut sel); } self.x.ksel = sel; bump_rev(); }

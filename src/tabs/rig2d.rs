@@ -376,10 +376,11 @@ impl Rig2d {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
         self.x.ksel.clear(); self.dirty = true; self.refresh_pose();
     }
-    fn toggle_play(&mut self) { self.playing = !self.playing; if self.playing { if let Some(a) = self.cur_anim() { if self.t >= a.length - 1e-4 { self.t = 0.0; } } } self.dirty = true; }
+    fn toggle_play(&mut self) { self.playing = !self.playing; if self.playing { if self.cur_anim().is_some_and(|a| self.t >= a.length - 1e-4) { self.t = 0.0; } if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, self.t - 1e-4, self.t, a.length); } } else { crate::sfx::play::stop(); } self.dirty = true; }
     fn advance(&mut self, dt: f32) {
-        let (len, looping) = self.cur_anim().map_or((0.0, true), |a| (a.length, a.looping)); self.t += dt;
+        let (len, looping) = self.cur_anim().map_or((0.0, true), |a| (a.length, a.looping)); let from = self.t; self.t += dt;
         if len > 0.0 && self.t >= len { if looping { self.t %= len; } else { self.t = len; self.playing = false; } }
+        if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, from, self.t, len); }
     }
 
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
@@ -430,9 +431,9 @@ impl Rig2d {
         self.mini_preview(ui.ctx(), rect);
         // ---- overlays (H toggles a clean view: no bones, meshes, handles or gizmos)
         if self.clean { if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } } return; }
-        let Some(doc) = &self.doc else { return }; let Some(pose) = &self.pose else { return };
+        if self.doc.is_none() { return; } let Some(pose) = &self.pose else { return };
         let hov = resp.hover_pos(); self.mesh_overlay(&painter, origin, hov); if self.tool == Tool::Weights { self.weights_overlay(&painter, origin); }
-        let Some(doc) = &self.doc else { return };
+        if self.doc.is_none() { return; }
         let bsel = self.sel_items().1;
         // every bone in its own colour; with layers selected, the bones that move them stand out and the rest fade; a selected bone outlines the layers it moves
         if self.show_bones { let related = self.bones_of_selection();
@@ -575,11 +576,11 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
-            match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_has_fx(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
+            match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into...".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
                         files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));   // the model with the helper script attached: drag it into a scene
-                        let mut done = vec![]; for (n, b) in &files { match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
+                        let mut done = vec![]; for (n, b) in &files { if let Some(d) = dir.join(n).parent() { let _ = std::fs::create_dir_all(d); } match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
                         Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note)) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif), 4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng), 5 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mp4), 6 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Webm), 7 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mov), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
@@ -621,12 +622,16 @@ fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::co
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nBone colours: each bone keeps one colour; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in MUSIC > SOUNDS\nBone colours: each bone keeps one colour; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
     /// glTF / GLB rigs (Moho exports) open here only while this tab is showing; otherwise the Build tab keeps claiming them as 3D models
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        // an audio file dropped on an open rig: into the sound bank and onto the current clip at the playhead
+        if self.doc.is_some() && crate::sfx::ui::is_audio(p) { let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let t = self.t;
+            if !ids.is_empty() { if self.anim.is_none() { self.ensure_anim(); } if let Some(a) = self.anim_mut() { for id in ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } } self.commit(); self.dirty = true; }
+            self.status = format!("{msg} - placed at {t:.2} s on the Sounds lane"); return true; }
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { self.start_open(p.to_path_buf()); return true; }
         self.open_path(p, cx)
     }

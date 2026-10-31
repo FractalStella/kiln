@@ -201,6 +201,8 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
         if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
     }
     for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
+    // sounds: a marker node whose extras hold the event table (kiln_fx.gd plays it); `sfx_files` writes the audio next to the .glb
+    let sfx_note = match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") { Some((t, files)) => { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); scene_roots.push(me); format!(" · {} sound file(s) in rig2d_sfx/", files.len()) } None => String::new() };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
     if !cams_json.is_empty() { root["cameras"] = json!(cams_json); } if uses_pointer { root["extensionsUsed"].as_array_mut().unwrap().push(json!("KHR_animation_pointer")); }
     if !images.is_empty() { root["images"] = json!(images); root["textures"] = json!(textures); root["samplers"] = json!([{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]); }
@@ -210,7 +212,7 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
     out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
     out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
-    Ok(("rig2d.glb".into(), out, format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) }) + &fx_note))
+    Ok(("rig2d.glb".into(), out, sfx_note + &format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) }) + &fx_note))
 }
 
 // ---------------------------------------------------------------- sprite sheets
@@ -328,9 +330,23 @@ var _pairs: Array = []   # [original Node3D, copy Node3D]
 var _skels: Array = []   # [original Skeleton3D, copy Skeleton3D]
 var _meshes: Array = []   # [original MeshInstance3D, copy MeshInstance3D]
 
+## Sounds placed on Kiln timelines play on this audio bus.
+@export var sfx_bus: StringName = &"Master"
+## Positional sounds (AudioStreamPlayer3D at this node) instead of flat ones.
+@export var sfx_3d := false
+## Also play the sounds while previewing animations in the editor.
+@export var sfx_in_editor := false
+var _sfx := {}   # clip name -> [[time, stream, volume, pitch semitones, random pitch]]
+var _sfx_ap: AnimationPlayer = null
+var _sfx_players: Array = []
+var _sfx_next := 0
+var _sfx_anim := ""
+var _sfx_pos := -1.0
+
 func _ready() -> void:
 	process_priority = 1000   # after the animation players / trees of this frame
 	_build()
+	_build_sfx()
 
 func _is_fx(n: Node) -> bool:
 	if n is MeshInstance3D and n.has_meta("extras"):
@@ -497,7 +513,94 @@ func _hide_original(n: Node) -> void:
 	for c in n.get_children():
 		_hide_original(c)
 
+# ---- sounds: the Kiln_SFX node's table {folder, clips: {clip: [{t, file, vol, pitch, rand}]}}; files sit in <folder>/ next to this script.
+# Played when the original model's AnimationPlayer passes their time (loops, clip changes and blends included).
+func _find_meta(n: Node, key: String) -> Node:
+	if n.has_meta("extras"):
+		var ex = n.get_meta("extras")
+		if typeof(ex) == TYPE_DICTIONARY and ex.has(key):
+			return n
+	for c in n.get_children():
+		if c.name == "Kiln_FX_Render":
+			continue
+		var r := _find_meta(c, key)
+		if r != null:
+			return r
+	return null
+
+func _find_ap(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		if c.name == "Kiln_FX_Render":
+			continue
+		var r := _find_ap(c)
+		if r != null:
+			return r
+	return null
+
+func _build_sfx() -> void:
+	for p in _sfx_players:
+		if is_instance_valid(p):
+			p.queue_free()
+	_sfx_players.clear()
+	_sfx.clear()
+	var m := _find_meta(self, "kiln_sfx")
+	if m == null:
+		return
+	var info: Dictionary = m.get_meta("extras")["kiln_sfx"]
+	var base: String = get_script().resource_path.get_base_dir() + "/" + str(info["folder"]) + "/"
+	var streams := {}
+	for clip in info["clips"]:
+		var list := []
+		for e in info["clips"][clip]:
+			var f := str(e["file"])
+			if not streams.has(f):
+				streams[f] = load(base + f) if ResourceLoader.exists(base + f) else null
+				if streams[f] == null:
+					push_warning("Kiln: sound file missing: " + base + f)
+			if streams[f] != null:
+				list.append([float(e["t"]), streams[f], float(e["vol"]), float(e["pitch"]), float(e["rand"])])
+		_sfx[str(clip)] = list
+	_sfx_ap = _find_ap(self)
+	for i in 8:
+		var p: Node = AudioStreamPlayer3D.new() if sfx_3d else AudioStreamPlayer.new()
+		p.bus = sfx_bus
+		add_child(p)
+		_sfx_players.append(p)
+
+func _sfx_tick() -> void:
+	if _sfx.is_empty() or _sfx_ap == null or not is_instance_valid(_sfx_ap):
+		return
+	if Engine.is_editor_hint() and not sfx_in_editor:
+		return
+	if not _sfx_ap.is_playing():
+		_sfx_anim = ""
+		return
+	var a := String(_sfx_ap.current_animation)
+	var pos := _sfx_ap.current_animation_position
+	if a != _sfx_anim:   # a clip that just started also fires its sounds at time 0
+		_sfx_anim = a
+		_sfx_pos = pos - 0.0001 if pos < 0.1 else pos
+	var list = _sfx.get(a, _sfx.get(a.trim_suffix("-loop").trim_suffix("_loop"), null))
+	if list != null and pos != _sfx_pos:
+		for e in list:
+			var t: float = e[0]
+			var hit := (t > _sfx_pos and t <= pos) if pos >= _sfx_pos else (t > _sfx_pos or t <= pos)   # wrapped around the loop
+			if hit:
+				_sfx_play(e)
+	_sfx_pos = pos
+
+func _sfx_play(e: Array) -> void:
+	var p = _sfx_players[_sfx_next % _sfx_players.size()]
+	_sfx_next += 1
+	p.stream = e[1]
+	p.volume_db = linear_to_db(maxf(e[2], 0.0001))
+	p.pitch_scale = pow(2.0, (e[3] + randf_range(-e[4], e[4])) / 12.0)
+	p.play()
+
 func _process(_d: float) -> void:
+	_sfx_tick()
 	for p in _pairs:
 		var o: Node3D = p[0]
 		var c: Node3D = p[1]
@@ -530,6 +633,12 @@ func _process(_d: float) -> void:
 "#;
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }
+/// The .glb needs the kiln_fx.gd runtime script: it carries screen effects or sounds.
+pub fn glb_needs_script(bytes: &[u8]) -> bool { glb_has_fx(bytes) || bytes.windows(8).any(|w| w == b"kiln_sfx") }
+/// (exported clip name, sound events) of every Rig 2D clip; names match the glTF animations (the "-loop" suffix is dropped by Godot).
+fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> { doc.anims.iter().map(|a| (slug(&a.name), a.sfx.as_slice())).collect() }
+/// The audio files of the Rig 2D sound events (paths relative to the export folder, e.g. "rig2d_sfx/step_3.wav").
+pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> { crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default() }
 
 /// `<name>.tscn`: the model with the helper script already attached, ready to drag into a scene. `res_dir` = the folder as a `res://` path.
 pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {

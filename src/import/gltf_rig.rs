@@ -206,6 +206,9 @@ mod export_fixture {
             crate::project::from_entries(&g, &mine).unwrap() });
         let from_kiln = kdoc.is_some();
         let mut doc = match kdoc { Some(d) => d, None => { let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); crate::doc::Doc::from_gltf_rig(&g, rig) } };
+        // KILN_SFX=1: a short generated tone placed at 0.1 s on every clip (Godot sound playback check)
+        if std::env::var("KILN_SFX").is_ok() { let pcm = crate::sfx::Pcm { data: (0..4410).map(|i| (i as f32 * 0.06).sin() * 0.5).collect(), rate: 44100.0 }; let sid = crate::sfx::bank().add_pcm("beep", &pcm);
+            for a in doc.anims.iter_mut() { a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.1, sound: sid, vol: 1.0, pitch: 0.0, rand: 0.0 }); } }
         // KILN_ONLY=<node id>: hide every other layer (debugging one layer)
         if let Some(only) = std::env::var("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
         let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
@@ -218,7 +221,8 @@ mod export_fixture {
         let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
         // KILN_NAME / KILN_RES: file stem and res:// folder (default rig, res://)
         let stem = std::env::var("KILN_NAME").unwrap_or("rig".into()); let res = std::env::var("KILN_RES").unwrap_or("res://".into());
-        let fx = crate::export::glb_has_fx(&bytes); std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
+        let fx = crate::export::glb_needs_script(&bytes); std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
+        for (n, b) in crate::export::sfx_files(&doc) { let p = std::path::Path::new(&out).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); }
         if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
         std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res, fx)).unwrap();
         // the same picture through Kiln's own compositor (effects included) at the Godot test window size, over Kiln's background colour

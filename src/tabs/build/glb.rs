@@ -83,6 +83,9 @@ pub fn export_glb(scene: &BuildScene, shared: &Shared) -> Result<Vec<u8>> {
         let ibm: Vec<f32> = (0..sk.joints.len()).flat_map(|k| sk.ibm.get(k).copied().unwrap_or(glam::Mat4::IDENTITY.to_cols_array())).collect();
         let acc = bin.f32s(&ibm, "MAT4", sk.joints.len(), None);
         skins.push(json!({"joints": sk.joints.iter().map(|j| node_of[j]).collect::<Vec<_>>(), "inverseBindMatrices": acc})); nodes[ni]["skin"] = json!(skins.len() - 1); }
+    // ANIMATE clip sounds: a marker node whose extras hold the event table (kiln_fx.gd in the bundle plays it)
+    let (mut nodes, mut roots) = (nodes, roots);
+    if let Some((t, _)) = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)) { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); roots.push(me); }
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"name": slug(&scene.name), "nodes": roots}], "nodes": nodes, "buffers": [{"byteLength": bin.data.len()}], "bufferViews": bin.views, "accessors": bin.accs, "materials": materials});
     if !meshes.is_empty() { root["meshes"] = json!(meshes); } if !textures.is_empty() { root["textures"] = json!(textures); root["images"] = json!(images); root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]); }
     if !cameras.is_empty() { root["cameras"] = json!(cameras); } if !skins.is_empty() { root["skins"] = json!(skins); }
@@ -175,6 +178,9 @@ pub fn material_files(m: &Material, shared: &Shared, shaders: &[crate::tabs::sha
 /// Surface index (glTF primitive order of `build_mesh_json`) of each material used by a mesh.
 fn surface_of(m: &EMesh) -> HashMap<MatId, usize> { let mut ids: Vec<i64> = m.faces.iter().map(|f| f.m.map(|x| x as i64).unwrap_or(-1)).collect(); ids.sort_unstable(); ids.dedup(); ids.iter().enumerate().filter(|(_, i)| **i >= 0).map(|(k, i)| (*i as MatId, k)).collect() }
 
+/// (exported animation name, sound events) of every ANIMATE clip.
+fn sfx_clips(scene: &BuildScene) -> Vec<(String, &[crate::sfx::SfxEvent])> { scene.anims.iter().map(|a| (a.export_name(), a.sfx.as_slice())).collect() }
+fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name)) }
 /// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script, plus `shaders/*.gdshader` and
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
@@ -182,9 +188,13 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
     for m in &scene.materials { for (n, b) in material_files(m, shared, &shaders, res)? { if seen_file.insert(n.clone()) { files.push((n, b)); } } if custom_kind(m, &shaders).is_some() { custom_mats.push(m); } }
     files.push((format!("{base}_env.tres"), env_tres(&scene.env).into_bytes())); files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
+    // clip sounds: the audio files plus the runtime script on the scene root (it finds the Kiln_SFX table and the AnimationPlayer)
+    let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
+    if let Some(sf) = &sfx { files.extend(sf.iter().cloned()); files.push(("kiln_fx.gd".into(), crate::export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
     let mut ext = vec![format!("[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]"), format!("[ext_resource type=\"Environment\" path=\"{res}/{base}_env.tres\" id=\"2\"]")];
     let mut mat_ids: HashMap<MatId, String> = HashMap::new(); for (i, m) in custom_mats.iter().enumerate() { mat_ids.insert(m.id, format!("m{i}")); ext.push(format!("[ext_resource type=\"Material\" path=\"{res}/materials/{}.tres\" id=\"m{i}\"]", slug(&m.name))); }
-    let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n");
+    if sfx.is_some() { ext.push(format!("[ext_resource type=\"Script\" path=\"{res}/kiln_fx.gd\" id=\"s\"]")); }
+    let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n{}\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n", if sfx.is_some() { "script = ExtResource(\"s\")\n" } else { "" });
     let names = export_names(scene); let strip = |id: ObjId| -> String { let n = &names[&id]; n.strip_suffix("-convcol").or_else(|| n.strip_suffix("-col")).unwrap_or(n).to_string() };
     for o in &scene.objects { if !o.is_mesh() || o.mesh.faces.is_empty() || o.collision == Collision::ColOnly || o.collision == Collision::ConvColOnly { continue; }
         let surf = surface_of(&o.mesh); let ov: Vec<String> = { let mut v: Vec<(usize, &String)> = surf.iter().filter_map(|(m, k)| mat_ids.get(m).map(|id| (*k, id))).collect(); v.sort(); v.into_iter().map(|(k, id)| format!("surface_material_override/{k} = ExtResource(\"{id}\")")).collect() };
@@ -202,6 +212,16 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// ANIMATE clip sounds go into the bundle: the audio file, the runtime script on the scene root, and the event table in the .glb.
+    #[test] fn bundle_carries_clip_sounds() {
+        let mut s = BuildScene::default(); s.name = "lvl".into(); let sh = Shared::default(); let id = s.add_mesh_object("Box", make_box(1.0, 1.0, 1.0));
+        let sid = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 441], rate: 44100.0 });
+        let mut a = crate::tabs::animate::clip::Anim::new(1, "Open"); a.tracks.insert(id, Default::default()); a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: sid, vol: 1.0, pitch: 0.0, rand: 0.0 }); s.anims.push(a);
+        let files = godot_bundle(&s, &sh, "res://levels/lvl").unwrap(); let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
+        assert!(names.contains(&"kiln_fx.gd") && names.iter().any(|n| n.starts_with("lvl_sfx/door_")), "{names:?}");
+        let tscn = String::from_utf8(files.iter().find(|f| f.0 == "lvl.tscn").unwrap().1.clone()).unwrap(); assert!(tscn.contains("script = ExtResource(\"s\")") && tscn.contains("res://levels/lvl/kiln_fx.gd"));
+        assert!(crate::export::glb_needs_script(&files[0].1));
+    }
     #[test] fn glb_roundtrip_parses() {
         let mut s = BuildScene::default(); let mut sh = Shared::default(); let t = sh.add_texture("chk", 2, 2, vec![255; 16]); let m = s.new_material("m", Some(t));
         let id = s.add_mesh_object("Floor", make_box(2.0, 1.0, 2.0)); { let o = s.obj_mut(id).unwrap(); for f in o.mesh_mut().faces.iter_mut() { f.m = Some(m); } o.collision = Collision::Trimesh; }

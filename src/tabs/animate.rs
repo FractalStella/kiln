@@ -21,7 +21,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(AnimateTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![],
         cam: Cam::default(), view, picker: Picker::default(), transient: HelperGeo::default(), gizmo_mode: GizmoMode::Rotate, local: false, snap: false, gdrag: None, gizmo_hover: None,
         posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), undo: vec![], undo_idx: 0, pending_commit: false,
-        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None })
+        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false })
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
@@ -35,6 +35,8 @@ pub struct AnimateTab {
     posed: Option<BuildScene>, base_key: (u64, u64), pose_key: Option<(Option<u32>, u64, u32)>, rev: u64, overridden: HashSet<ObjId>,
     undo: Vec<Vec<Anim>>, undo_idx: usize, pending_commit: bool,
     tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, toast: Option<(String, Instant)>, rename: Option<String>, framed: bool, marq: Option<egui::Pos2>, anchor: Option<ObjId>,
+    /// the Sounds lane under the tracks; whether playback was running last frame (sounds at the start time fire when it starts)
+    sfx_lane: crate::sfx::ui::Lane, sfx_was: bool,
 }
 
 // ---------------------------------------------------------------- pose helpers (pure-ish, unit tested)
@@ -346,7 +348,7 @@ impl AnimateTab {
         let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(40, 33, 26))); painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } t += step; }
         // rows + keys
         let sel_objs: HashSet<ObjId> = self.sel.objs.iter().copied().collect(); let mut key_px: Vec<(egui::Pos2, usize, KeyId)> = vec![];
-        let vis_rows = ((rect.height() - TOP) / RH).ceil() as usize + 1;
+        let lane_h = crate::sfx::ui::LANE_H; let vis_rows = ((rect.height() - TOP - lane_h) / RH).ceil() as usize + 1;
         for (ri, (id, ch)) in rows.iter().enumerate().take(vis_rows) {
             let y = row_y(ri); let Some(o) = real.obj(*id) else { continue }; let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
             if ch.is_none() { painter.rect_filled(rr, 0.0, Color32::from_rgb(37, 31, 25)); }
@@ -362,6 +364,10 @@ impl AnimateTab {
         painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(26, 22, 18)); painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(10.0), Color32::from_gray(120));
         // playhead
         let px = t2x(self.time); if px >= rect.left() + LW - 1.0 && px <= rect.right() { painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75))); painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, Color32::from_rgb(185, 227, 75)); painter.text(pos2(px, rect.top() + 8.0), egui::Align2::CENTER_CENTER, format!("{:.2}", self.time), egui::FontId::monospace(10.0), Color32::BLACK); }
+        // Sounds lane along the bottom (same time axis)
+        { let lane = Rect::from_min_max(pos2(rect.left(), rect.bottom() - lane_h), rect.max); let mut evs = a.sfx.clone(); let len = a.length;
+          let o = crate::sfx::ui::lane(ui, lane, &t2x, &|x| x2t(x).clamp(0.0, len), a.length, a.fps, &mut evs, &mut self.sfx_lane);
+          if o.changed { if let Some(m) = self.anim_mut(real) { m.sfx = evs; } } if o.commit { self.commit(real); } }
         // ---- interaction
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let mods = ctx.input(|i| i.modifiers);
         let hit_key = |p: egui::Pos2| key_px.iter().filter(|(kp, _, _)| (kp.x - p.x).abs() < 7.0 && (kp.y - p.y).abs() < RH / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, ri, k)| (*ri, k.clone()));
@@ -396,6 +402,14 @@ impl AnimateTab {
 
 impl Tab for AnimateTab {
     fn id(&self) -> &'static str { "animate" }
+    /// An audio file dropped while ANIMATE is open: into the sound bank and onto the current clip at the playhead.
+    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        if !crate::sfx::ui::is_audio(p) { return false; }
+        let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let h = self.handle.clone(); let mut g = h.write().unwrap_or_else(|e| e.into_inner()); let t = self.time;
+        let placed = match self.anim_mut(&mut g) { Some(a) => { for id in &ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } !ids.is_empty() } None => false };
+        if placed { self.commit(&mut g); }
+        self.toast = Some((if placed { format!("{msg} - placed at {t:.2} s on the Sounds lane") } else { format!("{msg} to the sound bank (create a clip to place it)") }, std::time::Instant::now())); true
+    }
     fn title(&self) -> &'static str { "ANIMATE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let real: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
@@ -405,7 +419,9 @@ impl Tab for AnimateTab {
         let reqs = build::take_key_requests(); if !reqs.is_empty() { let ids: Vec<ObjId> = reqs.into_iter().filter(|i| real.obj(*i).is_some()).collect(); self.apply_pose(real); self.key_objects(real, &ids); self.sync_posed(real); }
         self.handle_keys(&ctx, real);
         // playback
-        if self.playing { if let Some(a) = self.anim(real) { let (t, keep) = a.advance(self.time, cx.dt); self.time = t; self.playing = keep && a.length > 0.0; } else { self.playing = false; } ctx.request_repaint(); }
+        if self.playing { if let Some(a) = self.anim(real) { if !self.sfx_was { crate::sfx::trigger(&a.sfx, self.time - 1e-4, self.time, a.length); }
+            let (t, keep) = a.advance(self.time, cx.dt); crate::sfx::trigger(&a.sfx, self.time, t, a.length); self.time = t; self.playing = keep && a.length > 0.0; } else { self.playing = false; } ctx.request_repaint(); }
+        self.sfx_was = self.playing;
         self.apply_pose(real);
         egui::Panel::bottom("anim_tl").resizable(true).default_size(250.0).show(ui, |ui| { self.toolbar(ui, real); ui.separator(); self.timeline(ui, real); });
         egui::Panel::left("anim_objs").default_size(200.0).show(ui, |ui| self.outliner(ui, real));

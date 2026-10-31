@@ -134,6 +134,7 @@ impl Shell {
         for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); let id = self.tabs[i].id(); for (n, b) in self.tabs[i].save_entries(&mut cx) { entries.push((format!("{id}/{n}"), b)); } }
         let meta: Vec<serde_json::Value> = self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
         entries.push(("shared.json".into(), serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default()));
+        entries.extend(crate::sfx::bank().save_entries());   // the project's sound bank (sounds.json + sounds/*)
         (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
     }
     /// Project fingerprint. Tabs with a cheap `revision()` are always current; the others are re-hashed from `save_entries` only when `full`
@@ -145,7 +146,7 @@ impl Shell {
             else if full { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); self.tab_fp[i] = fingerprint(&e); }
             h = mix64(h, self.tab_fp[i]);
         }
-        h = mix64(h, self.shared.next_id as u64);
+        h = mix64(h, self.shared.next_id as u64); h = mix64(h, crate::sfx::bank().rev);
         for t in &self.shared.textures { h = mix64(h, t.id as u64); h = mix64(h, t.rev as u64); for c in t.name.bytes() { h = mix64(h, c as u64); } }
         h
     }
@@ -198,7 +199,7 @@ impl Shell {
     }
     /// Forget the current project in every tab and the shared library. Tabs that cannot reset themselves are rebuilt.
     fn reset_all(&mut self) {
-        self.shared.reset(); self.shared.sync_events();
+        self.shared.reset(); self.shared.sync_events(); crate::sfx::bank().reset();
         for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); if !self.tabs[i].reset(&mut cx) { self.tabs[i] = make_tab(i, &self.gpu, &self.rs); } }
         self.shared.sync_events();
     }
@@ -256,6 +257,7 @@ impl Shell {
         let t = Instant::now();
         let all = match project::read_zip(p) { Ok(a) => a, Err(e) => { notify(Level::Error, format!("Could not open {}: {e}", p.display())); return false; } };
         if reset { self.reset_all(); }
+        if reset || all.contains_key("sounds.json") { crate::sfx::bank().load_entries(&all); }   // before the tabs, so their sound events find their sounds
         if let Some(m) = all.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
             self.shared.reset(); self.shared.next_id = m["next_id"].as_u64().unwrap_or(0) as u32;
             for t in m["textures"].as_array().cloned().unwrap_or_default() { let id = t["id"].as_u64().unwrap_or(0) as u32; if let Some((w, h, px)) = all.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) { self.shared.textures.push(SharedTex { id, name: t["name"].as_str().unwrap_or("tex").into(), w, h, rgba: Arc::new(px), rev: 1 }); } }

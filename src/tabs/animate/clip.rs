@@ -48,9 +48,11 @@ impl Track {
 pub struct Anim {
     pub id: u32, pub name: String, pub length: f32, pub fps: f32, #[serde(rename = "loop")] pub looped: bool,
     pub tracks: BTreeMap<ObjId, Track>,
+    /// sounds played at times of the clip (exported to Godot with the runtime script)
+    #[serde(default)] pub sfx: Vec<crate::sfx::SfxEvent>,
 }
 impl Anim {
-    pub fn new(id: u32, name: &str) -> Self { Anim { id, name: name.into(), length: 2.0, fps: 30.0, looped: true, tracks: BTreeMap::new() } }
+    pub fn new(id: u32, name: &str) -> Self { Anim { id, name: name.into(), length: 2.0, fps: 30.0, looped: true, tracks: BTreeMap::new(), sfx: vec![] } }
     pub fn key_count(&self) -> usize { self.tracks.values().map(|t| t.pos.len() + t.rot.len() + t.scl.len() + t.morph.values().map(|k| k.len()).sum::<usize>()).sum() }
     /// Snap a time to the clip's frame grid and clamp to `0..=length`.
     pub fn snap(&self, t: f32) -> f32 { let f = 1.0 / self.fps.max(1.0); ((t / f).round() * f).clamp(0.0, self.length) }

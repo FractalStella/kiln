@@ -86,8 +86,10 @@ impl Chan { pub const ALL: [Chan; 6] = [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, C
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Anim { pub id: u32, pub name: String, pub length: f32, pub fps: f32, pub looping: bool, pub nodes: HashMap<usize, Track>, pub bones: HashMap<u32, Track>,
     /// generic named float tracks (Screen FX parameters: `fx<node>.<uid>:<param>`)
-    #[serde(default)] pub params: HashMap<String, Vec<Key>> }
-impl Anim { pub fn new(id: u32, name: &str) -> Self { Anim { id, name: name.into(), length: 2.0, fps: 30.0, looping: true, nodes: HashMap::new(), bones: HashMap::new(), params: HashMap::new() } } pub fn frames(&self) -> usize { ((self.length * self.fps).round() as usize + 1).max(1) } }
+    #[serde(default)] pub params: HashMap<String, Vec<Key>>,
+    /// sounds played at times of the clip (exported to Godot with the runtime script)
+    #[serde(default)] pub sfx: Vec<crate::sfx::SfxEvent> }
+impl Anim { pub fn new(id: u32, name: &str) -> Self { Anim { id, name: name.into(), length: 2.0, fps: 30.0, looping: true, nodes: HashMap::new(), bones: HashMap::new(), params: HashMap::new(), sfx: vec![] } } pub fn frames(&self) -> usize { ((self.length * self.fps).round() as usize + 1).max(1) } }
 
 pub fn ease_fn(e: Ease, t: f32) -> f32 { match e { Ease::Linear => t, Ease::Smooth | Ease::Bezier => t * t * (3.0 - 2.0 * t), Ease::In => t * t, Ease::Out => 1.0 - (1.0 - t) * (1.0 - t), Ease::Step => 0.0 } }
 pub fn sample_keys(keys: &[Key], t: f32, def: f32) -> f32 {
