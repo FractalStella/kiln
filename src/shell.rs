@@ -100,6 +100,8 @@ pub struct Shell {
     // session
     data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
+    /// a workspace whose ui() panicked: (tab index, crash details); it shows a recovery card until "Try again"
+    crashed: Option<(usize, String)>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
     // scripted input
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
@@ -121,7 +123,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None };
+            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None };
         crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
@@ -133,7 +135,9 @@ impl Shell {
     /// Every tab's entries plus the shared library metadata; the shared textures' PNGs are returned separately so they can be encoded off-thread.
     fn collect_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) {
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
-        for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); let id = self.tabs[i].id(); for (n, b) in self.tabs[i].save_entries(&mut cx) { entries.push((format!("{id}/{n}"), b)); } }
+        for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); let id = self.tabs[i].id(); let tab = &mut self.tabs[i];
+            // a workspace that fails while saving must not take the others (or the app) down with it
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx))) { Ok(list) => for (n, b) in list { entries.push((format!("{id}/{n}"), b)); }, Err(_) => notify(Level::Error, format!("{} could not be saved (internal error) - the other workspaces were", tab.title())) } }
         let meta: Vec<serde_json::Value> = self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
         entries.push(("shared.json".into(), serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default()));
         entries.extend(crate::sfx::bank().save_entries());   // the project's sound bank (sounds.json + sounds/*)
@@ -156,9 +160,12 @@ impl Shell {
     fn dirty(&mut self, full: bool) -> bool { if self.data_dir.is_none() { return false; } let Some(b) = self.baseline else { return false }; self.current_fp(full) != b }
     fn mark_clean_soon(&mut self) { self.baseline = None; self.baseline_frame = self.frame + 30; }
     fn remove_own_autosave(&self) { if let Some(s) = &self.session { let _ = std::fs::remove_file(&s.own); } }
-    fn autosave(&mut self) {
+    fn autosave(&mut self) { self.autosave_now(false); }
+    /// `force`: after a crash, save even when nothing looks changed (waits for a running autosave first).
+    fn autosave_now(&mut self, force: bool) {
         let Some(path) = self.session.as_ref().map(|s| s.own.clone()) else { return };
-        if self.autosave_job.is_some() || !self.dirty(true) { return; }
+        if force { self.poll_autosave(true); }
+        if self.autosave_job.is_some() || (!force && !self.dirty(true)) { return; }
         // tabs serialise on the UI thread (they own their data); PNG encoding of shared textures, zipping and the disk write run on a worker
         let (mut entries, texs) = self.collect_entries(); let (tx, rx) = mpsc::channel();
         let handle = std::thread::Builder::new().name("kiln-autosave".into()).spawn(move || { entries.extend(encode_shared(texs)); let _ = tx.send(project::write_zip(&path, &entries).map_err(|e| e.to_string())); }).ok();
@@ -455,12 +462,20 @@ impl eframe::App for Shell {
         }
         self.rail(ui, ctx);
         self.frame += 1;
-        if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let list = self.tabs[i].assets(); let id = self.tabs[i].id();
+        if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let tab = &self.tabs[i]; let Ok(list) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.assets())) else { continue }; let id = self.tabs[i].id();
             let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
             if self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } } }
         self.shared.sync_events();
         let cur = self.cur; let mut cx = cx!(self, dt);
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.tabs[cur].ui(ui, &mut cx); });
+        let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| match &crashed {
+            Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
+            None => { let tab = &mut self.tabs[cur]; crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
+        });
+        if crash_now { let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into()); self.crashed = Some((cur, msg)); self.autosave_now(true);
+            notify(Level::Error, format!("{} hit a problem. Your project was saved for recovery; the other workspaces keep working.", self.tabs[cur].title())); }
+        if self.crashed.is_some() && self.auto_shot.is_some() { ctx.request_repaint(); }   // scripted screenshots count frames
+        match card { 1 => self.crashed = None, 2 => { self.tabs[cur] = make_tab(cur, &self.gpu, &self.rs); self.crashed = None; } _ => {} }
         self.shared.sync_events();
         if let Some(t) = tabs::take_tab_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
         self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
@@ -481,7 +496,7 @@ impl eframe::App for Shell {
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
-            if self.tabs[self.cur].ready() { *frames += 1; }
+            if self.tabs[self.cur].ready() || self.crashed.is_some() { *frames += 1; }
             if *frames == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
             if *frames == 10 { shoot(path.clone(), true); }
             if *frames > 90 { std::process::exit(2); }
@@ -509,3 +524,32 @@ fn update_ui(ui: &mut egui::Ui) {
                 if ui.add(egui::Label::new(egui::RichText::new(txt).small().color(theme::BONE3)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { update::check(&ctx); } }
         }
     }
+
+// ------------------------------------------------------------------ crash containment
+/// The last panic's message + backtrace (set by the panic hook, read by the workspace that caught it).
+static LAST_PANIC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Panic hook: keeps the details for the crash card and writes `crashes/crash-<time>.txt` in the data folder (then the default hook prints).
+pub fn install_panic_hook(dir: Option<PathBuf>) {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = format!("Kiln {} - {}\n{info}\n\n{}", crate::update::VERSION, std::env::consts::OS, std::backtrace::Backtrace::force_capture());
+        if let Ok(mut g) = LAST_PANIC.lock() { *g = Some(msg.clone()); }
+        if let Some(d) = &dir { let c = d.join("crashes"); let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()); if std::fs::create_dir_all(&c).is_ok() { let _ = std::fs::write(c.join(format!("crash-{t}.txt")), &msg); } }
+        default(info);
+    }));
+}
+/// Shown instead of a workspace that crashed. Returns 1 = try again, 2 = reset the workspace.
+fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
+    let mut out = 0;
+    ui.vertical_centered(|ui| { ui.add_space(ui.available_height() * 0.25);
+        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(22.0).color(theme::BONE));
+        ui.add_space(6.0); ui.label(egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::BONE2));
+        ui.add_space(14.0);
+        ui.horizontal(|ui| { ui.add_space((ui.available_width() - 420.0).max(0.0) / 2.0);
+            if ui.add(egui::Button::new(egui::RichText::new("Try again").strong()).fill(theme::ACTION_FILL).min_size(vec2(110.0, 30.0))).clicked() { out = 1; }
+            if ui.add(egui::Button::new("Reset this workspace").min_size(vec2(160.0, 30.0))).on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)").clicked() { out = 2; }
+            if ui.add(egui::Button::new("Copy details").min_size(vec2(110.0, 30.0))).on_hover_text("For a bug report").clicked() { ui.ctx().copy_text(msg.to_string()); notify(Level::Info, "Crash details copied"); } });
+        ui.add_space(10.0); ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::BONE3));
+    });
+    out
+}

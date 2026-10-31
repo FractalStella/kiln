@@ -67,6 +67,7 @@ fn main() -> anyhow::Result<()> {
     while let Some(a) = it.next() { match a.as_str() { "--auto-shot" => auto = it.next().map(std::path::PathBuf::from), "--tab" => tab = it.next().cloned(), _ => open = Some(std::path::PathBuf::from(a)) } }
     let test_mode = auto.is_some() || std::env::var("KILN_INPUT").is_ok();
     let data_dir = shell::data_dir(test_mode);
+    shell::install_panic_hook(data_dir.clone().or_else(|| shell::data_dir(false)));
     let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
     // window geometry comes only from our prefs (eframe's own window persistence is off so the two never fight)
