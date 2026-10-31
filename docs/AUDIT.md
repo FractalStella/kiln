@@ -20,7 +20,8 @@ overlay (Ctrl+Shift+D) · P1.5 actionable empty states (World, Animate, Anim Nod
 P1.8 F1 help for Animate / World · P1.9 project name + unsaved dot in the rail · P2 Rig 2D names / bone chips / bone filter / quiet bones / opacity
 column · P3 warnings ~140 -> 43, legacy liquid code removed, README · UX_VISION milestone 1 started: Forge 2 theme (Inter, rounded, soft
 shadows, calm hover), Rig 2D floating cards on a stage, one-row toolbar.
-Open: P0.3 Forward+ parity · P1.1 shared toolbar for the other tabs · P1.6 shared export sheet · remaining P2 per-tab items · UX_VISION
+P0.3 Forward+ parity (HDR passes everywhere, plain colour uniforms, plane decodes sRGB in Forward+/Mobile: diff 6.4 -> 5.8, effects match; translucent layers blend in linear light there) · plain glTF export · all file dialogs off the UI thread.
+Open: P1.1 shared toolbar for the other tabs · P1.6 shared export sheet · remaining P2 per-tab items · UX_VISION
 milestones 2-5.
 
 ---

@@ -436,7 +436,7 @@ func _build() -> void:
 		var vp := SubViewport.new()
 		vp.size = size
 		vp.transparent_bg = true
-		vp.use_hdr_2d = RenderingServer.get_current_rendering_method() == "gl_compatibility"   # keeps values above 1 between passes, like Kiln (Forward+ HDR is linear, so it stays 8-bit there)
+		vp.use_hdr_2d = true   # keeps values above 1 between passes, like Kiln's float targets
 		vp.disable_3d = true
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		holder.add_child(vp)
@@ -463,13 +463,12 @@ func _build() -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(cw, chh)
 	quad.mesh = qm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_PREMULT_ALPHA   # the viewport texture is premultiplied
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	m.albedo_texture = cur
+	# the passes work on display (sRGB) values like Kiln; Forward+ / Mobile render 3D in linear light, so the plane decodes them there
+	var m := ShaderMaterial.new()
+	var psh := Shader.new()
+	psh.code = PLANE_SHADER.replace("DECODE", "true" if RenderingServer.get_current_rendering_method() != "gl_compatibility" else "false")
+	m.shader = psh
+	m.set_shader_parameter("tex", cur)
 	quad.material_override = m
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if model is Node3D:
@@ -477,6 +476,7 @@ func _build() -> void:
 	add_child(quad)
 	_quad = quad
 
+const PLANE_SHADER := "shader_type spatial;\nrender_mode unshaded, cull_disabled, blend_premul_alpha, depth_draw_never, shadows_disabled;\nuniform sampler2D tex : filter_linear, repeat_disable;\nvec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }\nvoid fragment() {\n\tvec4 c = texture(tex, UV);\n\tvec3 rgb = clamp(c.rgb / max(c.a, 0.0001), vec3(0.0), vec3(1.0));\n\tif (DECODE) { rgb = lin(max(rgb, vec3(0.0))); }\n\tALBEDO = rgb * c.a;\n\tALPHA = c.a;\n}\n"
 const OVER_SHADER := "shader_type canvas_item;\nrender_mode blend_premul_alpha;\nuniform sampler2D fx_screen : repeat_disable, filter_linear;\nuniform sampler2D fx_top : repeat_disable, filter_linear;\nvoid fragment() {\n\tvec4 b = textureLod(fx_screen, UV, 0.0);\n\tvec4 t = textureLod(fx_top, UV, 0.0);\n\tCOLOR = t + b * (1.0 - t.a);\n}\n"
 
 # one picture of the model copy: only the meshes of slice k (render layer k + 1)

@@ -223,6 +223,8 @@ pub struct SpatialGroup<'a> { pub items: Vec<(&'a Template, &'a super::stack::Fx
 /// (straight alpha, set by kiln_fx.gd) and the picture at the start of its effect layer from `fx_base`, exactly like Kiln's compositor does, so every effect runs once per pixel.
 pub fn godot_pass(t: &Template, item: &super::stack::FxItem, title: &str) -> String {
     godot_shader(t, item, title)
+        // colours stay display (sRGB) values like everything else in the passes: Forward+ would linearise `source_color` uniforms
+        .replace(" : source_color = vec3(", " = vec3(")
         .replace("uniform sampler2D fx_screen : hint_screen_texture, repeat_disable, filter_linear;", "uniform sampler2D fx_screen : repeat_disable, filter_linear;   // the previous pass (set by kiln_fx.gd)\nuniform sampler2D fx_base : repeat_disable, filter_linear;   // the picture before this effect layer")
         // Godot keeps a transparent viewport's colours premultiplied by alpha, which is what the effects work on
         .replace("vec4 tex(vec2 uv) { vec4 c = textureLod(fx_screen, uv, 0.0); return vec4(c.rgb * c.a, c.a); }", "vec4 tex(vec2 uv) { return textureLod(fx_screen, uv, 0.0); }")

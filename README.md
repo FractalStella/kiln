@@ -105,4 +105,4 @@ DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (
   material overrides, so animate and edit the ORIGINAL model as usual (AnimationPlayer blends, AnimationTree and scripts all show).
 - Clip sounds travel as an event table on a `Kiln_SFX` node; the same script plays them when the AnimationPlayer passes their time
   (exports: `sfx_bus`, `sfx_3d`, `sfx_in_editor`). 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
-- Compatibility renderer matches Kiln closely; Forward+ renders bright effects over bloom somewhat dimmer (see docs/AUDIT.md P0.3).
+- Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
