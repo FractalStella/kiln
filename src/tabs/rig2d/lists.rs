@@ -38,10 +38,11 @@ impl Rig2d {
                 let tint = if hidden { theme::BONE3 } else if selected { theme::EMBER_HI } else { theme::BONE2 };
                 if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_cam { "camera" } else if is_group { "group" } else if is_fx { "fxlayer" } else if is_liq { "liquid" } else if is_text { "text" } else { "box" }, tint); }
                 if renaming {
-                    let mut buf = ui.data(|d| d.get_temp::<String>(rename_key.with("buf"))).unwrap_or_else(|| name.clone());
+                    let shown = crate::rig::display_name(&name).to_string();
+                    let mut buf = ui.data(|d| d.get_temp::<String>(rename_key.with("buf"))).unwrap_or_else(|| shown.clone());
                     let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)); r.request_focus();
                     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                    if r.lost_focus() || esc { if !esc && !buf.trim().is_empty() && buf != name { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
+                    if r.lost_focus() || esc { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };

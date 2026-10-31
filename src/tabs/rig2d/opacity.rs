@@ -32,6 +32,8 @@ impl Rig2d {
     pub(super) fn tree_opacity(&mut self, ui: &mut egui::Ui, id: Id, selected: bool, sn: &[Id]) {
         let mut pct = (self.node_opacity(id) * 100.0).round(); let faded = pct < 99.5;
         let col = if faded { theme::EMBER_HI } else { theme::BONE3 };
+        // a column of "100%" on every row is noise: shown only when not 100 %, on the selected row, or while the pointer is on the row
+        if !faded && !selected && !ui.rect_contains_pointer(ui.max_rect()) { ui.add_space(44.0); return; }
         let r = ui.scope(|ui| { ui.visuals_mut().override_text_color = Some(col); ui.spacing_mut().interact_size.y = 16.0; ui.add(egui::DragValue::new(&mut pct).range(0.0..=100.0).speed(0.6).fixed_decimals(0).suffix("%")) }).inner
             .on_hover_text("Opacity: drag left / right or double-click to type (0-100%). Applies to every selected layer when this row is selected. Keys in ANIMATE mode.");
         if r.changed() { let targets: Vec<Id> = if selected && sn.len() > 1 { sn.to_vec() } else { vec![id] }; self.set_opacity(&targets, pct); }

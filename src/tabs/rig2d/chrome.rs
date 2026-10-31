@@ -31,11 +31,12 @@ pub fn chan_help(c: Chan) -> &'static str { match c { Chan::X => "Horizontal pos
 fn cluster(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 1.0; ui.label(RichText::new(title).size(9.5).extra_letter_spacing(1.4).color(theme::BONE3)); ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); }); });
 }
+fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response { if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) } }
 fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some();
+        let has = self.doc.is_some(); let compact = ui.available_width() < 1240.0;   // narrow window: labelled buttons become icons (tooltips keep the names)
         // clusters wrap onto a second row on narrow windows instead of running off the right edge
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
@@ -48,7 +49,7 @@ impl Rig2d {
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
                 ] { if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 let creating = matches!(self.tool, Tool::Liquid | Tool::Text | Tool::Mask | Tool::Hole);
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras."));
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras."));
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| { ui.set_min_width(250.0);
                     for (t, g, title, key, desc) in [
                         (Tool::Text, "text", "Text & bubble", "T", "Click to place a speech bubble, thought, shout, caption or lettering, then type"),
@@ -65,7 +66,7 @@ impl Rig2d {
             vsep(ui);
             cluster(ui, "SCENE", |ui| {
                 let cur = if has { fx_layers::current_filter(self) } else { None };
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it."));
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it."));
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
                 let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in ANIMATE mode.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
@@ -78,8 +79,8 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "MODE", |ui| {
-                if theme::icon_text_button(ui, "setup", "SETUP", self.mode == Mode::Setup, "SETUP (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                if theme::icon_text_button(ui, "animate", "ANIMATE", self.mode == Mode::Animate, "ANIMATE (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
+                if itb(ui, compact, "setup", "SETUP", self.mode == Mode::Setup, "SETUP (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
+                if itb(ui, compact, "animate", "ANIMATE", self.mode == Mode::Animate, "ANIMATE (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
             });
             vsep(ui);
             cluster(ui, "VIEW", |ui| {
@@ -109,8 +110,8 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "IMPORT / EXPORT", |ui| {
-                if theme::icon_text_button(ui, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
-                let r = theme::icon_text_button(ui, "import", "Import", false, "What to bring in the next time you open a file: masks, clipping groups, hidden layers, the paper layer.");
+                if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
+                let r = itb(ui, compact, "import", "Import", false, "What to bring in the next time you open a file: masks, clipping groups, hidden layers, the paper layer.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
                     ui.checkbox(&mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
@@ -118,7 +119,7 @@ impl Rig2d {
                     ui.checkbox(&mut self.opts.hidden, "Hidden layers").on_hover_text("Also import layers that are switched off in the file");
                     ui.checkbox(&mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
                 });
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| theme::icon_text_button(ui, "export", "Export", false, "Export the rig: Godot .glb model, sprite sheet, PNG frames, GIF, APNG or video."));
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "export", "Export", false, "Export the rig: Godot .glb model, sprite sheet, PNG frames, GIF, APNG or video."));
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_ui(ui); });
             });
         });

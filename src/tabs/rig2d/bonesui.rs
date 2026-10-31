@@ -41,16 +41,21 @@ impl Rig2d {
     pub(super) fn bones_list(&mut self, ui: &mut egui::Ui) {
         self.mirror_ui(ui);
         let Some(doc) = &self.doc else { return };
-        let bones: Vec<(u32, String, Option<u32>, bool)> = doc.bones.iter().map(|b| (b.id, b.name.clone(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)).collect();
+        let bones: Vec<(u32, String, Option<u32>, bool)> = doc.bones.iter().map(|b| (b.id, crate::rig::display_name(&b.name).to_string(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)).collect();
         if bones.is_empty() { ui.weak("Press B and drag in the view to draw bones."); return; }
+        if bones.len() > 12 { ui.add(egui::TextEdit::singleline(&mut self.multi.bone_q).hint_text("filter bones").desired_width(f32::INFINITY)); }
+        let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;
         let root = ui.add(egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3)).sense(egui::Sense::hover()));
         if root.dnd_hover_payload::<u32>().is_some() { ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
         if let Some(p) = root.dnd_release_payload::<u32>() { drop = Some((*p, None)); }
         fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
-                ui.horizontal(|ui| { ui.add_space(depth as f32 * 14.0); ui.spacing_mut().item_spacing.x = 3.0;
-                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if depth > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
+                // filtered: matching bones only, flat; deep chains stop indenting after 6 levels (the depth is written instead)
+                let q = ui.data(|d| d.get_temp::<String>(egui::Id::new("rig2d_bone_q"))).unwrap_or_default(); let hit = q.is_empty() || name.to_lowercase().contains(&q);
+                if !hit { walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); continue; }
+                ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::BONE3)); } ui.spacing_mut().item_spacing.x = 3.0;
+                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
                     let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::EMBER_HI } else { theme::BONE2 };
                     { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, Color32::WHITE)); } }
                     chrome::inline_glyph(ui, "bone", tint);
@@ -68,6 +73,7 @@ impl Rig2d {
                 walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); }
         }
         let sb = self.sel_items().1; let mut order = vec![]; fn dfs(b: &[(u32, String, Option<u32>, bool)], p: Option<u32>, o: &mut Vec<Sel>) { for (id, _, par, _) in b { if *par == p { o.push(Sel::Bone(*id)); dfs(b, Some(*id), o); } } } dfs(&bones, None, &mut order);
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("rig2d_bone_q"), q));
         walk(self, ui, &bones, None, 0, &mut drop, &sb, &order);
         if let Some((b, np)) = drop { self.reparent_bone(b, np); }
     }

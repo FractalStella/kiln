@@ -48,18 +48,18 @@ impl Rig2d {
     /// Bones that drive the selected layers (skinned to them, or the layer pinned to them).
     pub(super) fn bones_of_selection(&self) -> HashSet<u32> {
         let mut out = HashSet::new(); let Some(doc) = &self.doc else { return out }; let nodes = self.sel_items().0; if nodes.is_empty() { return out; }
-        for id in self.layers_under(&nodes) { if let Some(bd) = doc.layer(id).and_then(|l| l.bind.as_ref()) { out.extend(bd.bones.iter().copied()); } if let Some(a) = doc.attach_of(id) { out.insert(a.bone); } }
+        for id in self.layers_under(&nodes) { if let Some(bd) = doc.layer(id).and_then(|l| l.bind.as_ref()) { out.extend(bd.used()); } if let Some(a) = doc.attach_of(id) { out.insert(a.bone); } }
         for id in nodes { if let Some(a) = doc.attach_of(id) { out.insert(a.bone); } }
         out
     }
     /// The bones a layer row follows: (skinned bones, pinned bone).
     pub(super) fn layer_bones(&self, id: Id) -> (Vec<u32>, Option<u32>) {
         let Some(doc) = &self.doc else { return (vec![], None) };
-        (doc.layer(id).and_then(|l| l.bind.as_ref()).map(|b| b.bones.clone()).unwrap_or_default(), doc.attach_of(id).map(|a| a.bone))
+        (doc.layer(id).and_then(|l| l.bind.as_ref()).map(|b| b.used()).unwrap_or_default(), doc.attach_of(id).map(|a| a.bone))
     }
     /// Layers (live) that bone `b` moves: skinned to it or pinned to it.
     pub(super) fn layers_of_bone(&self, b: u32) -> Vec<Id> {
         let Some(doc) = &self.doc else { return vec![] };
-        (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && (doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.bones.contains(&b))) || doc.attach_of(*i).is_some_and(|a| a.bone == b))).collect()
+        (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && (doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) || doc.attach_of(*i).is_some_and(|a| a.bone == b))).collect()
     }
 }

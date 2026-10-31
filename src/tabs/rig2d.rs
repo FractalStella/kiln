@@ -444,12 +444,15 @@ impl Rig2d {
         // every bone in its own colour; with layers selected, the bones that move them stand out and the rest fade; a selected bone outlines the layers it moves
         if self.show_bones { let related = self.bones_of_selection();
             if self.tool != Tool::Weights && self.drag.is_none() { for &b in &bsel { let c = images::bone_color(b); for id in self.layers_of_bone(b) { if let Some(bb) = self.node_screen_bounds(origin, id) { painter.rect_filled(bb, 0.0, c.gamma_multiply(0.06)); painter.rect_stroke(bb, 0.0, Stroke::new(1.4, c.gamma_multiply(0.9)), egui::StrokeKind::Outside); } } } }
+            // outside the Bone / Weights tools bones are quiet outlines so the art stays readable; the hovered, selected and related ones stay solid
+            let rig_tool = matches!(self.tool, Tool::Bone | Tool::Weights); let hb = resp.hover_pos().and_then(|p| self.hit_bone(origin, p));
             let Some(doc) = &self.doc else { return };
             for b in &doc.bones {
             let Some((h, t, _)) = self.bone_ends(b.id) else { continue }; let (hs, ts) = (self.w2s(origin, h), self.w2s(origin, t)); let l = (ts - hs).length().max(1.0); let wd = (l * 0.14).clamp(3.0, 11.0);
             let dir = (ts - hs) / l; let nrm = vec2(-dir.y, dir.x); let m = hs + (ts - hs) * 0.18; let sel = bsel.contains(&b.id); let rel = related.contains(&b.id);
-            let c = images::bone_color(b.id); let fill = if sel { c } else if rel { c.gamma_multiply(0.95) } else if !related.is_empty() { c.gamma_multiply(0.28) } else { c.gamma_multiply(0.72) };
-            let stroke = if sel { Stroke::new(2.0, Color32::WHITE) } else if rel { Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85)) } else { Stroke::new(1.0, Color32::from_rgb(11, 22, 20)) };
+            let c = images::bone_color(b.id); let quiet = !rig_tool && !sel && !rel && hb != Some(b.id);
+            let fill = if sel { c } else if rel { c.gamma_multiply(0.95) } else if hb == Some(b.id) { c.gamma_multiply(0.85) } else if quiet { c.gamma_multiply(0.12) } else if !related.is_empty() { c.gamma_multiply(0.28) } else { c.gamma_multiply(0.72) };
+            let stroke = if sel { Stroke::new(2.0, Color32::WHITE) } else if rel { Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85)) } else if quiet { Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 })) } else { Stroke::new(1.0, Color32::from_rgb(11, 22, 20)) };
             painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
             if sel { painter.circle_filled(hs, 5.0, Color32::WHITE); painter.circle_filled(ts, 5.0, Color32::WHITE); } else { painter.circle_filled(hs, 2.5, c); }
         } }

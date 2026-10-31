@@ -15,16 +15,16 @@ impl Rig2d {
     /// Bone names a layer is skinned to (empty = not bound).
     pub(super) fn bound_bone_names(&self, id: Id) -> Vec<String> {
         let Some(bd) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()) else { return vec![] };
-        bd.bones.iter().map(|b| self.bone_name(*b)).collect()
+        bd.used().iter().map(|b| self.bone_name(*b)).collect()
     }
     /// Live layers skinned to bone `b`.
     pub(super) fn bound_count(&self, b: u32) -> usize {
         let Some(doc) = &self.doc else { return 0 };
-        (0..doc.nodes.len()).filter(|i| doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.bones.contains(&b))) && doc.is_live(*i)).count()
+        (0..doc.nodes.len()).filter(|i| doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) && doc.is_live(*i)).count()
     }
     /// Small bone icon for a bound layer; the tooltip names the bones.
     pub(super) fn bound_icon(&self, ui: &mut egui::Ui, id: Id, tint: Color32) {
-        let Some(bones) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()).map(|b| b.bones.clone()) else { return }; if bones.is_empty() { return; }
+        let Some(bones) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()).map(|b| b.used()) else { return }; if bones.is_empty() { return; }
         // one colour chip per bone (the bone's colour on the canvas and in the bone list), up to four, then "+n"
         let n = bones.len().min(4); let more = bones.len() - n; let w = 6.0 + n as f32 * 7.0 + if more > 0 { 16.0 } else { 0.0 };
         let (r, resp) = ui.allocate_exact_size(vec2(w, 18.0), egui::Sense::hover()); let p = ui.painter();

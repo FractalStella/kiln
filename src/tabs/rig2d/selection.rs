@@ -28,6 +28,8 @@ pub struct Multi {
     pub view_mid: crate::rig::V2,
     /// bumped whenever the undo history changes the document (cheap change token for the Library export closures)
     pub undo_rev: u64,
+    /// bone list filter text
+    pub bone_q: String,
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers (unit tested)

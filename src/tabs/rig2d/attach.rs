@@ -7,7 +7,7 @@ pub const ATTACH_TIP: &str = "PINNED fixes the whole layer (or group) rigidly to
 pub const BIND_TIP: &str = "SKINNED = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use PINNED instead to move a whole layer rigidly with one bone.";
 
 impl Rig2d {
-    pub(super) fn bone_name(&self, id: u32) -> String { self.doc.as_ref().and_then(|d| d.bones.iter().find(|b| b.id == id)).map_or("?".into(), |b| b.name.clone()) }
+    pub(super) fn bone_name(&self, id: u32) -> String { self.doc.as_ref().and_then(|d| d.bones.iter().find(|b| b.id == id)).map_or("?".into(), |b| crate::rig::display_name(&b.name).to_string()) }
     /// Attach (`Some`) or detach (`None`) layers / groups. Descendants of other selected items follow their ancestor automatically.
     pub(super) fn attach_nodes(&mut self, nodes: &[Id], to: Option<Attach>) {
         let Some(doc) = self.doc.as_mut() else { return };

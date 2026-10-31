@@ -57,6 +57,16 @@ pub fn grid_tris(cols: usize, rows: usize, keep: &[bool]) -> Vec<u32> {
 pub fn grid_uv(cols: usize, rows: usize) -> Vec<f32> { let mut uv = Vec::with_capacity((cols + 1) * (rows + 1) * 2); for j in 0..=rows { for i in 0..=cols { uv.push(i as f32 / cols as f32); uv.push(j as f32 / rows as f32); } } uv }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Bind { pub bones: Vec<u32>, pub idx: Vec<u8>, pub wt: Vec<f32> }
+impl Bind {
+    /// Bones that actually move the layer (some vertex weight above 1 %). Imports (Moho) often list every bone of the rig with zero weight.
+    pub fn used(&self) -> Vec<u32> { let mut on = vec![false; self.bones.len()]; for (i, w) in self.idx.iter().zip(&self.wt) { if *w > 0.01 { if let Some(o) = on.get_mut(*i as usize) { *o = true; } } } self.bones.iter().zip(on).filter(|(_, o)| *o).map(|(b, _)| *b).collect() }
+}
+/// Name for display: drops exporter prefixes ("L|", "B|", "G|", "InvBG|") and a trailing PSD layer index ("__0007"). The stored name is unchanged
+/// (exports and game code keep using it).
+pub fn display_name(raw: &str) -> &str {
+    let s = match raw.split_once('|') { Some((p, rest)) if !p.is_empty() && p.len() <= 6 && p.chars().all(|c| c.is_ascii_alphabetic()) && !rest.is_empty() => rest, _ => raw };
+    match s.rfind("__") { Some(i) if i > 0 && s.len() - i >= 4 && s[i + 2..].chars().all(|c| c.is_ascii_digit()) => &s[..i], _ => s }
+}
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Fx { pub id: u32, pub ty: String, pub on: bool, pub amount: f32, pub start: f32, pub end: f32, pub fade: f32, pub p: HashMap<String, f32>, pub color: [f32; 3] }
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
@@ -395,5 +405,14 @@ impl Doc {
             _ => {}
         }
         (1.0, None)
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    #[test] fn display_names() {
+        use super::display_name as d;
+        assert_eq!(d("L|Hand Back__0007"), "Hand Back"); assert_eq!(d("B|B56"), "B56"); assert_eq!(d("G|CG_witch_psd__0001"), "CG_witch_psd"); assert_eq!(d("InvBG|Hand Back__0007"), "Hand Back");
+        assert_eq!(d("DianeCum"), "DianeCum"); assert_eq!(d("a|b|c"), "b|c"); assert_eq!(d("name__v2"), "name__v2"); assert_eq!(d("__0003"), "__0003"); assert_eq!(d("Speech: hi|there"), "Speech: hi|there");
     }
 }

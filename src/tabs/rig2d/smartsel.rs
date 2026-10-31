@@ -42,7 +42,7 @@ impl Rig2d {
     /// Hover preview (outline + name of what a click selects), handle labels and the drag readout.
     pub(super) fn smart_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return }; let Some(p) = hover else { return };
-        let name = |id: Id| doc.nodes.get(id).map_or(String::new(), |n| n.name.clone()); let ember = accent();
+        let name = |id: Id| doc.nodes.get(id).map_or(String::new(), |n| crate::rig::display_name(&n.name).to_string()); let ember = accent();
         if let Some(d) = &self.drag {
             let txt = match d {
                 Drag::Move { t, w0, .. } => { let w = self.s2w(origin, p); let _ = t; Some(format!("move  {:+.0}, {:+.0} px", w[0] - w0[0], w[1] - w0[1])) }
@@ -55,7 +55,7 @@ impl Rig2d {
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) { if let Some((o, r, s)) = self.node_handles(origin, id) {
             for (q, label) in [(r, "drag: rotate"), (s, "drag: scale"), (o, "drag: move")] { if q.distance(p) < 11.0 { painter.circle_stroke(q, 13.0, Stroke::new(2.0, Color32::WHITE)); Self::tag(painter, p + vec2(18.0, 14.0), label, ember); return; } }
         } }
-        if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { let n = doc.bones.iter().find(|x| x.id == b).map_or("bone".to_string(), |x| x.name.clone()); Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), Color32::from_rgb(63, 184, 168)); return; } }
+        if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { let n = doc.bones.iter().find(|x| x.id == b).map_or("bone".to_string(), |x| crate::rig::display_name(&x.name).to_string()); Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), Color32::from_rgb(63, 184, 168)); return; } }
         let w = self.s2w(origin, p); let st = self.pick_stack(w); let Some(next) = self.smart_pick(p, w) else { return };
         let selected = matches!(self.sel, Sel::Node(c) if c == next);
         if !selected { let col = Color32::from_rgba_unmultiplied(255, 255, 255, 170); for (a, b) in self.outline(next) { painter.line_segment([self.w2s(origin, a), self.w2s(origin, b)], Stroke::new(1.5, col)); } }
