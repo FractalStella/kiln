@@ -28,6 +28,19 @@ const SPRING: std::time::Duration = std::time::Duration::from_millis(250);
 /// (stored id, label). The index is what is saved, so keep the order.
 const SYMS: &[(&str, &str)] = &[("p1", "None"), ("mx", "Mirror left-right"), ("my", "Mirror top-bottom"), ("pmm", "Mirror both ways"), ("diag", "Mirror diagonally"), ("p4", "Rotate x4"), ("p4m", "Rotate x4 + mirror"), ("kal", "Kaleidoscope"), ("kalm", "Kaleidoscope + mirror")];
 const LAYOUTS: &[&str] = &["Straight grid", "Half-drop (columns offset)", "Brick (rows offset)"];
+/// Design-canvas layouts: (label, 0 none / 1 columns shifted down / 2 rows shifted right, shift = tile / divisor). The first three match `LAYOUTS`.
+const D_LAYOUTS: &[(&str, u8, i32)] = &[("Straight grid", 0, 1), ("Half-drop (columns 1/2)", 1, 2), ("Brick (rows 1/2)", 2, 2), ("Brick (rows 1/3)", 2, 3), ("Brick (rows 1/4)", 2, 4), ("Drop (columns 1/3)", 1, 3), ("Drop (columns 1/4)", 1, 4)];
+/// How neighbouring tiles show the one cell.
+const VARY: &[(&str, &str)] = &[("Same", "Every tile identical"), ("Mirror", "Neighbours mirrored left-right / top-bottom: edges always meet"), ("Pinwheel", "2x2 blocks turned 0 / 90 / 270 / 180 deg"),
+    ("Random flips", "Each tile flipped at random (Reroll for another mix)"), ("Random turns", "Each tile turned by a random quarter turn"), ("Random flips + turns", "Both at random - breaks up visible repetition")];
+/// Largest output texture side (px).
+const MAX_OUT: i32 = 4096;
+fn gcd(a: i32, b: i32) -> i32 { if b == 0 { a } else { gcd(b, a % b) } }
+/// Display pixel (u, v) of a tile shown with transform t = (quarter turns, flip x, flip y) -> the cell pixel it shows. The same mapping draws, bakes and previews.
+fn tsrc(t: (u8, bool, bool), u: i32, v: i32, n: i32) -> Pt { let (mut u, mut v) = (u, v); if t.1 { u = n - 1 - u; } if t.2 { v = n - 1 - v; } match t.0 & 3 { 1 => (v, n - 1 - u), 2 => (n - 1 - u, n - 1 - v), 3 => (n - 1 - v, u), _ => (u, v) } }
+/// `tsrc` on continuous 0..1 coordinates (texture UVs of a tile's corners).
+fn tuv(t: (u8, bool, bool), u: f32, v: f32) -> (f32, f32) { let (mut u, mut v) = (u, v); if t.1 { u = 1.0 - u; } if t.2 { v = 1.0 - v; } match t.0 & 3 { 1 => (v, 1.0 - u), 2 => (1.0 - u, 1.0 - v), 3 => (1.0 - v, u), _ => (u, v) } }
+fn hash3(a: i32, b: i32, c: u32) -> u32 { let mut h = (a as u32).wrapping_mul(0x9E37_79B1) ^ (b as u32).wrapping_mul(0x85EB_CA77) ^ c.wrapping_mul(0xC2B2_AE3D); h ^= h >> 15; h = h.wrapping_mul(0x2C1B_3C6D); h ^= h >> 12; h }
 type Pt = (i32, i32);
 /// Dirty / bounding rectangle in cell pixels: x0, y0, x1, y1 (inclusive).
 type Bb = [i32; 4];
@@ -102,13 +115,16 @@ struct Design {
     spring: Option<(Tool, std::time::Instant, bool)>,
     /// infinite canvas view: screen offset of the home tile from the canvas centre, screen pixels per cell pixel
     pan: egui::Vec2, zoom: f32, fit: bool, dens: i32, gap: i32, flow: f32, aa: bool,
+    /// tile variation (VARY), its random seed, the output area drawn on the canvas, the user's saved palettes, the palette search text
+    vary: u32, seed: u32, show_out: bool, custom: Vec<(String, Vec<[u8; 3]>)>, pal_q: String, pal_name: String,
 }
 impl Design {
     fn new() -> Self {
         let n = 32; let c2 = defs::hex_rgb("#2b3a55");
         Design { n, img: Self::blank(n, c2), undo: vec![], redo: vec![], tool: Tool::Pencil, size: 1, round: true, filled: false, c1: defs::hex_rgb("#e8dec4"), c2, stamp: 0, srot: 0, sflip: false, sscale: 1, sym: 0, kal: 6, grid: true, layout: 0,
             pal: 0, palette: defs::PALETTES[0].1.iter().map(|h| defs::hex_rgb(h)).collect(), name: "pattern".into(), bake: 1, tex: None, tex_id: None, tex_lin: None, stroke: None, mouse: None, linked: None, bake_tex: None, rev: 1, baked_rev: 0, rng: ui::seed_from_time(),
-            dirty: Some([0, 0, n as i32 - 1, n as i32 - 1]), fp: None, spring: None, pan: egui::Vec2::ZERO, zoom: 8.0, fit: true, dens: 8, gap: 4, flow: 0.35, aa: true }
+            dirty: Some([0, 0, n as i32 - 1, n as i32 - 1]), fp: None, spring: None, pan: egui::Vec2::ZERO, zoom: 8.0, fit: true, dens: 8, gap: 4, flow: 0.35, aa: true,
+            vary: 0, seed: 1, show_out: true, custom: vec![], pal_q: String::new(), pal_name: String::new() }
     }
     fn blank(n: u32, c: [u8; 3]) -> Vec<u8> { (0..n * n).flat_map(|_| [c[0], c[1], c[2], 255]).collect() }
     fn snapshot(&self) -> (u32, Vec<u8>) { (self.n, self.img.clone()) }
@@ -128,11 +144,29 @@ impl Design {
     fn do_undo(&mut self) { if self.stroke.is_some() { return; } if let Some((n, d)) = self.undo.pop() { let s = self.snapshot(); self.redo.push(s); self.n = n; self.img = d; self.touch(); self.trim_history(); } }
     fn do_redo(&mut self) { if self.stroke.is_some() { return; } if let Some((n, d)) = self.redo.pop() { let s = self.snapshot(); self.undo.push(s); self.n = n; self.img = d; self.touch(); self.trim_history(); } }
     /// Canvas pixel (any integer, the canvas is the infinite tiling) -> pixel of the cell, following the half-drop / brick layout.
-    fn cell_of(&self, x: i32, y: i32) -> Pt {
-        let n = self.n as i32; let h = n / 2;
-        let (x, y) = match self.layout { 1 => (x, if x.div_euclid(n) & 1 == 1 { y - h } else { y }), 2 => (if y.div_euclid(n) & 1 == 1 { x - h } else { x }, y), _ => (x, y) };
-        (md(x, n), md(y, n))
+    fn cell_of(&self, x: i32, y: i32) -> Pt { let (i, j, u, v) = self.locate(x, y); tsrc(self.tile_t(i, j), u, v, self.n as i32) }
+    /// Canvas pixel -> (tile column, tile row, pixel inside that tile), following the layout's row / column shift.
+    fn locate(&self, x: i32, y: i32) -> (i32, i32, i32, i32) {
+        let n = self.n as i32; let (dir, den) = { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; (l.1, l.2) }; let step = n / den;
+        match dir { 2 => { let j = y.div_euclid(n); let xs = x - md(j, den) * step; (xs.div_euclid(n), j, md(xs, n), md(y, n)) }
+            1 => { let i = x.div_euclid(n); let ys = y - md(i, den) * step; (i, ys.div_euclid(n), md(x, n), md(ys, n)) }
+            _ => (x.div_euclid(n), y.div_euclid(n), md(x, n), md(y, n)) }
     }
+    /// Where tile (i, j) starts, in canvas pixels.
+    fn tile_origin(&self, i: i32, j: i32) -> Pt {
+        let n = self.n as i32; let (dir, den) = { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; (l.1, l.2) }; let step = n / den;
+        match dir { 2 => (i * n + md(j, den) * step, j * n), 1 => (i * n, j * n + md(i, den) * step), _ => (i * n, j * n) }
+    }
+    /// How tile (i, j) shows the cell: (quarter turns, flip x, flip y). Random variations repeat with the output, so the canvas shows exactly what is baked;
+    /// the home tile is never changed (it is where the guides are).
+    fn tile_t(&self, i: i32, j: i32) -> (u8, bool, bool) {
+        match self.vary { 1 => (0, i & 1 == 1, j & 1 == 1), 2 => ([0u8, 1, 3, 2][((i & 1) + 2 * (j & 1)) as usize], false, false),
+            3..=5 => { let k = self.bake_k(); let (a, b) = (md(i, k), md(j, k)); if a == 0 && b == 0 { return (0, false, false); } let h = hash3(a, b, self.seed);
+                let r = if self.vary >= 4 { (h & 3) as u8 } else { 0 }; if self.vary == 4 { (r, false, false) } else { (r, h & 4 != 0, h & 8 != 0) } }
+            _ => (0, false, false) }
+    }
+    /// Tiles after which the arrangement repeats (layout shift period x variation period).
+    fn period(&self) -> i32 { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; let a = if l.1 == 0 { 1 } else { l.2 }; let b = if matches!(self.vary, 1 | 2) { 2 } else { 1 }; a / gcd(a, b) * b }
     fn idx(&self, c: Pt) -> usize { ((md(c.1, self.n as i32) * self.n as i32 + md(c.0, self.n as i32)) * 4) as usize }
     fn get(&self, x: i32, y: i32) -> [u8; 4] { let i = self.idx(self.cell_of(x, y)); self.img[i..i + 4].try_into().unwrap() }
     /// Every cell pixel a canvas pixel lands on after the symmetry group.
@@ -147,7 +181,28 @@ impl Design {
     }
     /// Dab spacing along a drag. Ops whose result does not depend on how often a pixel is hit (hard / max-coverage set, erase, dither, hatch,
     /// once-per-stroke shade) space dabs a quarter brush apart; build-up ops (airbrush, smudge) an eighth so they keep their feel.
-    fn spacing(&self) -> i32 { let s = self.size.max(1); match self.tool { Tool::Soft | Tool::Smudge => (s / 8).max(1), Tool::Spray | Tool::Stamp => 1, _ => (s / 4).max(1) } }
+    fn spacing(&self) -> i32 { let s = self.size.max(1); match self.tool { Tool::Soft | Tool::Smudge => (s / 12).max(1), Tool::Spray | Tool::Stamp => 1, _ => (s / 8).max(1) } }
+    /// Anti-aliased round pencil / eraser: drawn as one smooth capsule from the last pointer position to the new one instead of separate dabs.
+    fn smooth(&self) -> bool { matches!(self.tool, Tool::Pencil | Tool::Eraser) && self.aa && self.round && self.size > 1 }
+    /// The capsule from a to b (brush centres) with exact anti-aliased coverage; keeps the stroke's best coverage per pixel like the dabs do.
+    fn segment(&mut self, a: Pt, b: Pt, c: [u8; 4], st: &mut Stroke) {
+        let r = self.size.max(1); let lo = (r - 1) / 2; let cf = (r - 1) as f32 / 2.0 - lo as f32; let rad = (r as f32 / 2.0).max(0.5);
+        let (ax, ay, bx, by) = (a.0 as f32 + cf, a.1 as f32 + cf, b.0 as f32 + cf, b.1 as f32 + cf); let (dx, dy) = (bx - ax, by - ay); let l2 = (dx * dx + dy * dy).max(1e-6);
+        let pad = rad.ceil() as i32 + 1;
+        for py in a.1.min(b.1) - pad..=a.1.max(b.1) + pad { for px in a.0.min(b.0) - pad..=a.0.max(b.0) + pad {
+            let (qx, qy) = (px as f32, py as f32); let t = (((qx - ax) * dx + (qy - ay) * dy) / l2).clamp(0.0, 1.0); let d = (qx - ax - dx * t).hypot(qy - ay - dy * t);
+            let cov = (rad + 0.5 - d).clamp(0.0, 1.0); if cov <= 0.0 { continue; }
+            let ts = self.targets(px, py); for &tp in ts.as_slice() { self.set_cov(tp, c, cov, st); } } }
+    }
+    /// One pixel of an anti-aliased hard stroke: blend from the pre-stroke pixel with the best coverage this stroke has given it.
+    fn set_cov(&mut self, t: Pt, c: [u8; 4], cov: f32, s: &mut Stroke) {
+        let i = self.idx(t); let npx = (self.n * self.n) as usize;
+        if s.base.len() != self.img.len() { if cov >= 0.5 { self.write(t, c); } return; }
+        if s.cov.len() != npx { s.cov = vec![0.0; npx]; } let best = &mut s.cov[i / 4]; if cov <= *best { return; } *best = cov;
+        let mut q: [u8; 4] = s.base[i..i + 4].try_into().unwrap();
+        let out = if c[3] == 0 { q[3] = (q[3] as f32 * (1.0 - cov)).round() as u8; q } else { over_px(&mut q, 0, &[c[0], c[1], c[2], (cov * 255.0).round() as u8]); q };
+        self.write(t, out);
+    }
     fn put(&mut self, x: i32, y: i32, c: [u8; 4]) { self.brush(x, y, Op::Set(c), None); }
     fn brush(&mut self, x: i32, y: i32, op: Op, mut st: Option<&mut Stroke>) {
         let fp = self.footprint(); let npx = (self.n * self.n) as usize;
@@ -198,18 +253,20 @@ impl Design {
     fn transform(&mut self, f: impl Fn(i32, i32, i32) -> (i32, i32)) { self.push_undo(); let n = self.n as i32; let mut o = vec![0u8; self.img.len()];
         for y in 0..n { for x in 0..n { let (sx, sy) = f(x, y, n); let a = ((md(sy, n) * n + md(sx, n)) * 4) as usize; let b = ((y * n + x) * 4) as usize; o[b..b + 4].copy_from_slice(&self.img[a..a + 4]); } } self.img = o; self.touch(); }
     fn resize(&mut self, n: u32) { self.push_undo(); let old = self.n; let mut o = vec![0u8; (n * n * 4) as usize]; for y in 0..n { for x in 0..n { let (sx, sy) = (x * old / n, y * old / n); let a = ((sy * old + sx) * 4) as usize; let b = ((y * n + x) * 4) as usize; o[b..b + 4].copy_from_slice(&self.img[a..a + 4]); } } self.zoom *= old as f32 / n as f32; self.n = n; self.img = o; self.size = self.size.min(self.max_size()); self.touch(); }
-    /// Tiles per side of the baked texture for a Repeat choice: half-drop / brick have a two-cell period, so they double it and always stay even
-    /// (an odd count would break the seam); capped near 4096 px.
-    fn bake_k(&self, rep: u32) -> i32 { let n = self.n as i32; let sh = self.layout != 0; let k = (rep as i32 * if sh { 2 } else { 1 }).min((4096 / n).max(1)); if sh { (k / 2 * 2).max(2) } else { k.max(1) } }
-    fn bake_size(&self, rep: u32) -> u32 { self.n * self.bake_k(rep) as u32 }
-    /// Arrange the cell by its layout and repeat k x k so a plain repeat is seamless (half-drop / brick are baked in). The half offset only slides a tile
-    /// inside its own column / row, so tiles never overlap and this is a plain row copy with wrap-around.
+    /// Tiles per side of the output texture: `bake` (tiles across) rounded up to a whole number of periods so it tiles seamlessly, at most MAX_OUT px.
+    fn bake_k(&self) -> i32 { let n = self.n as i32; let p = self.period(); let cap = (MAX_OUT / n).max(1); let k = (self.bake as i32).max(1); let k = (k + p - 1) / p * p; if k <= cap { k } else if cap >= p { cap / p * p } else { cap } }
+    fn bake_size(&self) -> u32 { self.n * self.bake_k() as u32 }
+    /// The output texture: k x k tiles placed by the layout (shifted tiles wrap around the edge) and shown by their variation.
     fn bake_image(&self) -> (u32, Vec<u8>) {
-        let n = self.n as i32; let k = self.bake_k(self.bake); let sz = n * k; let mut out = vec![0u8; (sz * sz * 4) as usize]; let rb = (n * 4) as usize;
-        for j in 0..k { for i in 0..k { let (mut x, mut y) = (i * n, j * n); if self.layout == 2 && j & 1 == 1 { x += n / 2; } if self.layout == 1 && i & 1 == 1 { y += n / 2; }
-            let px = md(x, sz) as usize; let a = ((sz as usize - px).min(n as usize)) * 4;
-            for cy in 0..n as usize { let src = &self.img[cy * rb..(cy + 1) * rb]; let row = md(y + cy as i32, sz) as usize * sz as usize * 4;
-                out[row + px * 4..row + px * 4 + a].copy_from_slice(&src[..a]); if a < rb { out[row..row + rb - a].copy_from_slice(&src[a..]); } } } }
+        let n = self.n as i32; let k = self.bake_k(); let sz = n * k; let mut out = vec![0u8; (sz * sz * 4) as usize]; let rb = (n * 4) as usize; let szu = sz as usize;
+        for j in 0..k { for i in 0..k { let (x, y) = self.tile_origin(i, j); let t = self.tile_t(i, j); let px = md(x, sz) as usize;
+            if t == (0, false, false) {   // plain copy of each row, wrapping at the right edge
+                let a = ((szu - px).min(n as usize)) * 4;
+                for cy in 0..n as usize { let src = &self.img[cy * rb..(cy + 1) * rb]; let row = md(y + cy as i32, sz) as usize * szu * 4;
+                    out[row + px * 4..row + px * 4 + a].copy_from_slice(&src[..a]); if a < rb { out[row..row + rb - a].copy_from_slice(&src[a..]); } }
+            } else {
+                for v in 0..n { let row = md(y + v, sz) as usize * szu; for u in 0..n { let (cx, cy) = tsrc(t, u, v, n); let s = ((cy * n + cx) * 4) as usize; let o = (row + md(x + u, sz) as usize) * 4; out[o..o + 4].copy_from_slice(&self.img[s..s + 4]); } }
+            } } }
         (sz as u32, out)
     }
     fn set_color(&mut self, n: u8, c: [u8; 3]) { if n == 1 { self.c1 = c } else { self.c2 = c } }
@@ -219,7 +276,8 @@ impl Design {
 #[serde(default)]
 struct DesignState { cell: u32, sym: usize, kal: i32, grid: bool, layout: u32, c1: [u8; 3], c2: [u8; 3], palette: Vec<[u8; 3]>, name: String, bake: u32, linked: Option<u32>, stamp: usize,
     // brush settings (absent in older saves: the current values are kept)
-    tool: Option<String>, size: Option<i32>, aa: Option<bool>, round: Option<bool>, filled: Option<bool>, flow: Option<f32>, dens: Option<i32>, gap: Option<i32>, srot: Option<u32>, sflip: Option<bool>, sscale: Option<i32>, pal: Option<usize> }
+    tool: Option<String>, size: Option<i32>, aa: Option<bool>, round: Option<bool>, filled: Option<bool>, flow: Option<f32>, dens: Option<i32>, gap: Option<i32>, srot: Option<u32>, sflip: Option<bool>, sscale: Option<i32>, pal: Option<usize>,
+    vary: Option<u32>, seed: Option<u32>, show_out: Option<bool>, custom: Vec<(String, Vec<[u8; 3]>)> }
 #[derive(Serialize, Deserialize, Default)]
 struct GenSaved { sel: usize, size: u32, tiles: u32, layout: u32, rot: f32, pvals: HashMap<String, Vals>, fvals: HashMap<String, Vals>, name: String, linked: Option<u32>, src: Option<u32>, auto_update: bool }
 #[derive(Serialize, Deserialize)]
@@ -332,11 +390,17 @@ impl PatternsTab {
                 egui::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(200.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { ui.selectable_value(&mut d.sym, i, s.1); } });
                 if SYMS[d.sym].0.starts_with("kal") { ui.horizontal(|ui| { ui.label("folds"); ui.add(egui::DragValue::new(&mut d.kal).range(2..=12)); }); }
                 ui.checkbox(&mut d.grid, "pixel grid & tile edges  [H]");
-                let lay = d.layout; egui::ComboBox::from_id_salt("pd_layout").selected_text(LAYOUTS[d.layout as usize]).width(200.0).show_ui(ui, |ui| { for (i, s) in LAYOUTS.iter().enumerate() { ui.selectable_value(&mut d.layout, i as u32, *s); } });
-                if d.layout != lay { d.rebake(); }
+                let (lay, vary) = (d.layout, d.vary);
+                ui.horizontal(|ui| { ui.label("layout"); egui::ComboBox::from_id_salt("pd_layout").selected_text(D_LAYOUTS[d.layout as usize].0).width(170.0).show_ui(ui, |ui| { for (i, s) in D_LAYOUTS.iter().enumerate() { ui.selectable_value(&mut d.layout, i as u32, s.0); } }); })
+                    .response.on_hover_text("How tiles sit next to each other: a straight grid, or every other row / column shifted by a half, third or quarter tile");
+                ui.horizontal(|ui| { ui.label("tiles"); egui::ComboBox::from_id_salt("pd_vary").selected_text(VARY[d.vary as usize].0).width(170.0).show_ui(ui, |ui| { for (i, v) in VARY.iter().enumerate() { ui.selectable_value(&mut d.vary, i as u32, v.0).on_hover_text(v.1); } }); })
+                    .response.on_hover_text(VARY[d.vary as usize].1);
+                if d.vary >= 3 { ui.horizontal(|ui| { if ui.button("Reroll").on_hover_text("Another random arrangement").clicked() { d.seed = d.seed.wrapping_add(1).max(1); d.rebake(); } ui.weak(format!("seed {}", d.seed)); }); }
+                if d.layout != lay || d.vary != vary { d.rebake(); }
                 ui::hint(ui, "Draw anywhere on the canvas: every stroke lands in the one tile (mirrored / rotated by the symmetry), so the pattern is always seamless.");
             });
-            ui::section(ui, "Cell", true, |ui| {
+            ui::section(ui, "Tile", true, |ui| {
+                ui::hint(ui, "The one tile you paint; the canvas and the output repeat it. Small tile + many tiles across (Create it, right) = a big texture.");
                 ui.horizontal(|ui| {
                     ui.label("size"); let mut n = d.n; egui::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { ui.selectable_value(&mut n, *s, format!("{s} px")); } }); if n != d.n { d.resize(n); }
                     ui.menu_button("Cell...", |ui| {
@@ -355,20 +419,25 @@ impl PatternsTab {
             ui::section(ui, "Colors", true, |ui| {
                 let d = &mut self.d;
                 ui.horizontal(|ui| { ui.label("primary"); ui.color_edit_button_srgb(&mut d.c1); ui.label("secondary"); ui.color_edit_button_srgb(&mut d.c2); if ui.button("swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
-                egui::ComboBox::from_id_salt("pd_pal").selected_text(defs::PALETTES[d.pal].0).show_ui(ui, |ui| { for (i, p) in defs::PALETTES.iter().enumerate() { if ui.selectable_value(&mut d.pal, i, p.0).clicked() { d.palette = p.1.iter().map(|h| defs::hex_rgb(h)).collect(); } } });
+                palette_menus(ui, d);
                 let mut pick: Option<(u8, [u8; 3])> = None; let mut rm = None;
                 ui.horizontal_wrapped(|ui| { for (i, c) in d.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
                     if resp.clicked() { if ui.input(|i| i.modifiers.shift) { rm = Some(i); } else { pick = Some((1, *c)); } } if resp.secondary_clicked() { pick = Some((2, *c)); } } });
                 if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
                 ui.horizontal(|ui| { if ui.button("+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if ui.button("Clear").clicked() { d.palette.clear(); } });
+                ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
+                    if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_hover_text("Keep these colours under 'Your palettes' (saved with the project)").clicked() {
+                        let nm = if d.pal_name.trim().is_empty() { format!("Palette {}", d.custom.len() + 1) } else { d.pal_name.trim().to_string() }; d.custom.retain(|c| c.0 != nm); d.custom.push((nm, d.palette.clone())); d.pal_name.clear(); } });
                 ui::hint(ui, "click: primary - right-click: secondary - shift-click: remove");
             });
             ui::section(ui, "1. Create it", true, |ui| {
                 let d = &mut self.d; ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(&mut d.name); });
-                ui.horizontal(|ui| { ui.label("repeat"); let mut b = d.bake;
-                    egui::ComboBox::from_id_salt("pd_bake").selected_text(format!("cell x{} = {} px", d.bake, d.bake_size(d.bake))).show_ui(ui, |ui| { for k in [1u32, 2, 4] { ui.selectable_value(&mut b, k, format!("cell x{k} = {} px", d.bake_size(k))); } })
-                        .response.on_hover_text("Half-drop and brick repeat every two cells, so they are baked with an even number of tiles");
-                    if b != d.bake { d.bake = b; d.rebake(); } });
+                let cap = (MAX_OUT / d.n as i32).max(1) as u32; let mut b = d.bake.min(cap);
+                ui.horizontal(|ui| { ui.label("tiles across"); ui.add(egui::DragValue::new(&mut b).range(1..=cap).speed(0.2)).on_hover_text("How many tiles the output texture holds per side (it always tiles seamlessly)");
+                    ui.checkbox(&mut d.show_out, "show").on_hover_text("Outline the output area on the canvas"); });
+                ui.horizontal_wrapped(|ui| { ui.label("output"); for px in [256u32, 512, 1024, 2048, 4096] { if px < d.n || px > MAX_OUT as u32 { continue; } if ui.selectable_label(d.bake_size() == px, format!("{px}")).on_hover_text(format!("{} tiles of {} px across", px / d.n, d.n)).clicked() { b = (px / d.n).max(1); } } });
+                if b != d.bake { d.bake = b; d.rebake(); }
+                let k = d.bake_k(); ui::hint(ui, &format!("= {0} x {0} px, {1} x {1} tiles{2}", d.bake_size(), k, if k as u32 != d.bake { format!(" (rounded to {} so the layout repeats cleanly)", k) } else { String::new() }));
                 let linked = d.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
                 if ui.add_sized([ui.available_width(), 28.0], egui::Button::new(egui::RichText::new("+ Create texture").strong()).fill(ui::ACCENT.gamma_multiply(0.7))).clicked() { self.publish_design(cx, true); }
                 if let Some(l) = linked { if ui.button(format!("Replace \"{l}\"")).clicked() { self.publish_design(cx, false); } }
@@ -417,9 +486,15 @@ impl PatternsTab {
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 { for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 { painter.rect_filled(Rect::from_min_size(origin + vec2(i as f32 * cs, j as f32 * cs), vec2(cs, cs)), 0.0, if (i + j) & 1 == 0 { c0 } else { c1 }); } }
         let (i0, j0) = (((rect.min.x - origin.x) / ts).floor() as i32 - 1, ((rect.min.y - origin.y) / ts).floor() as i32 - 1);
         let (i1, j1) = (((rect.max.x - origin.x) / ts).ceil() as i32, ((rect.max.y - origin.y) / ts).ceil() as i32);
-        let off = |i: i32, j: i32| match d.layout { 1 => vec2(0.0, if i & 1 == 1 { nf / 2.0 } else { 0.0 }), 2 => vec2(if j & 1 == 1 { nf / 2.0 } else { 0.0 }, 0.0), _ => egui::Vec2::ZERO };
-        let tile = |i: i32, j: i32| Rect::from_min_size(origin + (vec2(i as f32 * nf, j as f32 * nf) + off(i, j)) * z, vec2(ts, ts));
-        if let Some(id) = if z < 1.0 { d.tex_lin } else { d.tex_id } { if ((i1 - i0 + 1) * (j1 - j0 + 1)) < 60000 { for j in j0..=j1 { for i in i0..=i1 { painter.image(id, tile(i, j), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } } } }
+        let (i0, j0) = (i0 - 1, j0 - 1);   // shifted rows / columns reach one tile further
+        let tile = |i: i32, j: i32| { let o = d.tile_origin(i, j); Rect::from_min_size(origin + vec2(o.0 as f32, o.1 as f32) * z, vec2(ts, ts)) };
+        if let Some(id) = if z < 1.0 { d.tex_lin } else { d.tex_id } { if ((i1 - i0 + 1) * (j1 - j0 + 1)) < 60000 {
+            // one mesh for every visible tile, each with its own UVs (mirrored / turned tiles)
+            let mut mesh = egui::Mesh::with_texture(id);
+            for j in j0..=j1 { for i in i0..=i1 { let r = tile(i, j); if !r.intersects(rect) { continue; } let t = d.tile_t(i, j); let b = mesh.vertices.len() as u32;
+                for (p, (u, v)) in [(r.left_top(), (0.0, 0.0)), (r.right_top(), (1.0, 0.0)), (r.right_bottom(), (1.0, 1.0)), (r.left_bottom(), (0.0, 1.0))] { let (su, sv) = tuv(t, u, v); mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: Color32::WHITE }); }
+                mesh.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]); } }
+            painter.add(egui::Shape::mesh(mesh)); } }
         if d.grid {
             if z >= 6.0 { let st = egui::Stroke::new(1.0, Color32::from_white_alpha(18));
                 let (x0, x1) = (((rect.min.x - origin.x) / z).floor() as i32, ((rect.max.x - origin.x) / z).ceil() as i32); for x in x0..=x1 { let sx = origin.x + x as f32 * z; painter.line_segment([pos2(sx, rect.min.y), pos2(sx, rect.max.y)], st); }
@@ -431,6 +506,10 @@ impl PatternsTab {
         if ["mx", "pmm", "p4m"].contains(&s) { painter.line_segment([pos2(mx, home.top()), pos2(mx, home.bottom())], g); } if ["my", "pmm", "p4m"].contains(&s) { painter.line_segment([pos2(home.left(), my), pos2(home.right(), my)], g); }
         if ["diag", "p4m"].contains(&s) { painter.line_segment([home.left_top(), home.right_bottom()], g); } if s.starts_with("kal") || s.starts_with("p4") { painter.circle_stroke(home.center(), 3.0, g); }
         painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, ui::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
+        // the output texture's extent (from the home tile): what Create texture / Save PNG produce
+        if d.show_out { let k = d.bake_k(); let out = Rect::from_min_size(origin, vec2((k * n) as f32 * z, (k * n) as f32 * z)); let c = Color32::from_rgb(99, 210, 255);
+            painter.rect_stroke(out, 0.0, egui::Stroke::new(1.5, c), egui::StrokeKind::Outside);
+            painter.text(out.left_top() + vec2(0.0, -4.0), egui::Align2::LEFT_BOTTOM, format!("output {0} x {0} px  ({1} x {1} tiles)", k * n, k), egui::FontId::proportional(11.0), c); }
         // input (canvas pixel coordinates, unbounded)
         let cell = |p: egui::Pos2| ((((p.x - origin.x) / z).floor()) as i32, (((p.y - origin.y) / z).floor()) as i32);
         let hover = resp.hover_pos().or(resp.interact_pointer_pos()).filter(|p| rect.contains(*p)).map(cell); d.mouse = hover;
@@ -472,7 +551,9 @@ impl PatternsTab {
                     lastd = Some(p); d.apply_stroke(p.0, p.1, c, false, Some(&mut st)); }
                 st.drawn = d.dirty; d.dirty = bb_union(prev, d.dirty);
             } }
-            else if d.tool != Tool::Stamp && (x, y) != st.last { let (l, c) = (st.last, st.rgba); for (a, b) in line_pts(l.0, l.1, x, y).into_iter().skip(1) { st.since += 1; if st.since >= sp { st.since = 0; d.apply_stroke(a, b, c, false, Some(&mut st)); } } }
+            else if d.tool != Tool::Stamp && (x, y) != st.last { let (l, c) = (st.last, st.rgba);
+                if d.smooth() { let c = if d.tool == Tool::Eraser { [0; 4] } else { c }; d.segment(l, (x, y), c, &mut st); }
+                else { for (a, b) in line_pts(l.0, l.1, x, y).into_iter().skip(1) { st.since += 1; if st.since >= sp { st.since = 0; d.apply_stroke(a, b, c, false, Some(&mut st)); } } } }
             st.last = (x, y); d.stroke = Some(st); } }
         if pr || sr { let d = &mut self.d; if let Some(mut st) = d.stroke.take() {
             // spaced dabs can stop short of where the pointer was released: finish there
@@ -560,7 +641,8 @@ impl Tab for PatternsTab {
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let d = &self.d; let g = &self.g;
         let st = State { mode: self.mode, design: DesignState { cell: d.n, sym: d.sym, kal: d.kal, grid: d.grid, layout: d.layout, c1: d.c1, c2: d.c2, palette: d.palette.clone(), name: d.name.clone(), bake: d.bake, linked: d.linked, stamp: d.stamp,
-                tool: Some(tool_info(d.tool).1.to_string()), size: Some(d.size), aa: Some(d.aa), round: Some(d.round), filled: Some(d.filled), flow: Some(d.flow), dens: Some(d.dens), gap: Some(d.gap), srot: Some(d.srot), sflip: Some(d.sflip), sscale: Some(d.sscale), pal: Some(d.pal) },
+                tool: Some(tool_info(d.tool).1.to_string()), size: Some(d.size), aa: Some(d.aa), round: Some(d.round), filled: Some(d.filled), flow: Some(d.flow), dens: Some(d.dens), gap: Some(d.gap), srot: Some(d.srot), sflip: Some(d.sflip), sscale: Some(d.sscale), pal: Some(d.pal),
+                vary: Some(d.vary), seed: Some(d.seed), show_out: Some(d.show_out), custom: d.custom.clone() },
             genr: GenSaved { sel: g.sel, size: g.size, tiles: g.tiles, layout: g.layout, rot: g.rot, pvals: defs::PATTERNS.iter().enumerate().map(|(i, p)| (p.id.to_string(), g.pvals[i].clone())).collect(), fvals: defs::FILTERS.iter().enumerate().map(|(i, f)| (f.id.to_string(), g.fvals[i].clone())).collect(), name: g.name.clone(), linked: g.linked, src: g.src, auto_update: g.auto_update },
             quick_d: Some(self.anim_d.o.clone()), quick_g: Some(self.anim_g.o.clone()), flip: Some(self.anim_g.flip.clone()) };
         let mut v = vec![]; if let Ok(b) = serde_json::to_vec_pretty(&st) { v.push(("state.json".to_string(), b)); }
@@ -569,10 +651,11 @@ impl Tab for PatternsTab {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         if let Some(st) = e.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) {
             self.mode = st.mode; let s = st.design; let d = &mut self.d;
-            d.n = s.cell.clamp(4, 2048); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.grid = s.grid; d.layout = s.layout.min(2); d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
+            d.n = s.cell.clamp(4, 2048); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.grid = s.grid; d.layout = s.layout.min(D_LAYOUTS.len() as u32 - 1); d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
             if let Some(t) = s.tool.and_then(|t| TOOLS.iter().find(|x| x.1 == t)) { d.tool = t.0; } if let Some(v) = s.aa { d.aa = v; } if let Some(v) = s.round { d.round = v; } if let Some(v) = s.filled { d.filled = v; }
             if let Some(v) = s.flow { d.flow = v.clamp(0.05, 1.0); } if let Some(v) = s.dens { d.dens = v.clamp(1, 15); } if let Some(v) = s.gap { d.gap = v.clamp(2, 16); } if let Some(v) = s.srot { d.srot = v % 4; } if let Some(v) = s.sflip { d.sflip = v; } if let Some(v) = s.sscale { d.sscale = v.clamp(1, 6); }
             if let Some(v) = s.pal { d.pal = v.min(defs::PALETTES.len() - 1); } if let Some(v) = s.size { d.size = v.max(1); }
+            if let Some(v) = s.vary { d.vary = v.min(VARY.len() as u32 - 1); } if let Some(v) = s.seed { d.seed = v.max(1); } if let Some(v) = s.show_out { d.show_out = v; } d.custom = s.custom;
             let gs = st.genr; let g = &mut self.g; g.sel = gs.sel.min(defs::PATTERNS.len() + defs::FILTERS.len() - 1); g.size = ui::fit_size(&self.gpu.device, gs.size); g.tiles = gs.tiles.clamp(1, 6); g.layout = gs.layout.min(2); g.rot = gs.rot; g.name = gs.name; g.linked = gs.linked; g.src = gs.src; g.auto_update = gs.auto_update;
             for (i, p) in defs::PATTERNS.iter().enumerate() { if let Some(v) = gs.pvals.get(p.id) { let mut v = v.clone(); v.fit(p.params, p.colors); g.pvals[i] = v; } }
             for (i, f) in defs::FILTERS.iter().enumerate() { if let Some(v) = gs.fvals.get(f.id) { let mut v = v.clone(); v.fit(f.params, f.colors); g.fvals[i] = v; } }
@@ -600,5 +683,87 @@ impl Tab for PatternsTab {
         self.gen_render(cx); self.publish_gen(cx, true); self.anim_g.o.kind = "scroll".into(); self.anim_g.rebuild(); if let Some(id) = self.g.linked { self.anim_g.apply_to(id); }
         self.cube_on = true; self.cube.yaw = 0.9;
         if std::env::var("KILN_PAT_MODE").is_ok_and(|v| v == "design") { self.mode = Mode::Design; }
+    }
+}
+
+// ------------------------------------------------------------------ palettes
+fn rgb_hsv(c: [u8; 3]) -> (f32, f32, f32) { let h: egui::ecolor::Hsva = egui::Color32::from_rgb(c[0], c[1], c[2]).into(); (h.h, h.s, h.v) }
+fn hsv_rgb(h: f32, s: f32, v: f32) -> [u8; 3] { let c: egui::Color32 = egui::ecolor::Hsva::new(h.rem_euclid(1.0), s.clamp(0.0, 1.0), v.clamp(0.0, 1.0), 1.0).into(); [c.r(), c.g(), c.b()] }
+/// `n` shades of hue h from dark to light; hue-shifted ramps lean shadows toward blue-violet and highlights toward yellow, like hand-picked pixel-art ramps.
+fn ramp(h: f32, s: f32, n: usize, shift: bool) -> Vec<[u8; 3]> {
+    (0..n).map(|k| { let t = if n < 2 { 0.5 } else { k as f32 / (n - 1) as f32 };
+        let hh = if shift { let toward = |target: f32, a: f32| { let d = (target - h + 0.5).rem_euclid(1.0) - 0.5; h + d * a }; if t < 0.5 { toward(0.70, (0.5 - t) * 0.35) } else { toward(0.14, (t - 0.5) * 0.35) } } else { h };
+        hsv_rgb(hh, s * (1.0 - 0.35 * (t - 0.4).max(0.0) / 0.6) * if shift { 1.0 } else { 0.9 }, 0.12 + 0.86 * t) }).collect()
+}
+/// Up to 16 colours that cover the most pixels of the tile (5 bits per channel buckets, averaged).
+fn tile_palette(img: &[u8]) -> Vec<[u8; 3]> {
+    let mut m: HashMap<u16, (u32, [u32; 3])> = HashMap::new();
+    for p in img.chunks_exact(4) { if p[3] < 128 { continue; } let k = ((p[0] as u16 >> 3) << 10) | ((p[1] as u16 >> 3) << 5) | (p[2] as u16 >> 3); let e = m.entry(k).or_insert((0, [0; 3])); e.0 += 1; for c in 0..3 { e.1[c] += p[c] as u32; } }
+    let mut v: Vec<(u32, [u8; 3])> = m.into_values().map(|(n, s)| (n, [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8])).collect(); v.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut out: Vec<[u8; 3]> = vec![];   // skip near-duplicates of a colour already taken
+    for (_, c) in v { if out.iter().all(|o| (0..3).map(|i| (o[i] as i32 - c[i] as i32).abs()).sum::<i32>() > 30) { out.push(c); } if out.len() >= 16 { break; } }
+    out.sort_by(|a, b| rgb_hsv(*a).2.total_cmp(&rgb_hsv(*b).2)); out
+}
+fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 14.0), egui::Sense::click()); let n = cols.len().max(1); let cw = w / n as f32;
+    for (i, c) in cols.iter().enumerate() { ui.painter().rect_filled(egui::Rect::from_min_size(egui::pos2(r.min.x + i as f32 * cw, r.min.y), egui::vec2(cw.ceil(), 14.0)), 0.0, egui::Color32::from_rgb(c[0], c[1], c[2])); }
+    if resp.hovered() { ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Outside); } resp
+}
+/// Palette browser (presets with their colours, search, your saved palettes) and the "make one" menu (ramps / harmonies from the primary colour, colours of the tile).
+fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
+    ui.horizontal(|ui| {
+        let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
+        ui.menu_button(format!("{cur} ▾"), |ui| {
+            ui.set_min_width(330.0);
+            ui.add(egui::TextEdit::singleline(&mut d.pal_q).hint_text("search palettes").desired_width(f32::INFINITY));
+            let q = d.pal_q.to_lowercase(); let mut pick: Option<Vec<[u8; 3]>> = None; let mut del = None;
+            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                if !d.custom.is_empty() { ui.label(egui::RichText::new("Your palettes").small().weak());
+                    for (k, (nm, cols)) in d.custom.iter().enumerate() { if !q.is_empty() && !nm.to_lowercase().contains(&q) { continue; }
+                        ui.horizontal(|ui| { ui.add_sized([110.0, 14.0], egui::Label::new(egui::RichText::new(nm).small()).truncate()); if swatch_strip(ui, cols, 170.0).clicked() { pick = Some(cols.clone()); } if ui.small_button("x").on_hover_text("Delete this palette").clicked() { del = Some(k); } }); }
+                    ui.separator(); }
+                for (i, (nm, hx)) in defs::PALETTES.iter().enumerate() { if !q.is_empty() && !nm.to_lowercase().contains(&q) { continue; }
+                    let cols: Vec<[u8; 3]> = hx.iter().map(|h| defs::hex_rgb(h)).collect();
+                    ui.horizontal(|ui| { let sel = d.pal == i; let l = ui.add_sized([110.0, 14.0], egui::Button::selectable(sel, egui::RichText::new(*nm).small()));
+                        if swatch_strip(ui, &cols, 190.0).on_hover_text(format!("{} colours", cols.len())).clicked() || l.clicked() { d.pal = i; pick = Some(cols); } }); }
+            });
+            if let Some(k) = del { d.custom.remove(k); }
+            if let Some(c) = pick { d.palette = c; ui.close(); }
+        }).response.on_hover_text("Choose a palette: every preset shows its colours");
+        ui.menu_button("Make ▾", |ui| {
+            let (h, s, _) = rgb_hsv(d.c1); let s = s.max(0.25); let mut out: Option<Vec<[u8; 3]>> = None;
+            ui.label(egui::RichText::new("From the primary colour").small().weak());
+            if ui.button("Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() { out = Some(ramp(h, s, 8, false)); }
+            if ui.button("Hue-shifted ramp (8)").on_hover_text("Shadows lean violet, highlights warm: the pixel-art way").clicked() { out = Some(ramp(h, s, 8, true)); }
+            for (nm, offs) in [("Complementary", &[0.0, 0.5][..]), ("Analogous", &[-0.083, 0.0, 0.083]), ("Triadic", &[0.0, 0.333, 0.667]), ("Split complementary", &[0.0, 0.417, 0.583]), ("Tetradic", &[0.0, 0.25, 0.5, 0.75])] {
+                if ui.button(format!("{nm} (ramps)")).clicked() { out = Some(offs.iter().flat_map(|o| ramp(h + o, s, if offs.len() > 3 { 4 } else { 5 }, true)).collect()); } }
+            ui.separator(); ui.label(egui::RichText::new("From the picture").small().weak());
+            if ui.button("Colours of the tile").on_hover_text("Up to 16 colours that cover the most of the tile").clicked() { out = Some(tile_palette(&d.img)); }
+            if let Some(o) = out { d.palette = o; ui.close(); }
+        }).response.on_hover_text("Generate a palette from the primary colour or from the tile");
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// For every layout x variation: the output texture is exactly what the canvas shows (cell_of), and the canvas repeats with the output's size (seamless).
+    #[test] fn output_matches_canvas_and_tiles() {
+        let mut d = Design::new(); let n = 12u32; d.n = n; d.img = (0..n * n).flat_map(|i| [(i % 251) as u8, (i / 7) as u8, (i * 13 % 256) as u8, 255]).collect();
+        for layout in 0..D_LAYOUTS.len() as u32 { for vary in 0..VARY.len() as u32 { for bake in [1u32, 3, 5] {
+            d.layout = layout; d.vary = vary; d.bake = bake; let (sz, out) = d.bake_image(); let s = sz as i32;
+            assert_eq!(d.bake_k() % d.period(), 0, "layout {layout} vary {vary}");
+            for y in 0..s { for x in 0..s { let (cx, cy) = d.cell_of(x, y); let a = ((cy * n as i32 + cx) * 4) as usize; let o = ((y * s + x) * 4) as usize;
+                assert_eq!(&out[o..o + 4], &d.img[a..a + 4], "layout {layout} vary {vary} bake {bake} at {x},{y}");
+                assert_eq!(d.cell_of(x + s, y), (cx, cy)); assert_eq!(d.cell_of(x, y - s), (cx, cy)); } }
+        } } }
+    }
+    /// The smooth pencil leaves no gaps along a long fast diagonal and no stray pixels outside the brush radius.
+    #[test] fn smooth_pencil_is_continuous() {
+        let mut d = Design::new(); d.n = 64; d.img = vec![0; 64 * 64 * 4]; d.tool = Tool::Pencil; d.aa = true; d.round = true; d.size = 6;
+        let c = [255, 255, 255, 255]; let mut st = Stroke { x0: 2, y0: 2, last: (2, 2), rgba: c, base: d.img.clone(), shape: false, carry: None, sec: false, touched: vec![], cov: vec![], since: 0, drawn: None };
+        d.segment((2, 2), (60, 50), c, &mut st);
+        for k in 0..=58 { let (x, y) = (2 + k, 2 + k * 48 / 58); let i = ((y * 64 + x) * 4) as usize; assert!(d.img[i + 3] > 200, "gap at {x},{y}"); }
+        assert_eq!(d.img[((40 * 64 + 5) * 4 + 3) as usize], 0);
     }
 }
