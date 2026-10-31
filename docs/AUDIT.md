@@ -4,6 +4,8 @@ Written for Claude (or any developer) to work through. The goal: a sellable tool
 Apple-style: things are where your eye already is, controls live on the object they change (diegetic), every screen
 explains itself without prose, nothing is unfinished, nothing is specific to one user's files.
 
+Design direction (diegetic, modern, AAA) and the shared UI kit that implements these fixes: **`docs/UX_VISION.md`**.
+
 **How to use this file.** Items are grouped by priority. Each has *where* (file:line or screen), *what is wrong*,
 *fix direction*, and a *done when* check. Work top to bottom; tick items off by deleting them or appending `✅ (commit)`.
 Do not invent new features while P0/P1 items remain. Respect the existing rules in `README.md` (theme constants, tab API).
