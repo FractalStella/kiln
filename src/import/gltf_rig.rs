@@ -209,6 +209,7 @@ mod export_fixture {
         // KILN_SFX=1: a short generated tone placed at 0.1 s on every clip (Godot sound playback check)
         if std::env::var("KILN_SFX").is_ok() { let pcm = crate::sfx::Pcm { data: (0..4410).map(|i| (i as f32 * 0.06).sin() * 0.5).collect(), rate: 44100.0 }; let sid = crate::sfx::bank().add_pcm("beep", &pcm);
             for a in doc.anims.iter_mut() { a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.1, sound: sid, vol: 1.0, pitch: 0.0, rand: 0.0 }); } }
+        if std::env::var("KILN_SNAPTIME").is_ok() { let t = std::time::Instant::now(); let s = doc.snapshot(); let a = t.elapsed(); let t = std::time::Instant::now(); doc.restore(&g, &s); eprintln!("SNAP {} MB: snapshot {:?}, restore {:?}", s.len() / 1_000_000, a, t.elapsed()); return; }
         // KILN_ONLY=<node id>: hide every other layer (debugging one layer)
         if let Some(only) = std::env::var("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
         let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();

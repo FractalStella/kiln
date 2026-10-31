@@ -26,6 +26,8 @@ pub struct Multi {
     pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
     /// world position at the middle of the canvas view (where imported pictures land)
     pub view_mid: crate::rig::V2,
+    /// bumped whenever the undo history changes the document (cheap change token for the Library export closures)
+    pub undo_rev: u64,
 }
 
 // ------------------------------------------------------------------------------------------------ pure helpers (unit tested)

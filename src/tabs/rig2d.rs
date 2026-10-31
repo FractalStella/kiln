@@ -31,6 +31,8 @@ pub struct Rig2d {
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
+/// Most memory the Rig 2D undo history may hold (snapshots are whole-document JSON).
+const UNDO_BUDGET: usize = 768 << 20;
 fn accent() -> Color32 { Color32::from_rgb(255, 138, 42) }
 
 impl Rig2d {
@@ -58,7 +60,7 @@ impl Rig2d {
                 let doc = Doc::from_import(&self.gpu, imp);
                 let (mut l, mut g) = (0, 0); for n in &doc.nodes { match n.kind { Kind::Layer(_) => l += 1, Kind::Group { .. } => g += 1 } }
                 self.status = format!("{} — {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { format!(" · {} note(s)", doc.notes.len()) });
-                self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
+                self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
                 let first = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.anim = first; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev();
             }
             Err(e) => self.status = format!("Could not open {}: {e}", path.display()),
@@ -69,11 +71,13 @@ impl Rig2d {
     fn commit(&mut self) {
         if let Some(d) = self.doc.as_mut() { d.sync_switches(); }
         let Some(d) = &self.doc else { return }; let s = d.snapshot();
-        if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); if self.undo.len() > 200 { self.undo.remove(0); } }
+        if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); self.multi.undo_rev += 1;
+            // history is capped by steps and by memory: big rigs (tens of MB per snapshot) keep fewer steps instead of eating gigabytes
+            let mut bytes: usize = self.undo.iter().map(|u| u.len()).sum(); while self.undo.len() > 2 && (self.undo.len() > 200 || bytes > UNDO_BUDGET) { bytes -= self.undo.remove(0).len(); } }
         self.dirty = true;
     }
-    fn do_undo(&mut self) { self.cancel_drag(); if self.undo.len() > 1 { let cur = self.undo.pop().unwrap(); self.redo.push(cur); let s = self.undo.last().unwrap().clone(); if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.dirty = true; self.fix_sel(); } }
-    fn do_redo(&mut self) { self.cancel_drag(); if let Some(s) = self.redo.pop() { if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.undo.push(s); self.dirty = true; self.fix_sel(); } }
+    fn do_undo(&mut self) { self.cancel_drag(); self.multi.undo_rev += 1; if self.undo.len() > 1 { let cur = self.undo.pop().unwrap(); self.redo.push(cur); let s = self.undo.last().unwrap().clone(); if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.dirty = true; self.fix_sel(); } }
+    fn do_redo(&mut self) { self.cancel_drag(); self.multi.undo_rev += 1; if let Some(s) = self.redo.pop() { if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.undo.push(s); self.dirty = true; self.fix_sel(); } }
     /// Undo / redo during a canvas drag: drop the drag so its stale start state is never committed on release.
     fn cancel_drag(&mut self) { self.drag = None; self.multi.band = None; }
     fn fix_sel(&mut self) {
@@ -643,14 +647,14 @@ impl Tab for Rig2d {
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         if !e.contains_key("doc.json") { return; }
-        match project::from_entries(cx.gpu, e) { Ok(doc) => { self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot()); self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev(); self.status = "Rig loaded".into(); } Err(er) => self.status = format!("Could not load rig: {er}") }
+        match project::from_entries(cx.gpu, e) { Ok(doc) => { self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot()); self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev(); self.status = "Rig loaded".into(); } Err(er) => self.status = format!("Could not load rig: {er}") }
     }
     fn ready(&self) -> bool { self.doc.is_some() && self.loading.is_none() }
     /// The rig as Library assets: .glb on demand, and per clip a sprite sheet + SpriteFrames .tres and an animated GIF. Cheap to poll (the committed undo snapshot is the change token);
     /// the heavy work (GPU readback, re-load, render, encode) happens inside the closures, when the Library actually exports.
     fn assets(&self) -> Vec<library::Provided> {
-        let Some(doc) = &self.doc else { return vec![] }; let Some(token) = self.undo.last() else { return vec![] };
-        let h = hash_str(token);
+        let Some(doc) = &self.doc else { return vec![] }; if self.undo.is_empty() { return vec![]; }
+        let h = self.multi.undo_rev;   // change token: bumped on every commit, undo, redo and load (hashing a big snapshot every poll was slow)
         let snap = { let mut c = self.snap_cache.borrow_mut(); if c.as_ref().map_or(true, |(k, _)| *k != h) { *c = Some((h, Arc::new(RigSnap::new(&self.gpu, doc)))); } c.as_ref().unwrap().1.clone() };
         let tag = format!("#{:04x}", h & 0xffff); let src = "rig2d".to_string();
         let mut v = vec![]; let (ppu, cutout) = (self.ppu, self.cutout);
