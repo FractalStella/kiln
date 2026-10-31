@@ -84,7 +84,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
             }
         }
         ui.memory_mut(|m| { if m.has_focus(id) { m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }); } });
-        let ui_id = ui.id(); let _ = ui_id; let painter = ui.painter_at(rect.intersect(ui.clip_rect()));
+        let ui_id = ui.scope_id(); let _ = ui_id; let painter = ui.painter_at(rect.intersect(ui.clip_rect()));
         painter.rect_filled(rect, 0.0, BG);
         let pat = t.patterns.get(*t.order.get(st.ord).unwrap_or(&0));
         let r0 = (((vp.min.y - HEAD) / RH).floor().max(0.0)) as usize; let r1 = (((vp.max.y - HEAD) / RH).ceil().max(0.0) as usize + 1).min(rows);

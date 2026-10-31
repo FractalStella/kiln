@@ -76,7 +76,7 @@ impl Rig2d {
     pub(super) fn xrows(&self, a: &Anim) -> Vec<XRow> {
         let Some(d) = &self.doc else { return vec![] }; let mut rows: Vec<XRow> = vec![];
         let sw_label = |id: Id, v: f32| d.ext.rigx.switches.get(&id).and_then(|s| s.states.get(v.round().max(0.0) as usize)).and_then(|n| d.nodes.get(*n)).map(|n| n.name.clone());
-        let mut node_row = |id: Id, always: bool, named: bool, rows: &mut Vec<XRow>| {
+        let node_row = |id: Id, always: bool, named: bool, rows: &mut Vec<XRow>| {
             let Some(tr) = a.nodes.get(&id) else { if always { rows.push(XRow { label: if named { format!("{} Visible", d.nodes[id].name) } else { "Visible".into() }, kind: XKind::Vis(id), keys: vec![] }); if d.is_switch(id) { rows.push(XRow { label: if named { format!("{} Switch", d.nodes[id].name) } else { "Switch".into() }, kind: XKind::Sw(id), keys: vec![] }); } } return };
             if always || !tr.vis.is_empty() { rows.push(XRow { label: if named { format!("{} Visible", d.nodes[id].name) } else { "Visible".into() }, kind: XKind::Vis(id), keys: tr.vis.iter().map(|k| (k.t, None)).collect() }); }
             if (always && d.is_switch(id)) || !tr.sw.is_empty() { rows.push(XRow { label: if named { format!("{} Switch", d.nodes[id].name) } else { "Switch".into() }, kind: XKind::Sw(id), keys: tr.sw.iter().map(|k| (k.t, sw_label(id, k.v))).collect() }); }

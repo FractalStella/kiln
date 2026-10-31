@@ -418,7 +418,7 @@ impl Library {
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
-        let m = egui::Modal::new(egui::Id::new("lib_confirm_delete")).show(ctx, |ui| {
+        let m = egui::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
             ui.heading("Delete"); ui.label(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", ")));
             ui.label(RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.").small().color(Color32::GRAY));
             ui.horizontal(|ui| { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.acts.push(Act::Delete(keys.clone())); self.confirm = None; } if ui.button("Cancel").clicked() { self.confirm = None; } });

@@ -37,7 +37,7 @@ fn panel_bg() -> Color32 { PANEL_BG }
 impl Music {
     fn new() -> Self {
         let mut m = Music { eng: None, eng_rx: None, lib: Library::default(), d: MusicData::default(), view: View::Song, song_id: None, inst_id: None, loop_on: true, metro: false, octave: 4, trk: tracker::TrackerUi::default(), roll: roll::RollUi::default(),
-            trk_id: egui::Id::new("music_tracker"), roll_id: egui::Id::new("music_roll"), undo: vec![], redo: vec![], last_snap: String::new(), play_rows: vec![], play_bpm: 120.0,
+            trk_id: egui::Id::unique("music_tracker"), roll_id: egui::Id::unique("music_roll"), undo: vec![], redo: vec![], last_snap: String::new(), play_rows: vec![], play_bpm: 120.0,
             snd: Default::default(), sfx_id: None, sfx_params: SfxParams::default(), sfx_wave: vec![], sfx_dirty: true, sfx_auto: true, sfx_play_at: None, sfx_name: String::new(), preset_filter: String::new(), sample_wave: None,
             exp: ExpOpts { sr: 44100, tail: 2.0, norm: true, loop_trim: false, mark_loop: true }, status: String::new(), job: None, progress: Arc::new(AtomicU32::new(0)), confirm: None,
             rt_cache: Default::default(), was_playing: false,
@@ -412,7 +412,7 @@ impl Music {
                         if let Some(cols) = &wave_cols { for (x, (mn, mx)) in cols.iter().enumerate() { let px = rc.min.x + x as f32 / cols.len() as f32 * rc.width(); pa.rect_filled(Rect::from_min_max(pos2(px, rc.center().y - mx * 42.0), pos2(px + (rc.width() / cols.len() as f32).max(1.0), rc.center().y - mn * 42.0 + 1.0)), 0.0, TEAL); }
                             if p.looping && dur > 0.0 { pa.rect_filled(Rect::from_min_max(pos2(rc.min.x + p.loop_start / dur * rc.width(), rc.min.y), pos2(rc.min.x + p.loop_end / dur * rc.width(), rc.max.y)), 0.0, MOSS.gamma_multiply(0.25)); } }
                         if p.looping && dur > 0.0 {
-                            let (sx, ex) = (rc.min.x + p.loop_start / dur * rc.width(), rc.min.x + p.loop_end.max(p.loop_start) / dur * rc.width()); let hid = ui.id().with("loop_handle");
+                            let (sx, ex) = (rc.min.x + p.loop_start / dur * rc.width(), rc.min.x + p.loop_end.max(p.loop_start) / dur * rc.width()); let hid = ui.scope_id().with("loop_handle");
                             for x in [sx, ex] { pa.line_segment([pos2(x, rc.min.y), pos2(x, rc.max.y)], egui::Stroke::new(2.0, MOSS)); }
                             if wresp.drag_started() { if let Some(pt) = wresp.interact_pointer_pos() { ui.data_mut(|d| d.insert_temp(hid, (pt.x - sx).abs() <= (pt.x - ex).abs())); } }
                             if wresp.dragged() { if let (Some(pt), Some(is_start)) = (wresp.interact_pointer_pos(), ui.data(|d| d.get_temp::<bool>(hid))) { let t = ((pt.x - rc.min.x) / rc.width()).clamp(0.0, 1.0) * dur; if is_start { p.loop_start = t.min((p.loop_end - 0.001).max(0.0)); } else { p.loop_end = t.max(p.loop_start + 0.001).min(dur); } } }
@@ -559,7 +559,7 @@ impl Music {
     fn typing(&self, ctx: &egui::Context) -> bool { ctx.memory(|m| m.focused()).is_some_and(|f| f != self.trk_id && f != self.roll_id) }
     fn confirm_window(&mut self, ctx: &egui::Context) {
         let Some(c) = &self.confirm else { return }; let msg = match c { Confirm::Song(id) => format!("Delete song \"{}\"?", self.d.songs.iter().find(|s| &s.id == id).map_or("", |s| &s.name)), Confirm::Inst(id) => format!("Delete instrument \"{}\"?", self.d.instruments.iter().find(|s| &s.id == id).map_or("", |s| &s.name)), Confirm::Sfx(id) => format!("Delete sound \"{}\"?", self.d.sfx.iter().find(|s| &s.id == id).map_or("", |s| &s.name)), Confirm::Asset(_) => "Remove this file? Instruments using it will go silent.".into() };
-        let mut ans = None; let m = egui::Modal::new(egui::Id::new("music_confirm")).show(ctx, |ui| { ui.set_max_width(360.0); ui.label(msg); ui.add_space(6.0); ui.horizontal(|ui| { if ui.button(egui::RichText::new("Delete").color(DANGER)).clicked() { ans = Some(true); } if ui.button("Cancel").clicked() { ans = Some(false); } }); });
+        let mut ans = None; let m = egui::Modal::new(egui::Id::unique("music_confirm")).show(ctx, |ui| { ui.set_max_width(360.0); ui.label(msg); ui.add_space(6.0); ui.horizontal(|ui| { if ui.button(egui::RichText::new("Delete").color(DANGER)).clicked() { ans = Some(true); } if ui.button("Cancel").clicked() { ans = Some(false); } }); });
         if ans.is_none() && m.should_close() { ans = Some(false); }
         if let Some(yes) = ans { let c = self.confirm.take().unwrap(); if yes { match c {
             Confirm::Song(id) => { self.stop(); self.d.songs.retain(|s| s.id != id); self.ensure_data(); self.commit(); }

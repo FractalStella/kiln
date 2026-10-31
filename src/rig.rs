@@ -42,7 +42,7 @@ fn d_margin() -> f32 { 2.0 }
 impl Default for Mesh { fn default() -> Self { Mesh { cols: 0, rows: 0, off: vec![], tight: false, contour: false, rest: vec![], tris: vec![], detail: 3.0, density: 0.0, margin: 2.0, shade: Shade::default(), keep: vec![], uv: vec![], idx: vec![] } } }
 impl Mesh {
     /// Is grid cell (i, j) part of the mesh? (everything is, unless the mesh was trimmed to the layer's opaque area)
-    pub fn kept(&self, i: usize, j: usize) -> bool { self.keep.is_empty() || self.keep.get(j * self.cols as usize + i).copied().unwrap_or(true) }
+    #[cfg(test)] pub fn kept(&self, i: usize, j: usize) -> bool { self.keep.is_empty() || self.keep.get(j * self.cols as usize + i).copied().unwrap_or(true) }
     pub fn is_contour(&self) -> bool { self.contour && self.rest.len() >= 6 && self.tris.len() >= 3 }
     pub fn n_verts(&self) -> usize { if self.is_contour() { self.rest.len() / 2 } else { (self.cols.max(1) as usize + 1) * (self.rows.max(1) as usize + 1) } }
     /// do both meshes have the same vertices / triangles (ignoring offsets)?

@@ -42,12 +42,12 @@ impl Rig2d {
             self.mini.shown = Some(key);
         }
         let Some(tex) = self.mini.tex else { return }; let (mut open, mut play, mut cam, mut follow, mut mt) = (true, self.mini.play, self.mini.cam, self.mini.follow, self.mini.t); let mut disp = self.mini.disp;
-        egui::Window::new("Preview (P)").id(egui::Id::new("rig2d_minipv")).open(&mut open).resizable(false).collapsible(true).fixed_size(vec2(disp.x, disp.y + 56.0))
+        egui::Window::new("Preview (P)").id(egui::Id::unique("rig2d_minipv")).open(&mut open).resizable(false).collapsible(true).fixed_size(vec2(disp.x, disp.y + 56.0))
             .default_pos(canvas.right_bottom() - vec2(370.0, 346.0)).show(ctx, |ui| {
             // fixed size we own (a window that sizes itself from its content grows every frame); the corner grip resizes it
             let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover()); let r = Rect::from_center_size(rect.center(), vec2(dw_, dh_));
             ui.painter().rect_filled(rect, 0.0, Color32::from_gray(12)); ui.painter().image(tex, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            let grip = Rect::from_min_size(rect.right_bottom() - vec2(16.0, 16.0), vec2(16.0, 16.0)); let g = ui.interact(grip, egui::Id::new("rig2d_minipv_grip"), egui::Sense::drag());
+            let grip = Rect::from_min_size(rect.right_bottom() - vec2(16.0, 16.0), vec2(16.0, 16.0)); let g = ui.interact(grip, egui::Id::unique("rig2d_minipv_grip"), egui::Sense::drag());
             if g.dragged() { disp = (disp + g.drag_delta()).clamp(vec2(160.0, 80.0), vec2(1600.0, 1200.0)); }
             if g.hovered() || g.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe); }
             let gc = if g.hovered() || g.dragged() { Color32::WHITE } else { Color32::from_gray(150) }; for k in 0..3 { let o = 4.0 + k as f32 * 4.0; ui.painter().line_segment([rect.right_bottom() - vec2(o, 2.0), rect.right_bottom() - vec2(2.0, o)], Stroke::new(1.5, gc)); }

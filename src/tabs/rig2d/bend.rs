@@ -183,7 +183,7 @@ impl Bend {
         let at = |s: f32| { let q = loc(s); apply(&m, q[0], q[1]) }; Some((at(st), at(sp)))
     }
     /// `live_in` without the document (ignores skinning of the target).
-    pub fn live(&self, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(None, pose)?; self.live_from(pose, b, t) }
+    #[cfg(test)] pub fn live(&self, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(None, pose)?; self.live_from(pose, b, t) }
     /// Everything an attract hole needs for this frame; follows bone-driven (skinned) targets.
     pub fn live_in(&self, doc: &crate::doc::Doc, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(Some(doc), pose)?; self.live_from(pose, b, t) }
     fn live_from(&self, pose: &Pose, base: V2, tip: V2) -> Option<Live> {

@@ -19,7 +19,7 @@ mod wgsl;
 
 pub use def::{effects, Effect, Kind, ShaderDef, PRESETS};
 /// WGSL translation of a shader stack (used by Build's viewport to render shader materials).
-pub use wgsl::{build_wgsl, Alpha as WgslAlpha, Wgsl, HEAD as WGSL_HEAD};
+pub use wgsl::{build_wgsl, Alpha as WgslAlpha};
 #[allow(unused_imports)]
 pub use godot::{generate_godot_shader, godot_uniforms, GodotValue};
 
@@ -183,7 +183,7 @@ impl ShadersTab {
         self.drawn = true;
         ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         // floating controls
-        egui::Area::new(ui.id().with("sl_bar")).order(egui::Order::Foreground).fixed_pos(rect.min + vec2(10.0, 10.0)).show(ui.ctx(), |ui| {
+        egui::Area::new(ui.scope_id().with("sl_bar")).order(egui::Order::Foreground).fixed_pos(rect.min + vec2(10.0, 10.0)).show(ui.ctx(), |ui| {
             egui::Frame::window(ui.style()).inner_margin(6.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     for (i, s) in SHAPES.iter().enumerate() { if ui.selectable_label(self.shape == i, *s).clicked() { self.shape = i; } }

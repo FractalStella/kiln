@@ -43,7 +43,7 @@ pub struct Ext {
     #[serde(skip)] pub text_drawn: HashMap<usize, super::text::TextDef>,
 }
 impl Ext {
-    pub fn is_empty(&self) -> bool { self.liquids.is_empty() && self.masks.is_empty() }
+    #[cfg(test)] pub fn is_empty(&self) -> bool { self.liquids.is_empty() && self.masks.is_empty() }
     pub fn next_mask_id(&self) -> u32 { self.masks.iter().map(|m| m.id).max().unwrap_or(0) + 1 }
     pub fn masks_of(&self, node: usize) -> impl Iterator<Item = &MaskDef> { self.masks.iter().filter(move |m| m.target == node) }
     /// Time the liquid is drawn at: preview override, else the playhead while effects are live, else a developed still.

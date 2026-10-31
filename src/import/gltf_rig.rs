@@ -15,7 +15,7 @@ pub struct RigClip { pub name: String, pub length: f32, pub tracks: Vec<(usize, 
 #[derive(Default)]
 pub struct GltfRig { pub width: u32, pub height: u32, pub layers: Vec<RigLayer>, pub bones: Vec<RigBone>, pub clips: Vec<RigClip>, pub notes: Vec<String> }
 
-pub fn z_deg_pub(q: Quat) -> f32 { z_deg(q) }
+#[cfg(test)] pub fn z_deg_pub(q: Quat) -> f32 { z_deg(q) }
 fn z_deg(q: Quat) -> f32 { let (x, y, z, w) = (q.x, q.y, q.z, q.w); (2.0 * (w * z + x * y)).atan2(1.0 - 2.0 * (y * y + z * z)).to_degrees() }
 fn wrap(a: f32) -> f32 { ((a + 540.0) % 360.0) - 180.0 }
 fn rot2(v: [f32; 2], deg: f32) -> [f32; 2] { let (s, c) = deg.to_radians().sin_cos(); [v[0] * c - v[1] * s, v[0] * s + v[1] * c] }
@@ -67,7 +67,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     for &ni in &order { if is_joint[ni] { bone_of.insert(ni, bone_nodes.len()); bone_nodes.push(ni); } }
     let jparent = |ni: usize| { let mut p = parent[ni]; while let Some(q) = p { if is_joint[q] { return Some(q); } p = parent[q]; } None };
     let wpos = |ni: usize| [world[ni].w_axis.x * s, world[ni].w_axis.y * s];
-    let wrot = |ni: usize| z_deg(Quat::from_mat4(&world[ni]));
+    let _wrot = |ni: usize| z_deg(Quat::from_mat4(&world[ni]));
     let first_child: Vec<Option<usize>> = bone_nodes.iter().map(|&ni| bone_nodes.iter().copied().find(|&c| jparent(c) == Some(ni))).collect();
     // bones keep the exported frames: re-aiming them at their children shears any bone that animates scale (Moho rigs do), so the animation would no longer match
     let aim: Vec<f32> = vec![0.0; bone_nodes.len()];

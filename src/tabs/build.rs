@@ -3,7 +3,7 @@
 //! Other tabs reach the scene through [`scene_handle`]: a process-wide `Arc<RwLock<BuildScene>>` that this tab edits in place
 //! (see `build/model.rs` for the data model and its change counters). Animate keying requests are queued in [`take_key_requests`].
 use super::*;
-use eframe::wgpu;
+#[cfg(test)] use eframe::wgpu;
 use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};

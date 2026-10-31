@@ -13,7 +13,7 @@ pub struct Step { pub id: String, pub on: bool, pub vals: Vals }
 pub struct PostFx { pub steps: Vec<Step> }
 impl Default for PostFx { fn default() -> Self { PostFx { steps: STACK.iter().map(|id| { let f = fdef(id); Step { id: (*id).into(), on: false, vals: Vals::new(f.params, f.colors) } }).collect() } } }
 impl PostFx {
-    pub fn any(&self) -> bool { self.steps.iter().any(|s| s.on) }
+    #[cfg(test)] pub fn any(&self) -> bool { self.steps.iter().any(|s| s.on) }
     pub fn fix(&mut self) { let d = PostFx::default(); for (i, s) in d.steps.into_iter().enumerate() { match self.steps.iter_mut().find(|x| x.id == s.id) { Some(x) => x.vals.fit(fdef(&x.id).params, fdef(&x.id).colors), None => self.steps.insert(i.min(self.steps.len()), s) } } }
     /// Runs the enabled steps. `bufs` = [src, a, b] (same size). Returns the index of the buffer holding the result.
     pub fn apply(&self, lab: &Lab, bufs: [&LabTex; 3]) -> usize {

@@ -151,7 +151,7 @@ impl Preview {
         ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
         resp
     }
-    pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
+    #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
 }
 /// The largest square that fits the remaining space (minus a footer).
 pub fn fit_side(ui: &egui::Ui, footer: f32) -> f32 { (ui.available_width().min(ui.available_height() - footer) - 6.0).max(32.0) }
@@ -227,7 +227,7 @@ impl AnimPanel {
             if !self.status.is_empty() { hint(ui, &self.status); }
         }
     }
-    pub fn free(&mut self, rs: &RenderState) { self.prev.free(rs); }
+    #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { self.prev.free(rs); }
 }
 
 /// Shared "create texture" block: name field + Create / Update buttons. Returns (create_clicked, update_clicked).

@@ -304,7 +304,7 @@ impl Shell {
     fn session_windows(&mut self, ctx: &egui::Context) {
         if self.unsaved.is_none() { if let Some(a) = self.recover.first().cloned() {
             let mut choice = None;
-            egui::Modal::new(egui::Id::new("kiln_recover")).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| {
                 ui.set_max_width(420.0); ui.heading("Recover unsaved work?");
                 let age = mtime(&a).elapsed().ok().map_or(String::new(), |d| { let m = d.as_secs() / 60; if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) } });
                 ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
@@ -325,7 +325,7 @@ impl Shell {
         } }
         if let Some(act) = self.unsaved.clone() {
             let mut choice = None;
-            let m = egui::Modal::new(egui::Id::new("kiln_unsaved")).show(ctx, |ui| {
+            let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
                 ui.set_max_width(420.0); ui.heading("Save changes?");
                 let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("The untitled project".to_string(), |n| format!("\"{}\"", n.to_string_lossy()));
                 let what = match act { Act::Close => "before closing", Act::New => "before starting a new project", Act::Open(_) => "before opening another project", Act::Recover(_) => "before recovering the autosave" };
@@ -350,7 +350,7 @@ impl Shell {
         let now = Instant::now(); self.toasts.retain(|t| t.until > now); if self.toasts.len() > 5 { let k = self.toasts.len() - 5; self.toasts.drain(..k); }
         if self.toasts.is_empty() { return; }
         let mut dismiss = None;
-        egui::Area::new(egui::Id::new("kiln_toasts")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).order(egui::Order::Foreground).interactable(true).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("kiln_toasts")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).order(egui::Order::Foreground).interactable(true).show(ctx, |ui| {
             ui.set_max_width(420.0);
             for (i, t) in self.toasts.iter().enumerate() {
                 let (accent, label) = match t.level { Level::Error => (theme::DANGER, "Error"), Level::Warn => (theme::WARN, "Warning"), Level::Success => (theme::MOSS, ""), Level::Info => (theme::BONE3, "") };

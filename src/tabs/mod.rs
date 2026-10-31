@@ -80,12 +80,12 @@ pub mod mailbox {
 pub trait AsAnyMut { fn as_any_mut_(&mut self) -> &mut dyn Any; }
 impl<T: Any> AsAnyMut for T { fn as_any_mut_(&mut self) -> &mut dyn Any { self } }
 /// Reach a tab by concrete type: `tabs::tab_mut::<paint::Paint>(&mut tabs)`.
-pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> { tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>()) }
+#[cfg(test)] pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> { tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>()) }
 
 pub struct TabCtx<'a> { pub gpu: &'a Gpu, pub rs: &'a egui_wgpu::RenderState, pub shared: &'a mut Shared, pub dt: f32 }
 impl TabCtx<'_> {
     /// Show a timed toast in the shell (see [`notify`]).
-    pub fn notify(&self, level: Level, msg: impl Into<String>) { notify(level, msg); }
+    #[cfg(test)] pub fn notify(&self, level: Level, msg: impl Into<String>) { notify(level, msg); }
 }
 
 /// Severity of a shell notification (toast colour + how long it stays).
@@ -126,7 +126,7 @@ pub trait Tab: AsAnyMut {
     /// Draw the whole workspace into `ui` (the area right of the rail). Use egui::Panel / CentralPanel inside it.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     /// Downcast hook (default works for every tab): `tab.as_any_mut().downcast_mut::<Paint>()`.
-    fn as_any_mut(&mut self) -> &mut dyn Any { self.as_any_mut_() }
+    #[cfg(test)] fn as_any_mut(&mut self) -> &mut dyn Any { self.as_any_mut_() }
     /// Opt into the shell's generic undo (Ctrl+Z / Ctrl+Shift+Z): it snapshots `save_entries` after each interaction and restores with
     /// `load_entries`. For tabs with small state and no undo of their own.
     fn shell_undo(&self) -> bool { false }

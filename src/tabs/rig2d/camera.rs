@@ -96,7 +96,7 @@ impl Rig2d {
                 let Some(aid) = self.ensure_anim() else { return }; let Some(doc) = self.doc.as_mut() else { return };
                 let (w, x0, s0) = (doc.ext.scene.cameras.get(&id).map_or(1920.0, |c| c.w as f32), doc.nodes[id].xf.x, doc.nodes[id].xf.sx);
                 let Some(a) = doc.anims.iter_mut().find(|a| a.id == aid) else { return }; let len = a.length; let tr = a.nodes.entry(id).or_default();
-                let mut put = |ks: &mut Vec<Key>, v0: f32, v1: f32| { set_key(ks, 0.0, v0); set_key(ks, len, v1); for k in ks.iter_mut() { if k.t <= 1e-4 || (k.t - len).abs() < 1e-4 { k.e = Ease::Smooth; } } };
+                let put = |ks: &mut Vec<Key>, v0: f32, v1: f32| { set_key(ks, 0.0, v0); set_key(ks, len, v1); for k in ks.iter_mut() { if k.t <= 1e-4 || (k.t - len).abs() < 1e-4 { k.e = Ease::Smooth; } } };
                 match kind { "push" => { put(&mut tr.sx, s0, s0 * 0.78); put(&mut tr.sy, s0, s0 * 0.78); } "pull" => { put(&mut tr.sx, s0 * 0.78, s0); put(&mut tr.sy, s0 * 0.78, s0); }
                     "pan_r" => put(&mut tr.x, x0 - 0.12 * w * s0, x0 + 0.12 * w * s0), _ => put(&mut tr.x, x0 + 0.12 * w * s0, x0 - 0.12 * w * s0) }
                 self.status = format!("Camera keys added over the clip's {len:.1} s: edit them in the timeline"); bump_rev(); self.dirty = true; self.refresh_pose();

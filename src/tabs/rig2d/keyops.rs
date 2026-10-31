@@ -20,8 +20,8 @@ pub fn select_all(a: &Anim, targets: &[Target]) -> Vec<KSel> {
     for &tg in targets { let Some(tr) = track_of(a, tg) else { continue }; for ch in CH { match ch { Some(c) => out.extend(tr.chan(c).iter().map(|k| KSel { target: tg, ch, t: tq(k.t) })), None => out.extend(tr.ffd.iter().map(|k| KSel { target: tg, ch: None, t: tq(k.t) })) } } }
     out
 }
-pub fn has_key(a: &Anim, s: &KSel) -> bool { track_of(a, s.target).is_some_and(|tr| match s.ch { Some(c) => tr.chan(c).iter().any(|k| tq(k.t) == s.t), None => tr.ffd.iter().any(|k| tq(k.t) == s.t) }) }
-pub fn count_keys(a: &Anim) -> usize { a.bones.values().chain(a.nodes.values()).map(|t| Chan::ALL.iter().map(|c| t.chan(*c).len()).sum::<usize>() + t.ffd.len()).sum() }
+#[cfg(test)] pub fn has_key(a: &Anim, s: &KSel) -> bool { track_of(a, s.target).is_some_and(|tr| match s.ch { Some(c) => tr.chan(c).iter().any(|k| tq(k.t) == s.t), None => tr.ffd.iter().any(|k| tq(k.t) == s.t) }) }
+#[cfg(test)] pub fn count_keys(a: &Anim) -> usize { a.bones.values().chain(a.nodes.values()).map(|t| Chan::ALL.iter().map(|c| t.chan(*c).len()).sum::<usize>() + t.ffd.len()).sum() }
 
 /// Move every selected key by `dt` seconds (clamped to the clip). Keys landing on an unselected key replace it. Updates `sel`; returns the shift actually applied.
 pub fn move_keys(a: &mut Anim, sel: &mut Vec<KSel>, dt: f32) -> f32 {

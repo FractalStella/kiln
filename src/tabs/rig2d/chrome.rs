@@ -162,7 +162,7 @@ impl Rig2d {
     }
     /// One line: the latest notice (fades back to the tool tip after a few seconds), the selection count and the GPU.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let now = ui.ctx().input(|i| i.time); let key = egui::Id::new("rig2d_notice");
+        let now = ui.ctx().input(|i| i.time); let key = egui::Id::unique("rig2d_notice");
         let (last, since): (String, f64) = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
         let since = if last != self.status { ui.ctx().data_mut(|d| d.insert_temp(key, (self.status.clone(), now))); now } else { since };
         let fresh = !self.status.is_empty() && now - since < 6.0; if fresh { ui.ctx().request_repaint_after(std::time::Duration::from_millis(500)); }

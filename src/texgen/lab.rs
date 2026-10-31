@@ -55,7 +55,7 @@ impl Lab {
         static L: OnceLock<Arc<Lab>> = OnceLock::new();
         L.get_or_init(|| Arc::new(Lab { gpu: g.clone(), genp: OnceLock::new(), pat: OnceLock::new(), filt: OnceLock::new(), anim_bgl: OnceLock::new(), anim: Mutex::new(HashMap::new()) })).clone()
     }
-    pub fn new_uncached(g: &Gpu) -> Lab { Lab { gpu: g.clone(), genp: OnceLock::new(), pat: OnceLock::new(), filt: OnceLock::new(), anim_bgl: OnceLock::new(), anim: Mutex::new(HashMap::new()) } }
+    #[cfg(test)] pub fn new_uncached(g: &Gpu) -> Lab { Lab { gpu: g.clone(), genp: OnceLock::new(), pat: OnceLock::new(), filt: OnceLock::new(), anim_bgl: OnceLock::new(), anim: Mutex::new(HashMap::new()) } }
 
     fn make(&self, label: &str, src: &str, with_tex: bool) -> Pipe {
         let d = &self.gpu.device;

@@ -161,12 +161,12 @@ impl DriveEval {
         any
     }
     pub fn has_liquid(&self, node: usize) -> bool { self.liquid.keys().any(|k| k.0 == node) }
-    pub fn effects(&self) -> &HashMap<String, f32> { &self.effect }
+    #[cfg(test)] pub fn effects(&self) -> &HashMap<String, f32> { &self.effect }
 }
 pub const LIQUID_KEYS: [&str; 11] = ["opacity", "gloss", "edge_dark", "thickness", "thick_var", "amount", "viscosity", "drip_speed", "gravity", "sag", "wobble"];
 
 impl RigX {
-    pub fn is_empty(&self) -> bool { self.drives.is_empty() && self.switches.is_empty() }
+    #[cfg(test)] pub fn is_empty(&self) -> bool { self.drives.is_empty() && self.switches.is_empty() }
     pub fn drive(&self, id: u32) -> Option<&Drive> { self.drives.iter().find(|d| d.id == id) }
     pub fn drive_mut(&mut self, id: u32) -> Option<&mut Drive> { self.drives.iter_mut().find(|d| d.id == id) }
     pub fn new_id(&mut self) -> u32 { let m = self.drives.iter().map(|d| d.id).max().unwrap_or(0); self.next_id = self.next_id.max(m) + 1; self.next_id }

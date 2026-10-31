@@ -63,20 +63,20 @@ impl NodesTab {
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 ui.painter().rect_stroke(r, 3.0, Stroke::new(if sel == Some(id) { 3.0 } else { 1.5 }, if sel == Some(id) { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }), egui::StrokeKind::Outside);
                 ui.painter().text(head.min + vec2(10.0, HEAD / 2.0), egui::Align2::LEFT_CENTER, d.label.to_uppercase(), egui::FontId::proportional(11.0), Color32::WHITE);
-                let hr = ui.interact(head, egui::Id::new(("nhead", id)), egui::Sense::click_and_drag());
+                let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
                 if hr.clicked() || hr.drag_started() { sel = Some(id); }
                 if hr.dragged() { let dl = hr.drag_delta(); let n = g.node_mut(id).unwrap(); n.x += dl.x; n.y += dl.y; changed = true; }
                 if ty != Ty::Out {
                     let xr = Rect::from_center_size(pos2(r.right() - 34.0, y + HEAD / 2.0), vec2(16.0, 16.0)); if ui.put(xr, egui::Button::new("x").small().frame(false)).on_hover_text("delete node").clicked() { remove = Some(id); }
                     let o = out_pos(g, id); ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, Color32::BLACK));
-                    let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::new(("nout", id)), egui::Sense::drag()); if or.drag_started() { start = Some(id); }
+                    let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag()); if or.drag_started() { start = Some(id); }
                 }
                 // input rows
                 let mut row_y = y + HEAD;
                 for port in 0..n_in {
                     let idef = &d.inputs[port]; let ip = in_pos(g, id, port); let linked = g.node(id).unwrap().inp[port].is_some_and(|s| g.node(s).is_some());
                     ui.painter().circle(ip, 6.0, if linked { Color32::from_rgb(140, 200, 80) } else { Color32::from_rgb(90, 130, 60) }, Stroke::new(2.0, Color32::BLACK));
-                    let pr = ui.interact(Rect::from_center_size(ip, vec2(18.0, 18.0)), egui::Id::new(("nin", id, port)), egui::Sense::click_and_drag());
+                    let pr = ui.interact(Rect::from_center_size(ip, vec2(18.0, 18.0)), egui::Id::unique(("nin", id, port)), egui::Sense::click_and_drag());
                     if pr.drag_started() || pr.clicked() { if linked { cut = Some((id, port)); if let Some(s) = g.node(id).unwrap().inp[port] { if pr.drag_started() { start = Some(s); } } } }
                     let label = if ty == Ty::Out { OUT_PORTS[port] } else { idef.label };
                     let row = Rect::from_min_size(pos2(x + 12.0, row_y), vec2(NODE_W - 20.0, ROW));

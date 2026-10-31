@@ -19,7 +19,7 @@ const COLOR_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const MAX_LIGHTS: usize = 16;
 mod ext;
-pub use ext::{anim_scene_src, transform_shader};
+#[cfg(test)] pub use ext::{anim_scene_src, transform_shader};
 
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex { pub pos: [f32; 3], pub nrm: [f32; 3], pub uv: [f32; 2], pub col: [f32; 3] }
@@ -379,7 +379,7 @@ impl Renderer {
         drop(r);
         self.tex_filter = filter; self.target = Some(Target { w, h, msaa, msaa_view, resolve, resolve_view, depth_view });
     }
-    pub fn target_texture(&self) -> Option<&wgpu::Texture> { self.target.as_ref().map(|t| &t.resolve) }
+    #[cfg(test)] pub fn target_texture(&self) -> Option<&wgpu::Texture> { self.target.as_ref().map(|t| &t.resolve) }
 
     // ------------------------------------------------------------------ main entry
     pub fn render(&mut self, fp: &FrameParams) -> Option<egui::TextureId> {

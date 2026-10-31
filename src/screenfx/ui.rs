@@ -132,7 +132,7 @@ impl FxLab {
         if let Ok(s) = serde_json::from_value::<Vec<FxStack>>(v["stacks"].clone()) { self.stacks = s; }
         self.cur = (v["cur"].as_u64().unwrap_or(0) as usize).min(self.stacks.len().saturating_sub(1)); self.sel_light = None;
     }
-    pub fn set_time(&mut self, t: f32, play: bool) { self.time = t; self.play = play; }
+    #[cfg(test)] pub fn set_time(&mut self, t: f32, play: bool) { self.time = t; self.play = play; }
     pub fn select_template_for_test(&mut self, tpl: &str) { let mut s = FxStack::new(tpl); s.add(tpl); self.stacks.push(s); self.cur = self.stacks.len() - 1; }
 
     fn left(&mut self, ui: &mut egui::Ui) {
@@ -224,7 +224,7 @@ impl FxLab {
                 pp.text(p + vec2(14.0, -14.0), egui::Align2::LEFT_BOTTOM, "light (drag)", egui::FontId::proportional(12.0), Color32::from_rgb(255, 230, 120));
             }
         }
-        egui::Area::new(ui.id().with("fx_bar")).order(egui::Order::Foreground).fixed_pos(rect.min + vec2(10.0, 10.0)).show(ui.ctx(), |ui| {
+        egui::Area::new(ui.scope_id().with("fx_bar")).order(egui::Order::Foreground).fixed_pos(rect.min + vec2(10.0, 10.0)).show(ui.ctx(), |ui| {
             egui::Frame::window(ui.style()).inner_margin(6.0).show(ui, |ui| ui.horizontal(|ui| {
                 ui.label("Preview on");
                 let cur = self.src.and_then(|id| cx.shared.texture(id)).map_or("demo scene".to_string(), |t| t.name.clone());

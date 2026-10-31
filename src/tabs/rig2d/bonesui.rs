@@ -52,7 +52,7 @@ impl Rig2d {
         fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
                 // filtered: matching bones only, flat; deep chains stop indenting after 6 levels (the depth is written instead)
-                let q = ui.data(|d| d.get_temp::<String>(egui::Id::new("rig2d_bone_q"))).unwrap_or_default(); let hit = q.is_empty() || name.to_lowercase().contains(&q);
+                let q = ui.data(|d| d.get_temp::<String>(egui::Id::unique("rig2d_bone_q"))).unwrap_or_default(); let hit = q.is_empty() || name.to_lowercase().contains(&q);
                 if !hit { walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); continue; }
                 ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::BONE3)); } ui.spacing_mut().item_spacing.x = 3.0;
                     let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
@@ -73,7 +73,7 @@ impl Rig2d {
                 walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); }
         }
         let sb = self.sel_items().1; let mut order = vec![]; fn dfs(b: &[(u32, String, Option<u32>, bool)], p: Option<u32>, o: &mut Vec<Sel>) { for (id, _, par, _) in b { if *par == p { o.push(Sel::Bone(*id)); dfs(b, Some(*id), o); } } } dfs(&bones, None, &mut order);
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("rig2d_bone_q"), q));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("rig2d_bone_q"), q));
         walk(self, ui, &bones, None, 0, &mut drop, &sb, &order);
         if let Some((b, np)) = drop { self.reparent_bone(b, np); }
     }

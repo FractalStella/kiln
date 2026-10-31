@@ -34,7 +34,7 @@ fn live_filter(d: &Doc) -> Option<Id> { d.ext.filter_layer.filter(|id| *id < d.n
 /// Reachable from the roots through the children lists (a deleted node may keep a stale `parent`).
 fn linked(d: &Doc, id: Id) -> bool { match d.nodes[id].parent { None => d.roots.contains(&id), Some(p) => p < d.nodes.len() && d.children(p).contains(&id) && linked(d, p) } }
 /// Name of the current filter preset (for buttons / popups), None when there is no filter.
-pub fn filter_label(app: &Rig2d) -> Option<String> { current_filter(app).map(|f| f.name) }
+#[cfg(test)] pub fn filter_label(app: &Rig2d) -> Option<String> { current_filter(app).map(|f| f.name) }
 /// Set / replace / remove the whole-picture filter as one undo step (commits immediately).
 pub fn set_filter(app: &mut Rig2d, f: Option<FxStack>) { apply_filter(app, f); FILTER_PENDING.with(|p| p.set(false)); app.commit(); }
 /// Like `set_filter` but for continuous edits (sliders in the filter popup): the undo step is committed by `tick` once the pointer is released.

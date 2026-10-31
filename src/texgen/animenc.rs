@@ -15,7 +15,7 @@ impl Format {
     pub fn ext(self) -> &'static str { match self { Format::Gif => "gif", Format::Apng => "png", Format::Mp4 => "mp4", Format::Webm => "webm", Format::Mov => "mov" } }
     pub fn label(self) -> &'static str { match self { Format::Gif => "GIF", Format::Apng => "APNG", Format::Mp4 => "MP4", Format::Webm => "WebM (alpha)", Format::Mov => "MOV ProRes (alpha)" } }
     pub fn video_available_ui(f: Format) -> bool { video_available(f) }
-    pub fn is_video(self) -> bool { matches!(self, Format::Mp4 | Format::Webm | Format::Mov) }
+    #[cfg(test)] pub fn is_video(self) -> bool { matches!(self, Format::Mp4 | Format::Webm | Format::Mov) }
 }
 
 /// Straight-alpha RGBA frames (all `w x h`) with per-frame display time in milliseconds.

@@ -252,7 +252,7 @@ impl Compositor {
         drop(data); buf.unmap(); out
     }
 }
-pub fn arc<T>(t: T) -> Arc<T> { Arc::new(t) }
+#[cfg(test)] pub fn arc<T>(t: T) -> Arc<T> { Arc::new(t) }
 
 fn pick<'x>(m: Option<&'x GpuMask>, d: &'x wgpu::TextureView) -> &'x wgpu::TextureView { m.map(|m| &m.tex.view).unwrap_or(d) }
 

@@ -228,7 +228,7 @@ impl Rig2d {
         let (x0, x1, y1) = pts.iter().fold((f32::MAX, f32::MIN, f32::MIN), |a, p| (a.0.min(p.x), a.1.max(p.x), a.2.max(p.y))); let clip = painter.clip_rect();
         let at = pos2(((x0 + x1) / 2.0 - 140.0).clamp(clip.min.x + 4.0, (clip.max.x - 290.0).max(clip.min.x + 4.0)), (y1 + 12.0).min(clip.max.y - 110.0).max(clip.min.y + 4.0));
         let mut txt = td.text.clone(); let mut changed = false; let mut done = false;
-        egui::Area::new(egui::Id::new(("rig2d_textedit", id))).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique(("rig2d_textedit", id))).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| { let r = ui.add(egui::TextEdit::multiline(&mut txt).desired_width(260.0).desired_rows(2).hint_text("Type here (Enter = new line)"));
                 if self.text_focus { r.request_focus(); self.text_focus = false; } changed = r.changed(); done = r.lost_focus();
                 ui.horizontal(|ui| { for b in Bubble::ALL { if ui.selectable_label(td.bubble == b, b.label()).clicked() { if let Some(t) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) { t.bubble = b; } changed = true; done = true; } } }); });

@@ -216,7 +216,7 @@ pub struct TrackSynth { pub voices: Vec<Voice>, events: Vec<(u64, Arc<NoteEv>)>,
 impl TrackSynth {
     pub fn new(events: Vec<(u64, Arc<NoteEv>)>, nvoices: usize, cap: usize) -> Self { TrackSynth { voices: (0..nvoices).map(|_| Voice::free()).collect(), events, idx: 0, l: vec![0.0; cap], r: vec![0.0; cap] } }
     pub fn seek(&mut self, frame: u64) { self.idx = self.events.partition_point(|e| e.0 < frame); }
-    pub fn active_voices(&self) -> usize { self.voices.iter().filter(|v| v.active()).count() }
+    #[cfg(test)] pub fn active_voices(&self) -> usize { self.voices.iter().filter(|v| v.active()).count() }
     fn slot(&mut self) -> &mut Voice {
         let i = match self.voices.iter().position(|v| !v.active()) { Some(i) => i, None => self.voices.iter().enumerate().max_by_key(|(_, v)| if v.released { v.age as u64 + (1 << 40) } else { v.age as u64 }).map(|(i, _)| i).unwrap_or(0) };
         self.voices[i] = Voice::free(); &mut self.voices[i]
@@ -379,7 +379,7 @@ impl SongPlayer {
     }
     pub fn seek(&mut self, frame: u64) { self.pos = frame; for t in self.tracks.iter_mut() { t.seek(frame); } self.next_beat = (frame as f64 / self.beat_frames.max(1.0) - 1e-6).ceil() as i64; }
     pub fn position(&self) -> f64 { self.pos as f64 / self.sr as f64 }
-    pub fn pos_frames(&self) -> u64 { self.pos }
+    #[cfg(test)] pub fn pos_frames(&self) -> u64 { self.pos }
 
     /// Render `l.len()` frames (<= block size) of the stereo master output.
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
@@ -426,7 +426,7 @@ impl SongPlayer {
         self.aux.render(pos, n, sr); for k in 0..n { ol[k] = (ol[k] + self.aux.l[k]).clamp(-1.0, 1.0); or[k] = (or[k] + self.aux.r[k]).clamp(-1.0, 1.0); }
         let _ = self.ph;
     }
-    pub fn active_voices(&self) -> usize { self.tracks.iter().map(|t| t.active_voices()).sum() }
+    #[cfg(test)] pub fn active_voices(&self) -> usize { self.tracks.iter().map(|t| t.active_voices()).sum() }
 }
 
 #[cfg(test)]

@@ -83,7 +83,7 @@ impl FxRenderer {
             let view = tex.create_view(&Default::default()); Slot { tex, view }
         }).view.clone()
     }
-    pub fn slot_tex(&self, w: u32, h: u32, n: u8) -> Option<&wgpu::Texture> { self.pool.get(&(w, h, n)).map(|s| &s.tex) }
+    #[cfg(test)] pub fn slot_tex(&self, w: u32, h: u32, n: u8) -> Option<&wgpu::Texture> { self.pool.get(&(w, h, n)).map(|s| &s.tex) }
 
     fn pass(&mut self, enc: &mut wgpu::CommandEncoder, tpl: &str, comp: bool, u: &Uni, src: &wgpu::TextureView, base: &wgpu::TextureView, dst: &wgpu::TextureView) {
         let ub = self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(u), usage: wgpu::BufferUsages::UNIFORM });

@@ -32,7 +32,7 @@ impl Script {
             let frame = e.get("frame").and_then(|x| x.as_u64()).ok_or(format!("entry {n}: missing frame"))?; let ev = e.get("event").ok_or(format!("entry {n}: missing event"))?;
             let ty = ev.get("type").and_then(|x| x.as_str()).ok_or(format!("entry {n}: missing event.type"))?; let m = mods(ev.get("modifiers").unwrap_or(&Value::Null));
             let at = |pos: &mut Pos2, ev: &Value| { if let (Some(x), Some(y)) = (f(ev, "x"), f(ev, "y")) { *pos = Pos2::new(x, y); } };
-            let rel = s.frac || ev.get("frac").and_then(|x| x.as_bool()) == Some(true); let mut push = |fr: u64, e: Event, m: Modifiers, s: &mut Script| { s.events.push((fr, e, m, rel)); s.end_frame = s.end_frame.max(fr); };
+            let rel = s.frac || ev.get("frac").and_then(|x| x.as_bool()) == Some(true); let push = |fr: u64, e: Event, m: Modifiers, s: &mut Script| { s.events.push((fr, e, m, rel)); s.end_frame = s.end_frame.max(fr); };
             match ty {
                 "pointer_move" => { at(&mut pos, ev); push(frame, Event::PointerMoved(pos), m, &mut s); }
                 "pointer_down" | "pointer_up" => { let before = pos; at(&mut pos, ev); if pos != before { push(frame, Event::PointerMoved(pos), m, &mut s); }
@@ -71,7 +71,7 @@ impl Script {
     }
     /// Mid-script screenshots due at `frame`.
     pub fn shots_at(&self, frame: u64) -> Vec<PathBuf> { self.shots.iter().filter(|(f, _)| *f == frame).map(|(_, p)| p.clone()).collect() }
-    pub fn done(&self) -> bool { self.next >= self.events.len() }
+    #[cfg(test)] pub fn done(&self) -> bool { self.next >= self.events.len() }
 }
 
 #[cfg(test)]

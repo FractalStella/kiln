@@ -137,7 +137,7 @@ impl Renderer {
         }
         if self.x.custom_pipes.len() > 64 { let live: HashSet<(String, u8, bool)> = self.mats.values().filter_map(|m| m.custom.as_ref().map(|c| (c.src.clone(), c.alpha, c.cull_none))).collect(); self.x.custom_pipes.retain(|k, _| live.contains(&(k.0.clone(), k.1, k.2))); }
     }
-    pub(super) fn custom_pipe(&self, c: &Custom, msaa: u32) -> Option<&wgpu::RenderPipeline> { self.x.custom_pipes.get(&(c.src.clone(), c.alpha, c.cull_none, msaa)) }
+    #[cfg(test)] pub(super) fn custom_pipe(&self, c: &Custom, msaa: u32) -> Option<&wgpu::RenderPipeline> { self.x.custom_pipes.get(&(c.src.clone(), c.alpha, c.cull_none, msaa)) }
 
     /// Per-frame time / fog update of the custom materials (cost: O(custom materials), never O(scene)).
     pub(super) fn update_dyn(&self, env: &Env, game: bool) {

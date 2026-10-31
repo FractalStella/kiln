@@ -213,7 +213,7 @@ impl Rig2d {
         if let Some(w) = wrap { if let Some(pos) = siblings.iter().position(|x| *x == w) { siblings[pos] = id; } else { siblings.push(id); } doc.nodes[w].parent = Some(id); if let Kind::Group { children } = &mut doc.nodes[id].kind { children.push(w); } } else { siblings.push(id); }
         self.sel = Sel::Node(id); self.commit();
     }
-    fn delete_sel(&mut self) { self.delete_selection(); }
+    #[cfg(test)] fn delete_sel(&mut self) { self.delete_selection(); }
     fn move_in_parent(&mut self, id: Id, dir: i32) {
         let Some(doc) = self.doc.as_mut() else { return }; let parent = doc.nodes[id].parent;
         let siblings = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots };
@@ -626,7 +626,7 @@ impl RigSnap {
         let (d, c) = g.as_mut().unwrap(); f(&self.gpu, d, c)
     }
 }
-fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
+#[cfg(test)] fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
 
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }

@@ -310,7 +310,7 @@ impl BuildScene {
 
 /// Per new vertex: the weights of the old vertex at the same place, else an inverse-distance blend of the 4 nearest old vertices.
 /// Never leaves a vertex unweighted while any old vertex is weighted (falls back to the nearest weighted old vertex, no search cap).
-pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) { transfer_weights_ex(old, oj, ow, new, false) }
+#[cfg(test)] pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) { transfer_weights_ex(old, oj, ow, new, false) }
 /// `keep_index` (same vertex count): vertex `i` keeps old vertex `i`'s weights unless it now sits exactly on another old vertex (reordered).
 pub fn transfer_weights_ex(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]], keep_index: bool) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
     use rayon::prelude::*;
@@ -380,7 +380,7 @@ pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
 pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
     use std::io::Read; let mut raw = vec![]; flate2::read::ZlibDecoder::new(bytes).read_to_end(&mut raw).ok()?;
     let mut pos = 0usize;
-    let mut u32r = |pos: &mut usize| -> Option<u32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(u32::from_le_bytes(b.try_into().ok()?)) };
+    let u32r = |pos: &mut usize| -> Option<u32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(u32::from_le_bytes(b.try_into().ok()?)) };
     let f32r = |raw: &[u8], pos: &mut usize| -> Option<f32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(f32::from_le_bytes(b.try_into().ok()?)) };
     if u32r(&mut pos)? != 0x4b4d4531 { return None; }
     let (nv, nf) = (u32r(&mut pos)? as usize, u32r(&mut pos)? as usize);

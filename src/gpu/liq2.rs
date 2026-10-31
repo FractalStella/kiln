@@ -3,7 +3,7 @@
 use super::*;
 use crate::tabs::rig2d::liquid::Liquid;
 use crate::tabs::rig2d::liquid2;
-use std::{collections::HashMap, sync::{Mutex, OnceLock}};
+use std::sync::{Mutex, OnceLock};
 
 pub struct Liq2 { pipe: wgpu::RenderPipeline, bgl: wgpu::BindGroupLayout, samp: wgpu::Sampler, dummy: GpuTex }
 static L2: OnceLock<Liq2> = OnceLock::new();

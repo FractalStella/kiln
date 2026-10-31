@@ -12,7 +12,7 @@ impl ViewName {
             ViewName::Back => (-Vec3::Z, Vec3::Y), ViewName::Right => (Vec3::X, Vec3::Y), ViewName::Left => (-Vec3::X, Vec3::Y) }
     }
     /// Index (0=x,1=y,2=z) of the axis the view looks along.
-    pub fn axis(self) -> usize { match self { ViewName::Top | ViewName::Bottom => 1, ViewName::Front | ViewName::Back => 2, ViewName::Left | ViewName::Right => 0, _ => 1 } }
+    #[cfg(test)] pub fn axis(self) -> usize { match self { ViewName::Top | ViewName::Bottom => 1, ViewName::Front | ViewName::Back => 2, ViewName::Left | ViewName::Right => 0, _ => 1 } }
 }
 
 #[derive(Clone)]

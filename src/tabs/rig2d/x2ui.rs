@@ -312,7 +312,7 @@ impl Rig2d {
         let hidden = !self.own_visible(id); let locked = self.node_locked(id);
         let w = 8.0 * 32.0; let at = pos2(((x0 + x1) / 2.0 - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)), (ytop - 44.0).clamp(view.min.y + 4.0, view.max.y - 40.0));
         let mut act: Option<u8> = None;
-        egui::Area::new(egui::Id::new("rig2d_actbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("rig2d_actbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
                 if has_bones && theme::tool_button(ui, "bones", bound, if bound { "Re-bind to bones" } else { "Bind to bones" }, "", "Skin it to the bones with automatic weights (all bones, or the ones ticked in Mesh & skin). Then the Weights tool (W) refines it.").clicked() { act = Some(0); }
                 if is_layer && theme::tool_button(ui, "mesh", self.tool == Tool::Mesh, "Bend the picture", "M", "Mesh tool: drag the dots to warp it").clicked() { act = Some(1); }

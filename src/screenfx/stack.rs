@@ -68,4 +68,4 @@ impl FxStack {
 }
 
 /// Whether an animation (track names) touches a given item.
-pub fn is_animated(names: &dyn Fn(&str) -> bool, prefix: &str, it: &FxItem, key: &str) -> bool { names(&FxStack::anim_name(prefix, it.uid, key)) }
+#[cfg(test)] pub fn is_animated(names: &dyn Fn(&str) -> bool, prefix: &str, it: &FxItem, key: &str) -> bool { names(&FxStack::anim_name(prefix, it.uid, key)) }

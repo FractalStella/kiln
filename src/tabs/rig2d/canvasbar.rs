@@ -18,7 +18,7 @@ impl Rig2d {
         let all_locked = nodes.iter().all(|i| self.node_locked(*i)) && bones.iter().all(|b| self.bone_locked(*b));
         let w = 8.0 * 32.0; let at = pos2((bb.center().x - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)), (bb.min.y - 44.0).clamp(view.min.y + 4.0, view.max.y - 40.0));
         let mut act: Option<u8> = None; let mut preset: Option<&'static str> = None;
-        egui::Area::new(egui::Id::new("rig2d_canvasbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        egui::Area::new(egui::Id::unique("rig2d_canvasbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
                 if !multi {
                     if theme::tool_button(ui, "bone", false, "Draw a child bone", "B", "Bone tool: drag from this bone's tip; keep dragging for a chain").clicked() { act = Some(10); }

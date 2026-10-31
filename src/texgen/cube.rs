@@ -85,7 +85,7 @@ impl CubePreview {
     pub fn column(&mut self, ui: &mut egui::Ui, rs: &RenderState, lab: &Lab, src: &LabTex, graph: Option<&Graph>, t: f32, o: &mut CubeOpts, w: f32) {
         ui.vertical(|ui| { ui.set_width(w); ui.weak("3D CUBE - drag to rotate"); o.t = t; self.show(ui, rs, lab, src, o, graph, w); cube_controls(ui, o); });
     }
-    pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
+    #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
 }
 
 /// Small control strip shared by GENERATE and PATTERNS: repeat count, filter, spin.

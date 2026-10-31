@@ -9,7 +9,7 @@ use super::{chrome, inspector};
 impl Rig2d {
     pub(super) fn layer_tree_ui(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id]) { self.layer_rows(ui, ids, sn, 0); }
     fn layer_rows(&mut self, ui: &mut egui::Ui, ids: Vec<Id>, sn: &[Id], depth: usize) {
-        let rename_key = egui::Id::new("rig2d_rename");
+        let rename_key = egui::Id::unique("rig2d_rename");
         for id in ids.into_iter().rev() {
             let Some(doc) = self.doc.as_ref() else { return }; if id >= doc.nodes.len() { continue; }
             let (is_group, name, hidden, kids, blended) = { let n = &doc.nodes[id]; (matches!(n.kind, Kind::Group { .. }), n.name.clone(), n.hidden, if let Kind::Group { children } = &n.kind { children.clone() } else { vec![] }, matches!(&n.kind, Kind::Layer(l) if l.blend != Blend::Normal) || doc.ext.groups.get(&id).is_some_and(|g| g.isolated && g.blend() != Blend::Normal)) };
@@ -19,7 +19,7 @@ impl Rig2d {
             let pinned = doc.attach_of(id).map(|a| doc.bones.iter().find(|b| b.id == a.bone).map_or("?".to_string(), |b| b.name.clone()));
             let label = fx_layers::decorate(doc, id, &name);
             let is_cam = doc.ext.scene.cameras.contains_key(&id);
-            let open_key = egui::Id::new(("rig2d_tree_open", id)); let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_key, true));
+            let open_key = egui::Id::unique(("rig2d_tree_open", id)); let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_key, true));
             let renaming = ui.data(|d| d.get_temp::<Id>(rename_key)) == Some(id);
             let mut row: Option<egui::Response> = None;
             // a selected bone that moves this layer: its colour as a stripe on the row
@@ -105,7 +105,7 @@ impl Rig2d {
         let (nodes, bones) = self.sel_items(); let n = nodes.len() + bones.len();
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::BONE3));
         if let ([id], true) = (&nodes[..], bones.is_empty()) { let id = *id;
-            if ui.button("Rename").clicked() { ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("rig2d_rename"), id)); ui.close(); return; }
+            if ui.button("Rename").clicked() { ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("rig2d_rename"), id)); ui.close(); return; }
             let (is_group, is_cam, is_sw, parent) = { let d = self.doc.as_ref().unwrap(); (matches!(d.nodes[id].kind, Kind::Group { .. }), d.ext.scene.cameras.contains_key(&id), d.is_switch(id), d.nodes[id].parent) };
             let groups = self.group_targets(id); let mut to: Option<Option<Id>> = None;
             ui.menu_button("Move to group", |ui| { if parent.is_some() && ui.button("(top level)").clicked() { to = Some(None); ui.close(); } for (g, gn) in &groups { if Some(*g) != parent && ui.button(gn).clicked() { to = Some(Some(*g)); ui.close(); } } });

@@ -60,7 +60,7 @@ impl Engine {
     /// The device error reported since the last call, if any.
     pub fn take_fault(&self) -> Option<String> { self.fault.try_lock().ok().and_then(|mut f| f.take()) }
     /// `KILN_AUDIO=off` forces the silent sink (tests / CI). Falls back to it when no output device can be opened.
-    pub fn new() -> Engine { Engine::with_prefs(&AudioPrefs::default()) }
+    #[cfg(test)] pub fn new() -> Engine { Engine::with_prefs(&AudioPrefs::default()) }
     pub fn with_prefs(prefs: &AudioPrefs) -> Engine {
         let prefs = prefs.clone();
         let (tx, rx) = RingBuffer::<Cmd>::new(64); let (gtx, grx) = RingBuffer::<Garbage>::new(32);

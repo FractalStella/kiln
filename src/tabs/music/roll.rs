@@ -42,8 +42,8 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     if !st.inited { st.inited = true; st.sy = (HIGH - 82) as f32 * KH; }
     if st.fit { st.fit = false; st.ppb = ((w - KEYW - 20.0) / beats(r).max(1.0)).clamp(8.0, 240.0); st.sx = 0.0; }
     let (ppb, sx, sy) = (st.ppb, st.sx, st.sy);
-    let bx = |b: f32| canvas.min.x + KEYW + b * ppb - sx; let py = |p: i32| canvas.min.y + RULER + (HIGH - p) as f32 * KH - sy;
-    let xb = |x: f32| (x - canvas.min.x - KEYW + sx) / ppb; let yp = |y: f32| HIGH - ((y - canvas.min.y - RULER + sy) / KH).floor() as i32;
+    let _bx = |b: f32| canvas.min.x + KEYW + b * ppb - sx; let _py = |p: i32| canvas.min.y + RULER + (HIGH - p) as f32 * KH - sy;
+    let xb = |x: f32| (x - canvas.min.x - KEYW + sx) / ppb; let _yp = |y: f32| HIGH - ((y - canvas.min.y - RULER + sy) / KH).floor() as i32;
     let focused = ui.memory(|m| m.has_focus(id)); let pos = ui.input(|i| i.pointer.interact_pos()); let hover = resp.hovered();
 
     // ---------- wheel: scroll / zoom

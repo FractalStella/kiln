@@ -189,7 +189,7 @@ pub fn wgsl_module(t: Option<&Template>) -> String {
 /// Templates that reference `LOOP` themselves wrap their own frame/phase indices; all others get a generic end-of-loop crossfade.
 pub fn loop_native(code: &str) -> bool { code.contains("LOOP") || code.contains("framei(") }
 /// Fraction of the loop (at its end) over which the loop crossfades back into the start.
-pub const XFADE_FRAC: f32 = 0.3;
+#[cfg(test)] pub const XFADE_FRAC: f32 = 0.3;
 const XFADE_WGSL: &str = "if (u.lp.x > 0.0) { let xf = u.lp.x * 0.3; let w = clamp((u.time - (u.lp.x - xf)) / xf, 0.0, 1.0); if (w > 0.0) { g_time = u.time - u.lp.x; let r2 = effect(uv, c); r = mix(r, r2, w * w * (3.0 - 2.0 * w)); } }";
 
 /// Godot 4 `canvas_item` shader (screen-texture based: put it on a full-rect `ColorRect` in a `CanvasLayer`).
