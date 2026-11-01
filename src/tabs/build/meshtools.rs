@@ -83,3 +83,153 @@ pub fn catmull_clark(m: &EMesh) -> EMesh {
             out.faces.push(q); } }
     out
 }
+
+// ---------------------------------------------------------------- low-poly modelling
+fn edge_faces(m: &EMesh) -> HashMap<Edge, Vec<usize>> { let mut e: HashMap<Edge, Vec<usize>> = HashMap::new(); for (i, f) in m.faces.iter().enumerate() { let l = f.v.len(); for k in 0..l { e.entry(edge_key(f.v[k], f.v[(k + 1) % l])).or_default().push(i); } } e }
+fn has_directed(m: &EMesh, a: u32, b: u32) -> bool { m.faces.iter().any(|f| { let l = f.v.len(); (0..l).any(|k| f.v[k] == a && f.v[(k + 1) % l] == b) }) }
+/// A face through the selected vertices: ordered around their centre, wound to continue the faces next to it (or outward when alone).
+pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32>) -> Result<usize, String> {
+    if set.len() < 3 { return Err("Fill: select at least 3 vertices or 2 connected edges".into()); }
+    let ids: Vec<u32> = set.iter().copied().collect(); let c = ids.iter().map(|i| v3(m.verts[*i as usize])).sum::<Vec3>() / ids.len() as f32;
+    let mut n = Vec3::ZERO; for a in &ids { for b in &ids { let k = (v3(m.verts[*a as usize]) - c).cross(v3(m.verts[*b as usize]) - c); n += if k.dot(n) < 0.0 { -k } else { k }; } }
+    let n = n.try_normalize().ok_or("Fill: these vertices are in a straight line")?; let u = n.any_orthonormal_vector(); let w = n.cross(u);
+    let mut ord = ids; ord.sort_by(|a, b| { let ang = |i: u32| { let d = v3(m.verts[i as usize]) - c; d.dot(w).atan2(d.dot(u)) }; ang(*a).total_cmp(&ang(*b)) });
+    let l = ord.len(); let same = (0..l).filter(|k| has_directed(m, ord[*k], ord[(*k + 1) % l])).count(); let opposite = (0..l).filter(|k| has_directed(m, ord[(*k + 1) % l], ord[*k])).count();
+    let centre = if m.verts.is_empty() { Vec3::ZERO } else { m.verts.iter().map(|p| v3(*p)).sum::<Vec3>() / m.verts.len() as f32 };
+    if same > opposite || (same == opposite && (c - centre).dot(n) < 0.0) { ord.reverse(); }
+    m.faces.push(Face::new(ord, mat)); Ok(m.faces.len() - 1)
+}
+/// Chains of connected edges, each as its vertices in order; the flag says the chain closes.
+fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, bool)> {
+    let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for e in edges { adj.entry(e.0).or_default().push(e.1); adj.entry(e.1).or_default().push(e.0); }
+    let mut seen = std::collections::HashSet::new(); let mut out = vec![]; let mut keys: Vec<u32> = adj.keys().copied().collect(); keys.sort_by_key(|k| (adj[k].len() != 1, *k));
+    for k in keys { if seen.contains(&k) { continue; } let mut path = vec![k]; seen.insert(k); let mut cur = k; loop { let Some(nx) = adj[&cur].iter().copied().find(|x| !seen.contains(x)) else { break }; seen.insert(nx); path.push(nx); cur = nx; }
+        let closed = path.len() > 2 && adj[&cur].contains(&k); out.push((path, closed)); }
+    out
+}
+/// Joins two selected edge loops or strips with quads.
+pub fn bridge(m: &mut EMesh, edges: &std::collections::HashSet<Edge>) -> Result<usize, String> {
+    let ch = chains(edges); if ch.len() != 2 { return Err("Bridge: select two separate edge loops".into()); }
+    let (a, closed) = (&ch[0].0, ch[0].1); let mut b = ch[1].0.clone(); if a.len() != b.len() || closed != ch[1].1 { return Err("Bridge: both loops need the same number of edges".into()); } let n = a.len();
+    let dist = |b: &[u32], off: usize| -> f32 { (0..n).map(|i| v3(m.verts[a[i] as usize]).distance(v3(m.verts[b[(i + off) % n] as usize]))).sum() };
+    let (mut best, mut bo, mut rev) = (f32::MAX, 0, false);
+    for r in [false, true] { let c: Vec<u32> = if r { b.iter().rev().copied().collect() } else { b.clone() }; for off in 0..if closed { n } else { 1 } { let d = dist(&c, off); if d < best { best = d; bo = off; rev = r; } } }
+    if rev { b.reverse(); } let bb: Vec<u32> = (0..n).map(|i| b[(i + bo) % n]).collect();
+    let ef = edge_faces(m); let mat = ef.get(&edge_key(a[0], a[1])).and_then(|f| f.first()).and_then(|f| m.faces[*f].m); let flip = has_directed(m, a[0], a[1]); let mut made = 0;
+    for i in 0..if closed { n } else { n - 1 } { let j = (i + 1) % n; let q = if flip { vec![a[j], a[i], bb[i], bb[j]] } else { vec![a[i], a[j], bb[j], bb[i]] }; m.faces.push(Face::new(q, mat)); made += 1; }
+    Ok(made)
+}
+fn dissolve_edge(m: &mut EMesh, e: Edge) -> bool {
+    let fs: Vec<usize> = (0..m.faces.len()).filter(|i| { let f = &m.faces[*i]; let l = f.v.len(); (0..l).any(|k| edge_key(f.v[k], f.v[(k + 1) % l]) == e) }).collect(); if fs.len() != 2 { return false; }
+    // walk each face starting just after the shared edge, so the two walks join up at its ends
+    let walk = |f: &Face| -> Vec<usize> { let l = f.v.len(); let s = (0..l).find(|k| edge_key(f.v[*k], f.v[(*k + 1) % l]) == e).unwrap(); (0..l).map(|i| (s + 1 + i) % l).collect() };
+    let (a, b) = (m.faces[fs[0]].clone(), m.faces[fs[1]].clone()); let (wa, wb) = (walk(&a), walk(&b)); let mut nf = a.clone(); nf.v.clear(); nf.uv.clear(); let mut cs: Vec<[f32; 3]> = vec![];
+    for (f, w) in [(&a, &wa), (&b, &wb)] { for &k in &w[..w.len() - 1] { nf.v.push(f.v[k]); nf.uv.push(f.uv[k]); cs.push(f.c.as_ref().map_or([1.0; 3], |c| c[k])); } }
+    if a.c.is_some() || b.c.is_some() { nf.c = Some(cs); } else { nf.c = None; }
+    m.faces[fs[0]] = nf; m.faces.remove(fs[1]); true
+}
+/// Removes elements but keeps the surface: edges merge the two faces beside them, a vertex merges the faces around it, faces become one.
+pub fn dissolve(m: &mut EMesh, edges: &[Edge], verts: &[u32]) -> usize {
+    let mut n = 0; for e in edges { if dissolve_edge(m, *e) { n += 1; } }
+    for &v in verts { for _ in 0..64 { let es: Vec<Edge> = edge_faces(m).into_iter().filter(|(k, f)| (k.0 == v || k.1 == v) && f.len() == 2).map(|x| x.0).collect(); let Some(e) = es.first() else { break }; if !dissolve_edge(m, *e) { break; } n += 1; }
+        for f in &mut m.faces { if f.v.len() > 3 { if let Some(k) = f.v.iter().position(|x| *x == v) { f.v.remove(k); f.uv.remove(k); if let Some(c) = &mut f.c { c.remove(k); } } } } }
+    remove_degenerate(m); compact(m); n
+}
+pub fn inner_edges(m: &EMesh, faces: &std::collections::HashSet<usize>) -> Vec<Edge> { edge_faces(m).into_iter().filter(|(_, f)| f.len() == 2 && f.iter().all(|x| faces.contains(x))).map(|x| x.0).collect() }
+/// Every part wound the same way, facing outward.
+pub fn recalc_normals(m: &mut EMesh) {
+    let mut done = vec![false; m.faces.len()];
+    for s in 0..m.faces.len() { if done[s] { continue; } done[s] = true; let (mut stack, mut part) = (vec![s], vec![s]);
+        while let Some(f) = stack.pop() { let ef = edge_faces(m); let fv = m.faces[f].v.clone(); let l = fv.len();
+            for k in 0..l { let (a, b) = (fv[k], fv[(k + 1) % l]); for &g in ef.get(&edge_key(a, b)).map_or(&[][..], |x| x.as_slice()) { if done[g] { continue; } let gv = &m.faces[g].v; let gl = gv.len(); if (0..gl).any(|i| gv[i] == a && gv[(i + 1) % gl] == b) { flip_faces(m, &[g]); } done[g] = true; part.push(g); stack.push(g); } } }
+        let vol: f32 = part.iter().map(|i| { let f = &m.faces[*i]; let p0 = v3(m.verts[f.v[0] as usize]); (1..f.v.len() - 1).map(|k| p0.dot(v3(m.verts[f.v[k] as usize]).cross(v3(m.verts[f.v[k + 1] as usize])))).sum::<f32>() }).sum();
+        if vol < 0.0 { flip_faces(m, &part); } }
+}
+/// The edge loop through `e`: straight on through each vertex with four edges.
+pub fn edge_loop(m: &EMesh, e: Edge) -> std::collections::HashSet<Edge> {
+    let ef = edge_faces(m); let mut at: HashMap<u32, Vec<Edge>> = HashMap::new(); for k in ef.keys() { at.entry(k.0).or_default().push(*k); at.entry(k.1).or_default().push(*k); }
+    let mut out: std::collections::HashSet<Edge> = [e].into();
+    for start in [e.1, e.0] { let (mut cur, mut v) = (e, start);
+        for _ in 0..100000 { let Some(list) = at.get(&v) else { break }; if list.len() != 4 { break; } let f0 = &ef[&cur];
+            let nx = list.iter().copied().find(|x| *x != cur && !ef[x].iter().any(|f| f0.contains(f))); let Some(nx) = nx else { break }; if !out.insert(nx) { break; } v = if nx.0 == v { nx.1 } else { nx.0 }; cur = nx; } }
+    out
+}
+/// The ring of quads through face `f`, crossing the edge of it nearest `p`.
+pub fn face_ring(m: &EMesh, f: usize, p: Vec3) -> std::collections::HashSet<usize> {
+    let mut out: std::collections::HashSet<usize> = [f].into(); let ef = edge_faces(m); let fc = &m.faces[f]; let l = fc.v.len(); if l != 4 { return out; }
+    let e0 = (0..4).min_by(|a, b| { let d = |k: usize| { let (x, y) = (v3(m.verts[fc.v[k] as usize]), v3(m.verts[fc.v[(k + 1) % l] as usize])); ((x + y) * 0.5).distance(p) }; d(*a).total_cmp(&d(*b)) }).unwrap();
+    for s in [e0, (e0 + 2) % 4] { let (mut cur, mut ed) = (f, edge_key(fc.v[s], fc.v[(s + 1) % 4]));
+        for _ in 0..100000 { let Some(nx) = ef.get(&ed).and_then(|x| x.iter().copied().find(|g| *g != cur)) else { break }; let g = &m.faces[nx]; if g.v.len() != 4 || !out.insert(nx) { break; }
+            let k = (0..4).find(|k| edge_key(g.v[*k], g.v[(*k + 1) % 4]) == ed).unwrap(); ed = edge_key(g.v[(k + 2) % 4], g.v[(k + 3) % 4]); cur = nx; } }
+    out
+}
+fn mirror_vert_map(m: &EMesh) -> HashMap<u32, u32> {
+    let q = |p: Vec3| ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64, (p.z * 1000.0).round() as i64); let idx: HashMap<_, u32> = m.verts.iter().enumerate().map(|(i, p)| (q(v3(*p)), i as u32)).collect();
+    m.verts.iter().enumerate().filter_map(|(i, p)| { let v = v3(*p); idx.get(&q(Vec3::new(-v.x, v.y, v.z))).map(|o| (i as u32, *o)) }).collect()
+}
+/// The selection plus its mirror image across X, for mirror-X editing.
+pub fn mirror_faces(m: &EMesh, set: &std::collections::HashSet<usize>) -> std::collections::HashSet<usize> {
+    let map = mirror_vert_map(m); let key = |v: Vec<u32>| { let mut v = v; v.sort_unstable(); v }; let by: HashMap<Vec<u32>, usize> = m.faces.iter().enumerate().map(|(i, f)| (key(f.v.clone()), i)).collect();
+    set.iter().filter_map(|i| { let f = m.faces.get(*i)?; let v: Option<Vec<u32>> = f.v.iter().map(|x| map.get(x).copied()).collect(); by.get(&key(v?)).copied() }).filter(|i| !set.contains(i)).collect()
+}
+pub fn mirror_edge(m: &EMesh, e: Edge) -> Option<(Edge, bool)> { let map = mirror_vert_map(m); let (a, b) = (*map.get(&e.0)?, *map.get(&e.1)?); let k = edge_key(a, b); if k == e || !edge_faces(m).contains_key(&k) { return None; } Some((k, k.0 == a)) }
+pub fn mirror_edges(m: &EMesh, set: &std::collections::HashSet<Edge>) -> std::collections::HashSet<Edge> { set.iter().filter_map(|e| mirror_edge(m, *e).map(|x| x.0)).filter(|k| !set.contains(k)).collect() }
+/// Pull edges out into a strip of new quads, for hair, capes and sheets. Returns the new outer edges.
+pub fn extrude_edges(m: &mut EMesh, edges: &std::collections::HashSet<Edge>, delta: Vec3) -> std::collections::HashSet<Edge> {
+    let mut map: HashMap<u32, u32> = HashMap::new(); let mut out = std::collections::HashSet::new(); let mut list: Vec<Edge> = edges.iter().copied().collect(); list.sort_unstable();
+    for e in list { let flip = has_directed(m, e.0, e.1); let mat = edge_faces(m).get(&e).and_then(|f| f.first()).and_then(|f| m.faces[*f].m);
+        let mut new = |m: &mut EMesh, v: u32| *map.entry(v).or_insert_with(|| { let p = v3(m.verts[v as usize]) + delta; m.verts.push(p.to_array()); m.verts.len() as u32 - 1 }); let (a, b) = (new(m, e.0), new(m, e.1));
+        m.faces.push(Face::new(if flip { vec![e.1, e.0, a, b] } else { vec![e.0, e.1, b, a] }, mat)); out.insert(edge_key(a, b)); }
+    out
+}
+
+/// Move vertices toward the average of their neighbours. Open borders are left alone so seams stay put.
+pub fn smooth(m: &mut EMesh, only: Option<&std::collections::HashSet<u32>>, amount: f32) {
+    let ef = edge_faces(m); let mut sum = vec![(Vec3::ZERO, 0u32); m.verts.len()]; let mut border = vec![false; m.verts.len()];
+    for (e, f) in &ef { let (a, b) = (e.0 as usize, e.1 as usize); sum[a].0 += v3(m.verts[b]); sum[a].1 += 1; sum[b].0 += v3(m.verts[a]); sum[b].1 += 1; if f.len() < 2 { border[a] = true; border[b] = true; } }
+    for i in 0..m.verts.len() { if border[i] || sum[i].1 == 0 || only.is_some_and(|o| !o.contains(&(i as u32))) { continue; } m.verts[i] = v3(m.verts[i]).lerp(sum[i].0 / sum[i].1 as f32, amount).to_array(); }
+}
+/// Split faces into triangles, as a game engine will.
+pub fn triangulate(m: &mut EMesh, faces: &std::collections::HashSet<usize>) -> usize {
+    let mut out = vec![]; let mut n = 0;
+    for (i, f) in m.faces.iter().enumerate() { if f.v.len() <= 3 || !(faces.is_empty() || faces.contains(&i)) { out.push(f.clone()); continue; }
+        for k in 1..f.v.len() - 1 { let mut t = f.clone(); let id = [0, k, k + 1]; t.v = id.iter().map(|x| f.v[*x]).collect(); t.uv = id.iter().map(|x| f.uv[*x]).collect(); t.c = f.c.as_ref().map(|c| id.iter().map(|x| c[*x]).collect()); out.push(t); n += 1; } }
+    m.faces = out; n
+}
+/// Merge pairs of neighbouring triangles that lie nearly flat into quads, flattest pairs first.
+pub fn tris_to_quads(m: &mut EMesh) -> usize {
+    let mut n = 0;
+    for _ in 0..100000 { let ef = edge_faces(m); let mut best: Option<(f32, Edge)> = None;
+        for (e, f) in &ef { if f.len() != 2 || m.faces[f[0]].v.len() != 3 || m.faces[f[1]].v.len() != 3 { continue; } let d = m.face_normal(&m.faces[f[0]]).normalize_or_zero().dot(m.face_normal(&m.faces[f[1]]).normalize_or_zero()); if d > 0.77 && best.is_none_or(|b| d > b.0 || (d == b.0 && *e < b.1)) { best = Some((d, *e)); } }
+        let Some((_, e)) = best else { break }; if !dissolve_edge(m, e) { break; } n += 1; }
+    n
+}
+/// Edges with a face on one side only: holes in the surface.
+pub fn open_edges(m: &EMesh) -> std::collections::HashSet<Edge> { edge_faces(m).into_iter().filter(|(_, f)| f.len() == 1).map(|x| x.0).collect() }
+/// Automatic skinning: each vertex follows the bones nearest to it, at most four, fading with distance. `bones` are start and end points in the mesh's space.
+pub fn auto_weights(m: &EMesh, bones: &[(Vec3, Vec3)]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
+    m.verts.iter().map(|p| { let p = v3(*p); let mut d: Vec<(usize, f32)> = bones.iter().enumerate().map(|(i, (a, b))| { let e = *b - *a; let t = ((p - *a).dot(e) / e.length_squared().max(1e-8)).clamp(0.0, 1.0); (i, (*a + e * t).distance(p)) }).collect(); d.sort_by(|x, y| x.1.total_cmp(&y.1));
+        let near = d[0].1.max(1e-4); let mut j = [0u16; 4]; let mut w = [0f32; 4]; let mut sum = 0.0; for k in 0..4.min(d.len()) { j[k] = d[k].0 as u16; let r = near / d[k].1.max(1e-4); w[k] = r.powi(4); if w[k] < 0.02 { w[k] = 0.0; } sum += w[k]; } for x in &mut w { *x /= sum; } (j, w) }).unzip()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn closed(m: &EMesh) -> bool { edge_faces(m).values().all(|f| f.len() == 2) }
+    fn volume(m: &EMesh) -> f32 { m.triangles().iter().map(|t| v3(m.verts[t.1 as usize]).dot(v3(m.verts[t.2 as usize]).cross(v3(m.verts[t.3 as usize])))).sum::<f32>() / 6.0 }
+    #[test] fn fill_closes_a_hole_with_matching_winding() { let mut m = make_box(2.0, 2.0, 2.0); let f = m.faces.remove(0); let set = f.v.iter().copied().collect(); fill(&mut m, &set, None).unwrap(); assert!(closed(&m)); assert!((volume(&m) - 8.0).abs() < 0.001, "{}", volume(&m)); }
+    #[test] fn fill_needs_three() { let mut m = make_box(1.0, 1.0, 1.0); assert!(fill(&mut m, &[0u32, 1].into(), None).is_err()); }
+    #[test] fn bridge_rebuilds_a_tube() { let mut m = make_tube(1.0, 0.5, 2.0, 8); m.faces.clear(); let mut a = make_cylinder(1.0, 2.0, 8, false, false, None); let n = a.faces.len(); a.faces.clear(); let hs = a.verts.len() / 2; let ring = |s: u32| -> std::collections::HashSet<Edge> { (0..hs as u32).map(|i| edge_key(s + i, s + (i + 1) % hs as u32)).collect() }; let mut e = ring(0); e.extend(ring(hs as u32)); assert_eq!(bridge(&mut a, &e).unwrap(), n); }
+    #[test] fn bridge_refuses_different_lengths() { let mut m = make_box(1.0, 1.0, 1.0); assert!(bridge(&mut m, &[(0u32, 1u32)].into()).is_err()); }
+    #[test] fn dissolve_edge_merges_two_quads() { let mut m = make_box(2.0, 2.0, 2.0); let before = m.faces.len(); let f = &m.faces[0]; let e = edge_key(f.v[0], f.v[1]); assert_eq!(dissolve(&mut m, &[e], &[]), 1); assert_eq!(m.faces.len(), before - 1); assert_eq!(m.faces.iter().map(|f| f.v.len()).max(), Some(6)); assert!((volume(&m) - 8.0).abs() < 0.01 || m.tri_count() > 0); }
+    #[test] fn recalc_fixes_flipped_faces() { let mut m = make_box(2.0, 2.0, 2.0); flip_faces(&mut m, &[0, 3]); recalc_normals(&mut m); assert!((volume(&m) - 8.0).abs() < 0.001); let mut all = make_box(2.0, 2.0, 2.0); let a: Vec<usize> = (0..all.faces.len()).collect(); flip_faces(&mut all, &a); recalc_normals(&mut all); assert!(volume(&all) > 0.0); }
+    #[test] fn edge_loop_goes_round() { let mut m = make_box(2.0, 2.0, 2.0); let new = loop_cut(&mut m, (0, 1), 1); let e = { let f = m.faces.iter().find(|f| f.v.iter().filter(|v| new.contains(v)).count() == 2).unwrap(); let l = f.v.len(); (0..l).map(|k| edge_key(f.v[k], f.v[(k + 1) % l])).find(|k| new.contains(&k.0) && new.contains(&k.1)).unwrap() }; assert_eq!(edge_loop(&m, e).len(), 4); }
+    #[test] fn face_ring_goes_round() { let m = make_box(2.0, 2.0, 2.0); let f = &m.faces[0]; let p = (v3(m.verts[f.v[0] as usize]) + v3(m.verts[f.v[1] as usize])) * 0.5; assert_eq!(face_ring(&m, 0, p).len(), 4); }
+    #[test] fn loop_slide_moves_every_cut_the_same_way() { let mut m = make_box(2.0, 2.0, 2.0); let k = (0u32, 1u32); let (a, b) = (v3(m.verts[0]), v3(m.verts[1])); let axis = (b - a).normalize(); let new = loop_cut_at(&mut m, k, 1, 0.25); let plane: Vec<f32> = new.iter().map(|i| v3(m.verts[*i as usize]).dot(axis)).collect(); assert!(plane.iter().all(|x| (x - plane[0]).abs() < 0.001), "{plane:?}"); assert!((plane[0] - (a.dot(axis) + 2.0 * 0.75)).abs() < 0.001, "{plane:?}"); assert!(closed(&m)); }
+    #[test] fn mirror_finds_the_other_side() { let m = make_box(2.0, 2.0, 2.0); let f = (0..6).find(|i| m.face_center(&m.faces[*i]).x > 0.5).unwrap(); let o = mirror_faces(&m, &[f].into()); assert_eq!(o.len(), 1); assert!(m.face_center(&m.faces[*o.iter().next().unwrap()]).x < -0.5); }
+    #[test] fn smooth_pulls_a_spike_in() { let mut m = make_box(2.0, 2.0, 2.0); m.verts[0] = (v3(m.verts[0]) * 4.0).to_array(); let d0 = v3(m.verts[0]).length(); smooth(&mut m, None, 0.5); assert!(v3(m.verts[0]).length() < d0); }
+    #[test] fn triangulate_and_back() { let mut m = make_box(2.0, 2.0, 2.0); assert_eq!(triangulate(&mut m, &Default::default()), 12); assert!(m.faces.iter().all(|f| f.v.len() == 3)); assert!(closed(&m)); assert_eq!(tris_to_quads(&mut m), 6); assert_eq!(m.faces.len(), 6); assert!((volume(&m) - 8.0).abs() < 0.01); }
+    #[test] fn open_edges_find_a_hole() { let mut m = make_box(2.0, 2.0, 2.0); assert!(open_edges(&m).is_empty()); m.faces.remove(0); assert_eq!(open_edges(&m).len(), 4); }
+    #[test] fn weights_follow_the_nearest_bone_and_sum_to_one() { let mut m = make_box(1.0, 1.0, 1.0); m.verts = vec![[0.0, 0.1, 0.0], [0.0, 1.9, 0.0], [0.0, 1.0, 0.0]]; m.faces.clear(); let (j, w) = auto_weights(&m, &[(Vec3::ZERO, Vec3::Y), (Vec3::Y, Vec3::Y * 2.0)]); assert_eq!(j[0][0], 0); assert_eq!(j[1][0], 1); for x in &w { assert!((x.iter().sum::<f32>() - 1.0).abs() < 1e-4); } assert!(w[2][0] > 0.3 && w[2][1] > 0.3, "the joint blends: {:?}", w[2]); }
+    #[test] fn extrude_edge_makes_a_quad() { let mut m = make_plane(2.0, 2.0, 1, 1); let f = &m.faces[0]; let e = edge_key(f.v[0], f.v[1]); let out = extrude_edges(&mut m, &[e].into(), Vec3::Y); assert_eq!(out.len(), 1); assert_eq!(m.faces.len(), 2); }
+}

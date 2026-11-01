@@ -214,7 +214,7 @@ fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
 /// The scene minus fog walls and uncut hole shapes (children keep their world transform), or None if it has neither.
 fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
-    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some() || o.cutter).map(|o| o.id).collect(); if ids.is_empty() { return None; }
+    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some() || o.cutter || o.reference).map(|o| o.id).collect(); if ids.is_empty() { return None; }
     let mut c = scene.clone(); c.delete_objects(&ids); Some(c)
 }
 /// Fog walls as .tscn text: (sub resources, nodes, number of sub resources). Hidden ones are left out.

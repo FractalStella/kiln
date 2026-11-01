@@ -184,6 +184,39 @@ pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to
     with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); compact(m); s.clear_sub(); })
 }
 pub fn symmetrize_axis(scene: &mut BuildScene, sel: &mut Sel, axis: usize, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, axis); s.clear_sub(); }) }
+/// A plane showing an image, standing behind where a model goes. `axis`: 0 front, 1 side, 2 top.
+pub fn add_reference(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, name: &str, w: u32, h: u32, mut rgba: Vec<u8>, axis: u8, opacity: f32) -> ObjId {
+    for p in rgba.chunks_exact_mut(4) { p[3] = (p[3] as f32 * opacity) as u8; }
+    let tex = shared.add_texture(&format!("ref_{name}"), w, h, rgba); let mat = scene.new_material(&format!("ref_{name}"), Some(tex)); if let Some(m) = scene.mat_mut(mat) { m.unlit = true; m.alpha = AlphaMode::Blend; m.double_sided = true; }
+    let (hh, hw) = (1.0f32, h.max(1) as f32 / 2.0 / w.max(1) as f32); let (sx, sy) = (if hw > 0.0 { 1.0 / (2.0 * hw) } else { 1.0 }, hh); let v: Vec<P3> = match axis { 0 => vec![[-sx, 2.0 * sy, -2.0], [sx, 2.0 * sy, -2.0], [sx, 0.0, -2.0], [-sx, 0.0, -2.0]], 1 => vec![[-2.0, 2.0 * sy, sx], [-2.0, 2.0 * sy, -sx], [-2.0, 0.0, -sx], [-2.0, 0.0, sx]], _ => vec![[-sx, -0.01, -sy], [sx, -0.01, -sy], [sx, -0.01, sy], [-sx, -0.01, sy]] };
+    let mut f = Face::new(vec![0, 1, 2, 3], Some(mat)); f.uv = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; f.tx.auto = false; let id = scene.add_mesh_object(&format!("Reference {}", ["front", "side", "top"][axis as usize]), EMesh { verts: v, faces: vec![f] });
+    if let Some(o) = scene.obj_mut(id) { o.reference = true; o.locked = true; } scene.touch(); let _ = sel; id
+}
+/// How strongly every reference image shows.
+pub fn set_reference_opacity(scene: &BuildScene, shared: &mut Shared, opacity: f32) { let ids: Vec<u32> = scene.objects.iter().filter(|o| o.reference).flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).filter_map(|m| scene.mat(m).and_then(|m| m.tex)).collect(); for t in shared.textures.iter_mut().filter(|t| ids.contains(&t.id)) { let mut px = (*t.rgba).clone(); for p in px.chunks_exact_mut(4) { p[3] = (opacity * 255.0) as u8; } t.rgba = Arc::new(px); t.rev += 1; } }
+/// Skin the selected meshes to every bone in the scene, weights from distance.
+pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
+    let bones: Vec<ObjId> = scene.objects.iter().filter(|o| o.kind == ObjKind::Bone).map(|o| o.id).collect(); if bones.is_empty() { return Err("Draw bones first with the Bone tool".into()); }
+    let meshes: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.verts.is_empty() && !o.reference)).collect(); if meshes.is_empty() { return Err("Select a mesh to skin".into()); }
+    for id in meshes { let w = scene.world_of(id); let inv = w.inverse(); let segs: Vec<(Vec3, Vec3)> = bones.iter().map(|b| { let m = scene.world_of(*b); let l = scene.obj(*b).map_or(1.0, |o| o.length); (inv.transform_point3(m.transform_point3(Vec3::ZERO)), inv.transform_point3(m.transform_point3(Vec3::Y * l))) }).collect();
+        let ibm: Vec<[f32; 16]> = bones.iter().map(|b| (scene.world_of(*b).inverse() * w).to_cols_array()).collect(); let o = scene.obj(id).unwrap(); let (j, wg) = meshtools::auto_weights(&o.mesh, &segs); let o = scene.obj_mut(id).unwrap(); o.skin = Some(Skin { joints: bones.clone(), ibm, j, w: wg }); o.rev = next_gen(); }
+    scene.touch(); Ok("skin to bones")
+}
+pub fn fill_selection(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>) -> R {
+    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let vs = sel.sel_verts(&o.mesh); let id = o.id; let mut m = (*o.mesh).clone(); let fi = meshtools::fill(&mut m, &vs, mat)?;
+    let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; sel.mode = Mode::Face; sel.clear_sub(); sel.faces.insert(fi); sel.touch(); scene.touch(); Ok("fill")
+}
+pub fn bridge_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    if sel.mode != Mode::Edge { return Err("Bridge: select two edge loops in edge mode".into()); } let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let id = o.id; let mut m = (*o.mesh).clone(); meshtools::bridge(&mut m, &sel.edges)?;
+    let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; sel.clear_sub(); sel.touch(); scene.touch(); Ok("bridge")
+}
+pub fn dissolve_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let id = o.id; let mut m = (*o.mesh).clone();
+    let n = match sel.mode { Mode::Edge => meshtools::dissolve(&mut m, &sel.edges.iter().copied().collect::<Vec<_>>(), &[]), Mode::Vertex => meshtools::dissolve(&mut m, &[], &sel.verts.iter().copied().collect::<Vec<_>>()), Mode::Face => { let e = meshtools::inner_edges(&m, &sel.faces); meshtools::dissolve(&mut m, &e, &[]) } Mode::Object => 0 };
+    if n == 0 && sel.mode != Mode::Vertex { return Err("Nothing to dissolve: select edges between faces, or neighbouring faces".into()); }
+    let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("dissolve")
+}
+pub fn recalc_selection(scene: &mut BuildScene, sel: &mut Sel) -> R { with_mesh(scene, sel, "recalculate normals", |o, _| meshtools::recalc_normals(o.mesh_mut())) }
 pub fn loop_cut_edge(scene: &mut BuildScene, sel: &mut Sel, e: Edge, cuts: u32) -> R { with_mesh(scene, sel, "loop cut", |o, s| { loop_cut(o.mesh_mut(), e, cuts); s.clear_sub(); }) }
 pub fn knife(scene: &mut BuildScene, sel: &mut Sel, pts: &[Vec3], eye: Vec3) -> R {
     let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let id = o.id; let m = meshtools::cut_path(&o.mesh, pts, eye)?;

@@ -4,8 +4,9 @@ use super::*;
 use egui::Pos2;
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum DragKind { Extrude, Inset, Bevel }
-pub struct Modal { kind: DragKind, base: Object, faces: HashSet<usize>, edges: HashSet<emesh::Edge>, start: Pos2, axis: Vec2, ppm: f32, amount: f32 }
+pub enum DragKind { Extrude, Inset, Bevel, LoopCut, ExtrudeEdge }
+pub struct Modal { kind: DragKind, base: Object, faces: HashSet<usize>, edges: HashSet<emesh::Edge>, start: Pos2, axis: Vec2, ppm: f32, amount: f32, cuts: u32, loop_edge: emesh::Edge, delta: Vec3, plane: Vec3, normal: Vec3, inv: Mat4, after: u64 }
+impl Modal { fn new(kind: DragKind, base: Object, start: Pos2) -> Modal { Modal { kind, base, faces: HashSet::new(), edges: HashSet::new(), start, axis: Vec2::ZERO, ppm: 1.0, amount: 0.0, cuts: 1, loop_edge: (0, 0), delta: Vec3::ZERO, plane: Vec3::ZERO, normal: Vec3::Z, inv: Mat4::IDENTITY, after: 0 } } }
 
 pub struct HoleDrag { target: ObjId, p: Vec3, n: Vec3, t: Vec3, size: [f32; 2], start: Pos2 }
 pub struct HoleTool { pub shape: &'static str, pub through: bool, pub depth: f32, pub size: [f32; 2], pub drag: Option<HoleDrag>, unit: Option<(&'static str, emesh::EMesh)> }
@@ -28,42 +29,55 @@ impl BuildTab {
         if let Some(md) = self.modal.take() { if let Some(o) = scene.obj_mut(md.base.id) { *o = md.base; } scene.touch(); self.key = (scene.sgen, scene.xgen); }
         self.painting = false;
     }
-    fn modal_apply(md: &Modal, scene: &mut BuildScene) {
-        let mut m = (*md.base.mesh).clone(); let a = md.amount;
+    fn modal_apply(md: &mut Modal, scene: &mut BuildScene) {
+        let mut m = (*md.base.mesh).clone(); let a = md.amount; let sym = md.base.sym_x;
         match md.kind {
-            DragKind::Extrude => emesh::extrude_faces(&mut m, &md.faces, a),
-            DragKind::Inset => { emesh::inset_faces(&mut m, &md.faces, a.clamp(0.01, 0.95)); }
-            DragKind::Bevel => { if bevel::bevel_edges(&mut m, &md.edges, a.max(0.001)).is_err() { return; } }
+            // mirror-X editing: the mirror image gets the same edit, each side along its own direction
+            DragKind::Extrude => { let other = if sym { meshtools::mirror_faces(&m, &md.faces) } else { HashSet::new() }; emesh::extrude_faces(&mut m, &md.faces, a); if !other.is_empty() { emesh::extrude_faces(&mut m, &other, a); } }
+            DragKind::Inset => { let mut f = md.faces.clone(); if sym { f.extend(meshtools::mirror_faces(&m, &md.faces)); } emesh::inset_faces(&mut m, &f, a.clamp(0.01, 0.95)); }
+            DragKind::Bevel => { let mut e = md.edges.clone(); if sym { e.extend(meshtools::mirror_edges(&m, &md.edges)); } if bevel::bevel_edges(&mut m, &e, a.max(0.001)).is_err() { return; } }
+            DragKind::LoopCut => { let other = if sym { meshtools::mirror_edge(&m, md.loop_edge) } else { None }; emesh::loop_cut_at(&mut m, md.loop_edge, md.cuts, a); if let Some((k, same)) = other { emesh::loop_cut_at(&mut m, k, md.cuts, if same { a } else { -a }); } }
+            DragKind::ExtrudeEdge => { let mut e = md.edges.clone(); let d = md.delta; if sym { let o = meshtools::mirror_edges(&m, &md.edges); meshtools::extrude_edges(&mut m, &o, Vec3::new(-d.x, d.y, d.z)); } e.retain(|_| true); meshtools::extrude_edges(&mut m, &e, d); }
         }
-        if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = Arc::new(m); o.rev = model::next_gen(); o.morphs.clear(); } scene.touch();
+        if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = Arc::new(m); o.rev = model::next_gen(); o.morphs.clear(); md.after = o.rev; } scene.touch();
     }
     /// A press started a drag: follow the pointer, finish on release. Returns true while one is running.
     fn modal_step(&mut self, scene: &mut BuildScene, ptr: Option<Pos2>, down: bool) -> bool {
         let Some(mut md) = self.modal.take() else { return false };
         if !down {
-            if md.amount.abs() < 1e-3 { self.modal = Some(md); self.modal_cancel(scene); return true; }
-            self.painting = false; let label = match md.kind { DragKind::Extrude => "extrude", DragKind::Inset => "inset", DragKind::Bevel => "bevel" };
-            if md.kind == DragKind::Bevel { self.sel.clear_sub(); } self.sel.touch(); self.commit(scene, label); return true;
+            // a loop cut is made by the click itself; the others need a drag
+            let nothing = match md.kind { DragKind::LoopCut => false, DragKind::ExtrudeEdge => md.delta.length() < 1e-3, _ => md.amount.abs() < 1e-3 };
+            if nothing { self.modal = Some(md); self.modal_cancel(scene); return true; }
+            if md.kind == DragKind::LoopCut && md.after == 0 { Self::modal_apply(&mut md, scene); }
+            self.painting = false; if matches!(md.kind, DragKind::Bevel | DragKind::LoopCut | DragKind::ExtrudeEdge) { self.sel.clear_sub(); } self.sel.touch();
+            let label = match md.kind { DragKind::Extrude | DragKind::ExtrudeEdge => "extrude", DragKind::Inset => "inset", DragKind::Bevel => "bevel", DragKind::LoopCut => "loop cut" }; self.commit(scene, label); self.last_op = if md.kind == DragKind::ExtrudeEdge { None } else { Some(md) }; return true;
         }
         if let Some(p) = ptr { let d = Vec2::new(p.x - md.start.x, p.y - md.start.y);
+            if md.kind == DragKind::ExtrudeEdge { let ray = self.ray(self.vp_rect, p); if let Some(q) = on_plane(ray, md.plane, md.normal) { let g = scene.grid; let snap = self.snap; let r = |v: f32| ops::snap(v, g, snap); let w = q - md.plane; let l = md.inv.transform_vector3(Vec3::new(r(w.x), r(w.y), r(w.z))); if l != md.delta { md.delta = l; Self::modal_apply(&mut md, scene); } } self.hud = format!("Extrude {:.3} m", md.delta.length()); self.modal = Some(md); return true; }
             let a = match md.kind {
                 DragKind::Extrude => { let v = d.dot(md.axis) / md.axis.length_squared().max(1e-6); ops::snap(v, scene.grid, self.snap) }
                 DragKind::Inset => if d.length() < 4.0 { 0.0 } else { (d.length() / 240.0).min(0.95) },
-                DragKind::Bevel => if d.length() < 4.0 { 0.0 } else { d.length() / md.ppm } };
-            if a != md.amount { md.amount = a; if a.abs() >= 1e-3 { Self::modal_apply(&md, scene); } else if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = md.base.mesh.clone(); o.rev = model::next_gen(); scene.touch(); } } }
-        self.hud = match md.kind { DragKind::Extrude => format!("Extrude {:.3} m", md.amount), DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0), DragKind::Bevel => format!("Bevel {:.3} m", md.amount) };
+                DragKind::Bevel => if d.length() < 4.0 { 0.0 } else { d.length() / md.ppm },
+                // along the edge under the pointer, so the ring follows the mouse
+                _ => { let lim = 0.95 / (md.cuts + 1) as f32; (d.dot(md.axis) / md.axis.length_squared().max(1e-6)).clamp(-lim, lim) } };
+            if a != md.amount || (md.kind == DragKind::LoopCut && md.after == 0) { md.amount = a; if a.abs() >= 1e-3 || md.kind == DragKind::LoopCut { Self::modal_apply(&mut md, scene); } else if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = md.base.mesh.clone(); o.rev = model::next_gen(); scene.touch(); } } }
+        self.hud = match md.kind { DragKind::Extrude => format!("Extrude {:.3} m", md.amount), DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0), DragKind::Bevel => format!("Bevel {:.3} m", md.amount), _ => format!("Slide {:+.0}%", md.amount * 100.0) };
         self.modal = Some(md); true
     }
     /// Extrude / Inset: press a face (it or the selection it belongs to) and drag.
     pub(super) fn face_drag_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool, kind: DragKind) {
-        if self.modal_step(scene, ptr, down) { return; } self.want_mode(scene, Mode::Face); let Some(p) = ptr else { return };
+        if self.modal_step(scene, ptr, down) { return; } let Some(p) = ptr else { return };
+        // Extrude also takes edges, for hair, capes and flat strips
+        if kind == DragKind::Extrude && self.sel.mode == Mode::Edge && self.active_mesh(scene).is_some() { let ppp = self.vp_ppp; let e = self.edge_under(scene, rect, ppp, p); self.hover = Default::default(); self.hover.edge = e;
+            if pressed && hovered { if let (Some(e), Some(id)) = (e, self.active_mesh(scene)) { if !self.sel.edges.contains(&e) { self.sel.clear_sub(); self.sel.edges.insert(e); } self.sel.touch(); let Some(base) = scene.obj(id).cloned() else { return }; let w = scene.world_of(id); let mid = w.transform_point3(emesh::v3(base.mesh.verts[e.0 as usize]));
+                let mut md = Modal::new(DragKind::ExtrudeEdge, base, p); md.edges = self.sel.edges.clone(); md.normal = self.cam.forward(); md.plane = on_plane(self.ray(rect, p), mid, md.normal).unwrap_or(mid); md.inv = w.inverse(); self.painting = true; self.modal = Some(md); } } return; }
         let hit = self.tool_mesh(scene, self.ray(rect, p)); self.hover = Default::default(); let active = self.active_mesh(scene);
         if let Some(h) = &hit { if Some(h.id) == active && self.sel.mode == Mode::Face { self.hover.face = h.face; } }
         if !(pressed && hovered) { return; } let Some(h) = hit else { return }; let Some(f) = h.face else { return };
         if Some(h.id) != active { self.sel.set_objs(vec![h.id], scene); self.set_mode(scene, Mode::Face); }
         let f = f as usize; if !self.sel.faces.contains(&f) { self.sel.clear_sub(); self.sel.faces.insert(f); } self.sel.touch();
         let Some(base) = scene.obj(h.id).cloned() else { return }; let (a, b) = (self.screen(rect, h.point), self.screen(rect, h.point + h.normal));
-        self.painting = true; self.modal = Some(Modal { kind, base, faces: self.sel.faces.clone(), edges: HashSet::new(), start: p, axis: b - a, ppm: 1.0, amount: 0.0 });
+        let mut md = Modal::new(kind, base, p); md.faces = self.sel.faces.clone(); md.axis = b - a; self.painting = true; self.modal = Some(md);
     }
     fn edge_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: Pos2) -> Option<emesh::Edge> {
         let id = self.active_mesh(scene)?; if self.sel.mode != Mode::Edge { return None; } let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
@@ -82,17 +96,18 @@ impl BuildTab {
         if !self.sel.edges.contains(&e) { self.sel.clear_sub(); self.sel.edges.insert(e); } self.sel.touch(); let Some(base) = scene.obj(id).cloned() else { return };
         let w = scene.world_of(id); let mid = w.transform_point3((emesh::v3(base.mesh.verts[e.0 as usize]) + emesh::v3(base.mesh.verts[e.1 as usize])) * 0.5); let right = self.cam.forward().cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
         let ppm = (self.screen(rect, mid + right) - self.screen(rect, mid)).length().max(1.0);
-        self.painting = true; self.modal = Some(Modal { kind: DragKind::Bevel, base, faces: HashSet::new(), edges: self.sel.edges.clone(), start: p, axis: Vec2::ZERO, ppm, amount: 0.0 });
+        let mut md = Modal::new(DragKind::Bevel, base, p); md.edges = self.sel.edges.clone(); md.ppm = ppm; self.painting = true; self.modal = Some(md);
     }
-    pub(super) fn loop_input(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, ptr: Option<Pos2>, hovered: bool, pressed: bool) {
-        self.want_mode(scene, Mode::Edge); let Some(p) = ptr else { return };
+    pub(super) fn loop_input(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool) {
+        if self.modal_step(scene, ptr, down) { return; } let Some(p) = ptr else { return };
         if self.click_picks_mesh(scene, rect, p, pressed && hovered, Mode::Edge) { return; }
         let e = self.edge_under(scene, rect, ppp, p); self.hover = Default::default(); self.hover.edge = e; let (Some(e), Some(id)) = (e, self.active_mesh(scene)) else { return };
         let Some(o) = scene.obj(id) else { return }; let key = (e, o.rev, self.cut_n);
         if self.loop_prev.as_ref().is_none_or(|l| l.0 != key) { let mut m = (*o.mesh).clone(); let new = emesh::loop_cut(&mut m, e, self.cut_n); let mut seg = vec![];
             for f in &m.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (f.v[i], f.v[(i + 1) % l]); if a < b && new.contains(&a) && new.contains(&b) { seg.push((emesh::v3(m.verts[a as usize]), emesh::v3(m.verts[b as usize]))); } } } self.loop_prev = Some((key, seg)); }
         let w = scene.world_of(id); if let Some((_, seg)) = &self.loop_prev { for (a, b) in seg { helpers::line(&mut self.transient.lines_top, w.transform_point3(*a), w.transform_point3(*b), [1.0, 0.78, 0.3, 1.0]); } }
-        if pressed && hovered { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_edge(s, sel, e, n)); self.loop_prev = None; }
+        if pressed && hovered { let (ea, eb) = (w.transform_point3(emesh::v3(o.mesh.verts[e.0 as usize])), w.transform_point3(emesh::v3(o.mesh.verts[e.1 as usize]))); let axis = self.screen(rect, eb) - self.screen(rect, ea); let Some(base) = scene.obj(id).cloned() else { return };
+            let mut md = Modal::new(DragKind::LoopCut, base, p); md.axis = axis; md.loop_edge = e; md.cuts = self.cut_n; self.painting = true; self.loop_prev = None; self.modal = Some(md); }
     }
     pub(super) fn subdivide_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, mods: egui::Modifiers) {
         self.want_mode(scene, Mode::Face); let Some(p) = ptr else { return };
@@ -172,12 +187,21 @@ impl BuildTab {
         let Some((_, u)) = &self.hole.unit else { return }; let c = [1.0, 0.28, 0.22, 1.0];
         for f in &u.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(u.verts[f.v[i] as usize]), emesh::v3(u.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, m.transform_point3(a), m.transform_point3(b), c); } }
     }
+    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror) }
     /// Choices of the current tool, in a strip above the viewport. Nothing shows for tools that have none.
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
         if cutter { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
             if ui.button("Cut hole (Enter)").clicked() { self.cut_hole(scene); } if ui.button("Cancel (Esc)").clicked() { self.cancel_hole(scene); }
             ui.small("Move (W), rotate (E) or scale (R) the red shape first if you need to"); }); return; }
+        // the last drag can still be set exactly, until anything else changes the mesh
+        if self.last_op.as_ref().is_some_and(|md| scene.obj(md.base.id).is_none_or(|o| o.rev != md.after) || !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut)) { self.last_op = None; }
+        if let Some(mut md) = self.last_op.take() { let (mut ch, mut done) = (false, false);
+            ui.horizontal_wrapped(|ui| { let (l, suffix, speed) = match md.kind { DragKind::Extrude => ("Extrude", " m", 0.01), DragKind::Inset => ("Inset", "", 0.005), DragKind::Bevel => ("Bevel", " m", 0.005), _ => ("Slide", "", 0.005) }; ui.label(egui::RichText::new(l).strong()); let r = ui.add(egui::DragValue::new(&mut md.amount).speed(speed).suffix(suffix).max_decimals(3)); ch = r.changed(); done = r.drag_stopped() || r.lost_focus(); if md.kind == DragKind::LoopCut { ui.label("cuts"); let c = ui.add(egui::DragValue::new(&mut md.cuts).range(1..=16)); ch |= c.changed(); done |= c.drag_stopped() || c.lost_focus(); } });
+            if ch { Self::modal_apply(&mut md, scene); } if done { self.key = (0, 0); self.commit(scene, "adjust"); if let Some(o) = scene.obj(md.base.id) { md.after = o.rev; } } self.last_op = Some(md); return; }
+        if self.tool == Tool::Select && self.sel.mode != Mode::Object { ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.soft_on, "Soft move").on_hover_text("Moving vertices also pulls nearby vertices, fading out over this distance. Shift+O"); if self.soft_on { ui.add(egui::DragValue::new(&mut self.soft_radius).speed(0.02).range(0.02..=100.0).suffix(" m")); }
+            if let Some(id) = self.active_mesh(scene) { let mut on = scene.obj(id).is_some_and(|o| o.sym_x); if ui.checkbox(&mut on, "Mirror X").on_hover_text("Edit both sides at once. Tools apply to the mirrored part too").changed() { if let Some(o) = scene.obj_mut(id) { o.sym_x = on; } self.commit(scene, "mirror editing"); } } }); }
+        if matches!(self.tool, Tool::Bone | Tool::Pose) { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(self.tool.name()).strong()); let has = scene.objects.iter().any(|o| o.kind == ObjKind::Bone); let mesh = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())); if ui.add_enabled(has && mesh, egui::Button::new("Skin selected mesh to bones")).on_hover_text("Each vertex follows the nearest bones, then test it with Pose (P). Replaces any earlier skin").on_disabled_hover_text("Needs bones in the scene and a selected mesh").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::auto_skin(sc, &s)); } }); return; }
         match self.tool {
             Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
                 for (k, l) in HOLE_SHAPES { if ui.selectable_label(self.hole.shape == k, l).clicked() { self.hole.shape = k; } } ui.separator();

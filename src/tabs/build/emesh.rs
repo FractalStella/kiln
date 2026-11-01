@@ -567,7 +567,9 @@ pub fn connected_faces(m: &EMesh, start: usize) -> HashSet<usize> {
 
 // ---------------------------------------------------------------- loop cut / symmetry
 /// Insert `cuts` edge loops across the quad ring containing `key`. Returns the new vertex indices.
-pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> {
+pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> { loop_cut_at(m, key, cuts, 0.0) }
+/// `off`: how far the whole ring slides from its even spacing, as a fraction of an edge, in the direction key.0 to key.1.
+pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32> {
     let et = EdgeTable::build(m); let idx = et.index(); let Some(&e0) = idx.get(&key) else { return HashSet::new() };
     let mut ring: HashSet<Edge> = [key].into(); let mut faces: Vec<usize> = vec![]; let mut fset: HashSet<usize> = HashSet::new();
     let opposite = |f: &Face, ek: Edge| -> Option<Edge> { let n = f.v.len(); for i in 0..n { if edge_key(f.v[i], f.v[(i + 1) % n]) == ek { return Some(edge_key(f.v[(i + 2) % n], f.v[(i + 3) % n])); } } None };
@@ -582,10 +584,18 @@ pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> {
             ek = ok; fi = next as usize;
         }
     }
+    // which end of each ring edge the slide runs from: carried across the quads, since neighbouring edges may be stored the other way round
+    let mut from: HashMap<Edge, u32> = HashMap::new(); from.insert(key, key.0);
+    for _ in 0..faces.len() + 1 { let mut changed = false; for &fi in &faces { let f = &m.faces[fi]; let Some(r) = (0..4).find(|&r| ring.contains(&edge_key(f.v[r], f.v[(r + 1) % 4])) && ring.contains(&edge_key(f.v[(r + 2) % 4], f.v[(r + 3) % 4]))) else { continue };
+        let (v0, v1, v2, v3_) = (f.v[r], f.v[(r + 1) % 4], f.v[(r + 2) % 4], f.v[(r + 3) % 4]); let (ea, eb) = (edge_key(v0, v1), edge_key(v2, v3_));
+        if let (Some(&s), false) = (from.get(&ea), from.contains_key(&eb)) { from.insert(eb, if s == v0 { v3_ } else { v2 }); changed = true; }
+        if let (Some(&s), false) = (from.get(&eb), from.contains_key(&ea)) { from.insert(ea, if s == v3_ { v0 } else { v1 }); changed = true; } } if !changed { break; } }
+    let lim = 0.95 / (cuts + 1) as f32; let off = off.clamp(-lim, lim); let from2 = from.clone();
+    let shift = move |ek: Edge, start: u32| -> f32 { let s = from2.get(&ek).copied().unwrap_or(ek.0); if s == start { off } else { -off } };
     let mut mid: HashMap<(Edge, u32), u32> = HashMap::new(); let mut created = HashSet::new();
     let mut pt = |m: &mut EMesh, ek: Edge, k: u32| -> u32 {
         *mid.entry((ek, k)).or_insert_with(|| {
-            let t = k as f32 / (cuts + 1) as f32; let (a, b) = (v3(m.verts[ek.0 as usize]), v3(m.verts[ek.1 as usize]));
+            let t = k as f32 / (cuts + 1) as f32 + shift(ek, ek.0); let (a, b) = (v3(m.verts[ek.0 as usize]), v3(m.verts[ek.1 as usize]));
             m.verts.push(a.lerp(b, t).to_array()); let i = m.verts.len() as u32 - 1; created.insert(i); i
         })
     };
@@ -601,9 +611,9 @@ pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> {
         let (mut p, mut q, mut puv, mut quv) = (vec![vv[0]], vec![vv[3]], vec![uv[0]], vec![uv[3]]);
         let (mut pc, mut qc) = (cc.as_ref().map(|c| vec![c[0]]), cc.as_ref().map(|c| vec![c[3]]));
         for k in 1..=cuts {
-            let t = k as f32 / (cuts + 1) as f32;
-            p.push(pt(m, ea, if vv[0] == ea.0 { k } else { cuts + 1 - k })); puv.push(lerp2(uv[0], uv[1], t)); if let (Some(pc), Some(c)) = (&mut pc, &cc) { pc.push(lerp3(c[0], c[1], t)); }
-            q.push(pt(m, eb, if vv[3] == eb.0 { k } else { cuts + 1 - k })); quv.push(lerp2(uv[3], uv[2], t)); if let (Some(qc), Some(c)) = (&mut qc, &cc) { qc.push(lerp3(c[3], c[2], t)); }
+            let t0 = k as f32 / (cuts + 1) as f32; let (ta, tb) = (t0 + shift(ea, vv[0]), t0 + shift(eb, vv[3]));
+            p.push(pt(m, ea, if vv[0] == ea.0 { k } else { cuts + 1 - k })); puv.push(lerp2(uv[0], uv[1], ta)); if let (Some(pc), Some(c)) = (&mut pc, &cc) { pc.push(lerp3(c[0], c[1], ta)); }
+            q.push(pt(m, eb, if vv[3] == eb.0 { k } else { cuts + 1 - k })); quv.push(lerp2(uv[3], uv[2], tb)); if let (Some(qc), Some(c)) = (&mut qc, &cc) { qc.push(lerp3(c[3], c[2], tb)); }
         }
         p.push(vv[1]); puv.push(uv[1]); q.push(vv[2]); quv.push(uv[2]);
         if let (Some(pc), Some(qc), Some(c)) = (&mut pc, &mut qc, &cc) { pc.push(c[1]); qc.push(c[2]); }

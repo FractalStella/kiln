@@ -94,6 +94,8 @@ pub struct Object {
     #[serde(default)] pub cutter: bool,
     /// The only mesh this hole shape cuts. None = every visible, unlocked mesh it touches.
     #[serde(default)] pub cutter_target: Option<ObjId>,
+    /// A reference image to model over: drawn in the view, never exported.
+    #[serde(default)] pub reference: bool,
     /// Engine settings of this light, camera or mesh.
     #[serde(default)] pub engine: crate::unity::Opts,
     #[serde(default)] pub links: crate::unity::Links,
@@ -102,7 +104,7 @@ pub struct Object {
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
-        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, engine: Default::default(), links: Default::default(), props: Default::default(),
+        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, reference: false, engine: Default::default(), links: Default::default(), props: Default::default(),
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }

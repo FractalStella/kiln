@@ -154,6 +154,9 @@ pub trait Tab: AsAnyMut {
     /// Cheap project-content revision for the unsaved-changes / autosave check: any value that changes whenever `save_entries` would change
     /// (a counter, a hash of an existing snapshot ...). `None` (default) makes the shell call `save_entries` and hash the bytes instead.
     fn revision(&self) -> Option<u64> { None }
+    /// Things this workspace can do, for Ctrl+K: (label, id).
+    fn commands(&self) -> Vec<(String, String)> { vec![] }
+    fn run_command(&mut self, _id: &str) {}
     /// Assets this tab can export, published to the Library (polled by the shell once a second; only re-published when the list changes).
     fn assets(&self) -> Vec<library::Provided> { vec![] }
     /// True once the tab has something to show (gates the headless screenshot).

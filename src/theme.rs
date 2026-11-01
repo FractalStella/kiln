@@ -65,7 +65,7 @@ pub fn apply(ctx: &egui::Context) {
         (TextStyle::Small, FontId::new(11.0, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ].into();
     style.spacing.item_spacing = vec2(6.0, 5.0); style.spacing.button_padding = vec2(8.0, 3.0); style.spacing.interact_size = vec2(32.0, 22.0);
-    style.spacing.slider_width = 110.0; style.spacing.indent = 14.0; style.spacing.scroll.bar_width = 8.0; style.spacing.scroll.floating = false;
+    style.spacing.slider_width = 110.0; style.interaction.tooltip_delay = 0.35; style.spacing.indent = 14.0; style.spacing.scroll.bar_width = 8.0; style.spacing.scroll.floating = false;
 
     // ---- colour
     let v = &mut style.visuals; *v = egui::Visuals::dark();
@@ -184,6 +184,12 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
     ui.advance_cursor_after_rect(rect); r
 }
 #[cfg(test)] pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
+/// Tabs along the top of a panel: plain words with a line under the current one.
+pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
+    let mut out = None; let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::hover()); let w = rect.width() / items.len().max(1) as f32; let line = ui.painter(); line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
+    for (i, l) in items.iter().enumerate() { let r = Rect::from_min_size(rect.min + vec2(w * i as f32, 0.0), vec2(w, 26.0)); let resp = ui.interact(r, ui.id().with(("tab_bar", i)), egui::Sense::click()); let on = i == cur; ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *l, FontId::new(12.5, if on { semibold() } else { FontFamily::Proportional }), if on { BONE } else if resp.hovered() { BONE } else { BONE2 }); if on { ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 4.0, r.max.y - 2.0), pos2(r.max.x - 4.0, r.max.y)), 0.0, EMBER_HI); } if resp.has_focus() { ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside); } if resp.clicked() { out = Some(i); } }
+    out
+}
 /// Padlock toggle.
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }; let st = Stroke::new(1.3, col);
@@ -238,6 +244,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "linked" => { p.circle_stroke(pt(-3.5, 0.0), 3.5, st); p.circle_stroke(pt(3.5, 0.0), 3.5, st); }
         "grow" => { l((-2.5, -2.5), (2.5, -2.5), st); l((2.5, -2.5), (2.5, 2.5), st); l((2.5, 2.5), (-2.5, 2.5), st); l((-2.5, 2.5), (-2.5, -2.5), st); for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { l((a * 4.0, b * 4.0), (a * 7.0, b * 7.0), thin); } }
         "invert" => { p.circle_stroke(pt(0.0, 0.0), 6.5, st); p.circle_filled(pt(-2.0, 0.0), 3.5, col); l((0.0, -6.5), (0.0, 6.5), thin); }
+        "uv" => { l((-6.5, -6.5), (6.5, -6.5), thin); l((6.5, -6.5), (6.5, 6.5), thin); l((6.5, 6.5), (-6.5, 6.5), thin); l((-6.5, 6.5), (-6.5, -6.5), thin); l((-3.5, 3.5), (3.5, 2.0), st); l((3.5, 2.0), (1.5, -3.5), st); l((1.5, -3.5), (-3.5, 3.5), st); }
         "knife" => { l((-7.0, 7.0), (-2.0, 2.0), Stroke::new(2.4, col)); l((-2.0, 2.0), (7.0, -7.0), st); l((-2.0, 2.0), (2.0, 3.5), thin); l((2.0, 3.5), (7.0, -7.0), thin); }
         "room" => { p.add(Shape::line(vec![pt(-7.0, -5.0), pt(-7.0, 6.0), pt(7.0, 6.0), pt(7.0, -5.0)], st)); p.add(Shape::line(vec![pt(-7.0, 6.0), pt(-3.0, 2.0), pt(3.0, 2.0), pt(7.0, 6.0)], thin)); l((-3.0, 2.0), (-3.0, -6.0), thin); l((3.0, 2.0), (3.0, -6.0), thin); }
         "move" => { for (dx, dy) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] { l((0.0, 0.0), (dx * 7.0, dy * 7.0), st); let (ex, ey) = (dx * 7.0, dy * 7.0); p.add(Shape::convex_polygon(vec![pt(ex, ey), pt(ex - dx * 3.0 - dy * 2.5, ey - dy * 3.0 - dx * 2.5), pt(ex - dx * 3.0 + dy * 2.5, ey - dy * 3.0 + dx * 2.5)], col, Stroke::NONE)); } }
