@@ -223,9 +223,15 @@ fn denoise(d: &mut Vec<f32>, prof: &[f32], red_db: f32, sens_db: f32, smooth: f3
     let w = hann(); let floor = db2a(-red_db); let k = db2a(sens_db); let n0 = d.len();
     let mut x = vec![0f32; N]; x.extend_from_slice(d); x.resize(x.len() + 2 * N, 0.0);
     let mut out = vec![0f32; x.len()]; let (mut re, mut im) = (vec![0f32; N], vec![0f32; N]); let mut prev = vec![1f32; BINS]; let mut g = vec![1f32; BINS];
+    // the profile is a mean magnitude; noise power is ~4/pi of its square. Per-bin power is smoothed over a few frames before the gain is
+    // chosen (a single frame of noise often spikes well above its mean and would slip through as "musical noise"); rises in power are
+    // followed faster than falls so word onsets stay crisp.
+    let mut ps = vec![0f32; BINS]; let nf = 4.0 / std::f32::consts::PI * k * k;
     let mut at = 0; while at + N <= x.len() {
         for i in 0..N { re[i] = x[at + i] * w[i]; im[i] = 0.0; } fft(&mut re, &mut im, false);
-        for b in 0..BINS { let p = re[b] * re[b] + im[b] * im[b]; let nn = (prof[b] * k).powi(2); let raw = if p > 1e-20 { ((p - nn) / p).max(0.0).sqrt() } else { 0.0 };
+        for b in 0..BINS { let p = re[b] * re[b] + im[b] * im[b]; let nn = prof[b] * prof[b] * nf;
+            let a = if p > ps[b] * 4.0 { 0.2 } else { 0.7 }; ps[b] = a * ps[b] + (1.0 - a) * p;
+            let raw = if ps[b] > 1e-20 { ((ps[b] - nn) / ps[b]).max(0.0) } else { 0.0 };
             let v = raw.max(floor); let s = if v < prev[b] { smooth * prev[b] + (1.0 - smooth) * v } else { v }; g[b] = s; prev[b] = s; }
         for b in 0..BINS { let gs = (g[b.saturating_sub(1)] + 2.0 * g[b] + g[(b + 1).min(BINS - 1)]) * 0.25; re[b] *= gs; im[b] *= gs; if b > 0 && b < N / 2 { re[N - b] *= gs; im[N - b] *= gs; } }
         fft(&mut re, &mut im, true); for i in 0..N { out[at + i] += re[i] * w[i] / 1.5; } at += HOP;
@@ -248,6 +254,7 @@ mod tests {
         let mut d: Vec<f32> = room.clone(); d.extend(tone(440.0, 0.5, 0.5, sr).into_iter().map(|x| x + noise() * 0.02)); d.extend(room.iter().copied());
         let before = stats(&d[..20000], sr).rms_db; let mut f = Fx::new(FxKind::Denoise); f.profile = prof; let mut o = d.clone(); apply(&mut o, sr, &f);
         assert_eq!(o.len(), d.len()); let after = stats(&o[..20000], sr).rms_db; assert!(after < before - 10.0, "{before} -> {after}");
+        let (ti, to) = (stats(&d[30000..44000], sr).rms_db, stats(&o[30000..44000], sr).rms_db); assert!((ti - to).abs() < 1.0, "voice {ti} -> {to}");
         let mut t = d.clone(); apply(&mut t, sr, &Fx::with(FxKind::Trim, &[-30.0, 0.0])); assert!((t.len() as f32 / sr - 0.5).abs() < 0.03, "{}", t.len());
     }
     #[test] fn limiter_holds_ceiling() { let mut d = tone(100.0, 0.5, 1.0, 44100.0); limit(&mut d, 44100.0, -6.0, 50.0); assert!(peak(&d) <= db2a(-6.0) + 1e-5); }
