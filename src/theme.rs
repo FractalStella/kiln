@@ -123,6 +123,8 @@ fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "nodes" => { p.rect_stroke(Rect::from_min_size(pt(-9.0, -8.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside); p.rect_stroke(Rect::from_min_size(pt(2.0, 3.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(vec![pt(-2.0, -5.5), pt(1.0, -5.5), pt(0.0, 5.5), pt(2.0, 5.5)], Stroke::new(1.2, col))); }
         "dialogue" => { p.add(Shape::closed_line(vec![pt(-9.0, -7.0), pt(9.0, -7.0), pt(9.0, 3.0), pt(0.0, 3.0), pt(-5.0, 8.0), pt(-4.0, 3.0), pt(-9.0, 3.0)], st)); for x in [-4.0, 0.0, 4.0] { p.circle_filled(pt(x, -2.0), 1.1, col); } }
         "music" => { p.add(Shape::ellipse_filled(pt(-3.0, 6.0), vec2(4.0, 3.0), col)); l((0.5, 6.0), (0.5, -8.0)); l((0.5, -8.0), (7.0, -4.0)); }
+        "studio" => { p.rect_stroke(Rect::from_min_size(pt(-3.5, -9.0), vec2(7.0, 11.0)), 3.5, st, StrokeKind::Inside); l((-6.5, -1.0), (-6.5, 1.0)); l((6.5, -1.0), (6.5, 1.0)); p.add(Shape::line(vec![pt(-6.5, 1.0), pt(-4.5, 4.5), pt(0.0, 5.5), pt(4.5, 4.5), pt(6.5, 1.0)], st)); l((0.0, 5.5), (0.0, 9.0)); l((-4.0, 9.0), (4.0, 9.0)); }
+        "daw" => { for (i, (x, w)) in [(-9.0f32, 7.0f32), (-1.0, 10.0), (-6.0, 6.0)].iter().enumerate() { p.rect_filled(Rect::from_min_size(pt(*x, -8.0 + i as f32 * 6.0), vec2(*w, 4.0)), 1.0, col); } l((3.0, -9.0), (3.0, 9.0)); }
         "library" => { for (i, (h, w)) in [(15.0, 4.5), (11.0, 4.5), (17.0, 4.5)].iter().enumerate() { let x = -8.0 + i as f32 * 6.0; p.rect_stroke(Rect::from_min_size(pt(x, 8.0 - h), vec2(*w, *h)), 0.0, st, StrokeKind::Inside); } }
         _ => { p.circle_stroke(c, 7.0, st); }
     }

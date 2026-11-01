@@ -3,7 +3,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod animate; pub mod fd; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod world;
+pub mod animate; pub mod fd; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod studio; pub mod world;
 
 /// A named RGBA8 image (straight alpha) visible to every tab: Paint / Generate / Patterns publish textures, Build / Shaders / Library consume them.
 #[derive(Clone)]
@@ -48,7 +48,7 @@ impl Shared {
     pub fn sync_events(&mut self) {
         let mut l = evlog(); let mut ev = vec![];
         for (id, name, rev) in &l.shadow { match self.textures.iter().find(|t| t.id == *id) { None => ev.push(SharedEvent::Removed(*id)), Some(t) => { if &t.name != name { ev.push(SharedEvent::Renamed(*id)); } if t.rev != *rev { ev.push(SharedEvent::Updated(*id)); } } } }
-        for t in &self.textures { if !l.shadow.iter().any(|(id, _, _)| *id == t.id) { ev.push(SharedEvent::Added(t.id)); } }
+        for t in &self.textures { if !l.shadow.iter().any(|(id, _, _)| *id == t.id) { ev.push(SharedEvent::Added(t.id)); let cur = CUR_TAB.lock().map(|c| c.clone()).unwrap_or_default(); if !cur.is_empty() { if let Ok(mut o) = TEX_ORIGIN.lock() { o.get_or_insert_with(HashMap::new).entry(t.id).or_insert(cur); } } } }
         if ev.is_empty() { return; }
         l.shadow = self.textures.iter().map(|t| (t.id, t.name.clone(), t.rev)).collect(); for e in ev { l.push(e); }
     }
@@ -58,6 +58,12 @@ impl Shared {
     pub fn texture(&self, id: u32) -> Option<&SharedTex> { self.textures.iter().find(|t| t.id == id) }
 }
 
+static CUR_TAB: Mutex<String> = Mutex::new(String::new());
+static TEX_ORIGIN: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+/// Shell side: the tab whose `ui()` is running (textures added meanwhile are recorded as created there); "" outside tab code.
+pub fn set_current_tab(id: &str) { if let Ok(mut c) = CUR_TAB.lock() { c.clear(); c.push_str(id); } }
+/// Which workspace created a shared texture (this session), e.g. "paint".
+pub fn texture_origin(id: u32) -> Option<String> { TEX_ORIGIN.lock().ok()?.as_ref()?.get(&id).cloned() }
 static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
 /// Ask the shell to switch to the tab with this id (e.g. `request_tab("paint")`). Honoured at the end of the current frame.
 pub fn request_tab(id: &str) { if let Ok(mut n) = TAB_REQ.lock() { *n = Some(id.to_string()); } }

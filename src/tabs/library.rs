@@ -50,6 +50,8 @@ pub struct Library {
     src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
     acts: Vec<Act>, exp: Option<ExportReq>, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
+    /// organiser: per-asset folder / category / tags / origin, plus the folder list (empty folders too)
+    meta: HashMap<String, Meta>, folders: Vec<String>, new_folder: String, tag_buf: String, cat_buf: String, ren_folder: Option<(String, String)>,
 }
 
 impl Library {
@@ -58,7 +60,8 @@ impl Library {
         Library { gpu: gpu.clone(), lab: Lab::global(gpu), atlas: Atlas::new(gpu, rs), detail: (d, did), items: vec![], index: HashMap::new(), view: vec![], tex_pos: HashMap::new(), filter: Filter::default(), counts: [0; 7], anim_count: 0,
             sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
             src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
-            acts: vec![], exp: None, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0 }
+            acts: vec![], exp: None, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0,
+            meta: HashMap::new(), folders: vec![], new_folder: String::new(), tag_buf: String::new(), cat_buf: String::new(), ren_folder: None }
     }
 
     // ------------------------------------------------------------------------------------------------ data refresh
@@ -76,7 +79,7 @@ impl Library {
         let amap: HashMap<u32, String> = anim_ids.into_iter().collect();
         let (_, prov) = provided_snapshot();
         self.items = build_items(cx.shared, &scene, &amap, &self.files, &prov);
-        drop(scene);
+        drop(scene); apply_meta(&mut self.items, &mut self.meta);
         self.tex_pos = cx.shared.textures.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
         self.index = self.items.iter().enumerate().map(|(i, it)| (it.key, i)).collect();
         let (c, a) = count_by_kind(&self.items); self.counts = c; self.anim_count = a;
@@ -237,6 +240,8 @@ impl Library {
         set_kind(self, None, format!("Everything  ({total})"));
         for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
         ui.separator();
+        self.organiser(ui);
+        ui.separator();
         if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
         ui.checkbox(&mut self.animate, "Live animated thumbnails");
         ui.horizontal(|ui| { ui.label("sort"); let cur = self.filter.sort;
@@ -250,7 +255,7 @@ impl Library {
         ui.add_space(6.0);
         if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export for Godot (whole project)").strong()).fill(crate::theme::ACTION_FILL)).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
         ui.separator(); ui.label(RichText::new("Make something new").strong());
-        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Music", "music")] { if ui.button(l).clicked() { nav(t); } } });
+        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); } } });
         ui.add_space(6.0);
         let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { format!("{total} items") } else { format!("{} of {total} items", self.view.len()) };
         ui.label(RichText::new(line).small().color(Color32::GRAY));
@@ -284,7 +289,8 @@ impl Library {
     }
 
     fn card(&mut self, ui: &mut egui::Ui, vi: usize, w: f32, h: f32, shared: &Shared) {
-        let idx = self.view[vi]; let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+        let idx = self.view[vi]; let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click_and_drag());
+        if resp.drag_started() { let k = self.items[idx].key; let keys: Vec<Key> = if self.sel.contains(&k) { self.sel.iter().copied().collect() } else { vec![k] }; resp.dnd_set_drag_payload(keys); }
         let (key, kind, animated) = { let it = &self.items[idx]; (it.key, it.kind, it.animated) };
         let p = ui.painter_at(rect); let sel = self.sel.contains(&key); let hov = resp.hovered();
         p.rect_filled(rect, 4.0, if sel { CARD_SEL } else if hov { CARD_HOVER } else { CARD });
@@ -295,6 +301,8 @@ impl Library {
         if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, &it.sub, FontId::proportional(10.0), Color32::GRAY);
+        if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, it.origin.to_uppercase(), FontId::proportional(9.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
+        if !it.tags.is_empty() { p.text(tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }), Align2::RIGHT_TOP, format!("#{}", it.tags.join(" #")), FontId::proportional(9.0), GOLD); }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov { p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) }); p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside); if sel { p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK); } }
         if sel { p.rect_stroke(rect, 4.0, Stroke::new(1.5, accent()), StrokeKind::Inside); }
@@ -332,6 +340,7 @@ impl Library {
                 if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
             });
             egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| { for (k, v) in &it.info { ui.label(RichText::new(k).color(Color32::GRAY)); ui.add(egui::Label::new(v).wrap()); ui.end_row(); } });
+            ui.separator(); self.organise_panel(ui, &it);
             ui.separator();
             // actions
             ui.label(RichText::new("Actions").strong());
@@ -345,7 +354,7 @@ impl Library {
                     }
                     Key::File(_) => { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); } }
                     Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Build").clicked() { nav("build"); } }
-                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(&p.source); } } }
+                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(match p.source.as_str() { "tracker" | "sound fx" => "music", "sound bank" | "import" => "studio", s => s }); } } }
                 }
             });
             ui.add_space(4.0); ui.label(RichText::new("Export").strong());
@@ -434,6 +443,79 @@ impl Library {
     }
 }
 
+impl Library {
+    /// Change the organiser metadata of some assets (sound-bank sounds keep their bank folder / tags in step).
+    fn edit_meta(&mut self, keys: &[Key], f: impl Fn(&mut Meta)) {
+        for k in keys { let Some(it) = self.item(*k) else { continue }; let (uid, name, audio) = (it.uid.clone(), it.name.clone(), it.kind == Kind::Audio);
+            let m = self.meta.entry(uid).or_default(); f(m);
+            if audio { let (fo, tg) = (m.folder.clone(), m.tags.clone()); let mut b = crate::sfx::bank(); if let Some(id) = b.sounds.iter().find(|s| s.name == name).map(|s| s.id) { if let Some(s) = b.get_mut(id) { s.folder = fo; s.tags = tg; } } } }
+        if !self.folders.is_empty() || keys.iter().any(|k| self.item(*k).is_some()) { self.dirty = true; }
+    }
+    fn all_folders(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.folders.clone(); for m in self.meta.values() { if !m.folder.is_empty() { let mut acc = String::new(); for part in m.folder.split('/') { if !acc.is_empty() { acc.push('/'); } acc.push_str(part); v.push(acc.clone()); } } }
+        v.sort(); v.dedup(); v
+    }
+    fn target_keys(&self, focus: Key) -> Vec<Key> { if self.sel.len() > 1 && self.sel.contains(&focus) { self.sel.iter().copied().collect() } else { vec![focus] } }
+    /// FOLDERS / CATEGORIES / CREATED IN / TAGS filter lists (left column). Folders take dropped cards.
+    fn organiser(&mut self, ui: &mut egui::Ui) {
+        let folders = self.all_folders(); let count = |f: &str, items: &[Item]| items.iter().filter(|i| in_folder(&i.folder, f)).count();
+        ui.horizontal(|ui| { ui.label(RichText::new("FOLDERS").strong()); ui.weak("(drag cards onto a folder)"); });
+        let mut set: Option<Option<String>> = None; let mut drop_to: Option<(String, Vec<Key>)> = None; let mut del: Option<String> = None; let mut ren: Option<String> = None;
+        if ui.selectable_label(self.filter.folder.is_none(), "All folders").clicked() { set = Some(None); }
+        let r = ui.selectable_label(self.filter.folder.as_deref() == Some(""), format!("Unfiled  ({})", count("", &self.items))); if r.clicked() { set = Some(Some(String::new())); }
+        if let Some(k) = r.dnd_release_payload::<Vec<Key>>() { drop_to = Some((String::new(), (*k).clone())); }
+        for f in &folders {
+            let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
+            if self.ren_folder.as_ref().is_some_and(|(o, _)| o == f) { let mut done = false; if let Some((_, buf)) = self.ren_folder.as_mut() { let te = ui.text_edit_singleline(buf); if te.lost_focus() { done = true; } te.request_focus(); } if done { ren = Some(f.clone()); } continue; }
+            let r = ui.selectable_label(self.filter.folder.as_deref() == Some(f.as_str()), format!("{}📁 {leaf}  ({})", "    ".repeat(depth), count(f, &self.items))).on_hover_text(f.as_str());
+            if r.clicked() { set = Some(Some(f.clone())); }
+            if r.dnd_hover_payload::<Vec<Key>>().is_some() { ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.5, accent()), StrokeKind::Inside); }
+            if let Some(k) = r.dnd_release_payload::<Vec<Key>>() { drop_to = Some((f.clone(), (*k).clone())); }
+            r.context_menu(|ui| { if ui.button("Rename").clicked() { self.ren_folder = Some((f.clone(), f.clone())); ui.close(); } if ui.button("New sub-folder").clicked() { self.folders.push(format!("{f}/new folder")); ui.close(); }
+                if ui.button("Delete folder (assets become unfiled)").clicked() { del = Some(f.clone()); ui.close(); } });
+        }
+        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("new folder (a/b for nested)").desired_width(ui.available_width() - 34.0));
+            if ui.button("+").on_hover_text("Create the folder; selected assets move into it").clicked() { let f = self.new_folder.trim().trim_matches('/').to_string(); if !f.is_empty() { self.folders.push(f.clone()); let keys: Vec<Key> = self.sel.iter().copied().collect(); let ff = f.clone(); self.edit_meta(&keys, move |m| m.folder = ff.clone()); self.new_folder.clear(); } } });
+        if let Some(v) = set { self.filter.folder = v; self.refilter(); }
+        if let Some((f, keys)) = drop_to { let n = keys.len(); self.edit_meta(&keys, move |m| m.folder = f.clone()); self.status = format!("Moved {n} asset{}", if n == 1 { "" } else { "s" }); }
+        if let Some(f) = del { self.folders.retain(|x| !in_folder(x, &f)); for m in self.meta.values_mut() { if in_folder(&m.folder, &f) { m.folder.clear(); } } if self.filter.folder.as_ref() == Some(&f) { self.filter.folder = None; } self.dirty = true; }
+        if let Some(old) = ren { let new = self.ren_folder.take().map(|x| x.1).unwrap_or_default().trim().trim_matches('/').to_string();
+            if !new.is_empty() && new != old { let mv = |x: &str| if in_folder(x, &old) { format!("{new}{}", &x[old.len()..]) } else { x.to_string() }; for x in self.folders.iter_mut() { *x = mv(x); } for m in self.meta.values_mut() { m.folder = mv(&m.folder); } self.dirty = true; } }
+        // categories / origins / tags
+        let mut cats: Vec<(String, usize)> = vec![]; let mut origins: Vec<(String, usize)> = vec![]; let mut tags: Vec<(String, usize)> = vec![];
+        let bump = |v: &mut Vec<(String, usize)>, k: &str| { if k.is_empty() { return; } if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { v.push((k.to_string(), 1)); } };
+        for it in &self.items { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
+        for v in [&mut cats, &mut origins, &mut tags] { v.sort(); }
+        let mut sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
+            egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{k} ({n})")).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
+        let mut c = self.filter.category.clone(); let mut o = self.filter.origin.clone(); let mut t = self.filter.tag.clone();
+        let ch = sec(ui, "CATEGORIES", &cats, &mut c) | sec(ui, "CREATED IN", &origins, &mut o) | sec(ui, "TAGS", &tags, &mut t);
+        if ch { self.filter.category = c; self.filter.origin = o; self.filter.tag = t; self.refilter(); }
+    }
+    /// Folder / category / tags / origin editor in the details column (applies to every selected asset when several are selected).
+    fn organise_panel(&mut self, ui: &mut egui::Ui, it: &Item) {
+        let keys = self.target_keys(it.key); let n = keys.len();
+        ui.label(RichText::new(if n > 1 { format!("Organise ({n} selected)") } else { "Organise".to_string() }).strong());
+        let folders = self.all_folders();
+        ui.horizontal(|ui| { ui.label("folder"); let mut pick = None;
+            egui::ComboBox::from_id_salt("lib_fold").width(ui.available_width() - 8.0).selected_text(if it.folder.is_empty() { "Unfiled".to_string() } else { it.folder.clone() }).show_ui(ui, |ui| {
+                if ui.selectable_label(it.folder.is_empty(), "Unfiled").clicked() { pick = Some(String::new()); } for f in &folders { if ui.selectable_label(it.folder == *f, f.as_str()).clicked() { pick = Some(f.clone()); } } });
+            if let Some(f) = pick { self.edit_meta(&keys, move |m| m.folder = f.clone()); } });
+        ui.horizontal(|ui| { ui.label("category"); if self.cat_buf.is_empty() || ui.memory(|m| !m.has_focus(egui::Id::new("lib_cat"))) { self.cat_buf = it.category.clone(); }
+            let r = ui.add(egui::TextEdit::singleline(&mut self.cat_buf).id(egui::Id::new("lib_cat")).hint_text("e.g. Characters, UI, Ambience").desired_width(ui.available_width() - 34.0));
+            let mut cats: Vec<String> = self.items.iter().map(|i| i.category.clone()).filter(|c| !c.is_empty()).collect(); cats.sort(); cats.dedup(); let mut pick = None;
+            ui.menu_button("▾", |ui| { if cats.is_empty() { ui.weak("no categories yet"); } for c in &cats { if ui.button(c.as_str()).clicked() { pick = Some(c.clone()); ui.close(); } } if ui.button("(none)").clicked() { pick = Some(String::new()); ui.close(); } });
+            if r.lost_focus() { pick = Some(self.cat_buf.trim().to_string()); }
+            if let Some(c) = pick { self.cat_buf = c.clone(); self.edit_meta(&keys, move |m| m.category = c.clone()); } });
+        ui.horizontal_wrapped(|ui| { ui.label("tags"); let mut rm = None; for t in &it.tags { if ui.small_button(format!("#{t} ✕")).on_hover_text("remove tag").clicked() { rm = Some(t.clone()); } }
+            if let Some(t) = rm { self.edit_meta(&keys, move |m| m.tags.retain(|x| *x != t)); } });
+        ui.horizontal(|ui| { let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
+            if (ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.tag_buf.trim().is_empty() { let t = self.tag_buf.trim().to_string(); self.tag_buf.clear(); self.edit_meta(&keys, move |m| if !m.tags.contains(&t) { m.tags.push(t.clone()); }); } });
+        ui.horizontal(|ui| { ui.label("created in"); ui.label(RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { it.origin.clone() }).color(Color32::from_rgb(120, 220, 200)));
+            ui.menu_button("change", |ui| { for o in ["rig2d", "build", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "tracker", "daw", "import"] { if ui.button(o).clicked() { let o = o.to_string(); self.edit_meta(&keys, move |m| m.origin = o.clone()); ui.close(); } } }); });
+    }
+}
+
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
     p.rect_filled(r, 2.0, WELL); let s = Stroke::new(3.0, GOLD); let c = r.center(); let u = r.width() / 96.0;
     match kind {
@@ -478,22 +560,29 @@ impl Tab for Library {
         if p.is_dir() || is_image_ext(&ext) || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { self.import_paths(vec![p.to_path_buf()], cx) } else { false }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.files.is_empty() { return vec![]; }
+        let used: HashMap<&String, &Meta> = self.meta.iter().filter(|(_, m)| !m.folder.is_empty() || !m.category.is_empty() || !m.tags.is_empty() || !m.origin.is_empty()).collect();
+        let mut pre = vec![]; if !used.is_empty() || !self.folders.is_empty() { pre.push(("meta.json".to_string(), serde_json::to_vec(&serde_json::json!({"meta": used, "folders": self.folders})).unwrap_or_default())); }
+        if self.files.is_empty() { return pre; }
         let meta = serde_json::json!({"files": self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": self.next_file});
         let mut out = vec![("library.json".to_string(), serde_json::to_vec(&meta).unwrap_or_default())];
-        for f in &self.files { out.push((format!("file/{}", f.id), (*f.bytes).clone())); } out
+        for f in &self.files { out.push((format!("file/{}", f.id), (*f.bytes).clone())); } out.extend(pre); out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        self.meta.clear(); self.folders.clear(); self.dirty = true;
+        if let Some(m) = e.get("meta.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) { self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default(); self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default(); }
+        if !e.contains_key("library.json") { self.files.clear(); return; }
         let Some(v) = e.get("library.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { notify(Level::Error, "Could not read the Library data of this project"); return };
         self.files.clear();
         for f in v["files"].as_array().cloned().unwrap_or_default() { let id = f["id"].as_u64().unwrap_or(0) as u32; if let Some(b) = e.get(&format!("file/{id}")) { self.files.push(FileAsset { id, name: f["name"].as_str().unwrap_or("file").into(), ext: f["ext"].as_str().unwrap_or("bin").into(), bytes: Arc::new(b.clone()) }); } }
         self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32; self.dirty = true; self.atlas.forget_all(); self.src.clear();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
-        self.files.clear(); self.next_file = 1; self.sel.clear(); self.focus = None; self.anchor = None; self.confirm = None; self.exp = None; self.acts.clear(); self.import = None;
+        self.files.clear(); self.next_file = 1; self.meta.clear(); self.folders.clear(); self.sel.clear(); self.focus = None; self.anchor = None; self.confirm = None; self.exp = None; self.acts.clear(); self.import = None;
         self.anims.clear(); self.src.clear(); self.atlas.forget_all(); self.dirty = true; self.status.clear(); self.rename_buf = (None, String::new()); self.quick_for = None; true
     }
-    fn revision(&self) -> Option<u64> { let mut h = self.next_file as u64; for f in &self.files { h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20); for c in f.name.bytes() { h = h.wrapping_mul(31) ^ c as u64; } } Some(h) }
+    fn revision(&self) -> Option<u64> { let mut h = self.next_file as u64; for f in &self.files { h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20); for c in f.name.bytes() { h = h.wrapping_mul(31) ^ c as u64; } }
+        let mut ks: Vec<(&String, &Meta)> = self.meta.iter().collect(); ks.sort_by(|a, b| a.0.cmp(b.0)); for (k, m) in ks { for c in k.bytes().chain(m.folder.bytes()).chain(m.category.bytes()).chain(m.origin.bytes()).chain(m.tags.join(",").into_bytes()) { h = h.wrapping_mul(31) ^ c as u64; } }
+        for f in &self.folders { for c in f.bytes() { h = h.wrapping_mul(37) ^ c as u64; } } Some(h) }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         // procedural textures of several sizes, a few animated; two Build models + materials; a few files and a provided song
         let kinds = ["scroll", "water", "pulse", "flicker", "flipbook", "spin", "blink", "breathe"];

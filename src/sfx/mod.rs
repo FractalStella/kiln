@@ -1,9 +1,13 @@
 //! Sound effects for the whole project: the sound bank (imported, split and edited sounds - saved in the project, listed in the
 //! Library), one-shot playback, sound events on animation clips (Rig 2D and Animate), the timeline lane that edits them, the
 //! Music > SOUNDS editor / splitter, and the Godot side (audio files + the event table the runtime script plays).
-pub mod bank; pub mod play; pub mod ui;
+pub mod bank; pub mod fx; pub mod play; pub mod ui;
 pub use bank::{bank, Pcm};
 use serde::{Deserialize, Serialize};
+
+/// Nanoseconds on one process-wide monotonic clock; the audio input and output callbacks stamp their buffers with it so a recording
+/// can be lined up with what was playing (latency compensation).
+pub fn now_ns() -> u64 { static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); T0.get_or_init(std::time::Instant::now).elapsed().as_nanos() as u64 }
 
 fn one() -> f32 { 1.0 }
 /// A sound played at time `t` (seconds) of a clip. `vol` 0..2, `pitch` in semitones, `rand` = random pitch spread (+- semitones) per play.

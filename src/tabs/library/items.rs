@@ -60,6 +60,23 @@ pub struct Item {
     pub tex: Option<u32>, pub animated: bool, pub color: [f32; 3],
     pub parts: Option<Parts>, pub sub: String, pub info: Vec<(String, String)>, pub order: u32,
     pub root: Option<ObjId>, pub prov: Option<Arc<Provided>>, pub bytes: usize,
+    /// stable key for the organiser metadata, the workspace it was made in, and the user's organisation
+    pub uid: String, pub origin: String, pub folder: String, pub category: String, pub tags: Vec<String>,
+}
+
+/// User organisation of one asset (kept in the project as `library/meta.json`, keyed by `Item::uid`).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default, PartialEq, Debug)] #[serde(default)]
+pub struct Meta { pub folder: String, pub category: String, pub tags: Vec<String>, pub origin: String }
+/// Fill uid / origin / folder / category / tags of freshly built items. Sound-bank sounds without Library metadata take their bank folder + tags.
+pub fn apply_meta(items: &mut [Item], meta: &mut HashMap<String, Meta>) {
+    let bank: Vec<(String, String, Vec<String>, String)> = { let b = crate::sfx::bank(); b.sounds.iter().map(|s| (s.name.clone(), s.folder.clone(), s.tags.clone(), s.origin.clone())).collect() };
+    for it in items.iter_mut() {
+        it.uid = match &it.prov { Some(p) => format!("{}:{}:{}", it.kind.tag(), p.source, it.name), None => format!("{}:{}", it.kind.tag(), it.name) };
+        let auto = match it.key { Key::Tex(id) => crate::tabs::texture_origin(id).unwrap_or_default(), Key::Mat(_) | Key::Model(_) => "build".into(), Key::File(_) => "import".into(), Key::Prov(_) => it.prov.as_ref().map(|p| p.source.clone()).unwrap_or_default() };
+        let m = meta.entry(it.uid.clone()).or_insert_with(|| { let mut m = Meta::default(); if it.kind == Kind::Audio { if let Some(b) = bank.iter().find(|b| b.0 == it.name) { m.folder = b.1.clone(); m.tags = b.2.clone(); if !b.3.is_empty() { m.origin = b.3.clone(); } } } m });
+        if m.origin.is_empty() && !auto.is_empty() { m.origin = auto.clone(); }
+        it.origin = if m.origin.is_empty() { auto } else { m.origin.clone() }; it.folder = m.folder.clone(); it.category = m.category.clone(); it.tags = m.tags.clone();
+    }
 }
 
 fn hash_u32<T: Hash>(t: &T) -> u32 { let mut h = std::collections::hash_map::DefaultHasher::new(); t.hash(&mut h); h.finish() as u32 }
@@ -82,7 +99,8 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
     let mut out: Vec<Item> = Vec::with_capacity(shared.textures.len() + scene.materials.len() + scene.objects.len() / 4 + files.len() + provided.len());
     let mut mats_of: HashMap<u32, Vec<&str>> = HashMap::new();
     for m in &scene.materials { if let Some(t) = m.tex { mats_of.entry(t).or_default().push(&m.name); } }
-    let mk = |key, kind, name: &str| Item { key, kind, name: name.to_string(), lname: name.to_lowercase(), w: 0, h: 0, rev: 0, tex: None, animated: false, color: [0.5; 3], parts: None, sub: String::new(), info: vec![], order: 0, root: None, prov: None, bytes: 0 };
+    let mk = |key, kind, name: &str| Item { key, kind, name: name.to_string(), lname: name.to_lowercase(), w: 0, h: 0, rev: 0, tex: None, animated: false, color: [0.5; 3], parts: None, sub: String::new(), info: vec![], order: 0, root: None, prov: None, bytes: 0,
+        uid: String::new(), origin: String::new(), folder: String::new(), category: String::new(), tags: vec![] };
     for t in &shared.textures {
         let mut it = mk(Key::Tex(t.id), Kind::Tex, &t.name); it.w = t.w; it.h = t.h; it.rev = t.rev; it.tex = Some(t.id); it.order = t.id; it.bytes = t.rgba.len();
         it.animated = anims.contains_key(&t.id);
@@ -135,13 +153,17 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Sort { Name, Kind, Size, Newest }
 #[derive(Clone)]
-pub struct Filter { pub kind: Option<Kind>, pub q: String, pub anim_only: bool, pub sort: Sort }
-impl Default for Filter { fn default() -> Self { Filter { kind: None, q: String::new(), anim_only: false, sort: Sort::Name } } }
+/// `folder`: Some("") = unfiled only, Some("a/b") = that folder and its sub-folders.
+pub struct Filter { pub kind: Option<Kind>, pub q: String, pub anim_only: bool, pub sort: Sort, pub folder: Option<String>, pub category: Option<String>, pub origin: Option<String>, pub tag: Option<String> }
+impl Default for Filter { fn default() -> Self { Filter { kind: None, q: String::new(), anim_only: false, sort: Sort::Name, folder: None, category: None, origin: None, tag: None } } }
+pub fn in_folder(item_folder: &str, f: &str) -> bool { if f.is_empty() { item_folder.is_empty() } else { item_folder == f || (item_folder.starts_with(f) && item_folder[f.len()..].starts_with('/')) } }
 
 /// Indices of the items passing the filter, in display order.
 pub fn apply(items: &[Item], f: &Filter) -> Vec<usize> {
     let q = f.q.trim().to_lowercase();
-    let mut v: Vec<usize> = (0..items.len()).filter(|&i| { let it = &items[i]; f.kind.is_none_or(|k| it.kind == k) && (!f.anim_only || it.animated) && (q.is_empty() || it.lname.contains(&q) || it.kind.tag().to_lowercase() == q) }).collect();
+    let mut v: Vec<usize> = (0..items.len()).filter(|&i| { let it = &items[i]; f.kind.is_none_or(|k| it.kind == k) && (!f.anim_only || it.animated)
+        && f.folder.as_ref().is_none_or(|x| in_folder(&it.folder, x)) && f.category.as_ref().is_none_or(|c| it.category == *c) && f.origin.as_ref().is_none_or(|o| it.origin == *o) && f.tag.as_ref().is_none_or(|t| it.tags.contains(t))
+        && (q.is_empty() || it.lname.contains(&q) || it.kind.tag().to_lowercase() == q || it.tags.iter().any(|t| t.to_lowercase().contains(&q)) || it.category.to_lowercase().contains(&q) || it.folder.to_lowercase().contains(&q) || it.origin.to_lowercase() == q) }).collect();
     match f.sort {
         Sort::Name => v.sort_by(|&a, &b| items[a].lname.cmp(&items[b].lname)),
         Sort::Kind => v.sort_by(|&a, &b| (items[a].kind, &items[a].lname).cmp(&(items[b].kind, &items[b].lname))),

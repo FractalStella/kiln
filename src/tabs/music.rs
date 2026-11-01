@@ -4,12 +4,40 @@ use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense};
 use std::{sync::{atomic::{AtomicU32, Ordering}, mpsc, Arc}, time::{Duration, Instant}};
 
-pub(crate) mod compile; mod dsp; mod engine; mod export; mod model; mod roll; mod sf2; mod sfx; mod tracker; mod webfmt;
+mod arrange; pub(crate) mod compile; mod dsp; mod engine; mod export; mod model; mod roll; mod sf2; mod sfx; mod tracker; mod webfmt;
 use compile::*; use dsp::*; use engine::*; use export::*; use model::*; use sfx::SfxParams;
 
-pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Music::new()) }
+pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(MusicTab { flavor: Flavor::Tracker, core: core() }) }
+pub fn new_daw(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(MusicTab { flavor: Flavor::Daw, core: core() }) }
 
-#[derive(Clone, Copy, PartialEq, Eq)] enum View { Song, Inst, Sfx, Sounds, Export }
+thread_local! { static CORE: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<Music>>>> = const { std::cell::RefCell::new(None) }; }
+/// The music core shared by the TRACKER and DAW workspaces (rebuilding one tab keeps the other's data).
+fn core() -> std::rc::Rc<std::cell::RefCell<Music>> { CORE.with(|c| c.borrow_mut().get_or_insert_with(|| std::rc::Rc::new(std::cell::RefCell::new(Music::new()))).clone()) }
+/// TRACKER (id "music", owns the project data) or DAW (id "daw", a second view of the same core).
+pub struct MusicTab { flavor: Flavor, core: std::rc::Rc<std::cell::RefCell<Music>> }
+impl Tab for MusicTab {
+    fn id(&self) -> &'static str { if self.flavor == Flavor::Tracker { "music" } else { "daw" } }
+    fn title(&self) -> &'static str { if self.flavor == Flavor::Tracker { "TRACKER" } else { "DAW" } }
+    fn help(&self) -> &'static str { if self.flavor == Flavor::Tracker { self.core.borrow().help() } else { "Space - play / stop from the cursor      click the ruler - move the cursor, drag the ruler - loop region\nARRANGE: drag sounds from the left list onto audio tracks; drag clips to move (also to another audio track), drag their edges to trim\nS - split the selected clip at the cursor      Ctrl+D - duplicate the clip / the selected bars of an instrument track      Delete - delete\nDouble-click an instrument track - open it in the piano roll      wheel - scroll tracks, Shift+wheel - scroll time, Ctrl+wheel - zoom\n● rec on an audio track - record from the Studio's microphone while the song plays\nCtrl+Z / Ctrl+Shift+Z - undo / redo (shared with the Tracker)" } }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { let mut m = self.core.borrow_mut(); m.set_flavor(self.flavor); m.ui(ui, cx); }
+    fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        let mut m = self.core.borrow_mut(); m.set_flavor(self.flavor);
+        if self.flavor == Flavor::Daw && m.view == View::Arrange && crate::sfx::ui::is_audio(p) { match crate::sfx::bank().add_path(p) { Ok(id) => { crate::sfx::bank().file_as(id, "import", "Imported"); m.place_clips(&[id]); } Err(e) => m.status = format!("Could not import: {e}") } return true; }
+        m.open_path(p, cx)
+    }
+    fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool { if self.flavor == Flavor::Tracker { self.core.borrow_mut().open_path(p, cx) } else { false } }
+    fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.flavor == Flavor::Tracker { self.core.borrow().save_entries(cx) } else { vec![] } }
+    fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) { if self.flavor == Flavor::Tracker { self.core.borrow_mut().load_entries(e, cx); } }
+    fn reset(&mut self, cx: &mut TabCtx) -> bool { if self.flavor == Flavor::Tracker { self.core.borrow_mut().reset(cx) } else { true } }
+    fn revision(&self) -> Option<u64> { if self.flavor == Flavor::Tracker { self.core.borrow().revision() } else { Some(0) } }
+    fn assets(&self) -> Vec<library::Provided> { if self.flavor == Flavor::Tracker { self.core.borrow().assets() } else { vec![] } }
+    fn test_scenario(&mut self, cx: &mut TabCtx) { if self.flavor == Flavor::Tracker { self.core.borrow_mut().test_scenario(cx); } }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)] enum View { Song, Arrange, Mixer, Inst, Sfx, Export }
+/// The one music core is shown by two workspaces: TRACKER (tracker songs) and DAW (arrangement + piano roll songs). Instruments, sound FX,
+/// the audio engine and undo are shared, so instruments made in one are usable in the other.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Flavor { Tracker, Daw }
 struct ExpOpts { sr: u32, tail: f32, norm: bool, loop_trim: bool, mark_loop: bool }
 struct Job { rx: mpsc::Receiver<Result<String, String>>, label: String }
 enum Confirm { Song(String), Inst(String), Sfx(String), Asset(String) }
@@ -20,8 +48,7 @@ pub struct Music {
     loop_on: bool, metro: bool, octave: i32, trk: tracker::TrackerUi, roll: roll::RollUi, trk_id: egui::Id, roll_id: egui::Id,
     undo: Vec<String>, redo: Vec<String>, last_snap: String, play_rows: Vec<(f64, usize, usize)>, play_bpm: f32,
     sfx_id: Option<String>, sfx_params: SfxParams, sfx_wave: Vec<f32>, sfx_dirty: bool, sfx_auto: bool, sfx_play_at: Option<Instant>, sfx_name: String,
-    /// SOUNDS: the project sound bank editor / splitter (sounds used by the Rig 2D and Animate timelines)
-    snd: crate::sfx::ui::Editor,
+    flavor: Flavor, views: [(View, Option<String>); 2], arr: arrange::ArrUi,
     /// what a pending file dialog was opened for (instrument to relink, song to render, everything as zip?)
     relink_ii: Option<usize>, wav_si: Option<usize>, all_zip: Option<bool>,
     preset_filter: String, sample_wave: Option<(String, Vec<(f32, f32)>)>, exp: ExpOpts, status: String, job: Option<Job>, progress: Arc<AtomicU32>, confirm: Option<Confirm>,
@@ -40,7 +67,7 @@ impl Music {
     fn new() -> Self {
         let mut m = Music { eng: None, eng_rx: None, lib: Library::default(), d: MusicData::default(), view: View::Song, song_id: None, inst_id: None, loop_on: true, metro: false, octave: 4, trk: tracker::TrackerUi::default(), roll: roll::RollUi::default(),
             trk_id: egui::Id::unique("music_tracker"), roll_id: egui::Id::unique("music_roll"), undo: vec![], redo: vec![], last_snap: String::new(), play_rows: vec![], play_bpm: 120.0,
-            snd: Default::default(), relink_ii: None, wav_si: None, all_zip: None, sfx_id: None, sfx_params: SfxParams::default(), sfx_wave: vec![], sfx_dirty: true, sfx_auto: true, sfx_play_at: None, sfx_name: String::new(), preset_filter: String::new(), sample_wave: None,
+            flavor: Flavor::Tracker, views: [(View::Song, None), (View::Arrange, None)], arr: Default::default(), relink_ii: None, wav_si: None, all_zip: None, sfx_id: None, sfx_params: SfxParams::default(), sfx_wave: vec![], sfx_dirty: true, sfx_auto: true, sfx_play_at: None, sfx_name: String::new(), preset_filter: String::new(), sample_wave: None,
             exp: ExpOpts { sr: 44100, tail: 2.0, norm: true, loop_trim: false, mark_loop: true }, status: String::new(), job: None, progress: Arc::new(AtomicU32::new(0)), confirm: None,
             rt_cache: Default::default(), was_playing: false,
             audio: audio_prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), devices: vec![], snap: Default::default() };
@@ -49,10 +76,16 @@ impl Music {
     }
     /// Starter instruments + sounds: only for a brand-new project (deleting the last sound must not bring the starters back).
     fn seed_new(&mut self) { self.d.instruments = starter_instruments(); self.d.sfx = starter_sfx(); self.ensure_data(); }
+    fn mode(&self) -> Mode { if self.flavor == Flavor::Tracker { Mode::Tracker } else { Mode::Roll } }
+    /// Switch which workspace shows the core (keeps a view + selected song per workspace).
+    fn set_flavor(&mut self, f: Flavor) {
+        if f == self.flavor { return; } let (o, n) = (self.flavor as usize, f as usize); self.views[o] = (self.view, self.song_id.clone()); self.flavor = f;
+        let (v, sid) = self.views[n].clone(); self.view = v; self.song_id = sid; self.roll.sel.clear(); self.ensure_data();
+    }
     fn ensure_data(&mut self) {
         // at least one instrument is an invariant of the editors (tracker cells / roll tracks point at one); sounds may legitimately be empty
         if self.d.instruments.is_empty() { self.d.instruments = starter_instruments(); }
-        if !self.song_id.as_ref().is_some_and(|id| self.d.songs.iter().any(|s| &s.id == id)) { self.song_id = self.d.songs.first().map(|s| s.id.clone()); }
+        let mode = self.mode(); if !self.song_id.as_ref().is_some_and(|id| self.d.songs.iter().any(|s| &s.id == id && s.mode == mode)) { self.song_id = self.d.songs.iter().find(|s| s.mode == mode).map(|s| s.id.clone()); }
         if !self.inst_id.as_ref().is_some_and(|id| self.d.instruments.iter().any(|s| &s.id == id)) { self.inst_id = self.d.instruments.first().map(|s| s.id.clone()); }
     }
     /// The audio engine; when it is still starting in the background this waits for it (only on the first play / audition).
@@ -114,18 +147,19 @@ impl Music {
     // ------------------------------------------------------------ data operations
     fn new_song(&mut self, mode: Mode) {
         let s = if mode == Mode::Tracker { new_tracker_song("New tracker song", 8) } else { new_roll_song("New song", &self.d.instruments.first().map(|i| i.id.clone()).unwrap_or_default()) };
-        self.song_id = Some(s.id.clone()); self.d.songs.push(s); self.view = View::Song; self.trk = tracker::TrackerUi::default(); self.roll.track = 0; self.roll.sel.clear(); self.commit();
+        self.song_id = Some(s.id.clone()); self.d.songs.push(s); self.view = if mode == Mode::Roll { View::Arrange } else { View::Song }; self.trk = tracker::TrackerUi::default(); self.roll.track = 0; self.roll.sel.clear(); self.commit();
     }
     fn load_demos(&mut self) {
-        let (a, b) = (demo_tracker(&self.d.instruments), demo_roll(&self.d.instruments)); self.song_id = Some(a.id.clone()); self.d.songs.push(a); self.d.songs.push(b);
+        let (a, b) = (demo_tracker(&self.d.instruments), demo_roll(&self.d.instruments)); self.song_id = Some(if self.flavor == Flavor::Tracker { a.id.clone() } else { b.id.clone() }); self.d.songs.push(a); self.d.songs.push(b);
         self.view = View::Song; self.trk = tracker::TrackerUi::default(); self.commit(); self.status = "Added two demo songs - press Space to play".into();
     }
     fn convert(&mut self, mode: Mode) {
         let Some(si) = self.song_idx() else { return }; self.stop(); let s = self.d.songs[si].clone(); let mut c = s.clone(); c.id = uid("g");
         if mode == Mode::Roll { c.mode = Mode::Roll; c.roll = Some(tracker_to_roll(&s, &self.d.instruments)); c.tr = None; c.name = format!("{} (roll)", s.name); }
         else { c.mode = Mode::Tracker; c.tr = Some(roll_to_tracker(&s, &self.d.instruments, 4)); c.roll = None; c.name = format!("{} (tracker)", s.name); }
-        self.song_id = Some(c.id.clone()); self.d.songs.push(c); self.trk = tracker::TrackerUi::default(); self.roll.track = 0; self.roll.sel.clear(); self.commit();
-        self.status = format!("Converted to {} - original kept", if mode == Mode::Roll { "piano roll" } else { "tracker" });
+        let other = if mode == Mode::Roll { Flavor::Daw } else { Flavor::Tracker }; self.views[other as usize] = (View::Song, Some(c.id.clone())); self.d.songs.push(c); self.commit();
+        request_tab(if mode == Mode::Roll { "daw" } else { "music" });
+        self.status = format!("Copied to the {} - original kept", if mode == Mode::Roll { "DAW" } else { "Tracker" });
     }
     fn delete_inst(&mut self, id: &str) {
         if self.d.instruments.len() <= 1 { self.status = "Keep at least one instrument".into(); return; }
@@ -227,7 +261,9 @@ impl Music {
     // ------------------------------------------------------------ UI: top bar
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            for (v, l) in [(View::Song, "SONG"), (View::Inst, "INSTRUMENTS"), (View::Sfx, "SOUND FX"), (View::Sounds, "SOUNDS"), (View::Export, "EXPORT")] { if ui.selectable_label(self.view == v, l).clicked() { self.view = v; } }
+            let views: &[(View, &str)] = if self.flavor == Flavor::Tracker { &[(View::Song, "PATTERNS"), (View::Inst, "INSTRUMENTS"), (View::Sfx, "SOUND FX"), (View::Export, "EXPORT")] }
+                else { &[(View::Arrange, "ARRANGE"), (View::Song, "PIANO ROLL"), (View::Mixer, "MIXER"), (View::Inst, "INSTRUMENTS"), (View::Sfx, "SOUND FX"), (View::Export, "EXPORT")] };
+            for (v, l) in views { if ui.selectable_label(self.view == *v, *l).clicked() { self.view = *v; } }
             ui.separator();
             let playing = self.playing();
             if ui.add(egui::Button::new(if playing { "Stop" } else { "Play" }).fill(if playing { DANGER.gamma_multiply(0.6) } else { MOSS.gamma_multiply(0.35) })).on_hover_text("Space").clicked() { self.toggle_play(); }
@@ -255,12 +291,15 @@ impl Music {
     fn left_panel(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0); ui.label(egui::RichText::new("SONGS").strong());
         let mut pick = None; egui::ScrollArea::vertical().id_salt("songs").max_height(170.0).show(ui, |ui| {
-            for s in &self.d.songs { if ui.selectable_label(self.song_id.as_deref() == Some(&s.id), format!("{}  {}", if s.mode == Mode::Tracker { "TRK" } else { "ROLL" }, s.name)).clicked() { pick = Some(s.id.clone()); } }
-            if self.d.songs.is_empty() { ui.weak("No songs yet"); }
+            let mode = self.mode(); for s in self.d.songs.iter().filter(|s| s.mode == mode) { if ui.selectable_label(self.song_id.as_deref() == Some(&s.id), &s.name).clicked() { pick = Some(s.id.clone()); } }
+            if !self.d.songs.iter().any(|s| s.mode == mode) { ui.weak("No songs yet"); }
         });
-        if let Some(id) = pick { self.stop(); self.song_id = Some(id); self.roll.track = 0; self.roll.sel.clear(); { let (o, st) = (self.trk.octave, self.trk.step); self.trk = tracker::TrackerUi::default(); self.trk.octave = o; self.trk.step = st; } if self.view != View::Song && self.view != View::Export { self.view = View::Song; } }
+        if let Some(id) = pick { self.stop(); self.song_id = Some(id); self.roll.track = 0; self.roll.sel.clear(); { let (o, st) = (self.trk.octave, self.trk.step); self.trk = tracker::TrackerUi::default(); self.trk.octave = o; self.trk.step = st; } if !matches!(self.view, View::Song | View::Export | View::Arrange | View::Mixer) { self.view = if self.flavor == Flavor::Daw { View::Arrange } else { View::Song }; } }
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("+ Tracker").clicked() { self.new_song(Mode::Tracker); } if ui.small_button("+ Roll").clicked() { self.new_song(Mode::Roll); } if ui.small_button("Demos").clicked() { self.load_demos(); }
+            if ui.small_button("+ Song").clicked() { let m = self.mode(); self.new_song(m); } if ui.small_button("Demos").clicked() { self.load_demos(); }
+            let (other, olab) = if self.flavor == Flavor::Tracker { (Mode::Roll, "Copy to DAW") } else { (Mode::Tracker, "Copy to Tracker") };
+            if ui.small_button(olab).on_hover_text("Converted copy of this song, opened in the other workspace").clicked() { self.convert(other); }
+            if ui.small_button("Bounce to sound bank").on_hover_text("Render this song and add it to the project sound bank (usable in the Studio, the DAW, Rig 2D / Animate)").clicked() { self.bounce(); }
             if ui.small_button("Copy").clicked() { if let Some(si) = self.song_idx() { let mut c = self.d.songs[si].clone(); c.id = uid("g"); c.name += " copy"; self.song_id = Some(c.id.clone()); self.d.songs.push(c); self.commit(); } }
             if ui.small_button("Delete").clicked() { if let Some(id) = &self.song_id { self.confirm = Some(Confirm::Song(id.clone())); } }
         });
@@ -274,7 +313,8 @@ impl Music {
             let mut add = None; let mut sf = false; let mut sm = false;
             ui.menu_button("+ Add...", |ui| {
                 for ty in InstType::ALL { if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) { continue; } if ui.button(ty.label()).clicked() { add = Some(ty); ui.close(); } }
-                ui.separator(); if ui.button("SoundFont (.sf2)...").clicked() { sf = true; ui.close(); } if ui.button("Sample (.wav)...").clicked() { sm = true; ui.close(); } if ui.button("Generated SFX (pitched)").clicked() { add = Some(InstType::Sfx); ui.close(); }
+                ui.separator(); ui.menu_button("From the sound bank", |ui| { let names = crate::sfx::bank().names(); egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (id, n) in names { if ui.button(n).clicked() { self.bank_insts(&[id]); ui.close(); } } }); });
+                if ui.button("SoundFont (.sf2)...").clicked() { sf = true; ui.close(); } if ui.button("Sample (.wav)...").clicked() { sm = true; ui.close(); } if ui.button("Generated SFX (pitched)").clicked() { add = Some(InstType::Sfx); ui.close(); }
             });
             if let Some(ty) = add { let mut i = default_inst(ty, None); if ty == InstType::Sfx { i.p.sfx = self.d.sfx.first().map(|s| s.id.clone()); } self.add_inst(i); }
             if sf { self.pick_sf2(); } if sm { self.pick_sample(); }
@@ -329,7 +369,7 @@ impl Music {
         });
         if let Some(i) = new_sel { self.roll.track = i; self.roll.sel.clear(); }
         let song = &mut self.d.songs[si];
-        if add_track { if let Some(r) = song.roll.as_mut() { let n = r.tracks.len(); r.tracks.push(RollTrack { id: uid("t"), name: format!("Track {}", n + 1), inst: insts[n.min(insts.len() - 1)].0.clone(), mix: Mix { send: 0.1, ..Default::default() }, notes: vec![] }); self.roll.track = n; commit = true; } }
+        if add_track { if let Some(r) = song.roll.as_mut() { let n = r.tracks.len(); r.tracks.push(RollTrack { id: uid("t"), name: format!("Track {}", n + 1), inst: insts[n.min(insts.len() - 1)].0.clone(), mix: Mix { send: 0.1, ..Default::default() }, notes: vec![], audio: false, clips: vec![] }); self.roll.track = n; commit = true; } }
         if let Some(i) = del_track { if let Some(r) = song.roll.as_mut() { if r.tracks.len() > 1 { r.tracks.remove(i); self.roll.track = 0; self.roll.sel.clear(); commit = true; } } }
         let song = &mut self.d.songs[si]; ui.separator();
         egui::CollapsingHeader::new("Master + effects").default_open(true).show(ui, |ui| {
@@ -345,16 +385,16 @@ impl Music {
     fn song_view(&mut self, ui: &mut egui::Ui) {
         let Some(si) = self.song_idx() else {
             ui.vertical_centered(|ui| { ui.add_space(80.0); ui.heading("Make some music"); ui.add_space(6.0);
-                ui.label("Two ways to write: a classic TRACKER (rows x channels, hex effects) or a DAW-style PIANO ROLL.\nInstruments can be chip synths, SoundFonts, your own samples, or generated sound effects."); ui.add_space(10.0);
-                ui.horizontal(|ui| { if ui.button("+ Tracker song").clicked() { self.new_song(Mode::Tracker); } if ui.button("+ Piano-roll song").clicked() { self.new_song(Mode::Roll); } if ui.button("Load demo songs").clicked() { self.load_demos(); } }); });
+                ui.label(if self.flavor == Flavor::Tracker { "TRACKER: rows x channels, hex effects, typed from the keyboard." } else { "DAW: tracks on a timeline - instrument tracks (piano roll) and audio tracks (recordings / sound-bank clips), a mixer, effects." });
+                ui.label("Instruments are shared between the Tracker and the DAW: chip synths, SoundFonts, your own samples, generated sound effects, sound-bank clips."); ui.add_space(10.0);
+                ui.horizontal(|ui| { if ui.button("+ New song").clicked() { let m = self.mode(); self.new_song(m); } if ui.button("Load demo songs").clicked() { self.load_demos(); } }); });
             return;
         };
         let mode = self.d.songs[si].mode; let mut convert = None;
         ui.horizontal(|ui| {
             let s = &mut self.d.songs[si]; let r = ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(220.0)); if r.lost_focus() && r.changed() { self.commit(); }
-            if ui.selectable_label(mode == Mode::Tracker, "Tracker").clicked() && mode != Mode::Tracker { convert = Some(Mode::Tracker); }
-            if ui.selectable_label(mode == Mode::Roll, "Piano roll").clicked() && mode != Mode::Roll { convert = Some(Mode::Roll); }
-            ui.weak(if mode == Mode::Tracker { "Pattern grid - type notes with the keyboard" } else { "DAW-style note editor - click to place notes" });
+            if ui.button(if mode == Mode::Tracker { "Copy to DAW" } else { "Copy to Tracker" }).on_hover_text("Converted copy, opened in the other workspace").clicked() { convert = Some(if mode == Mode::Tracker { Mode::Roll } else { Mode::Tracker }); }
+            ui.weak(if mode == Mode::Tracker { "Pattern grid - type notes with the keyboard" } else { "Piano roll of the selected track - click to place notes (audio tracks are edited in ARRANGE)" });
         });
         if let Some(m) = convert { self.convert(m); return; }
         let playing = self.playing(); let pos = self.position(); let bpm = self.d.songs[si].bpm;
@@ -482,7 +522,7 @@ impl Music {
             ui.horizontal(|ui| { if ui.add(egui::Button::new("Play").fill(ACTION_FILL)).clicked() { play_now = true; } ui.weak(format!("{:.2} s", self.sfx_wave.len() as f32 / 44100.0));
                 if ui.button("Add to sound bank").on_hover_text("Keep this sound in SOUNDS so it can be placed on Rig 2D / Animate timelines").clicked() {
                     let nm = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).map_or("sound".to_string(), |x| x.name.clone());
-                    let id = crate::sfx::bank().add_pcm(&nm, &crate::sfx::Pcm { data: self.sfx_wave.clone(), rate: 44100.0 }); self.snd.sel = Some(id); self.status = format!("\"{nm}\" added to SOUNDS"); } });
+                    let id = crate::sfx::bank().add_pcm(&nm, &crate::sfx::Pcm { data: self.sfx_wave.clone(), rate: 44100.0 }); crate::sfx::bank().file_as(id, "sound fx", "Sound FX"); self.status = format!("\"{nm}\" added to the sound bank (Studio > Sound bank)"); } });
             let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 110.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg()); pa.line_segment([pos2(rc.min.x, rc.center().y), pos2(rc.max.x, rc.center().y)], egui::Stroke::new(1.0, WELL));
             let wn = rc.width() as usize; let step = (self.sfx_wave.len() as f32 / wn.max(1) as f32).max(1.0);
             for x in 0..wn { let (mut mn, mut mx) = (1f32, -1f32); for k in 0..step.ceil() as usize { let v = self.sfx_wave.get((x as f32 * step) as usize + k).copied().unwrap_or(0.0); mn = mn.min(v); mx = mx.max(v); } pa.rect_filled(Rect::from_min_max(pos2(rc.min.x + x as f32, rc.center().y - mx * 52.0), pos2(rc.min.x + x as f32 + 1.0, rc.center().y - mn * 52.0 + 1.0)), 0.0, GOLD); }
@@ -618,8 +658,8 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
 impl Tab for Music {
     fn help(&self) -> &'static str { "Space - play / stop      Z S X D C V G B H N J M , - piano keys (lower row), Q 2 W 3 E R 5 T 6 Y 7 U I - upper row\n+/- octave via the octave box      Ctrl+Z / Ctrl+Y - undo / redo\nTracker: arrows move, Enter / Delete edit cells, hex digits type instrument / volume / effect\nPiano roll: drag to draw / move notes, right-drag to erase, scroll to zoom, Shift+scroll to pan\nSample instruments: drag the green loop markers on the waveform\nDrop .sf2 / .wav / .ogg / .mp3 / .flac to add instruments, .kmus.json to import songs (web files work)" }
     fn assets(&self) -> Vec<library::Provided> {
-        let bank_sounds: Vec<(u32, String, f32)> = { let mut b = crate::sfx::bank(); let ids: Vec<(u32, String)> = b.names(); ids.into_iter().map(|(id, n)| { let d = b.rendered(id).map_or(0.0, |p| p.secs()); (id, n, d) }).collect() };
-        let mut bank_out: Vec<library::Provided> = bank_sounds.into_iter().map(|(id, n, d)| library::Provided { source: "music".into(), kind: library::AssetKind::Audio, name: n.clone(), detail: format!("sound, {d:.2} s (WAV)"),
+        let bank_sounds: Vec<(u32, String, f32, String)> = { let mut b = crate::sfx::bank(); let ids: Vec<(u32, String, String)> = b.sounds.iter().map(|s| (s.id, s.name.clone(), s.origin.clone())).collect(); ids.into_iter().map(|(id, n, o)| { let d = b.rendered(id).map_or(0.0, |p| p.secs()); (id, n, d, o) }).collect() };
+        let mut bank_out: Vec<library::Provided> = bank_sounds.into_iter().map(|(id, n, d, o)| library::Provided { source: if o.is_empty() { "sound bank".into() } else { o }, kind: library::AssetKind::Audio, name: n.clone(), detail: format!("sound, {d:.2} s (WAV)"),
             files: Arc::new(move || crate::sfx::bank().rendered(id).map(|p| vec![(format!("{}.wav", crate::sfx::slugify(&n)), crate::sfx::bank::wav(&p))]).unwrap_or_default()) }).collect();
         if self.d.songs.is_empty() && self.d.sfx.is_empty() { return bank_out; }
         // one frozen snapshot per data revision; the heavy rendering happens lazily inside the `files` closures
@@ -628,27 +668,28 @@ impl Tab for Music {
         let mut out = vec![];
         for (i, s) in self.d.songs.iter().enumerate() {
             let sn = snap.clone();
-            out.push(library::Provided { source: "music".into(), kind: library::AssetKind::Audio, name: s.name.clone(), detail: format!("{} song, {:.0} bpm (WAV + MIDI)", if s.mode == Mode::Tracker { "tracker" } else { "piano roll" }, s.bpm),
+            out.push(library::Provided { source: if s.mode == Mode::Tracker { "tracker".into() } else { "daw".into() }, kind: library::AssetKind::Audio, name: s.name.clone(), detail: format!("{} song, {:.0} bpm (WAV + MIDI)", if s.mode == Mode::Tracker { "tracker" } else { "piano roll" }, s.bpm),
                 files: Arc::new(move || { let (d, bytes) = &*sn; let Some(song) = d.songs.get(i) else { return vec![] }; let mut lib = Library::default(); lib.bytes = bytes.clone(); let rt = lib.runtimes(&d.instruments, &d.sfx, 44100);
                     let r = render_song(song, &d.instruments, &rt, &RenderOpts::default(), None); let n = slug(&song.name); vec![(format!("{n}.wav"), encode_wav(&r.channels, r.sr, r.loop_, 16)), (format!("{n}.mid"), encode_midi(song, &d.instruments))] }) });
         }
         for (i, x) in self.d.sfx.iter().enumerate() {
             let sn = snap.clone();
-            out.push(library::Provided { source: "music".into(), kind: library::AssetKind::Audio, name: x.name.clone(), detail: "sound effect (WAV)".into(),
+            out.push(library::Provided { source: "sound fx".into(), kind: library::AssetKind::Audio, name: x.name.clone(), detail: "sound effect (WAV)".into(),
                 files: Arc::new(move || { let Some(e) = sn.0.sfx.get(i) else { return vec![] }; vec![(format!("{}.wav", slug(&e.name)), sfx_wav(&e.params))] }) });
         }
         out.append(&mut bank_out); out
     }
     fn id(&self) -> &'static str { "music" }
-    fn title(&self) -> &'static str { "MUSIC" }
+    fn title(&self) -> &'static str { "TRACKER" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); self.ensure_data(); self.pump_engine(); self.poll_job();
         let playing = self.playing(); if playing || self.job.is_some() || self.sfx_play_at.is_some() || self.eng_rx.is_some() { ctx.request_repaint(); }
         self.was_playing = playing;
         if let (Some(si), Some(e)) = (self.song_idx(), self.eng.as_ref()) { e.shared.set_mix(&self.d.songs[si]); }
-        for (k, v) in crate::tabs::mailbox::take("music") { if k == "view" && v.contains("sounds") { self.view = View::Sounds; } }
+        for (k, v) in crate::tabs::mailbox::take("music") { let ids: Vec<u32> = serde_json::from_str(&v).unwrap_or_default();
+            match k.as_str() { "daw_clips" => { self.set_flavor(Flavor::Daw); self.place_clips(&ids); } "bank_insts" => self.bank_insts(&ids), _ => {} } }
         self.poll_dialogs();
-        let typing = self.typing(&ctx) || self.view == View::Sounds;   // SOUNDS uses Space / Ctrl+Z for itself
+        let typing = self.typing(&ctx);
         if !typing {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if ctx.input(|i| i.modifiers.shift) { self.do_redo() } else { self.do_undo() } }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) { self.do_redo(); }
@@ -656,15 +697,13 @@ impl Tab for Music {
             if !canvas_focus && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.toggle_play(); }
         }
         egui::Panel::top("mtop").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
-        if self.view == View::Sounds { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| self.snd.ui(ui)); flush_status(&mut self.snd.status); self.confirm_window(&ctx); flush_status(&mut self.status); return; }
         egui::Panel::left("mleft").default_size(235.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui)); });
         if self.view == View::Song && self.song_idx().is_some() { egui::Panel::right("mright").default_size(260.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("rightscroll").show(ui, |ui| self.right_panel(ui)); }); }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| match self.view { View::Song => self.song_view(ui), View::Inst => self.inst_view(ui), View::Sfx => self.sfx_view(ui), View::Sounds => {}, View::Export => self.export_view(ui) });
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| match self.view { View::Song => self.song_view(ui), View::Arrange => self.arrange_view(ui), View::Mixer => self.mixer_view(ui), View::Inst => self.inst_view(ui), View::Sfx => self.sfx_view(ui), View::Export => self.export_view(ui) });
         self.confirm_window(&ctx); flush_status(&mut self.status);
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        if self.view == View::Sounds && crate::sfx::ui::is_audio(p) { self.snd.import_paths(&[p.to_path_buf()]); return true; }
         if name.ends_with(".sf2") { self.open_sf2_path(p); true } else if [".wav", ".ogg", ".mp3", ".flac"].iter().any(|e| name.ends_with(e)) { self.open_sample_path(p); true } else if name.ends_with(".json") { match std::fs::read(p) { Ok(b) if serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| ["kilnMusic", "kilnInstrument", "kilnSfx", "music"].iter().any(|k| v.get(*k).is_some())) => { self.import_song_file(&b); true } _ => false } } else { false }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
@@ -679,7 +718,7 @@ impl Tab for Music {
         }
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
-        self.stop(); self.d = MusicData::default(); self.lib = Library::default(); self.seed_new(); self.after_replace(); self.view = View::Song; true
+        self.stop(); self.d = MusicData::default(); self.lib = Library::default(); self.seed_new(); self.after_replace(); self.view = if self.flavor == Flavor::Daw { View::Arrange } else { View::Song }; self.views = [(View::Song, None), (View::Arrange, None)]; true
     }
     /// `last_snap` is the committed JSON of `d` (every edit commits; a still-focused text field is picked up when it commits).
     fn revision(&self) -> Option<u64> {

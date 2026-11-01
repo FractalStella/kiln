@@ -79,8 +79,23 @@ fn raw_tracker(song: &Song) -> RawSong {
 /// Instrument runtimes aligned with `song`'s instrument list.
 pub fn compile_song(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>]) -> Compiled {
     let raw = raw_song(song, insts);
-    let events = raw.events.iter().filter_map(|e| { let inst = rt.get(e.inst).or(rt.first())?.clone(); Some(NoteEv::new(e.t, e.dur as f32, e.midi, e.vel, e.vol, &e.segs, inst, e.track)) }).collect();
-    Compiled { events, length: raw.length, loop_: raw.loop_, n_tracks: raw.n_tracks, beat_len: raw.beat_len, rows: raw.rows, tracker_loops: raw.tracker_loops }
+    let mut events: Vec<Arc<NoteEv>> = raw.events.iter().filter_map(|e| { let inst = rt.get(e.inst).or(rt.first())?.clone(); Some(NoteEv::new(e.t, e.dur as f32, e.midi, e.vel, e.vol, &e.segs, inst, e.track)) }).collect();
+    let (aud, aend) = audio_events(song); let mut length = raw.length;
+    if !aud.is_empty() { events.extend(aud); events.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal)); length = length.max(aend); }
+    Compiled { events, length, loop_: raw.loop_, n_tracks: raw.n_tracks, beat_len: raw.beat_len, rows: raw.rows, tracker_loops: raw.tracker_loops }
+}
+
+/// DAW audio clips -> one sample note each (the clip's slice of the processed bank sound, unity gain, original pitch). Also the end time.
+pub fn audio_events(song: &Song) -> (Vec<Arc<NoteEv>>, f64) {
+    let Some(r) = &song.roll else { return (vec![], 0.0) }; if song.mode != Mode::Roll || !r.tracks.iter().any(|t| !t.clips.is_empty()) { return (vec![], 0.0); }
+    let spb = 60.0 / song.bpm.max(1.0) as f64; let mut out = vec![]; let mut end = 0f64;
+    for (ti, tr) in r.tracks.iter().enumerate() { for c in &tr.clips {
+        let Some(p) = crate::sfx::bank().rendered(c.sound) else { continue }; let n = p.data.len(); let a = ((c.off.max(0.0) * p.rate) as usize).min(n); let b = if c.len > 0.0 { (a + (c.len * p.rate) as usize).min(n) } else { n }; if b <= a + 1 { continue; }
+        let dur = (b - a) as f32 / p.rate; let mut pr = Params { a: 0.002, r: 0.01, gain: c.gain * std::f32::consts::SQRT_2, root: 60, ..Params::default() }; pr.looping = false;
+        let rt = Arc::new(InstRt { ty: InstType::Sample, p: pr, sample: Some(SampleData { pcm: Arc::new(p.data[a..b].to_vec()), rate: p.rate }), zones: vec![] });
+        let t = c.t.max(0.0) as f64 * spb; end = end.max(t + dur as f64); out.push(NoteEv::new(t, dur, 60, 1.0, 1.0, &[], rt, ti));
+    } }
+    (out, end)
 }
 
 // ---------------------------------------------------------------- conversions
@@ -90,7 +105,7 @@ pub fn tracker_to_roll(song: &Song, insts: &[Instrument]) -> RollData {
         let evs: Vec<&Raw> = raw.events.iter().filter(|e| e.track == i).collect(); if evs.is_empty() { continue; }
         let rd = |x: f64| ((x * 1000.0).round() / 1000.0) as f32;
         tracks.push(RollTrack { id: format!("t{i}"), name: format!("Track {}", i + 1), inst: insts.get(evs[0].inst).or(insts.first()).map_or(String::new(), |x| x.id.clone()), mix: Mix { mute: false, solo: false, ..ch.clone() },
-            notes: evs.iter().map(|e| Note { t: rd(e.t / spb), d: rd(e.dur / spb), p: e.midi, v: (e.vol * 100.0 * 1.27).round() }).collect() });
+            notes: evs.iter().map(|e| Note { t: rd(e.t / spb), d: rd(e.dur / spb), p: e.midi, v: (e.vol * 100.0 * 1.27).round() }).collect(), audio: false, clips: vec![] });
     }
     let beats = (raw.length / spb).ceil();
     RollData { tracks, ts: [4, 4], bars: ((raw.length / spb / 4.0).ceil() as u32).max(1), loop_: LoopRegion { on: true, start: 0.0, end: (beats as f32).max(4.0) } }

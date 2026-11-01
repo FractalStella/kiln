@@ -292,6 +292,9 @@ fn spawn_drum(ts: &mut TrackSynth, ev: &Arc<NoteEv>, delay: u32, sr: f32) {
 // ============================================================ shared (UI <-> audio thread, lock-free)
 pub struct Shared {
     pub playing: AtomicBool, pub metro: AtomicBool, pos: AtomicU64, peak_l: AtomicU32, peak_r: AtomicU32, pub callbacks: AtomicU64,
+    /// latency anchor, set when a song starts: song position `anchor_pos` (seconds, f64 bits) reaches the speakers at `anchor_ns` (`sfx::now_ns`).
+    /// `anchor_seq` counts the anchors (bumped after both are written).
+    pub anchor_pos: AtomicU64, pub anchor_ns: AtomicU64, pub anchor_seq: AtomicU64,
     gain: Vec<AtomicU32>, pan: Vec<AtomicU32>, send: Vec<AtomicU32>, dsend: Vec<AtomicU32>,
     master: AtomicU32, rev_mix: AtomicU32, dly_time: AtomicU32, dly_fb: AtomicU32, dly_mix: AtomicU32,
 }
@@ -301,10 +304,12 @@ fn sf(a: &AtomicU32, v: f32) { a.store(v.to_bits(), Ordering::Relaxed) }
 impl Shared {
     pub fn new() -> Arc<Shared> {
         let v = |x: f32| (0..MAX_TRACKS).map(|_| af(x)).collect::<Vec<_>>();
-        Arc::new(Shared { playing: AtomicBool::new(false), metro: AtomicBool::new(false), pos: AtomicU64::new(0), peak_l: af(0.0), peak_r: af(0.0), callbacks: AtomicU64::new(0), gain: v(0.8), pan: v(0.0), send: v(0.0), dsend: v(0.0),
+        Arc::new(Shared { playing: AtomicBool::new(false), metro: AtomicBool::new(false), pos: AtomicU64::new(0), peak_l: af(0.0), peak_r: af(0.0), callbacks: AtomicU64::new(0), anchor_pos: AtomicU64::new(0), anchor_ns: AtomicU64::new(0), anchor_seq: AtomicU64::new(0), gain: v(0.8), pan: v(0.0), send: v(0.0), dsend: v(0.0),
             master: af(0.8), rev_mix: af(0.25), dly_time: af(0.3), dly_fb: af(0.3), dly_mix: af(0.2) })
     }
     pub fn position(&self) -> f64 { f64::from_bits(self.pos.load(Ordering::Relaxed)) }
+    /// The newest latency anchor (song seconds, audible at ns) and its sequence number.
+    pub fn anchor(&self) -> (u64, f64, u64) { let q = self.anchor_seq.load(Ordering::Acquire); (q, f64::from_bits(self.anchor_pos.load(Ordering::Relaxed)), self.anchor_ns.load(Ordering::Relaxed)) }
     pub fn peaks(&self) -> (f32, f32) { (lf(&self.peak_l), lf(&self.peak_r)) }
     /// Push the mixer state of a song (live, no restart needed). Mute/solo are folded into the gain.
     pub fn set_mix(&self, song: &Song) {

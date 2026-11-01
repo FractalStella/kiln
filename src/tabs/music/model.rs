@@ -85,7 +85,13 @@ pub struct TrackerData { pub rpb: u32, pub patterns: Vec<Pattern>, pub order: Ve
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Note { pub t: f32, pub d: f32, pub p: i32, pub v: f32 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct RollTrack { pub id: String, pub name: String, pub inst: String, #[serde(flatten)] pub mix: Mix, pub notes: Vec<Note> }
+pub struct RollTrack { pub id: String, pub name: String, pub inst: String, #[serde(flatten)] pub mix: Mix, pub notes: Vec<Note>,
+    /// DAW audio track (plays `clips` instead of notes)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub audio: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub clips: Vec<AClip> }
+fn one() -> f32 { 1.0 }
+/// A sound-bank sound placed on a DAW audio track: starts at beat `t`, plays `len` s (0 = to its end) from `off` s into the (processed) sound.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AClip { pub sound: u32, pub t: f32, #[serde(default)] pub off: f32, #[serde(default)] pub len: f32, #[serde(default = "one")] pub gain: f32, #[serde(default)] pub name: String }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)] #[serde(default)]
 pub struct LoopRegion { pub on: bool, pub start: f32, pub end: f32 }
 impl Default for LoopRegion { fn default() -> Self { Self { on: false, start: 0.0, end: 16.0 } } }
@@ -130,7 +136,7 @@ pub fn new_tracker_song(name: &str, channels: usize) -> Song {
 }
 pub fn new_roll_song(name: &str, inst: &str) -> Song {
     Song { id: uid("g"), name: name.into(), mode: Mode::Roll, bpm: 120.0, master: Master::default(), tr: None,
-        roll: Some(RollData { tracks: vec![RollTrack { id: uid("t"), name: "Track 1".into(), inst: inst.into(), mix: mix(0.8, 0.0, 0.1), notes: vec![] }], ts: [4, 4], bars: 8, loop_: LoopRegion { on: false, start: 0.0, end: 16.0 } }) }
+        roll: Some(RollData { tracks: vec![RollTrack { id: uid("t"), name: "Track 1".into(), inst: inst.into(), mix: mix(0.8, 0.0, 0.1), notes: vec![], audio: false, clips: vec![] }], ts: [4, 4], bars: 8, loop_: LoopRegion { on: false, start: 0.0, end: 16.0 } }) }
 }
 fn midi_of(s: &str) -> i32 { let b = s.as_bytes(); let base = match b[0] { b'C' => 0, b'D' => 2, b'E' => 4, b'F' => 5, b'G' => 7, b'A' => 9, _ => 11 }; let (sharp, o) = if b[1] == b'#' { (1, b[2]) } else { (0, b[1]) }; base + sharp + (o - b'0') as i32 * 12 + 12 }
 
@@ -169,7 +175,7 @@ pub fn demo_tracker(insts: &[Instrument]) -> Song {
 pub fn demo_roll(_insts: &[Instrument]) -> Song {
     let mut s = new_roll_song("Demo - Night drive (piano roll)", "i_lead"); s.bpm = 104.0;
     let r = s.roll.as_mut().unwrap(); r.bars = 8; r.loop_ = LoopRegion { on: true, start: 0.0, end: 32.0 };
-    let t = |name: &str, inst: &str, vol, pan, send, dsend| RollTrack { id: uid("t"), name: name.into(), inst: inst.into(), mix: Mix { vol, pan, send, dsend, ..Default::default() }, notes: vec![] };
+    let t = |name: &str, inst: &str, vol, pan, send, dsend| RollTrack { id: uid("t"), name: name.into(), inst: inst.into(), mix: Mix { vol, pan, send, dsend, ..Default::default() }, notes: vec![], audio: false, clips: vec![] };
     let (mut pad, mut bass, mut lead, mut drums) = (t("Pad", "i_pad", 0.55, -0.15, 0.4, 0.0), t("Bass", "i_bass", 0.85, 0.0, 0.02, 0.0), t("Lead", "i_lead", 0.6, 0.15, 0.2, 0.25), t("Drums", "i_drums", 0.85, 0.0, 0.05, 0.0));
     let chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
     let n = |t: f32, d: f32, p: i32, v: f32| Note { t, d, p, v };

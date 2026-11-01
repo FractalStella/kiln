@@ -7,10 +7,14 @@ pub struct Pcm { pub data: Vec<f32>, pub rate: f32 }
 impl Pcm { pub fn secs(&self) -> f32 { self.data.len() as f32 / self.rate.max(1.0) } }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)] #[serde(default)]
-pub struct Edit { pub start: f32, pub end: f32, pub gain_db: f32, pub fade_in: f32, pub fade_out: f32, pub reverse: bool, pub normalize: bool, pub pitch: f32 }
-impl Default for Edit { fn default() -> Self { Edit { start: 0.0, end: 0.0, gain_db: 0.0, fade_in: 0.0, fade_out: 0.0, reverse: false, normalize: false, pitch: 0.0 } } }
+pub struct Edit { pub start: f32, pub end: f32, pub gain_db: f32, pub fade_in: f32, pub fade_out: f32, pub reverse: bool, pub normalize: bool, pub pitch: f32,
+    /// voice processing chain (noise reduction, EQ, loudness ...), applied after trim / reverse / pitch
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub fx: Vec<super::fx::Fx> }
+impl Default for Edit { fn default() -> Self { Edit { start: 0.0, end: 0.0, gain_db: 0.0, fade_in: 0.0, fade_out: 0.0, reverse: false, normalize: false, pitch: 0.0, fx: vec![] } } }
 
-pub struct Sound { pub id: u32, pub name: String, pub ext: String, pub key: String, pub edit: Edit }
+/// `origin` = the workspace that made it (studio / tracker / daw / sfx / import), `folder` = "a/b" path for organising, `tags` free labels,
+/// `note` free text (take notes), `star` = marked as the best take / favourite.
+pub struct Sound { pub id: u32, pub name: String, pub ext: String, pub key: String, pub edit: Edit, pub folder: String, pub tags: Vec<String>, pub origin: String, pub note: String, pub star: bool }
 #[derive(Default)]
 pub struct Bank { pub sounds: Vec<Sound>, pub next_id: u32, pub rev: u64, src: HashMap<String, Arc<Vec<u8>>>, pcm: HashMap<String, Arc<Pcm>>, cache: HashMap<u32, (Edit, Arc<Pcm>)> }
 static BANK: Mutex<Option<Bank>> = Mutex::new(None);
@@ -29,7 +33,13 @@ impl Bank {
     pub fn names(&self) -> Vec<(u32, String)> { self.sounds.iter().map(|s| (s.id, s.name.clone())).collect() }
     fn store(&mut self, bytes: Vec<u8>) -> String { let k = key_of(&bytes); self.src.entry(k.clone()).or_insert_with(|| Arc::new(bytes)); k }
     fn push(&mut self, name: &str, ext: &str, key: String, edit: Edit) -> u32 { self.next_id = self.next_id.max(self.sounds.iter().map(|s| s.id).max().unwrap_or(0)) + 1; let id = self.next_id;
-        self.sounds.push(Sound { id, name: name.to_string(), ext: ext.to_string(), key, edit }); self.rev += 1; id }
+        self.sounds.push(Sound { id, name: name.to_string(), ext: ext.to_string(), key, edit, folder: String::new(), tags: vec![], origin: String::new(), note: String::new(), star: false }); self.rev += 1; id }
+    /// Set where a sound came from and where it is filed.
+    pub fn file_as(&mut self, id: u32, origin: &str, folder: &str) { if let Some(s) = self.get_mut(id) { s.origin = origin.to_string(); s.folder = folder.to_string(); } }
+    /// Add a recording (kept as a 32-bit float WAV source, no quality loss).
+    pub fn add_take(&mut self, name: &str, p: &Pcm, origin: &str, folder: &str) -> u32 { let k = self.store(wav_f32(p)); self.pcm.insert(k.clone(), Arc::new(Pcm { data: p.data.clone(), rate: p.rate })); let id = self.push(name, "wav", k, Edit::default()); self.file_as(id, origin, folder); id }
+    /// Every folder path in use (sorted).
+    pub fn folders(&self) -> Vec<String> { let mut v: Vec<String> = self.sounds.iter().filter(|s| !s.folder.is_empty()).map(|s| s.folder.clone()).collect(); v.sort(); v.dedup(); v }
     /// Add an audio file (wav / ogg / mp3 / flac). Checks that it decodes.
     pub fn add_file(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> Result<u32, String> { let p = decode(&bytes)?; let k = self.store(bytes); self.pcm.insert(k.clone(), Arc::new(p)); Ok(self.push(name, ext, k, Edit::default())) }
     pub fn add_path(&mut self, p: &std::path::Path) -> Result<u32, String> {
@@ -38,7 +48,8 @@ impl Bank {
     /// Add generated samples (stored as a 16-bit WAV source).
     pub fn add_pcm(&mut self, name: &str, p: &Pcm) -> u32 { let k = self.store(wav(p)); self.push(name, "wav", k, Edit::default()) }
     /// A new sound sharing `id`'s source with its own edit (split regions, duplicates).
-    pub fn derive(&mut self, id: u32, name: &str, edit: Edit) -> Option<u32> { let s = self.get(id)?; let (k, ext) = (s.key.clone(), s.ext.clone()); Some(self.push(name, &ext, k, edit)) }
+    pub fn derive(&mut self, id: u32, name: &str, edit: Edit) -> Option<u32> { let s = self.get(id)?; let (k, ext, o, f, t) = (s.key.clone(), s.ext.clone(), s.origin.clone(), s.folder.clone(), s.tags.clone());
+        let n = self.push(name, &ext, k, edit); if let Some(d) = self.sounds.last_mut() { d.origin = o; d.folder = f; d.tags = t; } Some(n) }
     pub fn remove(&mut self, id: u32) { self.sounds.retain(|s| s.id != id); self.cache.remove(&id); self.rev += 1; }
     /// The decoded source of a sound (decoded once per source).
     pub fn source(&mut self, id: u32) -> Option<Arc<Pcm>> {
@@ -52,7 +63,7 @@ impl Bank {
     /// Project files: `sounds.json` + one `sounds/<key>.<ext>` per distinct source.
     pub fn save_entries(&self) -> Vec<(String, Vec<u8>)> {
         if self.sounds.is_empty() { return vec![]; }
-        let meta: Vec<serde_json::Value> = self.sounds.iter().map(|s| serde_json::json!({"id": s.id, "name": s.name, "ext": s.ext, "key": s.key, "edit": s.edit})).collect();
+        let meta: Vec<serde_json::Value> = self.sounds.iter().map(|s| serde_json::json!({"id": s.id, "name": s.name, "ext": s.ext, "key": s.key, "edit": s.edit, "folder": s.folder, "tags": s.tags, "origin": s.origin, "note": s.note, "star": s.star})).collect();
         let mut out = vec![("sounds.json".to_string(), serde_json::to_vec(&serde_json::json!({"next_id": self.next_id, "sounds": meta})).unwrap_or_default())];
         let mut done = std::collections::HashSet::new();
         for s in &self.sounds { if done.insert(s.key.clone()) { if let Some(b) = self.src.get(&s.key) { out.push((format!("sounds/{}.{}", s.key, s.ext), b.to_vec())); } } }
@@ -63,7 +74,9 @@ impl Bank {
         for s in m["sounds"].as_array().cloned().unwrap_or_default() {
             let (id, key, ext) = (s["id"].as_u64().unwrap_or(0) as u32, s["key"].as_str().unwrap_or("").to_string(), s["ext"].as_str().unwrap_or("wav").to_string());
             let Some(b) = all.get(&format!("sounds/{key}.{ext}")) else { continue }; self.src.entry(key.clone()).or_insert_with(|| Arc::new(b.clone()));
-            self.sounds.push(Sound { id, name: s["name"].as_str().unwrap_or("sound").into(), ext, key, edit: serde_json::from_value(s["edit"].clone()).unwrap_or_default() }); }
+            let st = |k: &str| s[k].as_str().unwrap_or("").to_string();
+            self.sounds.push(Sound { id, name: s["name"].as_str().unwrap_or("sound").into(), ext, key, edit: serde_json::from_value(s["edit"].clone()).unwrap_or_default(), folder: st("folder"),
+                tags: s["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(), origin: st("origin"), note: st("note"), star: s["star"].as_bool().unwrap_or(false) }); }
         self.next_id = (m["next_id"].as_u64().unwrap_or(0) as u32).max(self.sounds.iter().map(|s| s.id).max().unwrap_or(0)); self.rev += 1;
     }
 }
@@ -73,6 +86,7 @@ pub fn render(src: &Pcm, e: &Edit) -> Pcm {
     let n = src.data.len(); let a = ((e.start.max(0.0) * src.rate) as usize).min(n); let b = if e.end > 0.0 { ((e.end * src.rate) as usize).clamp(a, n) } else { n };
     let mut d: Vec<f32> = src.data[a..b].to_vec(); if e.reverse { d.reverse(); }
     if e.pitch.abs() > 0.01 { let f = 2f32.powf(e.pitch / 12.0) as f64; let m = ((d.len() as f64) / f) as usize; d = (0..m).map(|i| { let x = i as f64 * f; let j = x as usize; let fr = (x - j as f64) as f32; let s0 = d.get(j).copied().unwrap_or(0.0); let s1 = d.get(j + 1).copied().unwrap_or(s0); s0 + (s1 - s0) * fr }).collect(); }
+    super::fx::apply_chain(&mut d, src.rate, &e.fx);
     let g = 10f32.powf(e.gain_db / 20.0); for v in d.iter_mut() { *v *= g; }
     if e.normalize { let pk = d.iter().fold(0f32, |m, v| m.max(v.abs())); if pk > 1e-6 { let k = 0.98 / pk; for v in d.iter_mut() { *v *= k; } } }
     let (fi, fo) = ((e.fade_in * src.rate) as usize, (e.fade_out * src.rate) as usize); let len = d.len();
@@ -86,6 +100,20 @@ pub fn wav(p: &Pcm) -> Vec<u8> {
     o.extend_from_slice(b"RIFF"); o.extend_from_slice(&((36 + n * 2) as u32).to_le_bytes()); o.extend_from_slice(b"WAVEfmt "); o.extend_from_slice(&16u32.to_le_bytes());
     o.extend_from_slice(&1u16.to_le_bytes()); o.extend_from_slice(&1u16.to_le_bytes()); o.extend_from_slice(&rate.to_le_bytes()); o.extend_from_slice(&(rate * 2).to_le_bytes()); o.extend_from_slice(&2u16.to_le_bytes()); o.extend_from_slice(&16u16.to_le_bytes());
     o.extend_from_slice(b"data"); o.extend_from_slice(&((n * 2) as u32).to_le_bytes()); for v in &p.data { o.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()); } o
+}
+/// 32-bit float mono WAV (studio takes).
+pub fn wav_f32(p: &Pcm) -> Vec<u8> {
+    let n = p.data.len(); let rate = p.rate.round() as u32; let mut o = Vec::with_capacity(44 + n * 4);
+    o.extend_from_slice(b"RIFF"); o.extend_from_slice(&((36 + n * 4) as u32).to_le_bytes()); o.extend_from_slice(b"WAVEfmt "); o.extend_from_slice(&16u32.to_le_bytes());
+    o.extend_from_slice(&3u16.to_le_bytes()); o.extend_from_slice(&1u16.to_le_bytes()); o.extend_from_slice(&rate.to_le_bytes()); o.extend_from_slice(&(rate * 4).to_le_bytes()); o.extend_from_slice(&4u16.to_le_bytes()); o.extend_from_slice(&32u16.to_le_bytes());
+    o.extend_from_slice(b"data"); o.extend_from_slice(&((n * 4) as u32).to_le_bytes()); for v in &p.data { o.extend_from_slice(&v.to_le_bytes()); } o
+}
+/// 24-bit mono WAV (studio exports).
+pub fn wav24(p: &Pcm) -> Vec<u8> {
+    let n = p.data.len(); let rate = p.rate.round() as u32; let mut o = Vec::with_capacity(44 + n * 3);
+    o.extend_from_slice(b"RIFF"); o.extend_from_slice(&((36 + n * 3) as u32).to_le_bytes()); o.extend_from_slice(b"WAVEfmt "); o.extend_from_slice(&16u32.to_le_bytes());
+    o.extend_from_slice(&1u16.to_le_bytes()); o.extend_from_slice(&1u16.to_le_bytes()); o.extend_from_slice(&rate.to_le_bytes()); o.extend_from_slice(&(rate * 3).to_le_bytes()); o.extend_from_slice(&3u16.to_le_bytes()); o.extend_from_slice(&24u16.to_le_bytes());
+    o.extend_from_slice(b"data"); o.extend_from_slice(&((n * 3) as u32).to_le_bytes()); for v in &p.data { let q = (v.clamp(-1.0, 1.0) * 8388607.0) as i32; o.extend_from_slice(&q.to_le_bytes()[..3]); } o
 }
 /// Regions (start, end in seconds) of sound separated by silence: `thresh_db` below peak counts as silence, a gap must last `min_gap` s,
 /// a region at least `min_len` s; each region is widened by `pad` s.

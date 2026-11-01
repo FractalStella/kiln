@@ -11,9 +11,11 @@ enum Garbage { Player(Box<SongPlayer>) }
 const CAP: usize = 2048;
 const HELD: usize = 64;
 /// `held`: players the UI has not collected yet (garbage queue full); retried every callback so nothing is freed on the audio thread.
-struct Audio { rx: Consumer<Cmd>, garb: Producer<Garbage>, held: Vec<Box<SongPlayer>>, player: Option<Box<SongPlayer>>, aud: TrackSynth, shared: Arc<Shared>, l: Vec<f32>, r: Vec<f32>, sr: f32 }
+struct Audio { rx: Consumer<Cmd>, garb: Producer<Garbage>, held: Vec<Box<SongPlayer>>, player: Option<Box<SongPlayer>>, aud: TrackSynth, shared: Arc<Shared>, l: Vec<f32>, r: Vec<f32>, sr: f32,
+    /// when the frame about to be rendered reaches the speakers (`sfx::now_ns`), set by the device callback before each `process`
+    heard_ns: u64 }
 impl Audio {
-    fn new(rx: Consumer<Cmd>, garb: Producer<Garbage>, shared: Arc<Shared>, sr: f32) -> Audio { Audio { rx, garb, held: Vec::with_capacity(HELD), player: None, aud: TrackSynth::new(vec![], 32, CAP), shared, l: vec![0.0; CAP], r: vec![0.0; CAP], sr } }
+    fn new(rx: Consumer<Cmd>, garb: Producer<Garbage>, shared: Arc<Shared>, sr: f32) -> Audio { Audio { rx, garb, held: Vec::with_capacity(HELD), player: None, aud: TrackSynth::new(vec![], 32, CAP), shared, l: vec![0.0; CAP], r: vec![0.0; CAP], sr, heard_ns: 0 } }
     /// Hand a finished player to the UI thread for freeing. Only when both the queue and the reserve are full is it dropped here (never in practice).
     fn trash(&mut self, p: Box<SongPlayer>) {
         if let Err(rtrb::PushError::Full(Garbage::Player(p))) = self.garb.push(Garbage::Player(p)) { if self.held.len() < HELD { self.held.push(p); } else { drop(p); } }
@@ -23,7 +25,9 @@ impl Audio {
         self.retry_trash();
         while let Ok(c) = self.rx.pop() {
             match c {
-                Cmd::Play(p) => { if let Some(old) = self.player.replace(p) { self.trash(old); } self.shared.playing.store(true, Ordering::Relaxed); }
+                Cmd::Play(p) => {
+                    let sh = &self.shared; sh.anchor_pos.store(p.position().to_bits(), Ordering::Relaxed); sh.anchor_ns.store(self.heard_ns, Ordering::Relaxed); sh.anchor_seq.fetch_add(1, Ordering::Release);
+                    if let Some(old) = self.player.replace(p) { self.trash(old); } self.shared.playing.store(true, Ordering::Relaxed); }
                 Cmd::Stop => { if let Some(old) = self.player.take() { self.trash(old); } self.shared.playing.store(false, Ordering::Relaxed); }
                 Cmd::Audition(ev) => self.aud.trigger(&ev, 0, self.sr),
                 Cmd::StopAudition => { for v in self.aud.voices.iter_mut() { *v = Voice::free_voice(); } }
@@ -77,7 +81,7 @@ impl Engine {
             let (Some(rx), Some(gtx)) = (rx.take(), gtx.take()) else { return };
             let mut a = Audio::new(rx, gtx, sh2, 44100.0);
             let mut next = std::time::Instant::now(); let step = std::time::Duration::from_secs_f64(512.0 / 44100.0);
-            while !stop2.load(Ordering::Relaxed) { a.process(512); next += step; let now = std::time::Instant::now(); if next > now { std::thread::sleep(next - now); } else { next = now; } }
+            while !stop2.load(Ordering::Relaxed) { a.heard_ns = crate::sfx::now_ns(); a.process(512); next += step; let now = std::time::Instant::now(); if next > now { std::thread::sleep(next - now); } else { next = now; } }
         });
         let (sample_rate, device, note) = match (h, rrx.recv_timeout(std::time::Duration::from_secs(5))) {
             (Ok(_), Ok(Ok((sr, name)))) => (sr, Some(name.clone()), format!("Audio: {name} @ {sr} Hz")),
@@ -113,10 +117,13 @@ fn open_stream(rx: &mut Option<Consumer<Cmd>>, gtx: &mut Option<Producer<Garbage
 }
 fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device, sc: cpal::StreamConfig, mut a: Audio, fault: Arc<Mutex<Option<String>>>) -> Result<cpal::Stream, String> {
     let ch = sc.channels as usize;
-    dev.build_output_stream(sc, move |data: &mut [T], _| {
+    let sr = sc.sample_rate as f64;
+    dev.build_output_stream(sc, move |data: &mut [T], info: &cpal::OutputCallbackInfo| {
+        // output latency as the driver reports it: how long until this buffer is heard
+        let ts = info.timestamp(); let delay = ts.playback.checked_duration_since(ts.callback).map_or(0, |d| d.as_nanos() as u64); let now = crate::sfx::now_ns();
         let frames = data.len() / ch; let mut done = 0;
         while done < frames {
-            let n = (frames - done).min(CAP); a.process(n);
+            let n = (frames - done).min(CAP); a.heard_ns = now + delay + (done as f64 / sr * 1e9) as u64; a.process(n);
             for k in 0..n { let o = (done + k) * ch; data[o] = T::from_sample(a.l[k]); if ch > 1 { data[o + 1] = T::from_sample(a.r[k]); for c in 2..ch { data[o + c] = T::from_sample(0.0f32); } } }
             done += n;
         }

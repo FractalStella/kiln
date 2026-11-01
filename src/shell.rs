@@ -8,13 +8,13 @@ use std::{collections::HashMap, path::{Path, PathBuf}, sync::{mpsc, Arc}, time::
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
 const RECENT_MAX: usize = 8;
-const N_TABS: usize = 12;
+const N_TABS: usize = 14;
 
 /// Tab constructors in rail order; also used to rebuild a tab that cannot `reset` itself.
 fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     match i {
         0 => Box::new(rig2d::Rig2d::new(g, rs)), 1 => build::new(g, rs), 2 => world::new(g, rs), 3 => animate::new(g, rs), 4 => paint::new(g, rs), 5 => generate::new(g, rs),
-        6 => patterns::new(g, rs), 7 => shaders::new(g, rs), 8 => nodes::new(g, rs), 9 => dialogue::new(g, rs), 10 => music::new(g, rs), _ => library::new(g, rs),
+        6 => patterns::new(g, rs), 7 => shaders::new(g, rs), 8 => nodes::new(g, rs), 9 => dialogue::new(g, rs), 10 => studio::new(g, rs), 11 => music::new(g, rs), 12 => music::new_daw(g, rs), _ => library::new(g, rs),
     }
 }
 
@@ -480,14 +480,14 @@ impl eframe::App for Shell {
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
-            None => { let tab = &mut self.tabs[cur]; crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
+            None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         });
         if self.crashed.is_none() { self.shell_undo_tick(ctx); }
         if crash_now { let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into()); self.crashed = Some((cur, msg)); self.autosave_now(true);
             notify(Level::Error, format!("{} hit a problem. Your project was saved for recovery; the other workspaces keep working.", self.tabs[cur].title())); }
         if self.crashed.is_some() && self.auto_shot.is_some() { ctx.request_repaint(); }   // scripted screenshots count frames
         match card { 1 => self.crashed = None, 2 => { self.tabs[cur] = make_tab(cur, &self.gpu, &self.rs); self.crashed = None; } _ => {} }
-        self.shared.sync_events();
+        self.shared.sync_events(); tabs::set_current_tab("");
         if let Some(t) = tabs::take_tab_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
         self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         // ---- project baseline + autosave (off the UI thread)

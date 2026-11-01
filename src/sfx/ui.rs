@@ -62,7 +62,7 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for (id, n) in &names { if ui.button(n).clicked() { let e = SfxEvent { id: super::next_id(evs), t: menu_t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 }; st.sel = Some(e.id); play::event(&e); evs.push(e); out.commit = true; close = true; } } });
                 if names.is_empty() { ui.label(egui::RichText::new("No sounds yet").weak()); }
                 ui.separator(); if ui.button("Import sound files...").clicked() { st.import = Some((pick_audio(ui.ctx()), menu_t)); close = true; }
-                if ui.button("Open the sound editor (Music > Sounds)").clicked() { crate::tabs::request_tab("music"); crate::tabs::mailbox::post("music", "view", "sounds".into()); close = true; } }
+                if ui.button("Open the sound editor (Studio > Sound bank)").clicked() { crate::tabs::request_tab("studio"); crate::tabs::mailbox::post("studio", "view", "bank".into()); close = true; } }
         }
         if close { ui.close(); }
     });
