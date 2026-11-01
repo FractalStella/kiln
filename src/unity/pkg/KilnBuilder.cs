@@ -137,7 +137,7 @@ namespace KilnTools
                 if (p.type == "tex" || !m.HasProperty(p.name) || p.v == null || p.v.Length == 0) continue;
                 switch (p.type)
                 {
-                    case "int": m.SetInteger(p.name, Mathf.RoundToInt(p.v[0])); break;
+                    case "int": m.SetInt(p.name, Mathf.RoundToInt(p.v[0])); break;
                     case "color": m.SetColor(p.name, new Color(p.v[0], p.v[1], p.v[2], p.v.Length > 3 ? p.v[3] : 1f)); break;
                     case "vector": m.SetVector(p.name, new Vector4(p.v[0], p.v.Length > 1 ? p.v[1] : 0f, p.v.Length > 2 ? p.v[2] : 0f, p.v.Length > 3 ? p.v[3] : 0f)); break;
                     default: m.SetFloat(p.name, p.v[0]); break;
@@ -304,7 +304,7 @@ namespace KilnTools
         static void AddEnvironment(GameObject root, KEnv e, KSetting[] settings = null)
         {
             var c = root.AddComponent<KilnEnvironment>();
-            if (settings != null) { var list = new List<KilnEnvironment.Setting>(); foreach (var s in settings) list.Add(new KilnEnvironment.Setting { name = s.name, type = s.type, v = s.v }); c.settings = list.ToArray(); }
+            if (settings != null) { var list = new List<KilnEnvironment.Setting>(); foreach (var item in settings) list.Add(new KilnEnvironment.Setting { name = item.name, type = item.type, v = item.v }); c.settings = list.ToArray(); }
             c.skyTop = C(e.skyTop); c.skyHorizon = C(e.skyHorizon); c.skyGround = C(e.skyGround); c.ambient = C(e.ambient) * e.ambientEnergy; c.ambient.a = 1f;
             c.fog = e.fog; c.fogMode = e.fogMode; c.fogColor = C(e.fogColor); c.fogNear = e.fogNear; c.fogFar = e.fogFar; c.fogDensity = e.fogDensity;
             if (!e.sun) return; var s = new GameObject("Sun"); s.transform.SetParent(root.transform, false); s.transform.rotation = Quaternion.LookRotation(V3(e.sunDir));
