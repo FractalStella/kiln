@@ -167,6 +167,13 @@ pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
         if on { let pts: Vec<Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y - (t * std::f32::consts::PI).sin() * 4.2) }).chain((0..=12).rev().map(|i| { let t = i as f32 / 12.0; pos2(c.x - 7.0 + 14.0 * t, c.y + (t * std::f32::consts::PI).sin() * 4.2) })).collect(); p.add(Shape::closed_line(pts, st)); p.circle_filled(c, 2.2, col); }
         else { p.line_segment([pos2(c.x - 7.0, c.y), pos2(c.x + 7.0, c.y)], st); p.line_segment([pos2(c.x - 5.0, c.y + 3.0), pos2(c.x + 5.0, c.y + 3.0)], Stroke::new(1.0, a(col, 120))); } })
 }
+/// Collider state of a mesh row: 0 none (dim outline), 1 mesh + collider (solid green block), 2 collider only (hollow green wire box).
+pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response {
+    icon_button(ui, tip, |p, c, hot| { let green = Color32::from_rgb(90, 225, 130); let col = match role { 0 => if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }, _ => green }; let st = Stroke::new(1.3, col);
+        let r = Rect::from_center_size(c, vec2(10.0, 10.0)); p.rect_stroke(r, 1.0, st, StrokeKind::Inside);
+        if role == 1 { p.rect_filled(r.shrink(2.5), 0.5, col); }
+        if role == 2 { p.line_segment([r.left_top(), r.right_bottom()], Stroke::new(1.0, col)); p.line_segment([r.right_top(), r.left_bottom()], Stroke::new(1.0, col)); } })
+}
 /// Padlock toggle.
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| { let col = if on { EMBER_HI } else if hot { BONE2 } else { Color32::from_rgb(88, 78, 62) }; let st = Stroke::new(1.3, col);

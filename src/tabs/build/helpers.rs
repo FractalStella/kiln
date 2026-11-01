@@ -35,9 +35,20 @@ pub fn bone_shape(len: f32) -> ([Vec3; 6], [[usize; 3]; 8]) {
     ([Vec3::ZERO, Vec3::new(w, r, 0.0), Vec3::new(0.0, r, w), Vec3::new(-w, r, 0.0), Vec3::new(0.0, r, -w), Vec3::new(0.0, l, 0.0)], [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1]])
 }
 
-pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &HashSet<ObjId>) -> HelperGeo {
+pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &HashSet<ObjId>, colliders: bool) -> HelperGeo {
     let mut g = HelperGeo::default();
     for (i, o) in s.objects.iter().enumerate() {
+        // collider-only meshes are not drawn as models, so they always show as a wire cage; the other colliders on request
+        if vis[i] && o.is_mesh() && (o.collision.role() == 2 || (colliders && o.collision.role() == 1)) {
+            let col = if o.collision.role() == 2 { [0.35, 1.0, 0.55, 0.95] } else { [0.35, 1.0, 0.55, 0.45] };
+            for f in &o.mesh.faces { let p: Vec<Vec3> = f.v.iter().map(|v| world[i].transform_point3(Vec3::from(o.mesh.verts[*v as usize]))).collect(); for k in 0..p.len() { line(&mut g.lines, p[k], p[(k + 1) % p.len()], col); } }
+        }
+        if vis[i] && o.is_mesh() && !o.mesh.verts.is_empty() { if let Some(f) = &o.fog {
+            // the exported volume is the mesh's bounds, so that is what gets drawn
+            let (mn, mx) = BuildScene::local_bounds(o); let c = [f.color[0], f.color[1], f.color[2], 0.95]; let m = &world[i];
+            if f.ellipsoid { let e = *m * Mat4::from_translation((mn + mx) * 0.5) * Mat4::from_scale(((mx - mn) * 0.5).max(Vec3::splat(0.001))); for a in 0..3 { circle(&mut g.lines, &e, a, 1.0, c); } }
+            else { let p = |k: usize| m.transform_point3(Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z })); for k in 0..8usize { for b in [1usize, 2, 4] { if k & b == 0 { line(&mut g.lines, p(k), p(k | b), c); } } } }
+        } }
         if !vis[i] || o.is_mesh() { continue; }
         let m = &world[i]; let sel = selected.contains(&o.id);
         match o.kind {

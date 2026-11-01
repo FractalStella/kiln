@@ -258,7 +258,9 @@ impl Shell {
     fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now(); let (mut entries, texs) = self.collect_entries(); entries.extend(encode_shared(texs));
         match project::write_zip(&path, &entries) {
-            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); self.prefs.add_recent(&path); self.project_path = Some(path); self.mark_clean_soon(); self.poll_autosave(true); self.remove_own_autosave(); true }
+            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); self.prefs.add_recent(&path); self.project_path = Some(path); self.mark_clean_soon(); self.poll_autosave(true); self.remove_own_autosave();
+                for i in 0..self.tabs.len() { let mut cx = cx!(self, 0.0); let tab = &mut self.tabs[i]; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() { notify(Level::Error, format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title())); } }
+                true }
             Err(e) => { notify(Level::Error, format!("Save failed: {e}")); false }
         }
     }

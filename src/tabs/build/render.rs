@@ -83,9 +83,9 @@ struct Pipes {
 }
 
 /// Everything the renderer needs to know about the view for one frame.
-pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool,
+pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool, /** wire cage over meshes that also have a collider (collider-only meshes always show one) */ pub colliders: bool,
     /** whole-picture look run over the rendered scene (Screen FX stack); helpers and edit overlays are drawn on top, unfiltered */ pub filter: Option<crate::screenfx::FxStack>, /** stack-level enable of `filter` (keeps the items' own on/off) */ pub filter_on: bool }
-impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, filter: None, filter_on: true } } }
+impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, colliders: false, filter: None, filter_on: true } } }
 impl ViewOpts {
     /// The filter that is actually applied (enabled and with at least one active effect).
     pub fn active_filter(&self) -> Option<&crate::screenfx::FxStack> { self.filter.as_ref().filter(|s| self.filter_on && s.any_active()) }
@@ -131,7 +131,7 @@ pub struct Renderer {
     meshes: HashMap<ObjId, GpuMesh>, mesh_epoch: u32, overlays: HashMap<ObjId, Overlay>,
     bundle: Option<wgpu::RenderBundle>, bundle_key: (u64, u64, u32, u32, u32, bool, u64), inst_key: (u64, u64), pl_scene: wgpu::PipelineLayout, x: ext::Ext,
     world: Vec<Mat4>, vis: Vec<bool>, lights: Vec<([f32; 4], [f32; 4], [f32; 4])>,
-    help_key: (u64, u64, u64), hb: [HBuf; 4], tb: [HBuf; 4], target: Option<Target>, pub tex_id: Option<egui::TextureId>, tex_filter: wgpu::FilterMode,
+    help_key: (u64, u64, u64, bool), hb: [HBuf; 4], tb: [HBuf; 4], target: Option<Target>, pub tex_id: Option<egui::TextureId>, tex_filter: wgpu::FilterMode,
     pub stats: Stats,
     id_tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView, u32, u32)>,
     /// view filter (see `Post`), the composite pipelines [1x, 4x MSAA] and their layout
@@ -219,7 +219,7 @@ impl Renderer {
             fragment: Some(wgpu::FragmentState { module: &m_blit, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: COLOR_FMT, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None }));
         let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
             dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
-            world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
+            world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0, false), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
             stats: Stats::default(), id_tex: None, post: None, bgl_blit, blit, skin_key: (0, 0, 0), skin_warned: HashSet::new() };
         r.default_mat = Some(r.make_mat(&Material::new(0, "default", None), None, [0.82, 0.8, 0.76]));
         r
@@ -425,9 +425,9 @@ impl Renderer {
         let key = (scene.sgen, self.mat_sig, msaa, self.mesh_epoch, self.inst_epoch, view.psx, self.x.mat_gen);
         if self.bundle.is_none() || self.bundle_key != key { self.ensure_custom_pipes(msaa); self.record_bundle(scene, msaa); self.bundle_key = key; self.stats.bundle_rebuilds += 1; }
         // helper geometry
-        let hk = (scene.sgen, scene.xgen, fp.sel.rev);
+        let hk = (scene.sgen, scene.xgen, fp.sel.rev, view.colliders);
         if hk != self.help_key {
-            let selset: HashSet<ObjId> = fp.sel.objs.iter().copied().collect(); let geo = build_helpers(scene, &self.world, &self.vis, &selset);
+            let selset: HashSet<ObjId> = fp.sel.objs.iter().copied().collect(); let geo = build_helpers(scene, &self.world, &self.vis, &selset, view.colliders);
             self.hb[0].upload(&self.g, &geo.lines); self.hb[1].upload(&self.g, &geo.tris); self.hb[2].upload(&self.g, &geo.lines_top); self.hb[3].upload(&self.g, &geo.tris_top); self.help_key = hk;
         }
         let t = fp.transient; self.tb[0].upload(&self.g, &t.lines); self.tb[1].upload(&self.g, &t.tris); self.tb[2].upload(&self.g, &t.lines_top); self.tb[3].upload(&self.g, &t.tris_top);
@@ -499,7 +499,7 @@ impl Renderer {
         let mut groups = 0u32; let mut tris = 0u64;
         for pass in 0..3 {
             for (i, o) in scene.objects.iter().enumerate() {
-                if !self.vis[i] || !o.is_mesh() { continue; }
+                if !self.vis[i] || !o.is_mesh() || o.collision.role() == 2 || o.fog.is_some() { continue; }
                 let Some(gm) = self.meshes.get(&o.id) else { continue }; let Some(vb) = &gm.vb else { continue };
                 let mut bound = false;
                 for gr in &gm.groups {

@@ -145,6 +145,8 @@ pub trait Tab: AsAnyMut {
     /// Project IO: named binary entries stored (namespaced by tab id) inside the `.kiln` zip.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![] }
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    /// The project was just written by an explicit save (never autosave).
+    fn after_save(&mut self, _cx: &mut TabCtx) {}
     /// Forget the current project (New project, and before every project open so tabs the file has no entries for do not keep old data).
     /// Return true when the tab cleared itself. The default returns false, and the shell then REBUILDS the tab from its constructor, which is
     /// always correct but loses view state and GPU caches; implement this to do better. Called with the shared library already reset.

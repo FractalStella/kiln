@@ -37,6 +37,7 @@ fn plain_names(scene: &BuildScene) -> HashMap<ObjId, String> {
     m
 }
 pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Result<Vec<u8>> {
+    if let Some(s) = without_fog(scene) { return export_glb_for(&s, shared, godot); }
     let names = if godot { export_names(scene) } else { plain_names(scene) }; let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut nodes: Vec<Value> = vec![]; let mut meshes = vec![]; let mut materials: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut lights: Vec<Value> = vec![]; let mut cameras: Vec<Value> = vec![];
     // textures (PNG encode in parallel) + materials
@@ -193,13 +194,36 @@ fn sfx_clips(scene: &BuildScene) -> Vec<(String, &[crate::sfx::SfxEvent])> { sce
 fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name)) }
 /// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script, plus `shaders/*.gdshader` and
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
+/// The scene minus its fog walls (children keep their world transform), or None if it has none.
+fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
+    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some()).map(|o| o.id).collect(); if ids.is_empty() { return None; }
+    let mut c = scene.clone(); c.delete_objects(&ids); Some(c)
+}
+/// Fog walls as .tscn text: (sub resources, nodes, number of sub resources). Hidden ones are left out.
+fn fog_nodes(scene: &BuildScene) -> (String, String, usize) {
+    let (world, vis) = (scene.world_matrices(), scene.effective_visible()); let mut used: HashSet<String> = ["Level", "Sun", "WorldEnvironment"].map(String::from).into();
+    let (mut subs, mut nodes, mut k) = (String::new(), String::new(), 0usize);
+    for (i, o) in scene.objects.iter().enumerate() { let Some(f) = &o.fog else { continue }; if !vis[i] || o.mesh.verts.is_empty() { continue; }
+        let (mn, mx) = BuildScene::local_bounds(o); let (s, r, _) = world[i].to_scale_rotation_translation(); let size = ((mx - mn) * s).abs().max(Vec3::splat(0.01)); let at = world[i].transform_point3((mn + mx) * 0.5);
+        let b = glam::Mat3::from_quat(r); let (x, y, z) = (b.x_axis, b.y_axis, b.z_axis); let basis = [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", ");
+        let v3 = format!("Vector3({}, {}, {})", num(size.x), num(size.y), num(size.z));
+        let base = slug(&o.name); let (mut n, mut c) = (base.clone(), 1); while !used.insert(n.clone()) { c += 1; n = format!("{base}_{c}"); }
+        subs += &format!("[sub_resource type=\"FogMaterial\" id=\"fog_m{k}\"]\ndensity = {}\nalbedo = {}\nedge_fade = {}\n\n[sub_resource type=\"BoxShape3D\" id=\"fog_s{k}\"]\nsize = {v3}\n\n", num(f.density), col(f.color), num(f.edge));
+        nodes += &format!("\n[node name=\"{n}\" type=\"Area3D\" parent=\".\"]\ntransform = Transform3D({basis}, {}, {}, {})\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"{n}\"]\nshape = SubResource(\"fog_s{k}\")\n\n[node name=\"Fog\" type=\"FogVolume\" parent=\"{n}\"]\nsize = {v3}\nshape = {}\nmaterial = SubResource(\"fog_m{k}\")\n", num(at.x), num(at.y), num(at.z), if f.ellipsoid { 0 } else { 3 });
+        if f.blocks { nodes += &format!("\n[node name=\"Body\" type=\"StaticBody3D\" parent=\"{n}\"]\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"{n}/Body\"]\nshape = SubResource(\"fog_s{k}\")\n"); }
+        k += 2;
+    }
+    (subs, nodes, k)
+}
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    let (fog_subs, fog_tscn, fog_n) = fog_nodes(scene); let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene);
     // the project root is "res://": joined as "res:/" + "/name" (a plain trim would give "res:///name")
     let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/" } else { r } };
     let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
     let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
     for m in &scene.materials { for (n, b) in material_files(m, shared, &shaders, res)? { if seen_file.insert(n.clone()) { files.push((n, b)); } } if custom_kind(m, &shaders).is_some() { custom_mats.push(m); } }
-    files.push((format!("{base}_env.tres"), env_tres(&scene.env).into_bytes())); files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
+    // volumes only: global density 0 keeps the rest of the level clear
+    let vol = if fog_n > 0 { "\nvolumetric_fog_enabled = true\nvolumetric_fog_density = 0.0\n" } else { "" }; files.push((format!("{base}_env.tres"), format!("{}{vol}", env_tres(&scene.env)).into_bytes())); files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
     // clip sounds: the audio files plus the runtime script on the scene root (it finds the Kiln_SFX table and the AnimationPlayer)
     let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
     if let Some(sf) = &sfx { files.extend(sf.iter().cloned()); files.push(("kiln_fx.gd".into(), crate::export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
@@ -217,7 +241,8 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     nodes += "\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n";
     if e.sun.on { let d = e.sun_dir(); let z = -d.normalize(); let x = Vec3::Y.cross(z).normalize_or_zero(); let y = z.cross(x);
         nodes += &format!("\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D({}, 0, 10, 0)\nlight_color = {}\nlight_energy = {}\nshadow_enabled = true\n", [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", "), col(e.sun.color), num(e.sun.energy)); }
-    files.push((format!("{base}.tscn"), format!("[gd_scene load_steps={} format=3]\n\n{}\n\n{nodes}", ext.len() + 1, ext.join("\n")).into_bytes()));
+    nodes += &fog_tscn;
+    files.push((format!("{base}.tscn"), format!("[gd_scene load_steps={} format=3]\n\n{}\n\n{fog_subs}{nodes}", ext.len() + fog_n + 1, ext.join("\n")).into_bytes()));
     Ok(files)
 }
 

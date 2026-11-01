@@ -41,12 +41,24 @@ pub enum Collision { None, Trimesh, Convex, ColOnly, ConvColOnly }
 impl Collision {
     pub const ALL: [Collision; 5] = [Collision::None, Collision::Trimesh, Collision::Convex, Collision::ColOnly, Collision::ConvColOnly];
     pub fn suffix(self) -> &'static str { match self { Collision::None => "", Collision::Trimesh => "-col", Collision::Convex => "-convcol", Collision::ColOnly => "-colonly", Collision::ConvColOnly => "-convcolonly" } }
-    pub fn label(self) -> &'static str { match self { Collision::None => "none", Collision::Trimesh => "trimesh  (-col)", Collision::Convex => "convex  (-convcol)", Collision::ColOnly => "collision only (-colonly)", Collision::ConvColOnly => "convex only (-convcolonly)" } }
+    pub fn label(self) -> &'static str { match self { Collision::None => "No collider", Collision::Trimesh => "Mesh + collider (-col)", Collision::Convex => "Mesh + convex collider (-convcol)", Collision::ColOnly => "Collider only (-colonly)", Collision::ConvColOnly => "Convex collider only (-convcolonly)" } }
+    /// 0 = no collider, 1 = visible mesh + collider, 2 = collider only (invisible in game).
+    pub fn role(self) -> u8 { match self { Collision::None => 0, Collision::Trimesh | Collision::Convex => 1, Collision::ColOnly | Collision::ConvColOnly => 2 } }
+    pub fn convex(self) -> bool { matches!(self, Collision::Convex | Collision::ConvColOnly) }
+    fn parts(role: u8, convex: bool) -> Collision { match (role, convex) { (1, false) => Collision::Trimesh, (1, true) => Collision::Convex, (2, false) => Collision::ColOnly, (2, true) => Collision::ConvColOnly, _ => Collision::None } }
+    pub fn with_role(self, role: u8) -> Collision { Self::parts(role, self.convex()) }
+    /// No effect while there is no collider.
+    pub fn with_convex(self, convex: bool) -> Collision { Self::parts(self.role(), convex) }
 }
 
 /// A shape key (morph target): absolute vertex positions, must match the mesh's vertex count.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Morph { pub name: String, pub weight: f32, #[serde(skip)] pub verts: Vec<P3> }
+
+/// A mesh turned into a fog wall: exported to Godot as Area3D + FogVolume sized to the mesh's bounds, never as a model.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FogVol { pub color: [f32; 3], pub density: f32, pub edge: f32, pub ellipsoid: bool, pub blocks: bool }
+impl Default for FogVol { fn default() -> Self { FogVol { color: [0.8, 0.85, 0.9], density: 1.0, edge: 0.1, ellipsoid: false, blocks: false } } }
 
 /// glTF-style skin of a mesh: per welded vertex up to four joints (indices into `joints`) with weights; `ibm[i]` = inverse bind matrix of `joints[i]` (column-major).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -71,12 +83,13 @@ pub struct Object {
     pub morphs: Vec<Morph>,
     /// Imported glTF skin (deformed on the GPU in the viewport by the joint objects' poses). Additive: absent in older projects.
     #[serde(default)] pub skin: Option<Skin>,
+    #[serde(default)] pub fog: Option<FogVol>,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
-        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, props: Default::default(),
+        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, props: Default::default(),
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
@@ -146,6 +159,9 @@ pub struct BuildScene {
     pub env: Env,
     /// ANIMATE tab: animation clips (object / bone / shape-key tracks). Additive: absent in older projects.
     #[serde(default)] pub anims: Vec<crate::tabs::animate::clip::Anim>,
+    /// Folder of the last Godot bundle export, and whether saving the project re-exports into it. Not undoable (see `BuildTab::restore`).
+    #[serde(default)] pub godot_dir: Option<std::path::PathBuf>,
+    #[serde(default)] pub godot_sync: bool,
     pub next_obj: ObjId, pub next_mat: MatId,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
     #[serde(skip, default = "next_gen")] pub xgen: u64,
@@ -154,7 +170,7 @@ pub struct BuildScene {
     #[serde(skip)] name_next: HashMap<String, u32>,
 }
 impl Default for BuildScene {
-    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
 }
 
 impl BuildScene {
@@ -229,6 +245,10 @@ impl BuildScene {
             }
         }
         w.into_iter().map(|m| m.unwrap_or(Mat4::IDENTITY)).collect()
+    }
+    /// Local-space bounding box of a mesh object.
+    pub fn local_bounds(o: &Object) -> (glam::Vec3, glam::Vec3) {
+        o.mesh.verts.iter().map(|p| glam::Vec3::from(*p)).fold((glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN)), |(a, b), p| (a.min(p), b.max(p)))
     }
     pub fn world_of(&self, id: ObjId) -> Mat4 {
         let mut m = Mat4::IDENTITY; let mut cur = self.obj(id); let mut n = 0;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and installs the native (Rust + wgpu) Kiln for the current user as `kiln-native`.
-set -e
+set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 source "$HOME/.cargo/env" 2>/dev/null || true
 (cd "$SRC" && cargo build --release 2>&1 | tail -2)

@@ -56,7 +56,7 @@ impl BuildTab {
         if self.undo.get(self.undo_idx).is_some_and(|p| scene.fix_skins(&p.scene)) { self.toast("Skin updated: weights / joints adjusted to the edit"); }
         self.sel.validate(scene); self.push_snap(scene, label);
     }
-    fn restore(&mut self, scene: &mut BuildScene, i: usize) { *scene = self.undo[i].scene.clone(); scene.reindex(); scene.touch(); self.sel.validate(scene); self.key = (scene.sgen, scene.xgen); self.toast(format!("{}", self.undo[i].label)); }
+    fn restore(&mut self, scene: &mut BuildScene, i: usize) { let godot = (scene.godot_dir.take(), scene.godot_sync); *scene = self.undo[i].scene.clone(); (scene.godot_dir, scene.godot_sync) = godot; scene.reindex(); scene.touch(); self.sel.validate(scene); self.key = (scene.sgen, scene.xgen); self.toast(format!("{}", self.undo[i].label)); }
     fn do_undo(&mut self, scene: &mut BuildScene) { if self.undo_idx > 0 { self.undo_idx -= 1; self.restore(scene, self.undo_idx); } }
     fn do_redo(&mut self, scene: &mut BuildScene) { if self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; self.restore(scene, self.undo_idx); } }
     fn toast(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())); }
