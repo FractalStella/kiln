@@ -3,6 +3,10 @@ name = "kiln-rs"
 version = "0.6.0"
 edition = "2024"
 
+[features]
+# Test and scripting hooks (KILN_* variables, --shot, --probe, --auto-shot). Off in shipped builds.
+dev = []
+
 [dependencies]
 ab_glyph = "0.2"
 anyhow = "1.0.104"

@@ -67,7 +67,7 @@ impl Rig2d {
             let sc = |p: &Prop| match only { None => true, Some(Only::Node(n)) => p.node() == Some(n) || matches!(p, Prop::Effect(s) if s.starts_with(&format!("fx{n}."))), Some(Only::Bone(b)) => matches!(p, Prop::Bone { id, .. } if *id == b) };
             dr.record(i, j, deltas, &sc) };
         if let Some((_, _, nb)) = &self.dr.neutral { if let Some(d) = self.doc.as_mut() { nb.restore(d); } }
-        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = if n == 0 { "Nothing changed since posing started: keyforms at this position were cleared".into() } else { format!("recorded {n} property delta(s) at the current key position") };
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = if n == 0 { "Nothing changed since posing started: keyforms at this position were cleared".into() } else { crate::pl(format!("recorded {n} property delta(s) at the current key position")) };
     }
 
     // ------------------------------------------------------------ window

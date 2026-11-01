@@ -140,7 +140,7 @@ impl Rig2d {
         if let Some(doc) = self.doc.as_mut() { doc.ext.bends.push(b); }
         self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); let sharp = self.sharp; let (refit, kept) = self.fit_hole_mesh(id, thick, sharp); self.tool = Tool::Select;
         let mut notes = String::new();
-        if refit > 0 { notes.push_str(&format!(" Re-meshed {refit} layer(s) with a tight mesh around their visible pixels so they bend cleanly (their mesh shape was rebuilt{}).", if self.doc.as_ref().is_some_and(|d| d.is_bound(id) || !d.bones.is_empty()) { "; skinned layers were re-weighted automatically" } else { "" })); }
+        if refit > 0 { notes.push_str(&crate::pl(format!(" Re-meshed {refit} layer(s) with a tight mesh around their visible pixels so they bend cleanly (their mesh shape was rebuilt{}).", if self.doc.as_ref().is_some_and(|d| d.is_bound(id) || !d.bones.is_empty()) { "; skinned layers were re-weighted automatically" } else { "" }))); }
         if !kept.is_empty() { notes.push_str(&format!(" Kept the mesh of {} (it has deform keys, drive shapes or a hand-edited shape) - if it bends coarsely, give it more mesh detail in Mesh & skin.", kept.join(", "))); }
         self.status = format!("Hole made.{notes} Now move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole (Shift-drag when they sit on the object).");
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
@@ -328,7 +328,7 @@ impl Rig2d {
             Some(0) => { let all: Vec<u32> = self.doc.as_ref().unwrap().bones.iter().map(|b| b.id).collect(); let ticked: Vec<u32> = all.iter().copied().filter(|b| self.bind_set.contains(b)).collect(); let set = if ticked.is_empty() { all } else { ticked };
                 let sh = self.sharp; let tg = self.layers_under(&self.bind_targets(id)); let mut n = 0;
                 if let Some(d) = self.doc.as_mut() { for t in &tg { if !d.ext.scene.attach.contains_key(t) { d.auto_bind(*t, &set, sh); n += 1; } } }
-                self.status = format!("Bound {n} layer(s) to {} bone(s) - Weights tool (W) to refine", set.len()); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+                self.status = crate::pl(format!("Bound {n} layer(s) to {} bone(s) - Weights tool (W) to refine", set.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             Some(1) => self.tool = Tool::Mesh, Some(2) => self.tool = Tool::Mask, Some(3) => self.tool = Tool::Hole,
             Some(4) => self.set_visible(id, hidden), Some(5) => self.set_locks(&[id], &[], !locked), Some(6) => self.duplicate_selection(), Some(7) => self.request_delete(),
             _ => {}

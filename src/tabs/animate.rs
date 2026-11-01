@@ -127,7 +127,7 @@ impl AnimateTab {
             for c in [Chan::Pos, Chan::Rot, Chan::Scl].into_iter().chain(morphs.into_iter().map(Chan::Morph)) { let v = trs_of(&po, &c); self.key_chan(s, id, &c, v); }
             n += 1;
         }
-        if n > 0 { self.touch(s); self.commit(s); self.toast(format!("keyed {n} object(s) at {:.2}s", self.time)); }
+        if n > 0 { self.touch(s); self.commit(s); self.toast(crate::pl(format!("keyed {n} object(s) at {:.2}s", self.time))); }
     }
     /// After the posed clone was edited (gizmo / inspector): key every channel that now differs from the evaluated value.
     fn commit_live(&mut self, s: &mut BuildScene, ids: &[ObjId]) {
@@ -145,10 +145,10 @@ impl AnimateTab {
         if self.selkeys.is_empty() { return; } let sel = std::mem::take(&mut self.selkeys);
         if let Some(a) = self.anim_mut(s) { a.delete_keys(&sel); } self.touch(s); self.commit(s);
     }
-    fn do_copy(&mut self, s: &BuildScene) { if let Some(a) = self.anim(s) { self.clipboard = a.copy_keys(&self.selkeys); let n = self.clipboard.len(); self.toast(format!("copied {n} key(s)")); } }
+    fn do_copy(&mut self, s: &BuildScene) { if let Some(a) = self.anim(s) { self.clipboard = a.copy_keys(&self.selkeys); let n = self.clipboard.len(); self.toast(crate::pl(format!("copied {n} key(s)"))); } }
     fn do_paste(&mut self, s: &mut BuildScene) {
         if self.clipboard.is_empty() { return; } let (t, clip, onto) = (self.time, self.clipboard.clone(), self.sel.active());
-        let ids = self.anim_mut(s).map(|a| a.paste_keys(&clip, t, onto)).unwrap_or_default(); self.selkeys = ids.into_iter().collect(); self.touch(s); self.commit(s); self.toast(format!("pasted {} key(s)", self.clipboard.len()));
+        let ids = self.anim_mut(s).map(|a| a.paste_keys(&clip, t, onto)).unwrap_or_default(); self.selkeys = ids.into_iter().collect(); self.touch(s); self.commit(s); self.toast(crate::pl(format!("pasted {} key(s)", self.clipboard.len())));
     }
 
     // ------------------------------------------------------------ input
@@ -395,7 +395,7 @@ impl AnimateTab {
         if resp.secondary_clicked() { if let Some(p) = ptr { if let Some((ri, k)) = hit_key(p) { if !self.selkeys.contains(&k) { select_key(self, ri, &k, false); } } } }
         let mut act: Option<u8> = None; let mut ease: Option<Ease> = None;
         resp.context_menu(|ui| { if self.selkeys.is_empty() { ui.label("right-click a key"); } else {
-            ui.label(format!("{} key(s)", self.selkeys.len())); for e in Ease::ALL { if ui.button(format!("ease: {}", e.label())).clicked() { ease = Some(e); ui.close(); } }
+            ui.label(crate::pl(format!("{} key(s)", self.selkeys.len()))); for e in Ease::ALL { if ui.button(format!("ease: {}", e.label())).clicked() { ease = Some(e); ui.close(); } }
             ui.separator(); if ui.button("Copy").clicked() { act = Some(0); ui.close(); } if ui.button("Delete").clicked() { act = Some(1); ui.close(); } }
             if !self.clipboard.is_empty() && ui.button("Paste at playhead").clicked() { act = Some(2); ui.close(); } });
         if let Some(e) = ease { let sel = self.selkeys.clone(); if let Some(an) = self.anim_mut(real) { an.set_ease(&sel, e); } self.touch(real); self.commit(real); }
@@ -482,7 +482,7 @@ impl AnimateTab {
         let jl = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize; let j: serde_json::Value = serde_json::from_slice(&glb[20..20 + jl]).unwrap();
         let names: Vec<String> = j["animations"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_string()).collect(); assert_eq!(names, vec!["walk-loop", "wave"], "{names:?}");
         let chans = j["animations"][0]["channels"].as_array().unwrap(); assert!(chans.iter().any(|c| c["target"]["path"] == "weights") && chans.iter().any(|c| c["target"]["path"] == "rotation") && chans.iter().any(|c| c["target"]["path"] == "translation"));
-        if let Ok(p) = std::env::var("KILN_EXPORT") { let _ = std::fs::write(&p, &glb); }
+        if let Ok(p) = crate::dev_env("KILN_EXPORT") { let _ = std::fs::write(&p, &glb); }
         // project round trip keeps the clips (they are part of the Build scene)
         let e: HashMap<String, Vec<u8>> = s.to_entries().into_iter().collect(); let r = BuildScene::from_entries(&e).unwrap(); assert_eq!(r.anims.len(), 2); assert_eq!(r.anims[0].key_count(), s.anims[0].key_count());
         s.touch_xf(); self.base_key = (s.sgen, s.xgen);

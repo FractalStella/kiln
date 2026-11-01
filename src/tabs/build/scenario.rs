@@ -48,7 +48,7 @@ impl BuildTab {
             assert_eq!(at(10, 10), [255, 0, 0, 255]); assert_eq!(at(9, 11), [255, 0, 0, 255]); assert_eq!(at(20, 20), [0xc9, 0xc1, 0xae, 255]); println!("scenario: GPU paint dab ok (texel 10,10 = red, outside untouched)");
             cx.shared.update_texture(tex, 64, 64, px); self.r.paint_begin(&cx.shared.texture(tex).unwrap().clone()); self.r.paint_apply(&[modelpaint::Dab::brush(10.5, 10.5, 1.0, 1.0, false)], [0.0; 3], true); let (_, _, _, px2) = self.r.paint_end().unwrap(); assert_eq!(px2[(10 * 64 + 10) * 4 + 3], 0, "erase clears alpha");
             scene.delete_objects(&[bx].into());
-            if std::env::var("KILN_SHADER").is_ok() {
+            if crate::dev_env("KILN_SHADER").is_ok() {
                 crate::tabs::shaders::publish_shaders(&[crate::tabs::shaders::ShaderDef::new("Water", "water"), crate::tabs::shaders::ShaderDef::new("Lava", "lava")]);
                 let (_, list) = crate::tabs::shaders::published_shaders(); let wt = scene.new_material("water", Some(scene.materials[0].tex.unwrap())); scene.mat_mut(wt).unwrap().shader_id = Some(list[0].id.clone());
                 let lv = scene.new_material("lava", Some(scene.materials[0].tex.unwrap())); scene.mat_mut(lv).unwrap().shader_id = Some(list[1].id.clone());
@@ -58,27 +58,27 @@ impl BuildTab {
                 for (pre, mm) in [("Torus", wt), ("Pillar", lv), ("Rock", an)] { for o in scene.objects.iter_mut().filter(|o| o.name.starts_with(pre) && o.is_mesh()) { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(mm); } } }
                 let files = glb::godot_bundle(scene, cx.shared, "res://levels/t").unwrap(); let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect(); println!("scenario: bundle files {names:?}");
                 assert!(names.iter().any(|n| n.ends_with(".gdshader")) && names.iter().any(|n| n.starts_with("materials/") && n.ends_with(".tres")) && names.iter().any(|n| n.contains("_anim.gdshader")));
-                if let Ok(d) = std::env::var("KILN_BUNDLE") { for (n, b) in &files { let p = std::path::Path::new(&d).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); } println!("scenario: bundle written to {d}"); }
+                if let Ok(d) = crate::dev_env("KILN_BUNDLE") { for (n, b) in &files { let p = std::path::Path::new(&d).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); } println!("scenario: bundle written to {d}"); }
             }
-            if std::env::var("KILN_MORPH").is_ok() { if let Some(o) = scene.objects.iter_mut().find(|o| o.name.starts_with("Pillar")) { let v: Vec<_> = o.mesh.verts.iter().map(|p| [p[0] * 2.5, p[1], p[2] * 2.5]).collect(); o.morphs.push(Morph { name: "Fat".into(), weight: 0.8, verts: v }); o.rev = next_gen(); } scene.touch(); }
-            if let Ok(list) = std::env::var("KILN_IMPORT") { for f in list.split(':') { let (mut s3, mut sh3) = (BuildScene::default(), Shared::default()); let t = Instant::now(); match import::import_file(&mut s3, &mut sh3, std::path::Path::new(f)) { Ok((r, _)) => println!("import {f}: {} in {:?}", r.summary(), t.elapsed()), Err(e) => println!("import {f}: FAILED {e}") } } }
+            if crate::dev_env("KILN_MORPH").is_ok() { if let Some(o) = scene.objects.iter_mut().find(|o| o.name.starts_with("Pillar")) { let v: Vec<_> = o.mesh.verts.iter().map(|p| [p[0] * 2.5, p[1], p[2] * 2.5]).collect(); o.morphs.push(Morph { name: "Fat".into(), weight: 0.8, verts: v }); o.rev = next_gen(); } scene.touch(); }
+            if let Ok(list) = crate::dev_env("KILN_IMPORT") { for f in list.split(':') { let (mut s3, mut sh3) = (BuildScene::default(), Shared::default()); let t = Instant::now(); match import::import_file(&mut s3, &mut sh3, std::path::Path::new(f)) { Ok((r, _)) => println!("import {f}: {} in {:?}", r.summary(), t.elapsed()), Err(e) => println!("import {f}: FAILED {e}") } } }
             self.selftest = 1; scene.touch();
         }
         // optional stress scene
-        if let Some(n) = std::env::var("KILN_STRESS").ok().and_then(|v| v.parse::<usize>().ok()) {
+        if let Some(n) = crate::dev_env("KILN_STRESS").ok().and_then(|v| v.parse::<usize>().ok()) {
             let t = Instant::now(); let side = (n as f32).sqrt().ceil() as usize;
             for i in 0..n { let id = scene.add_mesh_object("S", emesh::make_cylinder(0.4, 1.0 + (i % 5) as f32 * 0.3, 8, true, true, None)); let o = scene.obj_mut(id).unwrap(); o.pos = [(i % side) as f32 * 1.2 - side as f32 * 0.6, 0.5, (i / side) as f32 * 1.2 - 40.0]; for f in o.mesh_mut().faces.iter_mut() { f.m = m; } }
             println!("scenario: stress added {n} objects in {:?}", t.elapsed());
         }
-        if let Ok(p) = std::env::var("KILN_EXPORT") { let t = Instant::now(); let b = glb::export_glb(scene, cx.shared).unwrap(); std::fs::write(&p, &b).unwrap(); println!("scenario: exported {} ({} KB) in {:?}", p, b.len() / 1024, t.elapsed()); }
+        if let Ok(p) = crate::dev_env("KILN_EXPORT") { let t = Instant::now(); let b = glb::export_glb(scene, cx.shared).unwrap(); std::fs::write(&p, &b).unwrap(); println!("scenario: exported {} ({} KB) in {:?}", p, b.len() / 1024, t.elapsed()); }
         // final view
-        self.view.psx = std::env::var("KILN_PSX").is_ok(); self.view.game = std::env::var("KILN_GAME").is_ok();
-        let mode = std::env::var("KILN_MODE").unwrap_or("face".into());
+        self.view.psx = crate::dev_env("KILN_PSX").is_ok(); self.view.game = crate::dev_env("KILN_GAME").is_ok();
+        let mode = crate::dev_env("KILN_MODE").unwrap_or("face".into());
         self.sel.set_objs(vec![st], scene);
         match mode.as_str() { "object" => { self.sel.set_objs(vec![st, floor], scene); } "vertex" => { ops::set_mode(scene, &mut self.sel, Mode::Face).ok(); self.sel.faces = [0, 1, 2].into(); self.set_mode(scene, Mode::Vertex); }
             "edge" => { ops::set_mode(scene, &mut self.sel, Mode::Edge).ok(); let e = emesh::EdgeTable::build(&scene.obj(st).unwrap().mesh); self.sel.edges = e.edges.iter().take(6).copied().collect(); }
             _ => { ops::set_mode(scene, &mut self.sel, Mode::Face).ok(); self.sel.faces = (0..4).collect(); } }
-        if std::env::var("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); self.sel.mode = Mode::Object; }
+        if crate::dev_env("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); self.sel.mode = Mode::Object; }
         self.sel.touch();
         self.cam.target = Vec3::new(0.0, 1.0, 0.0); self.cam.yaw = 0.7; self.cam.pitch = 0.62; self.cam.dist = 17.0; self.cam.view = ViewName::Persp;
         scene.touch(); self.commit(scene, "scenario done");

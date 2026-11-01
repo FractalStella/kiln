@@ -3,7 +3,6 @@
 //! Other tabs reach the scene through [`scene_handle`]: a process-wide `Arc<RwLock<BuildScene>>` that this tab edits in place
 //! (see `build/model.rs` for the data model and its change counters). Animate keying requests are queued in [`take_key_requests`].
 use super::*;
-#[cfg(test)] use eframe::wgpu;
 use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};
@@ -204,7 +203,7 @@ mod drag_tests {
             let bytes = glb::export_glb_plain(&g, &shared).unwrap(); let t = String::from_utf8_lossy(&bytes); assert!(!t.contains("Reference"), "not in the export"); assert!(t.contains("Box")); ops::set_reference_opacity(&g, &mut shared, 1.0); assert_eq!(shared.textures[0].rgba[3], 255); } h.frames(1);
     }
     #[test] fn skinning_gives_valid_weights_that_do_not_move_the_rest_pose() {
-        let mut h = H::new(); let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); let mut sel = Sel::default(); let id = g.objects[0].id; let b1 = ops::add_bone(&mut g, &mut sel, Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, None); ops::add_bone(&mut g, &mut sel, Vec3::ZERO, Vec3::Y, Some(b1)); sel.set_objs(vec![id], &g); ops::auto_skin(&mut g, &sel).unwrap(); let o = g.obj(id).unwrap(); assert!(o.valid_skin().is_some()); let i = g.idx(id).unwrap(); let w = g.world_matrices(); let m = g.skin_matrices(i, &w).unwrap(); for x in m { assert!((x.to_cols_array().iter().zip(Mat4::IDENTITY.to_cols_array()).map(|(a, b)| (a - b).abs()).sum::<f32>()) < 0.001, "{x:?}"); }
+        let h = H::new(); let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); let mut sel = Sel::default(); let id = g.objects[0].id; let b1 = ops::add_bone(&mut g, &mut sel, Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, None); ops::add_bone(&mut g, &mut sel, Vec3::ZERO, Vec3::Y, Some(b1)); sel.set_objs(vec![id], &g); ops::auto_skin(&mut g, &sel).unwrap(); let o = g.obj(id).unwrap(); assert!(o.valid_skin().is_some()); let i = g.idx(id).unwrap(); let w = g.world_matrices(); let m = g.skin_matrices(i, &w).unwrap(); for x in m { assert!((x.to_cols_array().iter().zip(Mat4::IDENTITY.to_cols_array()).map(|(a, b)| (a - b).abs()).sum::<f32>()) < 0.001, "{x:?}"); }
         let bytes = glb::export_glb(&g, &Shared::default()).unwrap(); assert!(String::from_utf8_lossy(&bytes).contains("\"skins\""), "the skin is exported");
     }
     #[test] fn four_views_each_draw_and_the_hovered_one_takes_input() {

@@ -207,10 +207,10 @@ impl Tab for WorldTab {
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g;
         if scene.objects.is_empty() { preview::demo_scene(scene, cx.shared); }
-        let which = std::env::var("KILN_WORLD").unwrap_or_default();
+        let which = crate::dev_env("KILN_WORLD").unwrap_or_default();
         let mut env = presets().into_iter().find(|(n, _)| n.to_lowercase().starts_with(if which.is_empty() { "dusk" } else { &which })).map(|p| p.1).unwrap_or_default();
-        if std::env::var("KILN_NOFOG").is_ok() { env.fog.on = false; }
-        scene.env = env; scene.touch_xf(); self.dirty = true; self.framed = true; self.view.psx = std::env::var("KILN_PSX").is_ok();
+        if crate::dev_env("KILN_NOFOG").is_ok() { env.fog.on = false; }
+        scene.env = env; scene.touch_xf(); self.dirty = true; self.framed = true; self.view.psx = crate::dev_env("KILN_PSX").is_ok();
         preview::frame_all(&mut self.cam, scene); self.cam.yaw = 0.7; self.cam.pitch = 0.28; self.cam.dist *= 0.8;
         // round-trip the export text: the .tres must reflect the edited environment
         let t = glb::env_tres(&scene.env); assert!(t.contains(&format!("fog_enabled = {}", scene.env.fog.on)) && t.contains("tonemap_mode"));

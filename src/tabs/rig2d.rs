@@ -59,7 +59,7 @@ impl Rig2d {
                 let t1 = std::time::Instant::now();
                 let doc = Doc::from_import(&self.gpu, imp);
                 let (mut l, mut g) = (0, 0); for n in &doc.nodes { match n.kind { Kind::Layer(_) => l += 1, Kind::Group { .. } => g += 1 } }
-                self.status = format!("{} - {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { format!(" · {} note(s)", doc.notes.len()) });
+                self.status = format!("{} - {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { crate::pl(format!(" · {} note(s)", doc.notes.len())) });
                 self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
                 let first = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.anim = first; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev();
             }
@@ -243,7 +243,7 @@ impl Rig2d {
         let at = sib.iter().position(|x| *x == id).unwrap_or(sib.len()); sib.retain(|x| *x != id); let at = at.min(sib.len()); for (k, c) in kids.iter().enumerate() { sib.insert(at + k, *c); }
         doc.nodes[id].parent = None; doc.ext.deform.remove(&id); doc.ext.groups.remove(&id); doc.ext.rigx.switches.remove(&id); doc.ext.locked.remove(&id); doc.ext.scene.attach.remove(&id);
         doc.ext.masks.retain(|m| m.target != id); for a in &mut doc.anims { a.nodes.remove(&id); }
-        let n = kids.len(); self.set_items(kids, vec![], None); self.status = format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+        let n = kids.len(); self.set_items(kids, vec![], None); self.status = crate::pl(format!("Ungrouped: {n} item(s) moved up (Ctrl+Z undoes)")); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     fn create_bone(&mut self, head: V2, tail: V2, parent: Option<u32>) {
         let (Some(doc), Some(pose)) = (self.doc.as_mut(), self.pose.as_ref()) else { return };
@@ -252,7 +252,7 @@ impl Rig2d {
         let id = doc.new_id(); let n = doc.bones.len() + 1; if !self.bind_set.is_empty() { self.bind_set.insert(id); }   // ticked bone sets keep up with new bones
         doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
         self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose();
-        let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = format!("New bone joined {g} deform group(s): re-skinned"); self.refresh_pose(); }
+        let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = crate::pl(format!("New bone joined {g} deform group(s): re-skinned")); self.refresh_pose(); }
         self.commit();
     }
     /// Move a layer's pivot to the world point `w` (Pivot tool click, Alt-drag of the origin cross).
@@ -342,12 +342,12 @@ impl Rig2d {
         for (t, r) in [(0.0, 0.0), (1.0, 25.0), (2.0, 0.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Bone(all[1]), Chan::Rot, r); }
         self.t = 1.0; self.sel = Sel::Bone(all[1]); self.commit(); self.dirty = true; self.refresh_pose();
         self.status = format!("scenario: {} bones, bound layer {}, anim keys set", all.len(), top);
-        if std::env::var("KILN_ONION").is_ok() { let big = { let d = self.doc.as_ref().unwrap(); let mut v = ids.clone(); v.sort_by_key(|i| std::cmp::Reverse(d.layer(*i).map_or(0, |l| l.w * l.h))); v }; for l in [big[0]] { for (t, r) in [(0.0, 0.0), (1.0, 40.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Node(l), Chan::Rot, r); } } self.onion = true; self.onion_n = 3; self.onion_a = 0.6; self.t = 0.5; self.refresh_pose(); self.dirty = true; }
-        if std::env::var("KILN_EXT").is_ok() { self.scenario_ext(); }
-        if std::env::var("KILN_WEIGHTS").is_ok() { self.scenario_weights(&all); }
-        if std::env::var("KILN_ASSETS").is_ok() { self.scenario_assets(); }
-        if std::env::var("KILN_SCENE").is_ok() { self.scenario_scene(&all, &ids); }
-        if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
+        if crate::dev_env("KILN_ONION").is_ok() { let big = { let d = self.doc.as_ref().unwrap(); let mut v = ids.clone(); v.sort_by_key(|i| std::cmp::Reverse(d.layer(*i).map_or(0, |l| l.w * l.h))); v }; for l in [big[0]] { for (t, r) in [(0.0, 0.0), (1.0, 40.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Node(l), Chan::Rot, r); } } self.onion = true; self.onion_n = 3; self.onion_a = 0.6; self.t = 0.5; self.refresh_pose(); self.dirty = true; }
+        if crate::dev_env("KILN_EXT").is_ok() { self.scenario_ext(); }
+        if crate::dev_env("KILN_WEIGHTS").is_ok() { self.scenario_weights(&all); }
+        if crate::dev_env("KILN_ASSETS").is_ok() { self.scenario_assets(); }
+        if crate::dev_env("KILN_SCENE").is_ok() { self.scenario_scene(&all, &ids); }
+        if let Ok(dir) = crate::dev_env("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
             match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes - {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
             for fm in Format::ALL { match export::anim_image(&mut self.comp, d, anim.as_ref(), 0.25, fm) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}{}", if fm == Format::Apng { ".png" } else { "" }), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("anim image failed: {e}") } }
@@ -688,7 +688,7 @@ impl Tab for Rig2d {
         v
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        if std::env::var("KILN_EXT").is_ok() { let px: Vec<u8> = (0..64 * 64).flat_map(|i| { let on = ((i % 64) / 16 + (i / 64) / 16) % 2 == 0; if on { [230, 80, 60, 255] } else { [250, 220, 90, 255] } }).collect(); cx.shared.add_texture("scenario_checker", 64, 64, px); self.ext_ui.shared = cx.shared.textures.clone(); }
+        if crate::dev_env("KILN_EXT").is_ok() { let px: Vec<u8> = (0..64 * 64).flat_map(|i| { let on = ((i % 64) / 16 + (i / 64) / 16) % 2 == 0; if on { [230, 80, 60, 255] } else { [250, 220, 90, 255] } }).collect(); cx.shared.add_texture("scenario_checker", 64, 64, px); self.ext_ui.shared = cx.shared.textures.clone(); }
         self.scenario();
     }
 }

@@ -78,7 +78,7 @@ impl BuildTab {
             if ui.button("Unwrap + create texture").on_hover_text("Atlas-unwraps the selected meshes into ONE new texture so paint never bleeds between faces").clicked() {
                 let mut ids = self.sel.objs.clone(); if self.mp.kids { let mut grew = true; while grew { grew = false; let set: HashSet<ObjId> = ids.iter().copied().collect(); for o in &scene.objects { if o.parent.is_some_and(|p| set.contains(&p)) && !set.contains(&o.id) { ids.push(o.id); grew = true; } } } }
                 let (sz, nm) = (self.mp.tex_size, if self.mp.name.trim().is_empty() { "skin".to_string() } else { self.mp.name.clone() });
-                match modelpaint::make_paintable(scene, cx.shared, &ids, sz, &nm) { Ok((m, _)) => { self.active_mat = Some(m); self.commit(scene, "make paintable"); self.set_tool(Tool::ModelPaint); self.toast(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())); } Err(e) => self.toast(e) }
+                match modelpaint::make_paintable(scene, cx.shared, &ids, sz, &nm) { Ok((m, _)) => { self.active_mat = Some(m); self.commit(scene, "make paintable"); self.set_tool(Tool::ModelPaint); self.toast(crate::pl(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len()))); } Err(e) => self.toast(e) }
             }
             ui.horizontal(|ui| { if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() { self.set_tool(Tool::ModelPaint); } crate::theme::color_rgb(ui, &mut self.paint_color); });
             ui.horizontal(|ui| { ui.label("brush px"); ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0)); });

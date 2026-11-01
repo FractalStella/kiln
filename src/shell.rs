@@ -98,7 +98,7 @@ pub struct Shell {
     gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, project_path: Option<PathBuf>,
     auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: Instant, frame: u64, asset_sig: HashMap<&'static str, String>,
     // session
-    show_prefs: bool, palette: Option<Palette>, data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
+    show_prefs: bool, about: Option<Vec<String>>, palette: Option<Palette>, data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     /// a workspace whose ui() panicked: (tab index, crash details); it shows a recovery card until "Try again"
     crashed: Option<(usize, String)>,
@@ -115,7 +115,7 @@ macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, s
 const RAIL_GROUPS: &[(&str, &[&str])] = &[("Level", &["build", "world", "animate"]), ("Character", &["rig2d"]), ("Texture", &["paint", "generate", "patterns", "shaders", "nodes"]), ("Story", &["dialogue"]), ("Audio", &["studio", "music", "daw"]), ("Assets", &["library"])];
 fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
 #[derive(Default)] struct Palette { query: String, sel: usize }
-#[derive(Clone, Copy)] enum Cmd { Tab(usize), New, Open, Save, SaveAs, Help, Engine(u8), Prefs, Here(usize) }
+#[derive(Clone, Copy)] enum Cmd { Tab(usize), New, Open, Save, SaveAs, Help, Engine(u8), Prefs, About, Here(usize) }
 
 impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
@@ -125,13 +125,13 @@ impl Shell {
         let tabs: Vec<Box<dyn Tab>> = (0..N_TABS).map(|i| make_tab(i, &gpu, &rs)).collect();
         let prefs = data_dir.as_deref().map(Prefs::load).unwrap_or_default();
         let cur = tab.or(prefs.tab.clone()).and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
-        let script = match std::env::var("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
-        let shot_frame = std::env::var("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
+        let script = match crate::dev_env("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
+        let shot_frame = crate::dev_env("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            show_prefs: false, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
+            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
@@ -296,7 +296,7 @@ impl Shell {
         self.shared.sync_events();
         notify(Level::Info, format!("Opened {} ({:.0} ms)", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0));
         let damage = project::take_damage();
-        if !damage.is_empty() { notify(Level::Error, format!("{} is damaged: {} part(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), damage.len())); self.project_path = None; self.prefs.add_recent(p); return true; }
+        if !damage.is_empty() { notify(Level::Error, crate::pl(format!("{} is damaged: {} part(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), damage.len()))); self.project_path = None; self.prefs.add_recent(p); return true; }
         self.project_path = Some(p.to_path_buf()); self.prefs.add_recent(p); self.mark_clean_soon(); true
     }
 
@@ -324,7 +324,7 @@ impl Shell {
                 ui.set_max_width(420.0); ui.heading("Recover unsaved work?");
                 let age = mtime(&a).elapsed().ok().map_or(String::new(), |d| { let m = d.as_secs() / 60; if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) } });
                 ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
-                if self.recover.len() > 1 { ui.weak(format!("{} more autosave(s) will be offered after this one.", self.recover.len() - 1)); }
+                if self.recover.len() > 1 { ui.weak(crate::pl(format!("{} more autosave(s) will be offered after this one.", self.recover.len() - 1))); }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.button(egui::RichText::new("Recover").strong()).on_hover_text("Open it as an unsaved project (your current project is asked about first)").clicked() { choice = Some(0); }
@@ -462,7 +462,21 @@ impl Shell {
                         ui.separator();
                         if row(ui, "Save", "Ctrl+S") { self.save_project(ctx, false); ui.close(); }
                         if row(ui, "Save as…", "Ctrl+Shift+S") { self.save_project(ctx, true); ui.close(); }
-        ui.separator(); if ui.button("Preferences").clicked() { self.show_prefs = true; ui.close(); } if ui.add(egui::Button::new("Help").shortcut_text("F1")).clicked() { self.help = true; ui.close(); }
+        ui.separator(); if ui.button("Preferences").clicked() { self.show_prefs = true; ui.close(); } if ui.add(egui::Button::new("Help").shortcut_text("F1")).clicked() { self.help = true; ui.close(); } if ui.button("About Kiln").clicked() { self.open_about(); ui.close(); }
+    }
+    fn open_about(&mut self) {
+        use std::io::Read; let mut text = String::new(); let _ = flate2::read::GzDecoder::new(&include_bytes!("../assets/third_party.txt.gz")[..]).read_to_string(&mut text);
+        self.about = Some(text.lines().map(String::from).collect());
+    }
+    fn about_window(&mut self, ctx: &egui::Context) {
+        let Some(lines) = &self.about else { return }; let mut open = true;
+        egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.heading(format!("Kiln {}", crate::update::VERSION)); ui.label("Game asset tools for 2D rigs, 3D models, worlds, textures, shaders, dialogue and audio.");
+            ui.add_space(8.0); ui.strong("Third-party software"); ui.small("Kiln is built with these open source components and fonts. Their licenses are reproduced below. Symphonia (MPL-2.0) source is available from its repository, listed below.");
+            ui.add_space(4.0); let h = ui.text_style_height(&egui::TextStyle::Small);
+            egui::ScrollArea::both().auto_shrink(false).show_rows(ui, h, lines.len(), |ui, rows| { for l in &lines[rows] { ui.add(egui::Label::new(egui::RichText::new(l).small().monospace()).wrap_mode(egui::TextWrapMode::Extend)); } });
+        });
+        if !open { self.about = None; }
     }
     fn prefs_window(&mut self, ctx: &egui::Context) {
         if !self.show_prefs { return; } let mut open = true;
@@ -482,7 +496,7 @@ impl Shell {
         let mut cmds: Vec<(String, &'static str, Cmd)> = self.tabs.iter().enumerate().map(|(i, t)| (nice_title(t.title()), "Workspace", Cmd::Tab(i))).collect();
         for (l, c) in [("New project", Cmd::New), ("Open…", Cmd::Open), ("Save", Cmd::Save), ("Save as…", Cmd::SaveAs), ("Help and shortcuts", Cmd::Help)] { cmds.push((l.to_string(), "Project", c)); }
         for (k, l) in crate::unity::ENGINES { cmds.push((format!("Export for {l}"), "Engine", Cmd::Engine(k))); }
-        cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
+        cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs)); cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = self.tabs[self.cur].commands(); let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect(); for (n, (l, _)) in here.into_iter().enumerate() { cmds.push((l, "Here", Cmd::Here(n))); }
         let q = pal.query.to_lowercase(); let fits = |t: &str| { let mut it = t.to_lowercase().chars().collect::<Vec<_>>().into_iter(); q.chars().all(|c| it.any(|x| x == c)) }; let list: Vec<&(String, &str, Cmd)> = cmds.iter().filter(|c| fits(&c.0)).collect();
         let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
@@ -494,7 +508,7 @@ impl Shell {
             egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
                 for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 70.0, 22.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
         });
-        match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, Some(Cmd::Prefs) => self.show_prefs = true, Some(Cmd::Here(n)) => { if let Some(id) = names.get(n) { self.tabs[self.cur].run_command(id); } } None => { if !esc { self.palette = Some(pal); } } }
+        match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, Some(Cmd::Prefs) => self.show_prefs = true, Some(Cmd::About) => self.open_about(), Some(Cmd::Here(n)) => { if let Some(id) = names.get(n) { self.tabs[self.cur].run_command(id); } } None => { if !esc { self.palette = Some(pal); } } }
     }
 
 }
@@ -504,7 +518,7 @@ impl eframe::App for Shell {
     /// only runs once the current tab reports `ready()`, so frame numbers are relative to "the tab is up".
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let screen = raw.screen_rect.map(|r| r.size()).unwrap_or_else(|| ctx.content_rect().size());
-        if std::env::var("KILN_DEBUG").is_ok() { eprintln!("hook ready={} f={}", self.ready, self.input_frame); } if self.ready { self.input_frame += 1; if let Some(s) = &mut self.script { s.inject(self.input_frame, raw, screen); } }
+        if crate::dev_env("KILN_DEBUG").is_ok() { eprintln!("hook ready={} f={}", self.ready, self.input_frame); } if self.ready { self.input_frame += 1; if let Some(s) = &mut self.script { s.inject(self.input_frame, raw, screen); } }
     }
     fn on_exit(&mut self) {
         crate::update::relaunch_if_requested();
@@ -557,7 +571,7 @@ impl eframe::App for Shell {
         match card { 1 => self.crashed = None, 2 => { self.tabs[cur] = make_tab(cur, &self.gpu, &self.rs); self.crashed = None; } _ => {} }
         self.shared.sync_events(); tabs::set_current_tab("");
         if let Some(t) = tabs::take_tab_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
-        self.palette_window(ctx); self.prefs_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+        self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         // ---- project baseline + autosave (off the UI thread)
         if self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
         self.poll_autosave(false);
@@ -569,14 +583,14 @@ impl eframe::App for Shell {
         if let Some(s) = &self.script { for p in s.shots_at(self.input_frame) { shoot(p, false); } }
         if self.script.is_some() {
             if let Some((path, _)) = &self.auto_shot {
-                if self.input_frame == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
+                if self.input_frame == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
                 if self.input_frame == self.shot_frame && self.ready { shoot(path.clone(), true); }
                 if self.input_frame > self.shot_frame + 120 { std::process::exit(2); }
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
             if self.tabs[self.cur].ready() || self.crashed.is_some() { *frames += 1; }
-            if *frames == 2 && !self.scenario_done && std::env::var("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
+            if *frames == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() { self.scenario_done = true; let mut cx = cx!(self, 0.0); self.tabs[self.cur].test_scenario(&mut cx); }
             if *frames == 10 { shoot(path.clone(), true); }
             if *frames > 90 { std::process::exit(2); }
             ctx.request_repaint();
@@ -676,8 +690,8 @@ mod shots {
     use eframe::{wgpu, App};
     /// `KILN_SHOTS=dir cargo test --release ui_shots -- --ignored`: the whole app drawn with no window, one PNG per workspace.
     #[test] #[ignore] fn ui_shots() {
-        let Ok(dir) = std::env::var("KILN_SHOTS") else { return }; std::fs::create_dir_all(&dir).unwrap();
-        let (w, h): (u32, u32) = (std::env::var("KILN_SHOT_W").ok().and_then(|v| v.parse().ok()).unwrap_or(1600), std::env::var("KILN_SHOT_H").ok().and_then(|v| v.parse().ok()).unwrap_or(900));
+        let Ok(dir) = crate::dev_env("KILN_SHOTS") else { return }; std::fs::create_dir_all(&dir).unwrap();
+        let (w, h): (u32, u32) = (crate::dev_env("KILN_SHOT_W").ok().and_then(|v| v.parse().ok()).unwrap_or(1600), crate::dev_env("KILN_SHOT_H").ok().and_then(|v| v.parse().ok()).unwrap_or(900));
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
                 let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
         let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
@@ -685,8 +699,8 @@ mod shots {
         let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
         let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone());
         let mut app = Shell::new(&cc, None, None, None, None); let mut frame = eframe::Frame::_new_kittest();
-        let only = std::env::var("KILN_SHOT_TABS").ok();
-        let sample = std::env::var("KILN_SHOT_SAMPLE").is_ok();
+        let only = crate::dev_env("KILN_SHOT_TABS").ok();
+        let sample = crate::dev_env("KILN_SHOT_SAMPLE").is_ok();
         for i in 0..app.tabs.len() { let id = app.tabs[i].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
             app.cur = i; if sample { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let t = &mut app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
             let mut out = None;
@@ -722,7 +736,7 @@ mod audit {
     const KEYS: &[egui::Key] = { use egui::Key::*; &[A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, Num0, Num1, Num2, Num3, Num4, Num7, Escape, Enter, Tab, Space, Delete, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, F1, F2, Slash, Equals, Minus, Plus] };
     /// `KILN_MONKEY_FRAMES=3000 cargo test --release monkey -- --ignored --nocapture --test-threads=1`: random mouse and keyboard through every workspace with no window. Prints every crash once.
     #[test] #[ignore] fn monkey() {
-        let frames: u64 = std::env::var("KILN_MONKEY_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1500); let seed0: u64 = std::env::var("KILN_MONKEY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1); let only = std::env::var("KILN_SHOT_TABS").ok();
+        let frames: u64 = crate::dev_env("KILN_MONKEY_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1500); let seed0: u64 = crate::dev_env("KILN_MONKEY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1); let only = crate::dev_env("KILN_SHOT_TABS").ok();
         let (ctx, rs, mut app, mut frame) = setup(); let mut seen = std::collections::HashSet::new(); let mut total = 0; let sizes = [(1600.0f32, 900.0f32), (1280.0, 720.0), (800.0, 500.0), (320.0, 240.0)];
         for t in 0..app.tabs.len() { let id = app.tabs[t].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; } println!("MONKEY {id}"); app.cur = t;
             { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tb = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx))); }
@@ -746,7 +760,7 @@ mod audit {
                 let evs = format!("{:?}", input.events); let t0 = Instant::now(); let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = ctx.run_ui(input, |ui| app.ui(ui, &mut frame)); })); let ms = t0.elapsed().as_millis(); if ms > 400 { println!("SLOW {id} frame {f}: {ms} ms after {last} / {evs}"); }
                 let msg = if run.is_err() { Some(("SHELL".to_string(), LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())) } else { app.crashed.take().map(|c| (app.tabs[c.0].id().to_string(), c.1)) };
                 if let Some((who, m)) = msg { total += 1; let key = m.lines().take(7).collect::<Vec<_>>().join(" | "); if seen.insert(key.clone()) { println!("CRASH {who} frame {f} after {last}: {key}"); } let i = app.tabs.iter().position(|x| x.id() == who).unwrap_or(t); app.tabs[i] = make_tab(i, &app.gpu, &rs); }
-                if std::env::var("KILN_MONKEY_STRICT").is_ok() && total > 0 { break; }
+                if crate::dev_env("KILN_MONKEY_STRICT").is_ok() && total > 0 { break; }
             } }
         println!("MONKEY DONE crashes {total} unique {}", seen.len());
     }

@@ -55,7 +55,7 @@ pub struct ShadersTab {
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let first = ShaderDef::new("PSX Unlit", "psx"); publish_shaders(std::slice::from_ref(&first));
     Box::new(ShadersTab { gpu: gpu.clone(), preview: preview::Preview::new(gpu, rs), shaders: vec![first], cur: Some(0), editing: false, edit_buf: String::new(), rename: None,
-        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false, fx: crate::screenfx::ui::FxLab::new(gpu, rs), fx_mode: std::env::var("KILN_FX_MODE").is_ok() })
+        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false, fx: crate::screenfx::ui::FxLab::new(gpu, rs), fx_mode: crate::dev_env("KILN_FX_MODE").is_ok() })
 }
 
 fn safe_name(n: &str) -> String {
@@ -284,8 +284,8 @@ impl Tab for ShadersTab {
         // build a lava + wave + rim stack on top of the lava preset
         let mut lava = ShaderDef::new("Lava Rim", "lava"); lava.set("rim", "on", json!(true)); lava.set("rim", "color", json!("#ffcc66")); lava.set("wave", "amp", json!(0.1)); lava.set("wave", "freq", json!(4.0));
         self.shaders.push(lava); let n = self.shaders.len() - 1; self.select(Some(n));
-        if let Ok(k) = std::env::var("KILN_SL_PRESET") { self.shaders.push(ShaderDef::new(&k, &k)); let n = self.shaders.len() - 1; self.select(Some(n)); }
-        self.tex = Some(tex); self.shape = std::env::var("KILN_SL_SHAPE").ok().and_then(|s| s.parse().ok()).unwrap_or(3); self.fog = true; self.spin = false; self.angle = 0.9; self.time = 1.3;
+        if let Ok(k) = crate::dev_env("KILN_SL_PRESET") { self.shaders.push(ShaderDef::new(&k, &k)); let n = self.shaders.len() - 1; self.select(Some(n)); }
+        self.tex = Some(tex); self.shape = crate::dev_env("KILN_SL_SHAPE").ok().and_then(|s| s.parse().ok()).unwrap_or(3); self.fog = true; self.spin = false; self.angle = 0.9; self.time = 1.3;
         // round-trip through the project entries
         let saved: HashMap<String, Vec<u8>> = self.save_entries(cx).into_iter().collect(); let before = self.shaders.clone();
         self.load_entries(&saved, cx);

@@ -228,7 +228,7 @@ void fragment() {
 
     /// Writes every preset (and an all-effects stack) as `.gdshader` files to `$KILN_DUMP` for headless Godot validation.
     #[test] fn dump_for_godot() {
-        let Ok(dir) = std::env::var("KILN_DUMP") else { return };
+        let Ok(dir) = crate::dev_env("KILN_DUMP") else { return };
         std::fs::create_dir_all(&dir).unwrap();
         for (k, _) in PRESETS { std::fs::write(format!("{dir}/{k}.gdshader"), gdsl(k)).unwrap(); }
         for (i, alpha) in ["opaque", "cutout", "blend", "add"].iter().enumerate() { for lit in [false, true] {

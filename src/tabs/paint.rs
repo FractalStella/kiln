@@ -577,12 +577,12 @@ impl Paint {
         stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1); self.sel = Some(Rect::new(8, 12, 15, 13));
         self.tool = Tool::Select; self.begin_draw(d, 12, 16, 1, false, true); self.move_draw(d, 40, 22, false); self.end_draw(d); self.sel = None;
         self.opts.tile = true; self.opts.sym_x = true; self.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
-        if std::env::var("KILN_PAINT_VARIANT").is_ok() { self.opts.tile = false; self.opts.sym_x = false; self.sel = Some(Rect::new(10, 10, 30, 24)); self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() }); }
-        if std::env::var("KILN_PAINT_ADJ").is_ok() { self.adj = [30.0, 20.0, 0.0, 10.0]; }
+        if crate::dev_env("KILN_PAINT_VARIANT").is_ok() { self.opts.tile = false; self.opts.sym_x = false; self.sel = Some(Rect::new(10, 10, 30, 24)); self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() }); }
+        if crate::dev_env("KILN_PAINT_ADJ").is_ok() { self.adj = [30.0, 20.0, 0.0, 10.0]; }
         let (undos, _) = (d.buf.can_undo(), 0); self.status = format!("scenario ok (undo available: {undos})");
         Self::mark_changed(d); Self::publish(d, cx);
         self.docs.insert(id, doc);
-        if std::env::var("KILN_PAINT_BENCH").is_ok() { self.bench(cx); }
+        if crate::dev_env("KILN_PAINT_BENCH").is_ok() { self.bench(cx); }
         self.cur = Some(id); self.fit_pending = true;
     }
     fn bench(&mut self, cx: &mut TabCtx) {

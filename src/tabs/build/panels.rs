@@ -367,7 +367,7 @@ impl BuildTab {
         let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else { ui.weak("No faces selected."); return };
         let mut tx = f0.tx; let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
         ui.horizontal_wrapped(|ui| { ui.label("texture"); ui.label(mname); if ui.small_button("Assign active").clicked() { if let Some(m) = self.active_mat { let s = self.sel.clone(); self.run(scene, |sc, _| ops::assign_material(sc, &s, m)); } } });
-        ui.small(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel));
+        ui.small(crate::pl(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel)));
         let mut ch = false; let mut done = false;
         for (l, a, b, sp) in [("offset", 0, 1, 1.0), ("scale", 2, 3, 0.05)] { ui.horizontal_wrapped(|ui| { ui.label(l); for k in [a, b] { let v = match k { 0 => &mut tx.ox, 1 => &mut tx.oy, 2 => &mut tx.sx, _ => &mut tx.sy }; let r = ui.add(crate::theme::drag_value(v).speed(sp)); if r.changed() { ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } } }); }
         ui.horizontal_wrapped(|ui| { ui.label("rotate"); let r = ui.add(crate::theme::drag_value(&mut tx.rot).speed(1.0)); if r.changed() { ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } });

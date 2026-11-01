@@ -57,7 +57,7 @@ pub struct Music {
 }
 /// Frozen copy of the song data (+ sample bytes) handed to the Library's lazy file renderers.
 type AssetSnap = (MusicData, std::collections::HashMap<String, Arc<Vec<u8>>>);
-fn audio_prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || std::env::var("KILN_INPUT").is_ok() || std::env::var("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("music_audio.json")) }
+fn audio_prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("music_audio.json")) }
 
 use crate::theme::{ACTION_FILL, DANGER, EMBER_HI, GOLD, MOSS, PANEL_BG, TEAL, WELL};
 fn accent() -> Color32 { EMBER_HI }
@@ -737,11 +737,11 @@ impl Music {
     }
     /// Scripted session for headless runs: demos, edits, offline renders with property checks; view picked by KILN_MUSIC_VIEW (song|roll|inst|sfx|export).
     fn scenario(&mut self) {
-        self.load_demos(); let view = std::env::var("KILN_MUSIC_VIEW").unwrap_or_else(|_| "song".into());
+        self.load_demos(); let view = crate::dev_env("KILN_MUSIC_VIEW").unwrap_or_else(|_| "song".into());
         let t0 = Instant::now(); let sr = 44100; let rt = self.lib.runtimes(&self.d.instruments, &self.d.sfx, sr); let mut report = vec![];
         for s in self.d.songs.clone() { let t = Instant::now(); let r = render_song(&s, &self.d.instruments, &rt, &RenderOpts { normalize: false, ..Default::default() }, None); let pk = r.channels.iter().flat_map(|c| c.iter()).fold(0f32, |m, x| m.max(x.abs())); let fin = r.channels.iter().all(|c| c.iter().all(|x| x.is_finite()));
             report.push(format!("{}: {:.1}s in {:.2}s ({:.0}x realtime, {} cores) peak {pk:.2} finite={fin}", s.name, r.seconds, t.elapsed().as_secs_f64(), r.seconds / t.elapsed().as_secs_f64(), rayon::current_num_threads())); }
-        if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
+        if let Ok(dir) = crate::dev_env("KILN_EXPORT_DIR") {
             let (songs, insts, sfxl) = (self.d.songs.clone(), self.d.instruments.clone(), self.d.sfx.clone()); let t = Instant::now();
             match export_everything(&songs, &insts, &rt, &sfxl, &RenderOpts::default(), true, std::path::Path::new(&dir), false, &AtomicU32::new(0)) { Ok(n) => report.push(format!("export all: {n} files to {dir} in {:.2}s", t.elapsed().as_secs_f64())), Err(e) => report.push(format!("export failed: {e}")) }
             if let Some(si) = self.d.songs.iter().position(|s| s.mode == Mode::Roll) { let m = encode_midi(&self.d.songs[si], &insts); let _ = std::fs::write(format!("{dir}/scenario.mid"), &m); report.push(format!("midi {} bytes", m.len())); }

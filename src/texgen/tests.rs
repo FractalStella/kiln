@@ -30,7 +30,7 @@ fn seam(px: &[u8], n: usize) -> (f32, f32) {
     (e / (2 * n) as f32, m / (2 * n * (n - 1)) as f32)
 }
 fn sheet(name: &str, tiles: &[Vec<u8>], n: usize) {
-    let Ok(dir) = std::env::var("KILN_SHEET_DIR") else { return }; let cols = 8; let rows = tiles.len().div_ceil(cols);
+    let Ok(dir) = crate::dev_env("KILN_SHEET_DIR") else { return }; let cols = 8; let rows = tiles.len().div_ceil(cols);
     let mut img = vec![30u8; cols * n * rows * n * 4]; let w = cols * n;
     for (t, px) in tiles.iter().enumerate() { let (cx, cy) = (t % cols, t / cols); for y in 0..n { for x in 0..n {
         let s = (y * n + x) * 4; let d = ((cy * n + y) * w + cx * n + x) * 4; let a = px[s + 3] as f32 / 255.0; let chk = if ((x / 8) + (y / 8)) % 2 == 0 { 44.0 } else { 58.0 };

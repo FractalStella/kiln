@@ -38,7 +38,7 @@ pub fn effects() -> &'static [Effect] {
             pw(p("vertexLighting", "Vertex lighting", Kind::Bool, json!(false)), When::Lit),
             pw(p("specularOff", "No specular", Kind::Bool, json!(true)), When::Lit),
             pw(f("roughness", "Rough", 0.0, 1.0, 0.01, 0.9), When::Lit),
-            p("vertexColor", "Vertex color = albedo", Kind::Bool, json!(true)),
+            p("vertexColor", "Use vertex color", Kind::Bool, json!(true)),
             p("alpha", "Alpha", Kind::Choice(&["opaque", "cutout", "blend", "add"]), json!("opaque")),
             pw(f("cutoff", "Cutoff", 0.0, 1.0, 0.01, 0.5), When::Cutout),
             pw(f("opacity", "Opacity", 0.0, 1.0, 0.01, 0.7), When::Blended),

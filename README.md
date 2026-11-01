@@ -2,8 +2,12 @@
 
 GPU-native rewrite of Kiln. `./install.sh` builds a release binary and installs `kiln-native` (also `kiln-native file.clip|psd|kiln`).
 
-Tabs (all ported): RIG 2D, BUILD (3D), WORLD, ANIMATE (3D), PAINT, GENERATE, PATTERNS, SHADERS, ANIM NODES, DIALOGUE, MUSIC, LIBRARY.
+Workspaces: Build, World, Animate, Rig 2D, Paint, Generate, Patterns, Shaders, Anim nodes, Dialogue, Studio, Tracker, DAW, Library. For users: `docs/USER_GUIDE.md`.
 Ctrl+O / Ctrl+S open and save a `.kiln` project (a zip holding every tab's data plus the shared texture library).
+
+Dev hooks: every `KILN_*` variable (except `KILN_AUDIO` and `KILN_DATA_DIR`), `--shot`, `--probe` and `--auto-shot` only work under `cargo test` or in a `--features dev` build (`crate::dev_env`). Shipped builds ignore them.
+Third-party notices: run `python3 tools/third_party.py` after changing dependencies (shown in File > About Kiln).
+Windowless checks: `cargo test --release`, `KILN_AUDIO=off KILN_SHOTS=dir cargo test --release ui_shots -- --ignored` (screenshots), `monkey` crash test and `panel_overflow` in the same way. Never open the GUI while the user works.
 
 Testing: `kiln-rs --tab <id> --auto-shot out.png` (add `KILN_SCENARIO=1` for the tab's scripted session; Rig 2D needs a file argument), `kiln-rs --probe file`, `kiln-rs --shot in out.png`, `cargo test --release`.
 ## Session handling

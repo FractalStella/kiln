@@ -168,7 +168,7 @@ impl Library {
         for d in res.imgs { let id = cx.shared.add_texture(&d.0, d.1, d.2, d.3); if self.focus.is_none() { self.focus = Some(Key::Tex(id)); } }
         for (name, ext, b) in res.files { let id = self.next_file; self.next_file += 1; self.files.push(FileAsset { id, name, ext, bytes: Arc::new(b) }); }
         self.dirty = true;
-        notify(if ni + nf == 0 || res.skipped > 0 { Level::Warn } else { Level::Success }, format!("Imported {ni} image(s) and {nf} other file(s){}", if res.skipped > 0 { format!("; {} could not be read", res.skipped) } else { String::new() }));
+        notify(if ni + nf == 0 || res.skipped > 0 { Level::Warn } else { Level::Success }, crate::pl(format!("Imported {ni} image(s) and {nf} other file(s){}", if res.skipped > 0 { format!("; {} could not be read", res.skipped) } else { String::new() })));
     }
 
     // ------------------------------------------------------------------------------------------------ actions
@@ -186,7 +186,7 @@ impl Library {
                 Act::Delete(keys) => {
                     let mut n = 0;
                     for k in keys { match k { Key::Tex(id) => { cx.shared.remove_texture(id); anim::store_set(id, None); n += 1; } Key::File(id) => { self.files.retain(|f| f.id != id); n += 1; } _ => {} } }
-                    self.sel.clear(); self.focus = None; self.status = format!("Deleted {n} asset(s)."); self.src.clear();
+                    self.sel.clear(); self.focus = None; self.status = crate::pl(format!("Deleted {n} asset(s).")); self.src.clear();
                 }
                 Act::Quick(ids, q) => { for id in ids { anim::store_set(id, q.as_ref().and_then(anim::build_quick)); } }
             }
@@ -209,14 +209,14 @@ impl Library {
         let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone()); drop(scene);
         for it in &items { plan.add_item(it, &self.files); } if scope == Scope::All && opts.level { plan.add_level(); }
         let total = plan.len(); let progress = Arc::new(AtomicUsize::new(0)); let (tx, rx) = mpsc::channel(); let gpu = self.gpu.clone(); let pr = progress.clone();
-        let label = format!("{} asset(s) -> {}", items.len(), dir.display());
+        let label = crate::pl(format!("{} asset(s) -> {}", items.len(), dir.display()));
         std::thread::spawn(move || { let r = run(&plan, &dir, &gpu, &pr); let _ = tx.send(r); });
         self.job = Some(Running { rx, progress, total, label });
     }
     fn poll_job(&mut self) {
         let Some(j) = &self.job else { return };
         match j.rx.try_recv() {
-            Ok(r) => { self.status = if r.errors.is_empty() { format!("Exported {} file(s) to {}", r.files, r.dir.display()) } else { format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0]) }; self.job = None; }
+            Ok(r) => { self.status = if r.errors.is_empty() { crate::pl(format!("Exported {} file(s) to {}", r.files, r.dir.display())) } else { crate::pl(format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0])) }; self.job = None; }
             // the export thread panicked: clear the job instead of showing progress forever
             Err(mpsc::TryRecvError::Disconnected) => { self.status = "Export failed: the export worker stopped unexpectedly".into(); self.job = None; }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -434,7 +434,7 @@ impl Library {
         let Some(keys) = self.confirm.clone() else { return };
         let names: Vec<String> = keys.iter().filter_map(|k| self.item(*k)).take(5).map(|i| i.name.clone()).collect();
         let m = egui::Modal::new(egui::Id::unique("lib_confirm_delete")).show(ctx, |ui| {
-            ui.heading("Delete"); ui.label(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", ")));
+            ui.heading("Delete"); ui.label(crate::pl(format!("Delete {} asset(s)?  {}", keys.len(), names.join(", "))));
             ui.label(RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.").small().color(Color32::GRAY));
             ui.horizontal(|ui| { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.acts.push(Act::Delete(keys.clone())); self.confirm = None; } if ui.button("Cancel").clicked() { self.confirm = None; } });
         });

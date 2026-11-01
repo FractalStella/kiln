@@ -175,8 +175,8 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             materials.push(mat);
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
             let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": extras})); scene_roots.push(me);
-            note.push_str(&format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", n_items, if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) })); if dropped_masks > 0 { note.push_str(&format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")); } }
-        if layer_shaders > 0 { note.push_str(&format!(" · {layer_shaders} per-layer shader(s) cannot be exported"));} note
+            note.push_str(&crate::pl(format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", n_items, if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) }))); if dropped_masks > 0 { note.push_str(&crate::pl(format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)"))); } }
+        if layer_shaders > 0 { note.push_str(&crate::pl(format!(" · {layer_shaders} per-layer shader(s) cannot be exported")));} note
     };
     // animations (everything baked at the clip fps)
     let mut anims: Vec<Value> = vec![];
@@ -206,7 +206,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     }
     for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
     // sounds: a marker node whose extras hold the event table (kiln_fx.gd plays it); `sfx_files` writes the audio next to the .glb
-    let sfx_note = if !godot { String::new() } else { match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") { Some((t, files)) => { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); scene_roots.push(me); format!(" · {} sound file(s) in rig2d_sfx/", files.len()) } None => String::new() } };
+    let sfx_note = if !godot { String::new() } else { match crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx") { Some((t, files)) => { let me = nodes.len(); nodes.push(json!({"name": "Kiln_SFX", "extras": {"kiln_sfx": t}})); scene_roots.push(me); crate::pl(format!(" · {} sound file(s) in rig2d_sfx/", files.len())) } None => String::new() } };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
     if !cams_json.is_empty() { root["cameras"] = json!(cams_json); } if uses_pointer { root["extensionsUsed"].as_array_mut().unwrap().push(json!("KHR_animation_pointer")); }
     if !images.is_empty() { root["images"] = json!(images); root["textures"] = json!(textures); root["samplers"] = json!([{"magFilter": 9729, "minFilter": 9729, "wrapS": 33071, "wrapT": 33071}]); }
@@ -216,7 +216,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&(total as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js);
     out.extend_from_slice(&(bin.data.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bin.data);
-    Ok(("rig2d.glb".into(), out, sfx_note + &format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) }) + &fx_note))
+    Ok(("rig2d.glb".into(), out, sfx_note + &crate::pl(format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })) + &fx_note))
 }
 
 // ---------------------------------------------------------------- sprite sheets

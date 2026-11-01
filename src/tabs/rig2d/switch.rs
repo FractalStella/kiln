@@ -22,7 +22,7 @@ impl Rig2d {
         for m in &members { doc.nodes[*m].parent = Some(id); }
         doc.make_switch(id); if let (Some(s), Some(sw)) = (sel, doc.ext.rigx.switches.get_mut(&id)) { sw.active = sw.states.iter().position(|x| *x == s).unwrap_or(0); }
         self.sel = Sel::Node(id); self.dirty = true; bump_rev(); self.refresh_pose(); self.commit();
-        self.status = if members.is_empty() { "Empty swap set: drag layers onto it in the layer list to add options".into() } else { format!("Swap set with {} option(s)", members.len()) };
+        self.status = if members.is_empty() { "Empty swap set: drag layers onto it in the layer list to add options".into() } else { crate::pl(format!("Swap set with {} option(s)", members.len())) };
     }
     /// choose the shown option: a stepped key at the playhead in ANIMATE mode, else the base choice
     pub(super) fn set_switch(&mut self, sw: Id, idx: usize) {
@@ -98,6 +98,6 @@ impl Rig2d {
         if let Some(d) = self.doc.as_mut() { let states = d.ext.rigx.switches.get(&sw).map(|s| s.states.clone()).unwrap_or_default();
             fn layers(d: &Doc, id: Id, out: &mut Vec<Id>, depth: usize) { if d.layer(id).is_some() { out.push(id); } else if depth < 8 { for c in d.children(id) { layers(d, *c, out, depth + 1); } } }
             let mut ls = vec![]; for s in states { layers(d, s, &mut ls, 0); } for l in ls { d.auto_bind(l, &set, sharp); n += 1; } }
-        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = format!("{n} option layer(s) skinned to {} bone(s)", set.len());
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = crate::pl(format!("{n} option layer(s) skinned to {} bone(s)", set.len()));
     }
 }

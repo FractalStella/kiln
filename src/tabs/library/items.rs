@@ -134,7 +134,7 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
             let mut it = mk(Key::Model(ro.id), Kind::Model, &ro.name); it.order = ro.id; it.root = Some(ro.id); it.rev = (ro.rev & 0x7fff_ffff) as u32 ^ (count as u32);
             for (_, m) in &parts { it.rev = it.rev.wrapping_mul(31).wrapping_add(hash_u32(&m.to_cols_array().map(|f| f.to_bits()))); }
             it.sub = if count > 1 { format!("{count} parts, {tris} tris") } else { format!("{tris} tris") };
-            it.info.push(("geometry".into(), format!("{count} object(s), {tris} triangles")));
+            it.info.push(("geometry".into(), crate::pl(format!("{count} object(s), {tris} triangles"))));
             it.info.push(("materials".into(), mats.iter().filter_map(|m| scene.mat(*m)).map(|m| m.name.clone()).collect::<Vec<_>>().join(", ")));
             it.parts = Some(Arc::new(parts)); out.push(it);
         }

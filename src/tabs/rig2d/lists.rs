@@ -205,7 +205,7 @@ impl Rig2d {
         let (n, b) = self.sel_items(); let mut act: Option<bool> = None;
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { act = Some(false); } if ctx.input(|i| i.key_pressed(egui::Key::Enter)) { act = Some(true); }
         egui::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len()));
+            ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
             ui.label(egui::RichText::new("Their animation keys are removed too. Ctrl+Z brings everything back.").small().color(theme::BONE3));
             ui.horizontal(|ui| { if ui.button("Delete  (Enter)").clicked() { act = Some(true); } if ui.button("Cancel  (Esc)").clicked() { act = Some(false); } });
         });

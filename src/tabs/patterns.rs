@@ -763,7 +763,7 @@ impl Tab for PatternsTab {
         self.mode = Mode::Generate; self.g.sel = defs::PATTERNS.iter().position(|p| p.id == "hex").unwrap(); self.g.size = 512; self.g.tiles = 3; self.g.dirty = true; self.g.name = "hex".into();
         self.gen_render(cx); self.publish_gen(cx, true); self.anim_g.o.kind = "scroll".into(); self.anim_g.rebuild(); if let Some(id) = self.g.linked { self.anim_g.apply_to(id); }
         self.cube_on = true; self.cube.yaw = 0.9;
-        if std::env::var("KILN_PAT_MODE").is_ok_and(|v| v == "design") { self.mode = Mode::Design; }
+        if crate::dev_env("KILN_PAT_MODE").is_ok_and(|v| v == "design") { self.mode = Mode::Design; }
     }
 }
 
@@ -852,7 +852,7 @@ mod tests {
                 let kk = ((oy + 4 + y as usize) * cs * cols + ox + 4 + x as usize) * 4; for c in 0..3 { sheet[kk + c] = (30.0 + 200.0 * pc) as u8; } } }
             let a = sum / (n * n) as f32; assert!(a > 0.03 && a < 0.97, "{} covers {a}", hd::PATS[j].0); }
         for p in sheet.chunks_exact_mut(4) { p[3] = 255; }
-        if let Ok(f) = std::env::var("KILN_SHEET") { image::save_buffer(f, &sheet, (cs * cols) as u32, (cs * rows) as u32, image::ColorType::Rgba8).unwrap(); }
+        if let Ok(f) = crate::dev_env("KILN_SHEET") { image::save_buffer(f, &sheet, (cs * cols) as u32, (cs * rows) as u32, image::ColorType::Rgba8).unwrap(); }
     }
     /// The smooth pencil leaves no gaps along a long fast diagonal and no stray pixels outside the brush radius.
     #[test] fn smooth_pencil_is_continuous() {

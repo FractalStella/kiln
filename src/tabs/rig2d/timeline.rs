@@ -48,7 +48,7 @@ impl Rig2d {
     }
     /// Key operations on the selected keys (Keys menu and right-click on the dope sheet).
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
-        let n = self.x.ksel.len(); ui.label(egui::RichText::new(format!("{n} key(s) selected")).small().color(theme::BONE3));
+        let n = self.x.ksel.len(); ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::BONE3));
         if ui.button("Select all  (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); ui.close(); }
         if ui.add_enabled(n > 0, egui::Button::new("Select none")).clicked() { self.x.ksel.clear(); ui.close(); }
         ui.separator();

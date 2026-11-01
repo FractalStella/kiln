@@ -38,7 +38,7 @@ pub struct Recorder { pub sh: Arc<Shared>, pub name: String, pub id: String, pub
 impl Recorder {
     /// Open a device (`None` / unknown id = the system default). `chan` 0 = mix every channel to mono, n = only channel n.
     pub fn open(dev_id: Option<&str>, chan: usize, gain_db: f32, pre_secs: f32) -> Result<Recorder, String> {
-        if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return Err("audio is off (KILN_AUDIO=off)".into()); }
+        if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return Err("Audio is turned off".into()); }
         let sh = Arc::new(Shared::default()); sh.gain.store(10f32.powf(gain_db / 20.0).to_bits(), Ordering::Relaxed);
         let (tx, rx) = mpsc::channel::<Result<(String, String, u32, u16), String>>(); let want = dev_id.map(String::from); let sh2 = sh.clone();
         std::thread::Builder::new().name("kiln-mic".into()).spawn(move || {

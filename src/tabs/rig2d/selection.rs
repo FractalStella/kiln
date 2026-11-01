@@ -301,7 +301,7 @@ impl Rig2d {
         if self.ext_ui.sel_mask.is_some_and(|m| !doc.ext.masks.iter().any(|x| x.id == m)) { self.ext_ui.sel_mask = None; }
         if !gone_b.is_empty() { self.refresh_deform_groups(None); }
         let count = tops.len() + bones.len(); self.set_items(vec![], vec![], None); self.x.ksel.clear();
-        self.status = format!("Deleted {count} item(s) (Ctrl+Z undoes)"); bump_rev(); self.dirty = true; self.commit();
+        self.status = crate::pl(format!("Deleted {count} item(s) (Ctrl+Z undoes)")); bump_rev(); self.dirty = true; self.commit();
     }
     pub(super) fn group_selection(&mut self) {
         let (nodes, _) = self.sel_items(); if nodes.len() < 2 { self.add_group(); return; }
@@ -325,7 +325,7 @@ impl Rig2d {
         let mut tops = top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)); tops.sort_by_key(|i| order.iter().position(|x| x == i).unwrap_or(usize::MAX));
         let mut made = vec![]; for id in tops { if doc.fx.is_effect(id) { continue; } if let Some(n) = doc.duplicate_node(&g, id, doc.nodes[id].parent, Some(id), true) { made.push(n); } }
         if made.is_empty() { self.status = "Nothing to duplicate (effect layers cannot be duplicated)".into(); return; }
-        let n = made.len(); self.set_items(made, vec![], None); self.status = format!("Duplicated {n} item(s), offset a little so the copy is visible"); bump_rev(); self.dirty = true; self.commit();
+        let n = made.len(); self.set_items(made, vec![], None); self.status = crate::pl(format!("Duplicated {n} item(s), offset a little so the copy is visible")); bump_rev(); self.dirty = true; self.commit();
     }
     /// Show / hide several nodes in one undo step (ANIMATE: stepped visibility keys, like the eye).
     pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) { self.set_visible_many(ids, !hidden); }

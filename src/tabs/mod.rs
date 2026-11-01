@@ -224,7 +224,7 @@ mod godot_export_check {
     /// `KILN_GODOT_DUMP=dir cargo test --release dump_godot_exports -- --ignored`, then `tests/godot_export/run.sh dir`: real exports with every feature, loaded by a real Godot.
     #[test] #[ignore] fn dump_godot_exports() {
         use crate::tabs::build::{emesh::make_box, glb, model::*}; use glam::Vec3; use crate::tabs::shaders::{generate_godot_shader, publish_shaders, ShaderDef}; use crate::texgen::anim;
-        let Ok(dir) = std::env::var("KILN_GODOT_DUMP") else { return }; let root = std::path::PathBuf::from(dir); crate::unity::set_engine(0);
+        let Ok(dir) = crate::dev_env("KILN_GODOT_DUMP") else { return }; let root = std::path::PathBuf::from(dir); crate::unity::set_engine(0);
         let put = |rel: &str, b: &[u8]| { let p = root.join(rel); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); };
         let mut shared = super::Shared::default(); let px: Vec<u8> = [200u8, 120, 60, 255].repeat(16);
         let (t_plain, t_anim, t_book) = (shared.add_texture("Bricks", 4, 4, px.clone()), shared.add_texture("Water Flow", 4, 4, px.clone()), shared.add_texture("Book", 4, 4, px.clone()));
@@ -232,7 +232,7 @@ mod godot_export_check {
         let defs: Vec<ShaderDef> = crate::tabs::shaders::PRESETS.iter().map(|(k, _)| { let mut d = ShaderDef::new(k, k); d.id = format!("id_{k}"); d }).collect(); publish_shaders(&defs);
         let mut s = BuildScene::default(); s.name = "lobby".into();
         let (mp, ma, mb, ms) = (s.new_material("Bricks", Some(t_plain)), s.new_material("Water", Some(t_anim)), s.new_material("Book", Some(t_book)), s.new_material("Lava", Some(t_plain))); s.mat_mut(ms).unwrap().shader_id = Some("id_lava".into());
-        let mut add = |s: &mut BuildScene, name: &str, m: MatId, c: Collision| { let mut me = make_box(1.0, 1.0, 1.0); for f in me.faces.iter_mut() { f.m = Some(m); } let id = s.add_mesh_object(name, me); s.obj_mut(id).unwrap().collision = c; id };
+        let add = |s: &mut BuildScene, name: &str, m: MatId, c: Collision| { let mut me = make_box(1.0, 1.0, 1.0); for f in me.faces.iter_mut() { f.m = Some(m); } let id = s.add_mesh_object(name, me); s.obj_mut(id).unwrap().collision = c; id };
         add(&mut s, "Wall", mp, Collision::Trimesh); add(&mut s, "Anim Cube", ma, Collision::None); add(&mut s, "Book Cube", mb, Collision::Convex); add(&mut s, "Hidden Block", mp, Collision::ColOnly); add(&mut s, "Hidden Hull", mp, Collision::ConvColOnly);
         let par = add(&mut s, "Parent", mp, Collision::None); let kid = add(&mut s, "Kid", ms, Collision::None); s.obj_mut(kid).unwrap().parent = Some(par);
         let mix = add(&mut s, "Mixed", mp, Collision::None); { let o = s.obj_mut(mix).unwrap(); let m = o.mesh_mut(); m.faces[0].m = Some(ma); m.faces[1].m = Some(ms); }

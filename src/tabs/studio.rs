@@ -29,7 +29,7 @@ struct Prefs { device: Option<String>, chan: usize, gain_db: f32, countdown: u32
     /// extra recording latency (ms) the drivers do not report (USB converters ...); the DAW shifts recordings earlier by this much
     lat_ms: f32 }
 impl Default for Prefs { fn default() -> Self { Prefs { device: None, chan: 0, gain_db: 0.0, countdown: 0, preroll: 0.5, text: 30.0, hold: false, auto_clip: true, auto_next: false, big: true, contrast: false, bits: 24, csv: true, lat_ms: 0.0 } } }
-fn prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || std::env::var("KILN_INPUT").is_ok() || std::env::var("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("studio.json")) }
+fn prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("studio.json")) }
 
 /// The Studio's microphone choice (device id, input channel, gain dB, extra latency ms), for the DAW's record-to-track.
 pub fn mic_prefs() -> (Option<String>, usize, f32, f32) { let p: Prefs = prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); (p.device, p.chan, p.gain_db, p.lat_ms) }

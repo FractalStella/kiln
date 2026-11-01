@@ -5,7 +5,7 @@ use egui::{pos2, vec2, Color32, Pos2, Rect, Sense, Stroke};
 /// A corner of a face.
 pub type Corner = (usize, usize);
 pub struct UvState { pub open: bool, pub sel: HashSet<Corner>, zoom: f32, pan: egui::Vec2, pub canvas: Rect, drag: Option<(Pos2, Vec<(Corner, [f32; 2])>)>, boxing: Option<Pos2>, dragged: bool, pub pixel_snap: bool, tex: Option<(u32, u32, egui::TextureHandle)> }
-impl Default for UvState { fn default() -> Self { UvState { open: cfg!(test) && std::env::var("KILN_SHOT_UV").is_ok(), sel: HashSet::new(), zoom: 1.0, pan: egui::Vec2::ZERO, canvas: Rect::NOTHING, drag: None, boxing: None, dragged: false, pixel_snap: true, tex: None } } }
+impl Default for UvState { fn default() -> Self { UvState { open: cfg!(test) && crate::dev_env("KILN_SHOT_UV").is_ok(), sel: HashSet::new(), zoom: 1.0, pan: egui::Vec2::ZERO, canvas: Rect::NOTHING, drag: None, boxing: None, dragged: false, pixel_snap: true, tex: None } } }
 
 /// The faces the editor shows: the selected ones, or the whole mesh.
 fn shown(o: &Object, sel: &Sel) -> Vec<usize> { if sel.mode == Mode::Face && !sel.faces.is_empty() { let mut v: Vec<usize> = sel.faces.iter().copied().filter(|f| *f < o.mesh.faces.len()).collect(); v.sort_unstable(); v } else { (0..o.mesh.faces.len()).collect() } }

@@ -98,8 +98,8 @@ mod tests {
     fn shared_gpu() -> Option<Gpu> { super::blend_test::test_gpu() }
     /// Contact sheet through the real compositor (refraction, glow): `KILN_SHEET_DIR=dir [KILN_SHEET_NAMES=Water,Milk] cargo test --release contact_sheet -- --ignored`.
     #[test] #[ignore] fn contact_sheet() {
-        let Some(g) = shared_gpu() else { return }; let Ok(dir) = std::env::var("KILN_SHEET_DIR") else { return };
-        let names: Vec<String> = std::env::var("KILN_SHEET_NAMES").map(|s| s.split(',').map(|x| x.to_string()).collect()).unwrap_or_else(|_| liquid2::PRESETS.iter().map(|s| s.to_string()).collect());
+        let Some(g) = shared_gpu() else { return }; let Ok(dir) = crate::dev_env("KILN_SHEET_DIR") else { return };
+        let names: Vec<String> = crate::dev_env("KILN_SHEET_NAMES").map(|s| s.split(',').map(|x| x.to_string()).collect()).unwrap_or_else(|_| liquid2::PRESETS.iter().map(|s| s.to_string()).collect());
         let (cw, ch) = (520u32, 420u32); let mut bgpx = vec![0u8; (cw * ch * 4) as usize];
         for y in 0..ch { for x in 0..cw { let i = ((y * cw + x) * 4) as usize; let v = y as f32 / ch as f32; let chk = (((x / 40) + (y / 40)) % 2) as f32;
             let mut c = [0.22 + 0.5 * v + 0.05 * chk, 0.27 + 0.45 * v + 0.05 * chk, 0.36 + 0.35 * v + 0.05 * chk];

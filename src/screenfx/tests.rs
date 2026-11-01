@@ -85,12 +85,12 @@ fn validate(src: &str) -> Result<(), String> {
 }
 /// `KILN_FX_DUMP=/dir cargo test --release dump_godot -- --ignored` writes every effect as a Godot shader (for the headless Godot check in tests/godot_fx/).
 #[test] #[ignore] fn dump_godot_shaders() {
-    let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
+    let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
     for t in TEMPLATES { std::fs::write(format!("{dir}/{}.gdshader", t.id), lang::godot_shader(t, &FxItem::new(1, t.id), "check")).unwrap(); }
 }
 /// `KILN_FX_DUMP=/dir cargo test --release dump_passes -- --ignored`: every effect as a pass of the multi-pass Godot export plus a group composite (compile check in Godot).
 #[test] #[ignore] fn dump_passes() {
-    let Ok(dir) = std::env::var("KILN_FX_DUMP") else { return };
+    let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
     for t in TEMPLATES { let it = FxItem::new(1, t.id); std::fs::write(format!("{dir}/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check")).unwrap(); }
     std::fs::write(format!("{dir}/group_normal.gdshader"), lang::godot_group_pass(0.6, 0, false, None, "check")).unwrap();
     std::fs::write(format!("{dir}/group_masked.gdshader"), lang::godot_group_pass(1.0, 3, true, Some(1), "check")).unwrap();

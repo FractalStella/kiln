@@ -109,7 +109,7 @@ impl Rig2d {
     /// Delete key: removes the selected visibility / switch / drive keys. True when it handled the key.
     pub(super) fn xkey_delete(&mut self) -> bool {
         if self.dr.xsel.is_empty() { return false; } let sel = std::mem::take(&mut self.dr.xsel); let n = self.anim_mut().map_or(0, |a| delete_xkeys(a, &sel));
-        if n > 0 { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); self.status = format!("{n} key(s) deleted"); } true
+        if n > 0 { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); self.status = crate::pl(format!("{n} key(s) deleted")); } true
     }
 }
 

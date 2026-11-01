@@ -8,7 +8,7 @@ fn axis_of(n: Vec3) -> usize { let a = n.abs(); if a.x >= a.y && a.x >= a.z { 0 
 impl BuildTab {
     /// The working area: one view or four, with the status bar under them.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone(); let full = ui.available_rect_before_wrap(); ui.advance_cursor_after_rect(full); #[cfg(test)] if !self.quad && std::env::var("KILN_SHOT_QUAD").is_ok() { self.toggle_quad(); }
+        let ctx = ui.ctx().clone(); let full = ui.available_rect_before_wrap(); ui.advance_cursor_after_rect(full); #[cfg(test)] if !self.quad && crate::dev_env("KILN_SHOT_QUAD").is_ok() { self.toggle_quad(); }
         let bar = Rect::from_min_max(pos2(full.min.x, full.max.y - 24.0), full.max); let area = Rect::from_min_max(full.min, pos2(full.max.x, bar.min.y));
         if !self.quad { self.r.select_slot(0); ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx)); }
         else {
@@ -23,10 +23,17 @@ impl BuildTab {
         }
         // the status bar says what the tool does now, and how big the model is
         let p = ui.painter_at(bar); p.rect_filled(bar, 0.0, crate::theme::INK1); p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::LINE));
-        let (step, msg) = self.coach(scene); let g = p.text(bar.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, step, egui::FontId::new(11.5, crate::theme::semibold()), crate::theme::BONE); p.text(g.right_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, msg, egui::FontId::proportional(11.5), crate::theme::BONE2);
+        let (step, msg) = self.coach(scene); let g = p.text(bar.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, step, egui::FontId::new(11.5, crate::theme::semibold()), crate::theme::BONE);
         let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) { Some(o) => format!("{}  ·  {} verts  {} faces  {} tris", o.name, o.mesh.verts.len(), o.mesh.faces.len(), o.mesh.tri_count()), None => format!("{} objects  ·  {} tris", scene.objects.len(), self.r.stats.tris) };
         let right = p.text(bar.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, stats, egui::FontId::proportional(11.5), crate::theme::BONE3);
-        if self.iso.is_some() { p.text(right.left_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, "Isolated (/ to exit)", egui::FontId::proportional(11.5), crate::theme::EMBER_HI); }
+        let right = if self.iso.is_some() { p.text(right.left_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, "Isolated (/ to exit)", egui::FontId::proportional(11.5), crate::theme::EMBER_HI) } else { right };
+        // the hint gets the room left between the labels; when it does not fit it ends in "…" and hovering shows all of it
+        let room = (right.left() - 12.0 - (g.right() + 10.0)).max(0.0);
+        let mut job = egui::text::LayoutJob::simple_singleline(msg.clone(), egui::FontId::proportional(11.5), crate::theme::BONE2);
+        job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
+        let galley = ui.fonts_mut(|f| f.layout_job(job)); let cut = galley.elided;
+        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::BONE2);
+        if cut { ui.interact(bar, ui.scope_id().with("coach_bar"), egui::Sense::hover()).on_hover_text(msg); }
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); let ppp = ctx.pixels_per_point();
@@ -103,8 +110,8 @@ impl BuildTab {
             self.selftest = 3; let vis = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, px.0 as f32, px.1 as f32], true); let n = scene.objects.iter().enumerate().filter(|(i, o)| o.is_mesh() && vis[*i]).count();
             let none = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, 3.0, 3.0], true).iter().filter(|b| **b).count(); let vis_only = self.r.box_select_objects(scene, &self.cam, px, [0.0, 0.0, px.0 as f32, px.1 as f32], false).iter().filter(|b| **b).count();
             println!("selftest: object box select by geometry: x-ray {n} meshes, visible-only {vis_only}, tiny corner rect {none}"); assert!(n > 5 && vis_only <= n && vis_only > 0);
-            if std::env::var("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); } ctx.request_repaint();
-        } else if self.selftest == 3 { self.selftest = 4; println!("selftest: outline edges for {} selected objects (no 48 cap): {}", self.sel.objs.len(), self.r.outline_edges()); if std::env::var("KILN_SELALL").is_ok() { assert!(self.sel.objs.len() > 20 && self.r.outline_edges() > 100); } }
+            if crate::dev_env("KILN_SELALL").is_ok() { let ids: Vec<ObjId> = scene.objects.iter().filter(|o| o.is_mesh()).map(|o| o.id).collect(); self.sel.set_objs(ids, scene); } ctx.request_repaint();
+        } else if self.selftest == 3 { self.selftest = 4; println!("selftest: outline edges for {} selected objects (no 48 cap): {}", self.sel.objs.len(), self.r.outline_edges()); if crate::dev_env("KILN_SELALL").is_ok() { assert!(self.sel.objs.len() > 20 && self.r.outline_edges() > 100); } }
         let painter = ui.painter_at(rect);
         if let Some(t) = tex { painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); self.rendered = true; }
         // ---- gizmo

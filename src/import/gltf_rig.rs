@@ -133,7 +133,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
             }
         }
         clip.length = clip.tracks.iter().flat_map(|t| t.2.last().map(|k| k.0)).fold(0.0f32, f32::max);
-        if skipped > 0 { rig.notes.push(format!("{}: {skipped} channel(s) that do not drive a bone (morph targets, object transforms) were skipped", clip.name)); }
+        if skipped > 0 { rig.notes.push(crate::pl(format!("{}: {skipped} channel(s) that do not drive a bone (morph targets, object transforms) were skipped", clip.name))); }
         if !clip.tracks.is_empty() && clip.length > 0.0 { rig.clips.push(clip); }
     }
     if rig.layers.is_empty() { bail!("no textured meshes found in the file"); }
@@ -149,7 +149,7 @@ mod tests {
     #[test] fn matches_reference_skinning() {
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
         let Some(g) = crate::gpu::blend_test::test_gpu() else { return };
-        let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); let mut doc = crate::doc::Doc::from_gltf_rig(&g, rig);
+        let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); let doc = crate::doc::Doc::from_gltf_rig(&g, rig);
         let gl = gltf::Gltf::from_slice(&bytes).unwrap(); let d = &gl.document; let blob = crate::tabs::build::import::load_uri(match d.buffers().next().unwrap().source() { gltf::buffer::Source::Uri(u) => u, _ => panic!() }, p.parent()).unwrap(); let bufs = vec![blob];
         let n = d.nodes().len(); let mut parent = vec![None; n]; for nd in d.nodes() { for c in nd.children() { parent[c.index()] = Some(nd.index()); } }
         let rest: Vec<(Vec3, Quat, Vec3)> = d.nodes().map(|nd| { let (t, r, s) = nd.transform().decomposed(); (Vec3::from(t), Quat::from_array(r), Vec3::from(s)) }).collect();
@@ -196,23 +196,23 @@ mod export_fixture {
             assert!(nums.len() == rig.layers.len() && nums.windows(2).all(|w| w[0] < w[1]), "{f}: {:?}", rig.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>()); }
     }
     #[test] #[ignore] fn write_godot_fixture() {
-        let Ok(out) = std::env::var("KILN_FX_OUT") else { return };
+        let Ok(out) = crate::dev_env("KILN_FX_OUT") else { return };
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
         let g = crate::gpu::blend_test::test_gpu().expect("gpu");
         // KILN_DOC=<file.kiln>: a saved project's rig (with its own effect layers) instead of the witch
-        let kdoc = std::env::var("KILN_DOC").ok().map(|f| { let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();
+        let kdoc = crate::dev_env("KILN_DOC").ok().map(|f| { let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();
             let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
             let mine: std::collections::HashMap<String, Vec<u8>> = all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();
             crate::project::from_entries(&g, &mine).unwrap() });
         let from_kiln = kdoc.is_some();
         let mut doc = match kdoc { Some(d) => d, None => { let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); crate::doc::Doc::from_gltf_rig(&g, rig) } };
         // KILN_SFX=1: a short generated tone placed at 0.1 s on every clip (Godot sound playback check)
-        if std::env::var("KILN_SFX").is_ok() { let pcm = crate::sfx::Pcm { data: (0..4410).map(|i| (i as f32 * 0.06).sin() * 0.5).collect(), rate: 44100.0 }; let sid = crate::sfx::bank().add_pcm("beep", &pcm);
+        if crate::dev_env("KILN_SFX").is_ok() { let pcm = crate::sfx::Pcm { data: (0..4410).map(|i| (i as f32 * 0.06).sin() * 0.5).collect(), rate: 44100.0 }; let sid = crate::sfx::bank().add_pcm("beep", &pcm);
             for a in doc.anims.iter_mut() { a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.1, sound: sid, vol: 1.0, pitch: 0.0, rand: 0.0 }); } }
-        if std::env::var("KILN_SNAPTIME").is_ok() { let t = std::time::Instant::now(); let s = doc.snapshot(); let a = t.elapsed(); let t = std::time::Instant::now(); doc.restore(&g, &s); eprintln!("SNAP {} MB: snapshot {:?}, restore {:?}", s.len() / 1_000_000, a, t.elapsed()); return; }
+        if crate::dev_env("KILN_SNAPTIME").is_ok() { let t = std::time::Instant::now(); let s = doc.snapshot(); let a = t.elapsed(); let t = std::time::Instant::now(); doc.restore(&g, &s); eprintln!("SNAP {} MB: snapshot {:?}, restore {:?}", s.len() / 1_000_000, a, t.elapsed()); return; }
         // KILN_ONLY=<node id>: hide every other layer (debugging one layer)
-        if let Some(only) = std::env::var("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
-        let tpls: Vec<&str> = std::env::var("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
+        if let Some(only) = crate::dev_env("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
+        let tpls: Vec<&str> = crate::dev_env("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
         if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
             use crate::{doc::*, gpu::*, model::Blend, rig::*}; let id = doc.nodes.len();
             let ld = LayerData { w: 1, h: 1, pivot: [0.5, 0.5], src: [0.0, 0.0, 1.0, 1.0], blend: Blend::Normal, tint: [1.0; 3], color: GpuTex::rgba8(&g, 1, 1, &[0, 0, 0, 0]), geo: LayerGeo::new(&g, 1, 1), masks: vec![], clip: None, mesh: Mesh { cols: 1, rows: 1, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(1, 1, &[0, 0, 0, 0]) };
@@ -221,7 +221,7 @@ mod export_fixture {
         }
         let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
         // KILN_NAME / KILN_RES: file stem and res:// folder (default rig, res://)
-        let stem = std::env::var("KILN_NAME").unwrap_or("rig".into()); let res = std::env::var("KILN_RES").unwrap_or("res://".into());
+        let stem = crate::dev_env("KILN_NAME").unwrap_or("rig".into()); let res = crate::dev_env("KILN_RES").unwrap_or("res://".into());
         let fx = crate::export::glb_needs_script(&bytes); std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
         for (n, b) in crate::export::sfx_files(&doc) { let p = std::path::Path::new(&out).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); }
         if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }

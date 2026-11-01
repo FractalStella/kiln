@@ -14,7 +14,7 @@ impl Rig2d {
         let ids = { let d = &*doc; top_level(nodes, |i| d.nodes.get(i).and_then(|n| n.parent)) };
         let (n, skipped) = doc.set_attach(&ids, to.clone());
         let what = match &to { Some(a) => format!("attached to bone '{}'", self.bone_name(a.bone)), None => "detached from its bone".into() };
-        self.status = if n == 0 && skipped.is_empty() { "Nothing to change".into() } else { format!("{n} item(s) {what}{}", if skipped.is_empty() { String::new() } else { format!(" · skipped: {}", skipped.join("; ")) }) };
+        self.status = if n == 0 && skipped.is_empty() { "Nothing to change".into() } else { crate::pl(format!("{n} item(s) {what}{}", if skipped.is_empty() { String::new() } else { format!(" · skipped: {}", skipped.join("; ")) })) };
         self.dirty = true; self.refresh_pose(); self.commit();
     }
     /// Skin every selected layer (groups contribute their layers) to `bone` and all its descendants with automatic weights.
@@ -26,7 +26,7 @@ impl Rig2d {
         let mut n = 0; let mut skipped = 0;
         for l in layers { if doc.ext.scene.attach.contains_key(&l) { skipped += 1; continue; } doc.auto_bind(l, &set, sharp); n += 1; }
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?".to_string(), |b| b.name.clone());
-        self.status = format!("{n} layer(s) skinned to '{name}' + {} child bone(s) with automatic weights{} - refine with the Weights tool (W)", set.len() - 1, if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() });
+        self.status = crate::pl(format!("{n} layer(s) skinned to '{name}' + {} child bone(s) with automatic weights{} - refine with the Weights tool (W)", set.len() - 1, if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }));
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
 
@@ -60,7 +60,7 @@ impl Rig2d {
             match pick {
                 1 => { let b = self.nearest_bone(id).unwrap_or(bones[0].0); self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() })); }
                 2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let set: Vec<u32> = if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
-                    let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { d.auto_bind(*l, &set, sh); } } self.status = format!("Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)", layers.len(), set.len()); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+                    let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { d.auto_bind(*l, &set, sh); } } self.status = crate::pl(format!("Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)", layers.len(), set.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
                 _ => {}
             }
             return;

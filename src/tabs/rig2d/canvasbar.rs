@@ -39,7 +39,7 @@ impl Rig2d {
         match act {
             Some(0) => self.group_selection(),
             Some(1) => { match bones.first() { Some(b) => self.bind_nodes_to_chain(&nodes, *b), None => { let all: Vec<u32> = self.doc.as_ref().unwrap().bones.iter().map(|b| b.id).collect(); let sh = self.sharp; let ls = self.layers_under(&nodes); let mut n = 0;
-                if let Some(d) = self.doc.as_mut() { for l in &ls { if !d.ext.scene.attach.contains_key(l) { d.auto_bind(*l, &all, sh); n += 1; } } } self.status = format!("Skinned {n} layer(s) to {} bone(s): refine with the Weights tool (W)", all.len()); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } } }
+                if let Some(d) = self.doc.as_mut() { for l in &ls { if !d.ext.scene.attach.contains_key(l) { d.auto_bind(*l, &all, sh); n += 1; } } } self.status = crate::pl(format!("Skinned {n} layer(s) to {} bone(s): refine with the Weights tool (W)", all.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } } }
             Some(2) => if let Some(b) = bones.first() { self.attach_nodes(&nodes, Some(Attach { bone: *b, ..Default::default() })); },
             Some(3) => self.merge_selection(),
             Some(4) => self.selection_set_hidden(&nodes, !all_hidden),

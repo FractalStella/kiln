@@ -46,7 +46,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return }; doc.ext.deform.insert(gid);
         let mut n = 0; if !set.is_empty() { for l in &layers { if doc.ext.scene.attach.contains_key(l) { continue; } doc.auto_bind(*l, &set, sharp); n += 1; } }
         if let Some(nd) = doc.nodes.get_mut(gid) { nd.name = format!("Deform group {gid}"); }
-        self.status = if set.is_empty() { format!("Deform group of {} layers (no bones yet: bind the group once bones exist)", layers.len()) } else { format!("Deform group: {n} layers share a binding to {} bone(s)", set.len()) };
+        self.status = if set.is_empty() { format!("Deform group of {} layers (no bones yet: bind the group once bones exist)", layers.len()) } else { crate::pl(format!("Deform group: {n} layers share a binding to {} bone(s)", set.len())) };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     /// Keep deform groups bound after the skeleton changes: a new bone joins every group it belongs to (the group had no bones yet,

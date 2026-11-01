@@ -237,7 +237,7 @@ mod tests {
     /// `KILN_UNITY_DUMP=/dir cargo test --release dump_unity -- --ignored` writes every generated Unity shader, for a syntax check outside Unity.
     #[test] #[ignore] fn dump_unity_shaders() {
         use crate::tabs::shaders::{generate_godot_shader, ShaderDef};
-        let Ok(dir) = std::env::var("KILN_UNITY_DUMP") else { return };
+        let Ok(dir) = crate::dev_env("KILN_UNITY_DUMP") else { return };
         for (n, t) in super::super::PACKAGE { if n.ends_with(".shader") { std::fs::write(format!("{dir}/builtin_pkg_{}", n.rsplit('/').next().unwrap()), t).unwrap(); } }
         for pipe in [Pipeline::Urp, Pipeline::Builtin] { let k = pipe.key();
             for (key, _) in crate::tabs::shaders::PRESETS { let d = ShaderDef::new("check", key); std::fs::write(format!("{dir}/{k}_preset_{key}.shader"), spatial(&generate_godot_shader(&d), key, pipe)).unwrap(); }
