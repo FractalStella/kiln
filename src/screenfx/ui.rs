@@ -136,8 +136,8 @@ impl FxLab {
     #[cfg(test)] pub fn select_template_for_test(&mut self, tpl: &str) { let mut s = FxStack::new(tpl); s.add(tpl); self.stacks.push(s); self.cur = self.stacks.len() - 1; }
 
     fn left(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0); ui.label(RichText::new("SCREEN FX STACKS").strong());
-        ui.horizontal(|ui| {
+        ui.add_space(4.0); ui.label(RichText::new("Screen FX stacks").strong());
+        ui.horizontal_wrapped(|ui| {
             if ui.button("+ New").clicked() { self.stacks.push(FxStack::new(&format!("Stack {}", self.stacks.len() + 1))); self.cur = self.stacks.len() - 1; }
             if ui.button("Duplicate").clicked() { if let Some(s) = self.stacks.get(self.cur).cloned() { let mut c = s; c.name += " copy"; self.stacks.push(c); self.cur = self.stacks.len() - 1; } }
             if ui.button("Delete").clicked() && !self.stacks.is_empty() { self.stacks.remove(self.cur); self.cur = self.cur.saturating_sub(1); }
@@ -158,7 +158,7 @@ impl FxLab {
     }
     fn right(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get_mut(self.cur) else { ui.weak("No stack. Create one on the left."); return };
-        ui.add_space(4.0); ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(&mut st.name); });
+        ui.add_space(4.0); ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(&mut st.name); });
         if st.items.is_empty() { ui.weak("Empty - pick templates on the left."); }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { stack_editor(ui, st, "fxlab", &mut NoAnim, &mut self.sel_light); });
     }
@@ -166,9 +166,9 @@ impl FxLab {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
             ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (Godot shader language) - exports translated for Unity" } else { "GODOT 4 - canvas_item" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
-            if let Some(pipe) = crate::unity::pipeline() { if ui.button("Export stack (.shader + materials)...").on_hover_text(if pipe == crate::unity::Pipeline::Urp { "One shader and material per effect. Add each material to your URP Renderer as a Full Screen Pass feature, in order" } else { "One shader and material per effect, plus a prefab: select it and use Kiln > Add selected screen FX prefab to Main Camera" }).clicked() {
+            if let Some(pipe) = crate::unity::pipeline() { if ui.button("Export stack (.shader + materials)…").on_hover_text(if pipe == crate::unity::Pipeline::Urp { "One shader and material per effect. Add each material to your URP Renderer as a Full Screen Pass feature, in order" } else { "One shader and material per effect, plus a prefab: select it and use Kiln > Add selected screen FX prefab to Main Camera" }).clicked() {
                 let files = super::unity_files(&st, pipe); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your project's Assets)"), move |dir| crate::unity::write_export(dir, &files).map_err(|e| format!("Export failed: {e}"))); } }
-            else if ui.button("Export stack (.gdshader + .tres + .tscn)...").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
+            else if ui.button("Export stack (.gdshader + .tres + .tscn)…").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
                 let files = super::godot_files(&st, "shaders/fx");
                 crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your Godot project)"), move |dir| { let mut n = 0; for (name, data) in &files { let p = dir.join(name); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(p, data).is_ok() { n += 1; } } Ok(format!("Wrote {n} files to {}", dir.display())) });
             }
@@ -192,8 +192,8 @@ impl FxLab {
         else { let (w, h) = (960, 540); self.input = Some((GpuTex::rgba8(&self.gpu, w, h, &super::demo_scene(w, h)), None)); }
     }
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        egui::Panel::left("fx_left").default_size(230.0).resizable(false).show(ui, |ui| self.left(ui));
-        egui::Panel::right("fx_right").default_size(360.0).resizable(false).show(ui, |ui| self.right(ui));
+        egui::Panel::left("fx_left").default_size(230.0).resizable(false).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left(ui)));
+        egui::Panel::right("fx_right").default_size(360.0).resizable(false).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right(ui)));
         egui::Panel::bottom("fx_bottom").default_size(150.0).resizable(true).show(ui, |ui| self.bottom(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview(ui, cx));
         super::publish_stacks(&self.stacks);

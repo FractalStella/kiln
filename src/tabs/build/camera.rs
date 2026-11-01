@@ -5,7 +5,7 @@ use glam::camera::rh::{proj::directx::{orthographic as ortho, perspective as per
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ViewName { Persp, Top, Bottom, Front, Back, Left, Right }
 impl ViewName {
-    pub fn label(self) -> &'static str { match self { ViewName::Persp => "3D", ViewName::Top => "TOP", ViewName::Bottom => "BOTTOM", ViewName::Front => "FRONT", ViewName::Back => "BACK", ViewName::Left => "LEFT", ViewName::Right => "SIDE" } }
+    pub fn label(self) -> &'static str { match self { ViewName::Persp => "3D", ViewName::Top => "Top", ViewName::Bottom => "Bottom", ViewName::Front => "Front", ViewName::Back => "Back", ViewName::Left => "Left", ViewName::Right => "Side" } }
     /// Direction from the target towards the camera, and the camera's up vector.
     pub fn basis(self) -> (Vec3, Vec3) {
         match self { ViewName::Persp => (Vec3::Z, Vec3::Y), ViewName::Top => (Vec3::Y, -Vec3::Z), ViewName::Bottom => (-Vec3::Y, Vec3::Z), ViewName::Front => (Vec3::Z, Vec3::Y),

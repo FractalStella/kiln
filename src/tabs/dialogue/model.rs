@@ -62,7 +62,7 @@ impl Node {
             Ty::Condition => n.expr = "true".into(),
             Ty::Set => n.value = "1".into(),
             Ty::Random => n.outs = vec![Out::default(), Out::default()],
-            Ty::Comment => n.text = "Note...".into(),
+            Ty::Comment => n.text = "Note…".into(),
             _ => {}
         }
         n

@@ -48,8 +48,7 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
 @fragment fn fs_sky(i: GOut) -> @location(0) vec4<f32> {
   let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0);
   let d = normalize(b.xyz / b.w - a.xyz / a.w);
-  var c = g.sky_hor.rgb;
-  if (d.y >= 0.0) { c = mix(g.sky_hor.rgb, g.sky_top.rgb, 1.0 - pow(max(1.0 - d.y, 0.0), 1.0 / 0.15)); }
-  else { c = mix(g.sky_hor.rgb, g.sky_gnd.rgb, 1.0 - pow(max(1.0 + d.y, 0.0), 1.0 / 0.05)); }
-  return vec4<f32>(c, 1.0);
+  // without game lighting the sky pass only runs to draw fog walls, over the plain editor background
+  var c = vec3<f32>(0.043, 0.039, 0.031); if (g.sun_dir.w > 0.5) { if (g.bg.w > 0.5) { c = g.bg.rgb; } else { c = sky_gradient(d) * g.bg.x; } }
+  return vec4<f32>(sky_fog(c, d), 1.0);
 }

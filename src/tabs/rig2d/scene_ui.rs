@@ -57,7 +57,7 @@ impl Rig2d {
     pub(super) fn wind_panel(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(330.0);
-        ui.label(egui::RichText::new("WIND").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Wind").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         ui.label(egui::RichText::new("One global wind that pushes every bone with 'simulate' on (Bone inspector > Physics). A bone's own wind keeps working and adds on top.").small().color(theme::BONE2));
         self.env_flag(ui, "Wind on", "Switch the global wind (and the global gravity below) off without losing the settings", |e| e.on, |e, v| e.on = v);
         self.env_slider(ui, "strength", "Wind force. 0 = calm. Same units as a bone's own wind force.", |n| format!("{n:.0}"));
@@ -73,7 +73,7 @@ impl Rig2d {
             if r.changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = seed; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
             if ui.small_button("Random").clicked() { let n = (self.t * 977.0 + seed * 13.0 + 7.0) % 97.0; if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = (n * 10.0).round() / 10.0; } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } });
         ui.separator();
-        ui.label(egui::RichText::new("GRAVITY").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Gravity").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         self.env_flag(ui, "Global gravity on", "Adds a pull in the chosen direction to every simulated bone", |e| e.gravity_on, |e, v| e.gravity_on = v);
         self.env_slider(ui, "gravity", "Strength of the global pull added to every simulated bone (0 = none). Same units as a bone's own gravity.", |n| format!("{n:.0}"));
         self.env_dial(ui, "gravity_dir", "Direction");

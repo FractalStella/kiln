@@ -44,7 +44,7 @@ impl Rig2d {
         if let Some(aid) = self.anim { let mut done = false;
             if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0)); done = r.lost_focus(); }); }
             if done { self.commit(); }
-            ui.separator(); if ui.button("Delete clip...").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
+            ui.separator(); if ui.button("Delete clip…").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
     }
     /// Key operations on the selected keys (Keys menu and right-click on the dope sheet).
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {

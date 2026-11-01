@@ -45,7 +45,7 @@ pub fn seed_from_time() -> u64 { std::time::SystemTime::now().duration_since(std
 pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v: &mut Vals) -> Change {
     let mut ch = Change::default();
     for (i, c) in colors.iter().enumerate() {
-        ui.horizontal(|ui| { let r = ui.color_edit_button_srgb(&mut v.c[i]); ch = ch.or(Change { changed: r.changed(), released: r.changed() }); ui.label(c.label); });
+        ui.horizontal_wrapped(|ui| { let r = ui.color_edit_button_srgb(&mut v.c[i]); ch = ch.or(Change { changed: r.changed(), released: r.changed() }); ui.label(c.label); });
     }
     for (i, d) in params.iter().enumerate() { ch = ch.or(slider(ui, d.label, &mut v.p[i], d)); }
     ch
@@ -60,7 +60,7 @@ pub fn slider(ui: &mut egui::Ui, label: &str, v: &mut f32, d: &ParamDef) -> Chan
 pub fn simple_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, min: f32, max: f32, step: f32) -> Change { slider(ui, label, v, &ParamDef { key: "", label: "", min, max, step, def: 0.0 }) }
 
 pub fn section(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
-    egui::CollapsingHeader::new(RichText::new(title).strong().color(ACCENT)).default_open(open).show(ui, body);
+    egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(open).show(ui, body);
 }
 /// Eyedropper loupe next to the hovered pixel `px` (screen rect of one texel): the current primary as a ring around the sampled RGBA over a checker.
 /// Sits above-right of the cursor and flips to the other side near the edges of `clip`.
@@ -117,7 +117,7 @@ impl Thumbs {
 pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
     let vis = ui.style().visuals.clone();
-    if selected { ui.painter().rect_filled(rect, 3.0, ACCENT.gamma_multiply(0.35)); } else if resp.hovered() { ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill); }
+    if selected { ui.painter().rect_filled(rect, 3.0, crate::theme::INK3); } else if resp.hovered() { ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill); }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
     if let Some(t) = tex { ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE); } else { ui.painter().rect_filled(img, 2.0, Color32::from_gray(30)); }
     ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
@@ -150,7 +150,7 @@ impl Preview {
             for i in 1..o.reps { let f = i as f32 / o.reps as f32; ui.painter().line_segment([rect.min + vec2(rect.width() * f, 0.0), rect.min + vec2(rect.width() * f, rect.height())], st); ui.painter().line_segment([rect.min + vec2(0.0, rect.height() * f), rect.min + vec2(rect.width(), rect.height() * f)], st); }
             let c = o.reps as f32 / 2.0 - 0.5; let _ = c;
         }
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
         resp
     }
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
@@ -197,7 +197,7 @@ impl AnimPanel {
                     if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy)).clicked() && (*dx != 0 || *dy != 0) { self.o.dir_x = *dx; self.o.dir_y = *dy; changed = true; }
                     if i % 3 == 2 { ui.end_row(); } } });
             }
-            if k == "spin" { ui.horizontal(|ui| { if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() { self.o.spin = 1.0; changed = true; } if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() { self.o.spin = -1.0; changed = true; } }); }
+            if k == "spin" { ui.horizontal_wrapped(|ui| { if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() { self.o.spin = 1.0; changed = true; } if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() { self.o.spin = -1.0; changed = true; } }); }
             if k == "flipbook" {
                 ui.horizontal_wrapped(|ui| { ui.label("cols"); changed |= ui.add(egui::DragValue::new(&mut self.o.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut self.o.rows).range(1..=16)).changed(); ui.label("fps"); changed |= ui.add(egui::DragValue::new(&mut self.o.fps).range(0.5..=60.0)).changed(); });
                 hint(ui, "Frames are read left-to-right, top-to-bottom from the texture (a sprite sheet).");
@@ -205,7 +205,7 @@ impl AnimPanel {
         }
         if changed { self.rebuild(); }
         if let Some(s) = src {
-            ui.horizontal(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.weak(format!("t = {:.2}s", self.t)); });
+            ui.horizontal_wrapped(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.weak(format!("t = {:.2}s", self.t)); });
             if self.playing { self.t += ui.input(|i| i.stable_dt).min(0.1); if self.graph.is_some() { ui.ctx().request_repaint(); } }
             let side = ui.available_width().min(230.0);
             self.prev.show(ui, rs, lab, s, &PrevOpts { reps: 2, t: self.t, guides: false, ..Default::default() }, self.graph.as_ref(), side);
@@ -221,9 +221,9 @@ impl AnimPanel {
                 let id = cx.shared.add_texture(&format!("{}_flipbook", if name.is_empty() { "anim" } else { name }), sheet.w, sheet.h, px);
                 self.status = format!("Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}", self.flip.cols, self.flip.rows, sheet.w, sheet.h, t0.elapsed().as_secs_f64() * 1000.0);
             }
-            ui.horizontal(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0)); });
+            ui.horizontal_wrapped(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0)); });
             ui.horizontal_wrapped(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
-                if ui.button(format!("Save {}...", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
+                if ui.button(format!("Save {}…", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
                     if let Some(s) = animenc::save_texture_anim(&lab.gpu, s, &g, &slug(if name.is_empty() { "anim" } else { name }), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = s; } }
             } });
             if !self.status.is_empty() { hint(ui, &self.status); }
@@ -234,11 +234,11 @@ impl AnimPanel {
 
 /// Shared "create texture" block: name field + Create / Update buttons. Returns (create_clicked, update_clicked).
 pub fn create_block(ui: &mut egui::Ui, name: &mut String, linked: Option<&str>, auto_update: &mut bool) -> (bool, bool) {
-    ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(name); });
+    ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(name); });
     let create = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(RichText::new("+ Create texture").strong()).fill(ACCENT.gamma_multiply(0.7))).clicked();
     let mut update = false;
     if let Some(l) = linked {
-        ui.horizontal(|ui| { update = ui.button(format!("Update \"{l}\"")).on_hover_text("Re-publish the current result into the linked shared texture").clicked(); });
+        ui.horizontal_wrapped(|ui| { update = ui.button(format!("Update \"{l}\"")).on_hover_text("Re-publish the current result into the linked shared texture").clicked(); });
         ui.checkbox(auto_update, "update linked texture when a slider is released");
     }
     (create, update)

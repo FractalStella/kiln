@@ -310,9 +310,7 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     let (sw, sh) = (cols as u32 * fw, rows as u32 * fh);
     let frames: Vec<Value> = (0..nf).map(|f| json!({"name": format!("{base}_{f:04}"), "x": (f % cols) as u32 * fw, "y": (f / cols) as u32 * fh, "w": fw, "h": fh})).collect();
     let meta = serde_json::to_string_pretty(&json!({"frames": frames, "meta": {"image": format!("{base}.png"), "size": {"w": sw, "h": sh}, "fps": a.fps, "loop": a.looping, "frame": {"w": fw, "h": fh}}}))?;
-    let sub: String = (0..nf).map(|f| format!("[sub_resource type=\"AtlasTexture\" id=\"f{f}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {fw}, {fh})\n\n", (f % cols) as u32 * fw, (f / cols) as u32 * fh)).collect();
-    let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
-    let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
+    let tres = sprite_frames_tres(&base, nf, cols, fw, fh, a.fps, a.looping);
     files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes()));
     if let Some(p) = crate::unity::pipeline() {   // extract this anywhere under Assets: the editor scripts slice the sheet and build a prefab with an Animator
         let doc = json!({"kind": "sheet", "name": base, "pipeline": p.key(), "sheet": {"image": format!("{base}.png"), "frames": nf, "cols": cols, "rows": rows, "w": fw, "h": fh, "fps": a.fps, "loop": a.looping}});
@@ -321,6 +319,12 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))
 }
 
+/// A Godot SpriteFrames resource over a sheet next to it.
+pub fn sprite_frames_tres(base: &str, nf: usize, cols: usize, fw: u32, fh: u32, fps: f32, looping: bool) -> String {
+    let sub: String = (0..nf).map(|f| format!("[sub_resource type=\"AtlasTexture\" id=\"f{f}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {fw}, {fh})\n\n", (f % cols) as u32 * fw, (f / cols) as u32 * fh)).collect();
+    let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
+    format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), looping, fps)
+}
 /// The helper script that turns the `Kiln_FX` quad of an exported .glb into live screen effects (written next to the .glb, set as its Root Script once).
 pub const KILN_FX_SCRIPT: &str = r#"@tool
 extends Node3D
@@ -569,7 +573,7 @@ func _build_sfx() -> void:
 					push_warning("Kiln: sound file missing: " + base + f)
 			if streams[f] != null:
 				list.append([float(e["t"]), streams[f], float(e["vol"]), float(e["pitch"]), float(e["rand"])])
-		_sfx[str(clip)] = list
+		_sfx[str(clip).trim_suffix("-loop").trim_suffix("_loop")] = list   # Godot's importer drops the suffix from the animation's name
 	_sfx_ap = _find_ap(self)
 	for i in 8:
 		var p: Node = AudioStreamPlayer3D.new() if sfx_3d else AudioStreamPlayer.new()

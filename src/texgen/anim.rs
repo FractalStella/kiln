@@ -246,6 +246,7 @@ pub fn build_quick(o: &QuickOpts) -> Option<Graph> {
 // ---------------------------------------------------------------------- process-wide assignment store (texture id -> graph)
 // GENERATE / PATTERNS assign quick effects, the NODES tab edits and persists them. (A shell-level `Shared.anims` map would replace this.)
 fn store() -> &'static Mutex<HashMap<u32, Graph>> { static S: OnceLock<Mutex<HashMap<u32, Graph>>> = OnceLock::new(); S.get_or_init(Default::default) }
+pub fn store_has(id: u32) -> bool { store().lock().is_ok_and(|s| s.contains_key(&id)) }
 pub fn store_get(id: u32) -> Option<Graph> { store().lock().ok()?.get(&id).cloned() }
 pub fn store_set(id: u32, g: Option<Graph>) { if let Ok(mut s) = store().lock() { match g { Some(g) => { s.insert(id, g); } None => { s.remove(&id); } } } }
 pub fn store_all() -> Vec<(u32, Graph)> { store().lock().map(|s| { let mut v: Vec<_> = s.iter().map(|(k, g)| (*k, g.clone())).collect(); v.sort_by_key(|x| x.0); v }).unwrap_or_default() }

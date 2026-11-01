@@ -27,7 +27,11 @@ struct VOut {
 }
 
 // WORLD tab: tonemap (Godot modes) + an approximate glow (highlight lift, no blur) applied in game-lighting mode only.
-fn tonemap(c0: vec3<f32>) -> vec3<f32> {
+fn adjust(c: vec3<f32>) -> vec3<f32> {
+  var o = c * g.post2.y; o = mix(vec3<f32>(0.5), o, g.post2.z); let l = dot(o, vec3<f32>(0.2126, 0.7152, 0.0722)); return mix(vec3<f32>(l), o, g.post2.w);
+}
+fn tonemap(c0: vec3<f32>) -> vec3<f32> { return adjust(tonemap_inner(c0 * g.post2.x)); }
+fn tonemap_inner(c0: vec3<f32>) -> vec3<f32> {
   var c = c0;
   if (g.post.y > 0.0) { c = c + g.post.y * 0.6 * max(c - vec3<f32>(0.75), vec3<f32>(0.0)); }
   let m = g.post.x;
@@ -69,12 +73,7 @@ fn tonemap(c0: vec3<f32>) -> vec3<f32> {
     }
   }
   var c = albedo * lit + mat.emis.rgb;
-  if (g.fog_col.w > 0.5) {
-    let d = length(g.eye.xyz - i.wp);
-    var f = clamp((d - g.fog_p.x) / max(g.fog_p.y - g.fog_p.x, 0.001), 0.0, 1.0);
-    if (g.fog_p.w > 0.5) { f = 1.0 - exp(-d * g.fog_p.z); }
-    c = mix(c, g.fog_col.rgb, f);
-  }
+  c = apply_fog(c, i.wp);
   if (g.sun_dir.w > 0.5) { c = tonemap(c); }
   var o = srgb_enc(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)));
   if (psx) {
@@ -84,4 +83,15 @@ fn tonemap(c0: vec3<f32>) -> vec3<f32> {
   }
   var alpha = 1.0; if (mode > 1.5) { alpha = a; }
   return vec4<f32>(o, alpha);
+}
+// Panorama sky: the material slot holds the panorama texture.
+struct PanoOut { @builtin(position) p: vec4<f32>, @location(0) ndc: vec2<f32> };
+@vertex fn vs_pano(@builtin(vertex_index) vi: u32) -> PanoOut {
+  var q = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  var o: PanoOut; o.p = vec4<f32>(q[vi], 1.0, 1.0); o.ndc = q[vi]; return o;
+}
+@fragment fn fs_pano(i: PanoOut) -> @location(0) vec4<f32> {
+  let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0); let d = normalize(b.xyz / b.w - a.xyz / a.w);
+  let uv = vec2<f32>(atan2(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+  return vec4<f32>(sky_fog(textureSampleLevel(tex, samp, uv, 0.0).rgb * g.bg.x, d), 1.0);
 }

@@ -273,17 +273,17 @@ impl Studio {
     }
 
     fn script_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| { ui.label(RichText::new("SCRIPT").strong()); let r = ui.add(egui::TextEdit::singleline(&mut self.s.name).desired_width(120.0).hint_text("session name")); r.on_hover_text("Session name (used for folders and file names)"); });
+        ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Script").strong()); let r = ui.add(egui::TextEdit::singleline(&mut self.s.name).desired_width(120.0).hint_text("session name")); r.on_hover_text("Session name (used for folders and file names)"); });
         if let Some(buf) = self.script_edit.as_mut() {
             ui.label(RichText::new("One line per take. 'NAME: text' sets the character. Lines starting with # are ignored.").small().color(BONE3));
-            egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 40.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(buf).desired_rows(18).desired_width(f32::INFINITY).hint_text("BOB: Hello there!\nALICE: Hi Bob.\n...")); });
-            let mut done = None; ui.horizontal(|ui| { if ui.button(RichText::new("Apply").strong()).clicked() { done = Some(true); } if ui.button("Cancel").clicked() { done = Some(false); } });
+            egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 40.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(buf).desired_rows(18).desired_width(f32::INFINITY).hint_text("BOB: Hello there!\nALICE: Hi Bob.\n…")); });
+            let mut done = None; ui.horizontal_wrapped(|ui| { if ui.button(RichText::new("Apply").strong()).clicked() { done = Some(true); } if ui.button("Cancel").clicked() { done = Some(false); } });
             if let Some(ok) = done { let t = self.script_edit.take().unwrap_or_default(); if ok { self.set_script(&t); } }
             return;
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Paste / edit").on_hover_text("Type or paste the script").clicked() { self.script_edit = Some(self.s.lines.iter().map(|l| if l.who.is_empty() { l.text.clone() } else { format!("{}: {}", l.who, l.text) }).collect::<Vec<_>>().join("\n")); }
-            if ui.button("Load .txt...").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
+            if ui.button("Load .txt…").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
             if ui.button("+ Line").clicked() { self.s.lines.push(Line { id: self.s.next_id, text: "New line".into(), ..Default::default() }); self.s.next_id += 1; self.s.cur = self.s.lines.len() - 1; }
         });
         let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count(); if !self.s.lines.is_empty() { ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).text(format!("{done} / {} lines recorded", self.s.lines.len()))); }
@@ -314,7 +314,7 @@ impl Studio {
     }
 
     fn transport(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let recording = self.recording(); let sz = vec2(132.0, 46.0);
             let rec_lbl = if recording { "■  STOP" } else { "●  REC" };
             if ui.add(egui::Button::new(big(rec_lbl, 20.0).color(Color32::WHITE)).fill(if recording { DANGER } else { Color32::from_rgb(150, 30, 26) }).min_size(sz)).on_hover_text(if self.prefs.hold { "Hold R" } else { "R - start / stop recording   Esc - throw the take away" }).clicked() {
@@ -373,23 +373,23 @@ impl Studio {
     }
 
     fn chain_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| { ui.label(RichText::new("PROCESSING").strong());
+        ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Processing").strong());
             ui.selectable_value(&mut self.chain_for, ChainFor::Session, "New clips").on_hover_text("The chain every new clip of this session gets");
             ui.add_enabled_ui(self.focus.is_some(), |ui| { ui.selectable_value(&mut self.chain_for, ChainFor::Clip, "Picked clip").on_hover_text("Edit the chain of the picked clip"); }); });
         if self.chain_for == ChainFor::Clip && self.focus.is_none() { self.chain_for = ChainFor::Session; }
         let mut chain = match (self.chain_for, self.focus) { (ChainFor::Clip, Some(id)) => bank().get(id).map(|s| s.edit.fx.clone()).unwrap_or_default(), _ => self.s.chain.clone() };
         let before = chain.clone();
-        ui.horizontal_wrapped(|ui| { ui.menu_button("Preset...", |ui| { for (n, d, c) in fx::presets() { if ui.button(n).on_hover_text(d).clicked() { chain = c; ui.close(); } } });
+        ui.horizontal_wrapped(|ui| { ui.menu_button("Preset…", |ui| { for (n, d, c) in fx::presets() { if ui.button(n).on_hover_text(d).clicked() { chain = c; ui.close(); } } });
             ui.menu_button("+ Effect", |ui| { for k in FxKind::ALL { if ui.button(k.label()).on_hover_text(k.help()).clicked() { chain.push(Fx::new(k)); ui.close(); } } });
             if ui.small_button("Clear").clicked() { chain.clear(); } });
         let has_room = self.s.noise.len() == fx::BINS; let mut act: Option<(usize, i32)> = None; let mut learn = None;
         egui::ScrollArea::vertical().id_salt("st_chain").max_height((ui.available_height() - 210.0).max(160.0)).show(ui, |ui| {
             for (i, f) in chain.iter_mut().enumerate() {
                 egui::Frame::new().fill(if f.on { WELL } else { INK0 }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| { ui.checkbox(&mut f.on, RichText::new(f.kind.label()).strong()).on_hover_text(f.kind.help());
+                    ui.horizontal_wrapped(|ui| { ui.checkbox(&mut f.on, RichText::new(f.kind.label()).strong()).on_hover_text(f.kind.help());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("remove").clicked() { act = Some((i, 0)); } if ui.small_button("▼").clicked() { act = Some((i, 1)); } if ui.small_button("▲").clicked() { act = Some((i, -1)); } }); });
                     if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.add(egui::Slider::new(&mut f.p[k], p.min..=p.max).text(p.name).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }
-                        if f.kind == FxKind::Denoise { ui.horizontal(|ui| { ui.label(RichText::new(if !f.profile.is_empty() { "profile: learned" } else if has_room { "profile: room tone" } else { "profile: auto-guess" }).small().color(BONE3));
+                        if f.kind == FxKind::Denoise { ui.horizontal_wrapped(|ui| { ui.label(RichText::new(if !f.profile.is_empty() { "profile: learned" } else if has_room { "profile: room tone" } else { "profile: auto-guess" }).small().color(BONE3));
                             if ui.small_button("Learn from selection").clicked() { learn = Some(i); } if !f.profile.is_empty() && ui.small_button("Forget").clicked() { f.profile.clear(); } }); } }
                 });
             }
@@ -421,8 +421,8 @@ impl Studio {
     }
 
     fn record_view(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("st_script").default_size(300.0).frame(crate::theme::card()).show(ui, |ui| self.script_panel(ui));
-        egui::Panel::right("st_chain").default_size(330.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right").show(ui, |ui| self.chain_panel(ui)); });
+        egui::Panel::left("st_script").default_size(300.0).size_range(225.0..=450.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.script_panel(ui)));
+        egui::Panel::right("st_chain").default_size(330.0).size_range(247.5..=495.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right").show(ui, |ui| self.chain_panel(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(8.0)).show(ui, |ui| {
             self.prompter(ui); ui.add_space(6.0); self.transport(ui); ui.add_space(6.0); self.take_area(ui);
             if let Some(t) = self.count_until { let r = ui.max_rect(); let left = t.saturating_duration_since(Instant::now()).as_secs_f32().ceil(); ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{left}"), FontId::proportional(140.0), GOLD.gamma_multiply(0.8)); ui.ctx().request_repaint(); }
@@ -431,20 +431,20 @@ impl Studio {
 
     fn clips_view(&mut self, ui: &mut egui::Ui) {
         let ids = self.studio_sounds(); let folders = bank().folders();
-        egui::Panel::left("st_folders").default_size(220.0).frame(crate::theme::card()).show(ui, |ui| {
-            ui.label(RichText::new("FOLDERS").strong());
+        egui::Panel::left("st_folders").default_size(220.0).size_range(165.0..=330.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            ui.label(RichText::new("Folders").strong());
             if ui.selectable_label(self.folder.is_none(), "All").clicked() { self.folder = None; }
             egui::ScrollArea::vertical().id_salt("st_fold").show(ui, |ui| { for f in &folders { let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
                 if ui.selectable_label(self.folder.as_deref() == Some(f), format!("{}{leaf}", "   ".repeat(depth))).on_hover_text(f).clicked() { self.folder = Some(f.clone()); } } });
             ui.separator(); ui.checkbox(&mut self.all_sounds, "Show every bank sound (not only clips)");
-        });
+        }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(8.0)).show(ui, |ui| {
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search name / tag / line text").desired_width(240.0));
                 if ui.button("Select all").clicked() { self.sel = ids.iter().copied().collect(); } if ui.button("Select none").clicked() { self.sel.clear(); } ui.label(format!("{} shown, {} selected", ids.len(), self.sel.len())); });
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
             egui::Frame::new().fill(WELL).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.add_enabled_ui(n > 0, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(RichText::new(format!("Export {n} as WAV...")).strong()).clicked() { self.export_ids = sel.clone(); fd::pick_folder("st_export", || rfd::FileDialog::new().set_title("Export clips to this folder")); }
+                    if ui.button(RichText::new(format!("Export {n} as WAV…")).strong()).clicked() { self.export_ids = sel.clone(); fd::pick_folder("st_export", || rfd::FileDialog::new().set_title("Export clips to this folder")); }
                     if ui.button("Send to DAW").on_hover_text("Drop them as audio clips on a DAW track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
                     if ui.button("Make Tracker instruments").on_hover_text("One sample instrument per clip (also usable in the DAW)").clicked() { self.send(sel.clone(), "tracker"); }
                     if ui.button("Normalize -16 LUFS").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
@@ -538,7 +538,7 @@ impl Tab for Studio {
         egui::Panel::top("st_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
         match self.view {
             View::Record => self.record_view(ui),
-            View::Clips => { egui::Panel::right("st_chain2").default_size(330.0).frame(crate::theme::card()).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right2").show(ui, |ui| self.chain_panel(ui)); }); self.clips_view(ui); }
+            View::Clips => { egui::Panel::right("st_chain2").default_size(330.0).size_range(247.5..=495.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right2").show(ui, |ui| self.chain_panel(ui)); })); self.clips_view(ui); }
             View::Bank => { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui)); flush_status(&mut self.bank_ed.status); }
         }
         self.confirm(&ctx); self.save_prefs(); flush_status(&mut self.status);

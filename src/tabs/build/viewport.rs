@@ -33,7 +33,9 @@ impl BuildTab {
         }
         if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel) { self.modal_cancel(scene); }
         // ---- primary button by tool
-        if self.shelf_drag.is_none() { match self.tool {
+        self.vp_shift = ctx.input(|i| i.modifiers.shift);
+        if self.mat_drag.is_some() { self.drop_preview(scene, rect, ptr); }
+        if self.shelf_drag.is_none() && self.mat_drag.is_none() { match self.tool {
             Tool::Select | Tool::Pose => self.select_input(scene, rect, ppp, ptr, hovered, pressed, down, released, mods),
             Tool::Block | Tool::Room | Tool::Fog => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::Bone => self.bone_input(scene, rect, ptr, hovered, pressed, down, released),
@@ -84,6 +86,7 @@ impl BuildTab {
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
         }
         if self.tool == Tool::Knife { self.knife_draw(scene, &painter, rect); }
+        if let (Some(t), Some(p)) = (self.mat_drag, ptr) { if let Some(img) = (t != u32::MAX).then(|| self.thumb(&ctx, cx.shared, t)).flatten() { ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("mat_drag"))).image(img, Rect::from_center_size(p, vec2(44.0, 44.0)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::from_white_alpha(220)); } }
         if self.tool == Tool::Merge { self.merge_draw(scene, &painter, rect, in_rect(ptr)); }
         // ---- marquee + overlays
         if let (Some(s), Some(p)) = (self.box_start, ptr) { if self.gdrag.is_none() && down && s.distance(p) > 5.0 { let r = Rect::from_two_pos(s, p); painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 22), egui::Stroke::new(1.0, Color32::from_rgb(255, 106, 26)), egui::StrokeKind::Inside); } }
@@ -113,6 +116,13 @@ impl BuildTab {
         if let Some(h) = self.picker.pick_object(scene, id, ray.0, ray.1) { self.knife_hover = self.knife_snap(scene, id, &h, rect, p, mods.shift); }
         if pressed && hovered { if let Some(h) = self.knife_hover { if self.knife.last().is_none_or(|l| l.distance(h) > 1e-5) { self.knife.push(h); } } }
         if !self.knife.is_empty() { self.hud = format!("Knife: {} points. Enter cuts, Esc cancels", self.knife.len()); }
+    }
+    /// While a texture is dragged over the view: outline what it would land on.
+    fn drop_preview(&mut self, scene: &BuildScene, rect: Rect, ptr: Option<egui::Pos2>) {
+        let Some(p) = ptr.filter(|p| rect.contains(*p)) else { return }; let Some(h) = self.pick_obj(scene, self.ray(rect, p)) else { return }; let Some(o) = scene.obj(h.id).filter(|o| o.is_mesh()) else { return };
+        let w = scene.world_of(h.id); let shift = self.vp_shift; let c = [1.0, 0.62, 0.2, 1.0]; let mut wire = |f: &emesh::Face| { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(o.mesh.verts[f.v[i] as usize]), emesh::v3(o.mesh.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, w.transform_point3(a), w.transform_point3(b), c); } };
+        if shift { if let Some(f) = h.face.and_then(|f| o.mesh.faces.get(f as usize)) { wire(f); } } else { for f in &o.mesh.faces { wire(f); } }
+        self.hud = if shift { format!("Drop on this face of {}", o.name) } else { format!("Drop on {} (Shift: one face)", o.name) };
     }
     fn knife_finish(&mut self, scene: &mut BuildScene) {
         let pts = std::mem::take(&mut self.knife); if pts.len() < 2 { self.toast("Knife: click at least two points"); return; }

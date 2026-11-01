@@ -57,8 +57,14 @@ pub struct Morph { pub name: String, pub weight: f32, #[serde(skip)] pub verts: 
 
 /// A mesh turned into a fog wall: exported to Godot as Area3D + FogVolume sized to the mesh's bounds, never as a model.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FogVol { pub color: [f32; 3], pub density: f32, pub edge: f32, pub ellipsoid: bool, pub blocks: bool }
-impl Default for FogVol { fn default() -> Self { FogVol { color: [0.8, 0.85, 0.9], density: 1.0, edge: 0.1, ellipsoid: false, blocks: false } } }
+pub struct FogVol { pub color: [f32; 3], pub density: f32, pub edge: f32, pub ellipsoid: bool, pub blocks: bool,
+    #[serde(default)] pub emission: [f32; 3], #[serde(default)] pub height_falloff: f32,
+    /// 0 box, 1 ellipsoid, 2 cylinder, 3 cone. Older projects only have `ellipsoid`.
+    #[serde(default)] pub shape: u8,
+    /// Godot's density texture, as a generated 3D noise: frequency, 0 = none.
+    #[serde(default)] pub noise: f32 }
+impl Default for FogVol { fn default() -> Self { FogVol { color: [0.8, 0.85, 0.9], density: 1.0, edge: 0.1, ellipsoid: false, blocks: false, emission: [0.0; 3], height_falloff: 0.0, shape: 0, noise: 0.0 } } }
+impl FogVol { pub fn kind(&self) -> u8 { if self.ellipsoid { 1 } else { self.shape } } }
 
 /// glTF-style skin of a mesh: per welded vertex up to four joints (indices into `joints`) with weights; `ibm[i]` = inverse bind matrix of `joints[i]` (column-major).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -88,12 +94,15 @@ pub struct Object {
     #[serde(default)] pub cutter: bool,
     /// The only mesh this hole shape cuts. None = every visible, unlocked mesh it touches.
     #[serde(default)] pub cutter_target: Option<ObjId>,
+    /// Engine settings of this light, camera or mesh.
+    #[serde(default)] pub engine: crate::unity::Opts,
+    #[serde(default)] pub links: crate::unity::Links,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
-        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, props: Default::default(),
+        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, engine: Default::default(), links: Default::default(), props: Default::default(),
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
@@ -124,30 +133,52 @@ pub struct Material {
     pub double_sided: bool, pub emissive: [f32; 3], pub emissive_strength: f32, pub roughness: f32, pub metallic: f32, pub foliage_tag: Option<String>,
     /// SHADERS tab shader (`ShaderDef::id`) rendered live and exported as `.gdshader` + `ShaderMaterial`. Additive: absent in older projects.
     #[serde(default)] pub shader_id: Option<String>,
+    #[serde(default)] pub engine: crate::unity::Opts,
+    #[serde(default)] pub links: crate::unity::Links,
 }
 impl Material {
     pub fn new(id: MatId, name: &str, tex: Option<u32>) -> Self {
-        Material { id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
+        Material { engine: Default::default(), links: Default::default(), id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
     }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Fog { pub on: bool, pub color: [f32; 3], pub exp: bool, pub near: f32, pub far: f32, pub density: f32 }
+pub struct Fog { pub on: bool, pub color: [f32; 3], pub exp: bool, pub near: f32, pub far: f32, pub density: f32,
+    /// Unity's Exponential Squared (with `exp`). Godot has no such mode and gets plain exponential.
+    #[serde(default)] pub exp2: bool,
+    #[serde(default = "one")] pub light_energy: f32, #[serde(default)] pub sun_scatter: f32, #[serde(default)] pub aerial: f32, #[serde(default = "one")] pub sky_affect: f32,
+    #[serde(default)] pub height: f32, #[serde(default)] pub height_density: f32, #[serde(default = "one")] pub curve: f32,
+    /// Strength reached at `far` in depth mode (Godot's fog_density there).
+    #[serde(default = "one")] pub strength: f32 }
+fn one() -> f32 { 1.0 }
+impl Default for Fog { fn default() -> Self { Fog { on: false, color: [0.5; 3], exp: false, near: 10.0, far: 100.0, density: 0.01, exp2: false, light_energy: 1.0, sun_scatter: 0.0, aerial: 0.0, sky_affect: 1.0, height: 0.0, height_density: 0.0, curve: 1.0, strength: 1.0 } } }
+/// Godot's volumetric fog, with Godot's defaults. Fills the view up to `length`; fog walls need it on, which bundles do by themselves.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Vol { pub on: bool, pub density: f32, pub albedo: [f32; 3], pub emission: [f32; 3], pub emission_energy: f32, pub gi_inject: f32, pub anisotropy: f32, pub length: f32, pub detail_spread: f32, pub ambient_inject: f32, pub sky_affect: f32, pub temporal: bool, pub temporal_amount: f32 }
+impl Default for Vol { fn default() -> Self { Vol { on: false, density: 0.05, albedo: [1.0; 3], emission: [0.0; 3], emission_energy: 1.0, gi_inject: 1.0, anisotropy: 0.2, length: 64.0, detail_spread: 2.0, ambient_inject: 0.0, sky_affect: 1.0, temporal: true, temporal_amount: 0.9 } } }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Sky { pub top: [f32; 3], pub horizon: [f32; 3], pub ground: [f32; 3] }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Sun { pub on: bool, pub color: [f32; 3], pub energy: f32, pub yaw: f32, pub pitch: f32 }
 /// Level environment (sky, fog, ambient, sun) - exported to Godot as an Environment resource + DirectionalLight3D.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Env { pub fog: Fog, pub sky: Sky, pub ambient: [f32; 3], pub ambient_energy: f32, pub sun: Sun, pub tonemap: String, pub glow: bool, pub glow_intensity: f32 }
+pub struct Env { /// Every other engine setting (see unity/mod.rs).
+    #[serde(default)] pub extra: crate::unity::Opts, #[serde(default)] pub sky_physical: bool, #[serde(default)] pub sky_panorama: bool, #[serde(default)] pub links: crate::unity::Links, #[serde(default)] pub vol: Vol, pub fog: Fog, pub sky: Sky, pub ambient: [f32; 3], pub ambient_energy: f32, pub sun: Sun, pub tonemap: String, pub glow: bool, pub glow_intensity: f32 }
 fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0] }
 impl Default for Env {
     fn default() -> Self {
-        Env { fog: Fog { on: true, color: hex(0x2a2622), exp: false, near: 6.0, far: 40.0, density: 0.04 }, sky: Sky { top: hex(0x1b1d24), horizon: hex(0x4a3b30), ground: hex(0x14110e) },
+        Env { extra: Default::default(), sky_physical: false, sky_panorama: false, links: Default::default(), vol: Vol::default(), fog: Fog { on: true, color: hex(0x2a2622), exp: false, near: 6.0, far: 40.0, density: 0.04, ..Default::default() }, sky: Sky { top: hex(0x1b1d24), horizon: hex(0x4a3b30), ground: hex(0x14110e) },
             ambient: hex(0x8a7f70), ambient_energy: 0.6, sun: Sun { on: true, color: hex(0xffe2b8), energy: 0.9, yaw: 35.0, pitch: -50.0 }, tonemap: "filmic".into(), glow: false, glow_intensity: 0.6 }
     }
 }
 impl Env { /// Unit vector pointing *from the scene towards the sun*... negated: direction the light travels.
+    /// What Unity's single fog setting shows for this environment: (on, mode 0 linear 1 exponential 2 exponential squared, colour, density). Volumetric fog has no Unity equivalent:
+    /// with normal fog off it becomes exponential fog of the same density and colour.
+    pub fn unity_fog(&self) -> (bool, u8, [f32; 3], f32) {
+        if self.fog.on { return (true, if !self.fog.exp { 0 } else if self.fog.exp2 { 2 } else { 1 }, self.fog.color, self.fog.density); }
+        if self.vol.on { let v = &self.vol; let e = v.emission.map(|x| x * v.emission_energy); let c = [0, 1, 2].map(|k| (v.albedo[k] * self.ambient[k] * self.ambient_energy + e[k]).min(1.0)); return (true, 1, c, v.density); }
+        (false, 0, self.fog.color, self.fog.density)
+    }
     pub fn sun_dir(&self) -> Vec3 { let (y, p) = (self.sun.yaw.to_radians(), self.sun.pitch.to_radians()); Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos()) } }
 
 /// The Build scene. See the module docs for the invariants.
@@ -166,6 +197,8 @@ pub struct BuildScene {
     /// Folder of the last Godot bundle export, and whether saving the project re-exports into it. Not undoable (see `BuildTab::restore`).
     #[serde(default)] pub godot_dir: Option<std::path::PathBuf>,
     #[serde(default)] pub godot_sync: bool,
+    /// Whether bundles carry the sky, fog, ambient light and sun.
+    #[serde(default = "yes")] pub export_env: bool,
     pub next_obj: ObjId, pub next_mat: MatId,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
     #[serde(skip, default = "next_gen")] pub xgen: u64,
@@ -173,8 +206,9 @@ pub struct BuildScene {
     #[serde(skip)] names: HashSet<String>,
     #[serde(skip)] name_next: HashMap<String, u32>,
 }
+fn yes() -> bool { true }
 impl Default for BuildScene {
-    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, export_env: true, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
 }
 
 impl BuildScene {

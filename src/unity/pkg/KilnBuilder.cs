@@ -12,17 +12,18 @@ using UnityEngine.Rendering;
 
 namespace KilnTools
 {
-    [Serializable] public class KProp { public string name; public string type; public float[] v; }
+    [Serializable] public class KProp { public string name; public string type; public float[] v; public string path; }
     [Serializable] public class KMat { public string name; public string shader; public string tex; public float[] color; public bool unlit; public string alpha; public float cutoff; public bool doubleSided; public float[] emissive; public float roughness; public float metallic; public KProp[] props; }
     [Serializable] public class KCollider { public string node; public bool convex; public bool only; }
     [Serializable] public class KOverride { public string node; public int slot; public string material; }
-    [Serializable] public class KFog { public string name; public float[] pos; public float[] rot; public float[] size; public float[] color; public float density; public float edge; public bool ellipsoid; public bool blocks; }
-    [Serializable] public class KEnv { public float[] skyTop; public float[] skyHorizon; public float[] skyGround; public float[] ambient; public float ambientEnergy; public bool fog; public bool fogExp; public float[] fogColor; public float fogNear; public float fogFar; public float fogDensity; public bool sun; public float[] sunColor; public float sunEnergy; public float[] sunDir; }
+    [Serializable] public class KFog { public string name; public float[] pos; public float[] rot; public float[] size; public float[] color; public float density; public float edge; public int shape; public float[] emission; public float falloff; public bool blocks; }
+    [Serializable] public class KEnv { public float[] skyTop; public float[] skyHorizon; public float[] skyGround; public float[] ambient; public float ambientEnergy; public bool fog; public int fogMode; public float[] fogColor; public float fogNear; public float fogFar; public float fogDensity; public bool sun; public float[] sunColor; public float sunEnergy; public float[] sunDir; }
     [Serializable] public class KEvent { public float t; public string file; public float vol; public float pitch; public float rand; }
     [Serializable] public class KClip { public string name; public bool loop; public KEvent[] events; }
     [Serializable] public class KSheet { public string image; public int frames; public int cols; public int rows; public int w; public int h; public float fps; public bool loop; }
     [Serializable] public class KPass { public string shader; public string name; public KProp[] props; }
-    [Serializable] public class KDoc { public string kind; public string name; public string pipeline; public string glb; public string sfxFolder; public bool hasEnv; public KEnv env; public KCollider[] colliders; public KMat[] materials; public KOverride[] overrides; public KFog[] fogs; public KClip[] clips; public KSheet sheet; public KPass[] passes; }
+    [Serializable] public class KSetting { public string node; public string target; public string name; public string type; public float[] v; public string path; }
+    [Serializable] public class KDoc { public string kind; public string name; public string pipeline; public string glb; public string sfxFolder; public bool hasEnv; public KEnv env; public KCollider[] colliders; public KMat[] materials; public KOverride[] overrides; public KFog[] fogs; public KClip[] clips; public KSheet sheet; public KPass[] passes; public KSetting[] settings; public KSetting[] volume; public KSetting[] nodeProps; public string panorama; }
 
     class KilnWatcher : AssetPostprocessor
     {
@@ -122,7 +123,7 @@ namespace KilnTools
                 if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, p); } else m.shader = sh;
                 Texture2D tex = null; if (!string.IsNullOrEmpty(k.tex)) { tex = AssetDatabase.LoadAssetAtPath<Texture2D>(Rel(dir, k.tex)); if (tex != null && custom) Crisp(tex); }
                 if (custom) { if (tex != null && m.HasProperty("albedo_tex")) m.SetTexture("albedo_tex", tex); if (m.HasProperty("albedo")) m.SetColor("albedo", C(k.color)); SetProps(m, k.props); }
-                else SetupStandard(m, k, tex, d.pipeline == "urp");
+                else { SetupStandard(m, k, tex, d.pipeline == "urp"); SetProps(m, k.props); SetTextures(m, k.props, dir); }
                 EditorUtility.SetDirty(m); map[k.name] = m;
             }
             return map;
@@ -133,13 +134,41 @@ namespace KilnTools
             if (props == null) return;
             foreach (var p in props)
             {
-                if (!m.HasProperty(p.name) || p.v == null || p.v.Length == 0) continue;
+                if (p.type == "tex" || !m.HasProperty(p.name) || p.v == null || p.v.Length == 0) continue;
                 switch (p.type)
                 {
                     case "int": m.SetInteger(p.name, Mathf.RoundToInt(p.v[0])); break;
                     case "color": m.SetColor(p.name, new Color(p.v[0], p.v[1], p.v[2], p.v.Length > 3 ? p.v[3] : 1f)); break;
                     case "vector": m.SetVector(p.name, new Vector4(p.v[0], p.v.Length > 1 ? p.v[1] : 0f, p.v.Length > 2 ? p.v[2] : 0f, p.v.Length > 3 ? p.v[3] : 0f)); break;
                     default: m.SetFloat(p.name, p.v[0]); break;
+                }
+            }
+        }
+        static Texture2D LoadTex(string dir, string rel) { return string.IsNullOrEmpty(rel) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(Rel(dir, rel)); }
+        static void SetObject(object target, Type t, string name, UnityEngine.Object value)
+        {
+            if (value == null) { Debug.LogWarning("Kiln: texture for " + name + " not found"); return; }
+            var p = t.GetProperty(name); if (p != null && p.CanWrite) { p.SetValue(target, value); return; } var f = t.GetField(name); if (f != null) f.SetValue(target, value);
+        }
+        static void SetPanorama(GameObject root, KDoc d, string dir) { var c = root.GetComponent<KilnEnvironment>(); if (c != null && !string.IsNullOrEmpty(d.panorama)) c.panorama = LoadTex(dir, d.panorama); }
+        // Unity's material shaders only read a map once its keyword is on, and normal maps must be imported as such
+        static void SetTextures(Material m, KProp[] props, string dir)
+        {
+            if (props == null) return;
+            foreach (var p in props)
+            {
+                if (p.type != "tex" || !m.HasProperty(p.name)) continue; var tex = LoadTex(dir, p.path); if (tex == null) { Debug.LogWarning("Kiln: texture not found: " + p.path); continue; }
+                bool normal = p.name == "_BumpMap" || p.name == "_DetailNormalMap";
+                if (normal) { var ti = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex)) as TextureImporter; if (ti != null && ti.textureType != TextureImporterType.NormalMap) { ti.textureType = TextureImporterType.NormalMap; ti.SaveAndReimport(); } }
+                m.SetTexture(p.name, tex);
+                switch (p.name)
+                {
+                    case "_BumpMap": m.EnableKeyword("_NORMALMAP"); break;
+                    case "_MetallicGlossMap": case "_SpecGlossMap": m.EnableKeyword("_METALLICSPECGLOSSMAP"); m.EnableKeyword("_METALLICGLOSSMAP"); break;
+                    case "_OcclusionMap": m.EnableKeyword("_OCCLUSIONMAP"); break;
+                    case "_EmissionMap": m.EnableKeyword("_EMISSION"); break;
+                    case "_ParallaxMap": m.EnableKeyword("_PARALLAXMAP"); break;
+                    case "_DetailAlbedoMap": case "_DetailNormalMap": case "_DetailMask": m.EnableKeyword("_DETAIL_MULX2"); break;
                 }
             }
         }
@@ -201,7 +230,14 @@ namespace KilnTools
                     foreach (var r in RenderersOf(n)) { var a = r.sharedMaterials; if (o.slot < a.Length) { a[o.slot] = m; r.sharedMaterials = a; } }
                 }
                 if (d.fogs != null) foreach (var f in d.fogs) AddFog(root.transform, f, dir);
-                if (d.hasEnv) AddEnvironment(root, d.env);
+                if (d.nodeProps != null) foreach (var p in d.nodeProps)
+                {
+                    Transform n; if (!nodes.TryGetValue(p.node, out n)) continue;
+                    Component c = p.target == "Light" ? (Component)n.GetComponentInChildren<Light>() : p.target == "Camera" ? (Component)n.GetComponentInChildren<Camera>() : n.GetComponentInChildren<Renderer>();
+                    if (c != null) { if (p.type == "tex") SetObject(c, c.GetType(), p.name, LoadTex(dir, p.path)); else KilnMembers.Set(c, c.GetType(), p.name, p.type, p.v); }
+                }
+                if (d.hasEnv) { AddEnvironment(root, d.env, d.settings); SetPanorama(root, d, dir); }
+                AddVolume(root, d, dir);
                 AddSounds(inst, d, dir);
                 PrefabUtility.SaveAsPrefabAsset(root, dir + "/" + d.name + ".prefab");
             }
@@ -236,22 +272,48 @@ namespace KilnTools
             var sh = Shader.Find("Kiln/FogVolume"); if (sh == null) { Debug.LogError("Kiln: the Kiln/FogVolume shader is missing"); return; }
             var folder = dir + "/materials"; if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(dir, "materials");
             var p = folder + "/" + f.name + "_fog.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, p); }
-            m.SetColor("_Color", C(f.color)); m.SetFloat("_Density", f.density); m.SetFloat("_Edge", f.edge); m.SetFloat("_Ellipsoid", f.ellipsoid ? 1f : 0f); EditorUtility.SetDirty(m);
+            m.SetColor("_Color", C(f.color)); m.SetFloat("_Density", f.density); m.SetFloat("_Edge", f.edge); m.SetFloat("_Shape", f.shape); m.SetColor("_Emission", C(f.emission)); m.SetFloat("_Falloff", f.falloff); EditorUtility.SetDirty(m);
             var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
             if (f.blocks) { var b = new GameObject("Body"); b.transform.SetParent(go.transform, false); b.AddComponent<BoxCollider>(); }
         }
-        static void AddEnvironment(GameObject root, KEnv e)
+        // URP's post-processing, found by name so these scripts also compile in projects without URP
+        static Type FindType(string full) { foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) { var t = a.GetType(full); if (t != null) return t; } return null; }
+        static void AddVolume(GameObject root, KDoc d, string dir)
+        {
+            if (d.volume == null || d.volume.Length == 0) return;
+            var ptype = FindType("UnityEngine.Rendering.VolumeProfile"); var vtype = FindType("UnityEngine.Rendering.Volume");
+            if (ptype == null || vtype == null) { Debug.LogWarning("Kiln: post-processing settings need URP in this project"); return; }
+            var path = dir + "/" + d.name + "_volume.asset"; AssetDatabase.DeleteAsset(path); var profile = ScriptableObject.CreateInstance(ptype); AssetDatabase.CreateAsset(profile, path);
+            var add = ptype.GetMethod("Add", new[] { typeof(Type), typeof(bool) }); var comps = new Dictionary<string, object>();
+            foreach (var s in d.volume)
+            {
+                object comp;
+                if (!comps.TryGetValue(s.target, out comp))
+                {
+                    var t = FindType("UnityEngine.Rendering.Universal." + s.target); if (t == null || add == null) { Debug.LogWarning("Kiln: this URP has no " + s.target); continue; }
+                    comp = add.Invoke(profile, new object[] { t, false }); comps[s.target] = comp; AssetDatabase.AddObjectToAsset((UnityEngine.Object)comp, profile);
+                }
+                var field = comp.GetType().GetField(s.name); var param = field != null ? field.GetValue(comp) : null; if (param == null) { Debug.LogWarning("Kiln: " + s.target + " has no " + s.name); continue; }
+                var over = param.GetType().GetProperty("overrideState"); if (over != null) over.SetValue(param, true);
+                if (s.type == "tex") SetObject(param, param.GetType(), "value", LoadTex(dir, s.path)); else KilnMembers.Set(param, param.GetType(), "value", s.type, s.v);
+            }
+            EditorUtility.SetDirty(profile);
+            var go = new GameObject("Post Processing"); go.transform.SetParent(root.transform, false); var vol = go.AddComponent(vtype);
+            var global = vtype.GetField("isGlobal"); if (global != null) global.SetValue(vol, true); var shared = vtype.GetProperty("sharedProfile"); if (shared != null) shared.SetValue(vol, profile);
+        }
+        static void AddEnvironment(GameObject root, KEnv e, KSetting[] settings = null)
         {
             var c = root.AddComponent<KilnEnvironment>();
+            if (settings != null) { var list = new List<KilnEnvironment.Setting>(); foreach (var s in settings) list.Add(new KilnEnvironment.Setting { name = s.name, type = s.type, v = s.v }); c.settings = list.ToArray(); }
             c.skyTop = C(e.skyTop); c.skyHorizon = C(e.skyHorizon); c.skyGround = C(e.skyGround); c.ambient = C(e.ambient) * e.ambientEnergy; c.ambient.a = 1f;
-            c.fog = e.fog; c.fogExponential = e.fogExp; c.fogColor = C(e.fogColor); c.fogNear = e.fogNear; c.fogFar = e.fogFar; c.fogDensity = e.fogDensity;
+            c.fog = e.fog; c.fogMode = e.fogMode; c.fogColor = C(e.fogColor); c.fogNear = e.fogNear; c.fogFar = e.fogFar; c.fogDensity = e.fogDensity;
             if (!e.sun) return; var s = new GameObject("Sun"); s.transform.SetParent(root.transform, false); s.transform.rotation = Quaternion.LookRotation(V3(e.sunDir));
             var l = s.AddComponent<Light>(); l.type = LightType.Directional; l.color = C(e.sunColor); l.intensity = e.sunEnergy; l.shadows = LightShadows.Soft;
         }
         static void BuildEnvironment(KDoc d, string dir)
         {
             var root = new GameObject(d.name);
-            try { AddEnvironment(root, d.env); PrefabUtility.SaveAsPrefabAsset(root, dir + "/" + d.name + ".prefab"); }
+            try { AddEnvironment(root, d.env, d.settings); SetPanorama(root, d, dir); AddVolume(root, d, dir); PrefabUtility.SaveAsPrefabAsset(root, dir + "/" + d.name + ".prefab"); }
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 

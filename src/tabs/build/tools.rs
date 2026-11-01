@@ -175,29 +175,29 @@ impl BuildTab {
     /// Choices of the current tool, in a strip above the viewport. Nothing shows for tools that have none.
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
-        if cutter { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("HOLE").strong());
+        if cutter { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
             if ui.button("Cut hole (Enter)").clicked() { self.cut_hole(scene); } if ui.button("Cancel (Esc)").clicked() { self.cancel_hole(scene); }
             ui.small("Move (W), rotate (E) or scale (R) the red shape first if you need to"); }); return; }
         match self.tool {
-            Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("HOLE").strong());
+            Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
                 for (k, l) in HOLE_SHAPES { if ui.selectable_label(self.hole.shape == k, l).clicked() { self.hole.shape = k; } } ui.separator();
                 for (k, l, tip) in [(true, "Through", "Goes all the way through the mesh you drew on"), (false, "Pocket", "Stops at this depth and leaves a floor")] { if ui.selectable_label(self.hole.through == k, l).on_hover_text(tip).clicked() { self.hole.through = k; } }
                 if !self.hole.through { ui.add(egui::DragValue::new(&mut self.hole.depth).speed(0.01).range(0.01..=100.0).suffix(" m")); }
                 if self.active_mesh(scene).is_some() { ui.separator(); if ui.button("Use selected mesh as the shape").on_hover_text("Any closed mesh works. It cuts every visible, unlocked mesh it touches").clicked() { self.run(scene, |s, sel| ops::set_cutter(s, sel, true)); } } }); }
-            Tool::Subdivide => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("SUBDIVIDE").strong());
+            Tool::Subdivide => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Subdivide").strong());
                 for (k, l, tip) in [(false, "Flat", "Splits the clicked face and keeps the shape. Shift-click for the whole mesh"), (true, "Smooth", "Rounds the whole mesh you click")] { if ui.selectable_label(self.subdiv_smooth == k, l).on_hover_text(tip).clicked() { self.subdiv_smooth = k; } } }); }
-            Tool::Merge => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("MERGE").strong()); ui.separator(); ui.label("by distance"); ui.add(egui::DragValue::new(&mut self.merge_eps).speed(0.005).range(0.0001..=10.0).suffix(" m"));
+            Tool::Merge => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Merge").strong()); ui.separator(); ui.label("by distance"); ui.add(egui::DragValue::new(&mut self.merge_eps).speed(0.005).range(0.0001..=10.0).suffix(" m"));
                 if ui.button("Merge close vertices").on_hover_text("Fuses vertices closer than this: the selected ones, or the whole mesh if none are selected").clicked() { let e = self.merge_eps; self.run(scene, |s, sel| ops::weld(s, sel, e)); } }); }
-            Tool::Mirror => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("MIRROR").strong());
+            Tool::Mirror => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Mirror").strong());
                 for (k, l) in [(0usize, "X"), (1, "Y"), (2, "Z")] { if ui.selectable_label(self.mirror_axis == k, l).clicked() { self.mirror_axis = k; } } ui.separator();
                 for (k, l, tip) in [(false, "Flip", "Flips the whole mesh across the blue plane"), (true, "Symmetrize", "Keeps the side you click and copies it to the other side")] { if ui.selectable_label(self.mirror_sym == k, l).on_hover_text(tip).clicked() { self.mirror_sym = k; } }
                 if let Some(id) = self.active_mesh(scene) { ui.separator(); let mut on = scene.obj(id).is_some_and(|o| o.sym_x); if ui.checkbox(&mut on, "Mirror-X editing").on_hover_text("Moving a vertex also moves its partner on the other side of X").changed() { if let Some(o) = scene.obj_mut(id) { o.sym_x = on; } self.commit(scene, "mirror editing"); } } }); }
-            Tool::LoopCut => { ui.horizontal(|ui| { ui.label(egui::RichText::new("LOOP CUT").strong()); ui.label("cuts"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); }); }
-            Tool::Collider => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("COLLIDER").strong());
+            Tool::LoopCut => { ui.horizontal(|ui| { ui.label(egui::RichText::new("Loop cut").strong()); ui.label("cuts"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); }); }
+            Tool::Collider => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Collider").strong());
                 for (k, l, tip) in [(0u8, "None", "Plain model"), (1, "Mesh + collider", "Visible and solid (-col)"), (2, "Collider only", "Invisible and solid (-colonly)")] { if ui.selectable_label(self.col_pick.0 == k, l).on_hover_text(tip).clicked() { self.col_pick.0 = k; } } ui.separator();
                 for (k, l, tip) in [(false, "Exact", "Matches every face"), (true, "Convex", "Simplified hull, cheaper and works on moving bodies")] { if ui.selectable_label(self.col_pick.1 == k, l).on_hover_text(tip).clicked() { self.col_pick.1 = k; } }
                 ui.small("Click meshes to apply"); }); }
-            Tool::Fog => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("FOG WALL").strong());
+            Tool::Fog => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Fog wall").strong());
                 if self.active_mesh(scene).is_some() && ui.button("Turn selected mesh into fog").clicked() { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() && o.fog.is_none() { o.fog = Some(FogVol::default()); o.collision = Collision::None; o.cutter = false; } } } scene.touch(); self.commit(scene, "fog wall"); } }); }
             _ => {}
         }

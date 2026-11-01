@@ -1,9 +1,96 @@
 //! Which game engine exports target, and the Unity side of them: a `.glb` read by glTFast, plus a `<name>.kiln.json` that the Kiln editor scripts
 //! (`pkg/`, installed in `Assets/Kiln`) turn into prefabs, materials and animations. The JSON keeps the importing inside Unity's own API, so nothing depends on Unity's asset file formats.
 pub mod shader;
+pub mod godot_table;
+pub mod unity_table;
+use eframe::egui;
 use serde_json::{json, Value};
 use std::{path::{Path, PathBuf}, sync::atomic::{AtomicU8, Ordering}};
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum T { Float, Int, Bool, Enum, Color, Vec3 }
+/// One engine setting. Values are always stored as four floats.
+pub struct P { pub class: &'static str, pub name: &'static str, pub ty: T, pub def: [f32; 4], pub labels: &'static [(&'static str, i32)] }
+pub type Opts = std::collections::BTreeMap<String, [f32; 4]>;
+pub fn key(p: &P) -> String { format!("{}.{}", p.class, p.name) }
+fn table(classes: &[&str], godot: bool) -> Vec<&'static P> { let t: &'static [P] = if godot { godot_table::GODOT } else { unity_table::UNITY }; t.iter().filter(|p| classes.contains(&p.class)).collect() }
+fn fnum(v: f32) -> String { let s = format!("{}", (v * 100000.0).round() / 100000.0); s }
+fn godot_value(p: &P, v: &[f32; 4]) -> String { match p.ty {
+    T::Float => fnum(v[0]), T::Int | T::Enum => format!("{}", v[0] as i64), T::Bool => (v[0] > 0.5).to_string(), T::Color => format!("Color({}, {}, {}, {})", fnum(v[0]), fnum(v[1]), fnum(v[2]), fnum(v[3])), T::Vec3 => format!("Vector3({}, {}, {})", fnum(v[0]), fnum(v[1]), fnum(v[2])) } }
+/// `name = value` lines of the changed settings of these Godot classes.
+pub fn godot_lines(classes: &[&str], o: &Opts) -> String { let mut l = table(classes, true); l.sort_by_key(|p| !p.name.ends_with("_mode")); l.into_iter().filter_map(|p| o.get(&key(p)).map(|v| format!("{} = {}\n", p.name, godot_value(p, v)))).collect() }
+/// The changed settings of these Unity classes, for a `.kiln.json`.
+pub fn unity_props(classes: &[&str], o: &Opts) -> Vec<Value> {
+    table(classes, false).into_iter().filter_map(|p| o.get(&key(p)).map(|v| { let (ty, val): (&str, Vec<f32>) = match p.ty { T::Float => ("float", vec![v[0]]), T::Int | T::Enum => ("int", vec![v[0]]), T::Bool => ("bool", vec![v[0]]), T::Color => ("color", v.to_vec()), T::Vec3 => ("vector", v[..3].to_vec()) }; json!({"target": p.class, "name": p.name, "type": ty, "v": val}) })).collect()
+}
+pub fn get(o: &Opts, class: &str, name: &str, fallback: f32) -> f32 { o.get(&format!("{class}.{name}")).map_or(fallback, |v| v[0]) }
+/// Every setting of these classes as collapsible groups. A setting is stored only once it differs from the engine's default.
+pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -> bool {
+    let (godot, mut ch) = (!is_unity(), false); let list = table(classes, godot); let mut groups: Vec<(String, Vec<&P>)> = vec![];
+    for p in list { let g = if p.class == "Environment" || p.class == "BaseMaterial3D" { let w = p.name.split(['_', '/']).next().unwrap_or(p.name); format!("{w}") } else { p.class.trim_end_matches("3D").to_string() }; match groups.iter_mut().find(|x| x.0 == g) { Some(x) => x.1.push(p), None => groups.push((g, vec![p])) } }
+    for (g, ps) in groups { let n = ps.iter().filter(|p| o.contains_key(&key(p))).count(); let title = if n > 0 { format!("{g} ({n})") } else { g.clone() };
+        egui::CollapsingHeader::new(title).id_salt((salt, g)).show(ui, |ui| { for p in ps { let k = key(p); let mut v = o.get(&k).copied().unwrap_or(p.def); let was = v;
+            ui.horizontal_wrapped(|ui| { ui.label(p.name.replace('_', " "));
+                match p.ty {
+                    T::Float => { ui.add(egui::DragValue::new(&mut v[0]).speed(0.01).max_decimals(4)); }
+                    T::Int => { let mut i = v[0] as i64; ui.add(egui::DragValue::new(&mut i)); v[0] = i as f32; }
+                    T::Bool => { let mut b = v[0] > 0.5; ui.checkbox(&mut b, ""); v[0] = b as u8 as f32; }
+                    T::Enum => { let cur = p.labels.iter().find(|l| l.1 == v[0] as i32).map_or("?", |l| l.0); egui::ComboBox::from_id_salt((salt, p.class, p.name)).selected_text(cur).show_ui(ui, |ui| { for (l, x) in p.labels { if ui.selectable_label(v[0] as i32 == *x, *l).clicked() { v[0] = *x as f32; } } }); }
+                    T::Color => { ui.color_edit_button_rgba_unmultiplied(&mut v); }
+                    T::Vec3 => { for x in v.iter_mut().take(3) { ui.add(egui::DragValue::new(x).speed(0.01).max_decimals(3)); } }
+                }
+                if o.contains_key(&k) && ui.small_button("x").on_hover_text("Back to the default").clicked() { v = p.def; } });
+            if v != was { ch = true; if v == p.def { o.remove(&k); } else { o.insert(k, v); } } } }); }
+    ch
+}
+/// Settings that point at something: a Kiln texture, a resource in the project, or a literal value.
+#[derive(Clone, Copy, PartialEq)] pub enum LK { Tex, Path(&'static str), Literal(&'static str) }
+pub struct L { pub godot: bool, pub class: &'static str, pub name: &'static str, pub kind: LK }
+pub type Links = std::collections::BTreeMap<String, String>;
+pub const LINKS: &[L] = &[
+    L { godot: true, class: "Environment", name: "adjustment_color_correction", kind: LK::Tex }, L { godot: true, class: "Environment", name: "glow_map", kind: LK::Tex }, L { godot: true, class: "ProceduralSkyMaterial", name: "sky_cover", kind: LK::Tex }, L { godot: true, class: "PhysicalSkyMaterial", name: "night_sky", kind: LK::Tex }, L { godot: true, class: "PanoramaSkyMaterial", name: "panorama", kind: LK::Tex }, L { godot: true, class: "Light3D", name: "light_projector", kind: LK::Tex },
+    L { godot: true, class: "BaseMaterial3D", name: "anisotropy_flowmap", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "ao_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "backlight_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "bent_normal_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "clearcoat_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "detail_albedo", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "detail_mask", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "detail_normal", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "emission_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "heightmap_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "metallic_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "normal_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "orm_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "refraction_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "rim_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "roughness_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "subsurf_scatter_texture", kind: LK::Tex }, L { godot: true, class: "BaseMaterial3D", name: "subsurf_scatter_transmittance_texture", kind: LK::Tex },
+    L { godot: true, class: "BaseMaterial3D", name: "next_pass", kind: LK::Path("Material") }, L { godot: true, class: "GeometryInstance3D", name: "material_override", kind: LK::Path("Material") }, L { godot: true, class: "GeometryInstance3D", name: "material_overlay", kind: LK::Path("Material") }, L { godot: true, class: "GeometryInstance3D", name: "custom_aabb", kind: LK::Literal("AABB(0, 0, 0, 1, 1, 1)") },
+    L { godot: true, class: "Camera3D", name: "environment", kind: LK::Path("Environment") }, L { godot: true, class: "Camera3D", name: "attributes", kind: LK::Path("CameraAttributes") }, L { godot: true, class: "Camera3D", name: "compositor", kind: LK::Path("Compositor") }, L { godot: true, class: "Camera3D", name: "frustum_offset", kind: LK::Literal("Vector2(0, 0)") },
+    L { godot: true, class: "WorldEnvironment", name: "compositor", kind: LK::Path("Compositor") },
+    L { godot: true, class: "FogMaterial", name: "density_texture", kind: LK::Path("Texture3D") },
+    L { godot: false, class: "Material", name: "_BumpMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_MetallicGlossMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_SpecGlossMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_OcclusionMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_EmissionMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_ParallaxMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailMask", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailAlbedoMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailNormalMap", kind: LK::Tex }, L { godot: false, class: "Light", name: "cookie", kind: LK::Tex }, L { godot: false, class: "Bloom", name: "dirtTexture", kind: LK::Tex }, L { godot: false, class: "ColorLookup", name: "texture", kind: LK::Tex }, L { godot: false, class: "PanoramaSkyMaterial", name: "panorama", kind: LK::Tex },
+];
+pub fn link_key(l: &L) -> String { format!("{}.{}", l.class, l.name) }
+/// A Kiln texture referenced by a setting: a PNG under textures/ and its path.
+fn tex_file(v: &str, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Option<String> {
+    let t = shared.texture(v.parse().ok()?)?; let p = format!("textures/{}.png", crate::tabs::build::glb::slug(&t.name));
+    if !files.iter().any(|f| f.0 == p) { files.push((p.clone(), crate::tabs::library::export::png_bytes(t.w, t.h, &t.rgba))); } Some(p)
+}
+/// Godot: `name = value` lines for these classes, adding the `[ext_resource]` lines and texture files they need.
+pub fn godot_links(classes: &[&str], links: &Links, shared: &crate::tabs::Shared, res: &str, files: &mut Vec<(String, Vec<u8>)>, ext: &mut Vec<String>) -> String {
+    let mut out = String::new();
+    for l in LINKS.iter().filter(|l| l.godot && classes.contains(&l.class)) { let Some(v) = links.get(&link_key(l)) else { continue }; if v.is_empty() { continue; }
+        let id = format!("kl{}_{}", ext.len(), l.name);
+        match l.kind {
+            LK::Literal(_) => out += &format!("{} = {v}\n", l.name),
+            LK::Path(ty) => { ext.push(format!("[ext_resource type=\"{ty}\" path=\"{v}\" id=\"{id}\"]")); out += &format!("{} = ExtResource(\"{id}\")\n", l.name); }
+            LK::Tex => { let path = if v.starts_with("res://") { v.clone() } else { let Some(p) = tex_file(v, shared, files) else { continue }; format!("{res}/{p}") }; ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{path}\" id=\"{id}\"]")); out += &format!("{} = ExtResource(\"{id}\")\n", l.name); }
+        } }
+    out
+}
+/// Put `[ext_resource]` lines right after the first line of a `.tres`.
+pub fn with_ext(text: String, ext: &[String]) -> String { if ext.is_empty() { return text; } match text.find("\n\n") { Some(i) => format!("{}\n\n{}{}", &text[..i], ext.join("\n"), &text[i..]), None => text } }
+/// Unity: the texture settings of these classes for a `.kiln.json`.
+pub fn unity_links(classes: &[&str], links: &Links, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Vec<Value> {
+    LINKS.iter().filter(|l| !l.godot && classes.contains(&l.class)).filter_map(|l| { let v = links.get(&link_key(l))?; let p = tex_file(v, shared, files)?; Some(json!({"target": l.class, "name": l.name, "type": "tex", "path": p, "v": []})) }).collect()
+}
+pub fn links_ui(ui: &mut egui::Ui, classes: &[&str], links: &mut Links, shared: &crate::tabs::Shared, salt: &str) -> bool {
+    let (godot, mut ch) = (!is_unity(), false); let names: Vec<(u32, String)> = shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
+    for l in LINKS.iter().filter(|l| l.godot == godot && classes.contains(&l.class)) { let k = link_key(l);
+        ui.horizontal_wrapped(|ui| { ui.label(l.name.trim_start_matches('_').replace('_', " "));
+            match l.kind {
+                LK::Tex => { let cur = links.get(&k).cloned().unwrap_or_default(); let shown = names.iter().find(|n| n.0.to_string() == cur).map_or("none", |n| n.1.as_str());
+                    egui::ComboBox::from_id_salt((salt, l.class, l.name)).selected_text(shown).show_ui(ui, |ui| { if ui.selectable_label(cur.is_empty(), "none").clicked() { links.remove(&k); ch = true; } for (id, n) in &names { if ui.selectable_label(cur == id.to_string(), n).clicked() { links.insert(k.clone(), id.to_string()); ch = true; } } }); }
+                LK::Path(_) | LK::Literal(_) => { let hint = match l.kind { LK::Literal(h) => h, _ => "res://…" }; let mut v = links.get(&k).cloned().unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut v).hint_text(hint).desired_width(150.0)).changed() { if v.is_empty() { links.remove(&k); } else { links.insert(k.clone(), v); } ch = true; } }
+            } }); }
+    ch
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine { Godot, Unity(Pipeline) }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -35,7 +35,7 @@ impl Rig2d {
         ui.label(egui::RichText::new("Liquid mode").strong().color(accent()));
         ui.horizontal(|ui| {
             for m in [Mode::Pour, Mode::Jet] { if ui.selectable_label(lq.v2.mode == m, m.label()).on_hover_text(if m == Mode::Pour { "A ribbon along the path that sags and drips" } else { "A stream shot from the first path point (SOURCE) to the last (TARGET), with impact splash" }).clicked() { lq.v2.mode = m; moved = true; done = true; } }
-            egui::ComboBox::from_id_salt("liq_preset").selected_text("preset...").show_ui(ui, |ui| { for n in liquid2::PRESETS { if ui.selectable_label(false, n).clicked() { liquid2::apply_preset(&mut lq, n); moved = true; done = true; } } });
+            egui::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| { for n in liquid2::PRESETS { if ui.selectable_label(false, n).clicked() { liquid2::apply_preset(&mut lq, n); moved = true; done = true; } } });
         });
         if lq.v2.mode == Mode::Jet { ui.weak("Drag the SOURCE (green) and TARGET (red) handles on the canvas. Time scrubber: tick Preview below."); }
         // ---- Style (distinct from the content presets): a dropdown with painted thumbnails

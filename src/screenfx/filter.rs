@@ -28,7 +28,7 @@ pub fn filter_ui_on(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>,
 fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut stack_on: Option<&mut bool>) -> bool {
     let mut changed = false; let cur = filter.as_ref().map_or("None".to_string(), |f| f.name.clone());
     // a flat list, not a ComboBox: these menus open inside popups, and a dropdown inside a popup closes it
-    ui.label(egui::RichText::new("FILTER").small().strong());
+    ui.label(egui::RichText::new("Filter").small().strong());
     if stack_on.is_some() { ui.weak("Preview only (not exported). To use it in your game, add it in SHADERS > Screen FX and export the Godot shader."); }
     ui.horizontal_wrapped(|ui| {
         if ui.selectable_label(filter.is_none(), "None").clicked() && filter.is_some() { *filter = None; changed = true; }

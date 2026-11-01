@@ -113,3 +113,12 @@ The rail's EXPORT FOR dropdown (`prefs.engine`, per computer, not per project) p
 - Shaders are written once in Godot's language: `unity/shader.rs` translates Kiln's `spatial` and Screen FX output to ShaderLab/HLSL per pipeline.
 - Godot only: live Rig 2D screen effects in the model (bake to a sheet), tonemap and glow, real volumetric fog (Unity gets a ray-box fog shader), shadows received by Kiln custom shaders.
 - Shader syntax check without Unity: `KILN_UNITY_DUMP=dir cargo test --release dump_unity -- --ignored`, then `python3 tests/unity/check_shaders.py dir` (glslangValidator with stand-ins for Unity's headers, so it cannot catch clashes with the real ones).
+
+## Side panels
+Every side panel's contents go through `theme::fixed_panel`, so content can never resize a panel (only dragging does). Rows inside panels use `horizontal_wrapped`. `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace with no window at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.
+
+## Godot export check
+`KILN_GODOT_DUMP=dir cargo test --release dump_godot_exports -- --ignored`, then `tests/godot_export/run.sh dir`. Writes real exports with every feature, imports them in a real headless Godot, loads every script, shader, scene and resource, checks the nodes, runs the scenes, plays a clip's sound and plays a dialogue through. It opens no window. Run it after changing anything Kiln exports for Godot.
+
+## Engine settings
+`src/unity/godot_table.rs` (generated) and `unity_table.rs` list every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.

@@ -146,7 +146,7 @@ impl Rig2d {
 
     /// One line telling what the active tool does and what to do next.
     pub(super) fn coach(&self) -> String {
-        if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait...".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
+        if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait…".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
         let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "ANIMATE: edits record keys at the playhead (I keys the selection). " } else { "" };
         let tool = match self.tool {
             Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
@@ -183,16 +183,16 @@ impl Rig2d {
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center() - vec2(0.0, 30.0), vec2(520.0f32.min(rect.width() - 24.0), 420.0))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("RIG 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
+                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2d").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
                 ui.add_space(10.0);
-                if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} ...", p.file_name().unwrap_or_default().to_string_lossy())); }); }
+                if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy())); }); }
                 else {
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Open file...").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(ui.ctx()); }
+                        if ui.add(egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(ui.ctx()); }
                         ui.label(RichText::new("or drop a PSD, CLIP or PNG anywhere on this window").color(theme::BONE2));
                     });
                 }
-                ui.add_space(12.0); ui.label(RichText::new("FIRST STEPS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                ui.add_space(12.0); ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
                 for (n, g, head, body) in [("1", "open", "Open a layered file", "Every layer of a PSD or CLIP becomes a movable part. A single PNG works too."),
                     ("2", "bone", "Draw bones (B) in SETUP", "Drag in the view to draw a skeleton, then pin or skin layers in the inspector (Rig)."),
                     ("3", "animate", "Switch to ANIMATE (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),

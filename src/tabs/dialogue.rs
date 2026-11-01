@@ -4,10 +4,10 @@ use super::*;
 use egui::{pos2, vec2, Color32, RichText};
 use std::collections::HashSet;
 
-mod addon;
+pub(crate) mod addon;
 mod canvas;
 mod expr;
-mod model;
+pub(crate) mod model;
 mod runner;
 use model::*;
 use runner::{Event, Runner, State, TagVal};
@@ -258,7 +258,7 @@ impl DialogueTab {
     // ------------------------------------------------------------ UI
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("ADD").small().color(DIM));
+            ui.label(RichText::new("Add").small().color(DIM));
             for t in ADD_ORDER { if ui.small_button(format!("+ {}", t.label())).on_hover_text(t.desc()).clicked() { self.add_node_toolbar(t); } }
             ui.add_space(12.0);
             if ui.small_button("Auto-layout").clicked() { self.auto_layout(); }
@@ -266,17 +266,17 @@ impl DialogueTab {
             if ui.small_button("Undo").clicked() { self.do_undo(); }
             if ui.small_button("Redo").clicked() { self.do_redo(); }
             ui.add_space(12.0);
-            if ui.small_button("Export JSON...").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
-            if ui.small_button("Import JSON...").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
+            if ui.small_button("Export JSON…").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
+            if ui.small_button("Import JSON…").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
             if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
-            if ui.add(egui::Button::new(RichText::new(if crate::unity::is_unity() { "Export dialogue + Unity scripts..." } else { "Export dialogue + Godot addon..." }).color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
+            if ui.add(egui::Button::new(RichText::new(if crate::unity::is_unity() { "Export dialogue + Unity scripts…" } else { "Export dialogue + Godot addon…" }).color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
         });
     }
 
     fn left_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().id_salt("dlg_left_scroll").show(ui, |ui| {
-            ui.label(RichText::new("CONVERSATIONS").small().color(DIM));
+            ui.label(RichText::new("Conversations").small().color(DIM));
             egui::ScrollArea::vertical().id_salt("dlg_graphs").max_height(160.0).show(ui, |ui| {
                 let mut pick = None; for g in &self.d.graphs { if ui.selectable_label(g.id == self.gid, &g.name).clicked() { pick = Some(g.id.clone()); } }
                 if self.d.graphs.is_empty() { ui.label(RichText::new("No conversations yet").color(DIM)); }
@@ -289,9 +289,9 @@ impl DialogueTab {
                 if ui.button("+ Sample story").clicked() { self.load_sample(cx); }
             });
             ui.separator();
-            ui.label(RichText::new("CHARACTERS").small().color(DIM));
+            ui.label(RichText::new("Characters").small().color(DIM));
             let mut pick = None;
-            for c in &self.d.characters { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover()); ui.painter().circle_filled(r.center(), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE)); if ui.selectable_label(c.id == self.charid, &c.name).clicked() { pick = Some(c.id.clone()); } ui.label(RichText::new(c.portraits.iter().filter(|p| p.tex.is_some()).count().to_string()).color(DIM)); }); }
+            for c in &self.d.characters { ui.horizontal_wrapped(|ui| { let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover()); ui.painter().circle_filled(r.center(), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE)); if ui.selectable_label(c.id == self.charid, &c.name).clicked() { pick = Some(c.id.clone()); } ui.label(RichText::new(c.portraits.iter().filter(|p| p.tex.is_some()).count().to_string()).color(DIM)); }); }
             if self.d.characters.is_empty() { ui.label(RichText::new("No characters yet").color(DIM)); }
             if let Some(p) = pick { self.charid = p; }
             if ui.button("+ New character").clicked() { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
@@ -299,7 +299,7 @@ impl DialogueTab {
             ui.separator();
             egui::CollapsingHeader::new("Variables").default_open(true).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, v) in self.d.variables.iter_mut().enumerate() { ui.horizontal(|ui| {
+                for (i, v) in self.d.variables.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width(70.0).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                     egui::ComboBox::from_id_salt(("vty", i)).width(56.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
                     ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width(54.0).hint_text("default")).changed();
@@ -312,14 +312,14 @@ impl DialogueTab {
             });
             egui::CollapsingHeader::new("Custom functions").default_open(false).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, f) in self.d.functions.iter_mut().enumerate() { ui.horizontal(|ui| {
+                for (i, f) in self.d.functions.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(100.0).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                     let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(90.0).hint_text("args, comma")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
                     if ui.small_button("x").clicked() { del = Some(i); }
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if ui.small_button("+ Function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
-                ui.label(RichText::new("Call nodes run these in Godot: dlg.register_function(\"name\", callable). The signal function_called fires either way.").small().color(DIM));
+                ui.label(RichText::new("Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot, d.RegisterFunction(\"name\", fn) in Unity. The signal function_called fires either way.").small().color(DIM));
                 if ch { self.dirty = true; }
             });
         });
@@ -328,8 +328,8 @@ impl DialogueTab {
     fn character_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, ci: usize, cx: &mut TabCtx) {
         ui.separator(); let mut ch = false; let mut remove_char = false; let mut remove_portrait = None; let mut edit_portrait: Option<u32> = None; let cid = self.d.characters[ci].id.clone();
         { let c = &mut self.d.characters[ci]; let n_portraits = c.portraits.len();
-            ui.horizontal(|ui| { ui.label("name"); ch |= ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY)).changed(); });
-            ui.horizontal(|ui| { ui.label("color"); let mut rgb = parse_hex(&c.color); if ui.color_edit_button_srgb(&mut rgb).changed() { c.color = color_hex(rgb); ch = true; } });
+            ui.horizontal_wrapped(|ui| { ui.label("name"); ch |= ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY)).changed(); });
+            ui.horizontal_wrapped(|ui| { ui.label("color"); let mut rgb = parse_hex(&c.color); if ui.color_edit_button_srgb(&mut rgb).changed() { c.color = color_hex(rgb); ch = true; } });
             ui.label(RichText::new("expressions & portraits").small().color(DIM));
             let cols = ((ui.available_width() / 82.0) as usize).max(1);
             egui::Grid::new("dlg_portraits").num_columns(cols).spacing([6.0, 6.0]).show(ui, |ui| {
@@ -338,8 +338,8 @@ impl DialogueTab {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                         ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
-                        ui.horizontal(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
-                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("PAINT").small()).on_hover_text("Edit this portrait in the PAINT tab").clicked() { edit_portrait = p.tex; } });
+                        ui.horizontal_wrapped(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
+                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("Paint").small()).on_hover_text("Edit this portrait in the PAINT tab").clicked() { edit_portrait = p.tex; } });
                     });
                     if (i + 1) % cols == 0 { ui.end_row(); }
                 }
@@ -348,8 +348,8 @@ impl DialogueTab {
         if let Some(t) = edit_portrait { self.edit_in_paint(t, cx); }
         if let Some(i) = remove_portrait { let ps = &mut self.d.characters[ci].portraits; if ps.len() > 1 { ps.remove(i); ch = true; } }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ From texture...").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
-            if ui.button("Import image...").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg", "webp"])); }
+            if ui.button("+ From texture…").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
+            if ui.button("Import image…").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg", "webp"])); }
             if let Some(ps) = super::fd::take_many("dlg_portraits") { let n = self.import_images(&cid, ps, cx); self.status = format!("Imported {n} portrait(s)"); }
             if ui.button("Placeholder").clicked() { self.placeholder(&cid, cx); }
             if ui.button(RichText::new("Delete char").color(RED)).clicked() { remove_char = true; }
@@ -362,10 +362,10 @@ impl DialogueTab {
             let mut open = true; let mut add = false; let mut close = false;
             egui::Window::new("Add expression").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
                 let p = self.pick.as_mut().unwrap();
-                ui.horizontal(|ui| { ui.label("name"); ui.text_edit_singleline(&mut p.name); });
+                ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(&mut p.name); });
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for (i, t) in cx.shared.textures.iter().enumerate() { if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() { p.sel = Some(i); } } if cx.shared.textures.is_empty() { ui.label(RichText::new("No shared textures yet - draw some in PAINT or GENERATE, or use Import image.").color(DIM)); } });
                 ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
-                ui.horizontal(|ui| { if ui.button("Cancel").clicked() { close = true; } if ui.add_enabled(p.sel.is_some(), egui::Button::new("Add")).clicked() { add = true; } });
+                ui.horizontal_wrapped(|ui| { if ui.button("Cancel").clicked() { close = true; } if ui.add_enabled(p.sel.is_some(), egui::Button::new("Add")).clicked() { add = true; } });
             });
             if add {
                 let p = self.pick.take().unwrap(); if let Some(t) = p.sel.and_then(|i| cx.shared.textures.get(i)) {
@@ -396,32 +396,32 @@ impl DialogueTab {
         let face = face_tex.and_then(|t| self.images.tex(ctx, t));
         let mut delete = false; let mut ch = false; let mut structural = false;
         let n = &mut self.d.graphs[gi].nodes[ni]; let ty = n.ty; let c = ty.color();
-        ui.horizontal(|ui| { ui.label(RichText::new(ty.label().to_uppercase()).strong().color(Color32::from_rgb(c[0], c[1], c[2]))); ui.label(RichText::new(format!(" - {}", ty.desc())).small().color(DIM)); });
+        ui.horizontal_wrapped(|ui| { ui.label(RichText::new(ty.label().to_uppercase()).strong().color(Color32::from_rgb(c[0], c[1], c[2]))); ui.label(RichText::new(format!(" - {}", ty.desc())).small().color(DIM)); });
         match ty {
             Ty::Line => {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                     if let Some(t) = face { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                     ui.vertical(|ui| {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
-                        ui.horizontal(|ui| { ui.label("speaker"); egui::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| { ui.label("speaker"); egui::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
                             if ui.selectable_value(&mut n.speaker, String::new(), "(narrator)").changed() { ch = true; }
                             for (id, nm) in &chars { if ui.selectable_value(&mut n.speaker, id.clone(), nm).changed() { ch = true; } } }); });
                         let exprs: Vec<String> = speaker_ch.as_ref().map(|c| c.portraits.iter().map(|p| p.name.clone()).collect()).unwrap_or_else(|| vec!["neutral".into()]);
                         // an expression the speaker lacks is shown as such (and flagged) but not rewritten: only an explicit pick changes the node
                         let missing = !exprs.contains(&n.expression);
-                        ui.horizontal(|ui| { ui.label("face"); if missing { ui.label(RichText::new("!").color(RED)).on_hover_text("This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it."); } egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| { for e in &exprs { if ui.selectable_value(&mut n.expression, e.clone(), e).changed() { ch = true; } } }); });
-                        ui.horizontal(|ui| { ui.label("side"); egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| { for s in ["left", "right"] { if ui.selectable_value(&mut n.side, s.to_string(), s).changed() { ch = true; } } }); });
+                        ui.horizontal_wrapped(|ui| { ui.label("face"); if missing { ui.label(RichText::new("!").color(RED)).on_hover_text("This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it."); } egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| { for e in &exprs { if ui.selectable_value(&mut n.expression, e.clone(), e).changed() { ch = true; } } }); });
+                        ui.horizontal_wrapped(|ui| { ui.label("side"); egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| { for s in ["left", "right"] { if ui.selectable_value(&mut n.side, s.to_string(), s).changed() { ch = true; } } }); });
                     });
                 });
                 ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(5).desired_width(f32::INFINITY).hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]")).changed();
-                ui.horizontal(|ui| { ui.label("tags"); ch |= ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed(); });
-                ui.label(RichText::new("Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) goes to Godot's RichTextLabel, other [tags] arrive in the tags dictionary.").small().color(DIM));
+                ui.horizontal_wrapped(|ui| { ui.label("tags"); ch |= ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed(); });
+                ui.label(RichText::new("Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) shows as rich text in the engine, other [tags] arrive in the tags dictionary.").small().color(DIM));
             }
             Ty::Choice => {
                 let mut del = None;
                 for (i, o) in n.options.iter_mut().enumerate() { ui.group(|ui| {
-                    ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 28.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } });
+                    ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } });
                     ch |= Self::expr_field(ui, &mut o.cond, &names, "show only if... (optional)");
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
@@ -429,36 +429,36 @@ impl DialogueTab {
             }
             Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &names, "expression"); ui.label(RichText::new("Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name.").small().color(DIM)); }
             Ty::Set => {
-                ui.horizontal(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
+                ui.horizontal_wrapped(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
                 if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if ui.small_button(v).clicked() { n.variable = v.clone(); ch = true; } } }); }
-                ui.horizontal(|ui| { ui.label("operator"); egui::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| { for o in ["=", "+=", "-="] { if ui.selectable_value(&mut n.op, o.to_string(), o).changed() { ch = true; } } }); });
+                ui.horizontal_wrapped(|ui| { ui.label("operator"); egui::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| { for o in ["=", "+=", "-="] { if ui.selectable_value(&mut n.op, o.to_string(), o).changed() { ch = true; } } }); });
                 ui.label("value"); ch |= Self::expr_field(ui, &mut n.value, &names, "expression");
                 if !n.variable.is_empty() && !names.contains(&n.variable) { ui.label(RichText::new("! not declared in Variables (it will still be created at runtime).").small().color(RED)); }
             }
             Ty::Call => {
                 let cur = if n.func.is_empty() { "- function -".to_string() } else { n.func.clone() };
-                ui.horizontal(|ui| { ui.label("function"); egui::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
+                ui.horizontal_wrapped(|ui| { ui.label("function"); egui::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
                     for f in &funcs { if ui.selectable_label(n.func == f.name, format!("{}({})", f.name, f.args.join(", "))).clicked() { n.func = f.name.clone(); let old = n.args.clone(); n.args = (0..f.args.len()).map(|i| old.get(i).cloned().filter(|s| !s.is_empty()).unwrap_or_else(|| "\"\"".into())).collect(); ch = true; } } }); });
                 let labels: Vec<String> = match funcs.iter().find(|f| f.name == n.func) { Some(f) if !f.args.is_empty() => f.args.clone(), _ => (0..n.args.len()).map(|i| format!("arg{i}")).collect() };
                 if n.args.len() < labels.len() { n.args.resize(labels.len(), String::new()); }
                 for (i, l) in labels.iter().enumerate() { ui.label(l); ch |= Self::expr_field(ui, &mut n.args[i], &names, "e.g. \"sword\" or gold"); }
-                ui.label(RichText::new("Declare functions in the left panel. In Godot: dlg.register_function(name, callable).").small().color(DIM));
+                ui.label(RichText::new("Declare functions in the left panel. Register them in your game: dlg.register_function(name, callable) in Godot, d.RegisterFunction(name, fn) in Unity.").small().color(DIM));
             }
             Ty::Jump => {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
-                ui.horizontal(|ui| { ui.label("go to"); egui::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| { for (id, nm) in &graphs { if ui.selectable_label(&n.graph == id, nm).clicked() { n.graph = id.clone(); n.node.clear(); ch = true; } } }); });
+                ui.horizontal_wrapped(|ui| { ui.label("go to"); egui::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| { for (id, nm) in &graphs { if ui.selectable_label(&n.graph == id, nm).clicked() { n.graph = id.clone(); n.node.clear(); ch = true; } } }); });
                 if graphs.iter().any(|g| g.0 == n.graph) {
                     let cur = jump_nodes.iter().find(|j| j.0 == n.node).map(|j| j.1.clone()).unwrap_or_else(|| "(its start)".into());
-                    ui.horizontal(|ui| { ui.label("at node"); egui::ComboBox::from_id_salt("insp_jn").selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(n.node.is_empty(), "(its start)").clicked() { n.node.clear(); ch = true; } for (id, nm) in &jump_nodes { if ui.selectable_label(&n.node == id, nm).clicked() { n.node = id.clone(); ch = true; } } }); });
+                    ui.horizontal_wrapped(|ui| { ui.label("at node"); egui::ComboBox::from_id_salt("insp_jn").selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(n.node.is_empty(), "(its start)").clicked() { n.node.clear(); ch = true; } for (id, nm) in &jump_nodes { if ui.selectable_label(&n.node == id, nm).clicked() { n.node = id.clone(); ch = true; } } }); });
                 }
             }
             Ty::Random => {
                 let mut del = None;
-                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(egui::DragValue::new(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
+                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(egui::DragValue::new(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
                 if let Some(i) = del { n.outs.remove(i); structural = true; }
                 if ui.small_button("+ Branch").clicked() { n.outs.push(Out::default()); structural = true; }
             }
-            Ty::Wait => { ui.horizontal(|ui| { ui.label("seconds"); ch |= ui.add(egui::DragValue::new(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
+            Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(egui::DragValue::new(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
             Ty::Comment => { ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed(); }
             Ty::End => { ui.label(RichText::new("Finishes the dialogue (dialogue_finished).").small().color(DIM)); }
             Ty::Start => {}
@@ -516,7 +516,7 @@ impl DialogueTab {
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
             ui.label(RichText::new("Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.").small().color(DIM));
             }
-            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder..." } else { "Choose Godot project folder..." }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip...").clicked() { run = Some(2); } });
+            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Choose Godot project folder…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip…").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
@@ -575,13 +575,13 @@ impl Tab for DialogueTab {
         self.tick_stage(cx.dt, &ctx);
         if let Some(sz) = self.want_size.take() { ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0))); }
         let aw = ui.available_width();
-        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(210.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| self.left_ui(ui, cx)); }
-        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.24).clamp(240.0, 330.0)).size_range(200.0..=480.0).frame(crate::theme::card()).show(ui, |ui| {
+        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(210.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))); }
+        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.24).clamp(240.0, 330.0)).size_range(200.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| {
-                ui.label(RichText::new("SELECTED NODE").small().color(DIM)); self.inspector(ui, &ctx);
-                ui.separator(); ui.label(RichText::new("PLAYTEST").small().color(DIM)); self.playtest(ui, &ctx);
+                ui.label(RichText::new("Selected node").small().color(DIM)); self.inspector(ui, &ctx);
+                ui.separator(); ui.label(RichText::new("Playtest").small().color(DIM)); self.playtest(ui, &ctx);
             });
-        }); }
+        })); }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::top("dlg_bar").frame(crate::theme::bar_card()).show(ui, |ui| self.toolbar(ui));
             egui::Panel::bottom("dlg_status").show(ui, |ui| {

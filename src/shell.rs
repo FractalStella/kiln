@@ -8,10 +8,10 @@ use std::{collections::HashMap, path::{Path, PathBuf}, sync::{mpsc, Arc}, time::
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
 const RECENT_MAX: usize = 8;
-const N_TABS: usize = 14;
+pub(crate) const N_TABS: usize = 14;
 
 /// Tab constructors in rail order; also used to rebuild a tab that cannot `reset` itself.
-fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
+pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     match i {
         0 => Box::new(rig2d::Rig2d::new(g, rs)), 1 => build::new(g, rs), 2 => world::new(g, rs), 3 => animate::new(g, rs), 4 => paint::new(g, rs), 5 => generate::new(g, rs),
         6 => patterns::new(g, rs), 7 => shaders::new(g, rs), 8 => nodes::new(g, rs), 9 => dialogue::new(g, rs), 10 => studio::new(g, rs), 11 => music::new(g, rs), 12 => music::new_daw(g, rs), _ => library::new(g, rs),
@@ -98,7 +98,7 @@ pub struct Shell {
     gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, project_path: Option<PathBuf>,
     auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: Instant, frame: u64, asset_sig: HashMap<&'static str, String>,
     // session
-    data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
+    palette: Option<Palette>, data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     /// a workspace whose ui() panicked: (tab index, crash details); it shows a recovery card until "Try again"
     crashed: Option<(usize, String)>,
@@ -110,6 +110,12 @@ pub struct Shell {
 }
 
 macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, shared: &mut $s.shared, dt: $dt } }; }
+
+/// The rail: workspaces grouped by what you are making.
+const RAIL_GROUPS: &[(&str, &[&str])] = &[("Level", &["build", "world", "animate"]), ("Character", &["rig2d"]), ("Texture", &["paint", "generate", "patterns", "shaders", "nodes"]), ("Story", &["dialogue"]), ("Audio", &["studio", "music", "daw"]), ("Assets", &["library"])];
+fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
+#[derive(Default)] struct Palette { query: String, sel: usize }
+#[derive(Clone, Copy)] enum Cmd { Tab(usize), New, Open, Save, SaveAs, Help, Engine(u8) }
 
 impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
@@ -125,7 +131,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
+            palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         // tabs are fresh here: no reset needed before loading. Recovery is offered either way (B3: also when launched with a file).
         if let Some(p) = open { if p.extension().is_some_and(|e| e == "kiln") { s.open_project(&p, false); } else { s.open_path(p); } }
@@ -293,6 +299,7 @@ impl Shell {
         egui::Window::new("Help - shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
+                ui.monospace("Ctrl+K - go to a workspace or command");
                 ui.monospace("Ctrl+N - new project            Ctrl+O - open project / import a file\nCtrl+S - save                   Ctrl+Shift+S - save as\nF1 - this help                  Esc - release keyboard focus from a button / field\nDrop files onto the window - import them (a .kiln opens as the project)");
                 ui.label("Undo / redo belong to each workspace: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, in the tab you are looking at. Opening or creating a project clears undo history.");
                 ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
@@ -398,45 +405,68 @@ impl Shell {
         if !self.focus_by_key || ctx.input(|i| i.key_pressed(egui::Key::Escape)) { ctx.memory_mut(|m| m.surrender_focus(id)); }
     }
     fn rail(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        egui::Panel::left("rail").exact_size(138.0).frame(egui::Frame::NONE.fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::LINE))).show(ui, |ui| {
+        egui::Panel::left("rail").exact_size(132.0).frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-            theme::logo(ui);
-            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0), egui::Sense::hover()); theme::ember_line(ui, line);
-            // which project this is, and whether it has unsaved changes (click: save)
-            { let name = self.project_path.as_ref().and_then(|p| p.file_stem()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
-              ui.add_space(6.0); ui.horizontal(|ui| { ui.add_space(10.0); let (r, _) = ui.allocate_exact_size(vec2(8.0, 14.0), egui::Sense::hover()); if dirty { ui.painter().circle_filled(r.center(), 3.5, theme::EMBER); }
-                  let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes - click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet - click to save (Ctrl+S)".into() };
-                  let busy = self.unsaved.is_some() || !self.recover.is_empty();
-                  if ui.add_sized([112.0, 16.0], egui::Label::new(egui::RichText::new(name).size(12.0).color(if dirty { theme::BONE } else { theme::BONE2 })).truncate().sense(egui::Sense::click())).on_hover_text(tip).clicked() && !busy { self.save_project(ctx, false); } }); }
-            ui.add_space(6.0);
-            for i in 0..self.tabs.len() { let (id, t) = (self.tabs[i].id(), self.tabs[i].title()); if theme::rail_button(ui, id, t, self.cur == i).clicked() { self.cur = i; } }
-            ui.add_space(14.0);
             let busy = self.unsaved.is_some() || !self.recover.is_empty();
-            ui.vertical_centered(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
-                ui.add_enabled_ui(!busy, |ui| {
-                    let b = |ui: &mut egui::Ui, l: &str, tip: &str| ui.add_sized([112.0, 24.0], egui::Button::new(l)).on_hover_text(tip).clicked();
-                    if b(ui, "New", "New project  (Ctrl+N)\nAsks to save unsaved changes first") { self.request(Act::New, ctx); }
-                    if b(ui, "Open...", "Open a project or import a file  (Ctrl+O)") { self.open_dialog(ctx); }
-                    if b(ui, "Save", "Save the project  (Ctrl+S)") { self.save_project(ctx, false); }
-                    if b(ui, "Save as...", "Save under a new name  (Ctrl+Shift+S)") { self.save_project(ctx, true); }
-                    let cur = crate::unity::ENGINES.iter().find(|e| e.0 == self.prefs.engine).map_or("Godot", |e| e.1);
-                    ui.add_space(4.0); ui.label(egui::RichText::new("EXPORT FOR").size(9.5).color(theme::BONE3));
-                    egui::ComboBox::from_id_salt("engine").width(106.0).selected_text(cur).show_ui(ui, |ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }).response.on_hover_text("The game engine exports are made for. Saved on this computer, so two people can share a project and use different engines");
-                    crate::unity::set_engine(self.prefs.engine);
-                    ui.add_space(4.0);
-                    let recent: Vec<String> = self.prefs.recent.clone();
-                    ui.add_enabled_ui(!recent.is_empty(), |ui| { ui.menu_button("Recent", |ui| {
-                        let mut pick = None;
-                        for r in &recent { let p = Path::new(r); let n = p.file_name().map_or(r.clone(), |n| n.to_string_lossy().to_string()); if ui.button(n).on_hover_text(r).clicked() { pick = Some(PathBuf::from(r)); ui.close(); } }
-                        ui.separator(); if ui.button("Clear list").clicked() { self.prefs.recent.clear(); ui.close(); }
-                        if let Some(p) = pick { if p.exists() { self.request(Act::Open(p), ctx); } else { let s = p.display().to_string(); self.prefs.recent.retain(|x| *x != s); notify(Level::Warn, format!("{s} was not found (moved or deleted)")); } }
-                    }).response.on_hover_text("Recently opened / saved projects"); });
-                });
-                if ui.add_sized([112.0, 24.0], egui::Button::new("Help").selected(self.help)).on_hover_text("Shortcuts and tips  (F1)").clicked() { self.help = !self.help; }
+            egui::Panel::bottom("rail_foot").frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 8))).show_separator_line(true).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 5.0);
+                ui.label(egui::RichText::new("Export for").small().color(theme::BONE3));
+                let cur = crate::unity::ENGINES.iter().find(|e| e.0 == self.prefs.engine).map_or("Godot", |e| e.1);
+                egui::ComboBox::from_id_salt("engine").width(ui.available_width()).selected_text(cur).show_ui(ui, |ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }).response.on_hover_text("The game engine exports are made for. Saved on this computer, so two people can share a project and use different engines");
+                crate::unity::set_engine(self.prefs.engine);
+                update_ui(ui);
             });
-            ui.add_space(10.0); ui.vertical_centered(|ui| update_ui(ui));
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                theme::logo(ui);
+                // the project: name and state, one click from saving; everything else about files is in the File menu
+                { let name = self.project_path.as_ref().and_then(|p| p.file_stem()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
+                  ui.horizontal(|ui| { ui.add_space(10.0); let (r, _) = ui.allocate_exact_size(vec2(10.0, 16.0), egui::Sense::hover()); if dirty { ui.painter().circle_filled(r.center(), 3.0, theme::EMBER_HI); }
+                      let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes - click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet - click to choose where (Ctrl+S)".to_string() };
+                      if ui.add_sized([ui.available_width() - 6.0, 16.0], egui::Label::new(egui::RichText::new(name).size(12.0).color(if dirty { theme::BONE } else { theme::BONE2 })).truncate().sense(egui::Sense::click())).on_hover_text(tip).clicked() && !busy { self.save_project(ctx, false); } }); }
+                ui.add_space(5.0);
+                ui.horizontal(|ui| { ui.add_space(6.0); ui.spacing_mut().item_spacing = vec2(4.0, 0.0); ui.add_enabled_ui(!busy, |ui| { ui.menu_button("File", |ui| { ui.set_min_width(190.0);
+                        let row = |ui: &mut egui::Ui, l: &str, k: &str| ui.add(egui::Button::new(l).shortcut_text(k)).clicked();
+                        if row(ui, "New project", "Ctrl+N") { self.request(Act::New, ctx); ui.close(); }
+                        if row(ui, "Open…", "Ctrl+O") { self.open_dialog(ctx); ui.close(); }
+                        ui.add_enabled_ui(!self.prefs.recent.is_empty(), |ui| { ui.menu_button("Open recent", |ui| {
+                            let recent: Vec<String> = self.prefs.recent.clone(); let mut pick = None;
+                            for r in &recent { let p = Path::new(r); let n = p.file_name().map_or(r.clone(), |n| n.to_string_lossy().to_string()); if ui.button(n).on_hover_text(r).clicked() { pick = Some(PathBuf::from(r)); ui.close(); } }
+                            ui.separator(); if ui.button("Clear list").clicked() { self.prefs.recent.clear(); ui.close(); }
+                            if let Some(p) = pick { if p.exists() { self.request(Act::Open(p), ctx); } else { let s = p.display().to_string(); self.prefs.recent.retain(|x| *x != s); notify(Level::Warn, format!("{s} was not found (moved or deleted)")); } } }); });
+                        ui.separator();
+                        if row(ui, "Save", "Ctrl+S") { self.save_project(ctx, false); ui.close(); }
+                        if row(ui, "Save as…", "Ctrl+Shift+S") { self.save_project(ctx, true); ui.close(); } }); });
+                    if ui.button("Help").on_hover_text("Shortcuts and tips (F1)").clicked() { self.help = !self.help; } });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| { ui.add_space(6.0); if ui.add_sized([ui.available_width() - 6.0, 22.0], egui::Button::new(egui::RichText::new("Go to…   Ctrl+K").small().color(theme::BONE2))).on_hover_text("Jump to any workspace or command").clicked() { self.palette = Some(Palette::default()); } });
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    for (group, ids) in RAIL_GROUPS { ui.add_space(8.0); ui.horizontal(|ui| { ui.add_space(12.0); ui.label(egui::RichText::new(*group).size(10.5).color(theme::BONE3)); });
+                        for id in *ids { let Some(i) = self.tabs.iter().position(|t| t.id() == *id) else { continue }; let label = nice_title(self.tabs[i].title()); if theme::rail_button(ui, id, &label, self.cur == i).clicked() { self.cur = i; } } }
+                    ui.add_space(6.0);
+                });
+            });
         });
     }
+    /// Ctrl+K: type to jump to a workspace or run a project command.
+    fn palette_window(&mut self, ctx: &egui::Context) {
+        let Some(mut pal) = self.palette.take() else { return };
+        let mut cmds: Vec<(String, &'static str, Cmd)> = self.tabs.iter().enumerate().map(|(i, t)| (nice_title(t.title()), "Workspace", Cmd::Tab(i))).collect();
+        for (l, c) in [("New project", Cmd::New), ("Open…", Cmd::Open), ("Save", Cmd::Save), ("Save as…", Cmd::SaveAs), ("Help and shortcuts", Cmd::Help)] { cmds.push((l.to_string(), "Project", c)); }
+        for (k, l) in crate::unity::ENGINES { cmds.push((format!("Export for {l}"), "Engine", Cmd::Engine(k))); }
+        let q = pal.query.to_lowercase(); let fits = |t: &str| { let mut it = t.to_lowercase().chars().collect::<Vec<_>>().into_iter(); q.chars().all(|c| it.any(|x| x == c)) }; let list: Vec<&(String, &str, Cmd)> = cmds.iter().filter(|c| fits(&c.0)).collect();
+        let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
+        if down { pal.sel = (pal.sel + 1).min(list.len().saturating_sub(1)); } if up { pal.sel = pal.sel.saturating_sub(1); } pal.sel = pal.sel.min(list.len().saturating_sub(1));
+        let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
+        egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(440.0, 340.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
+            ui.separator();
+            egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
+                for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 70.0, 22.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
+        });
+        match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, None => { if !esc { self.palette = Some(pal); } } }
+    }
+
 }
 
 impl eframe::App for Shell {
@@ -466,6 +496,7 @@ impl eframe::App for Shell {
         // ---- project shortcuts: consumed so tabs never see them as well
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::D)) { notify(Level::Info, if theme::toggle_dev() { "Developer overlay on (timings and counters) - Ctrl+Shift+D hides it" } else { "Developer overlay off" }); }
         let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
+        if !modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
         if !modal {
             if kn { self.request(Act::New, ctx); } if ko { self.open_dialog(ctx); }
             if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); }
@@ -496,7 +527,7 @@ impl eframe::App for Shell {
         match card { 1 => self.crashed = None, 2 => { self.tabs[cur] = make_tab(cur, &self.gpu, &self.rs); self.crashed = None; } _ => {} }
         self.shared.sync_events(); tabs::set_current_tab("");
         if let Some(t) = tabs::take_tab_request() { if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } }
-        self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+        self.palette_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         // ---- project baseline + autosave (off the UI thread)
         if self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
         self.poll_autosave(false);
@@ -538,7 +569,7 @@ fn update_ui(ui: &mut egui::Ui) {
             State::Available { ver, notes, .. } => { if ui.add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACTION_FILL)).on_hover_text(if notes.is_empty() { "Download and install the new version".to_string() } else { notes }).clicked() { update::install(&ctx); } }
             State::Downloading { .. } => { ui.add(egui::ProgressBar::new(update::progress()).desired_width(112.0).text("downloading")); }
             State::Ready { ver } => { if ui.add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACTION_FILL)).on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)")).clicked() { update::request_relaunch(); ctx.send_viewport_cmd(egui::ViewportCommand::Close); } }
-            st => { let (txt, tip) = match &st { State::Checking => ("checking...".to_string(), "Looking for a newer version".to_string()), State::UpToDate => (format!("v{} · up to date", update::VERSION), "Click to check again".into()), State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")), _ => (format!("v{}", update::VERSION), "Click to check for updates".into()) };
+            st => { let (txt, tip) = match &st { State::Checking => ("checking…".to_string(), "Looking for a newer version".to_string()), State::UpToDate => (format!("v{} · up to date", update::VERSION), "Click to check again".into()), State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")), _ => (format!("v{}", update::VERSION), "Click to check for updates".into()) };
                 if ui.add(egui::Label::new(egui::RichText::new(txt).small().color(theme::BONE3)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { update::check(&ctx); } }
         }
     }
@@ -605,4 +636,40 @@ fn canon_fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
     }
     let norm: Vec<(String, Vec<u8>)> = entries.iter().map(|(n, b)| { let c = if n.ends_with(".json") { serde_json::from_slice::<serde_json::Value>(b).ok().map(|v| { let mut s = String::new(); canon(&v, &mut s); s.into_bytes() }) } else { None }; (n.clone(), c.unwrap_or_else(|| b.clone())) }).collect();
     fingerprint(&norm)
+}
+
+#[cfg(test)]
+mod shots {
+    use super::*;
+    use eframe::{wgpu, App};
+    /// `KILN_SHOTS=dir cargo test --release ui_shots -- --ignored`: the whole app drawn with no window, one PNG per workspace.
+    #[test] #[ignore] fn ui_shots() {
+        let Ok(dir) = std::env::var("KILN_SHOTS") else { return }; std::fs::create_dir_all(&dir).unwrap();
+        let (w, h): (u32, u32) = (std::env::var("KILN_SHOT_W").ok().and_then(|v| v.parse().ok()).unwrap_or(1600), std::env::var("KILN_SHOT_H").ok().and_then(|v| v.parse().ok()).unwrap_or(900));
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+                let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
+        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
+        let format = wgpu::TextureFormat::Bgra8Unorm;
+        let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+        let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone());
+        let mut app = Shell::new(&cc, None, None, None, None); let mut frame = eframe::Frame::_new_kittest();
+        let only = std::env::var("KILN_SHOT_TABS").ok();
+        let sample = std::env::var("KILN_SHOT_SAMPLE").is_ok();
+        for i in 0..app.tabs.len() { let id = app.tabs[i].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
+            app.cur = i; if sample { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let t = &mut app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
+            let mut out = None;
+            for f in 0..8 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))), time: Some(f as f64 * 0.033), ..Default::default() }; out = Some(ctx.run_ui(input, |ui| app.ui(ui, &mut frame))); if f < 7 { let o = out.as_ref().unwrap(); let mut r = rs.renderer.write(); for (tid, ds) in &o.textures_delta.set { for d in ds.iter() { r.update_texture(&device, &queue, *tid, d); } } } }
+            let o = out.unwrap(); let prims = ctx.tessellate(o.shapes, 1.0); let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [w, h], pixels_per_point: 1.0 };
+            let tex = device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+            let view = tex.create_view(&Default::default()); let mut enc = device.create_command_encoder(&Default::default());
+            { let mut r = rs.renderer.write(); for (tid, ds) in &o.textures_delta.set { for d in ds.iter() { r.update_texture(&device, &queue, *tid, d); } } r.update_buffers(&device, &queue, &mut enc, &prims, &sd);
+              let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+              r.render(&mut pass.forget_lifetime(), &prims, &sd); }
+            let stride = (w * 4 + 255) & !255; let buf = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+            enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+            queue.submit([enc.finish()]); let slice = buf.slice(..); slice.map_async(wgpu::MapMode::Read, |_| {}); let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            let data = slice.get_mapped_range().unwrap(); let mut px = Vec::with_capacity((w * h * 4) as usize); for y in 0..h { let row = &data[(y * stride) as usize..(y * stride + w * 4) as usize]; for c in row.chunks(4) { px.extend_from_slice(&[c[2], c[1], c[0], 255]); } }
+            image::save_buffer(format!("{dir}/{id}.png"), &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+        }
+    }
 }

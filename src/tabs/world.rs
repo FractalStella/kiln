@@ -25,7 +25,7 @@ fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as 
 /// Ready-made looks (all editable afterwards).
 pub fn presets() -> Vec<(&'static str, Env)> {
     let mk = |fog: (bool, u32, bool, f32, f32, f32), sky: (u32, u32, u32), amb: (u32, f32), sun: (bool, u32, f32, f32, f32), tone: &str, glow: bool| Env {
-        fog: Fog { on: fog.0, color: hex(fog.1), exp: fog.2, near: fog.3, far: fog.4, density: fog.5 }, sky: Sky { top: hex(sky.0), horizon: hex(sky.1), ground: hex(sky.2) }, ambient: hex(amb.0), ambient_energy: amb.1,
+        extra: Default::default(), sky_physical: false, sky_panorama: false, links: Default::default(), vol: Vol::default(), fog: Fog { on: fog.0, color: hex(fog.1), exp: fog.2, near: fog.3, far: fog.4, density: fog.5, ..Default::default() }, sky: Sky { top: hex(sky.0), horizon: hex(sky.1), ground: hex(sky.2) }, ambient: hex(amb.0), ambient_energy: amb.1,
         sun: Sun { on: sun.0, color: hex(sun.1), energy: sun.2, yaw: sun.3, pitch: sun.4 }, tonemap: tone.into(), glow, glow_intensity: 0.6 };
     vec![
         ("Dungeon (default)", Env::default()),
@@ -43,30 +43,53 @@ impl WorldTab {
     fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) -> Action {
         let mut act = Action::None; let cams: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect(); let e = &mut scene.env; let mut ch = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal(|ui| { ui.label("preset");
-                egui::ComboBox::from_id_salt("world_preset").selected_text("choose...").show_ui(ui, |ui| { for (n, p) in presets() { if ui.selectable_label(false, n).clicked() { *e = p; ch = true; } } }); });
+            ui.horizontal_wrapped(|ui| { ui.label("preset");
+                egui::ComboBox::from_id_salt("world_preset").selected_text("choose…").show_ui(ui, |ui| { for (n, p) in presets() { if ui.selectable_label(false, n).clicked() { *e = p; ch = true; } } }); });
             egui::CollapsingHeader::new(RichText::new("Fog").strong()).default_open(true).show(ui, |ui| {
                 ch |= ui.checkbox(&mut e.fog.on, "enabled").changed(); ch |= color_row(ui, "color", &mut e.fog.color);
-                ui.horizontal(|ui| { ui.label("mode"); egui::ComboBox::from_id_salt("fogmode").selected_text(if e.fog.exp { "Exponential" } else { "Depth (PSX style)" }).show_ui(ui, |ui| {
-                    ch |= ui.selectable_value(&mut e.fog.exp, false, "Depth (PSX style)").changed(); ch |= ui.selectable_value(&mut e.fog.exp, true, "Exponential").changed(); }); });
-                if e.fog.exp { ui.horizontal(|ui| { ch |= drag(ui, "density", &mut e.fog.density, 0.002, 0.0..=1.0); }); }
-                else { ui.horizontal(|ui| { ch |= drag(ui, "near", &mut e.fog.near, 0.25, 0.0..=500.0); ch |= drag(ui, "far", &mut e.fog.far, 0.5, 0.1..=1000.0); if e.fog.far < e.fog.near + 0.1 { e.fog.far = e.fog.near + 0.1; } }); }
+                let unity = crate::unity::is_unity();
+                let mode_name = if !e.fog.exp { if unity { "Linear" } else { "Depth" } } else if e.fog.exp2 && unity { "Exponential squared" } else { "Exponential" };
+                ui.horizontal_wrapped(|ui| { ui.label("mode"); egui::ComboBox::from_id_salt("fogmode").selected_text(mode_name).show_ui(ui, |ui| {
+                    if ui.selectable_label(!e.fog.exp, if unity { "Linear" } else { "Depth" }).clicked() { e.fog.exp = false; e.fog.exp2 = false; ch = true; }
+                    if ui.selectable_label(e.fog.exp && !(e.fog.exp2 && unity), "Exponential").clicked() { e.fog.exp = true; e.fog.exp2 = false; ch = true; }
+                    if unity && ui.selectable_label(e.fog.exp && e.fog.exp2, "Exponential squared").clicked() { e.fog.exp = true; e.fog.exp2 = true; ch = true; } }); });
+                if e.fog.exp { ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.fog.density, 0.002, 0.0..=1.0); }); }
+                else { ui.horizontal_wrapped(|ui| { ch |= drag(ui, "near", &mut e.fog.near, 0.25, 0.0..=500.0); ch |= drag(ui, "far", &mut e.fog.far, 0.5, 0.1..=1000.0); if e.fog.far < e.fog.near + 0.1 { e.fog.far = e.fog.near + 0.1; } }); }
+                if unity { ui.small("Unity's fog has only these settings, and it does not cover the sky. The options below stay for Godot."); }
+                ui.add_enabled_ui(!unity, |ui| {
+                    if !e.fog.exp { ui.horizontal_wrapped(|ui| { ch |= drag(ui, "strength", &mut e.fog.strength, 0.01, 0.0..=1.0); ch |= drag(ui, "curve", &mut e.fog.curve, 0.02, 0.01..=16.0); }); }
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "light energy", &mut e.fog.light_energy, 0.02, 0.0..=16.0); ch |= drag(ui, "sun scatter", &mut e.fog.sun_scatter, 0.01, 0.0..=16.0); });
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "aerial perspective", &mut e.fog.aerial, 0.01, 0.0..=1.0); ch |= drag(ui, "sky affect", &mut e.fog.sky_affect, 0.01, 0.0..=1.0); });
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "height", &mut e.fog.height, 0.1, -1000.0..=1000.0); ch |= drag(ui, "height density", &mut e.fog.height_density, 0.002, -10.0..=10.0); });
+                });
+            });
+            egui::CollapsingHeader::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
+                ch |= ui.checkbox(&mut e.vol.on, "enabled").on_hover_text(if crate::unity::is_unity() { "Unity has no volumetric fog on URP or Built-in: with normal fog off, it exports as exponential fog of this density and colour" } else { "Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time" }).changed();
+                ui.add_enabled_ui(e.vol.on, |ui| {
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
+                    ch |= color_row(ui, "albedo", &mut e.vol.albedo); ch |= color_row(ui, "emission", &mut e.vol.emission);
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "emission energy", &mut e.vol.emission_energy, 0.02, 0.0..=1024.0); ch |= drag(ui, "anisotropy", &mut e.vol.anisotropy, 0.01, -0.9..=0.9); });
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "ambient inject", &mut e.vol.ambient_inject, 0.01, 0.0..=16.0); ch |= drag(ui, "GI inject", &mut e.vol.gi_inject, 0.01, 0.0..=16.0); });
+                    ui.horizontal_wrapped(|ui| { ch |= drag(ui, "detail spread", &mut e.vol.detail_spread, 0.02, 0.5..=6.0); ch |= drag(ui, "sky affect", &mut e.vol.sky_affect, 0.01, 0.0..=1.0); });
+                    ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.vol.temporal, "temporal reprojection").changed(); ch |= drag(ui, "amount", &mut e.vol.temporal_amount, 0.01, 0.5..=0.985); });
+                    ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in Godot.");
+                });
             });
             egui::CollapsingHeader::new(RichText::new("Sky").strong()).default_open(true).show(ui, |ui| {
                 ch |= color_row(ui, "top", &mut e.sky.top); ch |= color_row(ui, "horizon", &mut e.sky.horizon); ch |= color_row(ui, "ground", &mut e.sky.ground);
-                ui.small("Exports as a ProceduralSkyMaterial. With fog on the preview background is the fog colour (Godot's default: fog also covers the sky); turn fog off to see the gradient.");
+                ui.small("Exports as a ProceduralSkyMaterial. With fog on the preview background is the fog colour (fog also covers the sky in Godot); turn fog off to see the gradient.");
             });
             egui::CollapsingHeader::new(RichText::new("Ambient + Sun").strong()).default_open(true).show(ui, |ui| {
-                ui.horizontal(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "E", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
+                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "E", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
                 ch |= ui.checkbox(&mut e.sun.on, "sun light").changed();
-                ui.horizontal(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "E", &mut e.sun.energy, 0.02, 0.0..=16.0); });
-                ui.horizontal(|ui| { ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0); ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0); });
+                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "E", &mut e.sun.energy, 0.02, 0.0..=16.0); });
+                ui.horizontal_wrapped(|ui| { ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0); ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0); });
             });
             egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
-                ui.horizontal(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
+                ui.horizontal_wrapped(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
                     for t in ["linear", "reinhard", "filmic", "aces"] { if ui.selectable_label(e.tonemap == t, t).clicked() { e.tonemap = t.into(); ch = true; } } }); });
-                ui.horizontal(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "I", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
-                ui.small("Preview glow is an approximation (highlight lift, no blur); Godot renders the real bloom.");
+                ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "I", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
+                ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot (Unity exports skip glow).");
             });
             egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
                 ui.label("WORLD shows the level with game lighting + fog. The same settings are written to <name>_env.tres and <name>.tscn on export.");
@@ -75,12 +98,29 @@ impl WorldTab {
                     for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
             });
             ui.separator();
+            egui::CollapsingHeader::new(RichText::new(format!("All {} settings", crate::unity::name())).strong()).show(ui, |ui| {
+                { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; let unity = crate::unity::is_unity(); ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if unity && k == 1 { continue; } if ui.selectable_label(cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); if unity && e.sky_panorama { ch |= crate::unity::links_ui(ui, &["PanoramaSkyMaterial"], &mut e.links, cx.shared, "w_pano"); } }
+                if crate::unity::is_unity() {
+                    ch |= crate::unity::props_ui(ui, &["RenderSettings"], &mut e.extra, "w_rs");
+                    if crate::unity::pipeline() == Some(crate::unity::Pipeline::Urp) { ui.label(RichText::new("Post-processing (URP Volume)").small()); ch |= crate::unity::props_ui(ui, crate::unity::unity_table::VOLUME, &mut e.extra, "w_vol"); ch |= crate::unity::links_ui(ui, crate::unity::unity_table::VOLUME, &mut e.links, cx.shared, "w_voll"); ui.small("Turn on Post Processing on your camera to see these."); }
+                    else { ui.small("Post-processing needs URP: Built-in has no Volume system without an extra package."); }
+                } else {
+                    ch |= crate::unity::links_ui(ui, &["Environment"], &mut e.links, cx.shared, "w_envl"); ch |= crate::unity::links_ui(ui, &["WorldEnvironment"], &mut e.links, cx.shared, "w_wel");
+                    ch |= crate::unity::props_ui(ui, &["Environment"], &mut e.extra, "w_env");
+                    { let cls = if e.sky_panorama { "PanoramaSkyMaterial" } else if e.sky_physical { "PhysicalSkyMaterial" } else { "ProceduralSkyMaterial" }; ch |= crate::unity::props_ui(ui, &[cls], &mut e.extra, "w_sky"); ch |= crate::unity::links_ui(ui, &[cls], &mut e.links, cx.shared, "w_skyl"); }
+                    ui.label(RichText::new("Sun").small()); ch |= crate::unity::props_ui(ui, &["Light3D", "DirectionalLight3D"], &mut e.extra, "w_sun"); ch |= crate::unity::links_ui(ui, &["Light3D"], &mut e.links, cx.shared, "w_sunl");
+                    ui.label(RichText::new("Camera attributes").small()); ch |= crate::unity::props_ui(ui, &["CameraAttributesPractical"], &mut e.extra, "w_cam");
+                    ui.small("Exposure, brightness, contrast, saturation and background show in this preview. The others (SSAO, SSIL, SSR, SDFGI, glow detail...) only show in Godot.");
+                }
+            });
+            ui.separator();
             egui::CollapsingHeader::new(RichText::new("Export").strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let unity = crate::unity::is_unity();
-                    if ui.button(if unity { "Save environment..." } else { "Save _env.tres..." }).clicked() { act = Action::SaveTres; }
-                    if ui.button(format!("{} bundle...", crate::unity::name())).on_hover_text(if unity { "Pick a folder in Assets: the level as a prefab with its environment, colliders, fog walls and clips" } else { "GLB (with animations) + textures + environment + .tscn + post-import script" }).clicked() { act = Action::Bundle; }
+                    if ui.button(if unity { "Save environment…" } else { "Save _env.tres…" }).clicked() { act = Action::SaveTres; }
+                    if ui.button(format!("{} bundle…", crate::unity::name())).on_hover_text(if unity { "Pick a folder in Assets: the level as a prefab with its environment, colliders, fog walls and clips" } else { "GLB (with animations) + textures + environment + .tscn + post-import script" }).clicked() { act = Action::Bundle; }
                     if !unity { ui.checkbox(&mut self.show_tres, "show .tres"); }
+                    ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text("Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
                 });
                 if !self.msg.is_empty() { ui.small(&self.msg); }
                 if self.show_tres { let mut t = glb::env_tres(e); ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(12).interactive(false)); }
@@ -128,7 +168,7 @@ impl Tab for WorldTab {
             if moved { scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
         let mut act = Action::None;
-        egui::Panel::right("world_side").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| { act = self.env_panel(ui, scene, cx); });
+        egui::Panel::right("world_side").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { act = self.env_panel(ui, scene, cx); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }
@@ -182,7 +222,7 @@ impl WorldTab {
         let base = glb::slug(&scene.name);
         match act {
             Action::SaveTres if crate::unity::is_unity() => { let p = crate::unity::pipeline().unwrap(); let n = format!("{base}_env.kiln.json"); let b = serde_json::to_vec_pretty(&glb::unity_env_doc(&scene, p)).unwrap_or_default(); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the environment into this folder (inside your Unity project's Assets)"), move |dir| crate::unity::write_export(dir, &[(n, b)]).map_err(|e| format!("Export failed: {e}"))); }
-            Action::SaveTres => { let n = format!("{base}_env.tres"); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("Godot resource", &["tres"]).set_file_name(&n), glb::env_tres(&scene.env).into_bytes()); }
+            Action::SaveTres => { let (env, sh, b) = (scene.env.clone(), cx.shared.textures.clone(), base.clone()); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the environment into this folder (inside your Godot project)"), move |dir| { let shared = Shared { textures: sh, next_id: 0 }; let mut files = vec![]; let t = glb::env_tres_files(&env, &shared, &crate::export::res_path(dir), &mut files); files.push((format!("{b}_env.tres"), t.into_bytes())); for (n, f) in &files { let p = dir.join(n); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } std::fs::write(p, f).map_err(|e| format!("Export failed: {e}"))?; } Ok(format!("Wrote {} files to {}", files.len(), dir.display())) }); }
             Action::Bundle => { let e = crate::unity::name(); crate::tabs::fd::pick_folder("world_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {e} bundle into this folder (inside your {e} project)"))); }
             Action::None => {}
         }

@@ -318,8 +318,8 @@ impl Rig2d {
         // the canvas keeps at least half the window: side panels and the timeline are capped relative to the window and resizable within that
         let (w, h) = (ui.available_width(), ui.available_height());
         egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).frame(theme::card().inner_margin(egui::Margin::same(6))).show(ui, |ui| { self.timeline(ui); });
-        egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(theme::card()).show(ui, |ui| self.layers_panel(ui));
-        egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(theme::card()).show(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); });
+        egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
+        egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx); self.confirm_dialog(ctx); self.drive_window(ctx);
         // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
@@ -588,13 +588,13 @@ impl Rig2d {
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only
             match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let stem = name.trim_end_matches(".glb").to_string(); let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))]; files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Unity export into...".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Unity export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = rfd::FileDialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").pick_folder()?;
                         Some(match crate::unity::write_export(&dir, &files) { Ok(m) => format!("{m} - {note}"), Err(e) => format!("Export failed: {e}") }) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into...".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
                         files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));   // the model with the helper script attached: drag it into a scene
                         let mut done = vec![]; for (n, b) in &files { if let Some(d) = dir.join(n).parent() { let _ = std::fs::create_dir_all(d); } match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }

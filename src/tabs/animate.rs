@@ -261,8 +261,8 @@ impl AnimateTab {
 
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         ui.heading("Pose"); ui.checkbox(&mut self.auto_key, "auto-key on transform").on_hover_text("Moving / rotating / scaling (gizmo or fields) keys the changed channels at the playhead. Off = preview only.");
-        ui.horizontal(|ui| { for (m, l) in [(GizmoMode::Translate, "Move (W)"), (GizmoMode::Rotate, "Rotate (E)"), (GizmoMode::Scale, "Scale (R)")] { if ui.selectable_label(self.gizmo_mode == m, l).clicked() { self.gizmo_mode = m; } } });
-        ui.horizontal(|ui| { ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false }); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
+        ui.horizontal_wrapped(|ui| { for (m, l) in [(GizmoMode::Translate, "Move (W)"), (GizmoMode::Rotate, "Rotate (E)"), (GizmoMode::Scale, "Scale (R)")] { if ui.selectable_label(self.gizmo_mode == m, l).clicked() { self.gizmo_mode = m; } } });
+        ui.horizontal_wrapped(|ui| { ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false }); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
             ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); });
         ui.separator();
         let Some(id) = self.sel.active() else { ui.label("Select an object (viewport or list) to pose and key it."); return };
@@ -271,7 +271,7 @@ impl AnimateTab {
         let animated = self.anim(real).and_then(|a| a.tracks.get(&id)).cloned(); let mut edit: Option<Object> = None; let mut key: Option<Chan> = None; let mut changed = false;
         let mut o = po.clone();
         for (c, label) in [(Chan::Pos, "position"), (Chan::Rot, "rotation"), (Chan::Scl, "scale")] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
                 ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
                 let (v, speed, deg) = match c { Chan::Pos => (&mut o.pos, 0.02, false), Chan::Rot => (&mut o.rot, 0.5, true), _ => (&mut o.scl, 0.01, false) };
@@ -283,7 +283,7 @@ impl AnimateTab {
         if changed { edit = Some(o.clone()); }
         let mut morph_edit: Option<(usize, f32)> = None;
         if !po.morphs.is_empty() { ui.separator(); ui.label("Shape keys");
-            for (i, m) in po.morphs.iter().enumerate() { let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name)); ui.horizontal(|ui| {
+            for (i, m) in po.morphs.iter().enumerate() { let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name)); ui.horizontal_wrapped(|ui| {
                 ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(&m.name).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
                 let mut w = m.weight; if ui.add(egui::Slider::new(&mut w, 0.0..=1.0)).changed() { morph_edit = Some((i, w)); }
                 if ui.small_button("key").clicked() { key = Some(Chan::Morph(m.name.clone())); } }); } }
@@ -311,7 +311,7 @@ impl AnimateTab {
             if let Some(a) = self.anim_mut(real) {
                 ui.label("len"); ch |= ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix("s")).changed();
                 ui.label("fps"); ch |= ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed(); a.fps = a.fps.round().max(1.0);
-                ch |= ui.checkbox(&mut a.looped, "loop").on_hover_text("exports with the -loop suffix (Godot imports it as a looping animation)").changed();
+                ch |= ui.checkbox(&mut a.looped, "loop").on_hover_text("The clip loops in the engine").changed();
             }
             if ch { self.touch(real); self.pending_commit = true; }
             ui.separator();
@@ -428,8 +428,8 @@ impl Tab for AnimateTab {
         self.sfx_was = self.playing;
         self.apply_pose(real);
         egui::Panel::bottom("anim_tl").resizable(true).default_size(250.0).frame(crate::theme::card()).show(ui, |ui| { self.toolbar(ui, real); ui.separator(); self.timeline(ui, real); });
-        egui::Panel::left("anim_objs").default_size(200.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| self.outliner(ui, real));
-        egui::Panel::right("anim_insp").default_size(300.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real)));
+        egui::Panel::left("anim_objs").default_size(200.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.outliner(ui, real)));
+        egui::Panel::right("anim_insp").default_size(300.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real))));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport(ui, real, cx));
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) { self.commit(real); }
         self.sync_posed(real);

@@ -95,7 +95,7 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 theme::drive_icon(ui, if selected { theme::EMBER_HI } else { theme::BONE2 });
                 if ui.selectable_label(selected, egui::RichText::new(&d.name).strong()).clicked() { self.dr.sel = Some(id); }
-                if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) { ui.label(egui::RichText::new("POSING").small().color(theme::EMBER_HI)); }
+                if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) { ui.label(egui::RichText::new("Posing").small().color(theme::EMBER_HI)); }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("Del").clicked() { self.delete_drive(id); return; }
                     if ui.small_button("Dup").clicked() { self.dup_drive(id); }

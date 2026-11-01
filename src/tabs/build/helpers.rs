@@ -47,7 +47,7 @@ pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &Ha
         if vis[i] && o.is_mesh() && !o.mesh.verts.is_empty() { if let Some(f) = &o.fog {
             // the exported volume is the mesh's bounds, so that is what gets drawn
             let (mn, mx) = BuildScene::local_bounds(o); let c = [f.color[0], f.color[1], f.color[2], 0.95]; let m = &world[i];
-            if f.ellipsoid { let e = *m * Mat4::from_translation((mn + mx) * 0.5) * Mat4::from_scale(((mx - mn) * 0.5).max(Vec3::splat(0.001))); for a in 0..3 { circle(&mut g.lines, &e, a, 1.0, c); } }
+            if f.kind() == 1 { let e = *m * Mat4::from_translation((mn + mx) * 0.5) * Mat4::from_scale(((mx - mn) * 0.5).max(Vec3::splat(0.001))); for a in 0..3 { circle(&mut g.lines, &e, a, 1.0, c); } }
             else { let p = |k: usize| m.transform_point3(Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z })); for k in 0..8usize { for b in [1usize, 2, 4] { if k & b == 0 { line(&mut g.lines, p(k), p(k | b), c); } } } }
         } }
         if !vis[i] || o.is_mesh() { continue; }

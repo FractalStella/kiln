@@ -238,6 +238,7 @@ mod tests {
     #[test] #[ignore] fn dump_unity_shaders() {
         use crate::tabs::shaders::{generate_godot_shader, ShaderDef};
         let Ok(dir) = std::env::var("KILN_UNITY_DUMP") else { return };
+        for (n, t) in super::super::PACKAGE { if n.ends_with(".shader") { std::fs::write(format!("{dir}/builtin_pkg_{}", n.rsplit('/').next().unwrap()), t).unwrap(); } }
         for pipe in [Pipeline::Urp, Pipeline::Builtin] { let k = pipe.key();
             for (key, _) in crate::tabs::shaders::PRESETS { let d = ShaderDef::new("check", key); std::fs::write(format!("{dir}/{k}_preset_{key}.shader"), spatial(&generate_godot_shader(&d), key, pipe)).unwrap(); }
             let mut all = ShaderDef::new("check", "psx_lit"); for e in ["wave", "wind", "triplanar", "psx_snap", "affine", "uv_anim", "quantize", "emission", "rim", "toon"] { all.params.entry(e.to_string()).or_default().insert("on".to_string(), serde_json::json!(true)); }

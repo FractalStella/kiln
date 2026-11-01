@@ -101,7 +101,7 @@ pub fn test_gpu()-> Option<crate::gpu::Gpu> {
     let (device, queue) = pollster_block(adapter.request_device(&Default::default())).ok()?;
     Some(crate::gpu::Gpu { device, queue })
 }
-fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
+pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
     fn noop(_: *const ()) {} fn clone(_: *const ()) -> RawWaker { RawWaker::new(std::ptr::null(), &VT) }
     static VT: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);

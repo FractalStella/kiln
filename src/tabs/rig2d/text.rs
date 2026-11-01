@@ -28,10 +28,10 @@ impl Default for TextDef {
 pub fn preset(name: &str) -> TextDef {
     let mut t = TextDef::default();
     match name {
-        "Thought" => { t.bubble = Bubble::Thought; t.text = "Hmm...".into(); t.tail = [-70.0, -120.0]; }
+        "Thought" => { t.bubble = Bubble::Thought; t.text = "Hmm…".into(); t.tail = [-70.0, -120.0]; }
         "Shout" => { t.bubble = Bubble::Shout; t.text = "WHAT?!".into(); t.size = 56.0; t.italic = 0.18; t.fill = [255, 244, 120]; t.border_w = 5.0; }
-        "Whisper" => { t.bubble = Bubble::Whisper; t.text = "psst...".into(); t.size = 34.0; t.color = [70, 70, 80]; t.border_w = 3.0; }
-        "Caption" => { t.bubble = Bubble::Caption; t.text = "Meanwhile...".into(); t.fill = [250, 236, 180]; t.size = 34.0; t.pad = 14.0; }
+        "Whisper" => { t.bubble = Bubble::Whisper; t.text = "psst…".into(); t.size = 34.0; t.color = [70, 70, 80]; t.border_w = 3.0; }
+        "Caption" => { t.bubble = Bubble::Caption; t.text = "Meanwhile…".into(); t.fill = [250, 236, 180]; t.size = 34.0; t.pad = 14.0; }
         "Round" => { t.bubble = Bubble::Round; }
         "SFX" => { t.bubble = Bubble::Plain; t.text = "BOOM".into(); t.size = 96.0; t.color = [255, 90, 40]; t.outline = 7.0; t.outline_color = [20, 10, 10]; t.italic = 0.22; }
         "Title" => { t.bubble = Bubble::Plain; t.text = "Title".into(); t.size = 72.0; t.color = [255, 255, 255]; t.outline = 5.0; t.outline_color = [0, 0, 0]; }

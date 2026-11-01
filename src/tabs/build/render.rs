@@ -28,7 +28,9 @@ struct Globals { view_proj: [f32; 16], inv_view_proj: [f32; 16], eye: [f32; 4], 
     // WORLD tab additions: post.x = tonemap (0 linear,1 reinhard,2 filmic,3 aces; game lighting only), post.y = glow intensity (0 = off), then the procedural sky colours.
     post: [f32; 4], sky_top: [f32; 4], sky_hor: [f32; 4], sky_gnd: [f32; 4],
     // custom (shader / animated-texture) materials need the separate view and projection matrices
-    view: [f32; 16], proj: [f32; 16] }
+    view: [f32; 16], proj: [f32; 16],
+    // fog beyond the basics: see common.wgsl
+    fog2: [f32; 4], fog3: [f32; 4], vol0: [f32; 4], vol1: [f32; 4], vol2: [f32; 4], vol3: [f32; 4], fv_inv: [[f32; 16]; 8], fv_col: [[f32; 4]; 8], fv_emi: [[f32; 4]; 8], fv_ext: [[f32; 4]; 8], post2: [f32; 4], bg: [f32; 4] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Inst { model: [f32; 16], nrm: [f32; 16] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -79,7 +81,7 @@ struct Target { w: u32, h: u32, msaa: u32, msaa_view: Option<wgpu::TextureView>,
 struct Pipes {
     scene: Vec<wgpu::RenderPipeline>, // [cull(0)/none(1)][opaque(0)/blend(1)] -> idx = cull*2 + blend
     h_lines: [wgpu::RenderPipeline; 2], h_tris: [wgpu::RenderPipeline; 2], // [depth off, depth on]
-    grid: wgpu::RenderPipeline, sky: wgpu::RenderPipeline, ov_pt: [wgpu::RenderPipeline; 2], ov_ln: [wgpu::RenderPipeline; 2], ov_tri: [wgpu::RenderPipeline; 2],
+    grid: wgpu::RenderPipeline, sky: wgpu::RenderPipeline, pano: wgpu::RenderPipeline, ov_pt: [wgpu::RenderPipeline; 2], ov_ln: [wgpu::RenderPipeline; 2], ov_tri: [wgpu::RenderPipeline; 2],
 }
 
 /// Everything the renderer needs to know about the view for one frame.
@@ -92,7 +94,7 @@ impl ViewOpts {
     /// Does the view need continuous repaints for an animated filter?
     pub fn filter_animates(&self) -> bool { self.filter_on && crate::screenfx::filter::animates(&self.filter) }
     /// Label of the View menu button (shows the active filter).
-    pub fn menu_label(&self) -> String { match self.active_filter() { Some(f) => format!("VIEW: {}", f.name), None => "VIEW".into() } }
+    pub fn menu_label(&self) -> String { match self.active_filter() { Some(f) => format!("View: {}", f.name), None => "View".into() } }
 }
 /// Which optional rows the shared View widget shows in a tab.
 #[derive(Clone, Copy, Default)] pub struct ViewUi { pub game: bool, pub xray: bool, pub shading: bool }
@@ -113,6 +115,7 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
 static WARNINGS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// Renderer warnings for the user (e.g. a skinned mesh too large for GPU skinning), each reported once. Tabs show them as toasts.
 pub fn take_warnings() -> Vec<String> { WARNINGS.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default() }
+#[derive(Default)] struct FogWalls { n: usize, inv: [[f32; 16]; 8], col: [[f32; 4]; 8], emi: [[f32; 4]; 8], ext: [[f32; 4]; 8] }
 pub struct FrameParams<'a> {
     pub scene: &'a BuildScene, pub shared: &'a Shared, pub cam: &'a Cam, pub px: (u32, u32), pub view: &'a ViewOpts, pub sel: &'a Sel, pub work_y: f32,
     pub hover: Hover, pub transient: &'a HelperGeo,
@@ -127,7 +130,7 @@ pub struct Renderer {
     bgl0: wgpu::BindGroupLayout, bgl_mat: wgpu::BindGroupLayout, bgl_ov: wgpu::BindGroupLayout, bgl_cs: wgpu::BindGroupLayout, bgl_skin: wgpu::BindGroupLayout, cs_skin: wgpu::ComputePipeline,
     pipes: [Pipes; 2], id_pt: wgpu::RenderPipeline, id_ln: wgpu::RenderPipeline, id_depth: wgpu::RenderPipeline, cs_box: wgpu::ComputePipeline,
     globals: wgpu::Buffer, inst: wgpu::Buffer, inst_cap: usize, inst_epoch: u32, samp_mip: wgpu::Sampler, samp_near: wgpu::Sampler, g0: Option<(wgpu::BindGroup, bool)>,
-    dummy_tex: wgpu::TextureView, textures: HashMap<u32, TexGpu>, mats: HashMap<MatId, MatGpu>, default_mat: Option<MatGpu>, mats_valid: bool, mat_sig: u64, tex_sig: u64,
+    pano_mat: Option<MatGpu>, dummy_tex: wgpu::TextureView, textures: HashMap<u32, TexGpu>, mats: HashMap<MatId, MatGpu>, default_mat: Option<MatGpu>, mats_valid: bool, mat_sig: u64, tex_sig: u64,
     meshes: HashMap<ObjId, GpuMesh>, mesh_epoch: u32, overlays: HashMap<ObjId, Overlay>,
     bundle: Option<wgpu::RenderBundle>, bundle_key: (u64, u64, u32, u32, u32, bool, u64), inst_key: (u64, u64), pl_scene: wgpu::PipelineLayout, x: ext::Ext,
     world: Vec<Mat4>, vis: Vec<bool>, lights: Vec<([f32; 4], [f32; 4], [f32; 4])>,
@@ -188,10 +191,13 @@ impl Renderer {
             let sky = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("sky"), layout: Some(&pl_g),
                 vertex: wgpu::VertexState { module: &m_help, entry_point: Some("vs_sky"), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, true, 0), multisample: ms,
                 fragment: Some(wgpu::FragmentState { module: &m_help, entry_point: Some("fs_sky"), compilation_options: Default::default(), targets: &tgt(None) }), multiview_mask: None, cache: None });
+            let pano = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("pano"), layout: Some(&pl_scene),
+                vertex: wgpu::VertexState { module: &m_scene, entry_point: Some("vs_pano"), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, true, 0), multisample: ms,
+                fragment: Some(wgpu::FragmentState { module: &m_scene, entry_point: Some("fs_pano"), compilation_options: Default::default(), targets: &tgt(None) }), multiview_mask: None, cache: None });
             let op = |vs: &str, fs: &str, test: bool, bias: i32| d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("overlay"), layout: Some(&pl_ov),
                 vertex: wgpu::VertexState { module: &m_ov, entry_point: Some(vs), compilation_options: Default::default(), buffers: &[] }, primitive: Default::default(), depth_stencil: depth(false, test, bias), multisample: ms,
                 fragment: Some(wgpu::FragmentState { module: &m_ov, entry_point: Some(fs), compilation_options: Default::default(), targets: &tgt(alpha_blend) }), multiview_mask: None, cache: None });
-            Pipes { scene, sky, h_lines: [hp(wgpu::PrimitiveTopology::LineList, false), hp(wgpu::PrimitiveTopology::LineList, true)], h_tris: [hp(wgpu::PrimitiveTopology::TriangleList, false), hp(wgpu::PrimitiveTopology::TriangleList, true)], grid,
+            Pipes { scene, sky, pano, h_lines: [hp(wgpu::PrimitiveTopology::LineList, false), hp(wgpu::PrimitiveTopology::LineList, true)], h_tris: [hp(wgpu::PrimitiveTopology::TriangleList, false), hp(wgpu::PrimitiveTopology::TriangleList, true)], grid,
                 ov_pt: [op("vs_pt", "fs_pt", false, 0), op("vs_pt", "fs_pt", true, 0)], ov_ln: [op("vs_ln", "fs_ln", false, 0), op("vs_ln", "fs_ln", true, 0)], ov_tri: [op("vs_tri", "fs_tri", false, 0), op("vs_tri", "fs_tri", true, -2)] }
         };
         let pipes = [mk_pipes(1), mk_pipes(4)];
@@ -218,7 +224,7 @@ impl Renderer {
             multisample: wgpu::MultisampleState { count: samples, mask: !0, alpha_to_coverage_enabled: false },
             fragment: Some(wgpu::FragmentState { module: &m_blit, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: COLOR_FMT, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None }));
         let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
-            dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
+            pano_mat: None, dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
             world: vec![], vis: vec![], lights: vec![], help_key: (0, 0, 0, false), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
             stats: Stats::default(), id_tex: None, post: None, bgl_blit, blit, skin_key: (0, 0, 0), skin_warned: HashSet::new() };
         r.default_mat = Some(r.make_mat(&Material::new(0, "default", None), None, [0.82, 0.8, 0.76]));
@@ -256,13 +262,17 @@ impl Renderer {
             hash64(&mut sig, m.unlit as u64 | (m.alpha as u64) << 1 | (m.double_sided as u64) << 3 | (m.emissive_strength.to_bits() as u64) << 8); hash64(&mut sig, m.cutoff.to_bits() as u64);
             if let Some(t) = m.tex.and_then(|t| shared.texture(t)) { hash64(&mut sig, t.rev as u64); hash64(&mut sig, (t.w as u64) << 32 | t.h as u64); hash64(&mut tsig, m.id as u64); hash64(&mut tsig, (t.w as u64) << 32 | t.h as u64); }
         }
+        let pano = if scene.env.sky_panorama { scene.env.links.get("PanoramaSkyMaterial.panorama").and_then(|v| v.parse::<u32>().ok()).filter(|t| shared.texture(*t).is_some()) } else { None };
+        if let Some(t) = pano.and_then(|t| shared.texture(t)) { hash64(&mut sig, t.id as u64 + 1); hash64(&mut sig, t.rev as u64); }
         if sig == self.mat_sig && self.mats_valid { return; }
         self.mat_sig = sig; self.tex_sig = tsig; self.mats_valid = true;
         for m in &scene.materials { if let Some(t) = m.tex.and_then(|t| shared.texture(t)) { if self.textures.get(&t.id).map(|g| g.rev != t.rev).unwrap_or(true) { let g = self.upload_texture(t); self.textures.insert(t.id, g); } } }
-        let used: HashSet<u32> = scene.materials.iter().filter_map(|m| m.tex).collect(); self.textures.retain(|id, _| used.contains(id));
+        if let Some(t) = pano.and_then(|t| shared.texture(t)) { if self.textures.get(&t.id).map(|g| g.rev != t.rev).unwrap_or(true) { let g = self.upload_texture(t); self.textures.insert(t.id, g); } }
+        let used: HashSet<u32> = scene.materials.iter().filter_map(|m| m.tex).chain(pano).collect(); self.textures.retain(|id, _| used.contains(id));
         let mut mats: HashMap<MatId, MatGpu> = HashMap::new();
         for m in &scene.materials { let tg = m.tex.and_then(|t| self.textures.get(&t)); let tgp = tg.map(|t| TexGpu { rev: t.rev, w: t.w, h: t.h, view: t.view.clone() });
             let mg = match self.make_custom_mat(m, tgp.as_ref()) { Some(c) => c, None => self.make_mat(m, tgp.as_ref(), [1.0; 3]) }; mats.insert(m.id, mg); }
+        self.pano_mat = pano.map(|t| { let tg = self.textures.get(&t); let tgp = tg.map(|g| TexGpu { rev: g.rev, w: g.w, h: g.h, view: g.view.clone() }); self.make_mat(&Material::new(0, "panorama", Some(t)), tgp.as_ref(), [1.0; 3]) });
         self.x.animating = mats.values().any(|m| m.dynu.is_some()); self.x.mat_gen += 1;
         self.mats = mats;
     }
@@ -408,10 +418,25 @@ impl Renderer {
         let env = &scene.env; let game = view.game;
         let headlight = (eye + Vec3::new(1.0, 2.0, 0.5) * if fp.cam.is_ortho() { 20.0 } else { 1.0 } - fp.cam.target).normalize_or_zero();
         let sun = (-env.sun_dir()).normalize_or_zero(); let sunl = if env.sun.on { env.sun.energy * 1.4 } else { 0.0 }; let sc = lin3(env.sun.color); let ac = lin3(env.ambient); let fc = lin3(env.fog.color);
+        // the preview follows the engine exports are for: Unity's fog is one simple setting and does not touch the sky
+        let unity = crate::unity::is_unity(); let f = &env.fog; let v = &env.vol; let (ufog, umode, ucol, udens) = env.unity_fog();
+        let (fog_on, fog_mode, fog_density) = if unity { (ufog, if umode == 0 { 3.0 } else { umode as f32 }, udens) } else { (f.on, f.exp as u32 as f32, f.density) };
+        let fc = if unity { lin3(ucol) } else { fc }; let fe = if unity { 1.0 } else { f.light_energy };
+        let vol_on = game && v.on && !unity; let (va, ve) = (lin3(v.albedo), lin3(v.emission)); let sun_pi = if env.sun.on { env.sun.energy * std::f32::consts::PI } else { 0.0 };
+        let xo = &env.extra; let g_ = crate::unity::get;
+        let post2 = if unity { [2f32.powf(g_(xo, "ColorAdjustments", "postExposure", 0.0)), 1.0, (g_(xo, "ColorAdjustments", "contrast", 0.0) + 100.0) / 100.0, (g_(xo, "ColorAdjustments", "saturation", 0.0) + 100.0) / 100.0] } else { let adj = g_(xo, "Environment", "adjustment_enabled", 0.0) > 0.5; [g_(xo, "Environment", "tonemap_exposure", 1.0), if adj { g_(xo, "Environment", "adjustment_brightness", 1.0) } else { 1.0 }, if adj { g_(xo, "Environment", "adjustment_contrast", 1.0) } else { 1.0 }, if adj { g_(xo, "Environment", "adjustment_saturation", 1.0) } else { 1.0 }] };
+        let bg = if unity { [1.0, 0.0, 0.0, 0.0] } else { let m = g_(xo, "Environment", "background_mode", 2.0) as i32; if m == 2 { [g_(xo, "Environment", "background_energy_multiplier", 1.0), 0.0, 0.0, 0.0] } else { let c = xo.get("Environment.background_color").copied().unwrap_or([0.0, 0.0, 0.0, 1.0]); [c[0], c[1], c[2], 1.0] } };
+        let mut fv = FogWalls::default();
+        for (i, o) in scene.objects.iter().enumerate() { let Some(w) = &o.fog else { continue }; if fv.n >= 8 || !self.vis.get(i).copied().unwrap_or(false) || o.mesh.verts.is_empty() { continue; }
+            let (mn, mx) = BuildScene::local_bounds(o); let unit = self.world[i] * Mat4::from_translation((mn + mx) * 0.5) * Mat4::from_scale((mx - mn).max(Vec3::splat(0.001))); let (c, e) = (lin3(w.color), lin3(w.emission)); let k = fv.n;
+            fv.inv[k] = unit.inverse().to_cols_array(); fv.col[k] = [c[0], c[1], c[2], w.density]; fv.emi[k] = [e[0], e[1], e[2], w.kind() as f32]; fv.ext[k] = [w.height_falloff, w.edge, self.world[i].w_axis.y, 0.0]; fv.n += 1; }
         let mut gl = Globals { view_proj: vp.to_cols_array(), inv_view_proj: vp.inverse().to_cols_array(), eye: [eye.x, eye.y, eye.z, fp.cam.is_ortho() as u32 as f32],
             psx: [view.psx as u32 as f32, tw as f32 * 0.5, th as f32 * 0.5, view.shading as f32], screen: [tw as f32, th as f32, scene.grid.max(0.0625), match fp.cam.view { ViewName::Front | ViewName::Back => 2.0, ViewName::Left | ViewName::Right => 0.0, _ => 1.0 }],
             sun_dir: if game { [sun.x, sun.y, sun.z, 1.0] } else { [headlight.x, headlight.y, headlight.z, 0.0] }, sun_col: [sc[0] * sunl, sc[1] * sunl, sc[2] * sunl, 0.0], amb_col: [ac[0] * env.ambient_energy * 1.6, ac[1] * env.ambient_energy * 1.6, ac[2] * env.ambient_energy * 1.6, 0.0],
-            fog_col: [fc[0], fc[1], fc[2], (game && env.fog.on) as u32 as f32], fog_p: [env.fog.near, env.fog.far, env.fog.density, env.fog.exp as u32 as f32], counts: [if game { self.lights.len() as f32 } else { 0.0 }, (view.grid && view.helpers) as u32 as f32, fp.work_y, view.wire as u32 as f32],
+            fog_col: [fc[0] * fe, fc[1] * fe, fc[2] * fe, (game && fog_on) as u32 as f32], fog_p: [env.fog.near, env.fog.far, fog_density, fog_mode], counts: [if game { self.lights.len() as f32 } else { 0.0 }, (view.grid && view.helpers) as u32 as f32, fp.work_y, view.wire as u32 as f32],
+            fog2: if unity { [0.0, 0.0, 0.0, 1.0] } else { [f.sun_scatter, f.aerial, f.sky_affect, f.strength] }, fog3: [if unity { 0.0 } else { f.height }, if unity { 0.0 } else { f.height_density }, if unity { 1.0 } else { f.curve }, fv.n as f32],
+            vol0: [va[0], va[1], va[2], if vol_on { v.density } else { 0.0 }], vol1: [ve[0] * v.emission_energy, ve[1] * v.emission_energy, ve[2] * v.emission_energy, v.length], vol2: [v.anisotropy, v.ambient_inject, v.sky_affect, vol_on as u32 as f32], vol3: [sc[0] * sun_pi, sc[1] * sun_pi, sc[2] * sun_pi, unity as u32 as f32],
+            fv_inv: fv.inv, fv_col: fv.col, fv_emi: fv.emi, fv_ext: fv.ext, post2, bg,
             lp: [[0.0; 4]; MAX_LIGHTS], lc: [[0.0; 4]; MAX_LIGHTS], ld: [[0.0; 4]; MAX_LIGHTS],
             post: [tone_mode(&env.tonemap), if game && env.glow { env.glow_intensity } else { 0.0 }, 0.0, 0.0], sky_top: [env.sky.top[0], env.sky.top[1], env.sky.top[2], 0.0], sky_hor: [env.sky.horizon[0], env.sky.horizon[1], env.sky.horizon[2], 0.0], sky_gnd: [env.sky.ground[0], env.sky.ground[1], env.sky.ground[2], 0.0], view: fp.cam.view_matrix().to_cols_array(), proj: fp.cam.proj_matrix(aspect).to_cols_array() };
         for (i, (p, c, d)) in self.lights.iter().enumerate() { gl.lp[i] = *p; gl.lc[i] = *c; gl.ld[i] = *d; }
@@ -443,14 +468,14 @@ impl Renderer {
         let filter = view.active_filter().cloned(); if filter.is_some() { self.ensure_post(tw, th); }
         let tgt = self.target.as_ref().unwrap(); let pi = if msaa > 1 { 1 } else { 0 }; let p = &self.pipes[pi];
         let bg_col = if game { let c = env.sky.horizon; [c[0] as f64, c[1] as f64, c[2] as f64] } else { [0.043, 0.039, 0.031] };
-        let bg_col = if game && env.fog.on { let c = env.fog.color; [c[0] as f64, c[1] as f64, c[2] as f64] } else { bg_col };
+        let needs_sky = game || gl.fog3[3] > 0.0;
         let (color_view, resolve) = match &tgt.msaa_view { Some(m) => (m, Some(&tgt.resolve_view)), None => (&tgt.resolve_view, None) };
         let g0 = &self.g0.as_ref().unwrap().0;
         let mut enc = self.g.device.create_command_encoder(&Default::default());
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("build"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: color_view, depth_slice: None, resolve_target: resolve, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: bg_col[0], g: bg_col[1], b: bg_col[2], a: 1.0 }), store: wgpu::StoreOp::Store } })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if filter.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
-            if game && !env.fog.on { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); } // procedural sky gradient (fog on = fog colour, like Godot's default fog_sky_affect)
+            if let (true, Some(mg)) = (game, &self.pano_mat) { pass.set_pipeline(&p.pano); pass.set_bind_group(0, g0, &[]); pass.set_bind_group(1, &mg.bg, &[]); pass.draw(0..3, 0..1); } else if needs_sky { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); } // procedural sky gradient (fog on = fog colour, like Godot's default fog_sky_affect)
             if let Some(b) = &self.bundle { pass.execute_bundles([b]); }
             if filter.is_none() { self.draw_top(&mut pass, pi, view, fp, edit_model); }
         }

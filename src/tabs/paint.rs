@@ -264,10 +264,10 @@ impl Paint {
             ui.separator(); ui.heading("Brush & options");
             let o = &mut self.opts; let t = self.tool;
             if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.horizontal(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
+                ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
             }
             if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
-            if t == Tool::Fill { ui.horizontal(|ui| { ui.label("Tolerance %"); ui.add(egui::DragValue::new(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
+            if t == Tool::Fill { ui.horizontal_wrapped(|ui| { ui.label("Tolerance %"); ui.add(egui::DragValue::new(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
             if t == Tool::Dither {
                 egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4 (density)", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
                     ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker"); ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)"); ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines"); ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns"); });
@@ -283,8 +283,8 @@ impl Paint {
             } }
             ui.weak(hint(t));
             ui.separator(); ui.heading("Image file");
-            ui.horizontal(|ui| {
-                if ui.button("Import image...").clicked() { super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])); }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Import image…").clicked() { super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])); }
                 if let Some(p) = super::fd::take("paint_img") { self.start_import(&p); }
                 if ui.add_enabled(doc.is_some(), egui::Button::new("Export PNG")).clicked() { if let Some(d) = doc.as_ref() { let n = cx.shared.texture(d.id).map_or("texture".to_string(), |t| t.name.clone()); self.export_png(d, &n); } }
             });
@@ -306,31 +306,31 @@ impl Paint {
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let id = doc.as_ref().map(|d| d.id);
-                if ui.add_enabled(id.is_some(), egui::Button::new("Generate...")).on_hover_text("Open GENERATE with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
+                if ui.add_enabled(id.is_some(), egui::Button::new("Generate…")).on_hover_text("Open GENERATE with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 if ui.add_enabled(g.is_some(), egui::Button::new("Animate in NODES")).on_hover_text("Open the node graph of this texture's animation in the NODES tab (pick an effect below first)").clicked() { if let (Some(g), Some(id)) = (g, id) { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); } }
             });
             egui::CollapsingHeader::new("Animate this texture").default_open(true).show(ui, |ui| self.anim_panel(ui, cx, doc.as_ref()));
             egui::CollapsingHeader::new("Colour").default_open(true).show(ui, |ui| {
                 let mut c1 = self.c1; let mut c2 = self.c2;
-                ui.horizontal(|ui| { ui.label("Prim"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
+                ui.horizontal_wrapped(|ui| { ui.label("Prim"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
                     let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
                     if ui.button("Swap (X)").clicked() { self.swap_colors(); } });
-                ui.horizontal(|ui| { ui.label("Sec "); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
+                ui.horizontal_wrapped(|ui| { ui.label("Sec "); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
                     let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
                 ui.weak("Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); }
             });
             egui::CollapsingHeader::new("Palette").default_open(true).show(ui, |ui| {
-                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets...").show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
+                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets…").show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
                 let (p, rem) = Self::swatches(ui, &self.palette.clone(), true); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); }
                 ui.weak("Click = primary - Right = secondary - Shift = remove");
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("+ Primary").clicked() { self.palette.push(self.c1); } if ui.button("Clear").clicked() { self.palette.clear(); }
-                    if ui.button("Import...").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); }
+                    if ui.button("Import…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); }
                     if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
-                    if ui.button("Export...").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
+                    if ui.button("Export…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
                 });
-                ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
+                ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
             });
             egui::CollapsingHeader::new("Adjust colours").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
         });
@@ -339,7 +339,7 @@ impl Paint {
     fn adjust_panel(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         for (i, (l, lo, hi)) in [("Hue", -180.0, 180.0), ("Saturation", -100.0, 100.0), ("Brightness", -100.0, 100.0), ("Contrast", -100.0, 100.0)].into_iter().enumerate() { ui.add(egui::Slider::new(&mut self.adj[i], lo..=hi).text(l).step_by(1.0)); }
         let Some(d) = doc else { return };
-        ui.horizontal(|ui| { if ui.button("Apply").clicked() { self.apply_adj(d); } if ui.button("Reset").clicked() { self.adj = [0.0; 4]; } });
+        ui.horizontal_wrapped(|ui| { if ui.button("Apply").clicked() { self.apply_adj(d); } if ui.button("Reset").clicked() { self.adj = [0.0; 4]; } });
         ui.separator();
         macro_rules! b { ($ui:expr, $l:expr, $whole:expr, $f:expr) => { if $ui.button($l).clicked() { self.filter(d, $whole, $f); } }; }
         ui.horizontal_wrapped(|ui| {
@@ -348,15 +348,15 @@ impl Paint {
             b!(ui, "Flip H", false, |mut i| { ops::flip_h(&mut i); i }); b!(ui, "Flip V", false, |i| ops::flip_v(&i)); b!(ui, "Rotate 90", true, |i| ops::rot90(&i));
         });
         let pal = self.palette.clone(); let (qc, lv, na, off, sb) = (self.quant_cols, self.levels, self.noise_amt, self.off_xy, self.seam_blend);
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.quant_cols).range(2..=256).prefix("Cols ")); b!(ui, "Quantize", false, move |mut i| { ops::quantize_median(&mut i, qc as usize); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.quant_cols).range(2..=256).prefix("Cols ")); b!(ui, "Quantize", false, move |mut i| { ops::quantize_median(&mut i, qc as usize); i }); });
         b!(ui, "Snap to palette", false, move |mut i| { ops::quantize_palette(&mut i, &pal); i });
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.levels).range(2..=16).prefix("Lvl ")); b!(ui, "Dither", false, move |mut i| { ops::ordered_dither(&mut i, lv); i }); b!(ui, "Poster", false, move |mut i| { ops::posterize(&mut i, lv); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.levels).range(2..=16).prefix("Lvl ")); b!(ui, "Dither", false, move |mut i| { ops::ordered_dither(&mut i, lv); i }); b!(ui, "Poster", false, move |mut i| { ops::posterize(&mut i, lv); i }); });
         let seed = (self.start.elapsed().as_micros() & 0xffff_ffff) as u32;
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.noise_amt).range(0.0..=100.0).prefix("Amt ")); b!(ui, "Add noise", false, move |mut i| { ops::add_noise(&mut i, na, seed); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.noise_amt).range(0.0..=100.0).prefix("Amt ")); b!(ui, "Add noise", false, move |mut i| { ops::add_noise(&mut i, na, seed); i }); });
         ui.separator();
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.off_xy[0]).prefix("dX ")); ui.add(egui::DragValue::new(&mut self.off_xy[1]).prefix("dY ")); });
-        ui.horizontal(|ui| { b!(ui, "Offset (wrap)", true, move |i| ops::offset_wrap(&i, off[0], off[1])); b!(ui, "Half", true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1)); });
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
+        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.off_xy[0]).prefix("dX ")); ui.add(egui::DragValue::new(&mut self.off_xy[1]).prefix("dY ")); });
+        ui.horizontal_wrapped(|ui| { b!(ui, "Offset (wrap)", true, move |i| ops::offset_wrap(&i, off[0], off[1])); b!(ui, "Half", true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1)); });
+        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
         ui.weak("Adjust ops act on the selection if one exists.");
     }
 
@@ -378,12 +378,12 @@ impl Paint {
         let k = qa.kind;
         if k != Kind::None && k != Kind::Flipbook { ui.add(egui::Slider::new(&mut qa.speed, 0.1..=4.0).text("speed")); }
         if matches!(k, Kind::Water | Kind::Pulse | Kind::Flicker | Kind::Blink | Kind::Breathe) { ui.add(egui::Slider::new(&mut qa.strength, 0.05..=1.0).text("strength")); }
-        if k == Kind::Scroll { ui.horizontal(|ui| { ui.label("direction");
+        if k == Kind::Scroll { ui.horizontal_wrapped(|ui| { ui.label("direction");
             egui::Grid::new("dirpad").spacing([2.0, 2.0]).show(ui, |ui| { for (n, (dx, dy, ch)) in [(-1, -1, "NW"), (0, -1, "N"), (1, -1, "NE"), (-1, 0, "W"), (0, 0, "."), (1, 0, "E"), (-1, 1, "SW"), (0, 1, "S"), (1, 1, "SE")].into_iter().enumerate() {
                 if ui.add_sized([28.0, 20.0], egui::Button::new(ch).selected(qa.dir_x == dx && qa.dir_y == dy)).clicked() && (dx != 0 || dy != 0) { qa.dir_x = dx; qa.dir_y = dy; } if n % 3 == 2 { ui.end_row(); } } }); }); }
-        if k == Kind::Spin { ui.horizontal(|ui| { ui.label("turn"); if ui.selectable_label(qa.spin >= 0, "clockwise").clicked() { qa.spin = 1; } if ui.selectable_label(qa.spin < 0, "counter").clicked() { qa.spin = -1; } }); }
+        if k == Kind::Spin { ui.horizontal_wrapped(|ui| { ui.label("turn"); if ui.selectable_label(qa.spin >= 0, "clockwise").clicked() { qa.spin = 1; } if ui.selectable_label(qa.spin < 0, "counter").clicked() { qa.spin = -1; } }); }
         if k == Kind::Flipbook {
-            ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(egui::DragValue::new(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(egui::DragValue::new(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
+            ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(egui::DragValue::new(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(egui::DragValue::new(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
             ui.weak("Draw frames left to right, top to bottom on one sheet, then match columns x rows.");
         }
         if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
@@ -628,8 +628,8 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
-        egui::Panel::left("paint_left").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| self.left_panel(ui, cx, &mut doc));
-        egui::Panel::right("paint_right").default_size(260.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.right_panel(ui, cx, &mut doc));
+        egui::Panel::left("paint_left").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_panel(ui, cx, &mut doc)));
+        egui::Panel::right("paint_right").default_size(260.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right_panel(ui, cx, &mut doc)));
         egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, &mut doc));
         egui::Panel::bottom("paint_status").frame(crate::theme::card()).show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc));

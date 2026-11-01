@@ -70,11 +70,11 @@ impl GenerateTab {
         self.thumbs.new_frame();
         if self.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.linked = None; self.anim.target = None; }
         let mut released = false;
-        egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| {
+        egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             ui.heading("Pick a generator");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for (g, title, sub) in [(Group::Noise, "NOISE", "tweak scale, octaves, contrast"), (Group::Foliage, "FOLIAGE", "alpha cutout cards, bark"), (Group::Surfaces, "SURFACES", "brick, stone, planks, metal, tiles")] {
-                    ui.add_space(4.0); ui.label(egui::RichText::new(title).strong().color(ui::ACCENT)); ui::hint(ui, sub);
+                    ui.add_space(4.0); ui.label(egui::RichText::new(title).strong()); ui::hint(ui, sub);
                     for (i, d) in defs::GENS.iter().enumerate().filter(|(_, d)| d.group == g) {
                         let vals = Vals::new(d.params, d.colors);
                         let tex = self.thumbs.get(&self.rs, &self.lab, d.id, |t| self.lab.render_gen(Family::Gen, i as u32, 1, &vals.p, &vals.c, t));
@@ -82,12 +82,12 @@ impl GenerateTab {
                     }
                 }
             });
-        });
-        egui::Panel::right("gen_right").default_size(310.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| {
+        }));
+        egui::Panel::right("gen_right").default_size(310.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let d = self.def();
                 ui::section(ui, &format!("Tweak - {}", d.name), true, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui.button("New seed").clicked() { self.seed = 1 + (ui::rand01(&mut self.rng) * 9998.0) as u32; self.dirty = true; released = true; }
                         if ui.button("Randomize").clicked() { let sel = self.sel; let mut rng = self.rng; self.vals[sel].randomize(d.params, &[], &mut rng); self.rng = rng; self.dirty = true; released = true; }
                         if ui.button("Reset").clicked() { self.vals[self.sel] = Vals::new(d.params, d.colors); self.dirty = true; released = true; }
@@ -104,8 +104,8 @@ impl GenerateTab {
                     if c { self.publish(cx, true); } if u { self.publish(cx, false); }
                     ui.separator();
                     let names: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, format!("{} ({}px)", t.name, t.w))).collect();
-                    ui.horizontal(|ui| { ui.label("target"); egui::ComboBox::from_id_salt("gen_target").selected_text(names.iter().find(|n| Some(n.0) == self.target).map_or("- choose texture -", |n| n.1.as_str())).show_ui(ui, |ui| { for (id, n) in &names { ui.selectable_value(&mut self.target, Some(*id), n); } }); });
-                    ui.horizontal(|ui| { if ui.button(if self.def().overlay { "Overlay" } else { "Replace" }).clicked() { let ov = self.def().overlay; self.apply_target(cx, ov); } if self.def().overlay && ui.button("Replace").clicked() { self.apply_target(cx, false); } });
+                    ui.horizontal_wrapped(|ui| { ui.label("target"); egui::ComboBox::from_id_salt("gen_target").selected_text(names.iter().find(|n| Some(n.0) == self.target).map_or("- choose texture -", |n| n.1.as_str())).show_ui(ui, |ui| { for (id, n) in &names { ui.selectable_value(&mut self.target, Some(*id), n); } }); });
+                    ui.horizontal_wrapped(|ui| { if ui.button(if self.def().overlay { "Overlay" } else { "Replace" }).clicked() { let ov = self.def().overlay; self.apply_target(cx, ov); } if self.def().overlay && ui.button("Replace").clicked() { self.apply_target(cx, false); } });
                     if !self.status.is_empty() { ui::hint(ui, &self.status); }
                 });
                 ui::section(ui, "2. Animate it (optional)", false, |ui| {
@@ -115,7 +115,7 @@ impl GenerateTab {
                     self.anim.ui(ui, cx, &self.lab, &self.rs, src, &name);
                 });
             });
-        });
+        }));
         egui::Panel::top("gen_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             ui.label("size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} x {s}")) { self.dirty = true; }
             ui.label("seed"); if ui.add(egui::DragValue::new(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }

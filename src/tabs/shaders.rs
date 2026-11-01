@@ -92,14 +92,14 @@ impl ShadersTab {
 
     // ------------------------------------------------------------ panels
     fn list_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0); ui.label(RichText::new("SHADERS").strong());
+        ui.add_space(4.0); ui.label(RichText::new("Shaders").strong());
         let mut new: Option<(&str, &str)> = None; let (mut dup, mut del, mut all) = (false, false, false);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.menu_button("+ New", |ui| { for (k, l) in PRESETS { if ui.button(*l).clicked() { new = Some((k, l)); ui.close(); } } });
             if ui.button("Duplicate").clicked() { dup = true; }
             if ui.button("Delete").clicked() { del = true; }
         });
-        if ui.button(if crate::unity::is_unity() { "Export all .shader..." } else { "Export all .gdshader..." }).clicked() { all = true; }
+        if ui.button(if crate::unity::is_unity() { "Export all .shader…" } else { "Export all .gdshader…" }).clicked() { all = true; }
         ui.separator();
         let mut pick = None; let mut start_rename = None; let mut commit: Option<(usize, String)> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -110,7 +110,7 @@ impl ShadersTab {
                     continue;
                 }
                 let s = &self.shaders[i];
-                let r = ui.horizontal(|ui| { let r = ui.selectable_label(self.cur == Some(i), &s.name); if s.custom.is_some() { ui.small(RichText::new("code").color(Color32::from_rgb(0xff, 0x6a, 0x3d))); } r }).inner;
+                let r = ui.horizontal_wrapped(|ui| { let r = ui.selectable_label(self.cur == Some(i), &s.name); if s.custom.is_some() { ui.small(RichText::new("code").color(Color32::from_rgb(0xff, 0x6a, 0x3d))); } r }).inner;
                 if r.double_clicked() { start_rename = Some((i, s.name.clone())); } else if r.clicked() { pick = Some(i); }
             }
             if self.shaders.is_empty() { ui.weak("No shaders yet."); }
@@ -127,7 +127,6 @@ impl ShadersTab {
         let Some(ci) = self.cur else { ui.add_space(8.0); ui.weak("No shader selected."); return };
         let d = &mut self.shaders[ci];
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().slider_width = 110.0;
             let mut group = "";
             for ef in effects() {
                 if ef.group != group { group = ef.group; ui.add_space(8.0); ui.label(RichText::new(group.to_uppercase()).small().color(Color32::from_rgb(0xff, 0x6a, 0x3d))); ui.separator(); }
@@ -212,7 +211,7 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
         if !ef.desc.is_empty() { ui.weak(ef.desc); }
         for q in &ef.params {
             if !o.shows(q.when) { continue; }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add_sized([110.0, 18.0], egui::Label::new(q.label).truncate());
                 let v = &o.v[q.key];
                 match q.kind {
@@ -250,8 +249,8 @@ impl Tab for ShadersTab {
         publish_shaders(&self.shaders);
         egui::Panel::top("sl_mode").frame(crate::theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| { ui.selectable_value(&mut self.fx_mode, false, "3D shader stack"); ui.selectable_value(&mut self.fx_mode, true, "Screen FX (god rays, rain, bloom...)"); }));
         if self.fx_mode { self.fx.ui(ui, cx); return; }
-        egui::Panel::left("sl_list").default_size(210.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| self.list_panel(ui));
-        egui::Panel::right("sl_fx").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.fx_panel(ui));
+        egui::Panel::left("sl_list").default_size(210.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.list_panel(ui)));
+        egui::Panel::right("sl_fx").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.fx_panel(ui)));
         egui::Panel::bottom("sl_code").default_size(300.0).resizable(true).frame(crate::theme::card()).show(ui, |ui| self.code_panel(ui));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview_panel(ui, cx));
     }

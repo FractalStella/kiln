@@ -218,7 +218,7 @@ impl DialogueTab {
         if let Some(m) = &self.cv.menu {
             let (pos, world, from) = (m.pos, m.world, m.from.clone()); let mut pick = None; let mut close = false;
             let area = egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(250.0); ui.label(egui::RichText::new("ADD NODE").small().color(DIM));
+                egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(250.0); ui.label(egui::RichText::new("Add node").small().color(DIM));
                     for t in ADD_ORDER { if ui.button(format!("{}  -  {}", t.label(), t.desc())).clicked() { pick = Some(t); } } });
             });
             if ctx.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer() { close = true; }

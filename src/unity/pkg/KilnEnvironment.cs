@@ -4,22 +4,44 @@ using UnityEngine;
 
 namespace KilnTools
 {
+    /// <summary>Sets a property or field by name from Kiln's stored values, converting to the member's own type.</summary>
+    public static class KilnMembers
+    {
+        public static void Set(object target, Type t, string name, string type, float[] v)
+        {
+            const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static;
+            var p = t.GetProperty(name, F); var f = p == null ? t.GetField(name, F) : null; var mt = p != null ? p.PropertyType : f != null ? f.FieldType : null;
+            if (mt == null) { Debug.LogWarning("Kiln: " + t.Name + " has no " + name + " in this Unity version"); return; }
+            object val;
+            if (mt == typeof(bool)) val = v[0] > 0.5f; else if (mt == typeof(int)) val = (int)v[0]; else if (mt == typeof(uint)) val = (uint)Mathf.Max(v[0], 0f); else if (mt == typeof(float)) val = v[0];
+            else if (mt.IsEnum) val = Enum.ToObject(mt, (int)v[0]); else if (mt == typeof(Color)) val = new Color(v[0], v[1], v[2], v.Length > 3 ? v[3] : 1f);
+            else if (mt == typeof(Vector4)) val = new Vector4(v[0], v.Length > 1 ? v[1] : 0f, v.Length > 2 ? v[2] : 0f, v.Length > 3 ? v[3] : 0f); else if (mt == typeof(Vector3)) val = new Vector3(v[0], v[1], v[2]);
+            else { Debug.LogWarning("Kiln: cannot set " + name + " of type " + mt.Name); return; }
+            if (p != null) { if (p.CanWrite) p.SetValue(target, val); } else f.SetValue(target, val);
+        }
+    }
     /// <summary>Applies a Kiln level's sky, ambient light and fog to the scene while enabled.</summary>
     [ExecuteAlways]
     public class KilnEnvironment : MonoBehaviour
     {
         public Color skyTop = Color.blue, skyHorizon = Color.white, skyGround = Color.gray, ambient = Color.gray;
-        public bool fog; public bool fogExponential; public Color fogColor = Color.gray; public float fogNear = 10f, fogFar = 100f, fogDensity = 0.02f;
+        public bool fog; [Tooltip("0 linear, 1 exponential, 2 exponential squared")] public int fogMode; public Color fogColor = Color.gray; public float fogNear = 10f, fogFar = 100f, fogDensity = 0.02f;
+        [Serializable] public class Setting { public string name; public string type; public float[] v; }
+        [Tooltip("Other RenderSettings values from Kiln")] public Setting[] settings = new Setting[0];
+        [Tooltip("When set, the sky is this panorama")] public Texture2D panorama;
         Material sky;
         void OnEnable() { Apply(); }
         void OnValidate() { if (isActiveAndEnabled) Apply(); }
         void OnDisable() { if (sky != null) { if (Application.isPlaying) Destroy(sky); else DestroyImmediate(sky); } }
         public void Apply()
         {
-            var sh = Shader.Find("Kiln/Sky");
-            if (sh != null) { if (sky == null) sky = new Material(sh) { hideFlags = HideFlags.DontSave }; sky.SetColor("_Top", skyTop); sky.SetColor("_Horizon", skyHorizon); sky.SetColor("_Ground", skyGround); RenderSettings.skybox = sky; }
+            var pano = panorama != null ? Shader.Find("Skybox/Panoramic") : null;
+            var sh = pano != null ? pano : Shader.Find("Kiln/Sky");
+            if (pano != null) { if (sky == null || sky.shader != pano) sky = new Material(pano) { hideFlags = HideFlags.DontSave }; sky.SetTexture("_MainTex", panorama); RenderSettings.skybox = sky; }
+            else if (sh != null) { if (sky != null && sky.shader != sh) sky = null; if (sky == null) sky = new Material(sh) { hideFlags = HideFlags.DontSave }; sky.SetColor("_Top", skyTop); sky.SetColor("_Horizon", skyHorizon); sky.SetColor("_Ground", skyGround); RenderSettings.skybox = sky; }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat; RenderSettings.ambientLight = ambient;
-            RenderSettings.fog = fog; RenderSettings.fogColor = fogColor; RenderSettings.fogMode = fogExponential ? FogMode.Exponential : FogMode.Linear;
+            RenderSettings.fog = fog; RenderSettings.fogColor = fogColor; RenderSettings.fogMode = fogMode == 2 ? FogMode.ExponentialSquared : fogMode == 1 ? FogMode.Exponential : FogMode.Linear;
+            foreach (var s in settings) KilnMembers.Set(null, typeof(RenderSettings), s.name, s.type, s.v);
             RenderSettings.fogStartDistance = fogNear; RenderSettings.fogEndDistance = fogFar; RenderSettings.fogDensity = fogDensity;
         }
     }

@@ -153,7 +153,7 @@ impl Rig2d {
     pub(super) fn camera_panel(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(300.0);
-        ui.label(egui::RichText::new("CAMERA").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Camera").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         ui.label(egui::RichText::new("A camera frames the shot: exports and Camera view render through it (output size, pan / zoom / rotate over time).").small().color(theme::BONE2));
         ui.horizontal_wrapped(|ui| { for (n, w, h) in ASPECTS { if ui.button(format!("+ {}", n.split_whitespace().next().unwrap_or(n))).on_hover_text(format!("Add a camera, {w}x{h} px")).clicked() { self.add_camera(w, h); } } });
         let cams = self.live_cameras();

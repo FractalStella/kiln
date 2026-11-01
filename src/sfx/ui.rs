@@ -61,7 +61,7 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
             None => { ui.label(egui::RichText::new(format!("Add a sound at {menu_t:.2} s")).small().weak());
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for (id, n) in &names { if ui.button(n).clicked() { let e = SfxEvent { id: super::next_id(evs), t: menu_t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 }; st.sel = Some(e.id); play::event(&e); evs.push(e); out.commit = true; close = true; } } });
                 if names.is_empty() { ui.label(egui::RichText::new("No sounds yet").weak()); }
-                ui.separator(); if ui.button("Import sound files...").clicked() { st.import = Some((pick_audio(ui.ctx()), menu_t)); close = true; }
+                ui.separator(); if ui.button("Import sound files…").clicked() { st.import = Some((pick_audio(ui.ctx()), menu_t)); close = true; }
                 if ui.button("Open the sound editor (Studio > Sound bank)").clicked() { crate::tabs::request_tab("studio"); crate::tabs::mailbox::post("studio", "view", "bank".into()); close = true; } }
         }
         if close { ui.close(); }
@@ -82,13 +82,13 @@ impl Editor {
         if let Some(rx) = &self.import { if let Ok(r) = rx.try_recv() { self.import = None; if let Some(ps) = r { self.import_paths(&ps); } } }
         let list = bank().sounds.iter().map(|s| (s.id, s.name.clone())).collect::<Vec<_>>(); if self.sel.is_some_and(|id| !list.iter().any(|s| s.0 == id)) { self.sel = list.first().map(|s| s.0); }
         if self.sel.is_none() { self.sel = list.first().map(|s| s.0); }
-        egui::Panel::left("snd_list").default_size(230.0).frame(crate::theme::card()).show(ui, |ui| {
-            ui.horizontal(|ui| { ui.strong("SOUNDS"); if ui.button("Import...").on_hover_text("WAV, OGG, MP3 or FLAC (or drop files on the window)").clicked() { self.import = Some(pick_audio(ui.ctx())); } });
+        egui::Panel::left("snd_list").default_size(230.0).size_range(172.5..=345.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            ui.horizontal_wrapped(|ui| { ui.strong("Sounds"); if ui.button("Import…").on_hover_text("WAV, OGG, MP3 or FLAC (or drop files on the window)").clicked() { self.import = Some(pick_audio(ui.ctx())); } });
             ui.label(egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them to Godot.").small().weak());
             egui::ScrollArea::vertical().show(ui, |ui| { for (id, n) in &list { let r = ui.add(egui::Button::selectable(self.sel == Some(*id), egui::RichText::new(n)).min_size(vec2(ui.available_width(), 22.0)));
                 if r.clicked() { self.sel = Some(*id); self.split = false; } if r.double_clicked() { play::sound(*id, 1.0, 0.0); } } });
             if list.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("No sounds yet. Import a recording - one long take with many sounds can be split into separate sounds here.").weak()); }
-        });
+        }));
         let Some(id) = self.sel else { ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::BONE3))); return };
         let (name, edit, src) = { let mut b = bank(); let s = b.get(id).map(|s| (s.name.clone(), s.edit.clone())); let src = b.source(id); match (s, src) { (Some((n, e)), Some(p)) => (n, e, p), _ => { ui.label("This sound's audio could not be decoded."); return } } };
         let (mut name2, mut e) = (name.clone(), edit.clone()); let dur = src.secs();
@@ -124,9 +124,9 @@ impl Editor {
         });
         ui.horizontal(|ui| {
             if ui.button("Duplicate").clicked() { let nid = bank().derive(id, &format!("{name} copy"), e.clone()); self.sel = nid; }
-            if ui.button("Export WAV...").clicked() { if let Some(pc) = bank().rendered(id) { let n = format!("{}.wav", super::slugify(&name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n).add_filter("WAV", &["wav"]), super::bank::wav(&pc)); } }
+            if ui.button("Export WAV…").clicked() { if let Some(pc) = bank().rendered(id) { let n = format!("{}.wav", super::slugify(&name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n).add_filter("WAV", &["wav"]), super::bank::wav(&pc)); } }
             if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { bank().remove(id); self.sel = None; return; }
-            ui.separator(); ui.toggle_value(&mut self.split, "Split into sounds...").on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
+            ui.separator(); ui.toggle_value(&mut self.split, "Split into sounds…").on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });
         if self.split { egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| { ui.selectable_value(&mut self.use_slices, false, "At silences"); ui.selectable_value(&mut self.use_slices, true, "Equal slices"); });
