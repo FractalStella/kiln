@@ -227,7 +227,7 @@ fn level_words(pk_db: f32, clipped: bool) -> (&'static str, Color32) {
 impl Studio {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            for (v, l, tip) in [(View::Record, "RECORD", "Script, recording, cutting clips"), (View::Clips, "CLIPS", "Every clip: batch rename / process / export / send"), (View::Bank, "SOUND BANK", "The project sound bank editor / splitter")] {
+            for (v, l, tip) in [(View::Record, "Record", "Script, recording, cutting clips"), (View::Clips, "Clips", "Every clip: batch rename / process / export / send"), (View::Bank, "Sound bank", "The project sound bank editor / splitter")] {
                 if ui.selectable_label(self.view == v, RichText::new(l).strong()).on_hover_text(tip).clicked() { self.view = v; } }
             ui.separator();
             if !self.listed { self.inputs = rec::list_inputs(); self.listed = true; }
@@ -476,7 +476,7 @@ impl Studio {
                     });
                 }
             });
-            if rows.is_empty() { ui.weak("No clips yet - record in the RECORD view (or tick 'Show every bank sound')."); }
+            if rows.is_empty() { ui.weak("No clips yet - record in the Record view (or tick 'Show every bank sound')."); }
             if let Some(id) = play { self.play_sound(id); }
             if let Some(id) = star { if let Some(s) = bank().get_mut(id) { s.star = !s.star; } }
             if let Some((id, m)) = click { if m.shift { if let (Some(f), Some(b)) = (self.focus.and_then(|f| ids.iter().position(|x| *x == f)), ids.iter().position(|x| *x == id)) { for x in &ids[f.min(b)..=f.max(b)] { self.sel.insert(*x); } } }

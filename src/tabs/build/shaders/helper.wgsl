@@ -50,5 +50,7 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
   let d = normalize(b.xyz / b.w - a.xyz / a.w);
   // without game lighting the sky pass only runs to draw fog walls, over the plain editor background
   var c = vec3<f32>(0.043, 0.039, 0.031); if (g.sun_dir.w > 0.5) { if (g.bg.w > 0.5) { c = g.bg.rgb; } else { c = sky_gradient(d) * g.bg.x; } }
-  return vec4<f32>(sky_fog(c, d), 1.0);
+  // the fog colors are linear and the scene is tonemapped: the sky goes the same way, or fog never meets the horizon
+  var o = sky_fog(srgb_dec(c), d); if (g.sun_dir.w > 0.5) { o = tonemap(o); }
+  return vec4<f32>(srgb_enc(clamp(o, vec3<f32>(0.0), vec3<f32>(1.0))), 1.0);
 }

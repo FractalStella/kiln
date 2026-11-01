@@ -85,7 +85,7 @@ impl Rig2d {
             let q = self.ext_ui.assets_q.to_lowercase();
             let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in PAINT, GENERATE or PATTERNS." } else { "No match." }); }
+                if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in Paint, Generate or Patterns." } else { "No match." }); }
                 for t in &list {
                     let th = self.thumb(ctx, t); let selected = self.ext_ui.asset_sel == Some(t.id);
                     egui::Frame::group(ui.style()).fill(if selected { Color32::from_rgb(52, 36, 22) } else { Color32::TRANSPARENT }).show(ui, |ui| { ui.horizontal(|ui| {

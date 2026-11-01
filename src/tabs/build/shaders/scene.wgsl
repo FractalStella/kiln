@@ -26,24 +26,6 @@ struct VOut {
   return o;
 }
 
-// WORLD tab: tonemap (Godot modes) + an approximate glow (highlight lift, no blur) applied in game-lighting mode only.
-fn adjust(c: vec3<f32>) -> vec3<f32> {
-  var o = c * g.post2.y; o = mix(vec3<f32>(0.5), o, g.post2.z); let l = dot(o, vec3<f32>(0.2126, 0.7152, 0.0722)); return mix(vec3<f32>(l), o, g.post2.w);
-}
-fn tonemap(c0: vec3<f32>) -> vec3<f32> { return adjust(tonemap_inner(c0 * g.post2.x)); }
-fn tonemap_inner(c0: vec3<f32>) -> vec3<f32> {
-  var c = c0;
-  if (g.post.y > 0.0) { c = c + g.post.y * 0.6 * max(c - vec3<f32>(0.75), vec3<f32>(0.0)); }
-  let m = g.post.x;
-  if (m > 2.5) { // ACES (Narkowicz fit)
-    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
-  } else if (m > 1.5) { // filmic (Hable)
-    let f = (c * (c * 0.15 + 0.05) + 0.004) / (c * (c * 0.15 + 0.5) + 0.06) - 0.0667;
-    let w = vec3<f32>(11.2); let ws = (w * (w * 0.15 + 0.05) + 0.004) / (w * (w * 0.15 + 0.5) + 0.06) - 0.0667;
-    c = f / ws * 1.6;
-  } else if (m > 0.5) { c = c / (c + vec3<f32>(1.0)) * 1.4; } // reinhard
-  return c;
-}
 @fragment fn fs(i: VOut, @builtin(front_facing) ff: bool) -> @location(0) vec4<f32> {
   if (g.counts.w > 0.5) { let fw = fwidth(i.bary); let e = min(min(i.bary.x / fw.x, i.bary.y / fw.y), i.bary.z / fw.z); if (e > 1.2) { discard; } }
   let psx = g.psx.x > 0.5;
@@ -93,5 +75,5 @@ struct PanoOut { @builtin(position) p: vec4<f32>, @location(0) ndc: vec2<f32> };
 @fragment fn fs_pano(i: PanoOut) -> @location(0) vec4<f32> {
   let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0); let d = normalize(b.xyz / b.w - a.xyz / a.w);
   let uv = vec2<f32>(atan2(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
-  return vec4<f32>(sky_fog(textureSampleLevel(tex, samp, uv, 0.0).rgb * g.bg.x, d), 1.0);
+  return vec4<f32>(srgb_enc(clamp(tonemap(sky_fog(textureSampleLevel(tex, samp, uv, 0.0).rgb * g.bg.x, d)), vec3<f32>(0.0), vec3<f32>(1.0))), 1.0);
 }

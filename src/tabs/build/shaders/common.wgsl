@@ -108,6 +108,28 @@ fn sky_fog(c0: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
   return fog_walls(c, g.eye.xyz + view * 5000.0, 5000.0, view);
 }
 
+// WORLD tab: tonemap (Godot modes) + an approximate glow (highlight lift, no blur) applied in game-lighting mode only.
+fn adjust(c: vec3<f32>) -> vec3<f32> {
+  var o = c * g.post2.y; o = mix(vec3<f32>(0.5), o, g.post2.z); let l = dot(o, vec3<f32>(0.2126, 0.7152, 0.0722)); return mix(vec3<f32>(l), o, g.post2.w);
+}
+fn tonemap(c0: vec3<f32>) -> vec3<f32> { return adjust(tonemap_inner(c0 * g.post2.x)); }
+fn tonemap_inner(c0: vec3<f32>) -> vec3<f32> {
+  var c = c0;
+  if (g.post.y > 0.0) { c = c + g.post.y * 0.6 * max(c - vec3<f32>(0.75), vec3<f32>(0.0)); }
+  let m = g.post.x;
+  if (m > 2.5) { // ACES (Narkowicz fit)
+    c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+  } else if (m > 1.5) { // filmic (Hable)
+    let f = (c * (c * 0.15 + 0.05) + 0.004) / (c * (c * 0.15 + 0.5) + 0.06) - 0.0667;
+    let w = vec3<f32>(11.2); let ws = (w * (w * 0.15 + 0.05) + 0.004) / (w * (w * 0.15 + 0.5) + 0.06) - 0.0667;
+    c = f / ws * 1.6;
+  } else if (m > 0.5) { c = c / (c + vec3<f32>(1.0)) * 1.4; } // reinhard
+  return c;
+}
+fn srgb_dec(c: vec3<f32>) -> vec3<f32> {
+  let lo = c / 12.92; let hi = pow((max(c, vec3<f32>(0.0)) + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
+  return select(hi, lo, c <= vec3<f32>(0.04045));
+}
 fn srgb_enc(c: vec3<f32>) -> vec3<f32> {
   let lo = c * 12.92; let hi = 1.055 * pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4)) - 0.055;
   return select(hi, lo, c <= vec3<f32>(0.0031308));

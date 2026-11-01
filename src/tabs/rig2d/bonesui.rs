@@ -97,7 +97,7 @@ impl Rig2d {
         let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
         if !chrome::sec(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) { return; }
         let mut ph = bone.phys.clone(); let (mut changed, mut done) = (false, false);
-        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "Simulate").on_hover_text("Jiggle, gravity and wind on this bone (previewed while playing / in ANIMATE, baked into exports)"); changed |= r.changed(); done |= r.changed();
+        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "Simulate").on_hover_text("Jiggle, gravity and wind on this bone (previewed while playing / in Animate, baked into exports)"); changed |= r.changed(); done |= r.changed();
             let r = ui.checkbox(&mut ph.pin, "Keep animated pose").on_hover_text("This bone stays exactly on its animated pose (it can still anchor a simulated chain below it)"); changed |= r.changed(); done |= r.changed(); });
         ui.label(egui::RichText::new("Presets (this bone and its children):").small().color(theme::BONE3));
         ui.horizontal_wrapped(|ui| { for (name, tip) in phys::PRESETS { if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() { self.apply_phys_preset(b, name); } }

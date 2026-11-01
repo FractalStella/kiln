@@ -174,7 +174,7 @@ pub trait Tab: AsAnyMut {
 #[cfg(test)] impl Tab for Placeholder {
     fn id(&self) -> &'static str { self.id }
     fn title(&self) -> &'static str { self.title }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) { ui.centered_and_justified(|ui| { ui.label(format!("{} — not ported to the native app yet", self.title)); }); }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) { ui.centered_and_justified(|ui| { ui.label(format!("{} - not ported to the native app yet", self.title)); }); }
 }
 
 #[cfg(test)]
@@ -279,3 +279,5 @@ mod godot_export_check {
         let mut d = crate::tabs::dialogue::model::Dialogue::default(); let mut nid = 0; crate::tabs::dialogue::model::make_sample(&mut d, &mut |_, _| { nid += 1; nid }); for (n, f) in crate::tabs::dialogue::addon::build_files(&d, "story", &|_| None) { put(&n, &f); }
     }
 }
+/// Workspace id as shown to people ("rig2d" -> "Rig 2D").
+pub fn origin_label(id: &str) -> String { match id { "build" => "Build", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }

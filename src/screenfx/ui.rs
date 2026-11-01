@@ -81,7 +81,7 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                         PKind::Choice(opts) => { let mut ix = (it.param(p.key).round() as usize).min(opts.len() - 1); let b = ix;
                             ui.horizontal(|ui| { ui.label(p.label); egui::ComboBox::from_id_salt((salt, uid, p.key)).selected_text(opts[ix]).show_ui(ui, |ui| { for (k, o) in opts.iter().enumerate() { ui.selectable_value(&mut ix, k, *o); } }); });
                             if ix != b { it.params.insert(p.key.into(), ix as f32); changed = true; released = true; } }
-                        PKind::Color => { let mut c = it.color(p.key); ui.horizontal(|ui| { if ui.color_edit_button_rgb(&mut c).changed() { it.colors.insert(p.key.into(), c); changed = true; released = true; } ui.label(p.label); }); }
+                        PKind::Color => { let mut c = it.color(p.key); ui.horizontal(|ui| { if crate::theme::color_rgb(ui, &mut c).changed() { it.colors.insert(p.key.into(), c); changed = true; released = true; } ui.label(p.label); }); }
                     }
                 }
                 egui::CollapsingHeader::new(RichText::new("Animation").small().strong()).id_salt((salt, uid, "anim")).default_open(false).show(ui, |ui| {
@@ -146,7 +146,7 @@ impl FxLab {
         ui.separator(); ui.label(RichText::new("TEMPLATES - click to add to the stack").strong());
         egui::ScrollArea::vertical().id_salt("fx_tpls").show(ui, |ui| {
             for g in lib::GROUPS {
-                ui.add_space(4.0); ui.label(RichText::new(g.to_uppercase()).small().color(ACC));
+                ui.add_space(4.0); ui.label(RichText::new(g).small().color(ACC));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui.add_sized([ui.available_width(), 20.0], egui::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate)).on_hover_text(t.desc).clicked() {
                         if self.stacks.is_empty() { self.stacks.push(FxStack::new("Stack 1")); self.cur = 0; }
@@ -165,7 +165,7 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (Godot shader language) - exports translated for Unity" } else { "GODOT 4 - canvas_item" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            ui.label(RichText::new(if crate::unity::is_unity() { "Source (Godot shader language). Exports are translated for Unity" } else { "Godot 4 screen shader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
             if let Some(pipe) = crate::unity::pipeline() { if ui.button("Export stack (.shader + materials)…").on_hover_text(if pipe == crate::unity::Pipeline::Urp { "One shader and material per effect. Add each material to your URP Renderer as a Full Screen Pass feature, in order" } else { "One shader and material per effect, plus a prefab: select it and use Kiln > Add selected screen FX prefab to Main Camera" }).clicked() {
                 let files = super::unity_files(&st, pipe); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your project's Assets)"), move |dir| crate::unity::write_export(dir, &files).map_err(|e| format!("Export failed: {e}"))); } }
             else if ui.button("Export stack (.gdshader + .tres + .tscn)…").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {

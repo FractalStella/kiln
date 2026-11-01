@@ -161,7 +161,7 @@ impl Rig2d {
             ui.horizontal(|ui| { chrome::inline_glyph(ui, "layers", theme::EMBER_HI); inspector::chip(ui, "Selection"); ui.label(egui::RichText::new(&summary).strong().color(theme::BONE)); });
             ui.horizontal(|ui| {
                 if !nodes.is_empty() { let all_hidden = nodes.iter().all(|i| !self.own_visible(*i));
-                    if theme::eye_toggle(ui, !all_hidden).on_hover_text("Show / hide every selected layer (ANIMATE: step keys)").clicked() { self.selection_set_hidden(&nodes, !all_hidden); } }
+                    if theme::eye_toggle(ui, !all_hidden).on_hover_text("Show / hide every selected layer (Animate: step keys)").clicked() { self.selection_set_hidden(&nodes, !all_hidden); } }
                 let all_locked = nodes.iter().all(|i| self.node_locked(*i)) && bones.iter().all(|b| self.bone_locked(*b));
                 if theme::lock_toggle(ui, all_locked).clicked() { self.set_locks(&nodes, &bones, !all_locked); }
                 if let Some(p) = &primary { if ui.link(format!("Edit '{p}' only")).on_hover_text("Drop the others from the selection").clicked() { let s = self.sel; self.sel_only(s); } }

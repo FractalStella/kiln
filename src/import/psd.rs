@@ -70,7 +70,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     let big = match r.u16()? { 1 => false, 2 => true, _ => bail!("unknown PSD version") }; r.take(6)?;
     let _nch = r.u16()?; let height = r.u32()?; let width = r.u32()?; let depth = r.u16()? as usize; let mode = r.u16()?;
     if ![8, 16, 32].contains(&depth) { bail!("unsupported bit depth {depth}"); }
-    if mode != 3 && mode != 1 { bail!("unsupported colour mode {mode} (only RGB and grayscale)"); }
+    if mode != 3 && mode != 1 { bail!("unsupported color mode {mode} (only RGB and grayscale)"); }
     let n = r.u32()? as usize; r.take(n)?; let n = r.u32()? as usize; r.take(n)?;
     let lm_len = r.len(big)?; let lm_end = r.p.saturating_add(lm_len).min(buf.len());
     let mut info_range: Option<(usize, usize)> = None;

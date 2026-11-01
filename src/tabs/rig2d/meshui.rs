@@ -44,7 +44,7 @@ impl Rig2d {
     }
     pub(super) fn mesh_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
-            if self.tool == Tool::Mesh { painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, "MESH: click a layer, then drag its vertex dots (soft radius in the inspector)", egui::FontId::proportional(13.0), theme::EMBER_HI); }
+            if self.tool == Tool::Mesh { painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, "Mesh: click a layer, then drag its vertex dots (soft radius in the inspector)", egui::FontId::proportional(13.0), theme::EMBER_HI); }
             return };
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return }; let Some(l) = doc.layer(id) else { return };
         let mesh_tool = self.tool == Tool::Mesh; if !(self.show_mesh || mesh_tool) { return; }
@@ -67,7 +67,7 @@ impl Rig2d {
             if soft > 0.0 { painter.circle(s[a], soft, theme::EMBER.gamma_multiply(0.08), Stroke::new(1.5, theme::EMBER_HI)); for f in [0.5f32, 0.25] { let _ = f; }
                 painter.text(s[a] + vec2(soft * 0.72, -soft * 0.72), egui::Align2::LEFT_BOTTOM, format!("soft {:.0}px · {}", soft, CURVES[curve as usize % 3]), egui::FontId::proportional(11.0), theme::EMBER_HI); } } }
         else if let (Some(p), true) = (hover, soft > 0.0) { painter.circle_stroke(p, soft, Stroke::new(1.0, theme::EMBER_HI.gamma_multiply(0.5))); }
-        painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, format!("MESH · {} · {} vertices, {} triangles · {}", if self.mode == Mode::Animate { "ANIMATE: drags key a deform" } else { "SETUP: drags reshape the rest mesh" }, s.len(), tris.len() / 3, if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }), egui::FontId::proportional(12.0), theme::EMBER_HI);
+        painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, format!("Mesh · {} · {} vertices, {} triangles · {}", if self.mode == Mode::Animate { "Animate: drags key a deform" } else { "Setup: drags reshape the rest mesh" }, s.len(), tris.len() / 3, if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }), egui::FontId::proportional(12.0), theme::EMBER_HI);
     }
 
     // ------------------------------------------------------------ weight brush
@@ -86,11 +86,11 @@ impl Rig2d {
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let clip = painter.clip_rect();
         let hint = |t: &str| painter.text(clip.left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, t, egui::FontId::proportional(13.0), theme::EMBER_HI);
-        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { hint("WEIGHTS: click a layer to paint its skin weights"); return };
-        if doc.bones.is_empty() { hint("WEIGHTS: draw bones first (B in SETUP), then skin and paint"); return; }
-        let Some(l) = doc.layer(id) else { hint("WEIGHTS: select a layer (not a group)"); return };
-        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { hint("WEIGHTS: pick the paint bone in the tool bar above (or click a bone)"); return };
-        let Some(slot) = bd.bones.iter().position(|b| *b == bone) else { hint("WEIGHTS: this bone does not influence the layer yet - paint with add to give it weight"); return };
+        let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else { hint("Weights: click a layer to paint its skin weights"); return };
+        if doc.bones.is_empty() { hint("Weights: draw bones first (B in Setup), then skin and paint"); return; }
+        let Some(l) = doc.layer(id) else { hint("Weights: select a layer (not a group)"); return };
+        let (Some(bd), Some(bone)) = (&l.bind, self.wp_bone) else { hint("Weights: pick the paint bone in the tool bar above (or click a bone)"); return };
+        let Some(slot) = bd.bones.iter().position(|b| *b == bone) else { hint("Weights: this bone does not influence the layer yet - paint with add to give it weight"); return };
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return };
         let w_of = |k: usize| -> f32 { (0..4).filter(|m| bd.idx.get(k * 4 + m).copied().map(|x| x as usize) == Some(slot)).map(|m| bd.wt[k * 4 + m]).sum() };
         let mut m = egui::Mesh::default(); let tris = l.tris();
@@ -98,7 +98,7 @@ impl Rig2d {
         m.indices = tris.iter().copied().collect(); painter.add(egui::Shape::mesh(m));
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
         if let Some((h, t, _)) = self.bone_ends(bone) { let (a, b) = (self.w2s(origin, h), self.w2s(origin, t)); painter.line_segment([a, b], Stroke::new(7.0, Color32::from_rgba_unmultiplied(255, 214, 80, 200))); painter.circle_filled(a, 5.0, Color32::WHITE); }
-        hint(&format!("WEIGHTS · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
+        hint(&format!("Weights · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
     }
     /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`); screen-space radius.
     pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
@@ -175,7 +175,7 @@ impl Rig2d {
         }
         ui.horizontal(|ui| {
             if theme::icon_text_button(ui, "mesh", "Edit points", self.tool == Tool::Mesh, "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the tool bar)").clicked() { self.tool = Tool::Mesh; }
-            if ui.add_enabled(shaped, egui::Button::new("Reset shape")).on_hover_text("Undo every point you dragged in SETUP (keys in ANIMATE stay)").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.dirty = true; self.commit(); }
+            if ui.add_enabled(shaped, egui::Button::new("Reset shape")).on_hover_text("Undo every point you dragged in Setup (keys in Animate stay)").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.dirty = true; self.commit(); }
         });
         self.shade_ui(ui, id);
     }
@@ -186,14 +186,14 @@ impl Rig2d {
             ui.label("Falloff"); for (k, n) in CURVES.iter().enumerate() { ui.selectable_value(&mut self.x.soft_curve, k as u8, *n); }
             let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
             let pts: Vec<Pos2> = (0..=24).map(|i| { let x = i as f32 / 24.0; pos2(rect.min.x + 3.0 + x * (rect.width() - 6.0), rect.max.y - 3.0 - falloff(self.x.soft_curve, x) * (rect.height() - 6.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI)));
-            ui.separator(); ui.weak(if self.mode == Mode::Animate { "ANIMATE: drags record a deform key" } else { "SETUP: drags reshape the rest mesh" });
+            ui.separator(); ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
         });
     }
     /// Weights tool options bar: paint bone, add / subtract / smooth, radius, strength, bend preview.
     pub(super) fn weights_options(&mut self, ui: &mut egui::Ui) {
         let bones: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
-            if bones.is_empty() { ui.weak("Draw bones first (B in SETUP)."); return; }
+            if bones.is_empty() { ui.weak("Draw bones first (B in Setup)."); return; }
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
             egui::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
             for (m, l, tip) in [(0u8, "Add", "More influence of this bone"), (1, "Remove", "Less influence of this bone"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }

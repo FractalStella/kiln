@@ -3,8 +3,8 @@
 use super::{selection::top_level, *};
 use crate::{rig::scene::Attach, theme};
 
-pub const ATTACH_TIP: &str = "PINNED fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
-pub const BIND_TIP: &str = "SKINNED = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use PINNED instead to move a whole layer rigidly with one bone.";
+pub const ATTACH_TIP: &str = "Pinned fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
+pub const BIND_TIP: &str = "Skinned = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use Pinned instead to move a whole layer rigidly with one bone.";
 
 impl Rig2d {
     pub(super) fn bone_name(&self, id: u32) -> String { self.doc.as_ref().and_then(|d| d.bones.iter().find(|b| b.id == id)).map_or("?".into(), |b| crate::rig::display_name(&b.name).to_string()) }
@@ -46,7 +46,7 @@ impl Rig2d {
         let state = if att.is_some() { 1 } else if bind.is_some() || inner_bound { 2 } else { 0 };
         let title = match state { 1 => format!("Rig  ·  pinned to {}", att.as_ref().map_or("?".into(), |a| self.bone_name(a.bone))), 2 => "Rig  ·  skinned".to_string(), _ => "Rig".to_string() };
         if !chrome::sec(ui, "rig", &title, state != 0) { return; }
-        if bones.is_empty() { ui.label(egui::RichText::new("Draw bones first (B, SETUP mode): then pin or skin this to them.").small().color(theme::BONE3)); return; }
+        if bones.is_empty() { ui.label(egui::RichText::new("Draw bones first (B, Setup mode): then pin or skin this to them.").small().color(theme::BONE3)); return; }
         let mut pick = state;
         ui.horizontal(|ui| {
             ui.selectable_value(&mut pick, 0, "Free").on_hover_text("Follows only its parent group");

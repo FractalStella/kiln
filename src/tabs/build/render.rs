@@ -103,12 +103,12 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
     let mut ch = false;
     ch |= ui.checkbox(&mut v.helpers, "Helpers").on_hover_text("Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models").changed();
     ch |= ui.add_enabled(v.helpers, egui::Checkbox::new(&mut v.grid, "Grid")).on_disabled_hover_text("The grid is hidden together with the helpers: turn Helpers on to show it").changed();
-    if show.game { ch |= ui.checkbox(&mut v.game, "Game lighting").on_hover_text("Sun, lights, fog and sky as set in WORLD. Off = neutral editor light").changed(); }
+    if show.game { ch |= ui.checkbox(&mut v.game, "Game lighting").on_hover_text("Sun, lights, fog and sky as set in World. Off = neutral editor light").changed(); }
     ch |= ui.checkbox(&mut v.wire, "Wireframe").changed();
     if show.xray { ch |= ui.checkbox(&mut v.xray, "Select through mesh").on_hover_text("Edit mode: vertices and edges behind the surface are shown and can be clicked / box-selected").changed(); }
     ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut v.psx, "PSX look").on_hover_text("Low resolution, affine UVs, vertex snapping, 15-bit dither").changed();
         if v.psx { for r in [240u32, 320, 480, 640] { ch |= ui.selectable_value(&mut v.psx_res, r, format!("{r}p")).changed(); } } });
-    if show.shading { ui.horizontal(|ui| { ui.label("Shading"); for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat colour")] { ch |= ui.selectable_value(&mut v.shading, s, l).changed(); } }); }
+    if show.shading { ui.horizontal(|ui| { ui.label("Shading"); for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat color")] { ch |= ui.selectable_value(&mut v.shading, s, l).changed(); } }); }
     ui.separator(); ch |= crate::screenfx::filter::filter_ui_on(ui, salt, &mut v.filter, &mut v.filter_on);
     ch
 }

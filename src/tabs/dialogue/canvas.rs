@@ -246,7 +246,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let txt = painter.with_clip_rect(r.intersect(painter.clip_rect()));
     let f = |s: f32| FontId::proportional(s * z); let mono = |s: f32| FontId::monospace(s * z);
     let hc = if comment { Color32::BLACK } else { Color32::WHITE };
-    txt.text(r.min + vec2(16.0, HDR / 2.0) * z, Align2::LEFT_CENTER, n.ty.label().to_uppercase(), f(11.0), hc);
+    txt.text(r.min + vec2(16.0, HDR / 2.0) * z, Align2::LEFT_CENTER, n.ty.label(), f(11.0), hc);
     if n.ty != Ty::Start { txt.text(r.min + vec2(node_w(n.ty) - 14.0, HDR / 2.0) * z, Align2::CENTER_CENTER, "x", f(12.0), hc); }
     let body_y = r.min.y + (HDR + PAD) * z; let tx = r.min.x + 10.0 * z;
     let body = |s: String, mono_f: bool| { txt.text(pos2(tx, body_y + 2.0 * z), Align2::LEFT_TOP, s, if mono_f { mono(11.0) } else { f(11.5) }, BONE); };

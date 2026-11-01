@@ -229,31 +229,31 @@ impl BuildTab {
         match self.tool {
             Tool::Hole => ("HOLE".into(), "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.".into()),
             Tool::Extrude => ("EXTRUDE".into(), "Press a face and drag to pull it out or push it in. Shift-select several faces first to move them together.".into()),
-            Tool::Inset => ("INSET".into(), "Press a face and drag to make a smaller face inside it. Esc cancels.".into()),
-            Tool::Bevel => ("BEVEL".into(), "Press an edge and drag to round it off. Esc cancels.".into()),
-            Tool::LoopCut => ("LOOP CUT".into(), "Hover an edge to preview the ring. Press and drag to slide it, release to cut.".into()),
-            Tool::Subdivide => ("SUBDIVIDE".into(), "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.".into()),
-            Tool::Collider => ("COLLIDER".into(), "Pick a type above, then click meshes to apply it. Green wire shows what collides.".into()),
-            Tool::Fog => ("FOG WALL".into(), "Drag the footprint, move up and click for the height. Settings are in the EDIT tab.".into()),
-            Tool::Merge => ("MERGE".into(), "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.".into()),
-            Tool::Separate => ("SEPARATE".into(), "Click a connected part to make it its own object. Clicking a selected face splits off the selection.".into()),
-            Tool::Mirror => ("MIRROR".into(), "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.".into()),
-            Tool::Linked => ("SELECT LINKED".into(), "Click a part to select everything connected to it. Shift adds to the selection.".into()),
-            Tool::Knife => ("KNIFE".into(), "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.".into()),
-            Tool::Block => ("BLOCK".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
-            Tool::Room => ("ROOM".into(), "Drag to draw a hollow room (walls face inward), then click for the ceiling height.".into()),
-            Tool::Bone => ("BONE".into(), "Drag to draw a bone. Press on the selected bone's tail to chain. Ctrl+P parents meshes to it.".into()),
-            Tool::Pose => ("POSE".into(), "Click a bone and rotate it (W move, E rotate). I keys the selection.".into()),
-            Tool::Light => (format!("LIGHT - {}", self.light_kind.to_uppercase()), "Click a surface to drop a light. Shift+L cycles omni / spot / sun.".into()),
-            Tool::Camera => ("CAMERA".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
-            Tool::TexPaint => ("TEXTURE BRUSH".into(), "Pick a texture below, click faces to paint. Shift = whole object, Alt = pick.".into()),
-            Tool::ModelPaint => ("PAINT ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick colour, [ ] brush size, Ctrl+Z undo. Needs 'Make paintable' (LOOK tab).".into()),
-            Tool::VPaint => ("VERTEX COLOR".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Colour in LOOK > Vertex color.".into()),
-            Tool::Select => if o.is_some_and(|o| o.cutter) { ("HOLE SHAPE".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("START".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
-                else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.to_uppercase()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
-                else if m == Mode::Object { (o.map(|o| o.name.to_uppercase()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
-                else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} MODE - SKINNED MESH", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
-                else if n == 0 { (format!("{} MODE", m.label()), "Click to select, drag an element to move it, drag empty space for a box. Shift adds. Alt+click selects a loop.".into()) }
+            Tool::Inset => ("Inset".into(), "Press a face and drag to make a smaller face inside it. Esc cancels.".into()),
+            Tool::Bevel => ("Bevel".into(), "Press an edge and drag to round it off. Esc cancels.".into()),
+            Tool::LoopCut => ("Loop cut".into(), "Hover an edge to preview the ring. Press and drag to slide it, release to cut.".into()),
+            Tool::Subdivide => ("Subdivide".into(), "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.".into()),
+            Tool::Collider => ("Collider".into(), "Pick a type above, then click meshes to apply it. Green wire shows what collides.".into()),
+            Tool::Fog => ("Fog wall".into(), "Drag the footprint, move up and click for the height. Settings are in the Edit tab.".into()),
+            Tool::Merge => ("Merge".into(), "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.".into()),
+            Tool::Separate => ("Separate".into(), "Click a connected part to make it its own object. Clicking a selected face splits off the selection.".into()),
+            Tool::Mirror => ("Mirror".into(), "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.".into()),
+            Tool::Linked => ("Select linked".into(), "Click a part to select everything connected to it. Shift adds to the selection.".into()),
+            Tool::Knife => ("Knife".into(), "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.".into()),
+            Tool::Block => ("Block".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
+            Tool::Room => ("Room".into(), "Drag to draw a hollow room (walls face inward), then click for the ceiling height.".into()),
+            Tool::Bone => ("Bone".into(), "Drag to draw a bone. Press on the selected bone's tail to chain. Ctrl+P parents meshes to it.".into()),
+            Tool::Pose => ("Pose".into(), "Click a bone and rotate it (W move, E rotate). I keys the selection.".into()),
+            Tool::Light => (format!("Light: {}", self.light_kind), "Click a surface to drop a light. Shift+L cycles omni / spot / sun.".into()),
+            Tool::Camera => ("Camera".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
+            Tool::TexPaint => ("Texture brush".into(), "Pick a texture below, click faces to paint. Shift = whole object, Alt = pick.".into()),
+            Tool::ModelPaint => ("Paint ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Make paintable' (Look tab).".into()),
+            Tool::VPaint => ("Vertex color".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Look > Vertex color.".into()),
+            Tool::Select => if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
+                else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
+                else if m == Mode::Object { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
+                else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} mode: skinned mesh", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
+                else if n == 0 { (format!("{} mode", m.label()), "Click to select, drag an element to move it, drag empty space for a box. Shift adds. Alt+click selects a loop.".into()) }
                 else { (format!("{} {}", n, m.label()), "Drag the selection or the arrows to move. G moves with the mouse (X, Y, Z lock an axis). Alt+click selects a loop.".into()) },
         }
     }

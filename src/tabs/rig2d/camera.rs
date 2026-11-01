@@ -81,7 +81,7 @@ impl Rig2d {
         painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
         let Some(doc) = &self.doc else { return }; let Some(cid) = doc.active_camera() else { return }; let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
         if cam.safe { self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], Color32::from_rgb(255, 214, 90)); }
-        painter.text(fr.left_top() + vec2(6.0, 6.0), egui::Align2::LEFT_TOP, format!("CAMERA VIEW  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h), egui::FontId::proportional(12.0), theme::EMBER_HI);
+        painter.text(fr.left_top() + vec2(6.0, 6.0), egui::Align2::LEFT_TOP, format!("Camera view  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h), egui::FontId::proportional(12.0), theme::EMBER_HI);
         let _ = ui;
     }
 

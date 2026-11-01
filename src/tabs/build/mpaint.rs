@@ -16,7 +16,7 @@ impl BuildTab {
     fn mp_hit(&mut self, scene: &BuildScene, shared: &Shared, st: &Stroke, ray: (Vec3, Vec3)) -> Option<(picker::PickHit, TexHit)> {
         let h = self.picker.pick(scene, &st.world, &st.vis, ray.0, ray.1, &|o| o.is_mesh())?; let th = modelpaint::uv_at(scene, shared, &h)?; Some((h, th))
     }
-    fn mp_warn(&mut self) { if self.mp.warned.is_none_or(|t| t.elapsed().as_secs_f32() > 3.0) { self.mp.warned = Some(Instant::now()); self.toast("That part has no texture - use \"Make paintable\" in the LOOK tab"); } }
+    fn mp_warn(&mut self) { if self.mp.warned.is_none_or(|t| t.elapsed().as_secs_f32() > 3.0) { self.mp.warned = Some(Instant::now()); self.toast("That part has no texture - use \"Make paintable\" in the Look tab"); } }
 
     pub(super) fn mpaint_input(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, rect: Rect, ptr: Option<egui::Pos2>, hovered: bool, pressed: bool, down: bool, released: bool, mods: egui::Modifiers) {
         let inr = ptr.filter(|p| rect.contains(*p));
@@ -80,13 +80,13 @@ impl BuildTab {
                 let (sz, nm) = (self.mp.tex_size, if self.mp.name.trim().is_empty() { "skin".to_string() } else { self.mp.name.clone() });
                 match modelpaint::make_paintable(scene, cx.shared, &ids, sz, &nm) { Ok((m, _)) => { self.active_mat = Some(m); self.commit(scene, "make paintable"); self.set_tool(Tool::ModelPaint); self.toast(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())); } Err(e) => self.toast(e) }
             }
-            ui.horizontal(|ui| { if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() { self.set_tool(Tool::ModelPaint); } ui.color_edit_button_rgb(&mut self.paint_color); });
+            ui.horizontal(|ui| { if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() { self.set_tool(Tool::ModelPaint); } crate::theme::color_rgb(ui, &mut self.paint_color); });
             ui.horizontal(|ui| { ui.label("brush px"); ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0)); });
             ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.mp.erase, "erase"); ui.checkbox(&mut self.mp.mirror, "mirror X"); ui.checkbox(&mut self.mp.round, "round"); ui.checkbox(&mut self.mp.fill, "fill face"); });
-            ui.small("Alt+click picks a colour. [ ] change brush size. Ctrl+Z undoes a stroke.");
+            ui.small("Alt+click picks a color. [ ] change brush size. Ctrl+Z undoes a stroke.");
             // texture + UV layout of the active material
             let tex = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex);
-            if let Some(t) = tex { if ui.button("Fill texture with colour").clicked() { if let Some(st) = cx.shared.texture(t).cloned() { let c = self.paint_color.map(|v| (v * 255.0).round() as u8); let mut px = (*st.rgba).clone(); for p in px.chunks_exact_mut(4) { p.copy_from_slice(&[c[0], c[1], c[2], 255]); } self.mp.undo.push(vec![(t, st.rgba.clone())]); cx.shared.update_texture(t, st.w, st.h, px); } }
+            if let Some(t) = tex { if ui.button("Fill texture with color").clicked() { if let Some(st) = cx.shared.texture(t).cloned() { let c = self.paint_color.map(|v| (v * 255.0).round() as u8); let mut px = (*st.rgba).clone(); for p in px.chunks_exact_mut(4) { p.copy_from_slice(&[c[0], c[1], c[2], 255]); } self.mp.undo.push(vec![(t, st.rgba.clone())]); cx.shared.update_texture(t, st.w, st.h, px); } }
                 if let Some(tid) = self.thumb(ui.ctx(), cx.shared, t) { let side = ui.available_width().min(220.0); let (r, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
                     ui.painter().image(tid, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     let pr = ui.painter_at(r); let stroke = egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 210, 63, 150)); let mut budget = 6000usize;

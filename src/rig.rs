@@ -163,7 +163,7 @@ pub static FX: &[FxDef] = &[
     FxDef { id: "spin", label: "Spin", group: "Motion", desc: "Continuous rotation.", params: &[n("speed", "Degrees / sec", -720.0, 720.0, 1.0, 90.0), PDef { key: "about", label: "About", min: 0.0, max: 1.0, step: 1.0, def: 0.0, choice: &["pivot", "center"] }] },
     FxDef { id: "swirl", label: "Swirl", group: "Motion", desc: "Twists the middle more than the edges.", params: &[n("deg", "Twist", 0.0, 360.0, 1.0, 30.0), n("speed", "Speed", 0.05, 6.0, 0.05, 0.6)] },
     FxDef { id: "flicker", label: "Flicker (alpha)", group: "Look", desc: "Noisy opacity. Preview / sprite sheets only (glTF cannot animate opacity).", params: &[n("amp", "Depth", 0.0, 1.0, 0.01, 0.4), n("speed", "Speed", 0.5, 40.0, 0.5, 12.0)] },
-    FxDef { id: "tint", label: "Tint pulse", group: "Look", desc: "Pulses a colour over the sprite. Preview / sprite sheets only.", params: &[n("amount", "Amount", 0.0, 1.0, 0.01, 0.6), n("speed", "Speed", 0.05, 10.0, 0.05, 2.0)] },
+    FxDef { id: "tint", label: "Tint pulse", group: "Look", desc: "Pulses a color over the sprite. Preview / sprite sheets only.", params: &[n("amount", "Amount", 0.0, 1.0, 0.01, 0.6), n("speed", "Speed", 0.05, 10.0, 0.05, 2.0)] },
 ];
 pub fn fx_def(id: &str) -> Option<&'static FxDef> { FX.iter().find(|d| d.id == id) }
 impl Fx {

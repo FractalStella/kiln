@@ -206,7 +206,7 @@ impl DialogueTab {
     fn edit_in_paint(&mut self, img_id: u32, cx: &mut TabCtx) {
         let Some(im) = self.images.list.iter_mut().find(|i| i.id == img_id) else { return };
         let sid = match im.shared.filter(|s| cx.shared.texture(*s).is_some()) { Some(s) => s, None => { let s = cx.shared.add_texture(&im.name, im.w, im.h, (*im.rgba).clone()); im.shared = Some(s); im.rev = 1; s } };
-        cx.shared.request_focus(sid); request_tab("paint"); self.status = format!("Editing \"{}\" in PAINT - changes come back here automatically", im.name);
+        cx.shared.request_focus(sid); request_tab("paint"); self.status = format!("Editing \"{}\" in Paint - changes come back here automatically", im.name);
     }
     /// Pull pixels back for portraits whose shared texture was edited elsewhere (PAINT), and forget deleted ones.
     fn sync_shared(&mut self, cx: &mut TabCtx) {
@@ -263,8 +263,8 @@ impl DialogueTab {
             ui.add_space(12.0);
             if ui.small_button("Auto-layout").clicked() { self.auto_layout(); }
             if ui.small_button("Fit").clicked() { self.cv.fit_next = true; }
-            if ui.small_button("Undo").clicked() { self.do_undo(); }
-            if ui.small_button("Redo").clicked() { self.do_redo(); }
+            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo").small()).clicked() { self.do_undo(); }
+            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo").small()).clicked() { self.do_redo(); }
             ui.add_space(12.0);
             if ui.small_button("Export JSON…").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
             if ui.small_button("Import JSON…").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
@@ -339,7 +339,7 @@ impl DialogueTab {
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                         ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
                         ui.horizontal_wrapped(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
-                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("Paint").small()).on_hover_text("Edit this portrait in the PAINT tab").clicked() { edit_portrait = p.tex; } });
+                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("Paint").small()).on_hover_text("Edit this portrait in the Paint tab").clicked() { edit_portrait = p.tex; } });
                     });
                     if (i + 1) % cols == 0 { ui.end_row(); }
                 }
@@ -363,7 +363,7 @@ impl DialogueTab {
             egui::Window::new("Add expression").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
                 let p = self.pick.as_mut().unwrap();
                 ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(&mut p.name); });
-                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for (i, t) in cx.shared.textures.iter().enumerate() { if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() { p.sel = Some(i); } } if cx.shared.textures.is_empty() { ui.label(RichText::new("No shared textures yet - draw some in PAINT or GENERATE, or use Import image.").color(DIM)); } });
+                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for (i, t) in cx.shared.textures.iter().enumerate() { if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() { p.sel = Some(i); } } if cx.shared.textures.is_empty() { ui.label(RichText::new("No shared textures yet - draw some in Paint or Generate, or use Import image.").color(DIM)); } });
                 ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
                 ui.horizontal_wrapped(|ui| { if ui.button("Cancel").clicked() { close = true; } if ui.add_enabled(p.sel.is_some(), egui::Button::new("Add")).clicked() { add = true; } });
             });
@@ -396,7 +396,7 @@ impl DialogueTab {
         let face = face_tex.and_then(|t| self.images.tex(ctx, t));
         let mut delete = false; let mut ch = false; let mut structural = false;
         let n = &mut self.d.graphs[gi].nodes[ni]; let ty = n.ty; let c = ty.color();
-        ui.horizontal_wrapped(|ui| { ui.label(RichText::new(ty.label().to_uppercase()).strong().color(Color32::from_rgb(c[0], c[1], c[2]))); ui.label(RichText::new(format!(" - {}", ty.desc())).small().color(DIM)); });
+        ui.horizontal_wrapped(|ui| { ui.label(RichText::new(ty.label()).strong().color(Color32::from_rgb(c[0], c[1], c[2]))); ui.label(RichText::new(format!(" - {}", ty.desc())).small().color(DIM)); });
         match ty {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
@@ -470,10 +470,10 @@ impl DialogueTab {
     fn playtest(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let mut act: Option<u8> = None; let mut choose = None;
         egui::Frame::new().fill(crate::theme::PANEL_BG).stroke(egui::Stroke::new(2.0, FRAME)).inner_margin(8.0).show(ui, |ui| {
-            ui.set_min_height(112.0); ui.set_width(ui.available_width());
+            ui.set_min_height(if self.stage.active { 112.0 } else { 40.0 }); ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
-                if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+                if !self.stage.active { ui.label(RichText::new("Press Start to play this conversation here.").color(DIM)); }
+                if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) { let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover()); ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 ui.vertical(|ui| {
                     if self.stage.active { ui.label(RichText::new(&self.stage.who).strong().color(self.stage.color.unwrap_or(BONE))); }
                     let vis = runner::visible_len(&self.stage.full); let shown = self.stage.shown;
@@ -585,7 +585,7 @@ impl Tab for DialogueTab {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::top("dlg_bar").frame(crate::theme::bar_card()).show(ui, |ui| self.toolbar(ui));
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
-                let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => "No conversation yet - create one or load the sample.".into() };
+                let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => String::new() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
                 if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS)); }
             });
@@ -594,7 +594,7 @@ impl Tab for DialogueTab {
         self.export_window(&ctx); self.prompt_window(&ctx);
         self.flush_undo(&ctx); flush_status(&mut self.status);
     }
-    fn help(&self) -> &'static str { "Right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the PAINT tab" }
+    fn help(&self) -> &'static str { "Right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) { let n = self.d.characters.len(); let c = Character::new(&format!("Character {}", n + 1), CHAR_COLORS[n % CHAR_COLORS.len()]); self.charid = c.id.clone(); self.d.characters.push(c); }

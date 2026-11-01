@@ -62,7 +62,7 @@ impl NodesTab {
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 ui.painter().rect_stroke(r, 3.0, Stroke::new(if sel == Some(id) { 3.0 } else { 1.5 }, if sel == Some(id) { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }), egui::StrokeKind::Outside);
-                ui.painter().text(head.min + vec2(10.0, HEAD / 2.0), egui::Align2::LEFT_CENTER, d.label.to_uppercase(), egui::FontId::proportional(11.0), Color32::WHITE);
+                ui.painter().text(head.min + vec2(10.0, HEAD / 2.0), egui::Align2::LEFT_CENTER, d.label, egui::FontId::proportional(11.0), Color32::WHITE);
                 let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
                 if hr.clicked() || hr.drag_started() { sel = Some(id); }
                 if hr.dragged() { let dl = hr.drag_delta(); let n = g.node_mut(id).unwrap(); n.x += dl.x; n.y += dl.y; changed = true; }
@@ -132,7 +132,7 @@ impl Tab for NodesTab {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("nodes") {
             if kind != "graph" { continue; }
-            match parse_graph_msg(&payload) { Some((id, g)) if cx.shared.texture(id).is_some() => { anim::store_set(id, Some(g)); self.sel_tex = Some(id); self.sel_node = None; self.scene = Rect::ZERO; self.status = "Loaded animation from PAINT".into(); } _ => self.status = "Could not load the animation sent from PAINT".into() }
+            match parse_graph_msg(&payload) { Some((id, g)) if cx.shared.texture(id).is_some() => { anim::store_set(id, Some(g)); self.sel_tex = Some(id); self.sel_node = None; self.scene = Rect::ZERO; self.status = "Loaded animation from Paint".into(); } _ => self.status = "Could not load the animation sent from Paint".into() }
         }
         if self.sel_tex.is_some_and(|id| cx.shared.texture(id).is_none()) { self.sel_tex = None; }
         if self.sel_tex.is_none() { self.sel_tex = cx.shared.textures.first().map(|t| t.id); }
@@ -142,7 +142,7 @@ impl Tab for NodesTab {
             ui::section(ui, "1. Pick a texture", true, |ui| {
                 egui::ScrollArea::vertical().id_salt("nd_tex").max_height(260.0).show(ui, |ui| {
                     for t in &cx.shared.textures { let has = anim::store_get(t.id).is_some(); if ui.selectable_label(self.sel_tex == Some(t.id), format!("{} ({}px){}", t.name, t.w, if has { "  [anim]" } else { "" })).clicked() { self.sel_tex = Some(t.id); self.sel_node = None; self.scene = Rect::ZERO; } }
-                    if cx.shared.textures.is_empty() { ui::hint(ui, "No textures yet - create one in GENERATE, PATTERNS or PAINT."); }
+                    if cx.shared.textures.is_empty() { ui::hint(ui, "No textures yet - create one in Generate, Patterns or Paint."); }
                 });
             });
             ui::section(ui, "2. Start from a preset", true, |ui| {
@@ -184,7 +184,7 @@ impl Tab for NodesTab {
                 ui::hint(ui, "drag the header to move - Del removes - scroll/drag background to pan, ctrl+scroll zooms");
             } else { ui::hint(ui, "Choose a texture and a preset to create an animation graph."); }
         }); });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(227, 216, 186).gamma_multiply(0.18))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(crate::theme::PANEL_BG)).show(ui, |ui| {
             match graph.as_mut() {
                 Some(g) => { let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
                 None => { let r = ui.max_rect(); if self.sel_tex.is_some() { crate::theme::empty_state(ui, r, "Pick a preset", "Choose an animation on the left (Scroll, Water, Flicker...) or start Empty and wire your own.", &[]); }

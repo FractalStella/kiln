@@ -71,7 +71,7 @@ pub fn presets() -> Vec<(&'static str, &'static str, Vec<Fx>)> {
         ("Noisy room rescue", "strong noise reduction + gate", vec![Fx::new(Trim), Fx::with(HighPass, &[100.0]), Fx::with(Denoise, &[28.0, 5.0, 0.7]), Fx::with(Gate, &[-45.0, 30.0, 150.0]), Fx::new(DeEss), Fx::new(Comp), Fx::with(NormLoud, &[-16.0, -1.0])]),
         ("Telephone / radio", "band-limited, crunchy", vec![Fx::with(HighPass, &[350.0]), Fx::with(LowPass, &[3400.0]), Fx::with(Eq, &[-6.0, 6.0, 1500.0, -6.0]), Fx::with(Comp, &[-25.0, 8.0, 3.0, 80.0, 6.0]), Fx::with(NormLoud, &[-16.0, -1.0])]),
         ("Big monster", "low and roomy (pair with the pitch slider)", vec![Fx::new(HighPass), Fx::with(Eq, &[6.0, -3.0, 800.0, -4.0]), Fx::with(Comp, &[-24.0, 4.0, 10.0, 150.0, 4.0]), Fx::with(Reverb, &[0.7, 0.25]), Fx::with(NormLoud, &[-16.0, -1.0])]),
-        ("Peak only (-1 dB)", "no colouring, just level", vec![Fx::new(NormPeak)]),
+        ("Peak only (-1 dB)", "no coloring, just level", vec![Fx::new(NormPeak)]),
     ]
 }
 

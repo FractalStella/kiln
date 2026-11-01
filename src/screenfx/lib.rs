@@ -20,7 +20,7 @@ pub static TEMPLATES: &[Template] = &[
         params: &[fp("length", "Ray length", 0.1, 1.5, 0.95), fp("decay", "Decay", 0.85, 1.0, 0.97), fp("weight", "Intensity", 0.0, 4.0, 2.0), fp("threshold", "Bright threshold", 0.0, 1.0, 0.7),
             fp("sky", "Light through gaps", 0.0, 3.0, 0.6), fp("falloff", "Falloff from light", 0.0, 6.0, 1.8), fp("sun", "Light disc size", 0.0, 0.3, 0.05),
             fp("shimmer", "Ray shimmer (0 = steady)", 0.0, 1.0, 0.45), fp("rays", "Ray count", 3.0, 60.0, 14.0), fp("flow", "Shimmer speed (cycles/s)", 0.0, 2.0, 0.15),
-            fp("sweep", "Sweep angle (deg)", 0.0, 30.0, 3.0), fp("sweep_speed", "Sweep speed (cycles/s)", 0.0, 1.0, 0.06), fp("pulse", "Light pulse", 0.0, 0.9, 0.12), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 2.0, 0.25), cp("tint", "Light colour", [1.0, 0.86, 0.55])],
+            fp("sweep", "Sweep angle (deg)", 0.0, 30.0, 3.0), fp("sweep_speed", "Sweep speed (cycles/s)", 0.0, 1.0, 0.06), fp("pulse", "Light pulse", 0.0, 0.9, 0.12), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 2.0, 0.25), cp("tint", "Light color", [1.0, 0.86, 0.55])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y;
@@ -68,7 +68,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template { id: "lens_flare", label: "Lens flare", group: "Light", uses_light: true, light: [0.78, 0.2],
         desc: "Core glow, anamorphic streak and ghost rings along the line through the screen centre. Position with the light handle; pulse and wobble make it live.",
         params: &[fp("intensity", "Intensity", 0.0, 3.0, 1.0), fp("glow", "Core glow", 0.0, 3.0, 1.0), fp("streak", "Streak", 0.0, 3.0, 1.0), fp("ghosts", "Ghosts", 0.0, 6.0, 4.0), fp("spacing", "Ghost spacing", 0.2, 2.0, 0.7),
-            fp("pulse", "Pulse", 0.0, 0.9, 0.1), fp("wobble", "Ghost wobble", 0.0, 0.3, 0.02), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.4), cp("tint", "Colour", [1.0, 0.9, 0.75])],
+            fp("pulse", "Pulse", 0.0, 0.9, 0.1), fp("wobble", "Ghost wobble", 0.0, 0.3, 0.02), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.4), cp("tint", "Color", [1.0, 0.9, 0.75])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 axis = vec2(0.5) - LIGHT; vec3 acc = vec3(0.0);
@@ -93,7 +93,7 @@ vec4 effect(vec2 uv, vec4 c) {
         desc: "Parallel shafts of sunlight as if cast through window panes, with drifting haze. The light point is the window position. The beams sway, shimmer and drift.",
         params: &[fp("angle", "Angle", -80.0, 80.0, 28.0), fp("count", "Beam count", 1.0, 16.0, 5.0), fp("width", "Beam width", 0.05, 0.95, 0.45), fp("soft", "Softness", 0.01, 0.8, 0.25), fp("falloff", "Length falloff", 0.0, 4.0, 0.9),
             fp("haze", "Haze", 0.0, 1.0, 0.5), fp("drift", "Drift speed", 0.0, 2.0, 0.3), fp("intensity", "Intensity", 0.0, 3.0, 1.3),
-            fp("sway", "Sway angle (deg)", 0.0, 30.0, 4.0), fp("sway_speed", "Sway speed (cycles/s)", 0.0, 1.0, 0.07), fp("shimmer", "Beam shimmer", 0.0, 1.0, 0.25), fp("flow", "Shimmer speed (cycles/s)", 0.0, 2.0, 0.3), cp("tint", "Colour", [1.0, 0.85, 0.55])],
+            fp("sway", "Sway angle (deg)", 0.0, 30.0, 4.0), fp("sway_speed", "Sway speed (cycles/s)", 0.0, 1.0, 0.07), fp("shimmer", "Beam shimmer", 0.0, 1.0, 0.25), fp("flow", "Shimmer speed (cycles/s)", 0.0, 2.0, 0.3), cp("tint", "Color", [1.0, 0.85, 0.55])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 d = vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y);
@@ -111,7 +111,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template { id: "sparkles", label: "Sparkles / twinkle", group: "Light", uses_light: false, light: [0.5, 0.5],
         desc: "Four-point star glints that twinkle in and out, optionally only on bright parts of the image. Big glints are never cut off at their cell.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.005, 0.08, 0.025), fp("speed", "Twinkle speed", 0.1, 6.0, 1.5), fp("gate", "Only on bright parts", 0.0, 1.0, 0.0), fp("thr", "Bright threshold", 0.0, 1.0, 0.6), fp("intensity", "Intensity", 0.0, 3.0, 1.3),
-            fp("sharp", "Twinkle sharpness", 1.0, 8.0, 3.0), fp("rot", "Star rotation (deg)", 0.0, 45.0, 0.0), cp("tint", "Colour", [1.0, 0.95, 0.75])],
+            fp("sharp", "Twinkle sharpness", 1.0, 8.0, 3.0), fp("rot", "Star rotation (deg)", 0.0, 45.0, 0.0), cp("tint", "Color", [1.0, 0.95, 0.75])],
         code: r##"
 float spark_layer(vec2 uv, float asp, float sc, float seed, float kk) {
   float s2 = sc * kk;
@@ -166,7 +166,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template { id: "rain", label: "Rain", group: "Weather", uses_light: false, light: [0.5, 0.5],
         desc: "Falling rain streaks in up to three depth layers, computed analytically in the shader. Long streaks run through the neighbouring cells so they never cut off.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.55), fp("speed", "Fall speed", 0.1, 5.0, 1.6), fp("angle", "Slant (deg)", -45.0, 45.0, 10.0), fp("length", "Streak length", 0.05, 1.0, 0.4), fp("thick", "Thickness", 0.05, 1.0, 0.3),
-            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.55), fp("gust", "Wind gusts (deg)", 0.0, 30.0, 0.0), fp("gust_speed", "Gust speed (cycles/s)", 0.0, 1.0, 0.15), cp("tint", "Colour", [0.75, 0.82, 1.0])],
+            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.55), fp("gust", "Wind gusts (deg)", 0.0, 30.0, 0.0), fp("gust_speed", "Gust speed (cycles/s)", 0.0, 1.0, 0.15), cp("tint", "Color", [0.75, 0.82, 1.0])],
         code: r##"
 float rain_layer(vec2 uv, float asp, float sc, float spd, float ang, float seed) {
   vec2 p = rot2(vec2(uv.x * asp, uv.y), ang);
@@ -197,7 +197,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template { id: "snow", label: "Snow", group: "Weather", uses_light: false, light: [0.5, 0.5],
         desc: "Drifting snowflakes in several depth layers. Flakes are drawn from the neighbouring cells too, so even the biggest flakes are never cut off.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.6), fp("size", "Flake size", 0.005, 0.08, 0.03), fp("speed", "Fall speed", 0.0, 3.0, 0.5), fp("sway", "Sway", 0.0, 2.0, 0.6), fp("sway_speed", "Sway speed", 0.0, 4.0, 1.0), fp("wind", "Wind (+ right)", -2.0, 2.0, 0.1), fp("gust", "Wind gusts", 0.0, 1.0, 0.3),
-            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.9), cp("tint", "Colour", [1.0, 1.0, 1.0])],
+            fp("layers", "Depth layers", 1.0, 3.0, 3.0), fp("intensity", "Opacity", 0.0, 1.0, 0.9), cp("tint", "Color", [1.0, 1.0, 1.0])],
         code: r##"
 float snow_layer(vec2 uv, float asp, float sc, float spd, float seed, float kk) {
   float s2 = sc * kk;
@@ -232,7 +232,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(vec4(c_tint * al, al), c);
 }"## },
     Template { id: "petals", label: "Falling petals / leaves", group: "Weather", uses_light: false, light: [0.5, 0.5],
-        desc: "Tumbling petals or leaves drifting down on the wind. Pick two colours for the palette (sakura, autumn leaves...). Big petals overlap neighbouring cells instead of being cut off.",
+        desc: "Tumbling petals or leaves drifting down on the wind. Pick two colors for the palette (sakura, autumn leaves...). Big petals overlap neighbouring cells instead of being cut off.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.45), fp("size", "Size", 0.01, 0.12, 0.05), fp("speed", "Fall speed", 0.0, 2.0, 0.3), fp("wind", "Wind", -1.5, 1.5, 0.25), fp("gust", "Wind gusts", 0.0, 1.0, 0.3), fp("sway", "Sway", 0.0, 2.0, 0.8), fp("sway_speed", "Sway speed", 0.0, 4.0, 1.0), fp("spin", "Spin", 0.0, 6.0, 1.6),
             fp("flutter", "3D flutter", 0.0, 1.0, 0.7), fp("layers", "Depth layers", 1.0, 3.0, 2.0), cp("a", "Colour A", [1.0, 0.62, 0.74]), cp("b", "Colour B", [1.0, 0.88, 0.92])],
         code: r##"
@@ -277,7 +277,7 @@ vec4 effect(vec2 uv, vec4 c) {
     Template { id: "dust", label: "Dust motes", group: "Weather", uses_light: true, light: [0.8, 0.1],
         desc: "Soft floating particles that twinkle and glow brighter near the light point. Drift direction, wandering and twinkle are adjustable.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.5), fp("size", "Size", 0.004, 0.05, 0.014), fp("speed", "Drift speed", 0.0, 1.0, 0.08), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 110.0), fp("turb", "Wandering", 0.0, 2.0, 0.4), fp("twinkle", "Twinkle", 0.0, 1.0, 0.7), fp("twinkle_speed", "Twinkle speed", 0.0, 4.0, 1.0),
-            fp("beam", "Brighter near light", 0.0, 3.0, 1.2), fp("intensity", "Intensity", 0.0, 3.0, 1.2), cp("tint", "Colour", [1.0, 0.9, 0.7])],
+            fp("beam", "Brighter near light", 0.0, 3.0, 1.2), fp("intensity", "Intensity", 0.0, 3.0, 1.2), cp("tint", "Color", [1.0, 0.9, 0.7])],
         code: r##"
 float mote_layer(vec2 uv, float asp, float sc, float seed, float kk) {
   float s2 = sc * kk;
@@ -312,7 +312,7 @@ vec4 effect(vec2 uv, vec4 c) {
     // ------------------------------------------------------------------ Atmosphere
     Template { id: "fog", label: "Drifting fog / mist", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
         desc: "Animated noise fog that rolls across the scene; optionally hugging the ground. Pick the drift direction and how much the banks churn.",
-        params: &[fp("density", "Density", 0.0, 1.5, 0.6), fp("scale", "Scale", 0.5, 8.0, 2.4), fp("speed", "Drift speed", 0.0, 1.0, 0.06), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 22.0), fp("turb", "Turbulence (churn)", 0.0, 2.0, 1.0), fp("ground", "Ground fog", 0.0, 1.0, 0.0), fp("height", "Ground height", 0.05, 1.0, 0.5), cp("tint", "Colour", [0.78, 0.82, 0.9])],
+        params: &[fp("density", "Density", 0.0, 1.5, 0.6), fp("scale", "Scale", 0.5, 8.0, 2.4), fp("speed", "Drift speed", 0.0, 1.0, 0.06), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 22.0), fp("turb", "Turbulence (churn)", 0.0, 2.0, 1.0), fp("ground", "Ground fog", 0.0, 1.0, 0.0), fp("height", "Ground height", 0.05, 1.0, 0.5), cp("tint", "Color", [0.78, 0.82, 0.9])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 q = vec2(uv.x * asp, uv.y) * p_scale; float t = TIME * p_speed;
@@ -329,7 +329,7 @@ vec4 effect(vec2 uv, vec4 c) {
         desc: "Warm, soft wisps of vapour that rise and curl, like body heat or a hot bath. With 'Rise from the picture' up, the mist only forms above the opaque shapes below the effect (a body, a cup, a vent); at 0 it fills the whole frame. Put it on an effect layer above the characters, and draw a mask on that layer (Mask tool, K) to say where the mist appears and where it does not.",
         params: &[fp("density", "Density", 0.0, 1.5, 0.7), fp("scale", "Wisp size (higher = smaller)", 1.0, 10.0, 3.2), fp("stretch", "Height (lower = taller wisps)", 0.2, 3.0, 0.6), fp("speed", "Rise speed", 0.0, 1.0, 0.12),
             fp("curl", "Curl / sway", 0.0, 2.0, 1.0), fp("cutoff", "Thickness (higher = thinner)", 0.2, 0.8, 0.42), fp("soft", "Softness", 0.05, 0.6, 0.3), fp("follow", "Rise from the picture", 0.0, 1.0, 0.7), fp("reach", "Rise height", 0.5, 4.0, 2.0),
-            cp("tint", "Colour", [0.97, 0.93, 0.95])],
+            cp("tint", "Color", [0.97, 0.93, 0.95])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float t = TIME * p_speed;
@@ -431,7 +431,7 @@ vec4 effect(vec2 uv, vec4 c) {
     // ------------------------------------------------------------------ Lens & camera
     Template { id: "vignette", label: "Vignette", group: "Lens & camera", uses_light: false, light: [0.5, 0.5],
         desc: "Darkens (or tints) the edges of the frame.",
-        params: &[fp("amount", "Amount", 0.0, 1.0, 0.6), fp("size", "Size", 0.0, 1.2, 0.55), fp("soft", "Softness", 0.01, 1.0, 0.5), fp("round", "Roundness", 0.0, 1.0, 1.0), cp("tint", "Colour", [0.0, 0.0, 0.0])],
+        params: &[fp("amount", "Amount", 0.0, 1.0, 0.6), fp("size", "Size", 0.0, 1.2, 0.55), fp("soft", "Softness", 0.01, 1.0, 0.5), fp("round", "Roundness", 0.0, 1.0, 1.0), cp("tint", "Color", [0.0, 0.0, 0.0])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; vec2 q = (uv - vec2(0.5)) * 2.0; q.x = q.x * mix(1.0, asp, p_round);
@@ -440,7 +440,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return c * (1.0 - v) + vec4(c_tint * v, v);
 }"## },
     Template { id: "chroma", label: "Chromatic aberration", group: "Lens & camera", uses_light: false, light: [0.5, 0.5],
-        desc: "Splits the colour channels apart towards the edges, like a cheap lens.",
+        desc: "Splits the color channels apart towards the edges, like a cheap lens.",
         params: &[fp("amount", "Amount", 0.0, 0.05, 0.008), ch("mode", "Direction", &["Radial", "Horizontal"], 0.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
@@ -528,7 +528,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return r * inside + vec4(0.0, 0.0, 0.0, 1.0) * (1.0 - inside);
 }"## },
     Template { id: "glitch", label: "Glitch / RGB split", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Random horizontal slices jump sideways and the colour channels tear apart. Changes per second = new glitch pattern rate; Bursts make it come in short fits with quiet gaps.",
+        desc: "Random horizontal slices jump sideways and the color channels tear apart. Changes per second = new glitch pattern rate; Bursts make it come in short fits with quiet gaps.",
         params: &[fp("amount", "Amount", 0.0, 1.0, 0.45), fp("blocks", "Slices", 4.0, 60.0, 16.0), fp("speed", "Changes per second", 1.0, 30.0, 8.0), fp("split", "RGB split", 0.0, 0.05, 0.008), fp("burst", "Quiet gaps (0 = constant)", 0.0, 0.95, 0.0), fp("split_sway", "RGB split sway", 0.0, 1.0, 0.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
@@ -545,7 +545,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return r + vec4(vec3(n * 0.25 * p_amount), n * 0.25 * p_amount * 0.5);
 }"## },
     Template { id: "vhs", label: "VHS tape", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Tape wobble, rolling tracking error, colour bleed, noise and scanlines. Roll speed sets how fast the tracking band travels.",
+        desc: "Tape wobble, rolling tracking error, color bleed, noise and scanlines. Roll speed sets how fast the tracking band travels.",
         params: &[fp("wobble", "Wobble", 0.0, 0.02, 0.004), fp("track", "Tracking error", 0.0, 1.0, 0.5), fp("roll", "Tracking roll speed", 0.0, 1.0, 0.12), fp("chroma", "Colour bleed", 0.0, 0.02, 0.005), fp("noise", "Tape noise", 0.0, 1.0, 0.35), fp("scan", "Scanlines", 0.0, 1.0, 0.25)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
@@ -565,7 +565,7 @@ vec4 effect(vec2 uv, vec4 c) {
   return vec4(max(r.rgb * sl + vec3(nz), vec3(0.0)), r.a);
 }"## },
     Template { id: "posterize", label: "Posterize", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
-        desc: "Reduces the number of colour levels, with optional ordered dithering.",
+        desc: "Reduces the number of color levels, with optional ordered dithering.",
         params: &[fp("levels", "Levels", 2.0, 32.0, 5.0), fp("dither", "Dither", 0.0, 1.0, 0.4), ch("mode", "Apply to", &["Each channel", "Brightness only"], 0.0)],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
@@ -601,8 +601,8 @@ vec4 effect(vec2 uv, vec4 c) {
   return vec4(sat3(col) * c.a, c.a);
 }"## },
     Template { id: "tint_emit", label: "Tint / emission pulse", group: "Color", uses_light: false, light: [0.5, 0.5],
-        desc: "Multiplies the picture by a colour or adds a pulsing emissive glow (2D take on a shader's emission).",
-        params: &[ch("mode", "Mode", &["Multiply", "Add (emission)"], 1.0), fp("energy", "Energy", 0.0, 8.0, 1.0), fp("pulse", "Pulse", 0.0, 1.0, 0.0), fp("speed", "Pulse speed (rad/s)", 0.0, 20.0, 3.0), cp("tint", "Colour", [1.0, 0.42, 0.1])],
+        desc: "Multiplies the picture by a color or adds a pulsing emissive glow (2D take on a shader's emission).",
+        params: &[ch("mode", "Mode", &["Multiply", "Add (emission)"], 1.0), fp("energy", "Energy", 0.0, 8.0, 1.0), fp("pulse", "Pulse", 0.0, 1.0, 0.0), fp("speed", "Pulse speed (rad/s)", 0.0, 20.0, 3.0), cp("tint", "Color", [1.0, 0.42, 0.1])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float pu = 1.0 - p_pulse + p_pulse * (0.5 + 0.5 * sinr(TIME * p_speed));
@@ -611,11 +611,11 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     // ------------------------------------------------------------------ Stylize
     Template { id: "manga", label: "Manga / screentone ink", group: "Stylize", uses_light: false, light: [0.5, 0.5],
-        desc: "Turns everything below into a black-and-white manga panel: inked outlines from the picture's edges, screentone dots for the mid tones, hatching or solid ink for the shadows and a paper grain. Put it on an effect layer above the background layers (characters above it stay in colour).",
+        desc: "Turns everything below into a black-and-white manga panel: inked outlines from the picture's edges, screentone dots for the mid tones, hatching or solid ink for the shadows and a paper grain. Put it on an effect layer above the background layers (characters above it stay in color).",
         params: &[fp("lines", "Ink lines", 0.0, 1.0, 1.0), fp("edge", "Line sensitivity (lower = more lines)", 0.02, 0.8, 0.18), fp("line", "Line width (px)", 0.5, 4.0, 1.2),
             fp("dot", "Screentone size (px)", 2.0, 24.0, 6.0), fp("angle", "Screentone angle", 0.0, 90.0, 45.0), fp("white", "Paper above (lightness)", 0.0, 0.8, 0.22), fp("black", "Solid shadow below", 0.3, 1.0, 0.78),
             ch("shadow", "Shadows", &["Solid ink", "Hatching", "Cross-hatching"], 1.0), fp("hatch_w", "Hatch spacing (px)", 2.0, 16.0, 4.0),
-            fp("contrast", "Contrast", 0.3, 3.0, 1.3), fp("bright", "Brightness", -0.5, 0.5, 0.05), fp("color", "Keep colour", 0.0, 1.0, 0.0), fp("grain", "Paper grain", 0.0, 0.3, 0.05),
+            fp("contrast", "Contrast", 0.3, 3.0, 1.3), fp("bright", "Brightness", -0.5, 0.5, 0.05), fp("color", "Keep color", 0.0, 1.0, 0.0), fp("grain", "Paper grain", 0.0, 0.3, 0.05),
             cp("paper", "Paper", [0.97, 0.95, 0.9]), cp("ink", "Ink", [0.06, 0.06, 0.08])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
@@ -655,8 +655,8 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     // ------------------------------------------------------------------ Layer
     Template { id: "outline", label: "Outline / edge glow", group: "Layer", uses_light: false, light: [0.5, 0.5],
-        desc: "Draws a coloured outline around the opaque shapes. Best on an effect layer, or on a layer with transparent margins.",
-        params: &[fp("width", "Width (screen height)", 0.0005, 0.03, 0.004), fp("opacity", "Opacity", 0.0, 1.0, 1.0), cp("tint", "Colour", [1.0, 0.45, 0.15])],
+        desc: "Draws a colored outline around the opaque shapes. Best on an effect layer, or on a layer with transparent margins.",
+        params: &[fp("width", "Width (screen height)", 0.0005, 0.03, 0.004), fp("opacity", "Opacity", 0.0, 1.0, 1.0), cp("tint", "Color", [1.0, 0.45, 0.15])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float mx = 0.0;
@@ -669,7 +669,7 @@ vec4 effect(vec2 uv, vec4 c) {
 }"## },
     Template { id: "drop_shadow", label: "Drop shadow", group: "Layer", uses_light: false, light: [0.5, 0.5],
         desc: "A soft shadow offset behind the shapes. Best on an effect layer, or on a layer with transparent margins.",
-        params: &[fp("ox", "Offset X (screen height)", -0.1, 0.1, 0.012), fp("oy", "Offset Y", -0.1, 0.1, 0.02), fp("blur", "Blur", 0.0, 0.08, 0.012), fp("spread", "Spread", 0.0, 2.0, 0.3), fp("opacity", "Opacity", 0.0, 1.0, 0.6), cp("tint", "Colour", [0.0, 0.0, 0.0])],
+        params: &[fp("ox", "Offset X (screen height)", -0.1, 0.1, 0.012), fp("oy", "Offset Y", -0.1, 0.1, 0.02), fp("blur", "Blur", 0.0, 0.08, 0.012), fp("spread", "Spread", 0.0, 2.0, 0.3), fp("opacity", "Opacity", 0.0, 1.0, 0.6), cp("tint", "Color", [0.0, 0.0, 0.0])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float acc = 0.0;
@@ -681,8 +681,8 @@ vec4 effect(vec2 uv, vec4 c) {
   return over(c, vec4(c_tint * sh, sh));
 }"## },
     Template { id: "outer_glow", label: "Outer glow", group: "Layer", uses_light: false, light: [0.5, 0.5],
-        desc: "A soft coloured halo around the shapes. Best on an effect layer, or on a layer with transparent margins. Pulse makes it breathe.",
-        params: &[fp("radius", "Radius (screen height)", 0.002, 0.12, 0.025), fp("intensity", "Intensity", 0.0, 4.0, 1.5), fp("pulse", "Pulse", 0.0, 0.9, 0.0), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.5), cp("tint", "Colour", [0.4, 0.8, 1.0])],
+        desc: "A soft colored halo around the shapes. Best on an effect layer, or on a layer with transparent margins. Pulse makes it breathe.",
+        params: &[fp("radius", "Radius (screen height)", 0.002, 0.12, 0.025), fp("intensity", "Intensity", 0.0, 4.0, 1.5), fp("pulse", "Pulse", 0.0, 0.9, 0.0), fp("pulse_speed", "Pulse speed (cycles/s)", 0.0, 4.0, 0.5), cp("tint", "Color", [0.4, 0.8, 1.0])],
         code: r##"
 vec4 effect(vec2 uv, vec4 c) {
   float asp = RES.x / RES.y; float acc = 0.0;

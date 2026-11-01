@@ -10,15 +10,15 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Pa
 #[derive(Clone, Copy, PartialEq, Eq)] enum Tool { Pencil, Soft, Eraser, Fill, Recolor, Line, Rect, Ellipse, Stamp, Spray, Dither, Hatch, Shade, Smudge, Picker, Pattern }
 /// (tool, label, key, what it does). Letters shared with PAINT pick the same tool there (B E G I L R O S D); the others use letters PAINT leaves free.
 const TOOLS: &[(Tool, &str, char, &str)] = &[
-    (Tool::Pencil, "Pencil", 'B', "Hard pixels in the primary colour (right mouse: secondary)"), (Tool::Soft, "Airbrush", 'A', "Soft round brush that builds up colour with a falloff - good on big cells"),
-    (Tool::Eraser, "Eraser", 'E', "Makes pixels transparent"), (Tool::Smudge, "Smudge", 'U', "Drags colours along the stroke"),
+    (Tool::Pencil, "Pencil", 'B', "Hard pixels in the primary color (right mouse: secondary)"), (Tool::Soft, "Airbrush", 'A', "Soft round brush that builds up color with a falloff - good on big cells"),
+    (Tool::Eraser, "Eraser", 'E', "Makes pixels transparent"), (Tool::Smudge, "Smudge", 'U', "Drags colors along the stroke"),
     (Tool::Line, "Line", 'L', "Straight line"), (Tool::Rect, "Rect", 'R', "Rectangle, Shift = filled"), (Tool::Ellipse, "Ellipse", 'O', "Ellipse, Shift = filled"), (Tool::Stamp, "Stamp", 'K', "HD shapes at any size / angle (drag to scatter), or the pixel motifs"),
     (Tool::Pattern, "Pattern", 'P', "Paints a repeating pattern (stripes, dots, scales...) that stays seamless across the tile"),
     (Tool::Spray, "Spray", 'S', "Random speckles around the cursor"), (Tool::Dither, "Dither", 'D', "Ordered Bayer dither at the chosen density"), (Tool::Hatch, "Hatch", 'N', "Diagonal hatching lines at the chosen spacing"),
-    (Tool::Fill, "Fill", 'G', "Flood fill the connected area (follows the tiling, half-drop / brick included)"), (Tool::Recolor, "Recolor", 'C', "Replace every pixel of the clicked colour with the primary"),
-    (Tool::Shade, "Shade", 'W', "Lighten what is there (right mouse darkens), once per stroke"), (Tool::Picker, "Picker", 'I', "Pick a colour (or hold Alt / hold I with any tool)"),
+    (Tool::Fill, "Fill", 'G', "Flood fill the connected area (follows the tiling, half-drop / brick included)"), (Tool::Recolor, "Recolor", 'C', "Replace every pixel of the clicked color with the primary"),
+    (Tool::Shade, "Shade", 'W', "Lighten what is there (right mouse darkens), once per stroke"), (Tool::Picker, "Picker", 'I', "Pick a color (or hold Alt / hold I with any tool)"),
 ];
-const TOOL_GROUPS: &[(&str, &[Tool])] = &[("Draw", &[Tool::Pencil, Tool::Soft, Tool::Eraser, Tool::Smudge]), ("Shapes", &[Tool::Line, Tool::Rect, Tool::Ellipse, Tool::Stamp]), ("Texture", &[Tool::Spray, Tool::Dither, Tool::Hatch, Tool::Pattern]), ("Colour", &[Tool::Fill, Tool::Recolor, Tool::Shade, Tool::Picker])];
+const TOOL_GROUPS: &[(&str, &[Tool])] = &[("Draw", &[Tool::Pencil, Tool::Soft, Tool::Eraser, Tool::Smudge]), ("Shapes", &[Tool::Line, Tool::Rect, Tool::Ellipse, Tool::Stamp]), ("Texture", &[Tool::Spray, Tool::Dither, Tool::Hatch, Tool::Pattern]), ("Color", &[Tool::Fill, Tool::Recolor, Tool::Shade, Tool::Picker])];
 fn tool_info(t: Tool) -> &'static (Tool, &'static str, char, &'static str) { TOOLS.iter().find(|x| x.0 == t).unwrap_or(&TOOLS[0]) }
 const BAYER: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 const CELLS: &[u32] = &[8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048];
@@ -431,7 +431,7 @@ impl PatternsTab {
                             ui.label(egui::RichText::new(hd::HD[d.hds].0).strong());
                             let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(crate::theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); ui.checkbox(&mut d.st_flip, "mirror"); });
                             ui.horizontal_wrapped(|ui| { ui.add(crate::theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if ui.small_button("+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
-                            ui.add(crate::theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("outline")).on_hover_text("Ring around the shape in the other colour");
+                            ui.add(crate::theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("outline")).on_hover_text("Ring around the shape in the other color");
                             ui.separator(); ui.label(egui::RichText::new("Drag to scatter").small().weak());
                             ui.add(crate::theme::slider(&mut d.st_space, 0.0..=3.0).text("spacing")).on_hover_text("0 = one stamp per click. Otherwise one stamp every (spacing x size) px along the drag");
                             if d.st_space > 0.0 { ui.add(crate::theme::slider(&mut d.st_jrot, 0.0..=180.0).suffix(" deg").text("random turn")); ui.add(crate::theme::slider(&mut d.st_jsize, 0.0..=0.8).text("random size")); ui.add(crate::theme::slider(&mut d.st_jpos, 0.0..=1.5).text("spread")); }
@@ -439,17 +439,17 @@ impl PatternsTab {
                         } else {
                             ui.horizontal_wrapped(|ui| { for (i, s) in defs::STAMPS.iter().enumerate() { if ui.selectable_label(d.stamp == i, s.0).clicked() { d.stamp = i; } } });
                             ui.horizontal_wrapped(|ui| { if ui.button("Rotate").clicked() { d.srot = (d.srot + 1) % 4; } ui.checkbox(&mut d.sflip, "flip"); ui.label("scale"); ui.add(crate::theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
-                            ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colours", d.srot * 90));
+                            ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colors", d.srot * 90));
                         }
                     }
                     Tool::Pattern => { pattern_ui(ui, d); }
-                    Tool::Fill => { ui.checkbox(&mut d.fill_pat, "fill with a pattern"); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one colour; continues across tile edges the way the tiles repeat."); }
-                    Tool::Recolor => ui::hint(ui, "Swaps every pixel of the clicked colour for the primary (right mouse: secondary)."),
+                    Tool::Fill => { ui.checkbox(&mut d.fill_pat, "fill with a pattern"); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one color; continues across tile edges the way the tiles repeat."); }
+                    Tool::Recolor => ui::hint(ui, "Swaps every pixel of the clicked color for the primary (right mouse: secondary)."),
                     Tool::Picker => ui::hint(ui, "Left click: primary - right click: secondary. Hold Alt or I to pick with any tool."),
                     _ => {}
                 }
                 if d.freehand() { ui.add(crate::theme::slider(&mut d.stab, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)).text("stabilizer")).on_hover_text("Smooths shaky strokes: the brush follows the pointer on a string and only moves once it is pulled taut. Higher = smoother, more lag"); }
-                ui::hint(ui, "Right mouse = secondary colour (Shade: darken). Hold Alt or I to pick a colour. [ ] size, X swap colours, Ctrl+Z undo.");
+                ui::hint(ui, "Right mouse = secondary color (Shade: darken). Hold Alt or I to pick a color. [ ] size, X swap colors, Ctrl+Z undo.");
             });
             ui::section(ui, "Symmetry & tiling", true, |ui| {
                 egui::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(200.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { ui.selectable_value(&mut d.sym, i, s.1); } });
@@ -491,7 +491,7 @@ impl PatternsTab {
                 if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
                 ui.horizontal_wrapped(|ui| { if ui.button("+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if ui.button("Clear").clicked() { d.palette.clear(); } });
                 ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
-                    if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_hover_text("Keep these colours under 'Your palettes' (saved with the project)").clicked() {
+                    if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
                         let nm = if d.pal_name.trim().is_empty() { format!("Palette {}", d.custom.len() + 1) } else { d.pal_name.trim().to_string() }; d.custom.retain(|c| c.0 != nm); d.custom.push((nm, d.palette.clone())); d.pal_name.clear(); } });
                 ui::hint(ui, "click: primary - right-click: secondary - shift-click: remove");
             });
@@ -516,7 +516,7 @@ impl PatternsTab {
         }); }));
         egui::Panel::top("pd_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal(|ui| {
             if ui.button("Recentre (F)").clicked() { self.d.fit = true; } ui.checkbox(&mut self.cube_on, "3D cube"); ui.separator(); let n = self.d.n;
-            ui.weak(format!("{n}x{n} tile · {} · zoom {:.1}x", SYMS[self.d.sym].1, self.d.zoom)).on_hover_text("Wheel zooms, middle-drag or Space+drag pans, hold Alt or I to pick a colour"); }); });
+            ui.weak(format!("{n}x{n} tile · {} · zoom {:.1}x", SYMS[self.d.sym].1, self.d.zoom)).on_hover_text("Wheel zooms, middle-drag or Space+drag pans, hold Alt or I to pick a color"); }); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
             let cw = 260.0f32; let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_d.graph.clone(), self.anim_d.t, self.cube_on);
             ui.horizontal_top(|ui| {
@@ -641,7 +641,7 @@ impl PatternsTab {
     fn generate_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.thumbs.new_frame(); let np = self.np();
         egui::Panel::left("pg_left").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for (grp, title, sub) in [(Some(Group::Patterns), "PATTERNS", "seamless tiles"), (Some(Group::Motifs), "MOTIFS", "scatter pixel motifs"), (None, "FILTERS", "work on an existing texture")] {
+            for (grp, title, sub) in [(Some(Group::Patterns), "Patterns", "seamless tiles"), (Some(Group::Motifs), "MOTIFS", "scatter pixel motifs"), (None, "FILTERS", "work on an existing texture")] {
                 ui.add_space(4.0); ui.label(egui::RichText::new(title).strong()); ui::hint(ui, sub);
                 if let Some(gp) = grp { for (i, d) in defs::PATTERNS.iter().enumerate().filter(|(_, d)| d.group == gp) { let v = Vals::new(d.params, d.colors);
                     let tex = self.thumbs.get(&self.rs, &self.lab, d.id, |t| self.lab.render_gen(Family::Pat, i as u32, 0, &v.p, &v.c, t));
@@ -705,7 +705,7 @@ impl PatternsTab {
 impl Tab for PatternsTab {
     fn id(&self) -> &'static str { "patterns" }
     // ---- help overlay text (QA) ----
-    fn help(&self) -> &'static str { "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary colour\nHold Alt or I - pick a colour (tap I = Picker tool)      X - swap colours\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group" }
+    fn help(&self) -> &'static str { "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary color\nHold Alt or I - pick a color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group" }
     fn title(&self) -> &'static str { "PATTERNS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.d.linked = None; }
@@ -806,22 +806,22 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                 for (i, (nm, hx)) in defs::PALETTES.iter().enumerate() { if !q.is_empty() && !nm.to_lowercase().contains(&q) { continue; }
                     let cols: Vec<[u8; 3]> = hx.iter().map(|h| defs::hex_rgb(h)).collect();
                     ui.horizontal(|ui| { let sel = d.pal == i; let l = ui.add_sized([110.0, 14.0], egui::Button::selectable(sel, egui::RichText::new(*nm).small()));
-                        if swatch_strip(ui, &cols, 190.0).on_hover_text(format!("{} colours", cols.len())).clicked() || l.clicked() { d.pal = i; pick = Some(cols); } }); }
+                        if swatch_strip(ui, &cols, 190.0).on_hover_text(format!("{} colors", cols.len())).clicked() || l.clicked() { d.pal = i; pick = Some(cols); } }); }
             });
             if let Some(k) = del { d.custom.remove(k); }
             if let Some(c) = pick { d.palette = c; ui.close(); }
-        }).response.on_hover_text("Choose a palette: every preset shows its colours");
+        }).response.on_hover_text("Choose a palette: every preset shows its colors");
         ui.menu_button("Make…", |ui| {
             let (h, s, _) = rgb_hsv(d.c1); let s = s.max(0.25); let mut out: Option<Vec<[u8; 3]>> = None;
-            ui.label(egui::RichText::new("From the primary colour").small().weak());
+            ui.label(egui::RichText::new("From the primary color").small().weak());
             if ui.button("Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() { out = Some(ramp(h, s, 8, false)); }
             if ui.button("Hue-shifted ramp (8)").on_hover_text("Shadows lean violet, highlights warm: the pixel-art way").clicked() { out = Some(ramp(h, s, 8, true)); }
             for (nm, offs) in [("Complementary", &[0.0, 0.5][..]), ("Analogous", &[-0.083, 0.0, 0.083]), ("Triadic", &[0.0, 0.333, 0.667]), ("Split complementary", &[0.0, 0.417, 0.583]), ("Tetradic", &[0.0, 0.25, 0.5, 0.75])] {
                 if ui.button(format!("{nm} (ramps)")).clicked() { out = Some(offs.iter().flat_map(|o| ramp(h + o, s, if offs.len() > 3 { 4 } else { 5 }, true)).collect()); } }
             ui.separator(); ui.label(egui::RichText::new("From the picture").small().weak());
-            if ui.button("Colours of the tile").on_hover_text("Up to 16 colours that cover the most of the tile").clicked() { out = Some(tile_palette(&d.img)); }
+            if ui.button("Colours of the tile").on_hover_text("Up to 16 colors that cover the most of the tile").clicked() { out = Some(tile_palette(&d.img)); }
             if let Some(o) = out { d.palette = o; ui.close(); }
-        }).response.on_hover_text("Generate a palette from the primary colour or from the tile");
+        }).response.on_hover_text("Generate a palette from the primary color or from the tile");
     });
 }
 
@@ -875,7 +875,7 @@ fn pattern_ui(ui: &mut egui::Ui, d: &mut Design) {
     egui::ComboBox::from_id_salt("pd_pat").selected_text(hd::PATS[d.pat].0).width(170.0).show_ui(ui, |ui| { for (i, p) in hd::PATS.iter().enumerate() { ui.selectable_value(&mut d.pat, i, p.0); } });
     let n = d.n as i32; ui.horizontal(|ui| { ui.label("repeat"); ui.add(crate::theme::drag_value(&mut d.pat_size).range(2..=n.max(2)).suffix(" px")); }).response.on_hover_text("Size of one repeat; it is fitted so a whole number of repeats spans the tile");
     ui.add(crate::theme::slider(&mut d.pat_w, 0.05..=0.95).text("weight")).on_hover_text("Line / dot thickness");
-    ui.checkbox(&mut d.pat_two, "over the secondary colour").on_hover_text("Off: the gaps keep what is already painted. On: the gaps get the secondary colour");
+    ui.checkbox(&mut d.pat_two, "over the secondary color").on_hover_text("Off: the gaps keep what is already painted. On: the gaps get the secondary color");
     // swatch: 4 repeats, primary over secondary
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(200.0), 40.0), egui::Sense::hover()); let px = 4.0; let (w, h) = ((r.width() / px) as i32, (r.height() / px) as i32);
     let k = hd::repeats(d.pat, n, d.pat_size); let rep = (n / k).max(1);

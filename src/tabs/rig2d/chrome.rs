@@ -41,10 +41,10 @@ impl Rig2d {
         // one row: on narrow windows the labelled buttons turn into icons, cluster titles go and the row scrolls sideways if it still does not fit
         egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
-            cluster(ui, "TOOLS", |ui| {
+            cluster(ui, "Tools", |ui| {
                 for (t, g, title, key, desc) in [
                     (Tool::Select, "select", "Select", "Q", "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to move; handles rotate and scale; Alt+drag the origin cross moves the pivot."),
-                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, Alt+drag draws unparented. SETUP mode only."),
+                    (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, Alt+drag draws unparented. Setup mode only."),
                     (Tool::Mesh, "wire", "Mesh", "M", "Bend the selected layer: drag its points (soft radius and falloff in the tool bar)."),
                     (Tool::Weights, "weights", "Weights", "W", "Paint how strongly each bone moves the selected skinned layer (bone, size, strength in the tool bar)."),
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
@@ -65,11 +65,11 @@ impl Rig2d {
                 });
             });
             vsep(ui);
-            cluster(ui, "SCENE", |ui| {
+            cluster(ui, "Scene", |ui| {
                 let cur = if has { fx_layers::current_filter(self) } else { None };
                 let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it."));
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
-                let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in ANIMATE mode.");
+                let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in Animate mode.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
                 let r = theme::tool_button(ui, "camera", false, "Cameras", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.camera_panel(ui));
@@ -79,12 +79,12 @@ impl Rig2d {
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
             });
             vsep(ui);
-            cluster(ui, "MODE", |ui| {
-                if itb(ui, compact, "setup", "SETUP", self.mode == Mode::Setup, "SETUP (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                if itb(ui, compact, "animate", "ANIMATE", self.mode == Mode::Animate, "ANIMATE (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
+            cluster(ui, "Mode", |ui| {
+                if itb(ui, compact, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
+                if itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
             });
             vsep(ui);
-            cluster(ui, "VIEW", |ui| {
+            cluster(ui, "View", |ui| {
                 if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() { self.fit_next = true; }
                 if theme::tool_button(ui, "eye", !self.clean, "Helpers", "H", "Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos. Off = clean view; clicking and dragging still work.").clicked() { self.clean = !self.clean; }
                 let r = theme::tool_button(ui, "overlays", false, "Overlays & preview", "", "Which helpers to draw, and what the preview simulates");
@@ -93,9 +93,9 @@ impl Rig2d {
                     ui.checkbox(&mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
                     ui.checkbox(&mut self.show_mesh, "Mesh wireframe of the selection");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::BONE3));
-                    if ui.checkbox(&mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in ANIMATE mode").changed() { self.dirty = true; }
+                    if ui.checkbox(&mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
                     if ui.checkbox(&mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }
-                    if ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in ANIMATE mode").changed() { self.dirty = true; }
+                    if ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in Animate mode").changed() { self.dirty = true; }
                     if self.onion { ui.horizontal(|ui| {
                         if ui.add(crate::theme::drag_value(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
                         if ui.add(crate::theme::slider(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
@@ -103,14 +103,14 @@ impl Rig2d {
                 if theme::tool_button(ui, "play", self.mini.on, "Mini preview", "P", "A small floating window that plays the current animation on its own loop, clean, while you keep editing.").clicked() { self.mini.on = !self.mini.on; }
             });
             vsep(ui);
-            cluster(ui, "EDIT", |ui| {
+            cluster(ui, "Edit", |ui| {
                 if ui.add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "Undo the last edit.")).clicked() { self.do_undo(); }
                 if ui.add_enabled(!self.redo.is_empty(), |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "Redo the edit you just undid.")).clicked() { self.do_redo(); }
                 if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).clicked() { self.duplicate_selection(); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In ANIMATE mode you are asked first.")).clicked() { self.request_delete(); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).clicked() { self.request_delete(); }
             });
             vsep(ui);
-            cluster(ui, "IMPORT / EXPORT", |ui| {
+            cluster(ui, "Import / export", |ui| {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
                 let r = itb(ui, compact, "import", "Import", false, "What to bring in the next time you open a file: masks, clipping groups, hidden layers, the paper layer.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -147,7 +147,7 @@ impl Rig2d {
     /// One line telling what the active tool does and what to do next.
     pub(super) fn coach(&self) -> String {
         if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait…".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
-        let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "ANIMATE: edits record keys at the playhead (I keys the selection). " } else { "" };
+        let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "Animate: edits record keys at the playhead (I keys the selection). " } else { "" };
         let tool = match self.tool {
             Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
                 1 => "Drag to move. Round handle rotates, square handle scales, Alt+drag the cross moves the pivot. The bar above the selection has the common actions.".to_string(),
@@ -183,7 +183,7 @@ impl Rig2d {
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center() - vec2(0.0, 30.0), vec2(520.0f32.min(rect.width() - 24.0), 420.0))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2d").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
+                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
                 ui.add_space(10.0);
                 if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy())); }); }
                 else {
@@ -194,8 +194,8 @@ impl Rig2d {
                 }
                 ui.add_space(12.0); ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
                 for (n, g, head, body) in [("1", "open", "Open a layered file", "Every layer of a PSD or CLIP becomes a movable part. A single PNG works too."),
-                    ("2", "bone", "Draw bones (B) in SETUP", "Drag in the view to draw a skeleton, then pin or skin layers in the inspector (Rig)."),
-                    ("3", "animate", "Switch to ANIMATE (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),
+                    ("2", "bone", "Draw bones (B) in Setup", "Drag in the view to draw a skeleton, then pin or skin layers in the inspector (Rig)."),
+                    ("3", "animate", "Switch to Animate (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),
                     ("4", "export", "Export", "Godot .glb model, sprite sheet + .tres, GIF, APNG or video from the Export menu.")] {
                     ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
                     ui.add_space(3.0);

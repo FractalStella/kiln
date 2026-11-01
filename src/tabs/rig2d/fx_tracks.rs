@@ -49,7 +49,7 @@ pub fn rows(app: &Rig2d) -> Vec<FxRow> {
     let Some(id) = sel_node(app) else { return env }; if stack_of(app, id).is_none() { return env; }
     let exp = EXPANDED.with(|e| e.get()); let names = keyed(app, id);
     let mut v = std::mem::take(&mut env); v.push(FxRow { label: format!("{} Effects ({})", if exp { "v" } else { ">" }, names.len()), name: None });
-    if exp { if names.is_empty() { v.push(FxRow { label: "  (press key next to a slider, ANIMATE mode)".into(), name: None }); } for n in names { v.push(FxRow { label: format!("  {}", info(app, id, &n).0), name: Some(n) }); } }
+    if exp { if names.is_empty() { v.push(FxRow { label: "  (press key next to a slider, Animate mode)".into(), name: None }); } for n in names { v.push(FxRow { label: format!("  {}", info(app, id, &n).0), name: Some(n) }); } }
     v
 }
 
@@ -126,7 +126,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let Some(id) = sel_node(app) else { return }; let Some(a) = app.cur_anim().cloned() else { ui.weak("Add an animation first."); return };
     let names = keyed(app, id);
     let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag()); let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1);
-    if names.is_empty() { painter.text(rect.center(), egui::Align2::CENTER_CENTER, "No keyed effect parameters: in ANIMATE mode press 'key' next to a slider (or right-click it).", egui::FontId::proportional(12.0), theme::BONE3); return; }
+    if names.is_empty() { painter.text(rect.center(), egui::Align2::CENTER_CENTER, "No keyed effect parameters: in Animate mode press 'key' next to a slider (or right-click it).", egui::FontId::proportional(12.0), theme::BONE3); return; }
     let lm = 150.0; let plot = Rect::from_min_max(rect.min + vec2(lm, 8.0), rect.max - vec2(10.0, 14.0));
     let len = a.length.max(0.1); let t2x = |t: f32| plot.min.x + t / len * plot.width(); let x2t = |x: f32| ((x - plot.min.x) / plot.width() * len).clamp(0.0, len); let v2y = |n: f32| plot.max.y - n * plot.height(); let y2n = |y: f32| ((plot.max.y - y) / plot.height()).clamp(0.0, 1.0);
     for g in [0.0, 0.25, 0.5, 0.75, 1.0] { painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::INK3)); }

@@ -4,7 +4,7 @@ use super::*;
 
 fn col3(ui: &mut egui::Ui, c: &mut [f32; 3], label: &str) -> bool {
     let mut ch = false;
-    ui.horizontal(|ui| { if ui.color_edit_button_rgb(c).changed() { ch = true; } ui.label(label); });
+    ui.horizontal(|ui| { if crate::theme::color_rgb(ui, c).changed() { ch = true; } ui.label(label); });
     for v in c.iter_mut() { *v = v.clamp(0.0, 1.0); } ch
 }
 fn c32(c: [f32; 3], k: f32, a: u8) -> Color32 { Color32::from_rgba_unmultiplied((c[0] * k * 255.0).clamp(0.0, 255.0) as u8, (c[1] * k * 255.0).clamp(0.0, 255.0) as u8, (c[2] * k * 255.0).clamp(0.0, 255.0) as u8, a) }
@@ -34,10 +34,10 @@ impl Rig2d {
         macro_rules! ck { ($ui:expr, $f:expr, $t:expr) => {{ if $ui.checkbox(&mut $f, $t).changed() { moved = true; done = true; } }}; }
         ui.label(egui::RichText::new("Liquid mode").strong().color(accent()));
         ui.horizontal(|ui| {
-            for m in [Mode::Pour, Mode::Jet] { if ui.selectable_label(lq.v2.mode == m, m.label()).on_hover_text(if m == Mode::Pour { "A ribbon along the path that sags and drips" } else { "A stream shot from the first path point (SOURCE) to the last (TARGET), with impact splash" }).clicked() { lq.v2.mode = m; moved = true; done = true; } }
+            for m in [Mode::Pour, Mode::Jet] { if ui.selectable_label(lq.v2.mode == m, m.label()).on_hover_text(if m == Mode::Pour { "A ribbon along the path that sags and drips" } else { "A stream shot from the first path point (source) to the last (target), with impact splash" }).clicked() { lq.v2.mode = m; moved = true; done = true; } }
             egui::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| { for n in liquid2::PRESETS { if ui.selectable_label(false, n).clicked() { liquid2::apply_preset(&mut lq, n); moved = true; done = true; } } });
         });
-        if lq.v2.mode == Mode::Jet { ui.weak("Drag the SOURCE (green) and TARGET (red) handles on the canvas. Time scrubber: tick Preview below."); }
+        if lq.v2.mode == Mode::Jet { ui.weak("Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below."); }
         // ---- Style (distinct from the content presets): a dropdown with painted thumbnails
         ui.horizontal(|ui| {
             ui.label("Style");
@@ -81,13 +81,13 @@ impl Rig2d {
             let st = lq.v2.look.style;
             let mut c = false;
             ui.label(egui::RichText::new("Colours").strong());
-            c |= col3(ui, &mut lq.color, "body colour");
+            c |= col3(ui, &mut lq.color, "body color");
             { let k = &mut lq.v2.look;
-              if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Anime | Style::Ink) { c |= col3(ui, &mut k.edge_col, if st == Style::Anime { "shade / rim tint" } else { "edge colour" }); }
-              if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Glow) { c |= col3(ui, &mut k.sss_col, "subsurface colour"); }
-              if st != Style::Ink || k.glow > 0.0 { c |= col3(ui, &mut k.hl_col, "highlight colour"); }
-              if matches!(st, Style::Cartoon | Style::Anime) || k.outline > 0.0 { c |= col3(ui, &mut k.outline_col, "outline colour"); }
-              c |= col3(ui, &mut k.drip_col, "drip colour"); }
+              if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Anime | Style::Ink) { c |= col3(ui, &mut k.edge_col, if st == Style::Anime { "shade / rim tint" } else { "edge color" }); }
+              if matches!(st, Style::Gel | Style::Water | Style::Milky | Style::Glow) { c |= col3(ui, &mut k.sss_col, "subsurface color"); }
+              if st != Style::Ink || k.glow > 0.0 { c |= col3(ui, &mut k.hl_col, "highlight color"); }
+              if matches!(st, Style::Cartoon | Style::Anime) || k.outline > 0.0 { c |= col3(ui, &mut k.outline_col, "outline color"); }
+              c |= col3(ui, &mut k.drip_col, "drip color"); }
             if c { moved = true; done = true; }
             ui.separator(); ui.label(egui::RichText::new(format!("{} controls", st.label())).strong());
             { let k = &mut lq.v2.look;
@@ -96,17 +96,17 @@ impl Rig2d {
                 Style::Gel => {
                     sl!(ui, k.falloff, 0.0..=0.95, "clarity (centre more transparent than rim)"); sl!(ui, k.sss, 0.0..=2.0, "subsurface tint by thickness"); sl!(ui, k.fresnel, 0.0..=2.0, "fresnel rim"); sl!(ui, k.fresnel_pow, 0.5..=8.0, "fresnel sharpness");
                     sl!(ui, lq.gloss, 0.0..=2.0, "specular strength"); sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness"); sl!(ui, k.sheen, 0.0..=3.0, "broad sheen"); sl!(ui, k.env, 0.0..=3.0, "environment reflection");
-                    sl!(ui, k.wrap, 0.0..=1.5, "soft diffuse wrap"); sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim"); sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge colour");
+                    sl!(ui, k.wrap, 0.0..=1.5, "soft diffuse wrap"); sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim"); sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
                     sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, k.refract, 0.0..=40.0, "refraction px (distorts what is below)"); sl!(ui, k.bulge, 0.3..=3.0, "bulge (surface steepness)");
                 }
                 Style::Water => {
                     sl!(ui, k.falloff, 0.0..=0.95, "clarity (centre more transparent than rim)"); sl!(ui, k.sss, 0.0..=2.0, "depth tint"); sl!(ui, k.fresnel, 0.0..=2.0, "fresnel rim"); sl!(ui, k.fresnel_pow, 0.5..=8.0, "fresnel sharpness");
                     sl!(ui, lq.gloss, 0.0..=2.0, "specular strength"); sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness"); sl!(ui, k.sheen, 0.0..=3.0, "caustic / sheen highlights"); sl!(ui, k.env, 0.0..=3.0, "sky reflection");
-                    sl!(ui, k.refract, 0.0..=40.0, "refraction px"); sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge colour");
+                    sl!(ui, k.refract, 0.0..=40.0, "refraction px"); sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, k.meniscus, 0.0..=1.0, "meniscus rim"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
                 }
                 Style::Milky => {
                     sl!(ui, k.falloff, 0.0..=0.95, "translucency of the centre"); sl!(ui, k.sss, 0.0..=2.0, "subsurface scattering"); sl!(ui, k.wrap, 0.0..=1.5, "soft diffuse wrap"); sl!(ui, k.sheen, 0.0..=3.0, "creamy sheen");
-                    sl!(ui, lq.gloss, 0.0..=2.0, "specular strength"); sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness"); sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge colour");
+                    sl!(ui, lq.gloss, 0.0..=2.0, "specular strength"); sl!(ui, k.spec_pow, 4.0..=300.0, "specular tightness"); sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening"); sl!(ui, k.edge_mix, 0.0..=1.0, "gradient to edge color");
                     sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, k.refract, 0.0..=20.0, "refraction px");
                 }
                 Style::Cartoon => {
@@ -127,14 +127,14 @@ impl Rig2d {
             }
             ui.separator(); ui.label(egui::RichText::new("Glow").strong());
             { let k = &mut lq.v2.look;
-              let r = ui.checkbox(&mut k.glow_follow, "glow follows liquid colour"); if r.changed() { moved = true; done = true; }
-              ui.add_enabled_ui(!k.glow_follow, |ui| { if col3(ui, &mut k.glow_col, "glow colour") { moved = true; done = true; } });
+              let r = ui.checkbox(&mut k.glow_follow, "glow follows liquid color"); if r.changed() { moved = true; done = true; }
+              ui.add_enabled_ui(!k.glow_follow, |ui| { if col3(ui, &mut k.glow_col, "glow color") { moved = true; done = true; } });
               sl!(ui, k.glow, 0.0..=3.0, "glow strength"); sl!(ui, k.glow_radius, 2.0..=150.0, "glow radius px"); sl!(ui, k.glow_falloff, 0.1..=4.0, "glow falloff (higher = tighter)");
               ui.horizontal(|ui| { ui.label("glow blend"); for (b, n) in [(GlowBlend::Add, "additive"), (GlowBlend::Screen, "screen")] { if ui.selectable_label(k.glow_blend == b, n).clicked() { k.glow_blend = b; moved = true; done = true; } } });
             }
             ui.separator(); ui.label(egui::RichText::new("Surface details").strong());
             { let k = &mut lq.v2.look;
-              sl!(ui, k.drip_mix, 0.0..=1.0, "drip colour mix"); sl!(ui, k.foam, 0.0..=1.0, "foam / bubbles"); sl!(ui, k.streaks, 0.0..=1.0, "streaks"); sl!(ui, k.noise, 0.0..=1.0, "surface variation"); sl!(ui, k.noise_scale, 4.0..=200.0, "variation scale px");
+              sl!(ui, k.drip_mix, 0.0..=1.0, "drip color mix"); sl!(ui, k.foam, 0.0..=1.0, "foam / bubbles"); sl!(ui, k.streaks, 0.0..=1.0, "streaks"); sl!(ui, k.noise, 0.0..=1.0, "surface variation"); sl!(ui, k.noise_scale, 4.0..=200.0, "variation scale px");
               let name = k.tex.and_then(|t| self.ext_ui.shared.iter().find(|x| x.id == t)).map_or("none".to_string(), |t| t.name.clone());
               ui.horizontal(|ui| { ui.label("texture overlay"); egui::ComboBox::from_id_salt("liq_tex").selected_text(name).show_ui(ui, |ui| { if ui.selectable_label(k.tex.is_none(), "none").clicked() { k.tex = None; moved = true; done = true; } for t in &self.ext_ui.shared { if ui.selectable_label(k.tex == Some(t.id), &t.name).clicked() { k.tex = Some(t.id); if k.tex_strength <= 0.0 { k.tex_strength = 0.6; } moved = true; done = true; } } }); });
               if k.tex.is_some() { sl!(ui, k.tex_scale, 0.1..=6.0, "texture scale"); sl!(ui, k.tex_strength, 0.0..=1.0, "texture strength"); }

@@ -51,6 +51,7 @@ pub fn apply(ctx: &egui::Context) {
     fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into());
     fonts.font_data.insert("inter-med".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf")).into());
     fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
+    fonts.families.entry(FontFamily::Proportional).or_default().insert(1, "jbmono".into()); // symbols Inter lacks (the x on small buttons)
     fonts.families.insert(FontFamily::Name("medium".into()), vec!["inter-med".into(), "inter".into()]);
     fonts.families.insert(FontFamily::Name("display".into()), vec!["petch".into(), "inter".into()]);
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "jbmono".into());
@@ -354,3 +355,8 @@ pub fn parse_number(text: &str) -> Option<f64> { let t: String = text.chars().fi
 /// Every number field in the app goes through this.
 pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> egui::DragValue<'a> { egui::DragValue::new(v).custom_parser(parse_number) }
 pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> egui::Slider<'a> { egui::Slider::new(v, range).custom_parser(parse_number) }
+
+/// Color button for values kept as display (sRGB) numbers, which is what the engines and our shaders expect. egui's float buttons assume linear and would show and store a different color.
+pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = [to(c[0]), to(c[1]), to(c[2])]; let r = ui.color_edit_button_srgb(&mut b); if r.changed() { *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0]; } r }
+/// [`color_rgb`] with alpha.
+pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3])); let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend); if r.changed() { let u = b.to_srgba_unmultiplied(); *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0]; } r }

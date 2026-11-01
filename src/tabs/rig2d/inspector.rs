@@ -19,7 +19,7 @@ pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 }
 /// Small kind chip ("Layer", "Bone", ...).
 pub fn chip(ui: &mut egui::Ui, text: &str) {
-    let g = ui.painter().layout_no_wrap(text.to_uppercase(), egui::FontId::proportional(9.5), theme::EMBER_HI); let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
+    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(9.5), theme::EMBER_HI); let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
     ui.painter().rect_filled(r, 3.0, theme::a_ember(40)); ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::EMBER_HI);
 }
 
@@ -64,7 +64,7 @@ impl Rig2d {
         ui.label(RichText::new("Nothing selected. Click a layer or bone on the canvas or in the lists.").small().color(theme::BONE3)); ui.add_space(6.0);
         ui.label(RichText::new("Shortcuts").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         egui::Grid::new("insp_keys").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
-            for (k, t) in [("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text"), ("Tab", "SETUP / ANIMATE"), ("Space", "play / stop"), ("I", "key the selection"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")] {
+            for (k, t) in [("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I", "key the selection"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")] {
                 ui.label(RichText::new(k).monospace().color(theme::EMBER_HI)); ui.label(RichText::new(t).small().color(theme::BONE2)); ui.end_row(); }
         });
     }
@@ -136,7 +136,7 @@ impl Rig2d {
         if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) { ui.label(RichText::new("Scale is 1 / zoom for a camera.").small().color(theme::BONE3)); }
         ui.horizontal(|ui| {
             if pivot { ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new("Pivot").small())).on_hover_text("The point it rotates and scales around. Or Alt+drag the origin cross on the canvas, or the Pivot tool (O)."); self.pivot_grid(ui, id); }
-            if theme::tool_button(ui, "key", false, "Key all", "I", "Record position, rotation and scale at the playhead (switches to ANIMATE)").clicked() { self.key_selected(); }
+            if theme::tool_button(ui, "key", false, "Key all", "I", "Record position, rotation and scale at the playhead (switches to Animate)").clicked() { self.key_selected(); }
         });
     }
     /// Effects of a layer: the built-in effect list and the layer's shader stack, under one heading.
@@ -145,7 +145,7 @@ impl Rig2d {
         let n = n_fx0 + has_stack as usize;
         if !chrome::sec(ui, "lfx", &if n > 0 { format!("Effects  ·  {n}") } else { "Effects".to_string() }, n > 0) { return; }
         ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.dirty = true; self.commit(); ui.close(); } } } });
-        if n_fx0 > 0 && !self.show_anim() { ui.label(RichText::new("Effects play while the animation plays (Space) or in ANIMATE mode.").small().color(theme::BONE3)); }
+        if n_fx0 > 0 && !self.show_anim() { ui.label(RichText::new("Effects play while the animation plays (Space) or in Animate mode.").small().color(theme::BONE3)); }
         let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
         for i in 0..n_fx0 {
             let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break }; let fx = &mut l.fx[i]; let Some(def) = fx_def(&fx.ty) else { continue };

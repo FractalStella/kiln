@@ -73,7 +73,7 @@ impl GenerateTab {
         egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             ui.heading("Pick a generator");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                for (g, title, sub) in [(Group::Noise, "NOISE", "tweak scale, octaves, contrast"), (Group::Foliage, "FOLIAGE", "alpha cutout cards, bark"), (Group::Surfaces, "SURFACES", "brick, stone, planks, metal, tiles")] {
+                for (g, title, sub) in [(Group::Noise, "Noise", "tweak scale, octaves, contrast"), (Group::Foliage, "Foliage", "alpha cutout cards, bark"), (Group::Surfaces, "Surfaces", "brick, stone, planks, metal, tiles")] {
                     ui.add_space(4.0); ui.label(egui::RichText::new(title).strong()); ui::hint(ui, sub);
                     for (i, d) in defs::GENS.iter().enumerate().filter(|(_, d)| d.group == g) {
                         let vals = Vals::new(d.params, d.colors);

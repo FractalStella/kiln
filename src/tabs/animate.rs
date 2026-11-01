@@ -231,7 +231,7 @@ impl AnimateTab {
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) { let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis }; gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle)); }
         if let (Some(a), Some(b)) = (self.marq, ptr) { multisel::draw_marquee(&painter, a, b); }
-        let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "PLAYING" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
+        let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "playing" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
         // controls hint along the bottom edge, only when it fits (it used to collide with the clip readout at the top)
         { let hint = "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play"; let g = painter.layout_no_wrap(hint.into(), egui::FontId::proportional(10.5), Color32::from_gray(150));
@@ -246,7 +246,7 @@ impl AnimateTab {
         ui.horizontal(|ui| { ui.label("Objects"); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter").desired_width(100.0)); });
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
-        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Build something first - objects from BUILD appear here.").color(crate::theme::BONE2)); if ui.button("Open BUILD").clicked() { crate::tabs::request_tab("build"); } return; }
+        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Build something first - objects from Build appear here.").color(crate::theme::BONE2)); if ui.button("Open Build").clicked() { crate::tabs::request_tab("build"); } return; }
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
         let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
@@ -305,7 +305,7 @@ impl AnimateTab {
             if let Some(r) = &mut self.rename { let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(110.0)); if r2.lost_focus() { let n = r.trim().to_string(); if !n.is_empty() { if let Some(a) = self.anim_mut(real) { a.name = n; } self.touch(real); self.commit(real); } self.rename = None; } r2.request_focus(); }
             else if ui.button("Rename").clicked() { self.rename = self.anim(real).map(|a| a.name.clone()); }
             if ui.button("Duplicate").clicked() { if let Some(a) = self.anim(real).cloned() { let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); let mut b = a; b.id = id; b.name = format!("{}_copy", b.name); real.anims.push(b); self.cur = Some(id); self.touch(real); self.commit(real); } }
-            if ui.button("Del").clicked() { if let Some(c) = self.cur { real.anims.retain(|a| a.id != c); self.cur = real.anims.first().map(|a| a.id); self.selkeys.clear(); self.touch(real); self.commit(real); } }
+            if ui.button("Delete").clicked() { if let Some(c) = self.cur { real.anims.retain(|a| a.id != c); self.cur = real.anims.first().map(|a| a.id); self.selkeys.clear(); self.touch(real); self.commit(real); } }
             ui.separator();
             let mut ch = false;
             if let Some(a) = self.anim_mut(real) {
@@ -317,7 +317,7 @@ impl AnimateTab {
             ui.separator();
             let len = self.anim(real).map(|a| a.length).unwrap_or(0.0);
             if ui.button(if self.playing { "Stop" } else { "Play" }).clicked() { self.playing = !self.playing; if self.playing && self.time >= len - 1e-4 { self.time = 0.0; } }
-            if ui.button("|<").on_hover_text("to start").clicked() { self.time = 0.0; }
+            if ui.button("Start").on_hover_text("Go to the start of the clip").clicked() { self.time = 0.0; }
             let (mut t, fps) = (self.time, self.anim(real).map(|a| a.fps).unwrap_or(30.0)); if ui.add(crate::theme::drag_value(&mut t).speed(0.01).range(0.0..=len.max(0.0)).max_decimals(2).suffix("s")).changed() { self.time = t; self.playing = false; }
             ui.label(format!("f{}", (self.time * fps).round() as i32));
             ui.separator();

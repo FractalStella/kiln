@@ -59,7 +59,7 @@ impl Rig2d {
                 let t1 = std::time::Instant::now();
                 let doc = Doc::from_import(&self.gpu, imp);
                 let (mut l, mut g) = (0, 0); for n in &doc.nodes { match n.kind { Kind::Layer(_) => l += 1, Kind::Group { .. } => g += 1 } }
-                self.status = format!("{} — {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { format!(" · {} note(s)", doc.notes.len()) });
+                self.status = format!("{} - {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { format!(" · {} note(s)", doc.notes.len()) });
                 self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
                 let first = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.anim = first; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev();
             }
@@ -150,7 +150,7 @@ impl Rig2d {
     }
     fn set_chan_one(&mut self, t: Target, c: Chan, v: f32) -> bool {
         if self.mode == Mode::Animate {
-            if let Target::Node(i) = t { if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) { self.status = "This layer follows bones — animate the bones instead".into(); return false; } }
+            if let Target::Node(i) = t { if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) { self.status = "This layer follows bones - animate the bones instead".into(); return false; } }
             let Some(aid) = self.ensure_anim() else { return false }; let time = self.t;
             let Some(doc) = self.doc.as_mut() else { return false }; let Some(a) = doc.anims.iter_mut().find(|a| a.id == aid) else { return false };
             let tr = match t { Target::Node(i) => a.nodes.entry(i).or_default(), Target::Bone(b) => a.bones.entry(b).or_default() };
@@ -349,9 +349,9 @@ impl Rig2d {
         if std::env::var("KILN_SCENE").is_ok() { self.scenario_scene(&all, &ids); }
         if let Ok(dir) = std::env::var("KILN_EXPORT_DIR") {
             let d = self.doc.as_ref().unwrap(); let anim = d.anims.first().cloned();
-            match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes — {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
+            match export::glb(&self.gpu, d, 100.0, false) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("glb: {} bytes - {note}", b.len()); } Err(e) => println!("glb failed: {e}") }
             for fm in Format::ALL { match export::anim_image(&mut self.comp, d, anim.as_ref(), 0.25, fm) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}{}", if fm == Format::Apng { ".png" } else { "" }), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("anim image failed: {e}") } }
-            for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes — {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
+            for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
         }
     }
     /// Headless check of tight mesh + weight brush on the largest layer (prints the numbers).
@@ -379,7 +379,7 @@ impl Rig2d {
         for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
     fn open_dialog(&mut self, ctx: &egui::Context) { if self.pick_rx.is_none() { self.pick_rx = Some(super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file())); } }
-    fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; } self.tool = t; }
+    fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in Setup mode".into(); return; } self.tool = t; }
     fn set_mode(&mut self, m: Mode) {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
         self.x.ksel.clear(); self.dirty = true; self.refresh_pose();
@@ -395,7 +395,7 @@ impl Rig2d {
         if ui.ui_contains_pointer() { self.multi.scene_hover = true; }
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.heading("Layers");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In ANIMATE mode you are asked first.").clicked() { self.request_delete(); }
+                if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.").clicked() { self.request_delete(); }
                 if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
                 if theme::tool_button(ui, "assets", false, "Import images", "Ctrl+Shift+I", "Add PNG / JPG / WebP pictures to this rig as new layers (above the selected layer). You can also drop image files on the window.").clicked() { self.import_images_dialog(ui.ctx()); }
                 if theme::tool_button(ui, "fxlayer", false, "Add effect layer", "", "Effect layer: applies a Screen FX stack (god rays, rain, bloom...) to everything below it.").clicked() { fx_layers::add_effect_layer(self); }
@@ -498,7 +498,7 @@ impl Rig2d {
         let w = self.s2w(origin, p);
         match self.tool {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_drag_begin(origin, p),
-            Tool::Bone => { if self.mode == Mode::Animate { self.status = "Draw bones in SETUP mode".into(); return; }
+            Tool::Bone => { if self.mode == Mode::Animate { self.status = "Draw bones in Setup mode".into(); return; }
                 // auto-parent: a bone drawn while another bone is selected becomes its child (head snaps to the parent's tail when the drag starts near it); Alt = unparented; Esc ends the chain
                 let (mut head, mut parent) = (w, None);
                 if !self.multi.mods.alt { if let Sel::Bone(b) = self.sel { if self.bone_ends(b).is_some() { parent = Some(b); } if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 24.0 { head = t; } } } }
@@ -531,7 +531,7 @@ impl Rig2d {
                 if let Some(cid) = self.camera_hit(origin, p) { self.sel = Sel::Node(cid); self.begin_move(Target::Node(cid), w); return; }
                 if let Some(id) = self.pick(w) {
                     self.sel = Sel::Node(id);
-                    if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) { self.status = "This layer follows bones — select a bone to animate it".into(); return; }
+                    if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) { self.status = "This layer follows bones - select a bone to animate it".into(); return; }
                     self.begin_move(Target::Node(id), w);
                 } else if self.tool == Tool::Select { self.band_begin(origin, p); } else { self.sel = Sel::None; self.drag = Some(Drag::Pan); }
             }
@@ -641,7 +641,7 @@ impl RigSnap {
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - SETUP / ANIMATE      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in MUSIC > SOUNDS\nBone colours: each bone keeps one colour; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }

@@ -306,17 +306,17 @@ impl Paint {
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let id = doc.as_ref().map(|d| d.id);
-                if ui.add_enabled(id.is_some(), egui::Button::new("Generate…")).on_hover_text("Open GENERATE with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
+                if ui.add_enabled(id.is_some(), egui::Button::new("Generate…")).on_hover_text("Open Generate with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
-                if ui.add_enabled(g.is_some(), egui::Button::new("Animate in NODES")).on_hover_text("Open the node graph of this texture's animation in the NODES tab (pick an effect below first)").clicked() { if let (Some(g), Some(id)) = (g, id) { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); } }
+                if ui.add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes")).on_hover_text("Open the node graph of this texture's animation in the Anim nodes tab (pick an effect below first)").clicked() { if let (Some(g), Some(id)) = (g, id) { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); } }
             });
             egui::CollapsingHeader::new("Animate this texture").default_open(true).show(ui, |ui| self.anim_panel(ui, cx, doc.as_ref()));
-            egui::CollapsingHeader::new("Colour").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new("Color").default_open(true).show(ui, |ui| {
                 let mut c1 = self.c1; let mut c2 = self.c2;
-                ui.horizontal_wrapped(|ui| { ui.label("Prim"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
+                ui.horizontal_wrapped(|ui| { ui.label("Primary"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
                     let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
                     if ui.button("Swap (X)").clicked() { self.swap_colors(); } });
-                ui.horizontal_wrapped(|ui| { ui.label("Sec "); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
+                ui.horizontal_wrapped(|ui| { ui.label("Secondary"); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
                     let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
                 ui.weak("Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); }
             });
@@ -327,12 +327,12 @@ impl Paint {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("+ Primary").clicked() { self.palette.push(self.c1); } if ui.button("Clear").clicked() { self.palette.clear(); }
                     if ui.button("Import…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); }
-                    if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
+                    if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colors found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
                     if ui.button("Export…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
                 });
-                ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
+                ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colors ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
             });
-            egui::CollapsingHeader::new("Adjust colours").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
+            egui::CollapsingHeader::new("Adjust colors").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
         });
     }
 
@@ -363,7 +363,7 @@ impl Paint {
     fn anim_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else { ui.weak("No texture selected."); return };
         let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default(); let before = qa.clone();
-        ui.weak("Pick an effect. It plays here and travels with the project (paint/anims.json, plus a node graph).");
+        ui.weak("Pick an effect. It plays here and is saved with the project.");
         let side = ui.available_width().min(220.0); let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
         let ppp = ui.ctx().pixels_per_point(); let v = qa.eval(self.start.elapsed().as_secs_f64()); let (cols, rows) = qa.grid();
         let (a, sc) = (v.rotate as f64 * std::f64::consts::TAU, v.scale.max(1e-4)); let (cs, sn) = ((a.cos() as f32) / sc, (a.sin() as f32) / sc);
@@ -388,8 +388,8 @@ impl Paint {
         }
         if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
-        ui.label(if qa.kind == Kind::None { format!("\"{name}\" is static.") } else { format!("Applied to \"{name}\".") });
-        if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the NODES tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
+        if qa.kind != Kind::None { ui.label(format!("Applied to \"{name}\".")); }
+        if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
@@ -622,7 +622,7 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 
 impl Tab for Paint {
     fn id(&self) -> &'static str { "paint" }
-    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary colour\nAlt+click or hold I - pick colour (tap I = Picker tool)      X - swap colours\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
+    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
     fn title(&self) -> &'static str { "PAINT" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

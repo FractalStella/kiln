@@ -113,7 +113,7 @@ impl Rig2d {
         if portal { b.portal = Some(Portal { c: pc, rx: half_t * 1.5, ry: half_t * 0.6, rot: nrm[1].atan2(nrm[0]).to_degrees(), body, depth_scale: len * 0.5, push_r: half_t * 4.0, push: half_t * 0.35, dimple: half_t * 0.5, ..Default::default() }); b.squeeze = 0.12; b.squeeze_w = half_t * 1.2; b.bulge_w = half_t * 2.0; }
         doc.ext.bends.push(b);
         self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); self.auto_subdivide(bid);
-        self.status = if portal { "Bend + portal created: drag the path points and the opening handles, set the Insertion depth in the inspector (key it in ANIMATE mode)".into() } else { "Bend path created: drag its points, set the Insertion depth".into() };
+        self.status = if portal { "Bend + portal created: drag the path points and the opening handles, set the Insertion depth in the inspector (key it in Animate mode)".into() } else { "Bend path created: drag its points, set the Insertion depth".into() };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
     /// Hole tool: the object `id` bends along an automatic path into an opening at `c` (rim through `rim`, else sized and tilted
@@ -286,7 +286,7 @@ impl Rig2d {
                 sl!(ui, b.pulse_amp, 0.0..=120.0, "in-out pulse px"); sl!(ui, b.pulse_hz, 0.0..=6.0, "pulse Hz");
                 let ol3 = b.object_len() * 3.0; sl!(ui, b.length, 0.0..=ol3, "length on path (0 = own)"); sl!(ui, b.preserve, 0.0..=1.0, "keep volume"); sl!(ui, b.twist, -720.0..=720.0, "twist"); sl!(ui, b.squeeze, 0.0..=0.9, "squeeze at the rim"); sl!(ui, b.squeeze_w, 5.0..=300.0, "squeeze width");
                 ui.horizontal_wrapped(|ui| { moved |= ui.checkbox(&mut b.smooth, "smooth path").changed(); moved |= ui.checkbox(&mut b.flip, "other end first").changed();
-                    if ui.button("key path").on_hover_text("Key all path points at the playhead (ANIMATE mode)").clicked() { key_pts = true; done = true; }
+                    if ui.button("key path").on_hover_text("Key all path points at the playhead (Animate mode)").clicked() { key_pts = true; done = true; }
                     if ui.button("+ point").clicked() { let n = b.path.len(); let l = b.path.last().copied().unwrap_or([0.0; 2]); let p = if n >= 2 { b.path[n - 2] } else { [l[0] - 50.0, l[1]] }; b.path.push([l[0] + (l[0] - p[0]), l[1] + (l[1] - p[1])]); moved = true; done = true; }
                     if b.path.len() > 2 && ui.button("- point").clicked() { b.path.pop(); moved = true; done = true; }
                     if ui.button("more mesh detail").on_hover_text("Give the bent layers enough grid cells along their axis (<= 14 px) to curve smoothly").clicked() { self.auto_subdivide(b.id); self.dirty = true; done = true; } });
@@ -368,6 +368,6 @@ impl Rig2d {
         }
         if let Some((id, lq)) = self.jet_here().filter(|(_, l)| !l.path.is_empty()) { if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
             let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect(); painter.add(egui::Shape::line(arc, Stroke::new(1.5, Color32::from_rgb(90, 200, 255))));
-            for (i, name, c) in [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "TARGET", Color32::from_rgb(255, 100, 90))] { let q = s(apply(&pw, lq.path[i][0], lq.path[i][1])); painter.circle_filled(q, 7.0, c); painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK)); painter.text(q + vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, name, egui::FontId::proportional(11.0), c); } } }
+            for (i, name, c) in [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "Target", Color32::from_rgb(255, 100, 90))] { let q = s(apply(&pw, lq.path[i][0], lq.path[i][1])); painter.circle_filled(q, 7.0, c); painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK)); painter.text(q + vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, name, egui::FontId::proportional(11.0), c); } } }
     }
 }

@@ -50,7 +50,7 @@ impl Rig2d {
     fn start_posing(&mut self, id: u32) {
         if self.mode == Mode::Animate { self.set_mode(Mode::Setup); }
         let Some(d) = &self.doc else { return }; self.dr.neutral = Some((id, d.nodes.len(), Neutral::capture(d))); set_skip(Some(id)); self.dirty = true; self.refresh_pose();
-        self.status = "Posing: pose layers / bones / meshes in SETUP, then 'Record binding'. The drive's own effect is hidden while posing.".into();
+        self.status = "Posing: pose layers / bones / meshes in Setup, then 'Record binding'. The drive's own effect is hidden while posing.".into();
     }
     fn stop_posing(&mut self, restore: bool) {
         if let Some((_, _, n)) = self.dr.neutral.take() { if restore { if let Some(d) = self.doc.as_mut() { n.restore(d); } } }
@@ -166,7 +166,7 @@ impl Rig2d {
         });
         ui.separator(); ui.label(egui::RichText::new("Authoring").strong().small());
         let posing = self.dr.neutral.as_ref().is_some_and(|x| x.0 == id);
-        if !posing { ui.weak("1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in SETUP.  4. Record.");
+        if !posing { ui.weak("1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.");
             if ui.button("Start posing").on_hover_text("Captures the neutral pose and hides this drive's own effect so you edit the raw layers / bones").clicked() { self.start_posing(id); } }
         else {
             ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.dr.only_sel, "selected only").on_hover_text("Record only the selected layer / bone instead of everything touched since posing started");

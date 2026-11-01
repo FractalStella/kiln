@@ -45,7 +45,7 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return }; let id = doc.add_liquid(&g, parent, &path, sc);
         if let Some(lq) = doc.ext.liquids.get_mut(&id) { lq.v2.mode = nm; if np > 0 { liquid2::apply_preset(lq, liquid2::PRESETS[np]); } }
         doc.relayout_liquid(&g, id, true);
-        self.sel = Sel::Node(id); self.status = "Liquid created - tune it in the inspector; scrub the timeline in ANIMATE mode or tick Preview to watch it grow and drip".into();
+        self.sel = Sel::Node(id); self.status = "Liquid created - tune it in the inspector; scrub the timeline in Animate mode or tick Preview to watch it grow and drip".into();
         self.ext_ui.liq_preview = true; self.ext_ui.liq_play = false; self.ext_ui.liq_t = self.doc.as_ref().unwrap().ext.liquids[&id].settled_t();
         bump_rev(); self.refresh_pose(); self.commit();
     }
@@ -227,7 +227,7 @@ impl Rig2d {
     // ------------------------------------------------------------ tool options bar
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
-            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the SOURCE, the last the TARGET)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
+            Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
             Tool::Text => self.text_options_bar(ui),
             Tool::Hole => { ui.horizontal(|ui| { ui.strong("Hole"); ui.label(match self.sel_node() { Some(_) => "drag across the opening (its width and tilt), or click for an automatic one. Then move the object near it: it bends in by itself.", None => "click the thing that should go in first." }); }); }
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
@@ -274,7 +274,7 @@ impl Rig2d {
     fn liquid_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut lq) = self.doc.as_ref().and_then(|d| d.ext.liquids.get(&id)).cloned() else { return }; let before = lq.clone();
         let (mut done, mut moved) = (false, false);
-        ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in SETUP mode too (ANIMATE / playback always shows it)").changed() { self.dirty = true; }
+        ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in Setup mode too (Animate / playback always shows it)").changed() { self.dirty = true; }
             if self.ext_ui.liq_preview { if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() { self.ext_ui.liq_play = !self.ext_ui.liq_play; } } });
         if self.ext_ui.liq_preview { let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
         macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
@@ -372,7 +372,7 @@ impl Rig2d {
         m.feather = feather; m.follow = Follow::Node(cid); m.follow_ref = IDENT; doc.ext.masks.push(m);
         if let Some(a) = aid.and_then(|a| doc.anims.iter_mut().find(|x| x.id == a)) { let tr = a.nodes.entry(cid).or_default(); set_key(&mut tr.x, 0.0, 0.0); set_key(&mut tr.x, len, wd + feather * 2.0 + 4.0); }
         self.ext_ui.sel_mask = Some(mid); bump_rev(); self.refresh_pose(); self.dirty = true; self.commit();
-        self.status = "Reveal wipe added: select the 'Wipe control' group and edit its X keys in ANIMATE mode to retime it".into();
+        self.status = "Reveal wipe added: select the 'Wipe control' group and edit its X keys in Animate mode to retime it".into();
     }
 }
 fn remap_points(shape: &mut Shape, m: &Aff) {

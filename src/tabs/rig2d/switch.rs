@@ -54,7 +54,7 @@ impl Rig2d {
         let Some(d) = &self.doc else { return }; if id >= d.nodes.len() { return; } let Some(p) = d.nodes[id].parent.filter(|p| d.is_switch(*p)) else { return };
         let name = d.nodes[p].name.clone(); let shown = self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| { theme::switch_icon(ui, theme::TEAL); ui.label(egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" })).small().color(theme::BONE2));
-            if !shown && ui.small_button("Show").on_hover_text("Make this the shown option (ANIMATE: a step key)").clicked() { self.set_switch_node(p, id); }
+            if !shown && ui.small_button("Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() { self.set_switch_node(p, id); }
             if ui.small_button("Select set").clicked() { self.sel_only(Sel::Node(p)); } });
     }
     /// Make a plain group a swap set (not cameras).
@@ -89,7 +89,7 @@ impl Rig2d {
             if ui.small_button("Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
             if ui.small_button("To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
-        ui.label(egui::RichText::new("Keys 1-9 pick an option (ANIMATE: records a step key).").small().color(theme::BONE3));
+        ui.label(egui::RichText::new("Keys 1-9 pick an option (Animate: records a step key).").small().color(theme::BONE3));
     }
     /// give every option layer the same skin (so the folder follows the skeleton whichever option is shown)
     fn bind_switch_options(&mut self, sw: Id) {

@@ -133,9 +133,9 @@ mod tests {
             assert!(g.read_tex(&tex, 4).chunks(4).any(|p| p[3] > 8), "{st:?} {mode:?} drew nothing");
             let ex = refraction_for(&tex).expect("extra targets registered"); let gl = g.read_tex(&ex.glow, 4);
             let (mut r, mut b, mut n) = (0u64, 0u64, 0u64); for p in gl.chunks(4) { if p[0] as u32 + p[1] as u32 + p[2] as u32 > 30 { r += p[0] as u64; b += p[2] as u64; n += 1; } }
-            assert!(n > 20 && b > r * 2, "{st:?} {mode:?}: custom glow colour (blue) expected, got r={r} b={b} n={n}");
+            assert!(n > 20 && b > r * 2, "{st:?} {mode:?}: custom glow color (blue) expected, got r={r} b={b} n={n}");
             l.v2.look.glow_follow = true; draw(&g, &tex, &l, l.settled_t()); let gl = g.read_tex(&refraction_for(&tex).unwrap().glow, 4);
-            let (mut r, mut b) = (0u64, 0u64); for p in gl.chunks(4) { r += p[0] as u64; b += p[2] as u64; } assert!(r > b * 2, "{st:?} {mode:?}: follow colour (red) expected");
+            let (mut r, mut b) = (0u64, 0u64); for p in gl.chunks(4) { r += p[0] as u64; b += p[2] as u64; } assert!(r > b * 2, "{st:?} {mode:?}: follow color (red) expected");
             l.v2.look.glow = 0.0; draw(&g, &tex, &l, l.settled_t()); assert!(g.read_tex(&refraction_for(&tex).unwrap().glow, 4).chunks(4).all(|p| p[0] < 6 && p[2] < 6), "no glow expected");
         } }
         // garbage parameters are sanitised, never a GPU / panic

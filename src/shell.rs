@@ -440,8 +440,9 @@ impl Shell {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| { ui.add_space(6.0); if ui.add_sized([ui.available_width() - 6.0, 22.0], egui::Button::new(egui::RichText::new("Go to…   Ctrl+K").small().color(theme::BONE2))).on_hover_text("Jump to any workspace or command").clicked() { self.palette = Some(Palette::default()); } });
                 ui.add_space(4.0); }
+                let tight = ui.available_height() < 620.0; // short window: every workspace stays visible, group titles give way
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (group, ids) in RAIL_GROUPS { ui.add_space(8.0); if !small { ui.horizontal(|ui| { ui.add_space(12.0); ui.label(egui::RichText::new(*group).size(10.5).color(theme::BONE3)); }); }
+                    for (group, ids) in RAIL_GROUPS { ui.add_space(if tight { 2.0 } else { 8.0 }); if !small && !tight { ui.horizontal(|ui| { ui.add_space(12.0); ui.label(egui::RichText::new(*group).size(10.5).color(theme::BONE3)); }); }
                         for id in *ids { let Some(i) = self.tabs.iter().position(|t| t.id() == *id) else { continue }; let label = nice_title(self.tabs[i].title()); let r = theme::rail_button(ui, id, if small { "" } else { &label }, self.cur == i); let r = if small { r.on_hover_text(&label) } else { r }; if r.clicked() { self.cur = i; } } }
                     ui.add_space(6.0);
                 });

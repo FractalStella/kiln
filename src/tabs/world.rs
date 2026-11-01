@@ -36,7 +36,7 @@ pub fn presets() -> Vec<(&'static str, Env)> {
     ]
 }
 
-fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(label)); ui.color_edit_button_rgb(c).changed() }).inner }
+fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(label)); crate::theme::color_rgb(ui, c).changed() }).inner }
 fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(crate::theme::drag_value(v).speed(speed).range(range).max_decimals(3)).changed() }
 
 impl WorldTab {
@@ -64,7 +64,7 @@ impl WorldTab {
                 });
             });
             egui::CollapsingHeader::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
-                ch |= ui.checkbox(&mut e.vol.on, "enabled").on_hover_text(if crate::unity::is_unity() { "Unity has no volumetric fog on URP or Built-in: with normal fog off, it exports as exponential fog of this density and colour" } else { "Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time" }).changed();
+                ch |= ui.checkbox(&mut e.vol.on, "enabled").on_hover_text(if crate::unity::is_unity() { "Unity has no volumetric fog on URP or Built-in: with normal fog off, it exports as exponential fog of this density and color" } else { "Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time" }).changed();
                 ui.add_enabled_ui(e.vol.on, |ui| {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
                     ch |= color_row(ui, "albedo", &mut e.vol.albedo); ch |= color_row(ui, "emission", &mut e.vol.emission);
@@ -77,22 +77,22 @@ impl WorldTab {
             });
             egui::CollapsingHeader::new(RichText::new("Sky").strong()).default_open(true).show(ui, |ui| {
                 ch |= color_row(ui, "top", &mut e.sky.top); ch |= color_row(ui, "horizon", &mut e.sky.horizon); ch |= color_row(ui, "ground", &mut e.sky.ground);
-                ui.small("Exports as a ProceduralSkyMaterial. With fog on the preview background is the fog colour (fog also covers the sky in Godot); turn fog off to see the gradient.");
+                ui.small("Exports as a ProceduralSkyMaterial. With fog on the preview background is the fog color (fog also covers the sky in Godot); turn fog off to see the gradient.");
             });
             egui::CollapsingHeader::new(RichText::new("Ambient + Sun").strong()).default_open(true).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "E", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
+                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "energy", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
                 ch |= ui.checkbox(&mut e.sun.on, "sun light").changed();
-                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "E", &mut e.sun.energy, 0.02, 0.0..=16.0); });
+                ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "energy", &mut e.sun.energy, 0.02, 0.0..=16.0); });
                 ui.horizontal_wrapped(|ui| { ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0); ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0); });
             });
             egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
                     for t in ["linear", "reinhard", "filmic", "aces"] { if ui.selectable_label(e.tonemap == t, t).clicked() { e.tonemap = t.into(); ch = true; } } }); });
-                ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "I", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
+                ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "intensity", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
                 ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot (Unity exports skip glow).");
             });
             egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
-                ui.label("WORLD shows the level with game lighting + fog. The same settings are written to <name>_env.tres and <name>.tscn on export.");
+                ui.label("Shows the level with game lighting and fog. These settings are exported with the level.");
                 render::view_ui(ui, "world", &mut self.view, render::ViewUi { game: false, xray: false, shading: false }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
                 ui.horizontal_wrapped(|ui| { ui.label("camera"); if ui.selectable_label(self.through.is_none(), "free").clicked() { self.through = None; self.cam.through = None; }
                     for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
@@ -155,7 +155,7 @@ enum Action { None, SaveTres, Bundle }
 
 impl Tab for WorldTab {
     fn id(&self) -> &'static str { "world" }
-    fn help(&self) -> &'static str { "Right-drag - orbit      Middle-drag - pan      Wheel - zoom      Click - select (Ctrl+A all)\nFog, sky, sun, ambient light, tonemap and glow on the right are exported as <name>_env.tres and in the Godot bundle\nFilter (preview only): try a look; add it in SHADERS > Screen FX to use it in the game\nCamera: look through a scene camera instead of the free view" }
+    fn help(&self) -> &'static str { "Right-drag - orbit      Middle-drag - pan      Wheel - zoom      Click - select (Ctrl+A all)\nFog, sky, sun, ambient light, tonemap and glow on the right are exported as <name>_env.tres and in the Godot bundle\nFilter (preview only): try a look; add it in Shaders > Screen FX to use it in the game\nCamera: look through a scene camera instead of the free view" }
     fn title(&self) -> &'static str { "WORLD" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
@@ -175,7 +175,7 @@ impl Tab for WorldTab {
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
             self.select(ui, rect, &resp, scene);
-            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "WORLD lights and fogs the level you build in BUILD.", &["Start a level in BUILD"]) == Some(0) { crate::tabs::request_tab("build"); } }
+            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Build.", &["Start a level in Build"]) == Some(0) { crate::tabs::request_tab("build"); } }
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());

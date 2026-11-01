@@ -106,7 +106,7 @@ impl Rig2d {
     }
 
     fn dope(&mut self, ui: &mut egui::Ui) {
-        let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet — switch to ANIMATE (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
+        let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet - switch to Animate (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
         // rows
         struct Row { label: String, target: Target, ch: Option<Chan>, head: bool, fx: Option<String> }
         let mut rows: Vec<Row> = vec![];

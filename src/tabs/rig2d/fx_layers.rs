@@ -171,7 +171,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     });
     edit_stack(app, ui, id);
     keys_strip(app, ui, id);
-    ui.weak("Light handles are drawn in the view: drag them (in ANIMATE mode a handle that has keys writes a key).");
+    ui.weak("Light handles are drawn in the view: drag them (in Animate mode a handle that has keys writes a key).");
 }
 
 pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
@@ -183,7 +183,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             ui.menu_button("+ Add effect", |ui| { if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) { if fxui::add_menu(ui, s).is_some() { app.dirty = true; } } });
             edit_stack(app, ui, id); keys_strip(app, ui, id);
             ui.weak("Applied to this layer's pixels before compositing (clipped to the layer rectangle - for shadows / glows use an effect layer).");
-        } else { ui.weak("Pick a stack from the SHADERS tab (Screen FX stacks or 3D shaders converted to 2D)."); }
+        } else { ui.weak("Pick a stack from the Shaders tab (Screen FX stacks or 3D shaders converted to 2D)."); }
     });
 }
 
@@ -196,10 +196,10 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
         if ui.selectable_label(current.is_none(), "(none)").clicked() { *current = None; changed = true; }
         if ui.selectable_label(false, "New empty stack").clicked() { *current = Some(FxStack::new("Stack")); changed = true; }
         let (_, stacks) = screenfx::published_stacks();
-        if !stacks.is_empty() { ui.label(egui::RichText::new("Screen FX stacks (SHADERS tab)").small().weak()); }
+        if !stacks.is_empty() { ui.label(egui::RichText::new("Screen FX stacks (Shaders tab)").small().weak()); }
         for s in stacks.iter() { if ui.selectable_label(false, &s.name).clicked() { *current = Some(s.clone()); changed = true; } }
         let (_, defs) = crate::tabs::shaders::published_shaders();
-        if !defs.is_empty() { ui.label(egui::RichText::new("3D shaders as 2D (tint, emission, tile/scroll, wave, snap, colour depth, toon)").small().weak()); }
+        if !defs.is_empty() { ui.label(egui::RichText::new("3D shaders as 2D (tint, emission, tile/scroll, wave, snap, color depth, toon)").small().weak()); }
         for d in defs.iter() { if ui.selectable_label(false, &d.name).clicked() { *current = Some(screenfx::stack_from_shader_def(d)); changed = true; } }
     });
     changed

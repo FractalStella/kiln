@@ -129,7 +129,7 @@ impl ShadersTab {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut group = "";
             for ef in effects() {
-                if ef.group != group { group = ef.group; ui.add_space(8.0); ui.label(RichText::new(group.to_uppercase()).small().color(Color32::from_rgb(0xff, 0x6a, 0x3d))); ui.separator(); }
+                if ef.group != group { group = ef.group; ui.add_space(8.0); ui.label(RichText::new(group).small().color(Color32::from_rgb(0xff, 0x6a, 0x3d))); ui.separator(); }
                 card(ui, ef, d);
             }
         });
@@ -141,9 +141,9 @@ impl ShadersTab {
         let code = self.code();
         let (mut copy, mut dl, mut toggle, mut reset) = (false, false, false, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (Godot shader language) - exports translated for Unity" } else { "GODOT 4 - .gdshader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            ui.label(RichText::new(if crate::unity::is_unity() { "Source (Godot shader language). Exports are translated for Unity" } else { "Godot 4 shader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
             if ui.small_button("Copy").clicked() { copy = true; }
-            if ui.small_button(if crate::unity::is_unity() { "Download .shader" } else { "Download .gdshader" }).clicked() { dl = true; }
+            if ui.small_button(if crate::unity::is_unity() { "Save .shader..." } else { "Save .gdshader..." }).clicked() { dl = true; }
             if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
             if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).clicked() { reset = true; }
             if !self.status.is_empty() { ui.weak(&self.status); }

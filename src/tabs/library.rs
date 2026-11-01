@@ -245,7 +245,7 @@ impl Library {
         ui.checkbox(&mut self.animate, "Live animated thumbnails");
         ui.horizontal_wrapped(|ui| { ui.label("sort"); let cur = self.filter.sort;
             egui::ComboBox::from_id_salt("lib_sort").selected_text(format!("{cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut self.filter.sort, s, format!("{s:?}")).clicked() { self.refilter(); } } }); });
-        ui.horizontal_wrapped(|ui| { ui.label("tile"); ui.add(crate::theme::slider(&mut self.tile, 64.0..=192.0).show_value(false)); });
+        ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(crate::theme::slider(&mut self.tile, 64.0..=192.0).show_value(false)); });
         ui.separator();
         if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files…")).clicked() {
             super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets"));
@@ -256,7 +256,7 @@ impl Library {
         ui.separator(); ui.label(RichText::new("Make something new").strong());
         ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); } } });
         ui.add_space(6.0);
-        let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { format!("{total} items") } else { format!("{} of {total} items", self.view.len()) };
+        let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { String::new() } else { format!("{} of {total} items", self.view.len()) };
         ui.label(RichText::new(line).small().color(Color32::GRAY));
     }
 
@@ -300,7 +300,7 @@ impl Library {
         if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, &it.sub, FontId::proportional(10.0), Color32::GRAY);
-        if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, it.origin.to_uppercase(), FontId::proportional(9.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
+        if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, crate::tabs::origin_label(&it.origin), FontId::proportional(9.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
         if !it.tags.is_empty() { p.text(tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }), Align2::RIGHT_TOP, format!("#{}", it.tags.join(" #")), FontId::proportional(9.0), GOLD); }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov { p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) }); p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside); if sel { p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK); } }
@@ -473,7 +473,7 @@ impl Library {
             r.context_menu(|ui| { if ui.button("Rename").clicked() { self.ren_folder = Some((f.clone(), f.clone())); ui.close(); } if ui.button("New sub-folder").clicked() { self.folders.push(format!("{f}/new folder")); ui.close(); }
                 if ui.button("Delete folder (assets become unfiled)").clicked() { del = Some(f.clone()); ui.close(); } });
         }
-        ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("new folder (a/b for nested)").desired_width(ui.available_width() - 34.0));
+        ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("New folder").desired_width(ui.available_width() - 34.0));
             if ui.button("+").on_hover_text("Create the folder; selected assets move into it").clicked() { let f = self.new_folder.trim().trim_matches('/').to_string(); if !f.is_empty() { self.folders.push(f.clone()); let keys: Vec<Key> = self.sel.iter().copied().collect(); let ff = f.clone(); self.edit_meta(&keys, move |m| m.folder = ff.clone()); self.new_folder.clear(); } } });
         if let Some(v) = set { self.filter.folder = v; self.refilter(); }
         if let Some((f, keys)) = drop_to { let n = keys.len(); self.edit_meta(&keys, move |m| m.folder = f.clone()); self.status = format!("Moved {n} asset{}", if n == 1 { "" } else { "s" }); }
@@ -486,9 +486,9 @@ impl Library {
         for it in &self.items { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
         for v in [&mut cats, &mut origins, &mut tags] { v.sort(); }
         let sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
-            egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{k} ({n})")).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
+            egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{} ({n})", crate::tabs::origin_label(k))).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
         let mut c = self.filter.category.clone(); let mut o = self.filter.origin.clone(); let mut t = self.filter.tag.clone();
-        let ch = sec(ui, "CATEGORIES", &cats, &mut c) | sec(ui, "CREATED IN", &origins, &mut o) | sec(ui, "TAGS", &tags, &mut t);
+        let ch = sec(ui, "Categories", &cats, &mut c) | sec(ui, "Created in", &origins, &mut o) | sec(ui, "Tags", &tags, &mut t);
         if ch { self.filter.category = c; self.filter.origin = o; self.filter.tag = t; self.refilter(); }
     }
     /// Folder / category / tags / origin editor in the details column (applies to every selected asset when several are selected).
