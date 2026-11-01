@@ -106,3 +106,10 @@ DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (
 - Clip sounds travel as an event table on a `Kiln_SFX` node; the same script plays them when the AnimationPlayer passes their time
   (exports: `sfx_bus`, `sfx_3d`, `sfx_in_editor`). 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
 - Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
+
+## Engines (Godot / Unity)
+The rail's EXPORT FOR dropdown (`prefs.engine`, per computer, not per project) picks what exports target: Godot, Unity (URP) or Unity (Built-in). See `src/unity/`.
+- Unity exports are a plain `.glb` (needs the `com.unity.cloud.gltfast` package; the editor scripts offer to install it) plus `<name>.kiln.json`. `pkg/KilnBuilder.cs`, installed to `Assets/Kiln`, turns the JSON into prefabs, materials and clips through Unity's own API. Components live in files named after their class, or Unity loses them from prefabs.
+- Shaders are written once in Godot's language: `unity/shader.rs` translates Kiln's `spatial` and Screen FX output to ShaderLab/HLSL per pipeline.
+- Godot only: live Rig 2D screen effects in the model (bake to a sheet), tonemap and glow, real volumetric fog (Unity gets a ray-box fog shader), shadows received by Kiln custom shaders.
+- Shader syntax check without Unity: `KILN_UNITY_DUMP=dir cargo test --release dump_unity -- --ignored`, then `python3 tests/unity/check_shaders.py dir` (glslangValidator with stand-ins for Unity's headers, so it cannot catch clashes with the real ones).

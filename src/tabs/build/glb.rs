@@ -187,16 +187,16 @@ pub fn material_files(m: &Material, shared: &Shared, shaders: &[crate::tabs::sha
     Ok(files)
 }
 /// Surface index (glTF primitive order of `build_mesh_json`) of each material used by a mesh.
-fn surface_of(m: &EMesh) -> HashMap<MatId, usize> { let mut ids: Vec<i64> = m.faces.iter().map(|f| f.m.map(|x| x as i64).unwrap_or(-1)).collect(); ids.sort_unstable(); ids.dedup(); ids.iter().enumerate().filter(|(_, i)| **i >= 0).map(|(k, i)| (*i as MatId, k)).collect() }
+pub fn surface_of(m: &EMesh) -> HashMap<MatId, usize> { let mut ids: Vec<i64> = m.faces.iter().map(|f| f.m.map(|x| x as i64).unwrap_or(-1)).collect(); ids.sort_unstable(); ids.dedup(); ids.iter().enumerate().filter(|(_, i)| **i >= 0).map(|(k, i)| (*i as MatId, k)).collect() }
 
 /// (exported animation name, sound events) of every ANIMATE clip.
 fn sfx_clips(scene: &BuildScene) -> Vec<(String, &[crate::sfx::SfxEvent])> { scene.anims.iter().map(|a| (a.export_name(), a.sfx.as_slice())).collect() }
 fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name)) }
 /// Files of a Godot bundle: `<name>.glb`, textures/*.png, environment resource, scene, post-import script, plus `shaders/*.gdshader` and
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
-/// The scene minus its fog walls (children keep their world transform), or None if it has none.
+/// The scene minus fog walls and uncut hole shapes (children keep their world transform), or None if it has neither.
 fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
-    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some()).map(|o| o.id).collect(); if ids.is_empty() { return None; }
+    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some() || o.cutter).map(|o| o.id).collect(); if ids.is_empty() { return None; }
     let mut c = scene.clone(); c.delete_objects(&ids); Some(c)
 }
 /// Fog walls as .tscn text: (sub resources, nodes, number of sub resources). Hidden ones are left out.
@@ -214,6 +214,57 @@ fn fog_nodes(scene: &BuildScene) -> (String, String, usize) {
         k += 2;
     }
     (subs, nodes, k)
+}
+/// The environment for a Unity `.kiln.json`.
+pub fn env_json(e: &Env) -> Value {
+    json!({"skyTop": e.sky.top, "skyHorizon": e.sky.horizon, "skyGround": e.sky.ground, "ambient": e.ambient, "ambientEnergy": e.ambient_energy, "fog": e.fog.on, "fogExp": e.fog.exp, "fogColor": e.fog.color, "fogNear": e.fog.near, "fogFar": e.fog.far, "fogDensity": e.fog.density,
+        "sun": e.sun.on, "sunColor": e.sun.color, "sunEnergy": e.sun.energy, "sunDir": crate::unity::to_unity_pos(e.sun_dir())})
+}
+/// Environment only, for WORLD's own export button.
+pub fn unity_env_doc(scene: &BuildScene, p: crate::unity::Pipeline) -> Value { json!({"kind": "environment", "name": format!("{}_env", slug(&scene.name)), "pipeline": p.key(), "hasEnv": true, "env": env_json(&scene.env)}) }
+fn uniform_props(l: &[(String, crate::tabs::shaders::GodotValue)]) -> Vec<Value> {
+    use crate::tabs::shaders::GodotValue as V;
+    l.iter().map(|(n, v)| match v { V::Float(f) => json!({"name": n, "type": "float", "v": [f]}), V::Int(i) => json!({"name": n, "type": "int", "v": [i]}), V::Vec2(a) => json!({"name": n, "type": "vector", "v": a}), V::Color(c) => json!({"name": n, "type": "color", "v": c}) }).collect()
+}
+/// The Unity material description of a Build material. `shader` / `tex` are paths relative to the `.kiln.json`.
+pub fn unity_material(m: &Material, tex: Option<&str>, shader: Option<&str>, props: Vec<Value>) -> Value {
+    let alpha = match m.alpha { AlphaMode::Opaque => "opaque", AlphaMode::Cutout => "cutout", AlphaMode::Blend => "blend" };
+    json!({"name": slug(&m.name), "shader": shader.unwrap_or(""), "tex": tex.unwrap_or(""), "color": m.color, "unlit": m.unlit, "alpha": alpha, "cutoff": m.cutoff, "doubleSided": m.double_sided, "emissive": [m.emissive[0], m.emissive[1], m.emissive[2], m.emissive_strength], "roughness": m.roughness, "metallic": m.metallic, "props": props})
+}
+pub fn anim_props(g: &crate::texgen::anim::Graph) -> Vec<Value> {
+    vec![json!({"name": "glow_color", "type": "color", "v": [g.glow[0] as f32 / 255.0, g.glow[1] as f32 / 255.0, g.glow[2] as f32 / 255.0]}), json!({"name": "flip_cols", "type": "float", "v": [g.cols.max(1)]}), json!({"name": "flip_rows", "type": "float", "v": [g.rows.max(1)]})]
+}
+/// Files of a Unity bundle: `<name>.glb`, `<name>.kiln.json` (Kiln's editor scripts build `<name>.prefab` from it), shaders, textures and sounds.
+pub fn unity_bundle(scene: &BuildScene, shared: &Shared, pipe: crate::unity::Pipeline) -> Result<Vec<(String, Vec<u8>)>> {
+    use crate::tabs::shaders::{generate_godot_shader, godot_uniforms}; use crate::unity::{shader, to_unity_pos, to_unity_rot};
+    // fog walls are read from the full scene; everything below works on the scene without them, like the .glb does
+    let (world, vis) = (scene.world_matrices(), scene.effective_visible()); let mut used: HashSet<String> = HashSet::new(); let mut fogs = vec![];
+    for (i, o) in scene.objects.iter().enumerate() { let Some(f) = &o.fog else { continue }; if !vis[i] || o.mesh.verts.is_empty() { continue; }
+        let (mn, mx) = BuildScene::local_bounds(o); let (s, r, _) = world[i].to_scale_rotation_translation(); let size = ((mx - mn) * s).abs().max(Vec3::splat(0.01)); let at = world[i].transform_point3((mn + mx) * 0.5);
+        let base = slug(&o.name); let (mut n, mut c) = (base.clone(), 1); while !used.insert(n.clone()) { c += 1; n = format!("{base}_{c}"); }
+        fogs.push(json!({"name": n, "pos": to_unity_pos(at), "rot": to_unity_rot(r), "size": size.to_array(), "color": f.color, "density": f.density, "edge": f.edge, "ellipsoid": f.ellipsoid, "blocks": f.blocks})); }
+    let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene); let base = slug(&scene.name);
+    let mut files = vec![(format!("{base}.glb"), export_glb_plain(scene, shared)?)]; let names = plain_names(scene);
+    let colliders: Vec<Value> = scene.objects.iter().filter(|o| o.is_mesh() && o.collision != Collision::None && !o.mesh.faces.is_empty()).map(|o| json!({"node": names[&o.id], "convex": o.collision.convex(), "only": o.collision.role() == 2})).collect();
+    let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut mats = vec![]; let mut custom: HashSet<MatId> = HashSet::new(); let mut seen = HashSet::new();
+    for m in &scene.materials { let Some(kind) = custom_kind(m, &shaders) else { continue }; custom.insert(m.id);
+        let t = m.tex.and_then(|t| shared.texture(t)); let tex = t.map(|t| format!("textures/{}.png", slug(&t.name)));
+        if let (Some(t), Some(p)) = (t, &tex) { if seen.insert(p.clone()) { files.push((p.clone(), png(t.w, t.h, &t.rgba)?)); } }
+        let (path, props) = match &kind {
+            CustomKind::Shader(sd) => { let n = slug(&sd.name); let p = format!("shaders/{n}.shader"); if seen.insert(p.clone()) { files.push((p.clone(), shader::spatial(&generate_godot_shader(sd), &n, pipe).into_bytes())); } (p, uniform_props(&godot_uniforms(sd))) }
+            CustomKind::Anim(g) => { let n = format!("{}_anim", slug(&m.name)); let p = format!("shaders/{n}.shader"); if seen.insert(p.clone()) { files.push((p.clone(), shader::spatial(&g.godot_shader(&m.name).unwrap_or_default(), &n, pipe).into_bytes())); } (p, anim_props(g)) } };
+        mats.push(unity_material(m, tex.as_deref(), Some(&path), props)); }
+    let mut overrides = vec![];
+    for o in scene.objects.iter().filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()) { for (mid, slot) in surface_of(&o.mesh) { if custom.contains(&mid) { if let Some(m) = scene.mat(mid) { overrides.push(json!({"node": names[&o.id], "slot": slot, "material": slug(&m.name)})); } } } }
+    let table = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)); let clips: Vec<(String, bool)> = scene.anims.iter().map(|a| { let n = a.export_name(); (n.trim_end_matches("-loop").to_string(), n.ends_with("-loop")) }).collect();
+    if let Some((_, sf)) = &table { files.extend(sf.iter().cloned()); }
+    let doc = json!({"kind": "level", "name": base, "pipeline": pipe.key(), "glb": format!("{base}.glb"), "sfxFolder": sfx_folder(scene), "hasEnv": true, "env": env_json(&scene.env), "colliders": colliders, "materials": mats, "overrides": overrides, "fogs": fogs, "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips)});
+    files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc)?));
+    Ok(files)
+}
+/// The folder and engine a bundle export is for, as a Godot or Unity bundle.
+pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<Vec<(String, Vec<u8>)>> {
+    match crate::unity::pipeline() { Some(p) => unity_bundle(scene, shared, p), None => godot_bundle(scene, shared, &crate::export::res_path(dir)) }
 }
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
     let (fog_subs, fog_tscn, fog_n) = fog_nodes(scene); let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene);

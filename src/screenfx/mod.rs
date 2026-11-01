@@ -73,6 +73,20 @@ pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
     files
 }
 
+/// Files for a stack in Unity: one full-screen `.shader` per active effect, and a data file Kiln's editor scripts turn into materials
+/// (URP: added as Full Screen Pass features; Built-in: a prefab with `KilnScreenFx`).
+pub fn unity_files(stack: &FxStack, pipe: crate::unity::Pipeline) -> Vec<(String, Vec<u8>)> {
+    let base = slug(&stack.name); let mut files = vec![]; let mut passes = vec![];
+    for (n, it) in stack.items.iter().filter(|i| i.active()).enumerate() {
+        let t = it.template().unwrap(); let name = format!("{base}_{:02}_{}", n + 1, t.id); files.push((format!("{name}.shader"), crate::unity::shader::screen_fx(&lang::godot_shader(t, it, &stack.name), &name, pipe).into_bytes()));
+        let l = it.light_pos(); let mut props = vec![serde_json::json!({"name": "fx_amount", "type": "float", "v": [it.amount]}), serde_json::json!({"name": "fx_blend", "type": "float", "v": [it.blend as f32]}), serde_json::json!({"name": "fx_mask", "type": "float", "v": [it.mask as f32]}), serde_json::json!({"name": "light_pos", "type": "vector", "v": [l[0], l[1]]})];
+        for p in t.params { props.push(match p.kind { lib::PKind::Color => serde_json::json!({"name": format!("c_{}", p.key), "type": "color", "v": it.color(p.key)}), _ => serde_json::json!({"name": format!("p_{}", p.key), "type": "float", "v": [it.param(p.key)]}) }); }
+        passes.push(serde_json::json!({"shader": format!("{name}.shader"), "name": name, "props": props}));
+    }
+    let doc = serde_json::json!({"kind": "screenfx", "name": base, "pipeline": pipe.key(), "passes": passes}); files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc).unwrap_or_default()));
+    files
+}
+
 // ---------------------------------------------------------------- built-in demo scene (CPU generated)
 pub fn demo_scene(w: u32, h: u32) -> Vec<u8> {
     let mut px = vec![0u8; (w * h * 4) as usize];

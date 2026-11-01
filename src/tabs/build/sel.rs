@@ -6,7 +6,7 @@ use std::collections::HashSet;
 pub enum Mode { Object, Vertex, Edge, Face }
 impl Mode { pub fn label(self) -> &'static str { match self { Mode::Object => "OBJECT", Mode::Vertex => "VERTEX", Mode::Edge => "EDGE", Mode::Face => "FACE" } } }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tool { Select, Block, Room, Bone, Pose, Light, Camera, TexPaint, VPaint, ModelPaint }
+pub enum Tool { Select, Block, Room, Bone, Pose, Light, Camera, TexPaint, VPaint, ModelPaint, Knife, Hole, Extrude, Inset, Bevel, LoopCut, Subdivide, Collider, Fog, Merge, Separate, Mirror, Linked }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GizmoMode { Translate, Rotate, Scale }
 

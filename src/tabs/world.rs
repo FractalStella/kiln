@@ -77,9 +77,10 @@ impl WorldTab {
             ui.separator();
             egui::CollapsingHeader::new(RichText::new("Export").strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("Save _env.tres...").clicked() { act = Action::SaveTres; }
-                    if ui.button("Godot bundle...").on_hover_text("GLB (with animations) + textures + environment + .tscn + post-import script").clicked() { act = Action::Bundle; }
-                    ui.checkbox(&mut self.show_tres, "show .tres");
+                    let unity = crate::unity::is_unity();
+                    if ui.button(if unity { "Save environment..." } else { "Save _env.tres..." }).clicked() { act = Action::SaveTres; }
+                    if ui.button(format!("{} bundle...", crate::unity::name())).on_hover_text(if unity { "Pick a folder in Assets: the level as a prefab with its environment, colliders, fog walls and clips" } else { "GLB (with animations) + textures + environment + .tscn + post-import script" }).clicked() { act = Action::Bundle; }
+                    if !unity { ui.checkbox(&mut self.show_tres, "show .tres"); }
                 });
                 if !self.msg.is_empty() { ui.small(&self.msg); }
                 if self.show_tres { let mut t = glb::env_tres(e); ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(12).interactive(false)); }
@@ -180,12 +181,14 @@ impl WorldTab {
     fn export(&mut self, act: Action, scene: &BuildScene, cx: &mut TabCtx) {
         let base = glb::slug(&scene.name);
         match act {
+            Action::SaveTres if crate::unity::is_unity() => { let p = crate::unity::pipeline().unwrap(); let n = format!("{base}_env.kiln.json"); let b = serde_json::to_vec_pretty(&glb::unity_env_doc(&scene, p)).unwrap_or_default(); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the environment into this folder (inside your Unity project's Assets)"), move |dir| crate::unity::write_export(dir, &[(n, b)]).map_err(|e| format!("Export failed: {e}"))); }
             Action::SaveTres => { let n = format!("{base}_env.tres"); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("Godot resource", &["tres"]).set_file_name(&n), glb::env_tres(&scene.env).into_bytes()); }
-            Action::Bundle => { crate::tabs::fd::pick_folder("world_bundle", || rfd::FileDialog::new().set_title("Export the Godot bundle into this folder (inside your Godot project)")); }
+            Action::Bundle => { let e = crate::unity::name(); crate::tabs::fd::pick_folder("world_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {e} bundle into this folder (inside your {e} project)"))); }
             Action::None => {}
         }
         if let Some(dir) = crate::tabs::fd::take("world_bundle") { {
                 let res = crate::export::res_path(&dir);
+                if crate::unity::is_unity() { self.msg = match glb::engine_bundle(scene, cx.shared, &dir) { Ok(files) => crate::unity::write_export(&dir, &files).unwrap_or_else(|e| format!("Export failed: {e}")), Err(e) => format!("Export failed: {e}") }; return; }
                 self.msg = match glb::godot_bundle(scene, cx.shared, &res) {
                     Ok(files) => { let n = files.len(); let r: std::io::Result<()> = files.into_iter().try_for_each(|(name, bytes)| { let p = dir.join(&name); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) });
                         match r { Ok(_) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }

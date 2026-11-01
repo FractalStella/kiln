@@ -79,10 +79,13 @@ impl ShadersTab {
     }
     fn download(&mut self) {
         let Some(i) = self.cur else { return };
+        if let Some(p) = crate::unity::pipeline() { let n = safe_name(&self.shaders[i].name); let name = format!("{n}.shader"); let code = crate::unity::shader::spatial(&self.code(), &n, p).into_bytes(); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&name).add_filter("Unity shader", &["shader"]), code); return; }
         let name = format!("{}.gdshader", safe_name(&self.shaders[i].name));
         let code = self.code().into_bytes(); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]), code);
     }
     fn export_all(&mut self) {
+        if let Some(p) = crate::unity::pipeline() { let files: Vec<(String, String)> = self.shaders.iter().map(|s| { let n = safe_name(&s.name); (format!("{n}.shader"), crate::unity::shader::spatial(&generate_godot_shader(s), &n, p)) }).collect();
+            super::fd::save_into(|| rfd::FileDialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .shader files to {}", dir.display())) }); return; }
         let files: Vec<(String, String)> = self.shaders.iter().map(|s| (format!("{}.gdshader", safe_name(&s.name)), generate_godot_shader(s))).collect();
         super::fd::save_into(|| rfd::FileDialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .gdshader files to {}", dir.display())) });
     }
@@ -96,7 +99,7 @@ impl ShadersTab {
             if ui.button("Duplicate").clicked() { dup = true; }
             if ui.button("Delete").clicked() { del = true; }
         });
-        if ui.button("Export all .gdshader...").clicked() { all = true; }
+        if ui.button(if crate::unity::is_unity() { "Export all .shader..." } else { "Export all .gdshader..." }).clicked() { all = true; }
         ui.separator();
         let mut pick = None; let mut start_rename = None; let mut commit: Option<(usize, String)> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -139,9 +142,9 @@ impl ShadersTab {
         let code = self.code();
         let (mut copy, mut dl, mut toggle, mut reset) = (false, false, false, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("GODOT 4 - .gdshader").small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (Godot shader language) - exports translated for Unity" } else { "GODOT 4 - .gdshader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
             if ui.small_button("Copy").clicked() { copy = true; }
-            if ui.small_button("Download .gdshader").clicked() { dl = true; }
+            if ui.small_button(if crate::unity::is_unity() { "Download .shader" } else { "Download .gdshader" }).clicked() { dl = true; }
             if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
             if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).clicked() { reset = true; }
             if !self.status.is_empty() { ui.weak(&self.status); }
@@ -236,7 +239,7 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
 impl Tab for ShadersTab {
     fn assets(&self) -> Vec<library::Provided> {
         self.shaders.iter().map(|d| { let def = d.clone(); let name = d.name.clone(); library::Provided { source: "shaders".into(), kind: library::AssetKind::Shader, name: d.name.clone(), detail: "Godot 4 shader".into(),
-            files: std::sync::Arc::new(move || vec![(format!("{}.gdshader", name.replace(['/', '\\', ' '], "_")), generate_godot_shader(&def).into_bytes())]) } }).collect()
+            files: std::sync::Arc::new(move || { let n = name.replace(['/', '\\', ' '], "_"); match crate::unity::pipeline() { Some(p) => vec![(format!("{n}.shader"), crate::unity::shader::spatial(&generate_godot_shader(&def), &n, p).into_bytes())], None => vec![(format!("{n}.gdshader"), generate_godot_shader(&def).into_bytes())] } }) } }).collect()
     }
     fn id(&self) -> &'static str { "shaders" }
     fn shell_undo(&self) -> bool { true }

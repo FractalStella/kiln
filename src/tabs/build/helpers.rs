@@ -38,6 +38,7 @@ pub fn bone_shape(len: f32) -> ([Vec3; 6], [[usize; 3]; 8]) {
 pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &HashSet<ObjId>, colliders: bool) -> HelperGeo {
     let mut g = HelperGeo::default();
     for (i, o) in s.objects.iter().enumerate() {
+        if vis[i] && o.cutter { let c = [1.0, 0.28, 0.22, 1.0]; for f in &o.mesh.faces { let p: Vec<Vec3> = f.v.iter().map(|v| world[i].transform_point3(Vec3::from(o.mesh.verts[*v as usize]))).collect(); for k in 0..p.len() { line(&mut g.lines_top, p[k], p[(k + 1) % p.len()], c); } } continue; }
         // collider-only meshes are not drawn as models, so they always show as a wire cage; the other colliders on request
         if vis[i] && o.is_mesh() && (o.collision.role() == 2 || (colliders && o.collision.role() == 1)) {
             let col = if o.collision.role() == 2 { [0.35, 1.0, 0.55, 0.95] } else { [0.35, 1.0, 0.55, 0.45] };

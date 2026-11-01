@@ -20,7 +20,7 @@ fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 
 /// Remembered between runs (`prefs.json` in the data dir). Window geometry is ours alone (eframe's window persistence is off).
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
-pub struct Prefs { pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String> }
+pub struct Prefs { pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>, /** 0 Godot, 1 Unity (URP), 2 Unity (Built-in): what exports target */ pub engine: u8 }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> { project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?) }
@@ -123,7 +123,7 @@ impl Shell {
         let shot_frame = std::env::var("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
-            prefs_saved: prefs.clone(), prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
+            prefs_saved: { crate::unity::set_engine(prefs.engine); prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; N_TABS],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
             script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
@@ -419,6 +419,11 @@ impl Shell {
                     if b(ui, "Open...", "Open a project or import a file  (Ctrl+O)") { self.open_dialog(ctx); }
                     if b(ui, "Save", "Save the project  (Ctrl+S)") { self.save_project(ctx, false); }
                     if b(ui, "Save as...", "Save under a new name  (Ctrl+Shift+S)") { self.save_project(ctx, true); }
+                    let cur = crate::unity::ENGINES.iter().find(|e| e.0 == self.prefs.engine).map_or("Godot", |e| e.1);
+                    ui.add_space(4.0); ui.label(egui::RichText::new("EXPORT FOR").size(9.5).color(theme::BONE3));
+                    egui::ComboBox::from_id_salt("engine").width(106.0).selected_text(cur).show_ui(ui, |ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }).response.on_hover_text("The game engine exports are made for. Saved on this computer, so two people can share a project and use different engines");
+                    crate::unity::set_engine(self.prefs.engine);
+                    ui.add_space(4.0);
                     let recent: Vec<String> = self.prefs.recent.clone();
                     ui.add_enabled_ui(!recent.is_empty(), |ui| { ui.menu_button("Recent", |ui| {
                         let mut pick = None;

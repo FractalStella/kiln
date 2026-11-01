@@ -172,7 +172,7 @@ impl Tab for NodesTab {
                     ui.horizontal_wrapped(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0));
                         if let Some(s) = self.sgpu.get(&self.lab, cx, id) { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) { if ui.button(format!("Save {}...", f.label())).on_hover_text("One loop as a transparent animated image (frame px / loop seconds from above)").clicked() {
                             if let Some(m) = animenc::save_texture_anim(&self.gpu, &s, g, &ui::slug(&name), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = m; } } } } });
-                    if ui.button("Save Godot shader...").clicked() { match g.godot_shader(&name) { Some(s) => { if let Some(p) = ui::save_text(&ui::slug(&name), "gdshader", &s) { self.status = format!("Saved {p}"); } } None => self.status = "Graph has a cycle".into() } }
+                    if ui.button(format!("Save {} shader...", crate::unity::name())).clicked() { match g.godot_shader(&name) { Some(s) => { let up = crate::unity::pipeline(); let n = ui::slug(&name); let (ext, text) = match up { Some(p) => ("shader", crate::unity::shader::spatial(&s, &n, p)), None => ("gdshader", s) }; if let Some(p) = ui::save_text(&n, ext, &text) { self.status = format!("Saved {p}"); } } None => self.status = "Graph has a cycle".into() } }
                 } else { ui::hint(ui, "Pick a preset first."); }
                 if !self.status.is_empty() { ui::hint(ui, &self.status); }
             });

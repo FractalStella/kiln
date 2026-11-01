@@ -269,7 +269,7 @@ impl DialogueTab {
             if ui.small_button("Export JSON...").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
             if ui.small_button("Import JSON...").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
             if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
-            if ui.add(egui::Button::new(RichText::new("Export dialogue + Godot addon...").color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
+            if ui.add(egui::Button::new(RichText::new(if crate::unity::is_unity() { "Export dialogue + Unity scripts..." } else { "Export dialogue + Godot addon..." }).color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
         });
     }
 
@@ -504,18 +504,24 @@ impl DialogueTab {
     fn export_window(&mut self, ctx: &egui::Context) {
         let Some(name) = &mut self.export else { return }; let mut open = true; let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum(); let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        egui::Window::new("Export dialogue + Godot addon").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+        let unity = crate::unity::is_unity(); egui::Window::new(if unity { "Export dialogue + Unity scripts" } else { "Export dialogue + Godot addon" }).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             ui.label(format!("{} conversations - {} nodes - {} characters - {} portraits", self.d.graphs.len(), nodes, self.d.characters.len(), ports));
             ui.horizontal(|ui| { ui.label("file name"); ui.text_edit_singleline(name); });
+            if unity {
+                ui.label(RichText::new("Pick your Unity PROJECT folder (the one with Assets). KILN writes:").small().color(DIM));
+                ui.label(RichText::new("Assets/Kiln/   <- the player and dialogue box scripts\nAssets/KilnDialogue/Resources/KilnDialogue/<name>/   <- your story and portraits").monospace().small());
+                ui.label(RichText::new("Then add KilnDialogueBox to an empty object, type the story name, press Play. Or use the KilnDialogue component from your own UI.").small().color(DIM));
+            } else {
             ui.label(RichText::new("Pick your Godot PROJECT folder (the one with project.godot). KILN writes:").small().color(DIM));
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
             ui.label(RichText::new("Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.").small().color(DIM));
-            ui.horizontal(|ui| { if ui.add(egui::Button::new("Choose Godot project folder...").fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip...").clicked() { run = Some(2); } });
+            }
+            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder..." } else { "Choose Godot project folder..." }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip...").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
             Some(1) => { let files = self.files(&nm); self.export = None;
-                super::fd::save_into(|| rfd::FileDialog::new().set_title("Godot project folder"), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
+                super::fd::save_into(|| rfd::FileDialog::new().set_title(format!("{} project folder", crate::unity::name())), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
             Some(2) => { let files = self.files(&nm); self.export = None;
                 super::fd::save(|| rfd::FileDialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
             _ => {}

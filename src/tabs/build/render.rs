@@ -499,7 +499,7 @@ impl Renderer {
         let mut groups = 0u32; let mut tris = 0u64;
         for pass in 0..3 {
             for (i, o) in scene.objects.iter().enumerate() {
-                if !self.vis[i] || !o.is_mesh() || o.collision.role() == 2 || o.fog.is_some() { continue; }
+                if !self.vis[i] || !o.is_mesh() || o.collision.role() == 2 || o.fog.is_some() || o.cutter { continue; }
                 let Some(gm) = self.meshes.get(&o.id) else { continue }; let Some(vb) = &gm.vb else { continue };
                 let mut bound = false;
                 for gr in &gm.groups {

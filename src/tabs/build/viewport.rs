@@ -31,12 +31,25 @@ impl BuildTab {
             self.hud = "Drop to place - release over the viewport".into(); if let Some(p) = in_rect(ptr) { self.ghost_preview(scene, &key, self.ray(rect, p)); }
             if ctx.input(|i| i.pointer.any_released()) { if let Some(p) = in_rect(ptr) { self.drop_shelf(scene, cx, &key, self.ray(rect, p)); } self.shelf_drag = None; }
         }
+        if self.modal.is_some() && !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel) { self.modal_cancel(scene); }
         // ---- primary button by tool
         if self.shelf_drag.is_none() { match self.tool {
             Tool::Select | Tool::Pose => self.select_input(scene, rect, ppp, ptr, hovered, pressed, down, released, mods),
-            Tool::Block | Tool::Room => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
+            Tool::Block | Tool::Room | Tool::Fog => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::Bone => self.bone_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::ModelPaint => self.mpaint_input(scene, cx, rect, ptr, hovered, pressed, down, released, mods),
+            Tool::Knife => self.knife_input(scene, rect, in_rect(ptr), hovered, pressed, mods),
+            Tool::Hole => self.hole_input(scene, rect, in_rect(ptr), hovered, pressed, down),
+            Tool::Extrude => self.face_drag_input(scene, rect, in_rect(ptr), hovered, pressed, down, tools::DragKind::Extrude),
+            Tool::Inset => self.face_drag_input(scene, rect, in_rect(ptr), hovered, pressed, down, tools::DragKind::Inset),
+            Tool::Bevel => self.bevel_input(scene, rect, ppp, in_rect(ptr), hovered, pressed, down),
+            Tool::LoopCut => self.loop_input(scene, rect, ppp, in_rect(ptr), hovered, pressed),
+            Tool::Subdivide => self.subdivide_input(scene, rect, in_rect(ptr), hovered, pressed, mods),
+            Tool::Collider => self.collider_input(scene, rect, in_rect(ptr), hovered, pressed),
+            Tool::Merge => self.merge_input(scene, rect, ppp, in_rect(ptr), hovered, pressed, released),
+            Tool::Separate => self.separate_input(scene, rect, in_rect(ptr), hovered, pressed),
+            Tool::Mirror => self.mirror_input(scene, rect, in_rect(ptr), hovered, pressed),
+            Tool::Linked => self.linked_input(scene, rect, in_rect(ptr), hovered, pressed, mods),
             Tool::Light => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let k = self.light_kind; let pl = self.place(pt, 0.0); ops::add_entity(scene, &mut self.sel, k, &pl); self.commit(scene, "add light"); } } },
             Tool::Camera => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let q = Quat::from_mat4(&self.cam.view_matrix().inverse()); let e = q.to_euler(glam::EulerRot::XYZ); ops::add_camera(scene, &mut self.sel, pt, Vec3::new(e.0, e.1, e.2)); self.commit(scene, "add camera"); } } },
             Tool::TexPaint => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(hit) = self.pick_obj(scene, self.ray(rect, p)) { if let Some(fi) = hit.face {
@@ -70,6 +83,8 @@ impl BuildTab {
             let view = gizmo::GView { cam: &self.cam, size: Vec2::new(w, h), origin: org, basis }; let active = self.gdrag.as_ref().map(|g| g.d.handle);
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
         }
+        if self.tool == Tool::Knife { self.knife_draw(scene, &painter, rect); }
+        if self.tool == Tool::Merge { self.merge_draw(scene, &painter, rect, in_rect(ptr)); }
         // ---- marquee + overlays
         if let (Some(s), Some(p)) = (self.box_start, ptr) { if self.gdrag.is_none() && down && s.distance(p) > 5.0 { let r = Rect::from_two_pos(s, p); painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 22), egui::Stroke::new(1.0, Color32::from_rgb(255, 106, 26)), egui::StrokeKind::Inside); } }
         let _ = aspect;
@@ -83,9 +98,49 @@ impl BuildTab {
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); ctx.request_repaint_after(std::time::Duration::from_millis(500)); } else { self.toast = None; } }
     }
 
+    /// Where the knife would land: a corner of the face under the cursor if close on screen, otherwise the nearest point on its edges (local space).
+    fn knife_snap(&self, scene: &BuildScene, id: ObjId, hit: &picker::PickHit, rect: Rect, cursor: egui::Pos2, mid: bool) -> Option<Vec3> {
+        let o = scene.obj(id)?; let f = o.mesh.faces.get(hit.face? as usize)?; let w = scene.world_of(id); let lp = w.inverse().transform_point3(hit.point); let size = Vec2::new(rect.width(), rect.height()); let cur = Vec2::new(cursor.x - rect.min.x, cursor.y - rect.min.y);
+        let near = f.v.iter().map(|v| emesh::v3(o.mesh.verts[*v as usize])).map(|p| (self.cam.project(w.transform_point3(p), size).0.distance(cur), p)).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        if near.0 < 12.0 { return Some(near.1); }
+        let l = f.v.len(); (0..l).map(|i| { let (a, b) = (emesh::v3(o.mesh.verts[f.v[i] as usize]), emesh::v3(o.mesh.verts[f.v[(i + 1) % l] as usize])); let e = b - a; let t = if mid { 0.5 } else { ((lp - a).dot(e) / e.length_squared().max(1e-12)).clamp(0.0, 1.0) }; let d = (a + e * ((lp - a).dot(e) / e.length_squared().max(1e-12)).clamp(0.0, 1.0)).distance(lp); (d, a + e * t) }).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
+    }
+    fn knife_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<egui::Pos2>, hovered: bool, pressed: bool, mods: egui::Modifiers) {
+        self.knife_hover = None; let Some(p) = ptr else { return }; let ray = self.ray(rect, p);
+        let active = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh()));
+        let Some(id) = active else { if pressed && hovered { if let Some(h) = self.pick_obj(scene, ray) { if scene.obj(h.id).is_some_and(|o| o.is_mesh()) { self.sel.set_objs(vec![h.id], scene); self.set_mode(scene, Mode::Edge); } } } return };
+        if self.sel.mode == Mode::Object { self.set_mode(scene, Mode::Edge); }
+        if let Some(h) = self.picker.pick_object(scene, id, ray.0, ray.1) { self.knife_hover = self.knife_snap(scene, id, &h, rect, p, mods.shift); }
+        if pressed && hovered { if let Some(h) = self.knife_hover { if self.knife.last().is_none_or(|l| l.distance(h) > 1e-5) { self.knife.push(h); } } }
+        if !self.knife.is_empty() { self.hud = format!("Knife: {} points. Enter cuts, Esc cancels", self.knife.len()); }
+    }
+    fn knife_finish(&mut self, scene: &mut BuildScene) {
+        let pts = std::mem::take(&mut self.knife); if pts.len() < 2 { self.toast("Knife: click at least two points"); return; }
+        let Some(id) = self.sel.active() else { return }; if scene.obj(id).is_none() { return; } let eye = scene.world_of(id).inverse().transform_point3(self.cam.eye());
+        self.run(scene, |s, sel| ops::knife(s, sel, &pts, eye));
+    }
+    fn knife_draw(&self, scene: &BuildScene, painter: &egui::Painter, rect: Rect) {
+        let Some(id) = self.sel.active() else { return }; if scene.obj(id).is_none() { return; } let w = scene.world_of(id); let size = Vec2::new(rect.width(), rect.height());
+        let sc = |p: Vec3| { let s = self.cam.project(w.transform_point3(p), size).0; pos2(rect.min.x + s.x, rect.min.y + s.y) }; let col = Color32::from_rgb(255, 200, 90); let mut prev: Option<egui::Pos2> = None;
+        for p in self.knife.iter().chain(self.knife_hover.iter()) { let q = sc(*p); if let Some(a) = prev { painter.line_segment([a, q], egui::Stroke::new(1.5, col)); } painter.circle_filled(q, 3.5, col); prev = Some(q); }
+    }
+
     fn coach(&self, scene: &BuildScene) -> (String, String) {
         let m = self.sel.mode; let n = self.sel.sub_count(); let o = self.sel.active().and_then(|i| scene.obj(i));
         match self.tool {
+            Tool::Hole => ("HOLE".into(), "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.".into()),
+            Tool::Extrude => ("EXTRUDE".into(), "Press a face and drag to pull it out or push it in. Shift-select several faces first to move them together.".into()),
+            Tool::Inset => ("INSET".into(), "Press a face and drag to make a smaller face inside it. Esc cancels.".into()),
+            Tool::Bevel => ("BEVEL".into(), "Press an edge and drag to round it off. Esc cancels.".into()),
+            Tool::LoopCut => ("LOOP CUT".into(), "Hover an edge to preview the ring, click to cut it.".into()),
+            Tool::Subdivide => ("SUBDIVIDE".into(), "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.".into()),
+            Tool::Collider => ("COLLIDER".into(), "Pick a type above, then click meshes to apply it. Green wire shows what collides.".into()),
+            Tool::Fog => ("FOG WALL".into(), "Drag the footprint, move up and click for the height. Settings are in the EDIT tab.".into()),
+            Tool::Merge => ("MERGE".into(), "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.".into()),
+            Tool::Separate => ("SEPARATE".into(), "Click a connected part to make it its own object. Clicking a selected face splits off the selection.".into()),
+            Tool::Mirror => ("MIRROR".into(), "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.".into()),
+            Tool::Linked => ("SELECT LINKED".into(), "Click a part to select everything connected to it. Shift adds to the selection.".into()),
+            Tool::Knife => ("KNIFE".into(), "Click points on edges (Shift = edge middle). Enter cuts, Esc cancels. Click a mesh first if none is selected.".into()),
             Tool::Block => ("BLOCK".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
             Tool::Room => ("ROOM".into(), "Drag to draw a hollow room (walls face inward), then click for the ceiling height.".into()),
             Tool::Bone => ("BONE".into(), "Drag to draw a bone. Press on the selected bone's tail to chain. Ctrl+P parents meshes to it.".into()),
@@ -95,12 +150,12 @@ impl BuildTab {
             Tool::TexPaint => ("TEXTURE BRUSH".into(), "Pick a texture below, click faces to paint. Shift = whole object, Alt = pick.".into()),
             Tool::ModelPaint => ("PAINT ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick colour, [ ] brush size, Ctrl+Z undo. Needs 'Make paintable' (LOOK tab).".into()),
             Tool::VPaint => ("VERTEX COLOR".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Colour in LOOK > Vertex color.".into()),
-            Tool::Select => if m == Mode::Object && self.sel.objs.is_empty() { ("START".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
+            Tool::Select => if o.is_some_and(|o| o.cutter) { ("HOLE SHAPE".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("START".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
                 else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.to_uppercase()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
                 else if m == Mode::Object { (o.map(|o| o.name.to_uppercase()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
                 else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} MODE - SKINNED MESH", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
                 else if n == 0 { (format!("{} MODE", m.label()), "Click elements (drag for a box). Shift adds. Tab returns to object mode.".into()) }
-                else { (format!("{} {}", n, m.label()), "Drag the arrows to move. Shift+E extrude, P split off, K loop cut (edge mode).".into()) },
+                else { (format!("{} {}", n, m.label()), "Drag the arrows to move. P splits the selection off.".into()) },
         }
     }
 
@@ -230,7 +285,8 @@ impl BuildTab {
         let s = mx - mn; self.hud = format!("{:.2} x {:.2} x {:.2}{}", s.x, s.y, s.z, if self.block.as_ref().is_some_and(|b| b.phase == 2) { "   click to confirm" } else { "" });
     }
     fn block_commit(&mut self, scene: &mut BuildScene) {
-        if let Some((mn, mx)) = self.block_box(scene) { let room = self.block.as_ref().is_some_and(|b| b.room); self.block = None; let m = self.active_mat; if ops::add_block(scene, &mut self.sel, mn, mx, room, m).is_some() { self.commit(scene, "draw block"); } } else { self.block = None; }
+        let fog = self.tool == Tool::Fog;
+        if let Some((mn, mx)) = self.block_box(scene) { let room = self.block.as_ref().is_some_and(|b| b.room); self.block = None; let m = self.active_mat; if ops::add_block(scene, &mut self.sel, mn, mx, room, m).is_some() { if fog { if let Some(id) = self.sel.active() { let nm = scene.unique_name("Fog", Some(id)); if let Some(o) = scene.obj_mut(id) { o.fog = Some(FogVol::default()); o.collision = Collision::None; o.name = nm; } scene.reindex(); scene.touch(); } } self.commit(scene, if fog { "draw fog wall" } else { "draw block" }); } } else { self.block = None; }
     }
 
     // ------------------------------------------------------------ bone tool
@@ -270,6 +326,13 @@ impl BuildTab {
             if m.alt && k == Key::H { for o in scene.objects.iter_mut() { o.visible = true; } scene.touch(); self.commit(scene, "unhide"); continue; }
             if m.shift && k == Key::L { if self.tool == Tool::Light { self.light_kind = match self.light_kind { "omni" => "spot", "spot" => "dir", _ => "omni" }; } else { self.set_tool(Tool::Light); } continue; }
             if m.shift && k == Key::K { self.set_tool(Tool::Camera); continue; }
+            if m.shift && k == Key::E { self.set_tool(Tool::Extrude); continue; }
+            if m.shift && k == Key::M { self.set_tool(Tool::Merge); continue; }
+            if m.shift && k == Key::P { self.set_tool(Tool::Separate); continue; }
+            if m.shift && k == Key::X { self.set_tool(Tool::Mirror); continue; }
+            if m.shift && k == Key::B { self.set_tool(Tool::Bevel); continue; }
+            if m.shift && k == Key::C { self.set_tool(Tool::Collider); continue; }
+            if m.shift && k == Key::F { self.set_tool(Tool::Fog); continue; }
             if k == Key::I && self.tool == Tool::Pose { KEYS.lock().unwrap().extend(self.sel.objs.iter().copied()); self.toast("Keyed selection requested (Animate tab consumes it)"); continue; }
             let face_sel = self.sel.mode == Mode::Face && !self.sel.faces.is_empty();
             match k {
@@ -277,13 +340,13 @@ impl BuildTab {
                 Key::W => { self.set_tool(Tool::Select); self.gizmo_mode = GizmoMode::Translate; }
                 Key::E => { if face_sel && self.tool == Tool::Select && m.shift { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } else { self.set_tool(Tool::Select); self.gizmo_mode = GizmoMode::Rotate; } }
                 Key::R => { self.set_tool(Tool::Select); self.gizmo_mode = GizmoMode::Scale; }
-                Key::B => self.set_tool(Tool::Block), Key::N => self.set_tool(Tool::Room), Key::J => self.set_tool(Tool::Bone), Key::T => self.set_tool(Tool::TexPaint), Key::C => self.set_tool(Tool::VPaint), Key::Q => self.set_tool(Tool::Select),
+                Key::V => self.set_tool(Tool::Knife), Key::O => self.set_tool(Tool::Hole), Key::I => self.set_tool(Tool::Inset), Key::U => self.set_tool(Tool::Subdivide), Key::Enter => if self.tool == Tool::Knife { self.knife_finish(scene); } else if self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cut_hole(scene); }, Key::B => self.set_tool(Tool::Block), Key::N => self.set_tool(Tool::Room), Key::J => self.set_tool(Tool::Bone), Key::T => self.set_tool(Tool::TexPaint), Key::C => self.set_tool(Tool::VPaint), Key::Q => self.set_tool(Tool::Select),
                 Key::P => if face_sel { self.run(scene, |s, sel| ops::separate(s, sel)) } else { self.set_tool(Tool::Pose) },
                 Key::A => ops::select_all(scene, &mut self.sel), Key::F | Key::Period => self.focus(scene),
                 Key::X | Key::Delete | Key::Backspace => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
-                Key::L => ops::select_linked(scene, &mut self.sel), Key::K => { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); }
+                Key::L => if self.sel.sub_count() > 0 { ops::select_linked(scene, &mut self.sel); } else { self.set_tool(Tool::Linked); }, Key::Equals => ops::grow(scene, &mut self.sel), Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => self.snap = !self.snap,
-                Key::Escape => { if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
+                Key::Escape => { if self.merge_from.is_some() { self.merge_from = None; } else if self.modal.is_some() { self.modal_cancel(scene); } else if self.hole.drag.is_some() { self.hole.drag = None; } else if self.hole_return && self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cancel_hole(scene); } else if !self.knife.is_empty() { self.knife.clear(); } else if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
                 Key::Tab => { if self.sel.mode == Mode::Object { let m2 = self.last_edit_mode; self.set_mode(scene, m2); } else { self.last_edit_mode = self.sel.mode; self.set_mode(scene, Mode::Object); } }
                 Key::OpenBracket | Key::CloseBracket if self.tool == Tool::ModelPaint => { self.mp.size = (self.mp.size + if k == Key::CloseBracket { 1.0 } else { -1.0 }).clamp(1.0, 32.0); }
                 Key::M => self.set_tool(Tool::ModelPaint),
@@ -308,7 +371,7 @@ impl BuildTab {
         if let Some((_, edges, by)) = &self.ghost { let off = Vec3::new(x, y - *by, z); for (a, b) in edges { helpers::line(&mut self.transient.lines_top, *a + off, *b + off, col); }
             helpers::line(&mut self.transient.lines_top, Vec3::new(x, y, z), Vec3::new(x, y + 0.001, z), col); }
     }
-    pub(super) fn set_tool(&mut self, t: Tool) { self.tool = t; self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
+    pub(super) fn set_tool(&mut self, t: Tool) { self.tool = t; self.merge_from = None; self.knife.clear(); self.hole.drag = None; self.hole_return = false; self.loop_prev = None; if t == Tool::Collider { self.view.colliders = true; } self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) { if let Err(e) = ops::set_mode(scene, &mut self.sel, m) { self.toast(e); } self.hover = Default::default(); }
     fn paste(&mut self, scene: &mut BuildScene) {
         if self.clip.is_empty() { return; } let mut ids = vec![]; let g = scene.grid;

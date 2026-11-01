@@ -84,12 +84,16 @@ pub struct Object {
     /// Imported glTF skin (deformed on the GPU in the viewport by the joint objects' poses). Additive: absent in older projects.
     #[serde(default)] pub skin: Option<Skin>,
     #[serde(default)] pub fog: Option<FogVol>,
+    /// Hole shape: drawn as a red cage and never exported; "Cut holes" subtracts it from the meshes it touches.
+    #[serde(default)] pub cutter: bool,
+    /// The only mesh this hole shape cuts. None = every visible, unlocked mesh it touches.
+    #[serde(default)] pub cutter_target: Option<ObjId>,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
-        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, props: Default::default(),
+        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, props: Default::default(),
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }

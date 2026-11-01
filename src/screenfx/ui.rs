@@ -165,13 +165,15 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("GODOT 4 - canvas_item").small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
-            if ui.button("Export stack (.gdshader + .tres + .tscn)...").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
+            ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (Godot shader language) - exports translated for Unity" } else { "GODOT 4 - canvas_item" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            if let Some(pipe) = crate::unity::pipeline() { if ui.button("Export stack (.shader + materials)...").on_hover_text(if pipe == crate::unity::Pipeline::Urp { "One shader and material per effect. Add each material to your URP Renderer as a Full Screen Pass feature, in order" } else { "One shader and material per effect, plus a prefab: select it and use Kiln > Add selected screen FX prefab to Main Camera" }).clicked() {
+                let files = super::unity_files(&st, pipe); crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your project's Assets)"), move |dir| crate::unity::write_export(dir, &files).map_err(|e| format!("Export failed: {e}"))); } }
+            else if ui.button("Export stack (.gdshader + .tres + .tscn)...").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
                 let files = super::godot_files(&st, "shaders/fx");
                 crate::tabs::fd::save_into(|| rfd::FileDialog::new().set_title("Save the stack into this folder (inside your Godot project)"), move |dir| { let mut n = 0; for (name, data) in &files { let p = dir.join(name); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(p, data).is_ok() { n += 1; } } Ok(format!("Wrote {n} files to {}", dir.display())) });
             }
             let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();
-            if ui.button("Copy shader").clicked() { if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) { ui.ctx().copy_text(lang::godot_shader(it.template().unwrap(), it, &st.name)); self.status = "Shader copied".into(); } }
+            if ui.button("Copy shader").clicked() { if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) { let src = lang::godot_shader(it.template().unwrap(), it, &st.name); ui.ctx().copy_text(match crate::unity::pipeline() { Some(p) => crate::unity::shader::screen_fx(&src, &super::slug(&st.name), p), None => src }); self.status = "Shader copied".into(); } }
             ui.weak(&self.status);
         });
         let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();

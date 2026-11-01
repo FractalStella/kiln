@@ -363,7 +363,7 @@ impl Library {
                 match it.key {
                     Key::Tex(_) => {
                         if ui.button("PNG").clicked() { self.exp_now(one.clone(), ExportOpts::png_only(), cx); }
-                        if ui.button("Godot files (png+material)").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); }
+                        if ui.button(format!("{} files (png+material)", crate::unity::name())).clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); }
                         if it.animated {
                             if ui.button("Sprite sheet").clicked() { self.exp_now(one.clone(), ExportOpts::sheet_only(), cx); }
                             if ui.button("PNG frames").clicked() { self.exp_now(one.clone(), ExportOpts::frames_only(), cx); }
@@ -371,11 +371,11 @@ impl Library {
                             if ui.button("APNG").on_hover_text("Lossless animated PNG with full alpha").clicked() { self.exp_now(one.clone(), ExportOpts::apng_only(), cx); }
                             if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Mp4) && ui.button("MP4").on_hover_text("H.264 video of one loop (GPU encoder when available)").clicked() { self.exp_now(one.clone(), ExportOpts::mp4_only(), cx); }
                             if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Webm) && ui.button("WebM").on_hover_text("VP9 video with alpha").clicked() { self.exp_now(one.clone(), ExportOpts::webm_only(), cx); }
-                            if ui.button(".gdshader").clicked() { self.exp_now(one.clone(), ExportOpts::shader_only(), cx); }
+                            if ui.button(if crate::unity::is_unity() { ".shader" } else { ".gdshader" }).clicked() { self.exp_now(one.clone(), ExportOpts::shader_only(), cx); }
                         }
                     }
                     Key::Model(_) => { if ui.button("GLB + materials").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
-                    Key::Mat(_) => { if ui.button(".tres + textures").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
+                    Key::Mat(_) => { if ui.button(if crate::unity::is_unity() { "Material + textures" } else { ".tres + textures" }).clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
                     _ => { if ui.button("Save a copy").clicked() { self.exp_now(one.clone(), ExportOpts::default(), cx); } }
                 }
                 if ui.button("More...").clicked() { self.exp = Some(ExportReq { scope: one.clone(), opts: ExportOpts::default() }); }
@@ -417,7 +417,7 @@ impl Library {
             ui.label("Files are written into the folder you choose, laid out for Godot:\ntextures/  textures/animated/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md");
             ui.separator();
             ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
-            ui.checkbox(&mut o.anim_shader, "Animated textures: .gdshader"); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
+            ui.checkbox(&mut o.anim_shader, if crate::unity::is_unity() { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
             ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
             if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
             if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(egui::DragValue::new(&mut o.fps).range(1.0..=60.0)); }); }

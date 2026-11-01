@@ -60,10 +60,10 @@ impl BuildTab {
             if let Some(p) = crate::tabs::fd::take("build_import") { match self.import_path(scene, cx, &p) { Ok(m) => self.toast(m), Err(e) => self.toast(format!("Import failed: {e}")) } }
             if ui.button("Export glTF").on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras").clicked() {
                 match glb::export_glb_plain(scene, cx.shared) { Ok(b) => { let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } }
-            if ui.button("Godot bundle").on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)").clicked() { crate::tabs::fd::pick_folder("build_bundle", || rfd::FileDialog::new().set_title("Export the Godot bundle into this folder (inside your Godot project)")); }
+            let engine = crate::unity::name(); if ui.button(format!("{engine} bundle")).on_hover_text(if crate::unity::is_unity() { "Pick a folder inside your project's Assets: glb + data file that Kiln's editor scripts turn into a ready-to-drag prefab with colliders, fog walls, materials, sounds and environment" } else { "Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)" }).clicked() { crate::tabs::fd::pick_folder("build_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); }
             if let Some(d) = crate::tabs::fd::take("build_bundle") { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => { scene.godot_dir = Some(d.clone()); format!("Wrote {n} files to {}", d.display()) } Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); }
             let sync_tip = scene.godot_dir.as_ref().map_or(String::new(), |d| format!("Saving the project re-exports the bundle to {}", d.display()));
-            ui.add_enabled(scene.godot_dir.is_some(), egui::Checkbox::new(&mut scene.godot_sync, "Sync with godot")).on_hover_text(sync_tip).on_disabled_hover_text("Export a Godot bundle first: saving then re-exports to that folder");
+            ui.add_enabled(scene.godot_dir.is_some(), egui::Checkbox::new(&mut scene.godot_sync, format!("Sync with {engine}"))).on_hover_text(sync_tip).on_disabled_hover_text(format!("Export a {engine} bundle first: saving then re-exports to that folder"));
             let name = ui.add(egui::TextEdit::singleline(&mut scene.name).desired_width(140.0).hint_text("scene name")).on_hover_text("Scene name. Also the default export filename");
             if name.lost_focus() && self.undo.get(self.undo_idx).is_some_and(|p| p.scene.name != scene.name) { scene.touch(); self.commit(scene, "rename scene"); }
         });
@@ -77,7 +77,8 @@ impl BuildTab {
         Ok(format!("Imported {}: {}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
     }
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
-        let files = glb::godot_bundle(scene, shared, &crate::export::res_path(dir))?;
+        let files = glb::engine_bundle(scene, shared, dir)?;
+        if crate::unity::is_unity() { let msg = crate::unity::write_export(dir, &files)?; if crate::unity::project_root(dir).is_none() { notify(Level::Warn, msg); } return Ok(files.len()); }
         for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa)?; } std::fs::write(p, b)?; } Ok(files.len())
     }
 
@@ -96,6 +97,20 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
             for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] {
                 if tb(ui, sel && self.gizmo_mode == g, icon, l, k, "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } } });
+        head(ui, "SELECT");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if tb(ui, self.tool == Tool::Linked, "linked", "Linked", "L", "Click a part to select everything connected to it") { self.set_tool(Tool::Linked); }
+            ui.add_enabled_ui(self.sel.mode != Mode::Object, |ui| { if tb(ui, false, "grow", "Grow", "=", "Adds the elements around the selection. Needs an edit mode") { ops::grow(scene, &mut self.sel); } });
+            if tb(ui, false, "invert", "Invert", "Ctrl+I", "Selects everything that is not selected") { ops::invert(scene, &mut self.sel); } });
+        head(ui, "MODEL");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", "I", "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", "Shift+B", "Press an edge and drag to round it off"),
+                (Tool::LoopCut, "loopcut", "Loop cut", "K", "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", "V", "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
+                (Tool::Subdivide, "subdiv", "Subdivide", "U", "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", "Shift+M", "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", "Shift+P", "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other")] { if tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } } });
+        head(ui, "GAME");
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if tb(ui, self.tool == Tool::Collider, "collider", "Collider", "Shift+C", "Click meshes to set what collides") { self.set_tool(Tool::Collider); }
+            if tb(ui, self.tool == Tool::Fog, "fog", "Fog wall", "Shift+F", "Draw a volume of fog") { self.set_tool(Tool::Fog); } });
         head(ui, "RIG & ADD");
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
             if tb(ui, self.tool == Tool::Bone, "bone", "Bone", "J", "Drag to draw a bone chain") { self.set_tool(Tool::Bone); }
@@ -150,7 +165,7 @@ impl BuildTab {
         ui.separator();
         egui::ScrollArea::vertical().show(ui, |ui| match self.side {
             SideTab::Scene => { self.shelf(ui, scene, cx); self.scene_list(ui, scene); }
-            SideTab::Edit => { self.inspector(ui, scene); self.collision_panel(ui, scene); self.fog_panel(ui, scene); self.mesh_panel(ui, scene, cx); self.shape_keys(ui, scene); }
+            SideTab::Edit => { self.inspector(ui, scene); self.fog_panel(ui, scene); self.mesh_panel(ui, scene, cx); self.shape_keys(ui, scene); }
             SideTab::Look => { self.material_panel(ui, scene, cx); self.paint_panel(ui, scene, cx); self.vcolor_panel(ui, scene); self.view_panel(ui, scene); self.env_panel(ui, scene); }
         });
     }
@@ -188,7 +203,7 @@ impl BuildTab {
                     let kind = match o.kind { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "empty", ObjKind::Bone => "bone", ObjKind::Camera => "camera" };
                     crate::theme::kind_icon(ui, kind, if self.sel.objs.contains(&o.id) { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
                     let r = ui.selectable_label(self.sel.objs.contains(&o.id), o.name.as_str()); if r.clicked() { clicks.push((o.id, ui.input(|i| i.modifiers))); }
-                    if o.fog.is_some() { ui.small("fog"); } else if o.is_mesh() { let c = o.collision; let r = crate::theme::collider_toggle(ui, c.role(), &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()));
+                    if o.fog.is_some() { ui.small("fog"); } else if o.cutter { ui.small("hole"); } else if o.is_mesh() { let c = o.collision; let r = crate::theme::collider_toggle(ui, c.role(), &format!("{}\nClick: none > mesh + collider > collider only. Right-click for options", c.label()));
                         if r.clicked() { colliders.push((o.id, Some((c.role() + 1) % 3), None)); }
                         r.context_menu(|ui| { for (k, l) in [(0u8, "No collider"), (1, "Mesh + collider"), (2, "Collider only")] { if ui.selectable_label(c.role() == k, l).clicked() { colliders.push((o.id, Some(k), None)); ui.close(); } }
                             ui.separator(); if ui.add_enabled(c.role() != 0, egui::Button::selectable(c.convex(), "Convex shape")).clicked() { colliders.push((o.id, None, Some(!c.convex()))); ui.close(); } }); }
@@ -206,33 +221,18 @@ impl BuildTab {
     }
 
     /// Change the collider role and / or shape of these objects (non-meshes are ignored); one undo step.
-    fn set_collision(&mut self, scene: &mut BuildScene, ids: &[ObjId], role: Option<u8>, convex: Option<bool>) {
-        for id in ids { if let Some(o) = scene.obj_mut(*id) { if o.is_mesh() && o.fog.is_none() { let c = role.map_or(o.collision, |r| o.collision.with_role(r)); o.collision = convex.map_or(c, |x| c.with_convex(x)); } } }
+    pub(super) fn set_collision(&mut self, scene: &mut BuildScene, ids: &[ObjId], role: Option<u8>, convex: Option<bool>) {
+        for id in ids { if let Some(o) = scene.obj_mut(*id) { if o.is_mesh() && o.fog.is_none() && !o.cutter { let c = role.map_or(o.collision, |r| o.collision.with_role(r)); o.collision = convex.map_or(c, |x| c.with_convex(x)); } } }
         scene.touch(); self.commit(scene, "collider");
     }
-    /// Collider buttons for every selected mesh.
-    fn collision_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && o.fog.is_none())).collect();
-        let cur: Vec<Collision> = ids.iter().filter_map(|i| scene.obj(*i).map(|o| o.collision)).collect(); if cur.is_empty() { return; }
-        let same = |f: &dyn Fn(Collision) -> u8| cur.iter().all(|c| f(*c) == f(cur[0]));
-        ui.separator(); ui.label(egui::RichText::new(if ids.len() > 1 { format!("Collider ({} meshes)", ids.len()) } else { "Collider".to_string() }).strong());
-        let same_role = same(&|c| c.role()); let (mut role, mut convex) = (None, None);
-        ui.horizontal_wrapped(|ui| { for (k, l, tip) in [(0u8, "None", "Exported as a plain model: nothing collides with it"), (1, "Mesh + collider", "Visible in game and solid"), (2, "Collider only", "Invisible in game, only blocks. Shows here as a green wire cage")] {
-            if ui.selectable_label(same_role && cur[0].role() == k, l).on_hover_text(tip).clicked() { role = Some(k); } } });
-        if cur.iter().any(|c| c.role() != 0) { let same_shape = same(&|c| c.convex() as u8);
-            ui.horizontal(|ui| { ui.label("shape"); for (k, l, tip) in [(false, "Exact", "Matches every face. For static level geometry"), (true, "Convex", "Simplified outer hull with no dents. Cheaper, and works on moving bodies")] {
-                if ui.selectable_label(same_shape && cur[0].convex() == k, l).on_hover_text(tip).clicked() { convex = Some(k); } } }); }
-        if same_role && same(&|c| c.convex() as u8) && cur[0] != Collision::None { ui.small(format!("Godot suffix: {}", cur[0].suffix())); } else if !same_role { ui.small("Selection has mixed settings"); }
-        if role.is_some() || convex.is_some() { self.set_collision(scene, &ids, role, convex); }
-    }
-
     /// Turn the selected meshes into fog walls and edit them.
     fn fog_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.is_empty() { return; }
         let cur = ids.iter().find_map(|i| scene.obj(*i).and_then(|o| o.fog.clone())); let all = ids.iter().all(|i| scene.obj(*i).is_some_and(|o| o.fog.is_some()));
+        if cur.is_none() { return; }
         ui.separator(); ui.label(egui::RichText::new("Fog wall").strong());
-        if ui.button(if all { "Turn back into mesh" } else { "Turn into fog wall" }).on_hover_text("A fog wall exports to Godot as an Area3D with a FogVolume, sized to this mesh's bounding box, instead of a model").clicked() {
-            for id in &ids { if let Some(o) = scene.obj_mut(*id) { if all { o.fog = None; } else if o.fog.is_none() { o.fog = Some(FogVol::default()); o.collision = Collision::None; } } }
+        if ui.button(if all { "Turn back into mesh" } else { "Turn into fog wall" }).on_hover_text("Exports as a trigger volume filled with fog, sized to this mesh's bounding box, instead of a model").clicked() {
+            for id in &ids { if let Some(o) = scene.obj_mut(*id) { if all { o.fog = None; } else if o.fog.is_none() { o.fog = Some(FogVol::default()); o.collision = Collision::None; o.cutter = false; } } }
             scene.touch(); self.commit(scene, "fog wall"); return;
         }
         let (true, Some(mut f)) = (all, cur) else { return }; let (mut ch, mut done) = (false, false);
@@ -241,7 +241,7 @@ impl BuildTab {
         ui.horizontal(|ui| { ui.label("edge softness"); let r = ui.add(egui::DragValue::new(&mut f.edge).speed(0.01).range(0.0..=1.0)); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); });
         ui.horizontal(|ui| { ui.label("shape"); for (k, l) in [(false, "Box"), (true, "Ellipsoid")] { if ui.selectable_label(f.ellipsoid == k, l).clicked() && f.ellipsoid != k { f.ellipsoid = k; ch = true; done = true; } } });
         if ui.checkbox(&mut f.blocks, "Blocks movement").on_hover_text("Adds a StaticBody3D so nothing can walk through. Off = only the Area3D, which detects bodies entering").changed() { ch = true; done = true; }
-        ui.small("Godot needs the Forward+ renderer for volumetric fog");
+        ui.small(if crate::unity::is_unity() { "On URP, turn on Depth Texture in the pipeline asset" } else { "Godot needs the Forward+ renderer for volumetric fog" });
         if ch { for id in &ids { if let Some(o) = scene.obj_mut(*id) { o.fog = Some(f.clone()); } } }
         if done { scene.touch(); self.commit(scene, "fog wall"); }
     }
@@ -263,7 +263,7 @@ impl BuildTab {
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
         if o.is_mesh() { ui.horizontal_wrapped(|ui| { if ui.button("Apply scale").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } if ui.button("Origin to centre").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
-            if ui.button("Mirror X").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 0)); } if ui.button("Mirror Z").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::mirror(sc, &s, 2)); } }); }
+             }); }
         if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; } if structural { scene.touch(); } else { scene.touch_xf(); } }
         if done && changed { self.commit(scene, "inspector"); }
     }
@@ -286,23 +286,19 @@ impl BuildTab {
                 if meshes.iter().any(|s| *s) && meshes.iter().any(|s| !*s) { ui.weak("(mixed)"); } });
             if ui.button("Flip normals").clicked() { self.run(scene, |s, sel| ops::flip(s, sel)); }
         });
+        let meshes = self.sel.objs.iter().filter(|i| scene.obj(**i).is_some_and(|o| o.is_mesh())).count();
+        if mode == Mode::Object && meshes >= 2 {
+            ui.label(egui::RichText::new("Combine objects").strong()); ui.small("The last object you clicked acts on the others, then gets hidden.");
+            ui.horizontal_wrapped(|ui| { for (op, l, tip) in [(super::csg::BoolOp::Union, "Merge", "Fuses them into one shell, removing what ends up inside"), (super::csg::BoolOp::Intersect, "Keep overlap", "Keeps only where they overlap")] {
+                if ui.button(l).on_hover_text(tip).clicked() { self.run(scene, |s, sel| ops::boolean(s, sel, op)); } } });
+        }
         egui::CollapsingHeader::new("Modelling").id_salt(("geo_model", mode as u8)).default_open(mode != Mode::Object).show(ui, |ui| {
             if mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit faces").clicked() { self.set_mode(scene, Mode::Face); } if ui.button("Edit verts").clicked() { self.set_mode(scene, Mode::Vertex); } }); ui.small("Tab toggles edit mode - 1 vert, 2 edge, 3 face."); return; }
             ui.small(format!("{}: {} selected", mode.label(), self.sel.sub_count()));
-            ui.horizontal(|ui| { ui.label("extrude"); ui.add(egui::DragValue::new(&mut self.extrude_dist).speed(0.05)); if ui.button("Extrude (S-E)").clicked() { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } });
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Inset").clicked() { let t = self.inset_t; self.run(scene, |s, sel| ops::inset(s, sel, t)); } if ui.button("Subdivide").clicked() { self.run(scene, |s, sel| ops::subdivide(s, sel)); }
-                if ui.button("Merge verts").clicked() { self.run(scene, |s, sel| ops::weld(s, sel, 0.02)); }
                 if ui.button("Make face").clicked() { let m = self.active_mat; self.run(scene, |s, sel| ops::make_face_from_verts(s, sel, m)); } if ui.button("Duplicate").clicked() { self.run(scene, |s, sel| ops::duplicate(s, sel)); }
-                if ui.button("Separate (P)").clicked() { self.run(scene, |s, sel| ops::separate(s, sel)); } if ui.button("Snap to grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
-                if ui.button("Linked (L)").clicked() { ops::select_linked(scene, &mut self.sel); } if ui.button("Grow").clicked() { ops::grow(scene, &mut self.sel); } if ui.button("Invert").clicked() { ops::invert(scene, &mut self.sel); }
+                if ui.button("Snap to grid").clicked() { self.run(scene, |s, sel| ops::snap_to_grid(s, sel)); }
                 if ui.button("Delete").clicked() { self.run(scene, |s, sel| ops::delete_selection(s, sel)); } });
-            ui.horizontal(|ui| { ui.label("bevel"); ui.add(egui::DragValue::new(&mut self.bevel_w).speed(0.01).range(0.005..=2.0)); if ui.button("Bevel edges (Ctrl+B)").on_hover_text("Edge mode: selected edges. Face mode: border of the selection. Vertex mode: edges at the vertices. Object mode: all edges.").clicked() { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } });
-            ui.separator(); ui.small("hard-surface & characters");
-            ui.horizontal(|ui| { ui.label("inset"); ui.add(egui::DragValue::new(&mut self.inset_t).speed(0.01).range(0.02..=0.9)); ui.label("loop cut"); ui.add(egui::DragValue::new(&mut self.cut_n).range(1..=8)); if ui.button("Cut loop (K)").clicked() { let n = self.cut_n; self.run(scene, |s, sel| ops::loop_cut_sel(s, sel, n)); } });
-            ui.small("Edge mode (2): select one edge across the ring, cut, then move the new verts.");
-            let mut s = sym; if ui.checkbox(&mut s, "Mirror-X editing (symmetry)").changed() { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.sym_x = s; } self.commit(scene, "mirror editing"); } }
-            ui.horizontal_wrapped(|ui| { if ui.button("Symmetrize +X to -X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, 1.0)); } if ui.button("Symmetrize -X to +X").clicked() { self.run(scene, |s, sel| ops::symmetrize_sel(s, sel, -1.0)); } });
         });
         egui::CollapsingHeader::new("UV / texture mapping").id_salt(("geo_uv", mode as u8)).default_open(mode == Mode::Face).show(ui, |ui| self.uv_panel(ui, scene, cx));
     }
@@ -396,7 +392,7 @@ impl Tab for BuildTab {
         egui::Panel::left("build_tools").exact_size(142.0).frame(crate::theme::card()).show(ui, |ui| self.tool_panel(ui, scene));
         egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| self.side_panel(ui, scene, cx));
         egui::Panel::bottom("build_strip").frame(crate::theme::card()).show(ui, |ui| self.strip(ui, scene, cx));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.viewport(ui, scene, cx); });
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.top_bar(ui, scene, cx); self.tool_options(ui, scene); self.viewport(ui, scene, cx); });
     }
     fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
         if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { return false; }
@@ -409,8 +405,9 @@ impl Tab for BuildTab {
     }
     fn after_save(&mut self, cx: &mut TabCtx) {
         let g = self.handle.read().unwrap(); if !g.godot_sync { return; } let Some(d) = g.godot_dir.as_ref() else { return };
-        if !d.is_dir() { notify(Level::Warn, format!("Godot sync skipped: {} no longer exists", d.display())); return; }
-        match self.write_bundle(&g, cx.shared, d) { Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())), Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")) }
+        if !d.is_dir() { notify(Level::Warn, format!("{} sync skipped: {} no longer exists", crate::unity::name(), d.display())); return; }
+        if (crate::unity::is_unity() && d.ancestors().any(|a| a.join("project.godot").exists())) || (!crate::unity::is_unity() && crate::unity::project_root(d).is_some()) { notify(Level::Warn, format!("Sync skipped: {} is not a {} project folder. Export the bundle again to choose one", d.display(), crate::unity::name())); return; }
+        match self.write_bundle(&g, cx.shared, d) { Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())), Err(e) => notify(Level::Error, format!("{} sync failed: {e}", crate::unity::name())) }
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
 }

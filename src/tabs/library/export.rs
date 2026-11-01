@@ -82,13 +82,19 @@ impl Plan {
     }
     fn ensure_shader(&mut self, id: u32) -> Option<(String, u32, u32)> {
         let g = self.anims.get(&id)?.clone(); let t = self.tex(id)?.clone();
-        let p = match self.shader_paths.get(&id) { Some(p) => p.clone(), None => { let txt = g.godot_shader(&t.name)?; let p = self.push(format!("shaders/{}_anim.gdshader", slug(&t.name)), Gen::Text(txt)); self.shader_paths.insert(id, p.clone()); p } };
+        let p = match self.shader_paths.get(&id) { Some(p) => p.clone(), None => { let txt = g.godot_shader(&t.name)?; let (ext, txt) = match crate::unity::pipeline() { Some(pl) => ("shader", crate::unity::shader::spatial(&txt, &format!("{}_anim", slug(&t.name)), pl)), None => ("gdshader", txt) }; let p = self.push(format!("shaders/{}_anim.{ext}", slug(&t.name)), Gen::Text(txt)); self.shader_paths.insert(id, p.clone()); p } };
         Some((p, g.cols.max(1), g.rows.max(1)))
     }
     fn ensure_material(&mut self, mid: MatId) -> Option<String> {
         if !self.mat_done.insert(mid) { return None; }
         let m = self.scene.mat(mid)?.clone(); let tex = m.tex.and_then(|t| self.ensure_tex(t));
-        let sh = m.tex.and_then(|t| self.ensure_shader(t)); let txt = material_tres(&m, &self.o.res, tex.as_deref(), sh.as_ref().map(|(p, c, r)| (p.as_str(), *c, *r)));
+        let sh = m.tex.and_then(|t| self.ensure_shader(t));
+        if let Some(pl) = crate::unity::pipeline() {   // a data file: Kiln's editor scripts turn it into a .mat beside it
+            let props = m.tex.and_then(|t| self.anims.get(&t)).map_or(vec![], |g| glb::anim_props(g)); let (t, s) = (tex.as_ref().map(|p| format!("../{p}")), sh.as_ref().map(|(p, _, _)| format!("../{p}")));
+            let d = serde_json::json!({"kind": "material", "name": slug(&m.name), "pipeline": pl.key(), "materials": [glb::unity_material(&m, t.as_deref(), s.as_deref(), props)]});
+            return Some(self.push(format!("materials/{}.kiln.json", slug(&m.name)), Gen::Text(serde_json::to_string_pretty(&d).unwrap_or_default())));
+        }
+        let txt = material_tres(&m, &self.o.res, tex.as_deref(), sh.as_ref().map(|(p, c, r)| (p.as_str(), *c, *r)));
         Some(self.push(format!("materials/{}.tres", slug(&m.name)), Gen::Text(txt)))
     }
     /// Add one library item (honouring the option toggles for the extras that ride along).
@@ -160,7 +166,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
             let used: HashSet<MatId> = s.objects.iter().flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).collect(); s.materials.retain(|m| used.contains(&m.id));
             let tids: HashSet<u32> = s.materials.iter().filter_map(|m| m.tex).collect();
             let sh = Shared { textures: textures.iter().filter(|t| tids.contains(&t.id)).cloned().collect(), next_id: 0 };
-            vec![(String::new(), glb::export_glb(&s, &sh).map_err(|e| e.to_string())?)]
+            vec![(String::new(), glb::export_glb_for(&s, &sh, !crate::unity::is_unity()).map_err(|e| e.to_string())?)]
         }
         Gen::Sheet { w, h, rgba, graph, grid, fpx, secs } => { let gpu = gpu.ok_or("no GPU")?; let (sw, sh, px) = bake_sheet(gpu, *w, *h, rgba, graph, *grid, *fpx, *secs); vec![(String::new(), png_bytes(sw, sh, &px))] }
         Gen::Frames { w, h, rgba, graph, grid, fpx, secs } => {
@@ -169,7 +175,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
         }
         Gen::Anim { w, h, rgba, graph, fpx, fps, secs, fmt } => { let gpu = gpu.ok_or("no GPU")?; vec![(String::new(), animenc::texture_anim(gpu, *w, *h, rgba, graph, *fpx, *fps, *secs, *fmt).map_err(|e| e.to_string())?)] }
         Gen::Multi(f) => f(),
-        Gen::Level { res } => { let sh = Shared { textures: textures.to_vec(), next_id: 0 }; glb::godot_bundle(scene, &sh, res).map_err(|e| e.to_string())? }
+        Gen::Level { res } => { let sh = Shared { textures: textures.to_vec(), next_id: 0 }; match crate::unity::pipeline() { Some(p) => glb::unity_bundle(scene, &sh, p), None => glb::godot_bundle(scene, &sh, res) }.map_err(|e| e.to_string())? }
     })
 }
 
@@ -179,6 +185,7 @@ pub struct Report { pub files: usize, pub errors: Vec<String>, pub dir: PathBuf 
 
 /// Generate and write everything in the plan into `root`. `progress` counts finished entries.
 pub fn run(plan: &Plan, root: &Path, gpu: &Gpu, progress: &AtomicUsize) -> Report {
+    if crate::unity::is_unity() { let _ = crate::unity::install_package(root); }
     let (gpu_e, cpu_e): (Vec<&Entry>, Vec<&Entry>) = plan.entries.iter().partition(|e| e.src.needs_gpu());
     let do_one = |e: &&Entry| -> (usize, Option<String>) {
         let r = match generate(&e.src, Some(gpu), &plan.scene, &plan.textures) {

@@ -199,7 +199,7 @@ impl AnimPanel {
             }
             if k == "spin" { ui.horizontal(|ui| { if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() { self.o.spin = 1.0; changed = true; } if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() { self.o.spin = -1.0; changed = true; } }); }
             if k == "flipbook" {
-                ui.horizontal(|ui| { ui.label("cols"); changed |= ui.add(egui::DragValue::new(&mut self.o.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut self.o.rows).range(1..=16)).changed(); ui.label("fps"); changed |= ui.add(egui::DragValue::new(&mut self.o.fps).range(0.5..=60.0)).changed(); });
+                ui.horizontal_wrapped(|ui| { ui.label("cols"); changed |= ui.add(egui::DragValue::new(&mut self.o.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut self.o.rows).range(1..=16)).changed(); ui.label("fps"); changed |= ui.add(egui::DragValue::new(&mut self.o.fps).range(0.5..=60.0)).changed(); });
                 hint(ui, "Frames are read left-to-right, top-to-bottom from the texture (a sprite sheet).");
             }
         }
@@ -214,15 +214,15 @@ impl AnimPanel {
         match (&self.graph, &nm) { (None, Some(n)) => hint(ui, &format!("\"{n}\" is static.")), (Some(_), Some(n)) => hint(ui, &format!("Applied to \"{n}\" - editable in the NODES tab.")), (Some(_), None) => hint(ui, "Not applied yet: create the texture and the effect is attached automatically."), _ => {} }
         if let (Some(g), Some(s)) = (self.graph.clone(), src) {
             ui.separator(); ui.label(RichText::new("Export flipbook").strong());
-            ui.horizontal(|ui| { ui.label("grid"); ui.add(egui::DragValue::new(&mut self.flip.cols).range(1..=16)); ui.label("x"); ui.add(egui::DragValue::new(&mut self.flip.rows).range(1..=16)); ui.label("frame px"); egui::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| { for n in [32, 64, 128, 256, 512] { ui.selectable_value(&mut self.flip.frame_px, n, n.to_string()); } }); });
-            ui.horizontal(|ui| { ui.label("loop seconds"); ui.add(egui::DragValue::new(&mut self.flip.duration).range(0.1..=30.0).speed(0.05)); });
+            ui.horizontal_wrapped(|ui| { ui.label("grid"); ui.add(egui::DragValue::new(&mut self.flip.cols).range(1..=16)); ui.label("x"); ui.add(egui::DragValue::new(&mut self.flip.rows).range(1..=16)); ui.label("frame px"); egui::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| { for n in [32, 64, 128, 256, 512] { ui.selectable_value(&mut self.flip.frame_px, n, n.to_string()); } }); });
+            ui.horizontal_wrapped(|ui| { ui.label("loop seconds"); ui.add(egui::DragValue::new(&mut self.flip.duration).range(0.1..=30.0).speed(0.05)); });
             if ui.button("Bake flipbook texture").on_hover_text("Renders the animation on the GPU into a sprite sheet and publishes it as a shared texture").clicked() {
                 let t0 = std::time::Instant::now(); let sheet = lab.bake_flipbook(s, &g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sheet.read(&lab.gpu);
                 let id = cx.shared.add_texture(&format!("{}_flipbook", if name.is_empty() { "anim" } else { name }), sheet.w, sheet.h, px);
                 self.status = format!("Flipbook {}x{} frames ({}x{}) baked in {:.0} ms as shared texture #{id}", self.flip.cols, self.flip.rows, sheet.w, sheet.h, t0.elapsed().as_secs_f64() * 1000.0);
             }
             ui.horizontal(|ui| { ui.label("fps"); ui.add(egui::DragValue::new(&mut self.out_fps).range(1.0..=60.0)); });
-            ui.horizontal(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
+            ui.horizontal_wrapped(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
                 if ui.button(format!("Save {}...", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
                     if let Some(s) = animenc::save_texture_anim(&lab.gpu, s, &g, &slug(if name.is_empty() { "anim" } else { name }), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = s; } }
             } });

@@ -313,7 +313,11 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     let sub: String = (0..nf).map(|f| format!("[sub_resource type=\"AtlasTexture\" id=\"f{f}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {fw}, {fh})\n\n", (f % cols) as u32 * fw, (f / cols) as u32 * fh)).collect();
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
     let tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://assets/{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), a.looping, a.fps);
-    files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes())); files.push((format!("{base}.tres"), tres.into_bytes()));
+    files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?)); files.push((format!("{base}.json"), meta.into_bytes()));
+    if let Some(p) = crate::unity::pipeline() {   // extract this anywhere under Assets: the editor scripts slice the sheet and build a prefab with an Animator
+        let doc = json!({"kind": "sheet", "name": base, "pipeline": p.key(), "sheet": {"image": format!("{base}.png"), "frames": nf, "cols": cols, "rows": rows, "w": fw, "h": fh, "fps": a.fps, "loop": a.looping}});
+        files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc)?)); files.extend(crate::unity::package_files("Kiln/"));
+    } else { files.push((format!("{base}.tres"), tres.into_bytes())); }
     Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))
 }
 
@@ -644,6 +648,11 @@ fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> { doc.anims.it
 /// The audio files of the Rig 2D sound events (paths relative to the export folder, e.g. "rig2d_sfx/step_3.wav").
 pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> { crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default() }
 
+/// Unity data file of a Rig 2D model: Kiln's editor scripts build `<stem>.prefab` from it, with the clips' sounds and looping.
+pub fn unity_model_doc(doc: &Doc, glb_name: &str, p: crate::unity::Pipeline) -> Vec<u8> {
+    let table = crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx"); let clips: Vec<(String, bool)> = doc.anims.iter().map(|a| (slug(&a.name), a.looping)).collect();
+    serde_json::to_vec_pretty(&json!({"kind": "model", "name": glb_name.trim_end_matches(".glb"), "pipeline": p.key(), "glb": glb_name, "sfxFolder": "rig2d_sfx", "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips)})).unwrap_or_default()
+}
 /// `<name>.tscn`: the model with the helper script already attached, ready to drag into a scene. `res_dir` = the folder as a `res://` path.
 pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {
     let stem = name.trim_end_matches(".glb"); let dir = res_dir.trim_end_matches('/'); let dir = if dir == "res:" { "res:/" } else { dir };   // the project root is "res://": "res:/" + "/name"

@@ -1,5 +1,5 @@
 //! Scene / mesh editing operations (ports of editor.js). Each returns the undo label, or an error message for a toast.
-use super::{emesh::*, foliage, model::*, sel::*};
+use super::{csg, emesh::*, foliage, meshtools, model::*, sel::*};
 use crate::tabs::Shared;
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
@@ -133,7 +133,62 @@ pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     with_mesh(scene, sel, "extrude", |o, s| { let f = s.faces.clone(); extrude_faces(o.mesh_mut(), &f, dist); })
 }
 pub fn inset(scene: &mut BuildScene, sel: &mut Sel, t: f32) -> R { if sel.mode != Mode::Face { return Err("Inset needs faces".into()); } with_mesh(scene, sel, "inset", |o, s| { let f = s.faces.clone(); inset_faces(o.mesh_mut(), &f, t); }) }
-pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel) -> R { if sel.mode != Mode::Face { return Err("Subdivide needs faces".into()); } with_mesh(scene, sel, "subdivide", |o, s| { let f = s.faces.clone(); subdivide_faces(o.mesh_mut(), &f); s.clear_sub(); }) }
+/// Selected faces in face mode; otherwise the whole mesh (every selected mesh in object mode). Smooth always works on the whole mesh.
+pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
+    let label = if smooth { "smooth subdivide" } else { "subdivide" };
+    let part = !smooth && sel.mode == Mode::Face && !sel.faces.is_empty(); let faces = sel.faces.clone();
+    let ids: Vec<ObjId> = if sel.mode == Mode::Object { sel.objs.clone() } else { sel.active().into_iter().collect() };
+    let ids: Vec<ObjId> = ids.into_iter().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.is_empty() { return Err("Select a mesh object first".into()); }
+    if ids.iter().any(|i| scene.obj(*i).is_some_and(|o| o.mesh.tri_count() > 500_000)) { return Err("This mesh is too dense to subdivide again".into()); }
+    for id in ids { let o = scene.obj_mut(id).unwrap(); if smooth { let r = meshtools::catmull_clark(&o.mesh); *o.mesh_mut() = r; o.smooth = true; } else { let m = o.mesh_mut(); let all = if part { faces.clone() } else { (0..m.faces.len()).collect() }; subdivide_faces(m, &all); } o.fix_morphs(); }
+    sel.clear_sub(); sel.touch(); scene.touch(); Ok(label)
+}
+pub fn world_box(o: &Object, w: Mat4) -> (Vec3, Vec3) {
+    let (a, b) = BuildScene::local_bounds(o); (0..8).map(|k| w.transform_point3(Vec3::new(if k & 1 == 0 { a.x } else { b.x }, if k & 2 == 0 { a.y } else { b.y }, if k & 4 == 0 { a.z } else { b.z }))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(p, q), v| (p.min(v), q.max(v)))
+}
+/// Turn the selected meshes into hole shapes, or back into normal meshes.
+pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
+    let mut any = false; for id in &sel.objs { if let Some(o) = scene.obj_mut(*id) { if o.is_mesh() { o.cutter = on; any = true; if on { o.fog = None; o.collision = Collision::None; } } } }
+    if !any { return Err("Select a mesh first".into()); } scene.touch(); Ok(if on { "make hole shape" } else { "hole shape back to mesh" })
+}
+/// Cut the selected hole shapes (all visible ones if none is selected) out of every visible, unlocked mesh they touch. Each hole's walls take the
+/// material the cut mesh uses most. A shape that cut something is removed.
+pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
+    let (world, vis) = (scene.world_matrices(), scene.effective_visible());
+    let picked: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.cutter)).collect();
+    let cutters: Vec<ObjId> = if picked.is_empty() { scene.objects.iter().enumerate().filter(|(i, o)| o.cutter && vis[*i]).map(|(_, o)| o.id).collect() } else { picked };
+    if cutters.is_empty() { return Err("Add a hole shape first".into()); }
+    let (mut used, mut cut, mut err) = (HashSet::new(), vec![], None);
+    for cid in &cutters { let ci = scene.idx(*cid).ok_or("Hole shape is gone")?; let (cw, cm) = (world[ci], scene.objects[ci].mesh.clone()); let (cmn, cmx) = world_box(&scene.objects[ci], cw); let only = scene.objects[ci].cutter_target.filter(|t| scene.obj(*t).is_some());
+        let targets: Vec<usize> = scene.objects.iter().enumerate().filter(|(i, o)| vis[*i] && o.is_mesh() && !o.cutter && o.fog.is_none() && !o.locked && !o.mesh.verts.is_empty() && only.is_none_or(|t| t == o.id)).filter(|(i, o)| { let (a, b) = world_box(o, world[*i]); a.cmple(cmx).all() && b.cmpge(cmn).all() }).map(|(i, _)| i).collect();
+        for i in targets { let o = &scene.objects[i]; if o.skin.is_some() { err = Some(format!("{} is skinned, so it was not cut", o.name)); continue; }
+            let mut count: HashMap<Option<u32>, u32> = HashMap::new(); for f in &o.mesh.faces { *count.entry(f.m).or_insert(0) += 1; } let mat = count.into_iter().max_by_key(|c| c.1).and_then(|c| c.0);
+            let mut shape = (*cm).clone(); for f in &mut shape.faces { f.m = mat; f.c = None; f.tag = 0; f.tx = Tx::default(); }
+            match csg::boolean(&o.mesh, &shape, world[i].inverse() * cw, csg::BoolOp::Subtract) { Ok(m) => { let id = o.id; let t = &mut scene.objects[i]; *t.mesh_mut() = m; t.fix_morphs(); used.insert(*cid); if !cut.contains(&id) { cut.push(id); } }
+                Err(e) => { if !e.contains("do not overlap") { err = Some(e); } } } } }
+    if cut.is_empty() { return Err(err.unwrap_or("The hole shape does not touch a visible, unlocked mesh".into())); }
+    scene.delete_objects(&used); sel.set_objs(cut, scene); sel.touch(); scene.touch(); Ok("cut hole")
+}
+/// Object mode: the last selected mesh acts on the others, then is hidden.
+pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
+    let label = match op { csg::BoolOp::Subtract => "cut with object", csg::BoolOp::Union => "merge objects", csg::BoolOp::Intersect => "keep overlap" };
+    let cutter = active_mesh(scene, sel).map(|o| o.id).ok_or("Click the target, then Shift-click the cutter")?;
+    let targets: Vec<ObjId> = sel.objs.iter().copied().filter(|i| *i != cutter && scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if targets.is_empty() { return Err("Click the target, then Shift-click the cutter".into()); }
+    let (cm, cw) = (scene.obj(cutter).unwrap().mesh.clone(), scene.world_of(cutter)); let mut res = vec![];
+    for id in &targets { let o = scene.obj(*id).unwrap(); if o.skin.is_some() { return Err(format!("{} is skinned: booleans do not work on skinned meshes", o.name)); } res.push(csg::boolean(&o.mesh, &cm, scene.world_of(*id).inverse() * cw, op)?); }
+    for (id, m) in targets.iter().zip(res) { let o = scene.obj_mut(*id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); }
+    scene.obj_mut(cutter).unwrap().visible = false; sel.set_objs(targets, scene); sel.touch(); scene.touch(); Ok(label)
+}
+/// Move these vertices onto `to` and fuse them with it.
+pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to: u32) -> R {
+    with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); compact(m); s.clear_sub(); })
+}
+pub fn symmetrize_axis(scene: &mut BuildScene, sel: &mut Sel, axis: usize, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, axis); s.clear_sub(); }) }
+pub fn loop_cut_edge(scene: &mut BuildScene, sel: &mut Sel, e: Edge, cuts: u32) -> R { with_mesh(scene, sel, "loop cut", |o, s| { loop_cut(o.mesh_mut(), e, cuts); s.clear_sub(); }) }
+pub fn knife(scene: &mut BuildScene, sel: &mut Sel, pts: &[Vec3], eye: Vec3) -> R {
+    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let id = o.id; let m = meshtools::cut_path(&o.mesh, pts, eye)?;
+    let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("knife")
+}
 pub fn flip(scene: &mut BuildScene, sel: &mut Sel) -> R { with_mesh(scene, sel, "flip normals", |o, s| { let m = o.mesh_mut(); let fs: Vec<usize> = if s.mode == Mode::Face { s.faces.iter().copied().collect() } else { (0..m.faces.len()).collect() }; flip_faces(m, &fs); }) }
 pub fn loop_cut_sel(scene: &mut BuildScene, sel: &mut Sel, cuts: u32) -> R {
     if sel.mode != Mode::Edge || sel.edges.is_empty() { return Err("Loop cut: switch to edge mode (2) and select an edge across the ring".into()); }

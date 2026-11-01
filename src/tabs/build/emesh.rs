@@ -513,6 +513,8 @@ pub fn subdivide_faces(m: &mut EMesh, set: &HashSet<usize>) {
         let mut nf = vec![];
         for i in 0..n {
             let (pm, tm) = (ms[(i + n - 1) % n], ms[i]); let mut q = Face::new(vec![f.v[i], tm, ci, pm], f.m); q.tx = f.tx; q.tag = f.tag;
+            let mid = |a: usize, b: usize| [(f.uv[a][0] + f.uv[b][0]) * 0.5, (f.uv[a][1] + f.uv[b][1]) * 0.5]; let k = 1.0 / n as f32; let uc = f.uv.iter().fold([0.0f32; 2], |a, u| [a[0] + u[0] * k, a[1] + u[1] * k]);
+            q.uv = vec![f.uv[i], mid(i, (i + 1) % n), uc, mid((i + n - 1) % n, i)];
             if let Some(c) = &f.c { let all: Vec<usize> = (0..n).collect(); q.c = Some(vec![c[i], avg(&[i, (i + 1) % n]), avg(&all), avg(&[(i + n - 1) % n, i])]); }
             nf.push(q);
         }
