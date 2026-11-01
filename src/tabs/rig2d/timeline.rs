@@ -58,7 +58,7 @@ impl Rig2d {
         if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
         if ui.add_enabled(n > 0, egui::Button::new("Delete  (Del)")).clicked() { self.delete_key(); ui.close(); }
         ui.separator();
-        ui.add_enabled_ui(n > 0, |ui| ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x ")); if ui.button("Scale timing").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
+        ui.add_enabled_ui(n > 0, |ui| ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x ")); if ui.button("Scale timing").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
             let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }));
         ui.separator();
         if ui.button("Loop: ping-pong").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key. Extends the clip.").clicked() { self.loop_cmd(true); ui.close(); }
@@ -79,11 +79,11 @@ impl Rig2d {
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
-            if ui.add(egui::DragValue::new(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
+            if ui.add(crate::theme::drag_value(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
             if let Some(aid) = self.anim { let (mut changed, mut done) = (false, false);
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
-                    let r = ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
-                    let r = ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=120.0).suffix(" fps")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
+                    let r = ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
+                    let r = ui.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=120.0).suffix(" fps")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
                     let r = ui.checkbox(&mut a.looping, "Loop").on_hover_text("Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
                 }
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }

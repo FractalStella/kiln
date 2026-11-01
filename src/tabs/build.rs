@@ -16,7 +16,7 @@ static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 /// The shared Build scene. Lock for reading from any tab; if you mutate, call `touch()` / `touch_xf()` on it.
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> { SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
 /// Objects the user asked to key with `I` in Pose mode since the last call (for the Animate tab to consume).
-pub fn take_key_requests() -> Vec<ObjId> { std::mem::take(&mut *KEYS.lock().unwrap()) }
+pub fn take_key_requests() -> Vec<ObjId> { std::mem::take(&mut *KEYS.lock().unwrap_or_else(|e| e.into_inner())) }
 
 enum DragKind {
     Objects(Vec<(ObjId, Mat4, Mat4)>),
@@ -59,7 +59,7 @@ impl BuildTab {
         self.sel.validate(scene); self.push_snap(scene, label);
     }
     fn restore(&mut self, scene: &mut BuildScene, i: usize) { let godot = (scene.godot_dir.take(), scene.godot_sync, scene.export_env); *scene = self.undo[i].scene.clone(); (scene.godot_dir, scene.godot_sync, scene.export_env) = godot; scene.reindex(); scene.touch(); self.sel.validate(scene); self.key = (scene.sgen, scene.xgen); self.toast(format!("{}", self.undo[i].label)); }
-    #[cfg(test)] fn do_undo_for_test(&mut self) { let h = self.handle.clone(); let mut g = h.write().unwrap(); self.do_undo(&mut g); }
+    #[cfg(test)] fn do_undo_for_test(&mut self) { let h = self.handle.clone(); let mut g = h.write().unwrap_or_else(|e| e.into_inner()); self.do_undo(&mut g); }
     fn do_undo(&mut self, scene: &mut BuildScene) { if self.undo_idx > 0 { self.undo_idx -= 1; self.restore(scene, self.undo_idx); } }
     fn do_redo(&mut self, scene: &mut BuildScene) { if self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; self.restore(scene, self.undo_idx); } }
     fn toast(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())); }
@@ -162,7 +162,7 @@ mod drag_tests {
             let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
             let f = wgpu::TextureFormat::Bgra8Unorm; let gpu = Gpu { device: device.clone(), queue: queue.clone() };
             let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: f, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, f, Default::default()))) };
-            let handle = Arc::new(RwLock::new(BuildScene::default())); let mut tab = match new_with(&gpu, &rs, handle) { t => t }; { let h = tab.handle.clone(); let mut g = h.write().unwrap(); let mut m = emesh::make_box(2.0, 2.0, 2.0); for f in m.faces.iter_mut() { f.m = None; } let id = g.add_mesh_object("Box", m); tab.sel.set_objs(vec![id], &g); tab.cam = Cam::default(); tab.snap = false; }
+            let handle = Arc::new(RwLock::new(BuildScene::default())); let mut tab = match new_with(&gpu, &rs, handle) { t => t }; { let h = tab.handle.clone(); let mut g = h.write().unwrap_or_else(|e| e.into_inner()); let mut m = emesh::make_box(2.0, 2.0, 2.0); for f in m.faces.iter_mut() { f.m = None; } let id = g.add_mesh_object("Box", m); tab.sel.set_objs(vec![id], &g); tab.cam = Cam::default(); tab.snap = false; }
             let mut h = H { ctx: egui::Context::default(), tab, gpu, rs, shared: Shared::default(), t: 0.0, ev: vec![] }; h.frames(4); h
         }
         fn frame(&mut self) { self.t += 0.033; let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), time: Some(self.t), events: std::mem::take(&mut self.ev), ..Default::default() }; let (tab, gpu, rs, shared) = (&mut self.tab, &self.gpu, &self.rs, &mut self.shared); let _ = self.ctx.run_ui(input, |ui| { let mut cx = TabCtx { gpu, rs, shared, dt: 0.033 }; tab.ui(ui, &mut cx); }); }
@@ -170,8 +170,8 @@ mod drag_tests {
         fn mv(&mut self, p: egui::Pos2) { self.ev.push(egui::Event::PointerMoved(p)); self.frames(2); }
         fn btn(&mut self, p: egui::Pos2, down: bool) { self.ev.push(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() }); self.frames(2); }
         fn drag(&mut self, a: egui::Pos2, b: egui::Pos2) { self.mv(a); self.mv(a); self.btn(a, true); for i in 1..=6 { let t = i as f32 / 6.0; self.mv(a + (b - a) * t); } self.btn(b, false); self.frames(2); }
-        fn mesh(&self) -> emesh::EMesh { let g = self.tab.handle.read().unwrap(); (*g.objects[0].mesh).clone() }
-        fn screen(&self, local: Vec3) -> egui::Pos2 { let g = self.tab.handle.read().unwrap(); let w = g.world_of(g.objects[0].id).transform_point3(local); let r = self.tab.vp_rect; let s = self.tab.cam.project(w, Vec2::new(r.width(), r.height())).0; egui::pos2(r.min.x + s.x, r.min.y + s.y) }
+        fn mesh(&self) -> emesh::EMesh { let g = self.tab.handle.read().unwrap_or_else(|e| e.into_inner()); (*g.objects[0].mesh).clone() }
+        fn screen(&self, local: Vec3) -> egui::Pos2 { let g = self.tab.handle.read().unwrap_or_else(|e| e.into_inner()); let w = g.world_of(g.objects[0].id).transform_point3(local); let r = self.tab.vp_rect; let s = self.tab.cam.project(w, Vec2::new(r.width(), r.height())).0; egui::pos2(r.min.x + s.x, r.min.y + s.y) }
         fn visible_face(&self, m: &emesh::EMesh) -> usize { let eye = self.tab.cam.eye(); (0..m.faces.len()).max_by(|a, b| { let k = |i: usize| { let f = &m.faces[i]; (eye - m.face_center(f)).normalize().dot(m.face_normal(f).normalize()) }; k(*a).total_cmp(&k(*b)) }).unwrap() }
         fn visible_edge(&self, m: &emesh::EMesh) -> emesh::Edge { let f = &m.faces[self.visible_face(m)]; emesh::edge_key(f.v[0], f.v[1]) }
     }
@@ -195,16 +195,16 @@ mod drag_tests {
     #[test] fn locked_modes_stay_locked() { let mut h = H::new(); for (t, m) in [(Tool::LoopCut, Mode::Edge), (Tool::Bevel, Mode::Edge), (Tool::Inset, Mode::Face), (Tool::Merge, Mode::Vertex), (Tool::Hole, Mode::Object), (Tool::Block, Mode::Object)] { h.tab.set_tool(t); h.tab.sel.mode = Mode::Vertex; if m == Mode::Vertex { h.tab.sel.mode = Mode::Edge; } h.frames(2); assert_eq!(h.tab.sel.mode, m, "{:?}", t); assert!(!t.modes().is_empty() && t.modes().contains(&m)); } h.tab.set_tool(Tool::Extrude); h.tab.sel.mode = Mode::Edge; h.frames(2); assert_eq!(h.tab.sel.mode, Mode::Edge, "extrude allows edges"); }
     #[test] fn uv_editor_click_drag_moves_a_face_and_undo_restores() {
         let mut h = H::new(); h.tab.uv.open = true; h.tab.uv.pixel_snap = false; h.frames(4); let c = h.tab.uv.canvas; assert!(c.width() > 100.0, "the window opened: {c:?}");
-        { let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap(); let o = &mut g.objects[0]; let all: Vec<usize> = (0..o.mesh.faces.len()).collect(); uv_editor::unwrap_grid(o.mesh_mut(), &all, 0.0); g.touch(); } h.frames(3);
+        { let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); let o = &mut g.objects[0]; let all: Vec<usize> = (0..o.mesh.faces.len()).collect(); uv_editor::unwrap_grid(o.mesh_mut(), &all, 0.0); g.touch(); } h.frames(3);
         let m0 = h.mesh(); let side = (c.width().min(c.height()) - 12.0).max(16.0); let area = Rect::from_center_size(c.center(), vec2(side, side)); let f0 = &m0.faces[0]; let mid = f0.uv.iter().fold([0.0, 0.0], |a, u| [a[0] + u[0] / f0.uv.len() as f32, a[1] + u[1] / f0.uv.len() as f32]); let p = area.min + vec2(mid[0] * side, mid[1] * side); h.drag(p, p + vec2(20.0, 10.0));
         let m1 = h.mesh(); assert_eq!(m1.verts, m0.verts, "the model does not move"); let d = m1.faces[0].uv[0][0] - m0.faces[0].uv[0][0]; assert!((d - 20.0 / side).abs() < 0.01, "moved with the mouse: {d}"); assert_eq!(m1.faces[1].uv, m0.faces[1].uv, "other faces stay"); h.tab.do_undo_for_test(); h.frames(2); assert_eq!(h.mesh().faces[0].uv, m0.faces[0].uv);
     }
     #[test] fn references_are_locked_and_never_exported() {
-        let mut h = H::new(); let hd = h.tab.handle.clone(); let (mut sel, mut shared) = (Sel::default(), Shared::default()); { let mut g = hd.write().unwrap(); let id = ops::add_reference(&mut g, &mut sel, &mut shared, "body", 4, 8, vec![255; 4 * 4 * 8], 0, 0.5); let o = g.obj(id).unwrap(); assert!(o.reference && o.locked); assert_eq!(o.mesh.faces.len(), 1); let b = o.mesh.bounds(); assert!(((b.max.y - b.min.y) / (b.max.x - b.min.x) - 2.0).abs() < 0.01, "keeps the image's shape"); assert_eq!(shared.textures[0].rgba[3], 127);
+        let mut h = H::new(); let hd = h.tab.handle.clone(); let (mut sel, mut shared) = (Sel::default(), Shared::default()); { let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); let id = ops::add_reference(&mut g, &mut sel, &mut shared, "body", 4, 8, vec![255; 4 * 4 * 8], 0, 0.5); let o = g.obj(id).unwrap(); assert!(o.reference && o.locked); assert_eq!(o.mesh.faces.len(), 1); let b = o.mesh.bounds(); assert!(((b.max.y - b.min.y) / (b.max.x - b.min.x) - 2.0).abs() < 0.01, "keeps the image's shape"); assert_eq!(shared.textures[0].rgba[3], 127);
             let bytes = glb::export_glb_plain(&g, &shared).unwrap(); let t = String::from_utf8_lossy(&bytes); assert!(!t.contains("Reference"), "not in the export"); assert!(t.contains("Box")); ops::set_reference_opacity(&g, &mut shared, 1.0); assert_eq!(shared.textures[0].rgba[3], 255); } h.frames(1);
     }
     #[test] fn skinning_gives_valid_weights_that_do_not_move_the_rest_pose() {
-        let mut h = H::new(); let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap(); let mut sel = Sel::default(); let id = g.objects[0].id; let b1 = ops::add_bone(&mut g, &mut sel, Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, None); ops::add_bone(&mut g, &mut sel, Vec3::ZERO, Vec3::Y, Some(b1)); sel.set_objs(vec![id], &g); ops::auto_skin(&mut g, &sel).unwrap(); let o = g.obj(id).unwrap(); assert!(o.valid_skin().is_some()); let i = g.idx(id).unwrap(); let w = g.world_matrices(); let m = g.skin_matrices(i, &w).unwrap(); for x in m { assert!((x.to_cols_array().iter().zip(Mat4::IDENTITY.to_cols_array()).map(|(a, b)| (a - b).abs()).sum::<f32>()) < 0.001, "{x:?}"); }
+        let mut h = H::new(); let hd = h.tab.handle.clone(); let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); let mut sel = Sel::default(); let id = g.objects[0].id; let b1 = ops::add_bone(&mut g, &mut sel, Vec3::new(0.0, -1.0, 0.0), Vec3::ZERO, None); ops::add_bone(&mut g, &mut sel, Vec3::ZERO, Vec3::Y, Some(b1)); sel.set_objs(vec![id], &g); ops::auto_skin(&mut g, &sel).unwrap(); let o = g.obj(id).unwrap(); assert!(o.valid_skin().is_some()); let i = g.idx(id).unwrap(); let w = g.world_matrices(); let m = g.skin_matrices(i, &w).unwrap(); for x in m { assert!((x.to_cols_array().iter().zip(Mat4::IDENTITY.to_cols_array()).map(|(a, b)| (a - b).abs()).sum::<f32>()) < 0.001, "{x:?}"); }
         let bytes = glb::export_glb(&g, &Shared::default()).unwrap(); assert!(String::from_utf8_lossy(&bytes).contains("\"skins\""), "the skin is exported");
     }
     #[test] fn four_views_each_draw_and_the_hovered_one_takes_input() {
@@ -214,7 +214,7 @@ mod drag_tests {
         h.tab.set_tool(Tool::Extrude); h.frames(2); let m0 = h.mesh(); let f = h.visible_face(&m0); let (c, n) = (m0.face_center(&m0.faces[f]), m0.face_normal(&m0.faces[f]).normalize()); let p = h.screen(c); let q = p + vec2(0.0, 1.0); let _ = (n, q); assert!(h.tab.vp_rect.contains(p), "in the front pane");
         h.tab.toggle_quad(); h.frames(2); assert!(!h.tab.quad);
     }
-    #[test] fn isolate_hides_others_and_restores() { let mut h = H::new(); let hd = h.tab.handle.clone(); { let mut g = hd.write().unwrap(); g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0)); h.tab.toggle_isolate(&mut g); assert!(g.objects[0].visible); assert!(!g.objects[1].visible); h.tab.toggle_isolate(&mut g); assert!(g.objects[1].visible); } }
+    #[test] fn isolate_hides_others_and_restores() { let mut h = H::new(); let hd = h.tab.handle.clone(); { let mut g = hd.write().unwrap_or_else(|e| e.into_inner()); g.add_mesh_object("Other", emesh::make_box(1.0, 1.0, 1.0)); h.tab.toggle_isolate(&mut g); assert!(g.objects[0].visible); assert!(!g.objects[1].visible); h.tab.toggle_isolate(&mut g); assert!(g.objects[1].visible); } }
     #[test] fn knife_drag_makes_one_cut() {
         let mut h = H::new(); h.tab.set_tool(Tool::Knife); h.frames(3); let m0 = h.mesh(); let f = &m0.faces[h.visible_face(&m0)]; let l = f.v.len(); let mp = |k: usize| (emesh::v3(m0.verts[f.v[k] as usize]) + emesh::v3(m0.verts[f.v[(k + 1) % l] as usize])) * 0.5; let (a, b) = (h.screen(mp(0)), h.screen(mp(2)));
         h.drag(a, b); assert_eq!(h.mesh().faces.len(), m0.faces.len() + 1, "the face split in two");

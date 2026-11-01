@@ -155,21 +155,21 @@ impl Rig2d {
         if contour {
             // Detail 0..100: maps onto the outline tolerance (log scale, 24 px .. 0.5 px)
             let mut pct = ((24.0f32 / detail.clamp(0.5, 24.0)).ln() / 48.0f32.ln() * 100.0).clamp(0.0, 100.0);
-            let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("How closely the mesh follows the outline: more detail = more points, smoother bends");
+            let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("How closely the mesh follows the outline: more detail = more points, smoother bends");
             if r.changed() { detail = 24.0 / 48.0f32.powf(pct / 100.0); set(self, &|m| m.detail = detail); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, true); }
             egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
-                let b = ui.add(egui::Slider::new(&mut density, 0.0..=400.0).text("inner spacing px")).on_hover_text("Distance between the points inside the outline; 0 = automatic (smaller = more points)");
-                let c = ui.add(egui::Slider::new(&mut margin, -30.0..=80.0).text("outline margin px")).on_hover_text("Grow (+) or shrink (-) the outline");
+                let b = ui.add(crate::theme::slider(&mut density, 0.0..=400.0).text("inner spacing px")).on_hover_text("Distance between the points inside the outline; 0 = automatic (smaller = more points)");
+                let c = ui.add(crate::theme::slider(&mut margin, -30.0..=80.0).text("outline margin px")).on_hover_text("Grow (+) or shrink (-) the outline");
                 if b.changed() || c.changed() { set(self, &|m| { m.density = density; m.margin = margin; }); }
                 if b.drag_stopped() || c.drag_stopped() || b.lost_focus() || c.lost_focus() { self.mesh_apply(id, true); }
             });
         } else {
             let cell = if density > 1.0 { density } else { (lw as f32 / cols.max(1) as f32).max(2.0) }; let maxc = (lw.max(lh) as f32 / 2.0).max(16.0);
             let mut pct = ((maxc / cell.clamp(8.0, maxc)).ln() / (maxc / 8.0).ln().max(1e-3) * 100.0).clamp(0.0, 100.0);
-            let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("Size of the grid squares: more detail = smaller squares = smoother bends");
+            let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("Size of the grid squares: more detail = smaller squares = smoother bends");
             if r.changed() { let dd = maxc / (maxc / 8.0).powf(pct / 100.0); set(self, &|m| m.density = dd); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, false); }
             egui::CollapsingHeader::new("Advanced").id_salt(("mesh_adv", id)).show(ui, |ui| {
-                ui.horizontal(|ui| { let a = ui.add(egui::DragValue::new(&mut cols).range(1..=120).prefix("columns ")); let b = ui.add(egui::DragValue::new(&mut rows_n).range(1..=120).prefix("rows "));
+                ui.horizontal(|ui| { let a = ui.add(crate::theme::drag_value(&mut cols).range(1..=120).prefix("columns ")); let b = ui.add(crate::theme::drag_value(&mut rows_n).range(1..=120).prefix("rows "));
                     if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() { let g = self.gpu.clone(); let bound = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref().map(|b| b.bones.clone())); if let Some(d) = self.doc.as_mut() { if d.layer(id).is_some_and(|l| l.mesh.cols != cols || l.mesh.rows != rows_n) { d.set_grid(&g, id, cols, rows_n); if let Some(b) = bound { d.auto_bind(id, &b, 2.0); } } } bump_rev(); self.commit(); } });
             });
         }
@@ -182,7 +182,7 @@ impl Rig2d {
     /// Mesh tool options bar: soft-select radius and falloff.
     pub(super) fn mesh_options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| { ui.strong("Mesh"); ui.separator();
-            ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point"); ui.add(egui::Slider::new(&mut self.soft, 0.0..=400.0).suffix(" px"));
+            ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point"); ui.add(crate::theme::slider(&mut self.soft, 0.0..=400.0).suffix(" px"));
             ui.label("Falloff"); for (k, n) in CURVES.iter().enumerate() { ui.selectable_value(&mut self.x.soft_curve, k as u8, *n); }
             let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 2.0, theme::INK0);
             let pts: Vec<Pos2> = (0..=24).map(|i| { let x = i as f32 / 24.0; pos2(rect.min.x + 3.0 + x * (rect.width() - 6.0), rect.max.y - 3.0 - falloff(self.x.soft_curve, x) * (rect.height() - 6.0)) }).collect(); p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI)));
@@ -197,9 +197,9 @@ impl Rig2d {
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
             egui::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
             for (m, l, tip) in [(0u8, "Add", "More influence of this bone"), (1, "Remove", "Less influence of this bone"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
-            ui.label("Size"); ui.add(egui::Slider::new(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
-            ui.label("Strength"); ui.add(egui::Slider::new(&mut self.wp_strength, 0.02..=1.0));
-            if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(egui::Slider::new(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
+            ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
+            ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
+            if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(crate::theme::slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
         });
     }
 }

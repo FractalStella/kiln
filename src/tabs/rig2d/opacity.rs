@@ -22,7 +22,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new("Opacity").color(if keyed { theme::EMBER_HI } else { theme::BONE }))).on_hover_text("How see-through the layer (or the whole group) is: 100% = solid, 0% = invisible. In ANIMATE mode moving the slider records a key.");
             let w = (ui.available_width() - if self.mode == Mode::Animate { 46.0 } else { 6.0 }).max(80.0); ui.spacing_mut().slider_width = w - 64.0;
-            let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).custom_formatter(move |n, _| if mixed { "mixed".into() } else { format!("{n:.0}%") }).custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()));
+            let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).custom_formatter(move |n, _| if mixed { "mixed".into() } else { format!("{n:.0}%") }).custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()));
             ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
             if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record an opacity key at the playhead").clicked() { ch = true; done = true; }
         });
@@ -34,7 +34,7 @@ impl Rig2d {
         let col = if faded { theme::EMBER_HI } else { theme::BONE3 };
         // a column of "100%" on every row is noise: shown only when not 100 %, on the selected row, or while the pointer is on the row
         if !faded && !selected && !ui.rect_contains_pointer(ui.max_rect()) { ui.add_space(44.0); return; }
-        let r = ui.scope(|ui| { ui.visuals_mut().override_text_color = Some(col); ui.spacing_mut().interact_size.y = 16.0; ui.add(egui::DragValue::new(&mut pct).range(0.0..=100.0).speed(0.6).fixed_decimals(0).suffix("%")) }).inner
+        let r = ui.scope(|ui| { ui.visuals_mut().override_text_color = Some(col); ui.spacing_mut().interact_size.y = 16.0; ui.add(crate::theme::drag_value(&mut pct).range(0.0..=100.0).speed(0.6).fixed_decimals(0).suffix("%")) }).inner
             .on_hover_text("Opacity: drag left / right or double-click to type (0-100%). Applies to every selected layer when this row is selected. Keys in ANIMATE mode.");
         if r.changed() { let targets: Vec<Id> = if selected && sn.len() > 1 { sn.to_vec() } else { vec![id] }; self.set_opacity(&targets, pct); }
         if r.drag_stopped() || r.lost_focus() { self.commit(); }

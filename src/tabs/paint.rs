@@ -264,16 +264,16 @@ impl Paint {
             ui.separator(); ui.heading("Brush & options");
             let o = &mut self.opts; let t = self.tool;
             if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(egui::DragValue::new(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
+                ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
             }
             if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
-            if t == Tool::Fill { ui.horizontal_wrapped(|ui| { ui.label("Tolerance %"); ui.add(egui::DragValue::new(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
+            if t == Tool::Fill { ui.horizontal_wrapped(|ui| { ui.label("Tolerance %"); ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
             if t == Tool::Dither {
                 egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4 (density)", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
                     ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker"); ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)"); ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines"); ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns"); });
-                if o.dpat == Dpat::Bayer { ui.add(egui::Slider::new(&mut o.density, 0.0..=1.0).step_by(0.0625).text("Density")); }
+                if o.dpat == Dpat::Bayer { ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625).text("Density")); }
             }
-            if t == Tool::Spray { ui.add(egui::Slider::new(&mut o.spray, 0.02..=1.0).text("Density")); }
+            if t == Tool::Spray { ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0).text("Density")); }
             if t == Tool::Gradient { ui.checkbox(&mut o.gdither, "Ordered dither"); }
             if t == Tool::Select { if let Some(d) = doc.as_mut() {
                 ui.horizontal_wrapped(|ui| {
@@ -330,14 +330,14 @@ impl Paint {
                     if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colours found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
                     if ui.button("Export…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
                 });
-                ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
+                ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("N ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
             });
             egui::CollapsingHeader::new("Adjust colours").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
         });
     }
 
     fn adjust_panel(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
-        for (i, (l, lo, hi)) in [("Hue", -180.0, 180.0), ("Saturation", -100.0, 100.0), ("Brightness", -100.0, 100.0), ("Contrast", -100.0, 100.0)].into_iter().enumerate() { ui.add(egui::Slider::new(&mut self.adj[i], lo..=hi).text(l).step_by(1.0)); }
+        for (i, (l, lo, hi)) in [("Hue", -180.0, 180.0), ("Saturation", -100.0, 100.0), ("Brightness", -100.0, 100.0), ("Contrast", -100.0, 100.0)].into_iter().enumerate() { ui.add(crate::theme::slider(&mut self.adj[i], lo..=hi).text(l).step_by(1.0)); }
         let Some(d) = doc else { return };
         ui.horizontal_wrapped(|ui| { if ui.button("Apply").clicked() { self.apply_adj(d); } if ui.button("Reset").clicked() { self.adj = [0.0; 4]; } });
         ui.separator();
@@ -348,15 +348,15 @@ impl Paint {
             b!(ui, "Flip H", false, |mut i| { ops::flip_h(&mut i); i }); b!(ui, "Flip V", false, |i| ops::flip_v(&i)); b!(ui, "Rotate 90", true, |i| ops::rot90(&i));
         });
         let pal = self.palette.clone(); let (qc, lv, na, off, sb) = (self.quant_cols, self.levels, self.noise_amt, self.off_xy, self.seam_blend);
-        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.quant_cols).range(2..=256).prefix("Cols ")); b!(ui, "Quantize", false, move |mut i| { ops::quantize_median(&mut i, qc as usize); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.quant_cols).range(2..=256).prefix("Cols ")); b!(ui, "Quantize", false, move |mut i| { ops::quantize_median(&mut i, qc as usize); i }); });
         b!(ui, "Snap to palette", false, move |mut i| { ops::quantize_palette(&mut i, &pal); i });
-        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.levels).range(2..=16).prefix("Lvl ")); b!(ui, "Dither", false, move |mut i| { ops::ordered_dither(&mut i, lv); i }); b!(ui, "Poster", false, move |mut i| { ops::posterize(&mut i, lv); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.levels).range(2..=16).prefix("Lvl ")); b!(ui, "Dither", false, move |mut i| { ops::ordered_dither(&mut i, lv); i }); b!(ui, "Poster", false, move |mut i| { ops::posterize(&mut i, lv); i }); });
         let seed = (self.start.elapsed().as_micros() & 0xffff_ffff) as u32;
-        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.noise_amt).range(0.0..=100.0).prefix("Amt ")); b!(ui, "Add noise", false, move |mut i| { ops::add_noise(&mut i, na, seed); i }); });
+        ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.noise_amt).range(0.0..=100.0).prefix("Amt ")); b!(ui, "Add noise", false, move |mut i| { ops::add_noise(&mut i, na, seed); i }); });
         ui.separator();
-        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.off_xy[0]).prefix("dX ")); ui.add(egui::DragValue::new(&mut self.off_xy[1]).prefix("dY ")); });
+        ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.off_xy[0]).prefix("dX ")); ui.add(crate::theme::drag_value(&mut self.off_xy[1]).prefix("dY ")); });
         ui.horizontal_wrapped(|ui| { b!(ui, "Offset (wrap)", true, move |i| ops::offset_wrap(&i, off[0], off[1])); b!(ui, "Half", true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1)); });
-        ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
+        ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
         ui.weak("Adjust ops act on the selection if one exists.");
     }
 
@@ -376,14 +376,14 @@ impl Paint {
         ui.horizontal_wrapped(|ui| { for (k, name, desc) in anim::KINDS { if ui.selectable_label(qa.kind == k, name).on_hover_text(desc).clicked() { qa.kind = k; } } });
         ui.weak(anim::KINDS.iter().find(|k| k.0 == qa.kind).map_or("", |k| k.2));
         let k = qa.kind;
-        if k != Kind::None && k != Kind::Flipbook { ui.add(egui::Slider::new(&mut qa.speed, 0.1..=4.0).text("speed")); }
-        if matches!(k, Kind::Water | Kind::Pulse | Kind::Flicker | Kind::Blink | Kind::Breathe) { ui.add(egui::Slider::new(&mut qa.strength, 0.05..=1.0).text("strength")); }
+        if k != Kind::None && k != Kind::Flipbook { ui.add(crate::theme::slider(&mut qa.speed, 0.1..=4.0).text("speed")); }
+        if matches!(k, Kind::Water | Kind::Pulse | Kind::Flicker | Kind::Blink | Kind::Breathe) { ui.add(crate::theme::slider(&mut qa.strength, 0.05..=1.0).text("strength")); }
         if k == Kind::Scroll { ui.horizontal_wrapped(|ui| { ui.label("direction");
             egui::Grid::new("dirpad").spacing([2.0, 2.0]).show(ui, |ui| { for (n, (dx, dy, ch)) in [(-1, -1, "NW"), (0, -1, "N"), (1, -1, "NE"), (-1, 0, "W"), (0, 0, "."), (1, 0, "E"), (-1, 1, "SW"), (0, 1, "S"), (1, 1, "SE")].into_iter().enumerate() {
                 if ui.add_sized([28.0, 20.0], egui::Button::new(ch).selected(qa.dir_x == dx && qa.dir_y == dy)).clicked() && (dx != 0 || dy != 0) { qa.dir_x = dx; qa.dir_y = dy; } if n % 3 == 2 { ui.end_row(); } } }); }); }
         if k == Kind::Spin { ui.horizontal_wrapped(|ui| { ui.label("turn"); if ui.selectable_label(qa.spin >= 0, "clockwise").clicked() { qa.spin = 1; } if ui.selectable_label(qa.spin < 0, "counter").clicked() { qa.spin = -1; } }); }
         if k == Kind::Flipbook {
-            ui.horizontal_wrapped(|ui| { ui.add(egui::DragValue::new(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(egui::DragValue::new(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(egui::DragValue::new(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
+            ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(crate::theme::drag_value(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(crate::theme::drag_value(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
             ui.weak("Draw frames left to right, top to bottom on one sheet, then match columns x rows.");
         }
         if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
@@ -505,7 +505,7 @@ impl Paint {
         let Some(dlg) = self.dialog.take() else { return }; let mut keep = true; let mut next: Option<Dialog> = None;
         let win = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
-            ui.horizontal(|ui| { ui.label("Width"); ui.add(egui::DragValue::new(w).range(8..=4096)); ui.label("Height"); ui.add(egui::DragValue::new(h).range(8..=4096)); });
+            ui.horizontal(|ui| { ui.label("Width"); ui.add(crate::theme::drag_value(w).range(8..=4096)); ui.label("Height"); ui.add(crate::theme::drag_value(h).range(8..=4096)); });
             ui.horizontal(|ui| { for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] { if ui.small_button(format!("{n}")).clicked() { *w = n; *h = n; } } });
         };
         match dlg {
@@ -646,10 +646,10 @@ impl Tab for Paint {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.docs.clear(); self.thumbs.clear(); self.anims.clear(); self.reset_view_state();
-        if let Some(s) = e.get("state.json").and_then(|b| serde_json::from_slice::<Saved>(b).ok()) {
+        if let Some(s) = e.get("state.json").and_then(|b| crate::project::parse::<Saved>(b)) {
             self.opts = s.opts; self.set_color(1, s.c1); self.set_color(2, s.c2); self.recent = s.recent; self.palette = s.palette; self.cur = s.cur; self.tool = s.tool;
         }
-        if let Some(v) = e.get("anims.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
+        if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() { if let (Some(id), Ok(q)) = (a["tex"].as_u64(), serde_json::from_value::<QuickAnim>(a["quick"].clone())) { self.anims.insert(id as u32, q); } }
         }
     }

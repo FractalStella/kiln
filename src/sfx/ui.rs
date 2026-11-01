@@ -51,9 +51,9 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
         match menu_ev.and_then(|id| evs.iter().position(|e| e.id == id)) {
             Some(i) => { let e = &mut evs[i]; ui.label(egui::RichText::new(format!("Sound at {:.2} s", e.t)).small().weak());
                 egui::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| { for (id, n) in &names { if ui.selectable_value(&mut e.sound, *id, n).clicked() { out.commit = true; } } });
-                out.commit |= ui.add(egui::Slider::new(&mut e.vol, 0.0..=2.0).text("volume")).drag_stopped();
-                out.commit |= ui.add(egui::Slider::new(&mut e.pitch, -12.0..=12.0).text("pitch (semitones)")).drag_stopped();
-                out.commit |= ui.add(egui::Slider::new(&mut e.rand, 0.0..=6.0).text("random pitch")).on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)").drag_stopped();
+                out.commit |= ui.add(crate::theme::slider(&mut e.vol, 0.0..=2.0).text("volume")).drag_stopped();
+                out.commit |= ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("pitch (semitones)")).drag_stopped();
+                out.commit |= ui.add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("random pitch")).on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)").drag_stopped();
                 let (mut dup, mut del) = (false, false);
                 ui.horizontal(|ui| { if ui.button("Play").clicked() { play::event(e); } dup = ui.button("Duplicate").clicked(); del = ui.button("Delete").clicked(); });
                 if dup { let mut d = evs[i].clone(); d.id = super::next_id(evs); d.t = snap(d.t + 0.25); st.sel = Some(d.id); evs.push(d); out.commit = true; close = true; }
@@ -117,8 +117,8 @@ impl Editor {
         ui.horizontal_wrapped(|ui| {
             if ui.add(egui::Button::new("Play").fill(theme::ACTION_FILL)).on_hover_text("Space").clicked() || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused()) { self.tag += 1; if let Some(pc) = bank().rendered(id) { play::pcm(pc, 1.0, 0.0, self.tag); } }
             if ui.button("Stop").clicked() { play::stop(); }
-            ui.separator(); ui.label("gain"); ui.add(egui::DragValue::new(&mut e.gain_db).range(-36.0..=24.0).speed(0.1).suffix(" dB"));
-            ui.label("pitch"); ui.add(egui::DragValue::new(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
+            ui.separator(); ui.label("gain"); ui.add(crate::theme::drag_value(&mut e.gain_db).range(-36.0..=24.0).speed(0.1).suffix(" dB"));
+            ui.label("pitch"); ui.add(crate::theme::drag_value(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
             ui.checkbox(&mut e.normalize, "normalise"); ui.checkbox(&mut e.reverse, "reverse");
             if ui.button("Reset").on_hover_text("Back to the untouched source").clicked() { e = Edit::default(); }
         });
@@ -130,9 +130,9 @@ impl Editor {
         });
         if self.split { egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal(|ui| { ui.selectable_value(&mut self.use_slices, false, "At silences"); ui.selectable_value(&mut self.use_slices, true, "Equal slices"); });
-            if self.use_slices { ui.add(egui::Slider::new(&mut self.slices, 2..=64).text("slices")); }
-            else { ui.add(egui::Slider::new(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("silence below peak")); ui.add(egui::Slider::new(&mut self.gap, 0.02..=2.0).suffix(" s").text("min. gap"));
-                ui.add(egui::Slider::new(&mut self.min_len, 0.0..=2.0).suffix(" s").text("min. length")); ui.add(egui::Slider::new(&mut self.pad, 0.0..=0.3).suffix(" s").text("padding")); }
+            if self.use_slices { ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("slices")); }
+            else { ui.add(crate::theme::slider(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("silence below peak")); ui.add(crate::theme::slider(&mut self.gap, 0.02..=2.0).suffix(" s").text("min. gap"));
+                ui.add(crate::theme::slider(&mut self.min_len, 0.0..=2.0).suffix(" s").text("min. length")); ui.add(crate::theme::slider(&mut self.pad, 0.0..=0.3).suffix(" s").text("padding")); }
             ui.horizontal(|ui| { ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
                 if ui.add_enabled(!regions.is_empty(), egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong()).fill(theme::ACTION_FILL)).clicked() {
                     let mut b = bank(); let mut first = None; for (k, (a, z)) in regions.iter().enumerate() { let ne = Edit { start: *a, end: *z, fade_in: e.fade_in.min(0.01), fade_out: 0.01, ..e.clone() }; let nid = b.derive(id, &format!("{name} {:02}", k + 1), ne); first = first.or(nid); }

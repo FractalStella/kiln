@@ -243,17 +243,17 @@ impl Studio {
             let nch = self.rec.as_ref().map_or(2, |r| r.channels);
             if nch > 1 { egui::ComboBox::from_id_salt("st_ch").width(90.0).selected_text(if self.prefs.chan == 0 { "All ch".to_string() } else { format!("Input {}", self.prefs.chan) }).show_ui(ui, |ui| {
                 for c in 0..=nch as usize { if ui.selectable_value(&mut self.prefs.chan, c, if c == 0 { "Mix all channels".to_string() } else { format!("Input {c} only") }).clicked() { if let Some(r) = &self.rec { r.set_chan(c); } } } }).response.on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into"); }
-            ui.label("Gain"); if ui.add(egui::Slider::new(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
+            ui.label("Gain"); if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
             if self.rec.is_some() { if ui.small_button("Release mic").on_hover_text("Close the input device (it reopens when you record)").clicked() && !self.recording() { self.rec = None; } }
             else if ui.button("Open mic").clicked() { self.open_mic(); }
             ui.menu_button("Settings", |ui| {
                 ui.checkbox(&mut self.prefs.big, "Larger text everywhere in the Studio");
                 ui.checkbox(&mut self.prefs.contrast, "High-contrast script (white on black)");
-                ui.horizontal(|ui| { ui.label("Script text size"); ui.add(egui::Slider::new(&mut self.prefs.text, 16.0..=72.0)); });
+                ui.horizontal(|ui| { ui.label("Script text size"); ui.add(crate::theme::slider(&mut self.prefs.text, 16.0..=72.0)); });
                 ui.separator();
-                ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(egui::Slider::new(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
-                ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(egui::Slider::new(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
-                ui.horizontal(|ui| { ui.label("Extra DAW recording latency"); ui.add(egui::Slider::new(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("The DAW already lines recordings up using the delays your sound drivers report. If takes recorded in the DAW still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
+                ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
+                ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(crate::theme::slider(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
+                ui.horizontal(|ui| { ui.label("Extra DAW recording latency"); ui.add(crate::theme::slider(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("The DAW already lines recordings up using the delays your sound drivers report. If takes recorded in the DAW still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
                 ui.checkbox(&mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)");
                 ui.checkbox(&mut self.prefs.auto_clip, "Make a processed clip from every take automatically");
                 ui.checkbox(&mut self.prefs.auto_next, "Jump to the next script line after a take");
@@ -388,7 +388,7 @@ impl Studio {
                 egui::Frame::new().fill(if f.on { WELL } else { INK0 }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| { ui.checkbox(&mut f.on, RichText::new(f.kind.label()).strong()).on_hover_text(f.kind.help());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("remove").clicked() { act = Some((i, 0)); } if ui.small_button("▼").clicked() { act = Some((i, 1)); } if ui.small_button("▲").clicked() { act = Some((i, -1)); } }); });
-                    if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.add(egui::Slider::new(&mut f.p[k], p.min..=p.max).text(p.name).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }
+                    if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).text(p.name).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }
                         if f.kind == FxKind::Denoise { ui.horizontal_wrapped(|ui| { ui.label(RichText::new(if !f.profile.is_empty() { "profile: learned" } else if has_room { "profile: room tone" } else { "profile: auto-guess" }).small().color(BONE3));
                             if ui.small_button("Learn from selection").clicked() { learn = Some(i); } if !f.profile.is_empty() && ui.small_button("Forget").clicked() { f.profile.clear(); } }); } }
                 });
@@ -555,7 +555,7 @@ impl Tab for Studio {
         true
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.s == Session::default() { return vec![]; } vec![("session.json".into(), serde_json::to_vec(&self.s).unwrap_or_default())] }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| serde_json::from_slice(b).ok()).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; true }
     fn revision(&self) -> Option<u64> { let j = serde_json::to_vec(&self.s).unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for b in j { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } Some(h) }
 }

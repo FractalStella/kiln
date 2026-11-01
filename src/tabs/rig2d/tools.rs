@@ -233,8 +233,8 @@ impl Rig2d {
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
                 ui.strong("Mask"); for (k, l) in [(MaskKind::Polygon, "Polygon"), (MaskKind::Freehand, "Freehand"), (MaskKind::Ellipse, "Ellipse"), (MaskKind::Brush, "Brush")] { ui.selectable_value(&mut self.ext_ui.mask_kind, k, l); }
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });
-                ui.add(egui::DragValue::new(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather ")); ui.checkbox(&mut self.ext_ui.mask_invert, "invert");
-                if self.ext_ui.mask_kind == MaskKind::Brush { ui.add(egui::DragValue::new(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius ")); }
+                ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather ")); ui.checkbox(&mut self.ext_ui.mask_invert, "invert");
+                if self.ext_ui.mask_kind == MaskKind::Brush { ui.add(crate::theme::drag_value(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius ")); }
                 ui.checkbox(&mut self.ext_ui.follow_layer, "follow layer").on_hover_text("The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)");
                 ui.weak(if self.ext_ui.mask_kind == MaskKind::Polygon { "click points, click the first one / double-click / Enter to close" } else { "drag in the view" });
             }); }
@@ -276,18 +276,18 @@ impl Rig2d {
         let (mut done, mut moved) = (false, false);
         ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in SETUP mode too (ANIMATE / playback always shows it)").changed() { self.dirty = true; }
             if self.ext_ui.liq_preview { if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() { self.ext_ui.liq_play = !self.ext_ui.liq_play; } } });
-        if self.ext_ui.liq_preview { let r = ui.add(egui::Slider::new(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
-        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        if self.ext_ui.liq_preview { let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
+        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         ui.horizontal(|ui| { let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; moved = true; done = true; } ui.label("colour"); });
         sl!(lq.thickness, 2.0..=160.0, "thickness px"); sl!(lq.amount, 0.0..=2.0, "amount of liquid"); sl!(lq.grow, 0.0..=10.0, "grow duration s");
         egui::CollapsingHeader::new("Advanced").id_salt(("liq_adv", id)).show(ui, |ui| {
-        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         sl!(lq.opacity, 0.1..=1.0, "opacity"); sl!(lq.gloss, 0.0..=2.0, "specular"); sl!(lq.edge_dark, 0.0..=1.0, "edge darkening");
         sl!(lq.thick_var, 0.0..=1.0, "thickness variation"); sl!(lq.viscosity, 0.0..=1.0, "viscosity");
-        { let mut d = lq.drips as i32; let r = ui.add(egui::Slider::new(&mut d, 0..=liquid::MAX_DRIPS as i32).text("drip count")); lq.drips = d as u32; moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }
+        { let mut d = lq.drips as i32; let r = ui.add(crate::theme::slider(&mut d, 0..=liquid::MAX_DRIPS as i32).text("drip count")); lq.drips = d as u32; moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }
         sl!(lq.drip_speed, 0.1..=4.0, "drip speed"); sl!(lq.gravity, 0.1..=4.0, "gravity"); sl!(lq.sag, 0.0..=240.0, "sag px"); sl!(lq.wobble, 0.0..=2.0, "wobble");
         sl!(lq.start, 0.0..=20.0, "start time s"); sl!(lq.loop_len, 0.0..=20.0, "loop length s (0 = free)"); sl!(lq.fall, 0.0..=1500.0, "fall distance px");
-        { let mut sd = lq.seed as i32; let r = ui.add(egui::DragValue::new(&mut sd).range(0..=9999).prefix("seed ")); lq.seed = sd as u32; moved |= r.changed(); done |= r.lost_focus() || r.drag_stopped(); }
+        { let mut sd = lq.seed as i32; let r = ui.add(crate::theme::drag_value(&mut sd).range(0..=9999).prefix("seed ")); lq.seed = sd as u32; moved |= r.changed(); done |= r.lost_focus() || r.drag_stopped(); }
         });
         if lq != before {
             let g = self.gpu.clone(); if let Some(doc) = self.doc.as_mut() { doc.ext.liquids.insert(id, lq); doc.relayout_liquid(&g, id, false); }
@@ -299,7 +299,7 @@ impl Rig2d {
         let Some(mut f) = self.doc.as_ref().and_then(|d| d.ext.fills.get(&id)).cloned() else { return }; let before = f.clone(); let mut done = false;
         let name = self.ext_ui.shared.iter().find(|t| t.id == f.tex).map_or("(texture missing)".to_string(), |t| t.name.clone());
         egui::ComboBox::from_id_salt("fill_tex").selected_text(name).show_ui(ui, |ui| { for t in &self.ext_ui.shared { ui.selectable_value(&mut f.tex, t.id, &t.name); } });
-        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($t)); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($t)); done |= r.drag_stopped() || r.lost_focus(); }}; }
         sl!(f.scale, 0.05..=8.0, "scale"); sl!(f.rot, -180.0..=180.0, "rotation"); sl!(f.off[0], -2000.0..=2000.0, "offset x"); sl!(f.off[1], -2000.0..=2000.0, "offset y"); sl!(f.opacity, 0.0..=1.0, "opacity");
         ui.horizontal(|ui| { let mut c = egui::Color32::from_rgb((f.tint[0] * 255.0) as u8, (f.tint[1] * 255.0) as u8, (f.tint[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { f.tint = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; done = true; } ui.label("tint"); });
         if f != before { if let Some(d) = self.doc.as_mut() { d.ext.fills.insert(id, f); } self.refill(id); }
@@ -336,8 +336,8 @@ impl Rig2d {
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| { for k in MaskMode::ALL { if ui.selectable_value(&mut m.mode, k, k.label()).changed() { commit = true; } } });
                     if ui.checkbox(&mut m.invert, "invert").changed() { commit = true; }
-                    let r = ui.add(egui::DragValue::new(&mut m.feather).range(0.0..=400.0).prefix("feather ")); if r.drag_stopped() || r.lost_focus() { commit = true; }
-                    if let Shape::Brush { radius, .. } = &mut m.shape { let r = ui.add(egui::DragValue::new(radius).range(1.0..=500.0).prefix("radius ")); if r.drag_stopped() || r.lost_focus() { commit = true; } }
+                    let r = ui.add(crate::theme::drag_value(&mut m.feather).range(0.0..=400.0).prefix("feather ")); if r.drag_stopped() || r.lost_focus() { commit = true; }
+                    if let Shape::Brush { radius, .. } = &mut m.shape { let r = ui.add(crate::theme::drag_value(radius).range(1.0..=500.0).prefix("radius ")); if r.drag_stopped() || r.lost_focus() { commit = true; } }
                 });
                 let cur = match m.follow { Follow::None => "scene (fixed)".to_string(), Follow::Node(n) => format!("node: {}", nodes.iter().find(|x| x.0 == n).map_or("?", |x| x.1.as_str())), Follow::Bone(b) => format!("bone: {}", bones.iter().find(|x| x.0 == b).map_or("?", |x| x.1.as_str())) };
                 ui.horizontal(|ui| { ui.label("moves with"); egui::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {

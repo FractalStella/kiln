@@ -58,7 +58,7 @@ impl Rig2d {
             });
             ui.horizontal(|ui| { match &anim {
                 Some(a) => { ui.spacing_mut().slider_width = (disp.x - 120.0).max(60.0);
-                    if ui.add(egui::Slider::new(&mut mt, 0.0..=a.length.max(1e-3)).show_value(false)).on_hover_text("Scrub the preview's own loop").changed() { follow = false; play = false; }
+                    if ui.add(crate::theme::slider(&mut mt, 0.0..=a.length.max(1e-3)).show_value(false)).on_hover_text("Scrub the preview's own loop").changed() { follow = false; play = false; }
                     ui.monospace(format!("{:.2} / {:.2}s", mt, a.length)).on_hover_text(a.name.clone()); }
                 None => { ui.weak("no clip yet"); } } });
         });

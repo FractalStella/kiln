@@ -69,7 +69,7 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                 ui.label(RichText::new(t.desc).small().weak());
                 let mut row = |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::Slider::new(v, min..=max).text(label).max_decimals(3)); if r.changed() { *ch = true; } if r.drag_stopped() || (r.changed() && !r.dragged()) { *rel = true; }
+                        let r = ui.add(crate::theme::slider(v, min..=max).text(label).max_decimals(3)); if r.changed() { *ch = true; } if r.drag_stopped() || (r.changed() && !r.dragged()) { *rel = true; }
                         key_ui(ui, anim, uid, key, *v, rel, Some(&r));
                     });
                 };

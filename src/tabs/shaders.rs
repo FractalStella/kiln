@@ -32,16 +32,16 @@ const ENTRY: &str = "shaders.json";
 /// Parse the shader list from a project's `Tab::save_entries` payload (the entry named `shaders.json`, i.e. `shaders/shaders.json` in the zip).
 pub fn shaders_from_entries(entries: &HashMap<String, Vec<u8>>) -> Vec<ShaderDef> {
     entries.get(ENTRY).and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-        .and_then(|v| serde_json::from_value::<Vec<ShaderDef>>(v.get("shaders").cloned().unwrap_or_default()).ok()).unwrap_or_default()
+        .and_then(|v| match serde_json::from_value::<Vec<ShaderDef>>(v.get("shaders").cloned().unwrap_or_default()) { Ok(x) => Some(x), Err(e) => { crate::project::note_damage(e.to_string()); None } }).unwrap_or_default()
 }
 
 /// Registry of the shaders currently defined in the SHADERS tab, for other tabs (Build renders / exports materials that reference a `ShaderDef::id`).
 /// Returns `(version, list)`; the version only changes when the list changes.
-pub fn published_shaders() -> (u64, Arc<Vec<ShaderDef>>) { let g = PUBLISHED.lock().unwrap(); (g.0, g.1.clone().unwrap_or_default()) }
+pub fn published_shaders() -> (u64, Arc<Vec<ShaderDef>>) { let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); (g.0, g.1.clone().unwrap_or_default()) }
 static PUBLISHED: std::sync::Mutex<(u64, Option<Arc<Vec<ShaderDef>>>)> = std::sync::Mutex::new((0, None));
 /// Publish the current shader list (called by the SHADERS tab every frame it is visible and after loading a project; a no-op when unchanged).
 pub fn publish_shaders(list: &[ShaderDef]) {
-    let mut g = PUBLISHED.lock().unwrap(); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec()));
+    let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec()));
 }
 
 pub struct ShadersTab {
@@ -215,8 +215,8 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
                 ui.add_sized([110.0, 18.0], egui::Label::new(q.label).truncate());
                 let v = &o.v[q.key];
                 match q.kind {
-                    Kind::Float { min, max, step } => { let mut x = v.as_f64().unwrap_or(0.0); if ui.add(egui::Slider::new(&mut x, min..=max).step_by(step).max_decimals(3)).changed() { d.set(ef.key, q.key, json!(x)); } }
-                    Kind::Int { min, max } => { let mut x = v.as_f64().unwrap_or(0.0).round() as i32; if ui.add(egui::DragValue::new(&mut x).range(min..=max).speed(0.5)).changed() { d.set(ef.key, q.key, json!(x)); } }
+                    Kind::Float { min, max, step } => { let mut x = v.as_f64().unwrap_or(0.0); if ui.add(crate::theme::slider(&mut x, min..=max).step_by(step).max_decimals(3)).changed() { d.set(ef.key, q.key, json!(x)); } }
+                    Kind::Int { min, max } => { let mut x = v.as_f64().unwrap_or(0.0).round() as i32; if ui.add(crate::theme::drag_value(&mut x).range(min..=max).speed(0.5)).changed() { d.set(ef.key, q.key, json!(x)); } }
                     Kind::Bool => { let mut x = o.b(q.key); if ui.checkbox(&mut x, "").changed() { d.set(ef.key, q.key, json!(x)); } }
                     Kind::Color => { let c = hex_rgb(v.as_str().unwrap_or("")); let mut a = [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8];
                         if ui.color_edit_button_srgb(&mut a).changed() { d.set(ef.key, q.key, json!(rgb_hex(a))); } }
@@ -224,8 +224,8 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
                         egui::ComboBox::from_id_salt((ef.key, q.key)).selected_text(&cur).show_ui(ui, |ui| { for op in opts { ui.selectable_value(&mut cur, op.to_string(), *op); } });
                         if cur != before { d.set(ef.key, q.key, json!(cur)); } }
                     Kind::Vec2 { min, max } => { let mut a = o.v2(q.key); let mut ch = false;
-                        ui.label("x"); ch |= ui.add(egui::DragValue::new(&mut a[0]).range(min..=max).speed(0.1).max_decimals(3)).changed();
-                        ui.label("y"); ch |= ui.add(egui::DragValue::new(&mut a[1]).range(min..=max).speed(0.1).max_decimals(3)).changed();
+                        ui.label("x"); ch |= ui.add(crate::theme::drag_value(&mut a[0]).range(min..=max).speed(0.1).max_decimals(3)).changed();
+                        ui.label("y"); ch |= ui.add(crate::theme::drag_value(&mut a[1]).range(min..=max).speed(0.1).max_decimals(3)).changed();
                         if ch { d.set(ef.key, q.key, json!([a[0], a[1]])); } }
                 }
             });
@@ -268,7 +268,7 @@ impl Tab for ShadersTab {
         if let Some(b) = e.get("screenfx.json") { self.fx.load(b); }
         let Some(b) = e.get(ENTRY) else { return };
         self.shaders = shaders_from_entries(e);
-        let cur = serde_json::from_slice::<serde_json::Value>(b).ok().and_then(|v| v["cur"].as_str().map(String::from));
+        let cur = crate::project::parse::<serde_json::Value>(b).and_then(|v| v["cur"].as_str().map(String::from));
         let i = cur.and_then(|c| self.shaders.iter().position(|s| s.id == c)).or(if self.shaders.is_empty() { None } else { Some(0) });
         self.select(i); publish_shaders(&self.shaders);
     }

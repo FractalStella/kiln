@@ -37,7 +37,7 @@ pub fn presets() -> Vec<(&'static str, Env)> {
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(label)); ui.color_edit_button_rgb(c).changed() }).inner }
-fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(egui::DragValue::new(v).speed(speed).range(range).max_decimals(3)).changed() }
+fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(crate::theme::drag_value(v).speed(speed).range(range).max_decimals(3)).changed() }
 
 impl WorldTab {
     fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) -> Action {
@@ -158,7 +158,7 @@ impl Tab for WorldTab {
     fn help(&self) -> &'static str { "Right-drag - orbit      Middle-drag - pan      Wheel - zoom      Click - select (Ctrl+A all)\nFog, sky, sun, ambient light, tonemap and glow on the right are exported as <name>_env.tres and in the Godot bundle\nFilter (preview only): try a look; add it in SHADERS > Screen FX to use it in the game\nCamera: look through a scene camera instead of the free view" }
     fn title(&self) -> &'static str { "WORLD" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
         if self.undo.is_empty() || (scene.sgen, scene.xgen) != self.key { self.undo = vec![scene.env.clone()]; self.undo_idx = 0; self.key = (scene.sgen, scene.xgen); }
         if !self.framed && !scene.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, scene); }
         if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
@@ -198,14 +198,14 @@ impl Tab for WorldTab {
         let c = &self.cam; vec![("view.json".into(), serde_json::to_vec(&serde_json::json!({"psx": self.view.psx, "target": c.target.to_array(), "yaw": c.yaw, "pitch": c.pitch, "dist": c.dist})).unwrap_or_default())]
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        if let Some(v) = e.get("view.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
+        if let Some(v) = e.get("view.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             self.view.psx = v["psx"].as_bool().unwrap_or(false); let f = |k: &str| v[k].as_f64().map(|x| x as f32);
             if let (Some(y), Some(p), Some(d), Some(t)) = (f("yaw"), f("pitch"), f("dist"), v["target"].as_array().filter(|a| a.len() == 3)) { self.cam.yaw = y; self.cam.pitch = p; self.cam.dist = d; self.cam.target = glam::Vec3::new(t[0].as_f64().unwrap_or(0.0) as f32, t[1].as_f64().unwrap_or(0.0) as f32, t[2].as_f64().unwrap_or(0.0) as f32); self.framed = true; }
         }
         self.undo.clear();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g;
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g;
         if scene.objects.is_empty() { preview::demo_scene(scene, cx.shared); }
         let which = std::env::var("KILN_WORLD").unwrap_or_default();
         let mut env = presets().into_iter().find(|(n, _)| n.to_lowercase().starts_with(if which.is_empty() { "dusk" } else { &which })).map(|p| p.1).unwrap_or_default();

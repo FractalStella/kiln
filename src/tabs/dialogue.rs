@@ -454,11 +454,11 @@ impl DialogueTab {
             }
             Ty::Random => {
                 let mut del = None;
-                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(egui::DragValue::new(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
+                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
                 if let Some(i) = del { n.outs.remove(i); structural = true; }
                 if ui.small_button("+ Branch").clicked() { n.outs.push(Out::default()); structural = true; }
             }
-            Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(egui::DragValue::new(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
+            Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
             Ty::Comment => { ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed(); }
             Ty::End => { ui.label(RichText::new("Finishes the dialogue (dialogue_finished).").small().color(DIM)); }
             Ty::Start => {}
@@ -617,11 +617,12 @@ impl Tab for DialogueTab {
         out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
-        let Some(v) = e.get("doc.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { notify(Level::Error, "Could not read the Dialogue data of this project"); return };
+        let Some(v) = e.get("doc.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { notify(Level::Error, "Could not read the Dialogue data of this project"); return };
         let d = match serde_json::from_value::<Dialogue>(v["dialogue"].clone()) { Ok(d) => d, Err(er) => { notify(Level::Error, format!("Could not load the Dialogue data of this project: {er}")); return } };
         let mut images = Images { list: vec![], next: v["next_img"].as_u64().unwrap_or(0) as u32 };
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let id = im["id"].as_u64().unwrap_or(0) as u32;
+            if !e.get(&format!("img/{id}.png")).is_some_and(|b| crate::project::decode_rgba(b).is_some()) { crate::project::note_damage(format!("portrait {id}")); }
             if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) { // relink to the shared-library texture this portrait mirrored (shared textures are loaded before the tabs), so PAINT edits still flow back
                 let link = im["shared"].as_u64().map(|s| s as u32).and_then(|s| cx.shared.texture(s).map(|t| (s, t.rev)));
                 images.list.push(Img { id, name: im["name"].as_str().unwrap_or("portrait").into(), w, h, rgba: std::sync::Arc::new(px), tex: None, shared: link.map(|l| l.0), rev: link.map_or(0, |l| l.1) }); images.next = images.next.max(id); }

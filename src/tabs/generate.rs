@@ -118,7 +118,7 @@ impl GenerateTab {
         }));
         egui::Panel::top("gen_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             ui.label("size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} x {s}")) { self.dirty = true; }
-            ui.label("seed"); if ui.add(egui::DragValue::new(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
+            ui.label("seed"); if ui.add(crate::theme::drag_value(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
             ui.checkbox(&mut self.tile, "Tile 3x3 preview"); ui.checkbox(&mut self.cube_on, "3D cube");
             ui.separator(); let s = self.size; ui.weak(if crate::theme::dev() { format!("{} - {s}x{s} - seed {} - {:.1} ms GPU", self.def().name, self.seed, self.render_ms) } else { format!("{} · {s}x{s} · seed {}", self.def().name, self.seed) });
         }); });
@@ -149,7 +149,7 @@ impl Tab for GenerateTab {
         serde_json::to_vec_pretty(&st).map(|b| vec![("state.json".to_string(), b)]).unwrap_or_default()
     }
     fn load_entries(&mut self, entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        let Some(st) = entries.get("state.json").and_then(|b| serde_json::from_slice::<State>(b).ok()) else { return };
+        let Some(st) = entries.get("state.json").and_then(|b| crate::project::parse::<State>(b)) else { return };
         if let Some(i) = defs::GENS.iter().position(|d| d.id == st.gen_id) { self.sel = i; }
         self.size = if st.size >= 16 { ui::fit_size(&self.gpu.device, st.size) } else { 512 }; self.seed = st.seed.max(1); self.tile = st.tile; self.name = st.name; self.linked = st.linked; self.auto_update = st.auto_update;
         for (i, d) in defs::GENS.iter().enumerate() { if let Some(v) = st.vals.get(d.id) { let mut v = v.clone(); v.fit(d.params, d.colors); self.vals[i] = v; } }

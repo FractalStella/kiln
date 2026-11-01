@@ -107,11 +107,11 @@ impl Rig2d {
             if d.two_d {
                 ui.horizontal(|ui| {
                     let (nv, rel) = xy_pad(ui, &d, v, 96.0); if let Some(nv) = nv { self.set_drive_value(id, nv); self.dr.sel = Some(id); } if rel { self.commit(); }
-                    ui.vertical(|ui| { for ax in 0..2 { let mut x = v[ax]; let r = ui.add(egui::DragValue::new(&mut x).speed(0.01).range(d.min[ax].min(d.max[ax])..=d.min[ax].max(d.max[ax])).prefix(if ax == 0 { "X " } else { "Y " }).max_decimals(3)); if r.changed() { self.set_drive_axis(id, ax, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
+                    ui.vertical(|ui| { for ax in 0..2 { let mut x = v[ax]; let r = ui.add(crate::theme::drag_value(&mut x).speed(0.01).range(d.min[ax].min(d.max[ax])..=d.min[ax].max(d.max[ax])).prefix(if ax == 0 { "X " } else { "Y " }).max_decimals(3)); if r.changed() { self.set_drive_axis(id, ax, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
                         if ui.small_button("Center").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
                 });
             } else {
-                ui.horizontal(|ui| { let mut x = v[0]; let r = ui.add(egui::Slider::new(&mut x, d.min[0].min(d.max[0])..=d.min[0].max(d.max[0])).max_decimals(3)); if r.changed() { self.set_drive_axis(id, 0, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
+                ui.horizontal(|ui| { let mut x = v[0]; let r = ui.add(crate::theme::slider(&mut x, d.min[0].min(d.max[0])..=d.min[0].max(d.max[0])).max_decimals(3)); if r.changed() { self.set_drive_axis(id, 0, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
                     if ui.small_button("0").on_hover_text("Reset to default").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
             }
         });
@@ -135,15 +135,15 @@ impl Rig2d {
             let r = ui.checkbox(&mut nd.two_d, "2D"); if r.changed() { if nd.two_d && nd.ky.len() < 2 { nd.ky = nd.kx.clone(); nd.min[1] = nd.min[0]; nd.max[1] = nd.max[0]; nd.def[1] = nd.def[0]; } changed = true; committed = true; }
             let r = ui.checkbox(&mut nd.on_canvas, "on canvas"); if r.changed() { changed = true; committed = true; if nd.on_canvas { self.dr.overlay = true; } } });
         for ax in 0..(if nd.two_d { 2 } else { 1 }) { ui.horizontal(|ui| { ui.label(egui::RichText::new(if nd.two_d { if ax == 0 { "X" } else { "Y" } } else { "range" }).small());
-            for (lbl, val) in [("min", &mut nd.min[ax]), ("default", &mut nd.def[ax]), ("max", &mut nd.max[ax])] { let r = ui.add(egui::DragValue::new(val).speed(0.02).prefix(format!("{lbl} ")).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); } }); }
+            for (lbl, val) in [("min", &mut nd.min[ax]), ("default", &mut nd.def[ax]), ("max", &mut nd.max[ax])] { let r = ui.add(crate::theme::drag_value(val).speed(0.02).prefix(format!("{lbl} ")).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); } }); }
         if nd.on_canvas { ui.horizontal(|ui| { ui.label(egui::RichText::new("anchor").small());
             let an = |d: &Doc, i: Option<usize>| i.and_then(|i| d.nodes.get(i)).map_or("(none: absolute)".to_string(), |n| n.name.clone()); let cur = an(self.doc.as_ref().unwrap(), nd.anchor);
             egui::ComboBox::from_id_salt(("danc", id)).selected_text(cur).width(120.0).show_ui(ui, |ui| { if ui.selectable_label(nd.anchor.is_none(), "(none: absolute)").clicked() { nd.anchor = None; changed = true; committed = true; }
                 let list: Vec<(usize, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, _)| self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some()).map(|(i, n)| (i, n.name.clone())).collect();
                 for (i, n) in list { if ui.selectable_label(nd.anchor == Some(i), &n).clicked() { nd.anchor = Some(i); changed = true; committed = true; } } });
             if let Sel::Node(s) = self.sel { if ui.small_button("selected").on_hover_text("Anchor near the selected layer").clicked() { nd.anchor = Some(s); changed = true; committed = true; } }
-            for (ax, l) in ["dx", "dy"].iter().enumerate() { let r = ui.add(egui::DragValue::new(&mut nd.pos[ax]).speed(1.0).prefix(format!("{l} "))); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
-            let r = ui.add(egui::DragValue::new(&mut nd.size).speed(1.0).range(20.0..=600.0).prefix("size ")); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); });
+            for (ax, l) in ["dx", "dy"].iter().enumerate() { let r = ui.add(crate::theme::drag_value(&mut nd.pos[ax]).speed(1.0).prefix(format!("{l} "))); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
+            let r = ui.add(crate::theme::drag_value(&mut nd.size).speed(1.0).range(20.0..=600.0).prefix("size ")); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); });
             ui.label(egui::RichText::new("Drag the title chip over the canvas to move the control; drag inside it to change the value.").small().color(theme::BONE3)); }
         // key positions
         ui.add_space(2.0); ui.label(egui::RichText::new("Key positions").strong().small());
@@ -188,7 +188,7 @@ impl Rig2d {
                     ui.horizontal(|ui| {
                         let pos = if two { format!("({:.2}, {:.2})", kxs.get(p.i).copied().unwrap_or(0.0), kys.get(p.j).copied().unwrap_or(0.0)) } else { format!("at {:.2}", kxs.get(p.i).copied().unwrap_or(0.0)) };
                         ui.label(egui::RichText::new(pos).small().color(if p.i == ci && p.j == cj { theme::EMBER_HI } else { theme::BONE2 }));
-                        if p.v.len() == 1 { let r = ui.add(egui::DragValue::new(&mut p.v[0]).speed(if b.prop.discrete() { 1.0 } else { 0.05 }).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
+                        if p.v.len() == 1 { let r = ui.add(crate::theme::drag_value(&mut p.v[0]).speed(if b.prop.discrete() { 1.0 } else { 0.05 }).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
                         else { ui.label(egui::RichText::new(format!("{} offsets", p.v.len() / 2)).small()); if ui.small_button("x0.5").clicked() { p.v.iter_mut().for_each(|x| *x *= 0.5); changed = true; committed = true; } if ui.small_button("x2").clicked() { p.v.iter_mut().for_each(|x| *x *= 2.0); changed = true; committed = true; } }
                         if ui.small_button("x").on_hover_text("Delete this keyform").clicked() { rm_pt = Some((p.i, p.j)); } }); }
                 if let Some((i, j)) = rm_pt { b.del_pt(i, j); changed = true; committed = true; }

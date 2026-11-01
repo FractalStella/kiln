@@ -92,7 +92,8 @@ fn lerp_key(a: [f32; 3], b: [f32; 3], u: f32, rot: bool) -> [f32; 3] {
 pub fn sample_keys(keys: &[Key], t: f32, rot: bool) -> Option<[f32; 3]> {
     let (first, last) = (keys.first()?, keys.last()?);
     if t <= first.t { return Some(first.v); } if t >= last.t { return Some(last.v); }
-    let i = keys.partition_point(|k| k.t <= t) - 1; let (a, b) = (&keys[i], &keys[i + 1]);
+    if keys.len() < 2 || !t.is_finite() { return Some(first.v); }
+    let i = keys.partition_point(|k| k.t <= t).saturating_sub(1).min(keys.len() - 2); let (a, b) = (&keys[i], &keys[i + 1]);
     if a.e == Ease::Step { return Some(a.v); }
     let u = a.e.apply((t - a.t) / (b.t - a.t).max(1e-9)); Some(lerp_key(a.v, b.v, u, rot))
 }

@@ -253,7 +253,7 @@ impl Rig2d {
             for (n, k) in font_list().iter().filter(|f| q.is_empty() || f.0.to_lowercase().contains(&q.to_lowercase())).take(200) { if ui.selectable_label(t.font == *k, n).clicked() { t.font = k.clone(); done = true; } } }); });
         self.font_query = q;
         let col = |ui: &mut egui::Ui, c: &mut [u8; 3], l: &str| -> bool { ui.label(l); ui.color_edit_button_srgb(c).changed() };
-        macro_rules! sl { ($f:expr, $r:expr, $l:expr) => {{ let r = ui.add(egui::Slider::new(&mut $f, $r).text($l)); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        macro_rules! sl { ($f:expr, $r:expr, $l:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($l)); done |= r.drag_stopped() || r.lost_focus(); }}; }
         ui.horizontal(|ui| { done |= col(ui, &mut t.color, "letters"); done |= col(ui, &mut t.outline_color, "letter outline"); });
         sl!(t.size, 8.0..=300.0, "size"); sl!(t.outline, 0.0..=16.0, "letter outline px"); sl!(t.italic, -0.4..=0.4, "slant"); sl!(t.wrap, 0.0..=2000.0, "wrap width (0 = none)"); sl!(t.line, 0.7..=2.0, "line spacing");
         if t.bubble != Bubble::Plain { ui.horizontal(|ui| { done |= col(ui, &mut t.fill, "bubble"); done |= col(ui, &mut t.border, "border"); }); sl!(t.border_w, 0.0..=16.0, "border px"); sl!(t.pad, 0.0..=120.0, "padding");

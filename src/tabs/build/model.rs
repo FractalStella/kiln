@@ -468,8 +468,8 @@ impl BuildScene {
     }
     pub fn from_entries(e: &HashMap<String, Vec<u8>>) -> Option<BuildScene> {
         use rayon::prelude::*;
-        let mut s: BuildScene = serde_json::from_slice(e.get("scene.json")?).ok()?;
-        let meshes: Vec<(ObjId, Option<(EMesh, Vec<Morph>)>)> = s.objects.par_iter().map(|o| { let mut mo = o.morphs.clone(); let m = e.get(&format!("mesh/{}.bin", o.id)).and_then(|b| decode_mesh(b, &mut mo)); (o.id, m.map(|m| (m, mo))) }).collect();
+        let mut s: BuildScene = crate::project::parse(e.get("scene.json")?)?;
+        let meshes: Vec<(ObjId, Option<(EMesh, Vec<Morph>)>)> = s.objects.par_iter().map(|o| { let mut mo = o.morphs.clone(); let m = e.get(&format!("mesh/{}.bin", o.id)).and_then(|b| { let r = decode_mesh(b, &mut mo); if r.is_none() { crate::project::note_damage(format!("mesh {}", o.name)); } r }); (o.id, m.map(|m| (m, mo))) }).collect();
         for (id, m) in meshes { if let (Some((m, mo)), Some(o)) = (m, s.objects.iter_mut().find(|o| o.id == id)) { o.mesh = Arc::new(m); o.morphs = mo; } }
         s.reindex(); s.touch(); Some(s)
     }

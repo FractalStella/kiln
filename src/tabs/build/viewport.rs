@@ -113,7 +113,7 @@ impl BuildTab {
             gizmo::draw(&painter, rect, self.gizmo_mode, &view, self.gizmo_hover, active);
         }
         if self.tool == Tool::Knife { self.knife_draw(scene, &painter, rect); }
-        if let (Some(t), Some(p)) = (self.mat_drag, ptr) { if let Some(img) = (t != u32::MAX).then(|| self.thumb(&ctx, cx.shared, t)).flatten() { ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("mat_drag"))).image(img, Rect::from_center_size(p, vec2(44.0, 44.0)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::from_white_alpha(220)); } }
+        if let (Some(t), Some(p)) = (self.mat_drag, ptr) { if let Some(img) = (t != u32::MAX).then(|| self.thumb(&ctx, cx.shared, t)).flatten() { ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("mat_drag"))).image(img, Rect::from_center_size(p, vec2(44.0, 44.0)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::from_white_alpha(220)); } }
         if self.tool == Tool::Merge { self.merge_draw(scene, &painter, rect, in_rect(ptr)); }
         // ---- marquee + overlays
         if let (Some(s), Some(p)) = (self.box_start, ptr) { if self.gdrag.is_none() && down && s.distance(p) > 5.0 { let r = Rect::from_two_pos(s, p); painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 22), egui::Stroke::new(1.0, Color32::from_rgb(255, 106, 26)), egui::StrokeKind::Inside); } }
@@ -182,7 +182,7 @@ impl BuildTab {
         for (a, name, pos, neg, col) in [(Vec3::X, "X", ViewName::Right, ViewName::Left, gizmo::axis_color(0)), (Vec3::Y, "Y", ViewName::Top, ViewName::Bottom, gizmo::axis_color(1)), (Vec3::Z, "Z", ViewName::Front, ViewName::Back, gizmo::axis_color(2))] { let d = v.transform_vector3(a); items.push((d.z, vec2(d.x, -d.y) * 26.0, name, pos, col, true)); items.push((-d.z, vec2(-d.x, d.y) * 26.0, "", neg, col, false)); }
         items.sort_by(|a, b| a.0.total_cmp(&b.0)); let p = ui.painter_at(rect); let mut pick = None; let bg = Rect::from_center_size(c, vec2(72.0, 72.0));
         let any = ui.rect_contains_pointer(bg); if any { p.circle_filled(c, 36.0, Color32::from_black_alpha(90)); }
-        for (i, (_, off, name, view, col, front)) in items.iter().enumerate() { let at = c + *off; if *front { p.line_segment([c, at], egui::Stroke::new(1.5, *col)); } let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 16.0)), ui.id().with(("axis", i)), egui::Sense::click()); let hot = r.hovered(); p.circle_filled(at, if *front { 7.5 } else { 5.0 }, if *front || hot { *col } else { col.gamma_multiply(0.45) }); if hot { p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::WHITE)); } if !name.is_empty() { p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(10.0), Color32::BLACK); } if r.on_hover_text(view.label()).clicked() { pick = Some(*view); } }
+        for (i, (_, off, name, view, col, front)) in items.iter().enumerate() { let at = c + *off; if *front { p.line_segment([c, at], egui::Stroke::new(1.5, *col)); } let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 16.0)), ui.scope_id().with(("axis", i)), egui::Sense::click()); let hot = r.hovered(); p.circle_filled(at, if *front { 7.5 } else { 5.0 }, if *front || hot { *col } else { col.gamma_multiply(0.45) }); if hot { p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::WHITE)); } if !name.is_empty() { p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(10.0), Color32::BLACK); } if r.on_hover_text(view.label()).clicked() { pick = Some(*view); } }
         if let Some(v) = pick { self.cam.set_view(v); }
     }
     /// Right-click on the view: what can be done here.
@@ -210,7 +210,7 @@ impl BuildTab {
     pub(super) fn begin_rename(&mut self, scene: &BuildScene) { if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) { self.rename = Some(o.name.clone()); } }
     pub(super) fn rename_popup_pub(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
         let Some(mut n) = self.rename.take() else { return }; let at = self.vp_rect.center_top() + vec2(-120.0, 40.0); let (mut done, mut cancel) = (false, false);
-        egui::Area::new(egui::Id::new("rename")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.label("Rename"); let r = ui.add(egui::TextEdit::singleline(&mut n).desired_width(220.0)); r.request_focus(); done = ui.input(|i| i.key_pressed(Key::Enter)); cancel = ui.input(|i| i.key_pressed(Key::Escape)); }); });
+        egui::Area::new(egui::Id::unique("rename")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.label("Rename"); let r = ui.add(egui::TextEdit::singleline(&mut n).desired_width(220.0)); r.request_focus(); done = ui.input(|i| i.key_pressed(Key::Enter)); cancel = ui.input(|i| i.key_pressed(Key::Escape)); }); });
         if done { if let Some(id) = self.sel.active() { let u = scene.unique_name(&n, Some(id)); if let Some(o) = scene.obj_mut(id) { o.name = u; } scene.reindex(); scene.touch(); self.commit(scene, "rename"); } } else if !cancel { self.rename = Some(n); }
     }
     pub(super) fn history_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene) {
@@ -465,7 +465,7 @@ impl BuildTab {
             if m.shift && k == Key::B { self.set_tool(Tool::Bevel); continue; }
             if m.shift && k == Key::C { self.set_tool(Tool::Collider); continue; }
             if m.shift && k == Key::F { self.set_tool(Tool::Fog); continue; }
-            if k == Key::I && self.tool == Tool::Pose { KEYS.lock().unwrap().extend(self.sel.objs.iter().copied()); self.toast("Keyed selection requested (Animate tab consumes it)"); continue; }
+            if k == Key::I && self.tool == Tool::Pose { KEYS.lock().unwrap_or_else(|e| e.into_inner()).extend(self.sel.objs.iter().copied()); self.toast("Keyed selection requested (Animate tab consumes it)"); continue; }
             let face_sel = self.sel.mode == Mode::Face && !self.sel.faces.is_empty();
             match k {
                 Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 => { let want = match k { Key::Num1 => Mode::Vertex, Key::Num2 => Mode::Edge, Key::Num3 => Mode::Face, _ => Mode::Object }; if self.tool.modes().contains(&want) { self.set_mode(scene, want); } else { let note = self.tool.mode_note(); self.toast(note); } }

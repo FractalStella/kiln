@@ -7,6 +7,7 @@
 //! * Transforming an object with the gizmo / inspector keys the changed channels at the playhead (auto-key). `I` keys the selection and the
 //!   keys the user asked for with `I` in Build's Pose mode (`take_key_requests`) are consumed here.
 use super::*;
+#[cfg(test)] use crate::tabs::build::emesh::EMesh;
 use crate::tabs::build::{self, camera::Cam, gizmo, multisel, helpers::HelperGeo, model::*, picker::Picker, render, sel::{GizmoMode, Sel}};
 use crate::tabs::world::preview;
 use egui::{pos2, vec2, Color32, Key, Rect, Stroke};
@@ -47,7 +48,6 @@ pub struct AnimateTab {
     for mo in o.morphs.iter().filter(|mo| mo.weight != 0.0 && mo.verts.len() == n) { let w = mo.weight; for (i, v) in m.verts.iter_mut().enumerate() { let (b, k) = (o.mesh.verts[i], mo.verts[i]); for c in 0..3 { v[c] += w * (k[c] - b[c]); } } }
     m
 }
-use crate::tabs::build::emesh::EMesh;
 
 /// Pose `posed` (a clone of `real`) with clip `a` at time `t`. Objects posed by a previous call but not by this one are reset to `real`.
 pub fn eval_pose(real: &BuildScene, p: &mut BuildScene, a: Option<&Anim>, t: f32, overridden: &mut HashSet<ObjId>) {
@@ -275,8 +275,8 @@ impl AnimateTab {
                 let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
                 ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
                 let (v, speed, deg) = match c { Chan::Pos => (&mut o.pos, 0.02, false), Chan::Rot => (&mut o.rot, 0.5, true), _ => (&mut o.scl, 0.01, false) };
-                for k in 0..3 { if deg { let mut d = v[k].to_degrees(); if ui.add(egui::DragValue::new(&mut d).speed(speed).max_decimals(1).suffix("\u{b0}")).changed() { v[k] = d.to_radians(); changed = true; } }
-                    else if ui.add(egui::DragValue::new(&mut v[k]).speed(speed).max_decimals(3)).changed() { changed = true; } }
+                for k in 0..3 { if deg { let mut d = v[k].to_degrees(); if ui.add(crate::theme::drag_value(&mut d).speed(speed).max_decimals(1).suffix("\u{b0}")).changed() { v[k] = d.to_radians(); changed = true; } }
+                    else if ui.add(crate::theme::drag_value(&mut v[k]).speed(speed).max_decimals(3)).changed() { changed = true; } }
                 if ui.small_button("key").clicked() { key = Some(c.clone()); }
             });
         }
@@ -285,7 +285,7 @@ impl AnimateTab {
         if !po.morphs.is_empty() { ui.separator(); ui.label("Shape keys");
             for (i, m) in po.morphs.iter().enumerate() { let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name)); ui.horizontal_wrapped(|ui| {
                 ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(&m.name).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
-                let mut w = m.weight; if ui.add(egui::Slider::new(&mut w, 0.0..=1.0)).changed() { morph_edit = Some((i, w)); }
+                let mut w = m.weight; if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() { morph_edit = Some((i, w)); }
                 if ui.small_button("key").clicked() { key = Some(Chan::Morph(m.name.clone())); } }); } }
         if let Some(e) = edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.pos = e.pos; ob.rot = e.rot; ob.scl = e.scl; } p.touch_xf(); self.commit_live(real, &[id]); if !self.auto_key { self.toast("auto-key is off: preview only"); } } }
         if let Some((i, w)) = morph_edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.morphs[i].weight = w; } p.touch_xf(); self.commit_live(real, &[id]); } }
@@ -309,8 +309,8 @@ impl AnimateTab {
             ui.separator();
             let mut ch = false;
             if let Some(a) = self.anim_mut(real) {
-                ui.label("len"); ch |= ui.add(egui::DragValue::new(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix("s")).changed();
-                ui.label("fps"); ch |= ui.add(egui::DragValue::new(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed(); a.fps = a.fps.round().max(1.0);
+                ui.label("len"); ch |= ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix("s")).changed();
+                ui.label("fps"); ch |= ui.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed(); a.fps = a.fps.round().max(1.0);
                 ch |= ui.checkbox(&mut a.looped, "loop").on_hover_text("The clip loops in the engine").changed();
             }
             if ch { self.touch(real); self.pending_commit = true; }
@@ -318,7 +318,7 @@ impl AnimateTab {
             let len = self.anim(real).map(|a| a.length).unwrap_or(0.0);
             if ui.button(if self.playing { "Stop" } else { "Play" }).clicked() { self.playing = !self.playing; if self.playing && self.time >= len - 1e-4 { self.time = 0.0; } }
             if ui.button("|<").on_hover_text("to start").clicked() { self.time = 0.0; }
-            let (mut t, fps) = (self.time, self.anim(real).map(|a| a.fps).unwrap_or(30.0)); if ui.add(egui::DragValue::new(&mut t).speed(0.01).range(0.0..=len.max(0.0)).max_decimals(2).suffix("s")).changed() { self.time = t; self.playing = false; }
+            let (mut t, fps) = (self.time, self.anim(real).map(|a| a.fps).unwrap_or(30.0)); if ui.add(crate::theme::drag_value(&mut t).speed(0.01).range(0.0..=len.max(0.0)).max_decimals(2).suffix("s")).changed() { self.time = t; self.playing = false; }
             ui.label(format!("f{}", (self.time * fps).round() as i32));
             ui.separator();
             if ui.button("Key sel (I)").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }
@@ -416,7 +416,7 @@ impl Tab for AnimateTab {
     }
     fn title(&self) -> &'static str { "ANIMATE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let real: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let real: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
         self.sync_posed(real);
         if !self.framed && !real.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, real); }
         // keys requested with `I` in Build's Pose mode
@@ -439,7 +439,7 @@ impl Tab for AnimateTab {
         vec![("state.json".into(), serde_json::to_vec(&serde_json::json!({"clip": self.cur, "time": self.time, "auto_key": self.auto_key})).unwrap_or_default())]
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        if let Some(v) = e.get("state.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) { self.cur = v["clip"].as_u64().map(|x| x as u32); self.time = v["time"].as_f64().unwrap_or(0.0) as f32; self.auto_key = v["auto_key"].as_bool().unwrap_or(true); }
+        if let Some(v) = e.get("state.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) { self.cur = v["clip"].as_u64().map(|x| x as u32); self.time = v["time"].as_f64().unwrap_or(0.0) as f32; self.auto_key = v["auto_key"].as_bool().unwrap_or(true); }
         self.posed = None; self.undo.clear(); self.selkeys.clear(); self.sel = Sel::default(); self.picker.invalidate();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
@@ -448,7 +448,7 @@ impl Tab for AnimateTab {
 impl AnimateTab {
     /// Headless session: demo scene, a walk clip with eased keys + a shape-key track, copy/paste, keying through the gizmo path, GLB export check.
     fn scenario(&mut self, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let s: &mut BuildScene = &mut g;
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let s: &mut BuildScene = &mut g;
         if s.objects.is_empty() { preview::demo_scene(s, cx.shared); }
         let find = |s: &BuildScene, n: &str| s.objects.iter().find(|o| o.name == n).map(|o| o.id).unwrap_or_else(|| panic!("no object {n}"));
         // a shape key on the torso: widen

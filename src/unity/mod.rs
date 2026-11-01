@@ -32,12 +32,12 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
         egui::CollapsingHeader::new(title).id_salt((salt, g)).show(ui, |ui| { for p in ps { let k = key(p); let mut v = o.get(&k).copied().unwrap_or(p.def); let was = v;
             ui.horizontal_wrapped(|ui| { ui.label(p.name.replace('_', " "));
                 match p.ty {
-                    T::Float => { ui.add(egui::DragValue::new(&mut v[0]).speed(0.01).max_decimals(4)); }
-                    T::Int => { let mut i = v[0] as i64; ui.add(egui::DragValue::new(&mut i)); v[0] = i as f32; }
+                    T::Float => { ui.add(crate::theme::drag_value(&mut v[0]).speed(0.01).max_decimals(4)); }
+                    T::Int => { let mut i = v[0] as i64; ui.add(crate::theme::drag_value(&mut i)); v[0] = i as f32; }
                     T::Bool => { let mut b = v[0] > 0.5; ui.checkbox(&mut b, ""); v[0] = b as u8 as f32; }
                     T::Enum => { let cur = p.labels.iter().find(|l| l.1 == v[0] as i32).map_or("?", |l| l.0); egui::ComboBox::from_id_salt((salt, p.class, p.name)).selected_text(cur).show_ui(ui, |ui| { for (l, x) in p.labels { if ui.selectable_label(v[0] as i32 == *x, *l).clicked() { v[0] = *x as f32; } } }); }
                     T::Color => { ui.color_edit_button_rgba_unmultiplied(&mut v); }
-                    T::Vec3 => { for x in v.iter_mut().take(3) { ui.add(egui::DragValue::new(x).speed(0.01).max_decimals(3)); } }
+                    T::Vec3 => { for x in v.iter_mut().take(3) { ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3)); } }
                 }
                 if o.contains_key(&k) && ui.small_button("x").on_hover_text("Back to the default").clicked() { v = p.def; } });
             if v != was { ch = true; if v == p.def { o.remove(&k); } else { o.insert(k, v); } } } }); }

@@ -70,7 +70,7 @@ impl Bank {
         out
     }
     pub fn load_entries(&mut self, all: &HashMap<String, Vec<u8>>) {
-        self.reset(); let Some(m) = all.get("sounds.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
+        self.reset(); let Some(m) = all.get("sounds.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { return };
         for s in m["sounds"].as_array().cloned().unwrap_or_default() {
             let (id, key, ext) = (s["id"].as_u64().unwrap_or(0) as u32, s["key"].as_str().unwrap_or("").to_string(), s["ext"].as_str().unwrap_or("wav").to_string());
             let Some(b) = all.get(&format!("sounds/{key}.{ext}")) else { continue }; self.src.entry(key.clone()).or_insert_with(|| Arc::new(b.clone()));

@@ -131,7 +131,7 @@ fn sub_text(ce: &Cell, sub: usize) -> String {
     match sub {
         0 => ce.n.map_or("···".into(), note_name), 1 => ce.i.map_or("·".into(), |i| hex2(i + 1)[..1].into()), 2 => ce.i.map_or("·".into(), |i| hex2(i + 1)[1..].into()),
         3 => ce.v.map_or("·".into(), |v| hex2(v as usize)[..1].into()), 4 => ce.v.map_or("·".into(), |v| hex2(v as usize)[1..].into()),
-        5 => ce.fx.map_or("·".into(), |f| f.to_string()), _ => { let s = if ce.fx.is_some() { hex2(ce.fp as usize) } else { "··".into() }; s[sub - 6..sub - 5].to_string() }
+        5 => ce.fx.map_or("·".into(), |f| f.to_string()), _ => { let s = if ce.fx.is_some() { hex2(ce.fp as usize) } else { "··".into() }; s.chars().nth(sub - 6).map_or("·".to_string(), |c| c.to_string()) }
     }
 }
 
@@ -205,10 +205,10 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     ui.separator();
     let mut r = rows as u32; let mut rpb = t.rpb; let mut oct = st.octave; let mut step = st.step as u32;
     egui::Grid::new("trk_set").num_columns(2).show(ui, |ui| {
-        ui.label("rows"); let a = ui.add(egui::DragValue::new(&mut r).range(8..=256).speed(0.5)); ui.end_row();
-        ui.label("rows/beat"); let b = ui.add(egui::DragValue::new(&mut rpb).range(1..=16)); ui.end_row();
-        ui.label("octave"); ui.add(egui::DragValue::new(&mut oct).range(0..=8)); ui.end_row();
-        ui.label("step"); ui.add(egui::DragValue::new(&mut step).range(0..=16)); ui.end_row();
+        ui.label("rows"); let a = ui.add(crate::theme::drag_value(&mut r).range(8..=256).speed(0.5)); ui.end_row();
+        ui.label("rows/beat"); let b = ui.add(crate::theme::drag_value(&mut rpb).range(1..=16)); ui.end_row();
+        ui.label("octave"); ui.add(crate::theme::drag_value(&mut oct).range(0..=8)); ui.end_row();
+        ui.label("step"); ui.add(crate::theme::drag_value(&mut step).range(0..=16)); ui.end_row();
         if a.changed() { let nr = ((r as f32 / 8.0).round() as usize * 8).clamp(8, 256); if let Some(pi) = t.order.get(st.ord).copied() { if let Some(p) = t.patterns.get_mut(pi) { p.rows = nr; p.fit(nch); } } }
         if a.drag_stopped() || a.lost_focus() || b.drag_stopped() || b.lost_focus() { out.commit = true; }
         if b.changed() { t.rpb = rpb; }

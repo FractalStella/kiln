@@ -15,8 +15,7 @@ pub struct Picker { bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>, bounds: HashMap<O
 
 fn ray_segment_dist(o: Vec3, d: Vec3, a: Vec3, b: Vec3) -> (f32, f32) { // (distance, t along ray)
     let u = d; let v = b - a; let w = o - a; let (aa, bb, cc, dd, ee) = (u.dot(u), u.dot(v), v.dot(v), u.dot(w), v.dot(w));
-    let den = aa * cc - bb * bb; let (mut s, mut t) = if den.abs() < 1e-9 { (0.0, ee / cc.max(1e-9)) } else { ((bb * ee - cc * dd) / den, (aa * ee - bb * dd) / den) };
-    t = t.clamp(0.0, 1.0); s = ((bb * t - dd) / aa.max(1e-9)).max(0.0); ((o + u * s - (a + v * t)).length(), s)
+    let den = aa * cc - bb * bb; let t = if den.abs() < 1e-9 { ee / cc.max(1e-9) } else { (aa * ee - bb * dd) / den }.clamp(0.0, 1.0); let s = ((bb * t - dd) / aa.max(1e-9)).max(0.0); ((o + u * s - (a + v * t)).length(), s)
 }
 fn hmix(h: &mut u64, v: u64) { *h = (*h ^ v).wrapping_mul(0x100000001b3).rotate_left(5); }
 

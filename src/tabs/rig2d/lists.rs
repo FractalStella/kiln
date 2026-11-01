@@ -180,7 +180,7 @@ impl Rig2d {
                     let vals: Vec<f32> = targets.iter().map(|t| self.cur_val(*t, c)).collect(); if vals.is_empty() { continue; }
                     let (lo, hi) = vals.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v))); let mixed = hi - lo > 1e-3; let mut v = vals[0];
                     ui.label(egui::RichText::new(chrome::chan_name(c)).small()).on_hover_text(chrome::chan_help(c));
-                    let r = ui.add(egui::DragValue::new(&mut v).speed(if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }).max_decimals(2).custom_formatter(move |n, _| if mixed { "mixed".to_string() } else { format!("{n:.2}") }).custom_parser(|s| s.trim().parse::<f64>().ok()));
+                    let r = ui.add(crate::theme::drag_value(&mut v).speed(if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }).max_decimals(2).custom_formatter(move |n, _| if mixed { "mixed".to_string() } else { format!("{n:.2}") }).custom_parser(|s| s.trim().parse::<f64>().ok()));
                     if r.changed() { for t in &targets { self.set_chan_nr(*t, c, v); } bump_rev(); self.dirty = true; self.refresh_pose(); }
                     if r.drag_stopped() || r.lost_focus() { self.commit(); }
                     ui.end_row();

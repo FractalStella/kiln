@@ -78,7 +78,7 @@ impl Rig2d {
                 let mut set = cur.clone();
                 ui.label(egui::RichText::new("Bones that bend it:").small().color(theme::BONE2));
                 ui.horizontal_wrapped(|ui| { for (b, n) in &bones { let mut on = set.contains(b); if ui.checkbox(&mut on, n).changed() { if on { set.push(*b); } else { set.retain(|x| x != b); } } } });
-                let mut smooth = 8.5 - self.sharp; let r = ui.add(egui::Slider::new(&mut smooth, 0.5..=8.0).text("Smoothness").show_value(false)).on_hover_text("How softly the weights blend between bones: right = soft rubbery bends, left = stiff segments");
+                let mut smooth = 8.5 - self.sharp; let r = ui.add(crate::theme::slider(&mut smooth, 0.5..=8.0).text("Smoothness").show_value(false)).on_hover_text("How softly the weights blend between bones: right = soft rubbery bends, left = stiff segments");
                 self.sharp = 8.5 - smooth;
                 let rebind = set != cur || r.drag_stopped() || r.lost_focus();
                 ui.horizontal(|ui| {

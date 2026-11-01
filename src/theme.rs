@@ -187,7 +187,7 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
 /// Tabs along the top of a panel: plain words with a line under the current one.
 pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
     let mut out = None; let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::hover()); let w = rect.width() / items.len().max(1) as f32; let line = ui.painter(); line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
-    for (i, l) in items.iter().enumerate() { let r = Rect::from_min_size(rect.min + vec2(w * i as f32, 0.0), vec2(w, 26.0)); let resp = ui.interact(r, ui.id().with(("tab_bar", i)), egui::Sense::click()); let on = i == cur; ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *l, FontId::new(12.5, if on { semibold() } else { FontFamily::Proportional }), if on { BONE } else if resp.hovered() { BONE } else { BONE2 }); if on { ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 4.0, r.max.y - 2.0), pos2(r.max.x - 4.0, r.max.y)), 0.0, EMBER_HI); } if resp.has_focus() { ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside); } if resp.clicked() { out = Some(i); } }
+    for (i, l) in items.iter().enumerate() { let r = Rect::from_min_size(rect.min + vec2(w * i as f32, 0.0), vec2(w, 26.0)); let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()); let on = i == cur; ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *l, FontId::new(12.5, if on { semibold() } else { FontFamily::Proportional }), if on { BONE } else if resp.hovered() { BONE } else { BONE2 }); if on { ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 4.0, r.max.y - 2.0), pos2(r.max.x - 4.0, r.max.y)), 0.0, EMBER_HI); } if resp.has_focus() { ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside); } if resp.clicked() { out = Some(i); } }
     out
 }
 /// Padlock toggle.
@@ -262,7 +262,6 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "pivot" => { p.circle_stroke(pt(0.0, 0.0), 4.0, st); l((0.0, -8.0), (0.0, -5.0), st); l((0.0, 5.0), (0.0, 8.0), st); l((-8.0, 0.0), (-5.0, 0.0), st); l((5.0, 0.0), (8.0, 0.0), st); p.circle_filled(pt(0.0, 0.0), 1.2, col); }
         "liquid" => { let mut v = vec![pt(0.0, -8.0)]; v.extend(arc(0.0, 2.2, 5.2, -0.45, PI + 0.45).into_iter().rev()); p.add(Shape::convex_polygon(v, soft, st)); p.circle_filled(pt(-1.8, 3.2), 1.1, a(col, 160)); }
         "text" => { l((-6.0, -6.0), (6.0, -6.0), st); l((0.0, -6.0), (0.0, 6.0), st); l((-2.5, 6.0), (2.5, 6.0), thin); }
-        "hole" => { p.add(Shape::ellipse_filled(pt(2.0, 3.0), vec2(6.5, 2.6), a(col, 90))); p.add(Shape::ellipse_stroke(pt(2.0, 3.0), vec2(6.5, 2.6), st)); l((-7.0, -7.0), (0.5, 1.5), st); l((0.5, 1.5), (-3.0, 1.0), thin); l((0.5, 1.5), (0.2, -2.2), thin); }
         "mask" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.circle_filled(c, 4.2, soft); p.circle_stroke(c, 4.2, thin); }
         "assets" => { p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside); p.add(Shape::line(vec![pt(-6.5, 4.0), pt(-2.5, -1.0), pt(0.5, 2.5), pt(3.0, 0.0), pt(6.5, 4.0)], thin)); p.circle_filled(pt(3.5, -2.8), 1.3, col); }
         "onion" => { p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120))); p.circle_stroke(pt(3.0, 0.0), 5.2, st); }
@@ -298,7 +297,6 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "fxlayer" => { p.rect_stroke(Rect::from_min_size(pt(-8.0, -1.0), vec2(16.0, 7.5)), 1.0, thin, StrokeKind::Inside); p.add(Shape::convex_polygon(vec![pt(0.0, -8.5), pt(1.4, -4.4), pt(5.5, -3.0), pt(1.4, -1.6), pt(0.0, 2.5), pt(-1.4, -1.6), pt(-5.5, -3.0), pt(-1.4, -4.4)], soft, st)); }
         "filter" => { p.circle_stroke(pt(-2.5, 0.0), 5.5, st); p.circle_filled(pt(2.5, 0.0), 5.5, soft); p.circle_stroke(pt(2.5, 0.0), 5.5, thin); }
         "blend" => { p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110)); p.circle_stroke(pt(2.5, 0.0), 4.8, thin); }
-        "mirror" => { l((0.0, -8.0), (0.0, 8.0), Stroke::new(1.0, a(col, 140))); p.add(Shape::convex_polygon(vec![pt(-2.0, -5.0), pt(-2.0, 5.0), pt(-7.5, 5.0)], soft, thin)); p.add(Shape::closed_line(vec![pt(2.0, -5.0), pt(2.0, 5.0), pt(7.5, 5.0)], thin)); }
         "switch" => { p.add(Shape::closed_line(vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)], thin)); for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() { if i == 1 { p.circle_filled(pt(*x, 1.5), 1.9, col); } else { p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150))); } } }
         "create" => { p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 2.0, thin, StrokeKind::Inside); l((0.0, -4.0), (0.0, 4.0), st); l((-4.0, 0.0), (4.0, 0.0), st); }
         "overlays" => { p.rect_stroke(Rect::from_min_size(pt(-7.5, -7.5), vec2(11.0, 11.0)), 1.0, thin, StrokeKind::Inside); p.rect_filled(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, soft); p.rect_stroke(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, st, StrokeKind::Inside); }
@@ -350,3 +348,9 @@ pub const DANGER: Color32 = Color32::from_rgb(240, 96, 74);
 pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
 /// Primary-action button fill (ember, darkened so white text reads).
 pub const ACTION_FILL: Color32 = Color32::from_rgb(160, 70, 18);
+
+/// Text typed into a number field. Rejects NaN and infinity (which `str::parse` accepts and which would spread through the scene and break the save file) and takes a decimal comma.
+pub fn parse_number(text: &str) -> Option<f64> { let t: String = text.chars().filter(|c| !c.is_whitespace()).map(|c| match c { '\u{2212}' => '-', ',' => '.', c => c }).collect(); t.parse::<f64>().ok().filter(|v| v.is_finite()) }
+/// Every number field in the app goes through this.
+pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> egui::DragValue<'a> { egui::DragValue::new(v).custom_parser(parse_number) }
+pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> egui::Slider<'a> { egui::Slider::new(v, range).custom_parser(parse_number) }

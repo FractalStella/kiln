@@ -1,3 +1,5 @@
+// Internal helpers kept for scripted checks and upcoming features are not all reachable from the app.
+#![allow(dead_code)]
 // no console window behind the app on Windows release builds
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod doc;

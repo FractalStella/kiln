@@ -97,8 +97,8 @@ impl Rig2d {
                     if ui.checkbox(&mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }
                     if ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in ANIMATE mode").changed() { self.dirty = true; }
                     if self.onion { ui.horizontal(|ui| {
-                        if ui.add(egui::DragValue::new(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
-                        if ui.add(egui::Slider::new(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
+                        if ui.add(crate::theme::drag_value(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
+                        if ui.add(crate::theme::slider(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
                 });
                 if theme::tool_button(ui, "play", self.mini.on, "Mini preview", "P", "A small floating window that plays the current animation on its own loop, clean, while you keep editing.").clicked() { self.mini.on = !self.mini.on; }
             });
@@ -129,14 +129,14 @@ impl Rig2d {
     /// Export settings and buttons (the toolbar Export menu).
     pub(super) fn export_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("Model").small().color(theme::BONE3));
-        ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one engine unit in the .glb"); ui.add(egui::DragValue::new(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
+        ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one engine unit in the .glb"); ui.add(crate::theme::drag_value(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
         ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)");
         let unity = crate::unity::is_unity();
         if chrome_item(ui, "export", if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }, if unity { "Pick a folder in Assets: the .glb, a prefab with its clips and sounds, and Kiln's editor scripts. Needs the glTFast package. Live screen effects stay in Godot: bake them to a sprite sheet for Unity" } else { "Pick a folder: the .glb is saved into it. Screen effects travel inside the .glb as a live Godot shader; a ready-to-drag <name>.tscn (and kiln_fx.gd when there are effects) is saved next to it" }).clicked() { self.run_export(0); }
         if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
         if chrome_item(ui, "export", "glTF model (.glb) - any 3D app", "A standard .glb for Blender, Unity, Unreal, three.js...: meshes, skin, cameras and clips. No Godot extras (screen effects and sounds stay out; bake effects to a sheet / GIF if you need them).").clicked() { self.run_export(8); }
         ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
-        ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
+        ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
         if chrome_item(ui, "dope", if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }, if unity { "A zip to extract under Assets: the sheet, sliced into sprites with an AnimationClip, Animator and prefab" } else { "One sheet image plus a Godot SpriteFrames resource" }).clicked() { self.run_export(1); }
         if chrome_item(ui, "layers", "PNG frames", "One PNG per frame").clicked() { self.run_export(2); }
         if chrome_item(ui, "play", "Animated GIF", "Transparent, palette quantised in parallel").clicked() { self.run_export(3); }

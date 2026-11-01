@@ -4,7 +4,7 @@ use super::*;
 
 impl BuildTab {
     pub(super) fn scenario(&mut self, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap(); let scene: &mut BuildScene = &mut g;
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g;
         self.ensure_defaults(scene, cx); let m = self.active_mat; let t0 = Instant::now();
         let at = |x: f32, z: f32| ops::Place { x, y: 0.0, z, rot_y: 0.0, snap: true };
         // a lit room with furniture

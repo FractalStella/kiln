@@ -81,7 +81,7 @@ impl BuildTab {
                 match modelpaint::make_paintable(scene, cx.shared, &ids, sz, &nm) { Ok((m, _)) => { self.active_mat = Some(m); self.commit(scene, "make paintable"); self.set_tool(Tool::ModelPaint); self.toast(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())); } Err(e) => self.toast(e) }
             }
             ui.horizontal(|ui| { if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() { self.set_tool(Tool::ModelPaint); } ui.color_edit_button_rgb(&mut self.paint_color); });
-            ui.horizontal(|ui| { ui.label("brush px"); ui.add(egui::DragValue::new(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(egui::Slider::new(&mut self.mp.strength, 0.05..=1.0)); });
+            ui.horizontal(|ui| { ui.label("brush px"); ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0)); });
             ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.mp.erase, "erase"); ui.checkbox(&mut self.mp.mirror, "mirror X"); ui.checkbox(&mut self.mp.round, "round"); ui.checkbox(&mut self.mp.fill, "fill face"); });
             ui.small("Alt+click picks a colour. [ ] change brush size. Ctrl+Z undoes a stroke.");
             // texture + UV layout of the active material

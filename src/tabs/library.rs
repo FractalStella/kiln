@@ -230,7 +230,7 @@ impl Library {
         self.focus = Some(key); self.anchor = Some(vi);
     }
 
-    fn left_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    fn left_panel(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
                 let te = ui.add(egui::TextEdit::singleline(&mut self.filter.q).hint_text("Search…").desired_width(f32::INFINITY));
         if te.changed() { self.refilter(); }
         ui.add_space(4.0);
@@ -245,7 +245,7 @@ impl Library {
         ui.checkbox(&mut self.animate, "Live animated thumbnails");
         ui.horizontal_wrapped(|ui| { ui.label("sort"); let cur = self.filter.sort;
             egui::ComboBox::from_id_salt("lib_sort").selected_text(format!("{cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut self.filter.sort, s, format!("{s:?}")).clicked() { self.refilter(); } } }); });
-        ui.horizontal_wrapped(|ui| { ui.label("tile"); ui.add(egui::Slider::new(&mut self.tile, 64.0..=192.0).show_value(false)); });
+        ui.horizontal_wrapped(|ui| { ui.label("tile"); ui.add(crate::theme::slider(&mut self.tile, 64.0..=192.0).show_value(false)); });
         ui.separator();
         if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files…")).clicked() {
             super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets"));
@@ -329,7 +329,7 @@ impl Library {
                 }
                 _ => { let idx = self.index[&it.key]; let p = ui.painter_at(r); self.paint_thumb(&p, r, idx, cx.shared); }
             }
-            if it.tex.is_some() { ui.horizontal_wrapped(|ui| { ui.label("tiles"); ui.add(egui::Slider::new(&mut self.reps, 1.0..=6.0).step_by(1.0)); }); }
+            if it.tex.is_some() { ui.horizontal_wrapped(|ui| { ui.label("tiles"); ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)); }); }
             ui.label(RichText::new(it.kind.label()).small().color(accent()));
             // name
             if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
@@ -398,12 +398,12 @@ impl Library {
         egui::ComboBox::from_id_salt("lib_quick").selected_text(EFFECTS.iter().find(|e| e.0 == q.kind).map_or("None", |e| e.1)).show_ui(ui, |ui| { for (k, label, _) in EFFECTS { if ui.selectable_value(&mut q.kind, k.to_string(), *label).changed() { changed = true; } } });
         if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) { ui.label(RichText::new(e.2).small().color(Color32::GRAY)); }
         let kind = q.kind.clone();
-        if kind != "none" && kind != "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("speed"); changed |= ui.add(egui::Slider::new(&mut q.speed, 0.1..=4.0)).changed(); }); }
-        if matches!(kind.as_str(), "water" | "pulse" | "flicker" | "blink" | "breathe") { ui.horizontal_wrapped(|ui| { ui.label("strength"); changed |= ui.add(egui::Slider::new(&mut q.strength, 0.05..=1.0)).changed(); }); }
-        if kind == "scroll" { ui.horizontal_wrapped(|ui| { ui.label("direction x"); changed |= ui.add(egui::DragValue::new(&mut q.dir_x).range(-1..=1)).changed(); ui.label("y"); changed |= ui.add(egui::DragValue::new(&mut q.dir_y).range(-1..=1)).changed(); }); }
+        if kind != "none" && kind != "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("speed"); changed |= ui.add(crate::theme::slider(&mut q.speed, 0.1..=4.0)).changed(); }); }
+        if matches!(kind.as_str(), "water" | "pulse" | "flicker" | "blink" | "breathe") { ui.horizontal_wrapped(|ui| { ui.label("strength"); changed |= ui.add(crate::theme::slider(&mut q.strength, 0.05..=1.0)).changed(); }); }
+        if kind == "scroll" { ui.horizontal_wrapped(|ui| { ui.label("direction x"); changed |= ui.add(crate::theme::drag_value(&mut q.dir_x).range(-1..=1)).changed(); ui.label("y"); changed |= ui.add(crate::theme::drag_value(&mut q.dir_y).range(-1..=1)).changed(); }); }
         if kind == "spin" { let mut rev = q.spin < 0.0; if ui.checkbox(&mut rev, "counter-clockwise").changed() { q.spin = if rev { -1.0 } else { 1.0 }; changed = true; } }
-        if kind == "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("columns"); changed |= ui.add(egui::DragValue::new(&mut q.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(egui::DragValue::new(&mut q.rows).range(1..=16)).changed(); });
-            ui.horizontal_wrapped(|ui| { ui.label("fps"); changed |= ui.add(egui::Slider::new(&mut q.fps, 1.0..=30.0)).changed(); }); }
+        if kind == "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("columns"); changed |= ui.add(crate::theme::drag_value(&mut q.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(crate::theme::drag_value(&mut q.rows).range(1..=16)).changed(); });
+            ui.horizontal_wrapped(|ui| { ui.label("fps"); changed |= ui.add(crate::theme::slider(&mut q.fps, 1.0..=30.0)).changed(); }); }
         if changed { let qq = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; if let Some(g) = qq.as_ref().and_then(anim::build_quick) { self.anims.insert(id, Arc::new(g)); } else { self.anims.remove(&id); } self.acts.push(Act::Quick(vec![id], qq)); }
         if animated && ui.button("Remove animation").clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
     }
@@ -419,10 +419,10 @@ impl Library {
             ui.checkbox(&mut o.anim_shader, if crate::unity::is_unity() { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
             ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
             if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
-            if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(egui::DragValue::new(&mut o.fps).range(1.0..=60.0)); }); }
+            if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
                 ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
-                ui.label("loop (s)"); ui.add(egui::DragValue::new(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
+                ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
             if !crate::unity::is_unity() { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); }); }
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
             ui.separator();
@@ -485,7 +485,7 @@ impl Library {
         let bump = |v: &mut Vec<(String, usize)>, k: &str| { if k.is_empty() { return; } if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { v.push((k.to_string(), 1)); } };
         for it in &self.items { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
         for v in [&mut cats, &mut origins, &mut tags] { v.sort(); }
-        let mut sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
+        let sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
             egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{k} ({n})")).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
         let mut c = self.filter.category.clone(); let mut o = self.filter.origin.clone(); let mut t = self.filter.tag.clone();
         let ch = sec(ui, "CATEGORIES", &cats, &mut c) | sec(ui, "CREATED IN", &origins, &mut o) | sec(ui, "TAGS", &tags, &mut t);
@@ -500,8 +500,8 @@ impl Library {
             egui::ComboBox::from_id_salt("lib_fold").width(ui.available_width() - 8.0).selected_text(if it.folder.is_empty() { "Unfiled".to_string() } else { it.folder.clone() }).show_ui(ui, |ui| {
                 if ui.selectable_label(it.folder.is_empty(), "Unfiled").clicked() { pick = Some(String::new()); } for f in &folders { if ui.selectable_label(it.folder == *f, f.as_str()).clicked() { pick = Some(f.clone()); } } });
             if let Some(f) = pick { self.edit_meta(&keys, move |m| m.folder = f.clone()); } });
-        ui.horizontal_wrapped(|ui| { ui.label("category"); if self.cat_buf.is_empty() || ui.memory(|m| !m.has_focus(egui::Id::new("lib_cat"))) { self.cat_buf = it.category.clone(); }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.cat_buf).id(egui::Id::new("lib_cat")).hint_text("e.g. Characters, UI, Ambience").desired_width(ui.available_width() - 34.0));
+        ui.horizontal_wrapped(|ui| { ui.label("category"); if self.cat_buf.is_empty() || ui.memory(|m| !m.has_focus(egui::Id::unique("lib_cat"))) { self.cat_buf = it.category.clone(); }
+            let r = ui.add(egui::TextEdit::singleline(&mut self.cat_buf).id(egui::Id::unique("lib_cat")).hint_text("e.g. Characters, UI, Ambience").desired_width(ui.available_width() - 34.0));
             let mut cats: Vec<String> = self.items.iter().map(|i| i.category.clone()).filter(|c| !c.is_empty()).collect(); cats.sort(); cats.dedup(); let mut pick = None;
             ui.menu_button("▾", |ui| { if cats.is_empty() { ui.weak("no categories yet"); } for c in &cats { if ui.button(c.as_str()).clicked() { pick = Some(c.clone()); ui.close(); } } if ui.button("(none)").clicked() { pick = Some(String::new()); ui.close(); } });
             if r.lost_focus() { pick = Some(self.cat_buf.trim().to_string()); }
@@ -568,9 +568,9 @@ impl Tab for Library {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.meta.clear(); self.folders.clear(); self.dirty = true;
-        if let Some(m) = e.get("meta.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) { self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default(); self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default(); }
+        if let Some(m) = e.get("meta.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) { self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default(); self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default(); }
         if !e.contains_key("library.json") { self.files.clear(); return; }
-        let Some(v) = e.get("library.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { notify(Level::Error, "Could not read the Library data of this project"); return };
+        let Some(v) = e.get("library.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { notify(Level::Error, "Could not read the Library data of this project"); return };
         self.files.clear();
         for f in v["files"].as_array().cloned().unwrap_or_default() { let id = f["id"].as_u64().unwrap_or(0) as u32; if let Some(b) = e.get(&format!("file/{id}")) { self.files.push(FileAsset { id, name: f["name"].as_str().unwrap_or("file").into(), ext: f["ext"].as_str().unwrap_or("bin").into(), bytes: Arc::new(b.clone()) }); } }
         self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32; self.dirty = true; self.atlas.forget_all(); self.src.clear();

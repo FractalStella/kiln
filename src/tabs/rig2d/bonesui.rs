@@ -85,7 +85,7 @@ impl Rig2d {
         let cands: Vec<(u32, String)> = doc.bones.iter().filter(|x| !banned.contains(&x.id)).map(|x| (x.id, x.name.clone())).collect();
         let cur = bone.parent.and_then(|p| doc.bones.iter().find(|x| x.id == p)).map_or("(none)".to_string(), |x| x.name.clone());
         let mut len = bone.len;
-        ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Length").small())); let r = ui.add(egui::DragValue::new(&mut len).speed(1.0).range(1.0..=10000.0).suffix(" px"));
+        ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Length").small())); let r = ui.add(crate::theme::drag_value(&mut len).speed(1.0).range(1.0..=10000.0).suffix(" px"));
             if r.changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.len = len; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); } });
         let mut pick: Option<Option<u32>> = None;
         ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Parent").small())); egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() { pick = Some(None); } for (id, n) in &cands { if ui.selectable_label(bone.parent == Some(*id), n).clicked() { pick = Some(Some(*id)); } } }); });
@@ -104,7 +104,7 @@ impl Rig2d {
             if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() { self.apply_phys_preset(b, ""); } });
         if ph.on {
             egui::CollapsingHeader::new("Advanced").id_salt(("phys_adv", b)).show(ui, |ui| {
-                macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(egui::Slider::new(&mut $v, $r).text($t)).on_hover_text($tip); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+                macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(crate::theme::slider(&mut $v, $r).text($t)).on_hover_text($tip); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
                 sl!(ph.stiffness, 1.0..=400.0, "stiffness", "Spring strength pulling the bone back to its animated pose"); sl!(ph.damping, 0.0..=40.0, "damping", "Friction: higher settles faster"); sl!(ph.mass, 0.1..=10.0, "mass", "Heavier bones react slower to springs and wind");
                 sl!(ph.gravity, 0.0..=300.0, "gravity", "Pull strength; 0 = off"); sl!(ph.gravity_dir, -180.0..=180.0, "gravity dir °", "-90 = down");
                 sl!(ph.wind_mul, 0.0..=3.0, "global wind x", "How strongly the global wind (toolbar > Wind) pushes this bone: 1 = fully, 0 = not at all"); sl!(ph.wind, 0.0..=300.0, "own wind", "This bone's own wind force, added on top of the global wind; 0 = off"); sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right"); sl!(ph.wind_speed, 0.05..=4.0, "wind speed", "Gusts per second (snapped to whole cycles per loop in looping clips)"); sl!(ph.turbulence, 0.0..=1.0, "turbulence", "Irregularity of the gusts");

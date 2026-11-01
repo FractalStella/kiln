@@ -30,7 +30,7 @@ impl Rig2d {
     pub(super) fn liquid2_section(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut lq) = self.doc.as_ref().and_then(|d| d.ext.liquids.get(&id)).cloned() else { return }; let before = lq.clone();
         let (mut moved, mut done) = (false, false);
-        macro_rules! sl { ($ui:expr, $f:expr, $r:expr, $t:expr) => {{ let r = $ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        macro_rules! sl { ($ui:expr, $f:expr, $r:expr, $t:expr) => {{ let r = $ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         macro_rules! ck { ($ui:expr, $f:expr, $t:expr) => {{ if $ui.checkbox(&mut $f, $t).changed() { moved = true; done = true; } }}; }
         ui.label(egui::RichText::new("Liquid mode").strong().color(accent()));
         ui.horizontal(|ui| {
@@ -69,11 +69,11 @@ impl Rig2d {
             });
             egui::CollapsingHeader::new("Splatter").default_open(true).show(ui, |ui| {
                 let s = &mut lq.v2.splat; ck!(ui, s.on, "splash at the target");
-                { let mut c = s.count as i32; let r = ui.add(egui::Slider::new(&mut c, 0..=60).text("droplets per impact")); s.count = c as u32; moved |= r.changed(); done |= r.drag_stopped(); }
+                { let mut c = s.count as i32; let r = ui.add(crate::theme::slider(&mut c, 0..=60).text("droplets per impact")); s.count = c as u32; moved |= r.changed(); done |= r.drag_stopped(); }
                 sl!(ui, s.spread, 10.0..=360.0, "spread angle deg"); sl!(ui, s.dir_offset, -180.0..=180.0, "direction offset deg"); sl!(ui, s.speed, 20.0..=1200.0, "speed px/s"); sl!(ui, s.size, 1.0..=60.0, "droplet size px"); sl!(ui, s.size_var, 0.0..=0.95, "size variation"); sl!(ui, s.life, 0.2..=4.0, "flight time s");
-                sl!(ui, s.puddle, 0.0..=500.0, "puddle width px"); sl!(ui, s.puddle_r, 1.0..=60.0, "puddle thickness px"); { let mut c = s.puddle_drips as i32; let r = ui.add(egui::Slider::new(&mut c, 0..=8).text("puddle drips")); s.puddle_drips = c as u32; moved |= r.changed(); done |= r.drag_stopped(); } sl!(ui, s.puddle_fade, 0.0..=8.0, "puddle fade s (0 = stays)");
-                { let mut c = s.stains as i32; let r = ui.add(egui::Slider::new(&mut c, 0..=30).text("stains left behind")); s.stains = c as u32; moved |= r.changed(); done |= r.drag_stopped(); } sl!(ui, s.stain_fade, 0.0..=20.0, "stain fade s (0 = permanent)"); sl!(ui, s.floor, -100.0..=600.0, "landing line px past the target");
-                { let mut sd = s.seed as i32; let r = ui.add(egui::DragValue::new(&mut sd).range(0..=9999).prefix("splash seed ")); s.seed = sd as u32; moved |= r.changed(); done |= r.lost_focus() || r.drag_stopped(); }
+                sl!(ui, s.puddle, 0.0..=500.0, "puddle width px"); sl!(ui, s.puddle_r, 1.0..=60.0, "puddle thickness px"); { let mut c = s.puddle_drips as i32; let r = ui.add(crate::theme::slider(&mut c, 0..=8).text("puddle drips")); s.puddle_drips = c as u32; moved |= r.changed(); done |= r.drag_stopped(); } sl!(ui, s.puddle_fade, 0.0..=8.0, "puddle fade s (0 = stays)");
+                { let mut c = s.stains as i32; let r = ui.add(crate::theme::slider(&mut c, 0..=30).text("stains left behind")); s.stains = c as u32; moved |= r.changed(); done |= r.drag_stopped(); } sl!(ui, s.stain_fade, 0.0..=20.0, "stain fade s (0 = permanent)"); sl!(ui, s.floor, -100.0..=600.0, "landing line px past the target");
+                { let mut sd = s.seed as i32; let r = ui.add(crate::theme::drag_value(&mut sd).range(0..=9999).prefix("splash seed ")); s.seed = sd as u32; moved |= r.changed(); done |= r.lost_focus() || r.drag_stopped(); }
                 let j = &mut lq.v2.jet; sl!(ui, j.ambient, 0.0..=40.0, "ambient droplets / s along the stream"); sl!(ui, j.ambient_speed, 0.0..=400.0, "ambient sideways speed");
             });
         }
@@ -110,7 +110,7 @@ impl Rig2d {
                     sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, k.refract, 0.0..=20.0, "refraction px");
                 }
                 Style::Cartoon => {
-                    { let mut b = k.bands.round() as i32; let r = ui.add(egui::Slider::new(&mut b, 2..=4).text("shading bands")); k.bands = b as f32; moved |= r.changed(); done |= r.drag_stopped(); }
+                    { let mut b = k.bands.round() as i32; let r = ui.add(crate::theme::slider(&mut b, 2..=4).text("shading bands")); k.bands = b as f32; moved |= r.changed(); done |= r.drag_stopped(); }
                     sl!(ui, k.outline, 0.0..=12.0, "outline width px"); sl!(ui, k.shine, 0.3..=2.5, "shine size"); sl!(ui, lq.gloss, 0.0..=1.0, "shine strength"); sl!(ui, k.shadow, 0.0..=1.0, "contact shadow"); sl!(ui, lq.edge_dark, 0.0..=1.0, "edge darkening");
                 }
                 Style::Anime => {

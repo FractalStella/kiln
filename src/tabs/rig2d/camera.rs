@@ -117,18 +117,18 @@ impl Rig2d {
         let cur = ASPECTS.iter().find(|a| a.1 == cam.w && a.2 == cam.h).map_or("Custom".to_string(), |a| a.0.to_string());
         ui.horizontal(|ui| { ui.label("Output size").on_hover_text("Pixel size of every exported frame (the render-scale option in Export multiplies it)");
             egui::ComboBox::from_id_salt(("cam_aspect", id)).selected_text(cur).show_ui(ui, |ui| { for (n, w, h) in ASPECTS { if ui.selectable_label(cam.w == w && cam.h == h, n).clicked() { self.cam_edit(id, |c| { c.w = w; c.h = h; }); self.commit(); } } }); });
-        ui.horizontal(|ui| { let (mut w, mut h) = (cam.w, cam.h); let a = ui.add(egui::DragValue::new(&mut w).range(16..=8192).prefix("W ")); let b = ui.add(egui::DragValue::new(&mut h).range(16..=8192).prefix("H "));
+        ui.horizontal(|ui| { let (mut w, mut h) = (cam.w, cam.h); let a = ui.add(crate::theme::drag_value(&mut w).range(16..=8192).prefix("W ")); let b = ui.add(crate::theme::drag_value(&mut h).range(16..=8192).prefix("H "));
             if a.changed() || b.changed() { self.cam_edit(id, |c| { c.w = w; c.h = h; }); } if a.drag_stopped() || b.drag_stopped() || a.lost_focus() || b.lost_focus() { self.commit(); } });
         // transform with camera words
         let t = Target::Node(id); let zoom = 1.0 / self.cur_val(t, Chan::Sx).abs().max(1e-4); let mut z = zoom; let (mut ch, mut done) = (false, false);
         ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Zoom").small())).on_hover_text("1 = the frame shows Output-size world pixels, 2 = half the area. Zoom is the camera node's scale inverted: it keys as the ScaleX / ScaleY rows.");
-            let r = ui.add(egui::DragValue::new(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x ")); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
+            let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x ")); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
             if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked() { ch = true; done = true; z = zoom; self.key_selected(); } });
         if ch && (z - zoom).abs() > 1e-6 { let s = 1.0 / z.max(1e-4); if self.set_chan(t, Chan::Sx, s) { self.set_chan(t, Chan::Sy, s); } } if done { self.commit(); }
         // shake
         ui.separator(); ui.label(egui::RichText::new("Shake / handheld").strong().small());
         let (mut sh, mut sr, mut sf, mut ss) = (cam.shake, cam.shake_rot, cam.shake_freq, cam.shake_seed); let mut ch = false; let mut done = false;
-        macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(egui::Slider::new(&mut $v, $r).text($t)).on_hover_text($tip); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+        macro_rules! sl { ($v:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = ui.add(crate::theme::slider(&mut $v, $r).text($t)).on_hover_text($tip); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
         sl!(sh, 0.0..=80.0, "amount px", "Random-looking camera position wobble in world pixels (0 = steady)"); sl!(sr, 0.0..=6.0, "roll °", "Rotation wobble in degrees"); sl!(sf, 0.1..=12.0, "speed Hz", "How fast it wobbles (whole cycles per loop in looping clips)"); sl!(ss, 0.0..=100.0, "seed", "Different pattern, same repeatable motion");
         if ch { self.cam_edit(id, |c| { c.shake = sh; c.shake_rot = sr; c.shake_freq = sf; c.shake_seed = ss; }); } if done { self.commit(); }
         ui.horizontal_wrapped(|ui| {
@@ -144,7 +144,7 @@ impl Rig2d {
         ui.horizontal(|ui| { ui.label("Track").on_hover_text("The camera frame tracks this layer / group / bone (its position becomes an offset from the target, so you can still key it)");
             egui::ComboBox::from_id_salt(("cam_follow", id)).selected_text(curn).show_ui(ui, |ui| { if ui.selectable_label(cam.follow.target.is_none(), "(none)").clicked() { pick = Some(None); } for (t, n) in &opts { if ui.selectable_label(cam.follow.target == Some(*t), n).clicked() { pick = Some(Some(*t)); } } }); });
         if let Some(p) = pick { self.cam_edit(id, |c| c.follow.target = p); self.commit(); }
-        if cam.follow.target.is_some() { let mut dmp = cam.follow.damping; let r = ui.add(egui::Slider::new(&mut dmp, 0.0..=2.0).text("damping s")).on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
+        if cam.follow.target.is_some() { let mut dmp = cam.follow.damping; let r = ui.add(crate::theme::slider(&mut dmp, 0.0..=2.0).text("damping s")).on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
             if r.changed() { self.cam_edit(id, |c| c.follow.damping = dmp); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
         ui.label(egui::RichText::new("To ride a bone, use Rig > Pinned to bone below; to move with a group, drag the camera into it in the layer list.").small().color(theme::BONE3));
     }

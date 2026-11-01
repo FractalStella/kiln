@@ -271,7 +271,7 @@ impl Music {
             if ui.selectable_label(self.metro, "Metro").clicked() { self.metro = !self.metro; let m = self.metro; self.eng().set_metronome(m); }
             if let Some(si) = self.song_idx() {
                 let mut bpm = self.d.songs[si].bpm; ui.label("BPM");
-                let r = ui.add(egui::DragValue::new(&mut bpm).range(30..=300).speed(0.5).max_decimals(0));
+                let r = ui.add(crate::theme::drag_value(&mut bpm).range(30..=300).speed(0.5).max_decimals(0));
                 if r.changed() { let old = self.d.songs[si].bpm; self.d.songs[si].bpm = bpm.round(); if playing { let p = self.position() * old as f64 / bpm.round().max(1.0) as f64; self.play(Some(p), None); } }
                 if r.drag_stopped() || r.lost_focus() { self.commit(); }
             }
@@ -342,8 +342,8 @@ impl Music {
         let song = &mut self.d.songs[si]; ui.add_space(4.0); ui.label(egui::RichText::new("Song").strong());
         if song.mode == Mode::Roll {
             let r = song.roll.as_mut().unwrap();
-            ui.horizontal_wrapped(|ui| { ui.label("time sig"); let a = ui.add(egui::DragValue::new(&mut r.ts[0]).range(1..=16)); let mut den = r.ts[1]; egui::ComboBox::from_id_salt("tsd").width(50.0).selected_text(format!("/{den}")).show_ui(ui, |ui| { for d in [2, 4, 8] { ui.selectable_value(&mut den, d, format!("/{d}")); } }); if den != r.ts[1] { r.ts[1] = den; commit = true; } if a.drag_stopped() || a.lost_focus() { commit = true; } });
-            ui.horizontal_wrapped(|ui| { ui.label("bars"); let a = ui.add(egui::DragValue::new(&mut r.bars).range(1..=256)); if a.drag_stopped() || a.lost_focus() { commit = true; } });
+            ui.horizontal_wrapped(|ui| { ui.label("time sig"); let a = ui.add(crate::theme::drag_value(&mut r.ts[0]).range(1..=16)); let mut den = r.ts[1]; egui::ComboBox::from_id_salt("tsd").width(50.0).selected_text(format!("/{den}")).show_ui(ui, |ui| { for d in [2, 4, 8] { ui.selectable_value(&mut den, d, format!("/{d}")); } }); if den != r.ts[1] { r.ts[1] = den; commit = true; } if a.drag_stopped() || a.lost_focus() { commit = true; } });
+            ui.horizontal_wrapped(|ui| { ui.label("bars"); let a = ui.add(crate::theme::drag_value(&mut r.bars).range(1..=256)); if a.drag_stopped() || a.lost_focus() { commit = true; } });
             if ui.checkbox(&mut r.loop_.on, "Loop region").changed() { commit = true; roll_changed = true; }
             ui.label(egui::RichText::new("Shift+drag on the ruler sets the loop region. Click the ruler to set where Play starts.").small().weak());
         } else { ui.label(egui::RichText::new("Tracker song: BPM and rows/beat control speed. The whole order list loops (or a Bxx jump loop).").small().weak()); }
@@ -492,7 +492,7 @@ impl Music {
                 }
             });
             ui.separator();
-            let mut o = self.octave; ui.horizontal(|ui| { ui.label("octave"); ui.add(egui::DragValue::new(&mut o).range(0..=8)); ui.weak("click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
+            let mut o = self.octave; ui.horizontal(|ui| { ui.label("octave"); ui.add(crate::theme::drag_value(&mut o).range(0..=8)); ui.weak("click keys or play with the computer keyboard (Z S X D C V ... / Q 2 W 3 E ...)"); }); self.octave = o;
             if let Some(m) = piano(ui, 36, 84) { aud = Some(m); }
         });
         self.preset_filter = filter;
@@ -569,7 +569,7 @@ impl Music {
             ui.group(|ui| {
                 ui.label(egui::RichText::new("Export current song").strong()); ui.label(egui::RichText::new(format!("Song: {}", si.map_or("-".to_string(), |i| self.d.songs[i].name.clone()))).small().weak());
                 ui.horizontal(|ui| { ui.label("sample rate"); egui::ComboBox::from_id_salt("expsr").selected_text(format!("{} Hz", self.exp.sr)).show_ui(ui, |ui| { for (v, l) in [(44100, "44.1 kHz"), (48000, "48 kHz"), (22050, "22 kHz (lo-fi)")] { ui.selectable_value(&mut self.exp.sr, v, l); } }); });
-                ui.horizontal(|ui| { ui.label("tail (s)"); ui.add(egui::DragValue::new(&mut self.exp.tail).range(0.0..=10.0).speed(0.1)); });
+                ui.horizontal(|ui| { ui.label("tail (s)"); ui.add(crate::theme::drag_value(&mut self.exp.tail).range(0.0..=10.0).speed(0.1)); });
                 ui.checkbox(&mut self.exp.norm, "Normalize"); ui.checkbox(&mut self.exp.loop_trim, "Seamless loop: render only the loop region, tails wrapped (needs a loop region / Bxx loop)"); ui.checkbox(&mut self.exp.mark_loop, "Write loop points into the WAV (smpl chunk - Godot reads them)");
                 ui.horizontal_wrapped(|ui| { ui.add_enabled_ui(si.is_some() && self.job.is_none(), |ui| { if ui.add(egui::Button::new("Export WAV…").fill(ACTION_FILL)).clicked() { wav = true; } if ui.button("Export MIDI…").clicked() { mid = true; } if ui.button("Song file (.kmus.json)…").clicked() { file = true; } }); if ui.button("Import file…").on_hover_text("song / instrument / SFX JSON, or a whole web project").clicked() { import = true; } if ui.button("Instrument file…").clicked() { inst_file = true; } if ui.button("SFX file…").clicked() { sfx_file = true; } });
             });
@@ -631,7 +631,7 @@ fn snap_zero(pcm: &[f32], rate: f32, t: f32) -> f32 {
 }
 fn rand_u32() -> u32 { let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos()); n.wrapping_mul(2654435761) ^ (n >> 7) }
 fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInclusive<f32>, f: &mut Flags) {
-    ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(label).small())); let resp = ui.add(egui::Slider::new(v, r).show_value(true)); if resp.changed() { f.changed = true; } if resp.drag_stopped() || (resp.changed() && !resp.dragged()) { f.commit = true; } });
+    ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(label).small())); let resp = ui.add(crate::theme::slider(v, r).show_value(true)); if resp.changed() { f.changed = true; } if resp.drag_stopped() || (resp.changed() && !resp.dragged()) { f.commit = true; } });
 }
 fn mute_solo(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
     if ui.add(egui::Button::new("M").selected(m.mute).small()).on_hover_text("mute").clicked() { m.mute = !m.mute; *commit = true; } if ui.add(egui::Button::new("S").selected(m.solo).small()).on_hover_text("solo").clicked() { m.solo = !m.solo; *commit = true; }
@@ -641,7 +641,7 @@ fn mix_sliders(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
 }
 fn sfx_group(ui: &mut egui::Ui, title: &str, keys: &[&str], p: &mut SfxParams, changed: &mut bool) {
     ui.label(egui::RichText::new(title).strong());
-    for k in keys { if let Some((mn, mx, st, lab)) = sfx::range(k) { let mut v = p.get(k); ui.label(egui::RichText::new(lab).small()); let r = ui.add(egui::Slider::new(&mut v, mn..=mx).step_by(st as f64).show_value(true)); if r.changed() { p.set(k, v); *changed = true; } } }
+    for k in keys { if let Some((mn, mx, st, lab)) = sfx::range(k) { let mut v = p.get(k); ui.label(egui::RichText::new(lab).small()); let r = ui.add(crate::theme::slider(&mut v, mn..=mx).step_by(st as f64).show_value(true)); if r.changed() { p.set(k, v); *changed = true; } } }
     ui.add_space(4.0);
 }
 /// Clickable piano strip; returns the clicked note.

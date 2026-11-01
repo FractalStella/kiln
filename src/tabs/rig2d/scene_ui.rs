@@ -32,7 +32,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small())).on_hover_text(tip);
             ui.spacing_mut().slider_width = 110.0;
-            let r = ui.add(egui::Slider::new(&mut v, lo..=hi).custom_formatter(move |n, _| fmt(n)).custom_parser(|s| s.trim().trim_end_matches(['%', '°']).parse::<f64>().ok())).on_hover_text(tip); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
+            let r = ui.add(crate::theme::slider(&mut v, lo..=hi).custom_formatter(move |n, _| fmt(n)).custom_parser(|s| s.trim().trim_end_matches(['%', '°']).parse::<f64>().ok())).on_hover_text(tip); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
             if anim && ui.small_button("Key").on_hover_text("Record a key for this value at the playhead (shows as a row in the timeline)").clicked() { ch = true; done = true; }
         });
         if ch { self.set_env(key, v); } if done { self.commit(); }
@@ -43,7 +43,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small()));
             let r = dial(ui, &mut v, 54.0); ch |= r.changed(); done |= r.drag_stopped() || r.clicked();
-            ui.vertical(|ui| { let r = ui.add(egui::DragValue::new(&mut v).speed(1.0).range(-180.0..=180.0).suffix("°")); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
+            ui.vertical(|ui| { let r = ui.add(crate::theme::drag_value(&mut v).speed(1.0).range(-180.0..=180.0).suffix("°")); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
                 if anim && ui.small_button("Key").on_hover_text("Record a key for this angle at the playhead").clicked() { ch = true; done = true; } });
         });
         if ch { self.set_env(key, v); } if done { self.commit(); }
@@ -64,12 +64,12 @@ impl Rig2d {
         self.env_dial(ui, "dir", "Direction");
         let mut sp = self.env_now().speed; let mut seed = self.env_now().seed;
         ui.horizontal(|ui| { ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new("Wind speed").small())).on_hover_text("Gusts per second (snapped to whole cycles per loop in looping clips so the loop is seamless). Not keyable: changing the pace mid-clip would jump the phase.");
-            ui.spacing_mut().slider_width = 110.0; let r = ui.add(egui::Slider::new(&mut sp, 0.05..=4.0).custom_formatter(|n, _| format!("{n:.2} Hz")).custom_parser(|s| s.trim().trim_end_matches("Hz").trim().parse::<f64>().ok()));
+            ui.spacing_mut().slider_width = 110.0; let r = ui.add(crate::theme::slider(&mut sp, 0.05..=4.0).custom_formatter(|n, _| format!("{n:.2} Hz")).custom_parser(|s| s.trim().trim_end_matches("Hz").trim().parse::<f64>().ok()));
             if r.changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.env.speed = sp; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); } });
         self.env_slider(ui, "turbulence", "Irregularity of the gusting: 0 = steady sine, 1 = very uneven", |n| format!("{n:.2}"));
         self.env_slider(ui, "gust", "Occasional strong gust spikes on top of the base wind (0 = none)", |n| format!("{n:.2}"));
         ui.horizontal(|ui| { ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new("Seed").small())).on_hover_text("Different seeds give a different but repeatable gust pattern");
-            let r = ui.add(egui::DragValue::new(&mut seed).speed(0.1).range(0.0..=1000.0).max_decimals(1));
+            let r = ui.add(crate::theme::drag_value(&mut seed).speed(0.1).range(0.0..=1000.0).max_decimals(1));
             if r.changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = seed; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
             if ui.small_button("Random").clicked() { let n = (self.t * 977.0 + seed * 13.0 + 7.0) % 97.0; if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = (n * 10.0).round() / 10.0; } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } });
         ui.separator();

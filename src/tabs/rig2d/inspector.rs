@@ -37,7 +37,7 @@ impl Rig2d {
     pub(super) fn chan_field(&mut self, ui: &mut egui::Ui, t: Target, c: Chan, speed: f32) {
         let mut v = self.cur_val(t, c);
         ui.horizontal(|ui| {
-            ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new(chrome::chan_name(c)).small())).on_hover_text(chrome::chan_help(c)); let r = ui.add(egui::DragValue::new(&mut v).speed(speed).max_decimals(2));
+            ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new(chrome::chan_name(c)).small())).on_hover_text(chrome::chan_help(c)); let r = ui.add(crate::theme::drag_value(&mut v).speed(speed).max_decimals(2));
             if r.changed() { self.set_chan(t, c, v); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
             if self.mode == Mode::Animate && theme::tool_button(ui, "key", false, "Key this value", "", "Record a key for this value at the playhead").clicked() { self.set_chan(t, c, v); self.commit(); }
         });
@@ -155,11 +155,11 @@ impl Rig2d {
                 for p in def.params {
                     let mut v = fx.param(p.key);
                     if !p.choice.is_empty() { let mut ix = v as usize; egui::ComboBox::from_id_salt((id, i, p.key)).selected_text(p.choice[ix.min(p.choice.len() - 1)]).show_ui(ui, |ui| { for (k, c) in p.choice.iter().enumerate() { if ui.selectable_value(&mut ix, k, *c).changed() { committed = true; } } }); if ix as f32 != v { fx.p.insert(p.key.into(), ix as f32); changed = true; } }
-                    else { let r = ui.add(egui::Slider::new(&mut v, p.min..=p.max).text(p.label)); if r.changed() { fx.p.insert(p.key.into(), v); changed = true; } if r.drag_stopped() || r.lost_focus() { committed = true; } }
+                    else { let r = ui.add(crate::theme::slider(&mut v, p.min..=p.max).text(p.label)); if r.changed() { fx.p.insert(p.key.into(), v); changed = true; } if r.drag_stopped() || r.lost_focus() { committed = true; } }
                 }
                 if fx.ty == "tint" { let mut c = Color32::from_rgb((fx.color[0] * 255.0) as u8, (fx.color[1] * 255.0) as u8, (fx.color[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { fx.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; changed = true; committed = true; } }
-                let r1 = ui.add(egui::Slider::new(&mut fx.amount, 0.0..=3.0).text("amount"));
-                egui::CollapsingHeader::new("Timing").id_salt(("fxtime", id, i)).show(ui, |ui| { ui.horizontal(|ui| { let r2 = ui.add(egui::DragValue::new(&mut fx.start).speed(0.05).range(0.0..=600.0).prefix("from ").suffix(" s")); let r3 = ui.add(egui::DragValue::new(&mut fx.end).speed(0.05).range(0.0..=600.0).prefix("to ").suffix(" s"));
+                let r1 = ui.add(crate::theme::slider(&mut fx.amount, 0.0..=3.0).text("amount"));
+                egui::CollapsingHeader::new("Timing").id_salt(("fxtime", id, i)).show(ui, |ui| { ui.horizontal(|ui| { let r2 = ui.add(crate::theme::drag_value(&mut fx.start).speed(0.05).range(0.0..=600.0).prefix("from ").suffix(" s")); let r3 = ui.add(crate::theme::drag_value(&mut fx.end).speed(0.05).range(0.0..=600.0).prefix("to ").suffix(" s"));
                     changed |= r2.changed() || r3.changed(); committed |= r2.lost_focus() || r3.lost_focus() || r2.drag_stopped() || r3.drag_stopped(); }); });
                 changed |= r1.changed(); committed |= r1.drag_stopped() || r1.lost_focus();
             });

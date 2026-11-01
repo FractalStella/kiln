@@ -15,10 +15,14 @@ fn repaint() { if let Some(c) = CTX.get() { c.request_repaint(); } }
 
 /// Ask for a file name, then write it on the worker: `write` returns the message for the notification (Err = shown as an error).
 pub fn save(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
+    #[cfg(test)] { let _ = (dialog, write); return; }
+    #[allow(unreachable_code)]
     std::thread::spawn(move || { if let Some(p) = dialog().save_file() { match write(&p) { Ok(m) => notify(Level::Success, m), Err(e) => notify(Level::Error, e) } } repaint(); });
 }
 /// Like `save`, for a folder.
 pub fn save_into(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
+    #[cfg(test)] { let _ = (dialog, write); return; }
+    #[allow(unreachable_code)]
     std::thread::spawn(move || { if let Some(p) = dialog().pick_folder() { match write(&p) { Ok(m) => notify(Level::Success, m), Err(e) => notify(Level::Error, e) } } repaint(); });
 }
 /// Write `bytes` to a chosen file (the common case of `save`).
@@ -27,6 +31,8 @@ pub fn save_bytes(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, byt
 }
 enum Pick { One, Many, Folder, Save }
 fn start(key: &str, dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, how: Pick) {
+    #[cfg(test)] { let _ = (key, dialog, how); return; }
+    #[allow(unreachable_code)]
     if busy(key) { return; } let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || { let d = dialog(); let r = match how { Pick::One => d.pick_file().into_iter().collect(), Pick::Many => d.pick_files().unwrap_or_default(), Pick::Folder => d.pick_folder().into_iter().collect(), Pick::Save => d.save_file().into_iter().collect() }; let _ = tx.send(r); repaint(); });
     if let Ok(mut p) = PENDING.lock() { p.push((key.to_string(), rx)); }

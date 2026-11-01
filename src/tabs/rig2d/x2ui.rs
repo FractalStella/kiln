@@ -217,7 +217,7 @@ impl Rig2d {
             if b.attract {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
-                macro_rules! sa { ($ui:expr, $f:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = $ui.add(egui::Slider::new(&mut $f, $r).text($t)).on_hover_text($tip); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+                macro_rules! sa { ($ui:expr, $f:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = $ui.add(crate::theme::slider(&mut $f, $r).text($t)).on_hover_text($tip); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
                 // what the hole is attached to: a layer / group, or a bone (it then moves with it)
                 if let (Some(doc), Some(pose)) = (self.doc.as_ref(), self.pose.as_ref()) { let p = b.portal.as_ref();
                     let (an, ab) = (p.and_then(|p| p.anchor), p.and_then(|p| p.anchor_bone)); let tgt = b.target;
@@ -244,7 +244,7 @@ impl Rig2d {
                     let surf = p.body.or(p.anchor);
                     if surf.is_none() { let tgt = b.target; let others: Vec<(Id, String)> = self.doc.as_ref().map(|d| (0..d.nodes.len()).filter(|i| d.layer(*i).is_some() && d.is_live(*i) && !d.fx.is_effect(*i) && !bend::in_subtree(d, *i, tgt)).map(|i| (i, d.nodes[i].name.clone())).collect()).unwrap_or_default();
                         ui.horizontal(|ui| { ui.label("surface"); egui::ComboBox::from_id_salt(("holesurf", b.id)).selected_text("pick a layer").show_ui(ui, |ui| { for (i, n) in &others { if ui.selectable_label(false, n).clicked() { p.body = Some(*i); moved = true; done = true; } } }); }); }
-                    let mut give = p.dimple; let r = ui.add_enabled(surf.is_some() || p.body.is_some(), egui::Slider::new(&mut give, 0.0..=120.0).text("surface give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in")
+                    let mut give = p.dimple; let r = ui.add_enabled(surf.is_some() || p.body.is_some(), crate::theme::slider(&mut give, 0.0..=120.0).text("surface give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in")
                         .on_disabled_hover_text("The hole is not on a layer: pick the surface layer above to let it stretch and sink");
                     if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; if give > 0.0 { p.body = p.body.or(p.anchor); } moved = true; } done |= r.drag_stopped();
                     egui::CollapsingHeader::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| { sa!(ui, p.push_r, 10.0..=800.0, "give radius", ""); sa!(ui, p.ripple, 0.0..=40.0, "ripple", ""); sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", ""); sa!(ui, b.thick, 2.0..=400.0, "object half thickness", "Used for the fit"); moved |= ui.checkbox(&mut b.flip, "other end is the tip").changed(); });
@@ -257,17 +257,17 @@ impl Rig2d {
             if let Some(p) = &b.portal { if ui.add(egui::Button::new(egui::RichText::new("Switch to an attracting hole (no path)").strong())).on_hover_text("Old path-style hole: replace it with one that pulls the object in when you move it near, and only hides what is inside the hole").clicked() {
                 let (sn, cs) = p.rot.to_radians().sin_cos(); conv = Some((b.id, b.target, p.c, [p.c[0] + cs * p.rx, p.c[1] + sn * p.rx])); } }
             let (mut moved, mut done) = (false, false); let plen = b.path_len(); let max_ins = plen + b.object_len() * 1.5;
-            macro_rules! sl { ($ui:expr, $f:expr, $r:expr, $t:expr) => {{ let r = $ui.add(egui::Slider::new(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
+            macro_rules! sl { ($ui:expr, $f:expr, $r:expr, $t:expr) => {{ let r = $ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
             let keyed = |a: Option<&Anim>, w: &str| a.is_some_and(|a| a.params.get(&bend::key(b0.id, w)).is_some_and(|k| !k.is_empty()));
             let cur = self.cur_anim().cloned(); let mut key_ins = None; let mut key_swell = None; let mut key_pts = false;
             ui.horizontal(|ui| { let st = b.state(if show { cur.as_ref() } else { None }, self.t); let mut v = st.insertion - b.pulse_amp * (std::f32::consts::TAU * b.pulse_hz * self.t).sin();
-                let r = ui.add(egui::Slider::new(&mut v, 0.0..=max_ins).text("depth")).on_hover_text("How far it is pushed along the path (same as dragging its glowing tip on the canvas)"); if r.changed() { if show { key_ins = Some(v); } else { b.insertion = v; moved = true; } } if r.drag_stopped() { done = true; }
+                let r = ui.add(crate::theme::slider(&mut v, 0.0..=max_ins).text("depth")).on_hover_text("How far it is pushed along the path (same as dragging its glowing tip on the canvas)"); if r.changed() { if show { key_ins = Some(v); } else { b.insertion = v; moved = true; } } if r.drag_stopped() { done = true; }
                 if ui.small_button(if keyed(cur.as_ref(), "insertion") { "◆" } else { "◇" }).on_hover_text("Key the depth at the playhead").clicked() { key_ins = Some(v); done = true; } });
             ui.weak("Drag the glowing tip on the canvas to push it in, the pink handles to move / size the hole, the green dots to reshape the bend.");
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
                 ui.horizontal(|ui| { moved |= ui.checkbox(&mut p.hide, "hidden inside the hole").changed();
-                    let mut give = p.dimple; let r = ui.add(egui::Slider::new(&mut give, 0.0..=120.0).text("body give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in");
+                    let mut give = p.dimple; let r = ui.add(crate::theme::slider(&mut give, 0.0..=120.0).text("body give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in");
                     if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; moved = true; } done |= r.drag_stopped(); });
                 egui::CollapsingHeader::new("Fine tuning").id_salt(("bendfine", b.id)).show(ui, |ui| {
                     sl!(ui, p.feather, 0.0..=80.0, "rim softness"); sl!(ui, p.rx, 4.0..=600.0, "hole width"); sl!(ui, p.ry, 3.0..=600.0, "hole depth"); sl!(ui, p.rot, -180.0..=180.0, "hole tilt");
@@ -280,7 +280,7 @@ impl Rig2d {
                 b.portal = Some(p);
             } else if ui.button("+ hole at the end of the path").clicked() { let curve = Curve::new(&b.path, b.smooth); let (pc, tg) = curve.at(b.object_len() * 1.2); b.portal = Some(Portal { c: pc, rot: (tg[0]).atan2(-tg[1]).to_degrees(), ..Default::default() }); moved = true; done = true; }
             egui::CollapsingHeader::new("Shape & motion").id_salt(("bendshape", b.id)).show(ui, |ui| {
-                ui.horizontal(|ui| { let mut v = b.bulge; let r = ui.add(egui::Slider::new(&mut v, -0.8..=2.0).text("swelling")); if r.changed() { if show { key_swell = Some(v); } else { b.bulge = v; moved = true; } } if r.drag_stopped() { done = true; }
+                ui.horizontal(|ui| { let mut v = b.bulge; let r = ui.add(crate::theme::slider(&mut v, -0.8..=2.0).text("swelling")); if r.changed() { if show { key_swell = Some(v); } else { b.bulge = v; moved = true; } } if r.drag_stopped() { done = true; }
                     if ui.small_button(if keyed(cur.as_ref(), "swell") { "◆" } else { "◇" }).clicked() { key_swell = Some(v); done = true; } });
                 sl!(ui, b.bulge_w, 5.0..=300.0, "swelling width"); sl!(ui, b.bulge_pos, -200.0..=max_ins, "swelling position"); sl!(ui, b.bulge_speed, -600.0..=600.0, "swelling travel px/s");
                 sl!(ui, b.pulse_amp, 0.0..=120.0, "in-out pulse px"); sl!(ui, b.pulse_hz, 0.0..=6.0, "pulse Hz");

@@ -27,8 +27,8 @@ pub fn clock(default: f32) -> f32 { CLOCK.with(|c| c.get()).unwrap_or(default) }
 
 // ---------------------------------------------------------------- registry of stacks defined in the SHADERS tab
 static PUBLISHED: Mutex<(u64, Option<Arc<Vec<FxStack>>>)> = Mutex::new((0, None));
-pub fn published_stacks() -> (u64, Arc<Vec<FxStack>>) { let g = PUBLISHED.lock().unwrap(); (g.0, g.1.clone().unwrap_or_default()) }
-pub fn publish_stacks(list: &[FxStack]) { let mut g = PUBLISHED.lock().unwrap(); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec())); }
+pub fn published_stacks() -> (u64, Arc<Vec<FxStack>>) { let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); (g.0, g.1.clone().unwrap_or_default()) }
+pub fn publish_stacks(list: &[FxStack]) { let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec())); }
 
 /// Convert a Shaders-tab `ShaderDef` into a 2D stack (tint, emission, tile/scroll, wave, snap -> pixelate, colour depth -> posterize, toon -> posterize).
 pub fn stack_from_shader_def(def: &crate::tabs::shaders::ShaderDef) -> FxStack {

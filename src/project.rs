@@ -23,6 +23,14 @@ pub fn from_entries(g: &Gpu, e: &HashMap<String, Vec<u8>>) -> Result<Doc> {
     Doc::from_project(g, json, &|id| dec.get(&format!("layer/{id}.png")).cloned(), &|i| dec.get(&format!("mask/{i}.png")).map(|(w, h, a)| LoadedMask { w: *w, h: *h, a: a.clone() }))
 }
 
+static DAMAGE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// Note that part of the project being opened could not be read; the shell tells the user and protects the file from being saved over.
+pub fn note_damage(what: impl Into<String>) { if let Ok(mut d) = DAMAGE.lock() { d.push(what.into()); } }
+pub fn take_damage() -> Vec<String> { DAMAGE.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default() }
+/// Read a piece of a project. A failure is recorded instead of silently dropping the data.
+pub fn parse<T: serde::de::DeserializeOwned>(b: &[u8]) -> Option<T> { match serde_json::from_slice(b) { Ok(v) => Some(v), Err(e) => { note_damage(e.to_string()); None } } }
+/// Keep what is at `path` as `<name>.bak` before it is replaced. Costs nothing: the old data just gets a second name.
+pub fn keep_backup(path: &Path) { if !path.exists() { return; } let Some(n) = path.file_name() else { return }; let bak = path.with_file_name(format!("{}.bak", n.to_string_lossy())); let _ = std::fs::remove_file(&bak); let _ = std::fs::hard_link(path, &bak); }
 /// Crash-safe write: `fill` writes into a temp file next to `path`, which is flushed to disk (`sync_all`) and renamed over `path`.
 /// On any error the temp file is removed and `path` is left untouched.
 pub fn write_atomic(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<()> {

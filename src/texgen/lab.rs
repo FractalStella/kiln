@@ -107,7 +107,7 @@ impl Lab {
     }
 
     fn anim_pipe(&self, eval: &str) -> Arc<wgpu::RenderPipeline> {
-        let mut cache = self.anim.lock().unwrap();
+        let mut cache = self.anim.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(p) = cache.get(eval) { return p.clone(); }
         if cache.len() > 48 { cache.clear(); }
         let d = &self.gpu.device;

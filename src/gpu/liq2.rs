@@ -37,7 +37,7 @@ fn get(g: &Gpu) -> &'static Liq2 {
 
 /// Make sure the library textures referenced by liquids are on the GPU (called every UI frame; cheap when nothing changed).
 pub fn sync_overlays(g: &Gpu, shared: &[crate::tabs::SharedTex], used: impl Iterator<Item = u32>) {
-    let mut o = OVL.lock().unwrap();
+    let mut o = OVL.lock().unwrap_or_else(|e| e.into_inner());
     for id in used { let Some(t) = shared.iter().find(|t| t.id == id) else { continue };
         if o.iter().any(|e| e.0 == id && e.1 == t.rev) { continue; } o.retain(|e| e.0 != id); o.push((id, t.rev, Arc::new(GpuTex::rgba8(g, t.w.max(1), t.h.max(1), &t.rgba)))); }
 }
