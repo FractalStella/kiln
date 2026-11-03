@@ -19,14 +19,20 @@ impl Rig2d {
     }
     /// Skin every selected layer (groups contribute their layers) to `bone` and all its descendants with automatic weights.
     pub(super) fn bind_nodes_to_chain(&mut self, nodes: &[Id], bone: u32) {
+        let Some(doc) = self.doc.as_ref() else { return };
+        let mut set = vec![bone]; set.extend(doc.bone_descendants(bone).into_iter().map(|(b, _)| b)); self.bind_nodes_to_bones(nodes, set);
+    }
+    /// Skin every selected layer (groups contribute their layers) to exactly `set` with automatic weights.
+    pub(super) fn bind_nodes_to_bones(&mut self, nodes: &[Id], mut set: Vec<u32>) {
         let sharp = self.sharp; let Some(doc) = self.doc.as_mut() else { return };
-        let mut set = vec![bone]; set.extend(doc.bone_descendants(bone).into_iter().map(|(b, _)| b)); set.sort(); set.dedup();
+        set.sort(); set.dedup(); if set.is_empty() { return; }
         let mut layers: Vec<Id> = vec![]; let mut stack: Vec<Id> = nodes.to_vec();
         while let Some(i) = stack.pop() { if i >= doc.nodes.len() { continue; } match &doc.nodes[i].kind { Kind::Layer(_) => if !layers.contains(&i) && !doc.fx.is_effect(i) { layers.push(i) }, Kind::Group { children } => stack.extend(children.iter().copied()) } }
         let mut n = 0; let mut skipped = 0;
         for l in layers { if doc.ext.scene.attach.contains_key(&l) { skipped += 1; continue; } doc.auto_bind(l, &set, sharp); n += 1; }
-        let name = doc.bones.iter().find(|b| b.id == bone).map_or("?".to_string(), |b| b.name.clone());
-        self.status = crate::pl(format!("{n} layer(s) skinned to '{name}' + {} child bone(s) with automatic weights{} - refine with the Weights tool (W)", set.len() - 1, if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }));
+        let names: Vec<String> = set.iter().filter_map(|b| doc.bones.iter().find(|x| x.id == *b)).map(|b| crate::rig::display_name(&b.name).to_string()).collect();
+        self.bind_set = set.iter().copied().collect();
+        self.status = crate::pl(format!("{n} layer(s) skinned to {} with automatic weights{} - refine with the Weights tool (W), or untick bones under Rig in the inspector", names.join(", "), if skipped > 0 { format!(" ({skipped} attached layer(s) skipped: detach them first)") } else { String::new() }));
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
 
@@ -59,7 +65,7 @@ impl Rig2d {
             if state == 2 && pick != 2 { for l in &layers { if let Some(x) = self.doc.as_mut().and_then(|d| d.layer_mut(*l)) { x.bind = None; } } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             match pick {
                 1 => { let b = self.nearest_bone(id).unwrap_or(bones[0].0); self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() })); }
-                2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let set: Vec<u32> = if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
+                2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let picked = self.sel_items().1; let set: Vec<u32> = if !picked.is_empty() { picked } else if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
                     let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { d.auto_bind(*l, &set, sh); } } self.status = crate::pl(format!("Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)", layers.len(), set.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
                 _ => {}
             }
@@ -76,7 +82,7 @@ impl Rig2d {
                 // per-layer bone ticks: what the layer is skinned to (groups: the union of their layers); toggling re-skins right away
                 let cur: Vec<u32> = if let Some(b) = &bind { b.clone() } else { let d = self.doc.as_ref().unwrap(); let mut v: Vec<u32> = self.layers_under(&[id]).iter().filter_map(|l| d.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.clone()).collect(); v.sort(); v.dedup(); v };
                 let mut set = cur.clone();
-                ui.label(egui::RichText::new("Bones that bend it:").small().color(theme::BONE2));
+                ui.label(egui::RichText::new("Bones that bend it (untick to leave a bone out):").small().color(theme::BONE2));
                 ui.horizontal_wrapped(|ui| { for (b, n) in &bones { let mut on = set.contains(b); if ui.checkbox(&mut on, n).changed() { if on { set.push(*b); } else { set.retain(|x| x != b); } } } });
                 let mut smooth = 8.5 - self.sharp; let r = ui.add(crate::theme::slider(&mut smooth, 0.5..=8.0).text("Smoothness").show_value(false)).on_hover_text("How softly the weights blend between bones: right = soft rubbery bends, left = stiff segments");
                 self.sharp = 8.5 - smooth;
@@ -122,7 +128,10 @@ impl Rig2d {
             self.sc.rig_bone = pick; pick };
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(t.is_some(), egui::Button::new("Pin all to bone")).on_hover_text(ATTACH_TIP).clicked() { if let Some(b) = t { self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() })); } }
-            if ui.add_enabled(t.is_some(), egui::Button::new("Skin all to bone chain")).on_hover_text(BIND_TIP).clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } }
+            if bones.len() > 1 { if ui.button(format!("Skin to the {} selected bones", bones.len())).on_hover_text("Automatic-weight skinning to exactly the selected bones").clicked() { self.bind_nodes_to_bones(nodes, bones.to_vec()); } }
+            else {
+                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone only")).on_hover_text("Automatic-weight skinning to just this bone").clicked() { if let Some(b) = t { self.bind_nodes_to_bones(nodes, vec![b]); } }
+                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone + children")).on_hover_text("The bone and every bone below it. To pick exactly which bones, Ctrl+click them on the canvas or in the bone list").clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } } }
             if ui.button("Free all").on_hover_text("Detach the selected layers from their bones (they keep their on-screen position)").clicked() { self.attach_nodes(nodes, None); }
         });
     }

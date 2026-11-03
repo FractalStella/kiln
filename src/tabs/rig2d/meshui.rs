@@ -105,7 +105,7 @@ impl Rig2d {
         let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
         let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()) else { return };
         let screen: Vec<Pos2> = verts.iter().map(|q| self.w2s(origin, *q)).collect();
-        let (r, strength, mode, curve) = (self.wp_radius.max(2.0), self.wp_strength, self.wp_mode, self.x.soft_curve);
+        let (r, strength, mode, curve, cap) = (self.wp_radius.max(2.0), self.wp_strength, self.wp_mode, self.x.soft_curve, self.qa.wp_cap.clamp(0.01, 1.0));
         let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { return };
         let mut adj: Vec<Vec<usize>> = vec![vec![]; verts.len()];
         if mode == 2 { for t in l.tris().chunks_exact(3) { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { let (a, b) = (a as usize, b as usize); if a < adj.len() && b < adj.len() { if !adj[a].contains(&b) { adj[a].push(b); } if !adj[b].contains(&a) { adj[b].push(a); } } } } }
@@ -120,7 +120,7 @@ impl Rig2d {
             // weights may sum to less than 1 (the rest of the vertex stays in its rest position), so add / subtract trade weight with the other bones instead of renormalising (renormalising pinned a lone bone at 1)
             let others: f32 = d.iter().enumerate().filter(|(k, _)| *k != slot).map(|(_, w)| *w).sum();
             match mode {
-                0 => { let new = (d[slot] + f).min(1.0); let room = 1.0 - new; if others > room && others > 0.0 { let k = room / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } d[slot] = new; }
+                0 => { let new = (d[slot] + f).min(cap).max(d[slot]); let room = 1.0 - new; if others > room && others > 0.0 { let k = room / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } d[slot] = new; }
                 1 => { let new = (d[slot] - f).max(0.0); let removed = d[slot] - new; d[slot] = new; if others > 1e-6 { let k = (others + removed) / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } }
                 _ => { let nbs = &adj[v]; if nbs.is_empty() { continue; } let mut avg = vec![0.0f32; nb]; for n in nbs { for (a, b) in avg.iter_mut().zip(dense(*n)) { *a += b / nbs.len() as f32; } }
                     let k = (f * 2.0).min(1.0); for (x, a) in d.iter_mut().zip(avg) { *x += (a - *x) * k; } }
@@ -199,6 +199,9 @@ impl Rig2d {
             for (m, l, tip) in [(0u8, "Add", "More influence of this bone"), (1, "Remove", "Less influence of this bone"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
             ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
             ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
+            if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");
+                let mut pc = self.qa.wp_cap * 100.0; if ui.add(crate::theme::slider(&mut pc, 5.0..=100.0).suffix("%")).changed() { self.qa.wp_cap = pc / 100.0; }
+                for v in [50.0f32, 100.0] { if ui.small_button(format!("{v:.0}%")).clicked() { self.qa.wp_cap = v / 100.0; } } }
             if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(crate::theme::slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
         });
     }

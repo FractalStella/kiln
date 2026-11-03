@@ -40,9 +40,12 @@ impl Rig2d {
                 if renaming {
                     let shown = crate::rig::display_name(&name).to_string();
                     let mut buf = ui.data(|d| d.get_temp::<String>(rename_key.with("buf"))).unwrap_or_else(|| shown.clone());
-                    let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)); r.request_focus();
+                    let first = ui.data(|d| d.get_temp::<String>(rename_key.with("buf")).is_none());
+                    let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)).on_hover_text("Enter or click anywhere else to keep the name, Esc to cancel"); if first { r.request_focus(); }
                     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                    if r.lost_focus() || esc { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
+                    // clicking anywhere outside the box finishes the rename (keeps the new name), like Enter
+                    let away = !first && ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !r.rect.contains(p)));
+                    if r.lost_focus() || esc || away { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };

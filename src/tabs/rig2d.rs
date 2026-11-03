@@ -6,7 +6,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mute
 use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
- mod attach; mod chain; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
+ mod attach; mod chain; mod qa; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
  mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod images; mod chrome; mod multi; mod inspector; mod canvasbar;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole, Text }
@@ -15,7 +15,7 @@ use crate::theme;
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Sel { None, Node(Id), Bone(u32) }
 enum Drag {
     Pan, Move { t: Target, w0: V2, x0: f32, y0: f32, pw: Aff }, Rot { t: Target, rot0: f32, a0: f32 }, Scale { t: Target, sx0: f32, sy0: f32, d0: f32 },
-    BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
+    BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneSpin { id: u32, rot0: f32, a0: f32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
      Mesh(meshui::MDrag), Paint, Key, Ext, Group(selection::GroupDrag), Band, Pivot { id: Id, w: V2 },
 }
 
@@ -27,7 +27,7 @@ pub struct Rig2d {
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
     onion: bool, onion_n: u32, onion_a: f32, wp_bone: Option<u32>, wp_mode: u8, wp_radius: f32, wp_strength: f32,
     snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>, ext_ui: tools::ExtUi, multi: selection::Multi,
-    dr: drive_ui::DriveUi, sc: scene_ui::State,
+    dr: drive_ui::DriveUi, sc: scene_ui::State, qa: qa::Qa,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -41,7 +41,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu); procs::init(&gpu);
         Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), pick_rx: None, export_rx: None, ectx: None, text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default() }
+            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default(), qa: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -50,7 +50,7 @@ impl Rig2d {
     }
     fn poll_loading(&mut self) {
         if let Some(rx) = &self.export_rx { match rx.try_recv() { Ok(m) => { self.export_rx = None; if let Some(m) = m { self.status = m; } } Err(mpsc::TryRecvError::Disconnected) => self.export_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
-        if let Some(rx) = &self.pick_rx { match rx.try_recv() { Ok(Some(p)) => { self.pick_rx = None; self.start_open(p); } Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
+        if let Some(rx) = &self.pick_rx { match rx.try_recv() { Ok(Some(p)) => { self.pick_rx = None; if self.doc.is_some() { self.ask_open(p); } else { self.start_open(p); } } Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let Some((path, rx, t0)) = &self.loading else { return };
         let res = match rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return, Err(mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("the importer stopped unexpectedly (the file may be corrupt)")) };
         let (path, t0) = (path.clone(), *t0); self.loading = None;
@@ -150,11 +150,13 @@ impl Rig2d {
     }
     fn set_chan_one(&mut self, t: Target, c: Chan, v: f32) -> bool {
         if self.mode == Mode::Animate {
-            if let Target::Node(i) = t { if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) { self.status = "This layer follows bones - animate the bones instead".into(); return false; } }
+            if let Target::Node(i) = t { if c != Chan::Alpha && self.doc.as_ref().is_some_and(|d| d.is_bound(i)) { self.nudge("This layer is skinned to bones: in Animate, pose the bones instead (move the layer itself in Setup)", Some(Mode::Setup)); return false; } }
             let Some(aid) = self.ensure_anim() else { return false }; let time = self.t;
+            let rest = if self.qa.rest_key && time > 1e-4 { self.rest_val(t, c) } else { None };
             let Some(doc) = self.doc.as_mut() else { return false }; let Some(a) = doc.anims.iter_mut().find(|a| a.id == aid) else { return false };
             let tr = match t { Target::Node(i) => a.nodes.entry(i).or_default(), Target::Bone(b) => a.bones.entry(b).or_default() };
-            set_key(tr.chan_mut(c), time, v);
+            let ch = tr.chan_mut(c); if ch.is_empty() { if let Some(r) = rest { set_key(ch, 0.0, r); } }   // Moho-style: the first key after 0 s also keys the rest pose at 0 s
+            set_key(ch, time, v);
         } else if let Some(doc) = self.doc.as_mut() {
             match t {
                 Target::Node(i) => { let x = &mut doc.nodes[i].xf; match c { Chan::X => x.x = v, Chan::Y => x.y = v, Chan::Rot => x.rot = v, Chan::Sx => x.sx = v, Chan::Sy => x.sy = v, Chan::Alpha => x.alpha = v } }
@@ -284,7 +286,7 @@ impl Rig2d {
         // dropped files come through the shell (open_path): images join the open rig as new layers
         self.poll_images();
         // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
-        let typing = ctx.text_edit_focused(); let modal = self.multi.confirm; self.multi.mods = ctx.input(|i| i.modifiers);
+        let typing = ctx.text_edit_focused(); let modal = self.multi.confirm || !self.qa.open_ask.is_empty(); self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover { self.select_all_layers(); }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::D)) { self.duplicate_selection(); }
@@ -298,13 +300,14 @@ impl Rig2d {
             // egui's focus navigation consumes Tab from `events`; the raw event list still has it
             if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
             for (n, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9].into_iter().enumerate() { if k(key) && self.quick_switch(n + 1) { break; } }
-            if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { self.key_selected(); }
+            if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { if ctx.input(|i| i.modifiers.shift) { self.key_all(); } else { self.key_selected(); } }
             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.xkey_delete() {} else { self.delete_pressed(); } }
-            if k(egui::Key::Escape) { if self.sc.cam_view { self.sc.cam_view = false; self.dirty = true; } else if self.ext_cancel() {} else if self.tool == Tool::Bone && matches!(self.sel, Sel::Bone(_)) { self.sel_only(Sel::None); self.status = "Chain ended: the next bone you draw starts a new root (Esc again leaves the Bone tool)".into(); } else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
+            if k(egui::Key::R) { self.begin_reparent(); }
+            if k(egui::Key::Escape) { if self.qa.reparent.take().is_some() { self.status = "Re-parent cancelled".into(); } else if self.sc.cam_view { self.sc.cam_view = false; self.dirty = true; } else if self.ext_cancel() {} else if self.tool == Tool::Bone && matches!(self.sel, Sel::Bone(_)) { self.sel_only(Sel::None); self.status = "Chain ended: the next bone you draw starts a new root (Esc again leaves the Bone tool)".into(); } else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
         }
         self.space = ctx.input(|i| i.key_down(egui::Key::Space));
         fx_layers::tick(self, ctx);
-        { let posing = matches!(self.drag, Some(Drag::BoneHead { .. } | Drag::BoneTail { .. } | Drag::Move { t: Target::Bone(_), .. } | Drag::Rot { t: Target::Bone(_), .. })); let want = self.x.phys_on && !posing; if crate::rig::phys::enabled() != want { crate::rig::phys::set_enabled(want); self.dirty = true; }
+        { let posing = matches!(self.drag, Some(Drag::BoneHead { .. } | Drag::BoneTail { .. } | Drag::BoneSpin { .. } | Drag::Move { t: Target::Bone(_), .. } | Drag::Rot { t: Target::Bone(_), .. })); let want = self.x.phys_on && !posing; if crate::rig::phys::enabled() != want { crate::rig::phys::set_enabled(want); self.dirty = true; }
           crate::rig::phys::set_pose_test(if self.pose_t() < 0.0 { self.wp_bone.map(|b| (b, self.x.wp_bend)) } else { None }); }
         self.weights_prepare(); self.drive_tick();
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
@@ -321,7 +324,7 @@ impl Rig2d {
         egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
-        self.assets_window(ctx); self.confirm_dialog(ctx); self.drive_window(ctx);
+        self.assets_window(ctx); self.confirm_dialog(ctx); self.open_ask_dialog(ctx); self.drive_window(ctx);
         // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
         if self.dirty { ctx.request_repaint(); }
     }
@@ -379,7 +382,7 @@ impl Rig2d {
         for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
     fn open_dialog(&mut self, ctx: &egui::Context) { if self.pick_rx.is_none() { self.pick_rx = Some(super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file())); } }
-    fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.status = "Draw bones in Setup mode".into(); return; } self.tool = t; }
+    fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.set_mode(Mode::Setup); self.nudge("Switched to Setup: bones are drawn in Setup (Tab goes back to Animate)", Some(Mode::Animate)); } self.tool = t; }
     fn set_mode(&mut self, m: Mode) {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
         self.x.ksel.clear(); self.dirty = true; self.refresh_pose();
@@ -432,11 +435,11 @@ impl Rig2d {
             let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
             if let (false, Some(p)) = (panning, ptr) { let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p); self.drag_begin(origin, p); } else { self.drag = Some(Drag::Pan); }
          } else if resp.double_clicked() && self.is_ext_tool() { self.ext_double_click(); } else if resp.clicked() && self.tool != Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { self.click(origin, p); } }
-          else if resp.clicked() && self.tool == Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { match self.hit_bone(origin, p) { Some(b) => self.sel_only(Sel::Bone(b)), None => self.sel_only(Sel::None) } } }
+          else if resp.clicked() && self.tool == Tool::Bone { if let Some(p) = resp.interact_pointer_pos() { if self.reparent_click(origin, p) {} else { match self.hit_bone(origin, p) { Some(b) => self.sel_only(Sel::Bone(b)), None => self.sel_only(Sel::None) } } } }
         if resp.dragged() && !fx_took { if let Some(p) = resp.interact_pointer_pos() { let d = resp.drag_delta(); self.drag_move(origin, p, d); } }
         if resp.drag_stopped() && !fx_took { self.drag_end(); }
 
-        self.mini_preview(ui.ctx(), rect);
+        self.mini_preview(ui.ctx(), rect); self.mode_overlay(ui, rect);
         // ---- overlays (H toggles a clean view: no bones, meshes, handles or gizmos)
         if self.clean { if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } } return; }
         if self.doc.is_none() { return; } let Some(pose) = &self.pose else { return };
@@ -477,6 +480,7 @@ impl Rig2d {
     }
 
     fn click(&mut self, origin: Pos2, p: Pos2) {
+        if self.reparent_click(origin, p) { return; }
         let w = self.s2w(origin, p);
         match self.tool {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_click(origin, p),
@@ -495,10 +499,11 @@ impl Rig2d {
         best
     }
     fn drag_begin(&mut self, origin: Pos2, p: Pos2) {
+        if self.reparent_click(origin, p) { return; }
         let w = self.s2w(origin, p);
         match self.tool {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_drag_begin(origin, p),
-            Tool::Bone => { if self.mode == Mode::Animate { self.status = "Draw bones in Setup mode".into(); return; }
+            Tool::Bone => { if self.mode == Mode::Animate { self.nudge("Bones are drawn in Setup", Some(Mode::Setup)); return; }
                 // auto-parent: a bone drawn while another bone is selected becomes its child (head snaps to the parent's tail when the drag starts near it); Alt = unparented; Esc ends the chain
                 let (mut head, mut parent) = (w, None);
                 if !self.multi.mods.alt { if let Sel::Bone(b) = self.sel { if self.bone_ends(b).is_some() { parent = Some(b); } if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 24.0 { head = t; } } } }
@@ -527,11 +532,14 @@ impl Rig2d {
                     },
                     Sel::None => {}
                 }
-                if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel = Sel::Bone(b); return; } }
+                // grab a bone anywhere along its body: drag rotates it around its base (Alt+drag moves it)
+                if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel_only(Sel::Bone(b));
+                    if let Some((h, _, _)) = self.bone_ends(b) { self.drag = Some(if self.multi.mods.alt { Drag::BoneHead { id: b } } else { Drag::BoneSpin { id: b, rot0: self.cur_val(Target::Bone(b), Chan::Rot), a0: (w[1] - h[1]).atan2(w[0] - h[0]) } }); }
+                    return; } }
                 if let Some(cid) = self.camera_hit(origin, p) { self.sel = Sel::Node(cid); self.begin_move(Target::Node(cid), w); return; }
                 if let Some(id) = self.pick(w) {
                     self.sel = Sel::Node(id);
-                    if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) { self.status = "This layer follows bones - select a bone to animate it".into(); return; }
+                    if self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)) { self.nudge("This layer is skinned to bones: in Animate, drag its bones to pose it (move the layer itself in Setup)", Some(Mode::Setup)); return; }
                     self.begin_move(Target::Node(id), w);
                 } else if self.tool == Tool::Select { self.band_begin(origin, p); } else { self.sel = Sel::None; self.drag = Some(Drag::Pan); }
             }
@@ -558,6 +566,7 @@ impl Rig2d {
                 if let Some((h, _, wm)) = self.bone_ends(*id) { let a = (w[1] - h[1]).atan2(w[0] - h[0]); self.set_chan(Target::Bone(*id), Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees()));
                     if self.mode == Mode::Setup { let len = (w[0] - h[0]).hypot(w[1] - h[1]) / wm[0].hypot(wm[1]).max(1e-6); if let Some(b) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|b| b.id == *id)) { b.len = len.max(2.0); } self.dirty = true; self.refresh_pose(); } }
             }
+            Drag::BoneSpin { id, rot0, a0 } => { if let Some((h, _, _)) = self.bone_ends(*id) { let a = (w[1] - h[1]).atan2(w[0] - h[0]); self.set_chan(Target::Bone(*id), Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees())); } }
             Drag::BoneDraw { .. } => {}
             Drag::Mesh(m) => self.mesh_drag_move(m, w),
             Drag::Paint => self.paint_weights(origin, p),
@@ -641,7 +650,7 @@ impl RigSnap {
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      F - fit to window\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
@@ -651,12 +660,13 @@ impl Tab for Rig2d {
         if self.doc.is_some() && crate::sfx::ui::is_audio(p) { let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let t = self.t;
             if !ids.is_empty() { if self.anim.is_none() { self.ensure_anim(); } if let Some(a) = self.anim_mut() { for id in ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } } self.commit(); self.dirty = true; }
             self.status = format!("{msg} - placed at {t:.2} s on the Sounds lane"); return true; }
-        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { self.start_open(p.to_path_buf()); return true; }
+        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { if self.doc.is_some() { self.ask_open(p.to_path_buf()); } else { self.start_open(p.to_path_buf()); } return true; }
         self.open_path(p, cx)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str()));
-        if ok && self.doc.is_some() && images::is_image(p) { self.add_image_layers(&[p.to_path_buf()], None); return true; }
+        // a rig is open: ask (add the picture as a layer, or replace the rig) instead of doing either silently
+        if ok && self.doc.is_some() { self.ask_open(p.to_path_buf()); return true; }
         if ok { self.start_open(p.to_path_buf()); } ok
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }

@@ -88,6 +88,8 @@ impl Rig2d {
                 }
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
+            if ui.button("Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
+            ui.checkbox(&mut self.qa.rest_key, "Rest at 0").on_hover_text("Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
             if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }
             if theme::tool_button(ui, "curve", self.x.curves, "Curves", "", "Value-over-time graph with Bezier handles").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }

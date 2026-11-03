@@ -112,8 +112,16 @@ pub struct Shell {
 macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, shared: &mut $s.shared, dt: $dt } }; }
 
 /// The rail: workspaces grouped by what you are making.
-const RAIL_GROUPS: &[(&str, &[&str])] = &[("Level", &["build", "world", "animate"]), ("Character", &["rig2d"]), ("Texture", &["paint", "generate", "patterns", "shaders", "nodes"]), ("Story", &["dialogue"]), ("Audio", &["studio", "music", "daw"]), ("Assets", &["library"])];
-fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
+const RAIL_GROUPS: &[(&str, &[&str])] = &[("3D Level", &["build", "world", "animate"]), ("Character", &["rig2d"]), ("Texture", &["paint", "generate", "patterns", "shaders", "nodes"]), ("Story", &["dialogue"]), ("Audio", &["studio", "music", "daw"]), ("Assets", &["library"])];
+/// One line per workspace, shown when hovering its rail button.
+fn tab_blurb(id: &str) -> &'static str { match id {
+    "build" => "3D level and model editor: blocks, meshes, colliders, export to Godot / Unity. Not for 2D rigs",
+    "world" => "3D world / terrain layout", "animate" => "Animate 3D models (keyframes on 3D bones). 2D characters are animated in Rig 2D",
+    "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
+    "paint" => "Paint textures", "generate" => "Generate textures procedurally", "patterns" => "Tileable patterns", "shaders" => "Shaders and screen effects", "nodes" => "Animation node graphs",
+    "dialogue" => "Branching dialogue", "studio" => "Record and clean up voice lines", "music" => "Tracker: compose music and sounds", "daw" => "Arrange audio tracks and mix", "library" => "Every asset made in Kiln, ready to export",
+    _ => "" } }
+fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), "BUILD" => "3D Build".into(), "ANIMATE" => "3D Animate".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
 #[derive(Default)] struct Palette { query: String, sel: usize }
 #[derive(Clone, Copy)] enum Cmd { Tab(usize), New, Open, Save, SaveAs, Help, Engine(u8), Prefs, About, Here(usize) }
 
@@ -443,7 +451,7 @@ impl Shell {
                 let tight = ui.available_height() < 620.0; // short window: every workspace stays visible, group titles give way
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (group, ids) in RAIL_GROUPS { ui.add_space(if tight { 2.0 } else { 8.0 }); if !small && !tight { ui.horizontal(|ui| { ui.add_space(12.0); ui.label(egui::RichText::new(*group).size(10.5).color(theme::BONE3)); }); }
-                        for id in *ids { let Some(i) = self.tabs.iter().position(|t| t.id() == *id) else { continue }; let label = nice_title(self.tabs[i].title()); let r = theme::rail_button(ui, id, if small { "" } else { &label }, self.cur == i); let r = if small { r.on_hover_text(&label) } else { r }; if r.clicked() { self.cur = i; } } }
+                        for id in *ids { let Some(i) = self.tabs.iter().position(|t| t.id() == *id) else { continue }; let label = nice_title(self.tabs[i].title()); let r = theme::rail_button(ui, id, if small { "" } else { &label }, self.cur == i); let r = if small { r.on_hover_text(format!("{label}\n{}", tab_blurb(id))) } else { r.on_hover_text(tab_blurb(id)) }; if r.clicked() { self.cur = i; } } }
                     ui.add_space(6.0);
                 });
             });
@@ -502,12 +510,14 @@ impl Shell {
         let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
         if down { pal.sel = (pal.sel + 1).min(list.len().saturating_sub(1)); } if up { pal.sel = pal.sel.saturating_sub(1); } pal.sel = pal.sel.min(list.len().saturating_sub(1));
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
-        egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(440.0, 340.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
+        let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(440.0, 340.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
             ui.separator();
             egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
                 for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 70.0, 22.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
         });
+        // a click outside the palette closes it (as Esc does)
+        let esc = esc || win.is_some_and(|w| ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !w.response.rect.contains(p))));
         match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, Some(Cmd::Prefs) => self.show_prefs = true, Some(Cmd::About) => self.open_about(), Some(Cmd::Here(n)) => { if let Some(id) = names.get(n) { self.tabs[self.cur].run_command(id); } } None => { if !esc { self.palette = Some(pal); } } }
     }
 

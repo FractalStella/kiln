@@ -64,7 +64,7 @@ impl Rig2d {
         ui.label(RichText::new("Nothing selected. Click a layer or bone on the canvas or in the lists.").small().color(theme::BONE3)); ui.add_space(6.0);
         ui.label(RichText::new("Shortcuts").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         egui::Grid::new("insp_keys").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
-            for (k, t) in [("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I", "key the selection"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")] {
+            for (k, t) in [("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I / Shift+I", "key the selection / key all"), ("R", "set a bone's parent (click it)"), ("Drag bone", "rotate (Alt = move)"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")] {
                 ui.label(RichText::new(k).monospace().color(theme::EMBER_HI)); ui.label(RichText::new(t).small().color(theme::BONE2)); ui.end_row(); }
         });
     }
