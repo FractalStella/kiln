@@ -88,7 +88,7 @@ impl Rig2d {
                 if list.is_empty() { ui.weak(if self.ext_ui.shared.is_empty() { "The library is empty - make a texture in Paint, Generate or Patterns." } else { "No match." }); }
                 for t in &list {
                     let th = self.thumb(ctx, t); let selected = self.ext_ui.asset_sel == Some(t.id);
-                    egui::Frame::group(ui.style()).fill(if selected { Color32::from_rgb(52, 36, 22) } else { Color32::TRANSPARENT }).show(ui, |ui| { ui.horizontal(|ui| {
+                    egui::Frame::group(ui.style()).fill(if selected { Color32::from_rgb(47, 38, 35) } else { Color32::TRANSPARENT }).show(ui, |ui| { ui.horizontal(|ui| {
                         let r = ui.dnd_drag_source(egui::Id::unique(("asset_drag", t.id)), AssetDrag(t.id), |ui| { ui.add(egui::Image::new((th.id(), vec2(56.0, 56.0 * (th.size()[1] as f32 / th.size()[0].max(1) as f32).clamp(0.2, 2.0)))).sense(egui::Sense::click())) });
                         if r.response.clicked() || r.inner.clicked() { self.ext_ui.asset_sel = Some(t.id); }
                         ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{}x{}", t.w, t.h));

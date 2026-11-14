@@ -254,7 +254,7 @@ impl Library {
         ui.add_space(6.0);
         if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export project…").strong()).fill(crate::theme::ACTION_FILL)).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
         ui.separator(); ui.label(RichText::new("Make something new").strong());
-        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "build"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); } } });
+        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "model"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); } } });
         ui.add_space(6.0);
         let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { String::new() } else { format!("{} of {total} items", self.view.len()) };
         ui.label(RichText::new(line).small().color(Color32::GRAY));
@@ -309,7 +309,7 @@ impl Library {
             let on_chk = resp.interact_pointer_pos().is_some_and(|q| chk.contains(q)); let m = ui.input(|i| i.modifiers);
             if on_chk { if !self.sel.remove(&key) { self.sel.insert(key); } self.focus = Some(key); self.anchor = Some(vi); } else { self.select_click(vi, key, m); }
         }
-        if resp.double_clicked() { nav(match kind { Kind::Tex => "nodes", Kind::Material | Kind::Model => "build", Kind::Shader => "shaders", Kind::Audio => "music", Kind::Dialogue => "dialogue", Kind::Other => "library" }); }
+        if resp.double_clicked() { nav(match kind { Kind::Tex => "nodes", Kind::Material | Kind::Model => "model", Kind::Shader => "shaders", Kind::Audio => "music", Kind::Dialogue => "dialogue", Kind::Other => "library" }); }
         let _ = kind;
     }
 
@@ -352,7 +352,7 @@ impl Library {
                         let _ = id;
                     }
                     Key::File(_) => { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); } }
-                    Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Build").clicked() { nav("build"); } }
+                    Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Model").clicked() { nav("model"); } }
                     Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(match p.source.as_str() { "tracker" | "sound fx" => "music", "sound bank" | "import" => "studio", s => s }); } } }
                 }
             });
@@ -511,7 +511,7 @@ impl Library {
         ui.horizontal_wrapped(|ui| { let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
             if (ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.tag_buf.trim().is_empty() { let t = self.tag_buf.trim().to_string(); self.tag_buf.clear(); self.edit_meta(&keys, move |m| if !m.tags.contains(&t) { m.tags.push(t.clone()); }); } });
         ui.horizontal_wrapped(|ui| { ui.label("created in"); ui.label(RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { it.origin.clone() }).color(Color32::from_rgb(120, 220, 200)));
-            ui.menu_button("change", |ui| { for o in ["rig2d", "build", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "tracker", "daw", "import"] { if ui.button(o).clicked() { let o = o.to_string(); self.edit_meta(&keys, move |m| m.origin = o.clone()); ui.close(); } } }); });
+            ui.menu_button("change", |ui| { for o in ["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "tracker", "daw", "import"] { if ui.button(o).clicked() { let o = o.to_string(); self.edit_meta(&keys, move |m| m.origin = o.clone()); ui.close(); } } }); });
     }
 }
 

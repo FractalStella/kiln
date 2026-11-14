@@ -62,11 +62,11 @@ jobs:
         run: cargo build --release
       - name: Package
         shell: bash
-        run: cp "${{ matrix.bin }}" "${{ matrix.asset }}"
+        run: mkdir -p dist && cp "${{ matrix.bin }}" "dist/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
+          path: dist/*
 
   release:
     needs: [version, build]

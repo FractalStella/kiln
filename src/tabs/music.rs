@@ -651,7 +651,7 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
     for m in from..=to { let blk = matches!(m % 12, 1 | 3 | 6 | 8 | 10); if blk { keys.push((m, Rect::from_min_size(pos2(rc.min.x + x - 8.0, rc.min.y), vec2(16.0, 50.0)), true)); } else { keys.push((m, Rect::from_min_size(pos2(rc.min.x + x, rc.min.y), vec2(kw - 1.0, 80.0)), false)); x += kw; } }
     let mut hit = None; let pp = resp.interact_pointer_pos(); let down = ui.input(|i| i.pointer.primary_pressed()) && resp.hovered();
     if down { if let Some(pt) = pp.or(ui.input(|i| i.pointer.hover_pos())) { hit = keys.iter().filter(|k| k.2).chain(keys.iter().filter(|k| !k.2)).find(|k| k.1.contains(pt)).map(|k| k.0); } }
-    for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) { p.rect_filled(*r, 1.0, if *blk { Color32::from_rgb(30, 26, 20) } else { Color32::from_rgb(232, 222, 196) }); if !blk && m % 12 == 0 { p.text(pos2(r.min.x + 3.0, r.max.y - 9.0), Align2::LEFT_CENTER, note_name(*m), FontId::monospace(9.0), Color32::BLACK); } }
+    for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) { p.rect_filled(*r, 1.0, if *blk { Color32::from_rgb(33, 26, 25) } else { Color32::from_rgb(232, 222, 196) }); if !blk && m % 12 == 0 { p.text(pos2(r.min.x + 3.0, r.max.y - 9.0), Align2::LEFT_CENTER, note_name(*m), FontId::monospace(9.0), Color32::BLACK); } }
     hit
 }
 

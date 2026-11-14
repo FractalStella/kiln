@@ -1,7 +1,7 @@
-//! BUILD workspace: 3D level / model editor (port of the web Kiln "Build" tab).
-//!
-//! Other tabs reach the scene through [`scene_handle`]: a process-wide `Arc<RwLock<BuildScene>>` that this tab edits in place
-//! (see `build/model.rs` for the data model and its change counters). Animate keying requests are queued in [`take_key_requests`].
+//! The 3D editor, shown as two workspaces: **Model** (a general 3D modeller: meshes, edit modes, UVs, bones, painting) and
+//! **Level** (a brush-based level editor in the style of TrenchBroom: blocks and rooms, face textures, colliders, fog, lights).
+//! Same code, different tools (`Kind`), and each has its own scene: Model's is [`scene_handle`] (Animate animates it), Level's is
+//! [`level_handle`] (World lights it). See `build/model.rs` for the data model. Animate keying requests are in [`take_key_requests`].
 use super::*;
 use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -11,6 +11,18 @@ pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub 
 use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
+static LEVEL: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
+/// The level scene (Level and World edit it).
+pub fn level_handle() -> Arc<RwLock<BuildScene>> { LEVEL.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
+/// Which of the two workspaces this is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind { Model, Level }
+impl Kind {
+    /// The tools each one offers: Level draws with brushes and dresses them for the game; Model shapes, rigs and paints meshes.
+    pub fn allows(self, t: Tool) -> bool { match self {
+        Kind::Level => !matches!(t, Tool::Bone | Tool::Pose | Tool::VPaint | Tool::ModelPaint | Tool::Bevel | Tool::LoopCut | Tool::Subdivide | Tool::Mirror | Tool::Separate | Tool::Inset),
+        Kind::Model => !matches!(t, Tool::Room | Tool::Collider | Tool::Fog) } }
+}
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 /// The shared Build scene. Lock for reading from any tab; if you mutate, call `touch()` / `touch_xf()` on it.
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> { SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
@@ -30,7 +42,7 @@ struct BoneSt { head: Vec3, parent: Option<ObjId>, tail: Vec3, normal: Vec3 }
 struct Snap { label: String, scene: BuildScene }
 
 pub struct BuildTab {
-    gpu: Gpu, r: render::Renderer, handle: Arc<RwLock<BuildScene>>, sel: Sel, list_anchor: Option<ObjId>, cam: Cam, picker: picker::Picker,
+    pub(crate) kind: Kind, gpu: Gpu, r: render::Renderer, handle: Arc<RwLock<BuildScene>>, sel: Sel, list_anchor: Option<ObjId>, cam: Cam, picker: picker::Picker,
     tool: Tool, gizmo_mode: GizmoMode, local_space: bool, snap: bool, view: render::ViewOpts, active_mat: Option<MatId>, work_y: f32,
     undo: Vec<Snap>, undo_idx: usize, key: (u64, u64), initialized: bool,
     hover: render::Hover, last_hover_pos: Option<(f32, f32)>, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>, box_start: Option<egui::Pos2>, block: Option<BlockSt>, bone: Option<BoneSt>, painting: bool,
@@ -39,9 +51,11 @@ pub struct BuildTab {
     shelf_drag: Option<String>, mp: mpaint::MPaint, bevel_w: f32, selftest: u8, ghost: Option<(String, Vec<(Vec3, Vec3)>, f32)>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String, knife: Vec<Vec3>, knife_hover: Option<Vec3>, quad: bool, pane: usize, panes: [Cam; 4], iso: Option<Vec<(ObjId, bool)>>, rename: Option<String>, history: bool, list_q: String, ctrl_held: bool, pending: Option<String>, uv: uv_editor::UvState, ref_opacity: f32, grab_axis: Option<usize>, last_op: Option<tools::Modal>, soft_on: bool, soft_radius: f32, vp_ppp: f32, tweak: Option<egui::Pos2>, grab: bool, grab_req: bool, knife_press: Option<egui::Pos2>, mat_drag: Option<u32>, vp_shift: bool, modal: Option<tools::Modal>, hole: tools::HoleTool, hole_return: bool, loop_prev: Option<(((u32, u32), u64, u32), Vec<(Vec3, Vec3)>)>, subdiv_smooth: bool, col_pick: (u8, bool), merge_from: Option<u32>, merge_eps: f32, mirror_axis: usize, mirror_sym: bool,
 }
 
-pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(new_with(gpu, rs, scene_handle())) }
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { new_model(gpu, rs) }
+pub fn new_model(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(new_with(gpu, rs, scene_handle())) }
+pub fn new_level(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { let mut t = new_with(gpu, rs, level_handle()); t.kind = Kind::Level; Box::new(t) }
 fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> BuildTab {
-    BuildTab { gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
+    BuildTab { kind: Kind::Model, gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
         view: render::ViewOpts::default(), active_mat: None, work_y: 0.0, undo: vec![], undo_idx: 0, key: (0, 0), initialized: false, hover: Default::default(), last_hover_pos: None, gdrag: None, gizmo_hover: None, box_start: None, block: None, bone: None, painting: false,
         side: SideTab::Scene, toast: None, hud: String::new(), vp_rect: Rect::NOTHING, block_depth: 0.0, paint_color: [1.0, 0.9, 0.7], paint_radius: 1.2, paint_strength: 1.0, cut_n: 1, extrude_dist: 0.5, inset_t: 0.25, light_kind: "omni", clip: vec![],
         order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false }

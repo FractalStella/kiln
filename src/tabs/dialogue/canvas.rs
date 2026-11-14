@@ -7,11 +7,11 @@ use std::collections::HashMap;
 pub const HDR: f32 = 24.0;
 pub const ROW: f32 = 22.0;
 pub const PAD: f32 = 6.0;
-const BG: Color32 = Color32::from_rgb(20, 17, 13);
-const NODE_BG: Color32 = Color32::from_rgb(43, 37, 29);
-const NODE_LINE: Color32 = Color32::from_rgb(92, 80, 62);
+const BG: Color32 = Color32::from_rgb(22, 17, 16);
+const NODE_BG: Color32 = Color32::from_rgb(46, 37, 34);
+const NODE_LINE: Color32 = Color32::from_rgb(98, 78, 73);
 const BONE: Color32 = Color32::from_rgb(232, 222, 196);
-const DIM: Color32 = Color32::from_rgb(160, 148, 122);
+const DIM: Color32 = Color32::from_rgb(156, 147, 139);
 const MOSS: Color32 = Color32::from_rgb(88, 190, 98);
 const EMBER: Color32 = Color32::from_rgb(255, 138, 42);
 
@@ -186,7 +186,7 @@ impl DialogueTab {
         if z >= 0.3 {
             let mut step = 24.0 * z; while step < 14.0 { step *= 2.0; }
             let (x0, y0) = (rect.min.x + (origin.x - rect.min.x).rem_euclid(step), rect.min.y + (origin.y - rect.min.y).rem_euclid(step));
-            let dot = Color32::from_rgb(58, 48, 37); let mut y = y0;
+            let dot = Color32::from_rgb(60, 48, 45); let mut y = y0;
             while y < rect.max.y { let mut x = x0; while x < rect.max.x { painter.rect_filled(Rect::from_min_size(pos2(x, y), vec2(2.0, 2.0)), 0.0, dot); x += step; } y += step; }
         }
         let view = rect.expand(80.0);
@@ -197,7 +197,7 @@ impl DialogueTab {
                 let (a, b) = (w2s(port_pos(n, k)), w2s(in_pos(&g.nodes[ti])));
                 if !Rect::from_two_pos(a, b).expand(60.0 * z).intersects(view) { continue; }
                 let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
-                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(Self::wire_pts(a, b, z), false, Color32::TRANSPARENT, Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { Color32::from_rgb(181, 169, 141) })));
+                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(Self::wire_pts(a, b, z), false, Color32::TRANSPARENT, Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { Color32::from_rgb(178, 168, 158) })));
                 wires += 1;
             }
         }
@@ -253,7 +253,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     match n.ty {
         Ty::Line => {
             let ch = d.character(&n.speaker); let face = Rect::from_min_size(pos2(tx, body_y + 2.0 * z), vec2(40.0, 40.0) * z);
-            txt.rect_filled(face, 0.0, Color32::from_rgb(58, 50, 39));
+            txt.rect_filled(face, 0.0, Color32::from_rgb(61, 49, 46));
             if let Some(id) = ch.and_then(|c| c.portraits.iter().find(|p| p.name == n.expression).or_else(|| c.portraits.iter().find(|p| p.tex.is_some()))).and_then(|p| p.tex).and_then(|t| images.tex(ctx, t)) { txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
             txt.rect_stroke(face, 0.0, Stroke::new(2.0, NODE_LINE), egui::StrokeKind::Inside);
             txt.text(pos2(tx + 48.0 * z, body_y + 8.0 * z), Align2::LEFT_CENTER, ch.map(|c| c.name.as_str()).unwrap_or("(narrator)"), f(12.0), ch.and_then(|c| hex_color(&c.color)).unwrap_or(BONE));
@@ -273,7 +273,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     }
     for i in 0..n.port_count() {
         let y = r.min.y + (port_pos(n, i).y - n.y) * z;
-        if i > 0 || text_h(n) > 0.0 { txt.line_segment([pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)], Stroke::new(1.0, Color32::from_rgb(64, 55, 43))); }
+        if i > 0 || text_h(n) > 0.0 { txt.line_segment([pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)], Stroke::new(1.0, Color32::from_rgb(67, 53, 50))); }
         let label = match n.ty { Ty::Condition => if i == 0 { "true".to_string() } else { "false".to_string() }, Ty::Choice => { let o = &n.options[i]; if o.text.is_empty() { "(empty)".into() } else { trunc(&o.text, 30) } } Ty::Random => format!("w {}", num_text(n.outs[i].weight)), _ => "next".into() };
         txt.text(pos2(r.min.x + 10.0 * z, y), Align2::LEFT_CENTER, label, f(11.0), BONE);
     }

@@ -12,7 +12,7 @@ pub mod preview;
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let mut view = render::ViewOpts::default(); view.game = true; view.grid = false;
-    Box::new(WorldTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cam: Cam::default(), through: None, view, transient: HelperGeo::default(), sel: Sel::default(), picker: build::picker::Picker::default(), marq: None,
+    Box::new(WorldTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::level_handle(), cam: Cam::default(), through: None, view, transient: HelperGeo::default(), sel: Sel::default(), picker: build::picker::Picker::default(), marq: None,
         undo: vec![], undo_idx: 0, key: (0, 0), dirty: false, msg: String::new(), show_tres: false, framed: false })
 }
 
@@ -175,7 +175,7 @@ impl Tab for WorldTab {
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
             self.select(ui, rect, &resp, scene);
-            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Build.", &["Start a level in Build"]) == Some(0) { crate::tabs::request_tab("build"); } }
+            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Level.", &["Start a level in Build"]) == Some(0) { crate::tabs::request_tab("build"); } }
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());

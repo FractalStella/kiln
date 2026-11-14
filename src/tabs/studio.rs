@@ -421,8 +421,8 @@ impl Studio {
     }
 
     fn record_view(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("st_script").default_size(300.0).size_range(225.0..=450.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.script_panel(ui)));
-        egui::Panel::right("st_chain").default_size(330.0).size_range(247.5..=495.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right").show(ui, |ui| self.chain_panel(ui)); }));
+        egui::Panel::left("st_script").default_size(304.0).size_range(229.0..=450.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.script_panel(ui)));
+        egui::Panel::right("st_chain").default_size(376.0).size_range(320.0..=520.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right").show(ui, |ui| self.chain_panel(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(8.0)).show(ui, |ui| {
             self.prompter(ui); ui.add_space(6.0); self.transport(ui); ui.add_space(6.0); self.take_area(ui);
             if let Some(t) = self.count_until { let r = ui.max_rect(); let left = t.saturating_duration_since(Instant::now()).as_secs_f32().ceil(); ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{left}"), FontId::proportional(140.0), GOLD.gamma_multiply(0.8)); ui.ctx().request_repaint(); }
@@ -431,7 +431,7 @@ impl Studio {
 
     fn clips_view(&mut self, ui: &mut egui::Ui) {
         let ids = self.studio_sounds(); let folders = bank().folders();
-        egui::Panel::left("st_folders").default_size(220.0).size_range(165.0..=330.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+        egui::Panel::left("st_folders").default_size(224.0).size_range(169.0..=330.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             ui.label(RichText::new("Folders").strong());
             if ui.selectable_label(self.folder.is_none(), "All").clicked() { self.folder = None; }
             egui::ScrollArea::vertical().id_salt("st_fold").show(ui, |ui| { for f in &folders { let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
@@ -538,7 +538,7 @@ impl Tab for Studio {
         egui::Panel::top("st_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
         match self.view {
             View::Record => self.record_view(ui),
-            View::Clips => { egui::Panel::right("st_chain2").default_size(330.0).size_range(247.5..=495.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right2").show(ui, |ui| self.chain_panel(ui)); })); self.clips_view(ui); }
+            View::Clips => { egui::Panel::right("st_chain2").default_size(376.0).size_range(320.0..=520.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right2").show(ui, |ui| self.chain_panel(ui)); })); self.clips_view(ui); }
             View::Bank => { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui)); flush_status(&mut self.bank_ed.status); }
         }
         self.confirm(&ctx); self.save_prefs(); flush_status(&mut self.status);

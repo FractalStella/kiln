@@ -72,7 +72,7 @@ pub fn apply_meta(items: &mut [Item], meta: &mut HashMap<String, Meta>) {
     let bank: Vec<(String, String, Vec<String>, String)> = { let b = crate::sfx::bank(); b.sounds.iter().map(|s| (s.name.clone(), s.folder.clone(), s.tags.clone(), s.origin.clone())).collect() };
     for it in items.iter_mut() {
         it.uid = match &it.prov { Some(p) => format!("{}:{}:{}", it.kind.tag(), p.source, it.name), None => format!("{}:{}", it.kind.tag(), it.name) };
-        let auto = match it.key { Key::Tex(id) => crate::tabs::texture_origin(id).unwrap_or_default(), Key::Mat(_) | Key::Model(_) => "build".into(), Key::File(_) => "import".into(), Key::Prov(_) => it.prov.as_ref().map(|p| p.source.clone()).unwrap_or_default() };
+        let auto = match it.key { Key::Tex(id) => crate::tabs::texture_origin(id).unwrap_or_default(), Key::Mat(_) | Key::Model(_) => "model".into(), Key::File(_) => "import".into(), Key::Prov(_) => it.prov.as_ref().map(|p| p.source.clone()).unwrap_or_default() };
         let m = meta.entry(it.uid.clone()).or_insert_with(|| { let mut m = Meta::default(); if it.kind == Kind::Audio { if let Some(b) = bank.iter().find(|b| b.0 == it.name) { m.folder = b.1.clone(); m.tags = b.2.clone(); if !b.3.is_empty() { m.origin = b.3.clone(); } } } m });
         if m.origin.is_empty() && !auto.is_empty() { m.origin = auto.clone(); }
         it.origin = if m.origin.is_empty() { auto } else { m.origin.clone() }; it.folder = m.folder.clone(); it.category = m.category.clone(); it.tags = m.tags.clone();

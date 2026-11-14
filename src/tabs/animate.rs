@@ -246,7 +246,7 @@ impl AnimateTab {
         ui.horizontal(|ui| { ui.label("Objects"); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter").desired_width(100.0)); });
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
-        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Build something first - objects from Build appear here.").color(crate::theme::BONE2)); if ui.button("Open Build").clicked() { crate::tabs::request_tab("build"); } return; }
+        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Model something first: objects from Model appear here.").color(crate::theme::BONE2)); if ui.button("Open Model").clicked() { crate::tabs::request_tab("model"); } return; }
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
         let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
@@ -332,7 +332,7 @@ impl AnimateTab {
     fn timeline(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         const LW: f32 = 190.0; const RH: f32 = 20.0; const TOP: f32 = 24.0;
         let avail = ui.available_size(); let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect); let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(18, 16, 13));
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
         let Some(a) = self.anim(real).cloned() else { painter.text(rect.min + vec2(20.0, 30.0), egui::Align2::LEFT_TOP, "No clip - press + to create one, then pose objects to key them.", egui::FontId::proportional(13.0), Color32::from_gray(150)); return };
         // rows: animated objects + selected objects (scene order)
         let mut ids: Vec<ObjId> = a.tracks.keys().copied().chain(self.sel.objs.iter().copied()).filter(|i| real.obj(*i).is_some()).collect(); ids.sort_by_key(|i| real.idx(*i)); ids.dedup();
@@ -345,17 +345,17 @@ impl AnimateTab {
         let sc0 = self.tl_scroll; let t2x = |t: f32| x0 + (t - sc0) * pps; let x2t = |x: f32| (x - x0) / pps + sc0;
         let row_y = |i: usize| rect.top() + TOP + i as f32 * RH;
         // background: ruler, clip end
-        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, Color32::from_rgb(26, 22, 18));
+        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, Color32::from_rgb(29, 23, 21));
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max), 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 18));
         let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
-        let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(40, 33, 26))); painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } t += step; }
+        let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(41, 33, 31))); painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } t += step; }
         // rows + keys
         let sel_objs: HashSet<ObjId> = self.sel.objs.iter().copied().collect(); let mut key_px: Vec<(egui::Pos2, usize, KeyId)> = vec![];
         let lane_h = crate::sfx::ui::LANE_H; let vis_rows = ((rect.height() - TOP - lane_h) / RH).ceil() as usize + 1;
         for (ri, (id, ch)) in rows.iter().enumerate().take(vis_rows) {
             let y = row_y(ri); let Some(o) = real.obj(*id) else { continue }; let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
-            if ch.is_none() { painter.rect_filled(rr, 0.0, Color32::from_rgb(37, 31, 25)); }
-            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, Color32::from_rgb(42, 35, 27)));
+            if ch.is_none() { painter.rect_filled(rr, 0.0, Color32::from_rgb(39, 31, 29)); }
+            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, Color32::from_rgb(44, 35, 33)));
             let lab = painter.with_clip_rect(Rect::from_min_size(pos2(rect.left(), y), vec2(LW, RH)));
             match ch { None => { lab.text(pos2(rect.left() + 8.0, y + RH / 2.0), egui::Align2::LEFT_CENTER, &o.name, egui::FontId::monospace(11.0), if sel_objs.contains(id) { Color32::from_rgb(255, 106, 26) } else { Color32::from_rgb(232, 222, 196) }); }
                 Some(c) => { lab.text(pos2(rect.left() + 22.0, y + RH / 2.0), egui::Align2::LEFT_CENTER, c.label(), egui::FontId::monospace(10.5), Color32::from_gray(140)); } }
@@ -364,7 +364,7 @@ impl AnimateTab {
                 let col = if on { Color32::from_rgb(185, 227, 75) } else if ch.is_none() { Color32::from_rgb(168, 68, 15) } else if k.e == Ease::Step { Color32::from_rgb(110, 170, 240) } else { Color32::from_rgb(255, 106, 26) };
                 painter.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)], col, Stroke::new(1.0, Color32::from_black_alpha(160)))); key_px.push((p, ri, kid)); }
         }
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(26, 22, 18)); painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(10.0), Color32::from_gray(120));
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(29, 23, 21)); painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(10.0), Color32::from_gray(120));
         // playhead
         let px = t2x(self.time); if px >= rect.left() + LW - 1.0 && px <= rect.right() { painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75))); painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, Color32::from_rgb(185, 227, 75)); painter.text(pos2(px, rect.top() + 8.0), egui::Align2::CENTER_CENTER, format!("{:.2}", self.time), egui::FontId::monospace(10.0), Color32::BLACK); }
         // Sounds lane along the bottom (same time axis)
@@ -428,7 +428,7 @@ impl Tab for AnimateTab {
         self.sfx_was = self.playing;
         self.apply_pose(real);
         egui::Panel::bottom("anim_tl").resizable(true).default_size(250.0).frame(crate::theme::card()).show(ui, |ui| { self.toolbar(ui, real); ui.separator(); self.timeline(ui, real); });
-        egui::Panel::left("anim_objs").default_size(200.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.outliner(ui, real)));
+        egui::Panel::left("anim_objs").default_size(208.0).size_range(188.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.outliner(ui, real)));
         egui::Panel::right("anim_insp").default_size(300.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real))));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport(ui, real, cx));
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) { self.commit(real); }

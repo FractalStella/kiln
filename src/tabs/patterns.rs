@@ -517,7 +517,7 @@ impl PatternsTab {
         egui::Panel::top("pd_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal(|ui| {
             if ui.button("Recentre (F)").clicked() { self.d.fit = true; } ui.checkbox(&mut self.cube_on, "3D cube"); ui.separator(); let n = self.d.n;
             ui.weak(format!("{n}x{n} tile · {} · zoom {:.1}x", SYMS[self.d.sym].1, self.d.zoom)).on_hover_text("Wheel zooms, middle-drag or Space+drag pans, hold Alt or I to pick a color"); }); });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(23, 18, 17))).show(ui, |ui| {
             let cw = 260.0f32; let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_d.graph.clone(), self.anim_d.t, self.cube_on);
             ui.horizontal_top(|ui| {
                 // the cube shows the baked texture, so the half-drop / brick layout is visible on it
@@ -546,7 +546,7 @@ impl PatternsTab {
         if panning && resp.dragged() { d.pan += resp.drag_delta(); }
         let z = d.zoom; let origin = rect.center() + d.pan - vec2(nf * z / 2.0, nf * z / 2.0); let ts = nf * z;
         // checker under transparency, then the tiles
-        let cs = 24.0; let (c0, c1) = (Color32::from_rgb(43, 37, 29), Color32::from_rgb(52, 45, 35));
+        let cs = 24.0; let (c0, c1) = (Color32::from_rgb(46, 37, 34), Color32::from_rgb(56, 44, 41));
         let (gx0, gy0) = (((rect.min.x - origin.x) / cs).floor() as i32, ((rect.min.y - origin.y) / cs).floor() as i32);
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 { for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 { painter.rect_filled(Rect::from_min_size(origin + vec2(i as f32 * cs, j as f32 * cs), vec2(cs, cs)), 0.0, if (i + j) & 1 == 0 { c0 } else { c1 }); } }
         let (i0, j0) = (((rect.min.x - origin.x) / ts).floor() as i32 - 1, ((rect.min.y - origin.y) / ts).floor() as i32 - 1);
@@ -689,7 +689,7 @@ impl PatternsTab {
             ui.separator(); if let Some(r) = &self.g.res { ui.weak(if crate::theme::dev() { format!("{}x{} tile - {:.1} ms GPU", r.w, r.h, self.g.ms) } else { format!("{}x{} tile", r.w, r.h) }); }
         }); });
         if self.g.dirty { self.gen_render(cx); }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(23, 18, 17))).show(ui, |ui| {
             let cw = 280.0f32; let mut side = ui::fit_side(ui, 8.0); if self.cube_on { side = side.min(ui.available_width() - cw - 24.0).max(96.0); }
             let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at, on) = (self.anim_g.graph.clone(), self.anim_g.t, self.cube_on);
             ui.horizontal_top(|ui| {

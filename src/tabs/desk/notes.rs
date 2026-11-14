@@ -1,0 +1,120 @@
+//! Notes: a notebook of Markdown notes that link to each other with [[Note name]], with backlinks, #tags and full-text search.
+use crate::{tabs::{fd, notify, office::md, Level, Tab, TabCtx}, theme};
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
+struct Note { title: String, folder: String, text: String, pinned: bool }
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
+struct Doc { notes: Vec<Note> }
+
+/// Names inside [[ ]] in a text, in order, without repeats.
+pub fn links(text: &str) -> Vec<String> { let mut out: Vec<String> = vec![]; let mut rest = text; while let Some(a) = rest.find("[[") { let Some(b) = rest[a + 2..].find("]]") else { break }; let n = rest[a + 2..a + 2 + b].trim(); if !n.is_empty() && !n.contains('\n') && !out.iter().any(|x| x.eq_ignore_ascii_case(n)) { out.push(n.to_string()); } rest = &rest[a + 2 + b + 2..]; } out }
+/// #tags in a text (a # followed directly by letters or digits; "# Heading" is not a tag).
+pub fn tags(text: &str) -> Vec<String> { let mut out: Vec<String> = vec![]; for w in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '(' | ')')) { if let Some(t) = w.strip_prefix('#') { let t = t.to_lowercase(); if !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') && !t.chars().all(|c| c.is_ascii_digit()) && !out.contains(&t) { out.push(t); } } } out }
+
+pub struct Notes { doc: Doc, seen: Doc, rev: u64, cur: usize, search: String, tag: Option<String>, view: u8, todo: Vec<&'static str> }
+pub fn new() -> Box<dyn Tab> { Box::new(Notes::fresh()) }
+impl Notes {
+    fn fresh() -> Notes { Notes { doc: Doc::default(), seen: Doc::default(), rev: 0, cur: 0, search: String::new(), tag: None, view: 1, todo: vec![] } }
+    fn find(&self, title: &str) -> Option<usize> { self.doc.notes.iter().position(|n| n.title.trim().eq_ignore_ascii_case(title.trim())) }
+    /// Open the note with this title, making it first if there is none.
+    fn open(&mut self, title: &str) { self.cur = match self.find(title) { Some(i) => i, None => { let folder = self.doc.notes.get(self.cur).map_or_else(String::new, |n| n.folder.clone()); self.doc.notes.push(Note { title: title.trim().to_string(), folder, ..Note::default() }); self.doc.notes.len() - 1 } }; }
+    fn backlinks(&self, i: usize) -> Vec<usize> { let Some(t) = self.doc.notes.get(i).map(|n| n.title.clone()) else { return vec![] }; (0..self.doc.notes.len()).filter(|k| *k != i && links(&self.doc.notes[*k].text).iter().any(|l| l.eq_ignore_ascii_case(t.trim()))).collect() }
+    fn shown(&self) -> Vec<usize> {
+        let f = self.search.trim().to_lowercase();
+        let mut v: Vec<usize> = (0..self.doc.notes.len()).filter(|i| { let n = &self.doc.notes[*i]; (f.is_empty() || n.title.to_lowercase().contains(&f) || n.text.to_lowercase().contains(&f)) && self.tag.as_ref().is_none_or(|t| tags(&n.text).contains(t)) }).collect();
+        v.sort_by_key(|i| { let n = &self.doc.notes[*i]; (!n.pinned, n.folder.to_lowercase(), n.title.to_lowercase()) }); v
+    }
+    fn run(&mut self, what: &str) {
+        match what {
+            "new" => { let mut k = 1; let name = loop { let t = if k == 1 { "New note".to_string() } else { format!("New note {k}") }; if self.find(&t).is_none() { break t; } k += 1; }; self.open(&name); }
+            "delete" => { if self.cur < self.doc.notes.len() { self.doc.notes.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
+            "import" => fd::pick_folder("notes_dir", || rfd::FileDialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")),
+            "export" => { let notes = self.doc.notes.clone(); fd::save_into(|| rfd::FileDialog::new().set_title("Folder to write the notes into, one .md each"), move |dir| {
+                for n in &notes { let name: String = n.title.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); let d = if n.folder.trim().is_empty() { dir.to_path_buf() } else { dir.join(n.folder.trim()) };
+                    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?; std::fs::write(d.join(format!("{}.md", if name.trim().is_empty() { "note" } else { name.trim() })), &n.text).map_err(|e| e.to_string())?; }
+                Ok(format!("Wrote {} notes to {}", notes.len(), dir.display())) }); }
+            _ => {}
+        }
+    }
+    fn import_dir(&mut self, root: &std::path::Path) {
+        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u8) { if depth > 6 { return; } if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out, depth + 1); } else if p.extension().is_some_and(|x| x == "md" || x == "markdown" || x == "txt") { out.push(p); } } } }
+        let mut files = vec![]; walk(root, &mut files, 0); files.sort(); let mut n = 0;
+        for p in files { let Ok(text) = std::fs::read_to_string(&p) else { continue }; let title = p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().to_string()); let folder = p.parent().and_then(|d| d.strip_prefix(root).ok()).map_or_else(String::new, |d| d.display().to_string());
+            match self.find(&title) { Some(i) => self.doc.notes[i].text = text, None => self.doc.notes.push(Note { title, folder, text, pinned: false }) } n += 1; }
+        notify(if n > 0 { Level::Success } else { Level::Warn }, if n > 0 { format!("Added {n} notes from {}", root.display()) } else { "No .md or .txt files in that folder".to_string() });
+    }
+}
+impl Tab for Notes {
+    fn id(&self) -> &'static str { "notes" }
+    fn title(&self) -> &'static str { "NOTES" }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if let Some(d) = fd::take("notes_dir") { self.import_dir(&d); }
+        self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1)); let mut go: Option<String> = None;
+        egui::Panel::left("notes_left").default_size(230.0).size_range(170.0..=380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            ui.horizontal(|ui| { if ui.button("+ Note").clicked() { self.todo.push("new"); } ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search every note").desired_width(f32::INFINITY)); });
+            let mut all: BTreeMap<String, usize> = BTreeMap::new(); for n in &self.doc.notes { for t in tags(&n.text) { *all.entry(t).or_default() += 1; } }
+            if !all.is_empty() { ui.horizontal_wrapped(|ui| { for (t, n) in &all { let on = self.tag.as_ref() == Some(t); if ui.selectable_label(on, egui::RichText::new(format!("#{t} {n}")).small()).clicked() { self.tag = if on { None } else { Some(t.clone()) }; } } }); }
+            ui.separator();
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let shown = self.shown(); let mut folder: Option<String> = None; let f = self.search.trim().to_lowercase();
+                if self.doc.notes.is_empty() { ui.label(egui::RichText::new("No notes yet. Press + Note, or import a folder of Markdown files from the menu on the right.").color(theme::BONE2)); }
+                for i in shown { let n = &self.doc.notes[i];
+                    let head = if n.pinned { "Pinned".to_string() } else if n.folder.trim().is_empty() { "Notes".to_string() } else { n.folder.clone() };
+                    if folder.as_ref() != Some(&head) { ui.add_space(5.0); ui.label(egui::RichText::new(&head).small().color(theme::BONE3)); folder = Some(head); }
+                    if ui.selectable_label(i == self.cur, if n.title.trim().is_empty() { "Untitled" } else { n.title.as_str() }).clicked() { self.cur = i; }
+                    if !f.is_empty() { if let Some(at) = n.text.to_lowercase().find(&f) { let a = n.text[..at.min(n.text.len())].char_indices().rev().nth(24).map_or(0, |x| x.0); let snip: String = n.text[a..].chars().take(70).collect(); ui.label(egui::RichText::new(snip.replace('\n', " ")).small().color(theme::BONE3)); } }
+                }
+            });
+        }));
+        if self.doc.notes.is_empty() {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Start with + Note").color(theme::BONE3)); }); });
+        } else {
+            let (out, back) = (links(&self.doc.notes[self.cur].text), self.backlinks(self.cur)); let my_tags = tags(&self.doc.notes[self.cur].text);
+            egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(8.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); };
+                let n = &mut self.doc.notes[self.cur];
+                ui.label(egui::RichText::new("Folder").color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY)); ui.checkbox(&mut n.pinned, "Pinned to the top");
+                head(ui, "Links from this note"); if out.is_empty() { ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::BONE3)); }
+                for l in &out { let exists = self.find(l).is_some(); if ui.link(egui::RichText::new(l).color(if exists { theme::EMBER_HI } else { theme::BONE2 })).on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" }).clicked() { go = Some(l.clone()); } }
+                head(ui, "Mentioned in"); if back.is_empty() { ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::BONE3)); }
+                for i in &back { let t = self.doc.notes[*i].title.clone(); if ui.link(&t).clicked() { go = Some(t); } }
+                if !my_tags.is_empty() { head(ui, "Tags"); ui.horizontal_wrapped(|ui| { for t in &my_tags { if ui.link(format!("#{t}")).clicked() { self.tag = Some(t.clone()); } } }); }
+                head(ui, "Notebook"); if ui.button("Import a folder…").on_hover_text("Adds every .md / .txt file below a folder; sub-folders become folders here").clicked() { self.todo.push("import"); }
+                if ui.button("Export as files…").on_hover_text("Writes every note as its own .md file").clicked() { self.todo.push("export"); } if ui.button("Delete this note").clicked() { self.todo.push("delete"); }
+            }); }));
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(16, 10))).show(ui, |ui| {
+                ui.horizontal(|ui| { let n = &mut self.doc.notes[self.cur]; for (i, l) in ["Write", "Both", "Read"].iter().enumerate() { ui.selectable_value(&mut self.view, i as u8, *l); }
+                    ui.add(egui::TextEdit::singleline(&mut n.title).hint_text("Title").desired_width(f32::INFINITY).frame(egui::Frame::NONE).font(egui::FontId::new(18.0, theme::semibold()))); });
+                ui.separator();
+                let cur = self.cur; let edit = |ui: &mut egui::Ui, s: &mut Self| { egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::TextEdit::multiline(&mut s.doc.notes[cur].text).desired_width(f32::INFINITY).desired_rows(26).frame(egui::Frame::NONE).font(egui::FontId::monospace(13.5)).hint_text("Markdown. [[Another note]] links, #tag tags")); }); };
+                let read = |ui: &mut egui::Ui, s: &Self| { egui::ScrollArea::vertical().id_salt("notes_read").auto_shrink([false, false]).show(ui, |ui| { let t = s.doc.notes[cur].text.replace("[[", "**").replace("]]", "**"); md::show(ui, &md::parse(&t), &md::Look { size: 14.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK2 }); }); };
+                match self.view { 0 => edit(ui, self), 2 => read(ui, self), _ => { ui.columns(2, |c| { edit(&mut c[0], self); read(&mut c[1], self); }); } }
+            });
+        }
+        if let Some(t) = go { self.open(&t); }
+        for t in std::mem::take(&mut self.todo) { self.run(t); }
+        if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
+    }
+    fn help(&self) -> &'static str { "Notes are Markdown. [[Another note]] links to a note; clicking a link that has no note yet creates it\n\"Mentioned in\" lists the notes that link to the open one\n#word anywhere in a note is a tag; click a tag at the top of the list to see only its notes\nSearch looks through every note's title and text\nFolder groups notes in the list; Pinned keeps one at the top\nImport a folder adds its .md files (an Obsidian vault works); Export writes one .md per note" }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { vec![] } else { vec![("notes.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())] } }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.doc = e.get("notes.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.doc.clone(); self.rev += 1; self.cur = 0; }
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Notes { rev, ..Notes::fresh() }; true }
+    fn revision(&self) -> Option<u64> { Some(self.rev) }
+    fn commands(&self) -> Vec<(String, String)> { [("New note", "new"), ("Import a folder of notes", "import"), ("Export notes as files", "export")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if let Some(t) = ["new", "import", "export"].iter().find(|t| **t == id) { self.todo.push(t); } }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn links_tags_and_backlinks() {
+        assert_eq!(links("see [[Town]] and [[ the inn ]], again [[town]] [[]] [[open"), vec!["Town", "the inn"]);
+        assert_eq!(tags("# Heading\n#lore and #Quest-1, not #123 or a#b (#lore)"), vec!["lore", "quest-1"]);
+        let mut n = Notes::fresh(); n.run("new"); n.run("new"); assert_eq!(n.doc.notes[1].title, "New note 2"); n.doc.notes[0].text = "go to [[Town]] #lore".into(); n.cur = 0;
+        n.open("town"); assert_eq!((n.doc.notes.len(), n.cur), (3, 2)); assert_eq!(n.backlinks(2), vec![0]); n.open("TOWN"); assert_eq!(n.doc.notes.len(), 3);
+        n.tag = Some("lore".into()); assert_eq!(n.shown(), vec![0]); n.tag = None; n.search = "town".into(); assert_eq!(n.shown().len(), 2);
+    }
+}

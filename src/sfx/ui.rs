@@ -31,7 +31,7 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
     // pills
     let mut hits: Vec<(Rect, u32)> = vec![];
     for e in evs.iter() { let x = t2x(e.t); let nm = name_of(e.sound); let c = sound_color(e.sound);
-        let g = p.layout_no_wrap(nm, egui::FontId::proportional(10.0), Color32::from_rgb(20, 16, 12)); let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
+        let g = p.layout_no_wrap(nm, egui::FontId::proportional(10.0), Color32::from_rgb(22, 17, 16)); let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 })); p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));
         if st.sel == Some(e.id) { p.rect_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Outside); }
         p.galley(r.min + vec2(6.0, (r.height() - g.size().y) / 2.0), g, Color32::BLACK); hits.push((r, e.id)); }

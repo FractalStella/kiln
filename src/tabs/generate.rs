@@ -123,7 +123,7 @@ impl GenerateTab {
             ui.separator(); let s = self.size; ui.weak(if crate::theme::dev() { format!("{} - {s}x{s} - seed {} - {:.1} ms GPU", self.def().name, self.seed, self.render_ms) } else { format!("{} · {s}x{s} · seed {}", self.def().name, self.seed) });
         }); });
         if self.dirty { self.render(); }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 17, 14))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(23, 18, 17))).show(ui, |ui| {
             let cw = 280.0f32; let mut side = ui::fit_side(ui, 8.0); if self.cube_on { side = side.min(ui.available_width() - cw - 24.0).max(96.0); }
             let (cube, rs, lab, o) = (&mut self.cube, &self.rs, &self.lab, &mut self.cube_o); let (graph, at) = (self.anim.graph.as_ref(), self.anim.t); let on = self.cube_on;
             ui.horizontal_top(|ui| {

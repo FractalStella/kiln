@@ -180,7 +180,9 @@ impl Rig2d {
     /// Shown in the canvas while no file is loaded.
     pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect(); let loading = self.loading.as_ref().map(|l| l.0.clone());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center() - vec2(0.0, 30.0), vec2(520.0f32.min(rect.width() - 24.0), 420.0))), |ui| {
+        // centred, but never above the top of the canvas when the window is short
+        let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0); let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });

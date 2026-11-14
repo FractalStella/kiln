@@ -242,7 +242,7 @@ impl Paint {
                 for (id, name, w, h) in list {
                     let sel = self.cur == Some(id);
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-                    let bg = if sel { Color32::from_rgb(70, 52, 30) } else if resp.hovered() { Color32::from_gray(44) } else { Color32::from_gray(30) };
+                    let bg = if sel { Color32::from_rgb(66, 53, 49) } else if resp.hovered() { Color32::from_gray(44) } else { Color32::from_gray(30) };
                     ui.painter().rect_filled(r, 3.0, bg);
                     if let Some((_, th)) = self.thumbs.get(&id) { let s = th.size_vec2(); let k = (36.0 / s.x.max(s.y)).min(36.0 / s.x.max(s.y)); let ir = ERect::from_center_size(pos2(r.min.x + 22.0, r.center().y), s * k); ui.painter().rect_filled(ir, 0.0, Color32::from_gray(60)); ui.painter().image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                     ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 5.0), egui::Align2::LEFT_TOP, &name, egui::FontId::proportional(13.0), Color32::from_gray(225));
@@ -439,7 +439,7 @@ impl Paint {
     fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect;
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
-        let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(11, 10, 8));
+        let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
         let Some(d) = doc.as_mut() else { painter.text(rect.center(), egui::Align2::CENTER_CENTER, "Create a texture with + New (or drop an image)", egui::FontId::proportional(15.0), Color32::GRAY); return };
         if self.fit_pending { self.fit(d); self.fit_pending = false; }
         // ---- input

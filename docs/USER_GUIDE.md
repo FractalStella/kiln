@@ -22,6 +22,7 @@ Drop a file on the window to import it. Change the interface size with **Ctrl +*
 | Shaders | Stack shader effects, or build full-screen effects with Screen FX |
 | Anim nodes | Animate a texture with a node graph |
 | Dialogue | Write branching conversations and playtest them |
+| Font | Make a font: draw each character with the brushes, or export a template, fill it in on paper or in a paint program and import it. Exports `.ttf` |
 | Studio | Record voice lines from a script, clean them up and cut clips |
 | Tracker | Write chiptune music in a pattern grid |
 | DAW | Arrange instrument and audio tracks, with a mixer |
@@ -42,3 +43,28 @@ Rig 2D also exports `.glb`, sprite sheets, PNG frames, GIF and APNG. Video expor
 
 ## Third-party software
 See File > About Kiln for open source licenses.
+
+## The suite: launcher and modules
+`kiln-native` opens the launcher. It lists the modules you have, each with its recent files, and a "Download modules" list for the
+rest. Every module is its own program with its own file type: Rig `.krig`, Build `.kbuild`, Animate `.kanim`, Paint `.kpaint`,
+Texture `.ktex`, Story `.kstory`, Fonts `.kfont`, Audio `.kaudio`, Assets `.kassets`, Scribe `.kscribe`, Present `.kslides`,
+Database `.kdata`. Older `.kiln` projects open in any module, which takes its own part.
+
+- **Scribe**: documents in Markdown with a live page, page header and footer, export to Markdown or a printable web page.
+- **Present**: Markdown slides, four colour themes, F5 to present, export as one web page.
+- **Database**: sheets of cells, formulas (`=SUM(A1:A9)`, `=B2*1.2`, AVG, MIN, MAX, COUNT), sort, filter, CSV in and out.
+- **Board** (`.kboard`): task columns, drag cards, labels, due dates, checklists, list view, CSV export.
+- **Notes** (`.knotes`): Markdown notes linked with `[[Name]]`, backlinks, `#tags`, search, folder import / export.
+- **Mind** (`.kmind`): endless canvas of notes and shapes with arrows; Tab adds a child, Enter a sibling, Tidy lays it out; SVG and outline export.
+- **Pixel** (`.kpixel`): pixel art with layers, frames, onion skin, palettes, mirror; PNG, sprite sheet and GIF export.
+- **Cut** (`.kcut`): video timeline with one video track, two sound tracks and titles; split, fade, volume; MP4 export. Needs `ffmpeg` installed.
+
+### 3D split, and new modules (2026-11-14)
+- **Model** (`.kmodel`): the 3D modeller (meshes, vertex / edge / face editing, UVs, bones, painting). Animate animates what you model here.
+- **Level** (`.klevel`, opens old `.kbuild`): the brush level editor (blocks, rooms, face textures, colliders, fog, lights), with World for lighting.
+- **Particles** (`.kfx`): 2D effects from layered emitters, presets, live preview; export to Godot CPUParticles2D, sprite sheet, GIF.
+- **Tiles** (`.ktiles`): tile maps with layers, stamps, fill, box, solid tiles; export to Godot TileMapLayer, PNG, JSON, CSV.
+- **Ref** (`.kref`): reference board with paste, flip, turn, greyscale, notes, colour picking and "Keep Kiln on top".
+- **Rooms** (`.kroom`): furnish a room and render a visual novel background (camera angles, day / evening / night, lamps).
+- **Foley** (`.kfoley`): sound library with import, recording, trim, fades, tags, ratings; export WAV or send to the sound bank.
+- **Playtest** (`.kplay`): bug and feedback reports with screenshots; send them to the Board as cards; export Markdown or CSV.

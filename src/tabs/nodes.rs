@@ -52,13 +52,13 @@ impl NodesTab {
         sc.show(ui, &mut scene, |ui| {
             let ptr = ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
             // wires first
-            for n in &g.nodes { let ty = n.ty; for port in 0..anim::ndef(ty).inputs.len() { if let Some(s) = n.inp[port] { if g.node(s).is_some() { wire(ui.painter(), out_pos(g, s), in_pos(g, n.id, port), Stroke::new(3.0, Color32::from_rgb(190, 180, 160))); } } } }
+            for n in &g.nodes { let ty = n.ty; for port in 0..anim::ndef(ty).inputs.len() { if let Some(s) = n.inp[port] { if g.node(s).is_some() { wire(ui.painter(), out_pos(g, s), in_pos(g, n.id, port), Stroke::new(3.0, Color32::from_rgb(189, 178, 168))); } } } }
             if let (Some(l), Some(p)) = (&link, ptr) { wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT)); }
             let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect(); let mut remove = None; let mut connect: Option<(u32, usize, u32)> = None; let mut cut: Option<(u32, usize)> = None; let mut start: Option<u32> = None;
             for id in ids {
                 let (n_in, _, plot, _) = node_rows(g, id); let h = node_h(g, id); let (x, y, ty) = { let n = g.node(id).unwrap(); (n.x, n.y, n.ty) }; let d = anim::ndef(ty);
                 let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
-                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, Color32::from_black_alpha(90)); ui.painter().rect_filled(r, 3.0, Color32::from_rgb(34, 30, 25));
+                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, Color32::from_black_alpha(90)); ui.painter().rect_filled(r, 3.0, Color32::from_rgb(38, 30, 28));
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 ui.painter().rect_stroke(r, 3.0, Stroke::new(if sel == Some(id) { 3.0 } else { 1.5 }, if sel == Some(id) { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }), egui::StrokeKind::Outside);
@@ -95,7 +95,7 @@ impl NodesTab {
                 for (j, pd) in d.params.iter().enumerate() { if bound.contains(&j) { continue; }
                     ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, pd.label, egui::FontId::proportional(11.0), Color32::from_gray(190));
                     let mut v = g.node(id).unwrap().p[j]; let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0)); if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() { g.node_mut(id).unwrap().p[j] = v; changed = true; } row_y += ROW; }
-                if plot { let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0)); ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(20, 17, 13));
+                if plot { let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0)); ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(22, 17, 16));
                     let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect(); // NaN / inf samples (e.g. division by zero) break the line instead of poisoning the range
                     let (mut mn, mut mx) = pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v))); if mn > mx { mn = 0.0; mx = 1.0; } if mx - mn < 1e-6 { mn -= 1.0; mx += 1.0; }
                     let mut line: Vec<Pos2> = vec![]; let st = Stroke::new(1.5, Color32::from_rgb(255, 106, 26));

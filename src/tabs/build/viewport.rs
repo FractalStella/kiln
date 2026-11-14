@@ -511,7 +511,7 @@ impl BuildTab {
         if let Some((_, edges, by)) = &self.ghost { let off = Vec3::new(x, y - *by, z); for (a, b) in edges { helpers::line(&mut self.transient.lines_top, *a + off, *b + off, col); }
             helpers::line(&mut self.transient.lines_top, Vec3::new(x, y, z), Vec3::new(x, y + 0.001, z), col); }
     }
-    pub(super) fn set_tool(&mut self, t: Tool) { self.tool = t; self.merge_from = None; self.knife.clear(); self.hole.drag = None; self.hole_return = false; self.loop_prev = None; if t == Tool::Collider { self.view.colliders = true; } self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
+    pub(super) fn set_tool(&mut self, t: Tool) { if !self.kind.allows(t) { return; } self.tool = t; self.merge_from = None; self.knife.clear(); self.hole.drag = None; self.hole_return = false; self.loop_prev = None; if t == Tool::Collider { self.view.colliders = true; } self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) { if let Err(e) = ops::set_mode(scene, &mut self.sel, m) { self.toast(e); } self.hover = Default::default(); }
     fn paste(&mut self, scene: &mut BuildScene) {
         if self.clip.is_empty() { return; } let mut ids = vec![]; let g = scene.grid;

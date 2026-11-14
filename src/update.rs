@@ -5,8 +5,6 @@ use std::sync::{atomic::{AtomicBool, AtomicU32, Ordering}, Mutex};
 
 pub const REPO: &str = "FractalStella/kiln-releases";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-#[cfg(windows)] pub const ASSET: &str = "kiln-windows-x86_64.exe";
-#[cfg(not(windows))] pub const ASSET: &str = "kiln-linux-x86_64";
 
 #[derive(Clone, PartialEq)]
 pub enum State { Idle, Checking, UpToDate, Available { ver: String, url: String, notes: String }, Downloading { ver: String }, Ready { ver: String }, Failed(String) }
@@ -30,11 +28,12 @@ pub fn check(ctx: &eframe::egui::Context) {
     if matches!(state(), State::Checking | State::Downloading { .. }) { return; } set(State::Checking); let ctx = ctx.clone();
     std::thread::spawn(move || {
         let r = (|| -> Result<State, String> {
+            let asset = crate::suite::own_asset();
             let v: serde_json::Value = ureq::get(format!("https://api.github.com/repos/{REPO}/releases/latest")).header("User-Agent", "kiln-updater").header("Accept", "application/vnd.github+json")
                 .call().map_err(|e| e.to_string())?.body_mut().read_json().map_err(|e| e.to_string())?;
             let ver = v["tag_name"].as_str().ok_or("no release found")?.trim_start_matches('v').to_string();
             if !newer(&ver, VERSION) { return Ok(State::UpToDate); }
-            let url = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"] == ASSET)).and_then(|x| x["browser_download_url"].as_str()).ok_or(format!("release {ver} has no {ASSET}"))?.to_string();
+            let url = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"] == asset.as_str())).and_then(|x| x["browser_download_url"].as_str()).ok_or(format!("release {ver} has no {asset}"))?.to_string();
             Ok(State::Available { ver, url, notes: v["body"].as_str().unwrap_or("").chars().take(600).collect() })
         })();
         set(r.unwrap_or_else(State::Failed)); ctx.request_repaint();

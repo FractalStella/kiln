@@ -3,6 +3,13 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
+// Office and desk keep their shared helpers (Markdown, CSV, dates) here; their workspaces, Pixel, Cut and Fonts are separate module
+// files when the engine is built with the `plugins` feature (see `plugins.rs`). Fonts is loaded by path so that its sub-files resolve
+// the same way here and in its module crate.
+pub mod office; pub mod desk; pub mod particles; pub mod refboard; pub mod tiles; pub mod rooms; pub mod foley; pub mod playtest;
+#[cfg(not(feature = "plugins"))] pub mod pixel;
+#[cfg(not(feature = "plugins"))] pub mod cut;
+#[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
 pub mod animate; pub mod fd; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod studio; pub mod world;
 
 /// A named RGBA8 image (straight alpha) visible to every tab: Paint / Generate / Patterns publish textures, Build / Shaders / Library consume them.
@@ -167,6 +174,8 @@ pub trait Tab: AsAnyMut {
     fn ready(&self) -> bool { true }
     /// Scripted editing session used by headless tests (`KILN_SCENARIO=1`).
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
+    /// True only for the stand-in the shell keeps until a module is first opened.
+    fn placeholder(&self) -> bool { false }
 }
 
 /// Minimal tab used by the tab-registry tests.
@@ -205,7 +214,7 @@ mod panel_check {
         let format = wgpu::TextureFormat::Bgra8Unorm;
         let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: format, renderer: std::sync::Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
         for (engine, (sw, sh)) in [(0u8, (1600.0f32, 900.0f32)), (1, (1600.0, 900.0)), (0, (1280.0, 720.0))] { crate::unity::set_engine(engine);
-            for i in 0..crate::shell::N_TABS { let mut tab = crate::shell::make_tab(i, &gpu, &rs); let mut shared = super::Shared::default(); let title = tab.title();
+            for i in 0..crate::shell::n_tabs() { let mut tab = crate::shell::make_tab(i, &gpu, &rs); let mut shared = super::Shared::default(); let title = tab.title();
                 for stage in ["empty", "sample"] { if stage == "sample" && (engine != 0 || sw < 1600.0) { continue; }   // the scripted samples only run once per process
                     if stage == "sample" { let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))).is_err() { println!("{title}: sample content panicked, skipped"); continue; } }
                     let ctx = egui::Context::default(); crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -280,4 +289,4 @@ mod godot_export_check {
     }
 }
 /// Workspace id as shown to people ("rig2d" -> "Rig 2D").
-pub fn origin_label(id: &str) -> String { match id { "build" => "Build", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }
+pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }

@@ -10,8 +10,8 @@ const FX_ALLOWED: &str = "0124ABCDFQS";
 const SUB_X: [f32; 8] = [0.0, 4.0, 5.0, 7.0, 8.0, 10.0, 11.0, 12.0];
 const SUB_W: [f32; 8] = [3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
 
-const BG: Color32 = crate::theme::PANEL_BG; const ALT: Color32 = crate::theme::CARD; const BEAT: Color32 = Color32::from_rgb(36, 30, 22); const BAR: Color32 = Color32::from_rgb(46, 37, 26);
-const TEXT: Color32 = crate::theme::BONE; const DIM: Color32 = Color32::from_rgb(91, 82, 64); const INST: Color32 = Color32::from_rgb(127, 214, 200); const VOL: Color32 = Color32::from_rgb(200, 255, 122);
+const BG: Color32 = crate::theme::PANEL_BG; const ALT: Color32 = crate::theme::CARD; const BEAT: Color32 = Color32::from_rgb(38, 30, 28); const BAR: Color32 = Color32::from_rgb(46, 37, 34);
+const TEXT: Color32 = crate::theme::BONE; const DIM: Color32 = Color32::from_rgb(99, 79, 74); const INST: Color32 = Color32::from_rgb(127, 214, 200); const VOL: Color32 = Color32::from_rgb(200, 255, 122);
 const FX: Color32 = Color32::from_rgb(255, 154, 90); const NOTE: Color32 = crate::theme::GOLD; const CUR: Color32 = Color32::from_rgb(232, 64, 12); const LINE: Color32 = crate::theme::LINE;
 
 pub fn note_key(k: Key) -> Option<i32> {
@@ -111,7 +111,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
         }
         // sticky channel header
         let hy = rect.min.y + vp.min.y; let hp = ui.painter_at(Rect::from_min_size(pos2(rect.min.x + vp.min.x, hy), vec2(vp.width(), HEAD)));
-        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, Color32::from_rgb(34, 29, 22));
+        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, Color32::from_rgb(37, 29, 27));
         for c in 0..n {
             let x = rect.min.x + ROWW + c as f32 * chw; let hr = Rect::from_min_size(pos2(x - 4.0, hy), vec2(chw, HEAD));
             hp.text(pos2(x + 6.0, hy + HEAD / 2.0), Align2::LEFT_CENTER, format!("CH {}", c + 1), FontId::proportional(12.0), if st.ch == c { NOTE } else { TEXT });
@@ -119,7 +119,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
             let _ = hr;
             for (r, label, is_m) in [(m, "M", true), (s, "S", false)] {
                 let rs = ui.interact(r, id.with((c, is_m)), Sense::click()); let on = if is_m { t.chan[c].mute } else { t.chan[c].solo };
-                hp.rect_filled(r, 2.0, if on { if is_m { Color32::from_rgb(200, 60, 40) } else { Color32::from_rgb(190, 160, 30) } } else if rs.hovered() { Color32::from_rgb(70, 60, 48) } else { Color32::from_rgb(50, 43, 34) });
+                hp.rect_filled(r, 2.0, if on { if is_m { Color32::from_rgb(200, 60, 40) } else { Color32::from_rgb(190, 160, 30) } } else if rs.hovered() { Color32::from_rgb(74, 59, 55) } else { Color32::from_rgb(53, 42, 40) });
                 hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.0), TEXT);
                 if rs.clicked() { if is_m { t.chan[c].mute = !t.chan[c].mute } else { t.chan[c].solo = !t.chan[c].solo } out.mix = true; out.commit = true; }
             }

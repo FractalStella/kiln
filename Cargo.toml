@@ -1,9 +1,45 @@
 [package]
 name = "kiln-rs"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 
+[lib]
+name = "kiln_rs"
+path = "src/lib.rs"
+# rlib for the all-in-one program; dylib so separately downloaded module files can share one copy of the engine
+crate-type = ["rlib", "dylib"]
+
+[[bin]]
+name = "kiln-rs"
+path = "src/main.rs"
+
+[workspace]
+members = [".", "modules/*"]
+default-members = ["."]
+
 [features]
+default = ["full"]
+# Every module in the one program (the default). The m-* features stay so modules can become separate downloads later.
+full = ["m-rig", "m-build", "m-animate", "m-paint", "m-texture", "m-story", "m-fonts", "m-audio", "m-assets", "m-scribe", "m-present", "m-database", "m-cut", "m-pixel", "m-board", "m-notes", "m-mind"]
+m-rig = []
+m-build = []
+m-animate = []
+m-paint = []
+m-texture = []
+m-story = []
+m-fonts = []
+m-audio = []
+m-assets = []
+m-scribe = []
+m-present = []
+m-database = []
+m-cut = []
+m-pixel = []
+m-board = []
+m-notes = []
+m-mind = []
+# Build the engine for separately downloaded modules: the modules in `plugins::SEPARATE` are left out of it and load from files.
+plugins = []
 # Test and scripting hooks (KILN_* variables, --shot, --probe, --auto-shot). Off in shipped builds.
 dev = []
 
@@ -15,6 +51,8 @@ color_quant = "2.0.0"
 cpal = "0.18.2"
 eframe = { version = "0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "persistence"] }
 egui-wgpu = "0.37.0"
+# only to switch on the bundled emoji faces: the Font workspace labels emoji packs with them and borrows them as fallback glyphs
+egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = "1.1.10"
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
@@ -23,6 +61,9 @@ rayon = "1.12.0"
 rfd = "0.17.2"
 rtrb = "0.4.1"
 ureq = { version = "3", features = ["json"] }
+libloading = "0.8"
+# reading pictures from the clipboard (Ref, Playtest); the version egui already uses
+arboard = "3"
 rusqlite = { version = "0.41.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
@@ -40,4 +81,9 @@ opt-level = 3
 [profile.release]
 opt-level = 3
 lto = "thin"
+strip = true
 codegen-units = 8
+# The split build (engine as a shared library + module files): link-time optimisation cannot cross shared libraries.
+[profile.dyn]
+inherits = "release"
+lto = false

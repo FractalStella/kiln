@@ -140,7 +140,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     for n in names {
         ui.horizontal(|ui| {
             let short = n.trim_start_matches(&pre).to_string(); ui.add_sized([62.0, 14.0], egui::Label::new(egui::RichText::new(short).small()).truncate());
-            let (r, p) = ui.allocate_painter(vec2(width.max(40.0), 14.0), egui::Sense::click()); p.rect_filled(r.rect, 2.0, Color32::from_rgb(27, 23, 18));
+            let (r, p) = ui.allocate_painter(vec2(width.max(40.0), 14.0), egui::Sense::click()); p.rect_filled(r.rect, 2.0, Color32::from_rgb(30, 24, 22));
             let x = |t: f32| r.rect.min.x + t / a.length.max(0.1) * r.rect.width();
             for k in &a.params[n] { let c = pos2(x(k.t), r.rect.center().y); p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], Color32::from_rgb(79, 209, 192), Stroke::new(1.0, Color32::BLACK))); }
             p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 106, 26)));

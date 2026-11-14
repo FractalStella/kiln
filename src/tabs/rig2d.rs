@@ -457,7 +457,7 @@ impl Rig2d {
             let dir = (ts - hs) / l; let nrm = vec2(-dir.y, dir.x); let m = hs + (ts - hs) * 0.18; let sel = bsel.contains(&b.id); let rel = related.contains(&b.id);
             let c = images::bone_color(b.id); let quiet = !rig_tool && !sel && !rel && hb != Some(b.id);
             let fill = if sel { c } else if rel { c.gamma_multiply(0.95) } else if hb == Some(b.id) { c.gamma_multiply(0.85) } else if quiet { c.gamma_multiply(0.12) } else if !related.is_empty() { c.gamma_multiply(0.28) } else { c.gamma_multiply(0.72) };
-            let stroke = if sel { Stroke::new(2.0, Color32::WHITE) } else if rel { Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85)) } else if quiet { Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 })) } else { Stroke::new(1.0, Color32::from_rgb(11, 22, 20)) };
+            let stroke = if sel { Stroke::new(2.0, Color32::WHITE) } else if rel { Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85)) } else if quiet { Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 })) } else { Stroke::new(1.0, Color32::from_rgb(22, 17, 16)) };
             painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
             if sel { painter.circle_filled(hs, 5.0, Color32::WHITE); painter.circle_filled(ts, 5.0, Color32::WHITE); } else { painter.circle_filled(hs, 2.5, c); }
         } }

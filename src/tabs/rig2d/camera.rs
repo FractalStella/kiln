@@ -74,7 +74,7 @@ impl Rig2d {
     }
     /// Camera view: the scene rendered through the active camera, fitted into the canvas (read-only preview; Esc or the toolbar button leaves it).
     pub(super) fn camera_view_canvas(&mut self, ui: &mut egui::Ui, resp: &egui::Response, painter: &Painter) {
-        let rect = resp.rect; painter.rect_filled(rect, 0.0, Color32::from_rgb(10, 9, 8));
+        let rect = resp.rect; painter.rect_filled(rect, 0.0, Color32::from_rgb(11, 9, 8));
         let (tw, th) = self.comp.size; if tw == 0 || th == 0 { return; }
         let s = (rect.width() / tw as f32).min(rect.height() / th as f32) * 0.96; let fr = Rect::from_center_size(rect.center(), vec2(tw as f32, th as f32) * s);
         if let Some(id) = self.tex_id { painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }

@@ -144,7 +144,7 @@ impl Rig2d {
             if bl != b0 { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = bl; } self.dirty = true; self.commit(); }
         });
         // live motion preview: where a droplet / the stream head goes, with 0.25 s ticks
-        { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 3.0, Color32::from_rgb(24, 20, 17));
+        { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 3.0, Color32::from_rgb(26, 21, 20));
           let g = liquid2::gdir(&lq); let gu = [g[0], -g[1]]; let gs = 900.0 * liquid2::gfac(&lq);
           let pts: Vec<V2> = if lq.v2.mode == Mode::Jet { liquid2::arc_points(&lq, 32) } else { (0..=24).map(|i| { let t = i as f32 * 0.05; let d = 0.25 * (gs / 17.0).sqrt() * t + 0.5 * gs * t * t * 0.5; [gu[0] * d, gu[1] * d] }).collect() };
           let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN); for q in &pts { x0 = x0.min(q[0]); x1 = x1.max(q[0]); y0 = y0.min(q[1]); y1 = y1.max(q[1]); }

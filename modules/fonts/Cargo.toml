@@ -1,0 +1,21 @@
+[package]
+name = "kiln-fonts"
+version = "0.8.0"
+edition = "2024"
+publish = false
+
+# A Kiln module as its own file: links against the engine (`kiln_rs`, a shared library in the plugins build) and is loaded into
+# the running window when the user adds the module. Built only by `install.sh` / CI, never by plain `cargo build`.
+[lib]
+name = "kiln_fonts"
+crate-type = ["dylib"]
+
+[dependencies]
+kiln-rs = { path = "../..", default-features = false, features = ["full", "plugins"] }
+eframe = { version = "0.37.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+rfd = "0.17.2"
+image = { version = "0.25.10", default-features = false }
+ab_glyph = "0.2"
+rayon = "1.12.0"

@@ -1,12 +1,29 @@
 #!/usr/bin/env bash
-# Builds and installs the native (Rust + wgpu) Kiln for the current user as `kiln-native`.
+# Builds Kiln and installs it for the current user as `kiln-native`: one program, one window, every module inside it.
+#   ./install.sh          the all-in-one program (default, 43 MB)
+#   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 source "$HOME/.cargo/env" 2>/dev/null || true
-(cd "$SRC" && cargo build --release 2>&1 | tail -2)
 SHARE="$HOME/.local/share/kiln-native"
-rm -rf "$SHARE"; mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
-install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
+# Kiln keeps prefs.json, recent files, module files and crash-recovery autosaves in this folder too: only program files are replaced
+mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
+if [ "$1" = "--split" ]; then
+  # The split build: the engine as a shared library, and Fonts, Scribe, Present, Database, Board, Notes, Mind, Pixel and Cut as
+  # module files loaded into the window. Only the modules on your wall are installed; the others download when you add them.
+  # About 80 MB before any module, against 43 MB for the all-in-one program, because a shared engine keeps all of its code.
+  (cd "$SRC" && RUSTFLAGS="-C prefer-dynamic -C link-args=-Wl,-rpath,\$ORIGIN" cargo build --profile dyn --workspace --target-dir target/dyn 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  D="$SRC/target/dyn/dyn"
+  install -m755 "$D/kiln-rs" "$SHARE/kiln"; install -m644 "$D/libkiln_rs.so" "$SHARE/"
+  install -m644 "$(find "$(rustc --print sysroot)" -name 'libstd-*.so' | head -1)" "$SHARE/"
+  mkdir -p "$SHARE/plugins"; rm -f "$SHARE"/plugins/libkiln_*.so
+  WALL=$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1])).get('wall', [])))" "$SHARE/prefs.json" 2>/dev/null || true)
+  for m in $WALL; do [ -f "$D/libkiln_$m.so" ] && install -m644 "$D/libkiln_$m.so" "$SHARE/plugins/"; done
+else
+  (cd "$SRC" && cargo build --release 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
+  rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
+fi
 mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"; cp "$SRC/assets/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"
 cat > "$HOME/.local/bin/kiln-native" <<LAUNCH
 #!/usr/bin/env bash
@@ -16,13 +33,12 @@ chmod +x "$HOME/.local/bin/kiln-native"
 cat > "$HOME/.local/share/applications/kiln-native.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=KILN (native)
-Comment=GPU-native game asset workshop
+Name=KILN
+Comment=Game asset workshop
 Exec=$HOME/.local/bin/kiln-native %f
 Icon=kiln
 Terminal=false
 Categories=Graphics;
-MimeType=application/x-clip-studio;image/vnd.adobe.photoshop;
 DESK
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
-echo "Installed. Run: kiln-native   (or: kiln-native file.clip)"
+echo "Installed. Run: kiln-native"
