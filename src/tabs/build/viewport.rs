@@ -41,14 +41,18 @@ impl BuildTab {
         self.vp_rect = rect; let hovered = resp.hovered(); let (w, h) = (rect.width().max(1.0), rect.height().max(1.0));
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let mods = ctx.input(|i| i.modifiers);
         let (pressed, down, released) = ctx.input(|i| (i.pointer.button_pressed(PointerButton::Primary), i.pointer.primary_down(), i.pointer.button_released(PointerButton::Primary)));
+        // a right-click while G / R / S is running cancels it, as in Blender
+        let cancelled = self.grab && ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary)); if cancelled { self.cancel_modal(scene); self.no_menu = true; }
         // ---- camera
-        if resp.dragged_by(PointerButton::Secondary) { let d = resp.drag_delta(); if self.cam.view == ViewName::Persp { self.cam.orbit(d.x, d.y); } else { self.cam.pan(d.x, d.y, h); }
+        if resp.dragged_by(PointerButton::Secondary) && !self.grab { let d = resp.drag_delta(); if self.cam.view == ViewName::Persp { self.cam.orbit(d.x, d.y); } else { self.cam.pan(d.x, d.y, h); }
             if self.cam.view == ViewName::Persp && self.cam.through.is_none() {
                 let k = |key| ctx.input(|i| i.key_down(key)); let mut mv = Vec3::ZERO;
                 if k(Key::W) { mv.z += 1.0; } if k(Key::S) { mv.z -= 1.0; } if k(Key::D) { mv.x += 1.0; } if k(Key::A) { mv.x -= 1.0; } if k(Key::E) { mv.y += 1.0; } if k(Key::Q) { mv.y -= 1.0; }
                 if mv != Vec3::ZERO { self.cam.fly(mv.normalize() * (if mods.shift { 24.0 } else { 8.0 }) * cx.dt.max(0.001)); ctx.request_repaint(); } }
             if self.block.is_some() { self.block = None; } }
-        if resp.dragged_by(PointerButton::Middle) { let d = resp.drag_delta(); self.cam.pan(d.x, d.y, h); }
+        if resp.dragged_by(PointerButton::Middle) { let d = resp.drag_delta();
+            if self.kind == Kind::Model && mods.shift { self.cam.pan(d.x, d.y, h); } else if self.kind == Kind::Model && (mods.ctrl || mods.command) { self.cam.zoom(-d.y * 0.5); }
+            else if self.kind == Kind::Model { if self.cam.view != ViewName::Persp { self.cam.set_view(ViewName::Persp); } self.cam.orbit(d.x, d.y); } else { self.cam.pan(d.x, d.y, h); } }
         if hovered { let sc = ctx.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && self.shelf_drag.is_none() { self.cam.zoom(sc); } }
         self.transient = HelperGeo::default(); self.hud.clear();
         // the mesh in edit mode is drawn undeformed (rest pose, matching the edit overlays): pick it the same way
@@ -127,7 +131,16 @@ impl BuildTab {
         let _ = aspect;
         if !self.hud.is_empty() { painter.text(rect.center_top() + vec2(0.0, 12.0), Align2::CENTER_TOP, &self.hud, egui::FontId::proportional(14.0), Color32::from_rgb(255, 200, 120)); }
         self.axis_widget(ui, rect);
-        resp.context_menu(|ui| self.view_menu(ui, scene));
+        if !self.grab && !self.no_menu { resp.context_menu(|ui| self.view_menu(ui, scene)); } if ctx.input(|i| i.pointer.any_released()) && !cancelled { self.no_menu = false; }
+        // Shift+A: the add menu at the pointer, as in Blender; shapes go to the centre of the world (Blender's 3D cursor)
+        if let Some(at) = self.add_menu { let mut add: Option<&'static str> = None; let mut tool: Option<Tool> = None;
+            let area = egui::Area::new(egui::Id::unique("build_add")).fixed_pos(at).order(egui::Order::Foreground).show(&ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(170.0);
+                ui.label(egui::RichText::new("Add").strong()); ui.separator(); ui.label(egui::RichText::new("Mesh").small().color(crate::theme::BONE3));
+                for (l, k) in [("Cube", "box"), ("Plane", "plane"), ("Cylinder", "cylinder"), ("Cone", "cone"), ("Sphere", "sphere"), ("Torus", "torus"), ("Pyramid", "pyramid"), ("Dome", "dome"), ("Tube", "tube"), ("Wedge", "wedge"), ("Prism", "prism")] { if ui.button(l).clicked() { add = Some(k); } }
+                ui.separator(); for (l, t) in [("Bone", Tool::Bone), ("Light", Tool::Light), ("Camera", Tool::Camera)] { if ui.button(l).clicked() { tool = Some(t); } } }); });
+            let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
+            if let Some(k) = add { let pl = ops::Place { x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, snap: self.snap }; let mt = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, k, &pl, mt).is_some() { self.commit(scene, "add shape"); } self.add_menu = None; }
+            else if let Some(t) = tool { self.set_tool(t); self.add_menu = None; } else if outside { self.add_menu = None; } }
         self.ctrl_held = mods.ctrl || mods.command;
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); ctx.request_repaint_after(std::time::Duration::from_millis(500)); } else { self.toast = None; } }
     }
@@ -283,15 +296,35 @@ impl BuildTab {
         self.gizmo_hover = None;
         if let (Some((org, basis)), Some(p), true) = (&frame, ptr, hovered && self.gdrag.is_none()) { let v = gizmo::GView { cam: &self.cam, size, origin: *org, basis: *basis }; self.gizmo_hover = gizmo::hit_test(self.gizmo_mode, &v, local(p)); }
         // G: the selection follows the mouse until a click
-        if self.grab_req { self.grab_req = false; if let Some(p) = ptr { self.begin_free_move(scene, rect, p); self.grab = self.gdrag.is_some(); } }
-        if self.grab { if let Some(k) = self.grab_axis.take() { let ray = ptr.map(|p| self.ray(rect, p)); if let (Some(g), Some(p), Some(ray)) = (&mut self.gdrag, ptr, ray) { let (o, cam) = (g.d.origin, self.cam.clone()); let v = gizmo::GView { cam: &cam, size, origin: o, basis: [Vec3::X, Vec3::Y, Vec3::Z] }; g.d = gizmo::begin(GizmoMode::Translate, gizmo::Handle::Axis(k), &v, ray, local(p)); g.free = false; } }
-            if let Some(p) = ptr { let ray = self.ray(rect, p); self.update_gizmo(scene, ray, local(p)); }
-            self.hud = "Move: click to place, Esc cancels, X Y Z lock an axis".into();
-            if pressed { self.grab = false; if let Some(g) = self.gdrag.take() { if matches!(g.kind, DragKind::Verts { .. }) { scene.touch(); } self.commit(scene, "move"); } } return; }
+        if self.grab_req { self.grab_req = false; if let Some(p) = ptr { self.begin_modal(scene, rect, p); } }
+        if self.grab {
+            // X / Y / Z (Shift: the plane across that axis) lock the move, turn or scale; pressing it again lets go
+            if let Some((k, plane)) = self.modal_axis.take() { let lock = if self.modal_lock == Some((k, plane)) { None } else { Some((k, plane)) }; self.modal_lock = lock;
+                let ray = ptr.map(|p| self.ray(rect, p)); let kind = self.modal_kind; let cam = self.cam.clone();
+                if let (Some(g), Some(p), Some(ray)) = (&mut self.gdrag, ptr, ray) { let o = g.d.origin; let fwd = cam.forward(); let r = fwd.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X); let u = r.cross(fwd);
+                    let (basis, mode, hd) = match (lock, kind) { (Some((k, false)), GizmoMode::Translate) => ([Vec3::X, Vec3::Y, Vec3::Z], GizmoMode::Translate, gizmo::Handle::Axis(k)), (Some((k, true)), GizmoMode::Translate) => ([Vec3::X, Vec3::Y, Vec3::Z], GizmoMode::Translate, gizmo::Handle::Plane(k)),
+                        (Some((k, _)), GizmoMode::Rotate) => ([Vec3::X, Vec3::Y, Vec3::Z], GizmoMode::Rotate, gizmo::Handle::Ring(k)), (Some((k, _)), GizmoMode::Scale) => ([Vec3::X, Vec3::Y, Vec3::Z], GizmoMode::Scale, gizmo::Handle::Axis(k)),
+                        (None, GizmoMode::Translate) => ([r, u, fwd], GizmoMode::Translate, gizmo::Handle::Plane(2)), (None, GizmoMode::Rotate) => ([r, u, fwd], GizmoMode::Rotate, gizmo::Handle::Ring(2)), (None, GizmoMode::Scale) => ([Vec3::X, Vec3::Y, Vec3::Z], GizmoMode::Scale, gizmo::Handle::Uniform) };
+                    let v = gizmo::GView { cam: &cam, size, origin: o, basis }; g.d = gizmo::begin(mode, hd, &v, ray, local(p)); g.free = lock.is_none() && kind == GizmoMode::Translate; } }
+            let typed = (!self.modal_num.is_empty()).then(|| self.modal_num.parse::<f32>().unwrap_or(0.0));
+            match (typed, self.modal_kind, self.modal_lock) {
+                // a typed value: exact, along the locked axis (X when nothing is locked)
+                (Some(v), GizmoMode::Translate, lk) => { let k = lk.map_or(0, |l| l.0); let mut t = Vec3::ZERO; t[k] = v; self.apply_delta(scene, gizmo::Delta::Translate(t)); }
+                (Some(v), GizmoMode::Rotate, lk) => { let axis = lk.map_or(-self.cam.forward(), |l| [Vec3::X, Vec3::Y, Vec3::Z][l.0]); self.apply_delta(scene, gizmo::Delta::Rotate { axis, angle: v.to_radians() }); }
+                (Some(v), GizmoMode::Scale, lk) => { let s = match lk { Some((k, _)) => { let mut s = Vec3::ONE; s[k] = v; s } None => Vec3::splat(v) }; self.apply_delta(scene, gizmo::Delta::Scale(s)); }
+                // scaling with nothing locked follows the pointer's distance from the pivot, as in Blender
+                (None, GizmoMode::Scale, None) => if let Some(p) = ptr { if let Some(g) = &self.gdrag { let c = self.cam.project(g.d.origin, size).0; let (d0, d1) = ((self.modal_m0 - c).length().max(4.0), (local(p) - c).length()); let f = d1 / d0; let f = if self.snap != self.ctrl_held { ((f / 0.1).round() * 0.1).max(0.1) } else { f }; self.apply_delta(scene, gizmo::Delta::Scale(Vec3::splat(f))); } },
+                (None, _, _) => if let Some(p) = ptr { let ray = self.ray(rect, p); self.update_gizmo(scene, ray, local(p)); },
+            }
+            let what = match self.modal_kind { GizmoMode::Translate => "Move", GizmoMode::Rotate => "Rotate", GizmoMode::Scale => "Scale" };
+            let lock = match self.modal_lock { Some((k, false)) => format!(" along {}", ["X", "Y", "Z"][k]), Some((k, true)) => format!(" across {}", ["X", "Y", "Z"][k]), None => String::new() };
+            self.hud = format!("{what}{lock}{}   ·   click or Enter confirms, Esc or right-click cancels, X Y Z lock, type a value", if self.modal_num.is_empty() { String::new() } else { format!(": {}", self.modal_num) });
+            if pressed || std::mem::take(&mut self.modal_confirm) { self.grab = false; self.modal_num.clear(); self.modal_lock = None; if let Some(g) = self.gdrag.take() { if matches!(g.kind, DragKind::Verts { .. }) { scene.touch(); } self.commit(scene, &what.to_lowercase()); } } return; }
         // pressing on an element and dragging moves it; pressing on empty space draws a box
         if let (Some(s), Some(p), true) = (self.tweak, ptr, down) { if s.distance(p) > 5.0 { self.tweak = None; let mut on = self.element_selected(scene, rect, ppp, s); if !on { self.click_select(scene, rect, ppp, s, egui::Modifiers::NONE); on = self.grab_ready(scene); } if on { self.begin_free_move(scene, rect, s); } } }
         if pressed && hovered { if let Some(p) = ptr {
-            if let (Some((org, basis)), Some(hd)) = (&frame, self.gizmo_hover) { let cam = self.cam.clone(); let v = gizmo::GView { cam: &cam, size, origin: *org, basis: *basis }; let ray = self.ray(rect, p); self.begin_gizmo(scene, hd, &v, ray, local(p)); }
+            if std::mem::take(&mut self.box_next) { self.box_start = Some(p); }
+            else if let (Some((org, basis)), Some(hd)) = (&frame, self.gizmo_hover) { let cam = self.cam.clone(); let v = gizmo::GView { cam: &cam, size, origin: *org, basis: *basis }; let ray = self.ray(rect, p); self.begin_gizmo(scene, hd, &v, ray, local(p)); }
             else if self.tool == Tool::Select && !mods.shift && !mods.ctrl && !mods.alt && self.element_under(scene, rect, ppp, p) { self.tweak = Some(p); }
             else { self.box_start = Some(p); }
         } }
@@ -440,7 +473,14 @@ impl BuildTab {
         let (m, pressed): (egui::Modifiers, Vec<Key>) = ctx.input(|i| (i.modifiers, i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e { Some(*key) } else { None }).collect()));
         let ctrl = m.command || m.ctrl;
         for k in pressed {
-            if self.gdrag.is_some() && k != Key::Escape { continue; }
+            if self.grab {
+                match k { Key::X | Key::Y | Key::Z => self.modal_axis = Some((match k { Key::X => 0, Key::Y => 1, _ => 2 }, m.shift)),
+                    Key::Num0 | Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9 => { let d = k.name().chars().last().unwrap_or('0'); self.modal_num.push(d); }
+                    Key::Period => if !self.modal_num.contains('.') { self.modal_num.push('.'); }, Key::Minus => { if self.modal_num.starts_with('-') { self.modal_num.remove(0); } else { self.modal_num.insert(0, '-'); } }
+                    Key::Backspace => { self.modal_num.pop(); } Key::Enter => self.modal_confirm = true, _ => {} }
+                if k != Key::Escape { continue; } }
+            else if self.gdrag.is_some() && k != Key::Escape { continue; }
+            if self.kind == Kind::Model && self.blender_key(k, m, scene) { continue; }
             if ctrl { match k {
                 Key::Z => { if self.tool == Tool::ModelPaint && !m.shift && self.paint_undo(cx) { continue; } if m.shift { self.do_redo(scene) } else { self.do_undo(scene) } }
                 Key::B => { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } Key::Y => self.do_redo(scene),
@@ -464,8 +504,6 @@ impl BuildTab {
             if m.command && matches!(k, Key::Num1 | Key::Num3 | Key::Num7) { self.cam.set_view(match k { Key::Num1 => ViewName::Front, Key::Num3 => ViewName::Right, _ => ViewName::Top }); continue; }
             if m.shift && k == Key::G { self.snap = !self.snap; self.toast(if self.snap { "Snap on" } else { "Snap off" }); continue; }
             if m.shift && k == Key::O { self.soft_on = !self.soft_on; continue; }
-            // while grabbing: X, Y or Z keeps the move on that axis
-            if self.grab && matches!(k, Key::X | Key::Y | Key::Z) { self.grab_axis = Some(match k { Key::X => 0, Key::Y => 1, _ => 2 }); continue; }
             if m.shift && k == Key::M { self.set_tool(Tool::Merge); continue; }
             if m.shift && k == Key::P { self.set_tool(Tool::Separate); continue; }
             if m.shift && k == Key::X { self.set_tool(Tool::Mirror); continue; }
@@ -485,7 +523,7 @@ impl BuildTab {
                 Key::X | Key::Delete | Key::Backspace => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
                 Key::L => if self.sel.sub_count() > 0 { ops::select_linked(scene, &mut self.sel); } else { self.set_tool(Tool::Linked); }, Key::Equals => ops::grow(scene, &mut self.sel), Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => { if self.tool == Tool::Select && self.grab_ready(scene) { self.grab_req = true; } else if self.tool != Tool::Select { self.snap = !self.snap; } }
-                Key::Escape => { if self.gdrag.is_some() { self.gdrag = None; self.grab = false; self.tweak = None; let i = self.undo_idx; self.restore(scene, i); self.toast("Cancelled"); } else if self.merge_from.is_some() { self.merge_from = None; } else if self.modal.is_some() { self.modal_cancel(scene); } else if self.hole.drag.is_some() { self.hole.drag = None; } else if self.hole_return && self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cancel_hole(scene); } else if !self.knife.is_empty() { self.knife.clear(); } else if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
+                Key::Escape => { if self.add_menu.take().is_some() {} else if self.gdrag.is_some() { self.cancel_modal(scene); } else if self.merge_from.is_some() { self.merge_from = None; } else if self.modal.is_some() { self.modal_cancel(scene); } else if self.hole.drag.is_some() { self.hole.drag = None; } else if self.hole_return && self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cancel_hole(scene); } else if !self.knife.is_empty() { self.knife.clear(); } else if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
                 Key::Tab if self.tool.modes().len() < 2 => { let note = self.tool.mode_note(); self.toast(note); }
                 Key::Tab => { if self.sel.mode == Mode::Object { let m2 = self.last_edit_mode; self.set_mode(scene, m2); } else { self.last_edit_mode = self.sel.mode; self.set_mode(scene, Mode::Object); } }
                 Key::OpenBracket | Key::CloseBracket if self.tool == Tool::ModelPaint => { self.mp.size = (self.mp.size + if k == Key::CloseBracket { 1.0 } else { -1.0 }).clamp(1.0, 32.0); }
@@ -510,6 +548,52 @@ impl BuildTab {
         }
         if let Some((_, edges, by)) = &self.ghost { let off = Vec3::new(x, y - *by, z); for (a, b) in edges { helpers::line(&mut self.transient.lines_top, *a + off, *b + off, col); }
             helpers::line(&mut self.transient.lines_top, Vec3::new(x, y, z), Vec3::new(x, y + 0.001, z), col); }
+    }
+    /// Start G / R / S at the pointer (Model's Blender-style transform; G alone is also used by Level).
+    fn begin_modal(&mut self, scene: &BuildScene, rect: Rect, p: egui::Pos2) {
+        self.modal_num.clear(); self.modal_lock = None; self.modal_m0 = Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
+        match self.modal_kind {
+            GizmoMode::Translate => self.begin_free_move(scene, rect, p),
+            kind => { let Some((org, _)) = self.gizmo_frame(scene) else { return }; let size = Vec2::new(rect.width(), rect.height()); let f = self.cam.forward(); let r = f.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X); let u = r.cross(f);
+                let basis = if kind == GizmoMode::Rotate { [r, u, f] } else { [Vec3::X, Vec3::Y, Vec3::Z] }; let keep = self.gizmo_mode; self.gizmo_mode = kind; let cam = self.cam.clone(); let v = gizmo::GView { cam: &cam, size, origin: org, basis }; let ray = self.ray(rect, p);
+                self.begin_gizmo(scene, if kind == GizmoMode::Rotate { gizmo::Handle::Ring(2) } else { gizmo::Handle::Uniform }, &v, ray, self.modal_m0); self.gizmo_mode = keep; }
+        }
+        self.grab = self.gdrag.is_some();
+    }
+    fn cancel_modal(&mut self, scene: &mut BuildScene) { self.gdrag = None; self.grab = false; self.tweak = None; self.modal_num.clear(); self.modal_lock = None; let i = self.undo_idx; self.restore(scene, i); self.toast("Cancelled"); }
+    /// Model's keymap, the same as Blender's. Returns true when the key was taken.
+    fn blender_key(&mut self, k: Key, m: egui::Modifiers, scene: &mut BuildScene) -> bool {
+        let ctrl = m.command || m.ctrl; let (shift, alt) = (m.shift, m.alt); let edit = self.sel.mode != Mode::Object; let plain = !ctrl && !shift && !alt;
+        let start = |s: &mut Self, kind: GizmoMode, scene: &BuildScene| { if s.grab_ready(scene) { s.set_tool(Tool::Select); s.modal_kind = kind; s.grab_req = true; } else { s.toast("Select something first"); } };
+        match k {
+            Key::G if plain => start(self, GizmoMode::Translate, scene),
+            Key::R if plain => start(self, GizmoMode::Rotate, scene),
+            Key::S if plain => start(self, GizmoMode::Scale, scene),
+            Key::A if shift && !ctrl => { self.add_menu = self.last_hover_pos.map(|(x, y)| egui::pos2(x, y)).or(Some(self.vp_rect.center())); }
+            // E extrudes in place and starts moving the new part, as in Blender
+            Key::E if plain => { if edit && self.sel.sub_count() > 0 { match ops::extrude(scene, &mut self.sel, 0.0) { Ok(l) => { self.sel.touch(); self.commit(scene, l); self.modal_kind = GizmoMode::Translate; self.grab_req = true; } Err(e) => self.toast(e) } } else { self.set_tool(Tool::Extrude); } }
+            Key::I if plain => self.set_tool(Tool::Inset),
+            Key::R if ctrl && !shift => self.set_tool(Tool::LoopCut),
+            Key::K if plain => self.set_tool(Tool::Knife),
+            Key::M if plain => { if edit { self.set_tool(Tool::Merge); self.toast("Merge: drag a vertex onto another"); } }
+            Key::P if plain && edit => { self.run(scene, |s, sel| ops::separate(s, sel)); }
+            Key::F if plain && edit => { let mt = self.active_mat; self.run(scene, |s, sel| ops::fill_selection(s, sel, mt)); }
+            Key::L if ctrl && !shift => ops::select_linked(scene, &mut self.sel),
+            Key::B if plain => { self.box_next = true; self.toast("Drag to box select"); }
+            Key::O if plain => { self.soft_on = !self.soft_on; self.toast(if self.soft_on { "Proportional editing on" } else { "Proportional editing off" }); }
+            Key::H if shift && !ctrl => { let keep: HashSet<ObjId> = self.sel.objs.iter().copied().collect(); for o in scene.objects.iter_mut() { if !keep.contains(&o.id) { o.visible = false; } } scene.touch(); self.commit(scene, "hide others"); }
+            Key::Z if alt && !ctrl => { self.view.xray = !self.view.xray; self.toast(if self.view.xray { "X-ray on" } else { "X-ray off" }); }
+            Key::N if plain => self.hide_side = !self.hide_side,
+            Key::T if plain => self.hide_tools = !self.hide_tools,
+            Key::Home if plain => { let keep = std::mem::take(&mut self.sel.objs); self.focus(scene); self.sel.objs = keep; }
+            // the number row stands in for the numpad (Blender's "emulate numpad"): in edit modes 1 2 3 stay vertex / edge / face
+            Key::Num1 | Key::Num3 | Key::Num7 if !alt && (!edit || ctrl || k == Key::Num7) => self.cam.set_view(match (k, ctrl) { (Key::Num1, false) => ViewName::Front, (Key::Num1, true) => ViewName::Back, (Key::Num3, false) => ViewName::Right, (Key::Num3, true) => ViewName::Left, (_, false) => ViewName::Top, _ => ViewName::Bottom }),
+            Key::Num5 if plain => self.cam.set_view(if self.cam.view == ViewName::Persp { ViewName::Front } else { ViewName::Persp }),
+            Key::Num0 if plain => self.cam.set_view(ViewName::Persp),
+            Key::Num9 if plain => self.cam.set_view(match self.cam.view { ViewName::Front => ViewName::Back, ViewName::Back => ViewName::Front, ViewName::Left => ViewName::Right, ViewName::Right => ViewName::Left, ViewName::Top => ViewName::Bottom, ViewName::Bottom => ViewName::Top, v => v }),
+            _ => return false,
+        }
+        true
     }
     pub(super) fn set_tool(&mut self, t: Tool) { if !self.kind.allows(t) { return; } self.tool = t; self.merge_from = None; self.knife.clear(); self.hole.drag = None; self.hole_return = false; self.loop_prev = None; if t == Tool::Collider { self.view.colliders = true; } self.block = None; self.bone = None; if t == Tool::Pose { self.gizmo_mode = GizmoMode::Rotate; self.sel.mode = Mode::Object; self.sel.clear_sub(); self.sel.touch(); } self.hover = Default::default(); }
     pub(super) fn set_mode(&mut self, scene: &BuildScene, m: Mode) { if let Err(e) = ops::set_mode(scene, &mut self.sel, m) { self.toast(e); } self.hover = Default::default(); }

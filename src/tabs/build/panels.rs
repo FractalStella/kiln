@@ -99,7 +99,7 @@ impl BuildTab {
             if level && tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); } });
         head(ui, "Transform");
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] {
+            let bk = !level; for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", if bk { "G" } else { "W" }), (GizmoMode::Rotate, "rotate", "Rotate", if bk { "R" } else { "E" }), (GizmoMode::Scale, "scale", "Scale", if bk { "S" } else { "R" })] {
                 if tb(ui, sel && self.gizmo_mode == g, icon, l, k, "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } } });
         head(ui, "Select");
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
@@ -108,9 +108,10 @@ impl BuildTab {
             if tb(ui, false, "invert", "Invert", "Ctrl+I", "Selects everything that is not selected") { ops::invert(scene, &mut self.sel); } });
         head(ui, if level { "Shape brushes" } else { "Model" });
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-            for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", "Shift+E", "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", "I", "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", "Shift+B", "Press an edge and drag to round it off"),
-                (Tool::LoopCut, "loopcut", "Loop cut", "K", "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", "V", "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
-                (Tool::Subdivide, "subdiv", "Subdivide", "U", "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", "Shift+M", "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", "Shift+P", "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } } });
+            let bk = !level; let key = |b: &'static str, o: &'static str| if bk { b } else { o };
+            for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", key("E", "Shift+E"), "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
+                (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
+                (Tool::Subdivide, "subdiv", "Subdivide", "U", "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } } });
         head(ui, "Texture");
         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0); if tb(ui, self.uv.open, "uv", "UV editor", "Shift+U", "Lay the faces out on the texture by hand") { self.uv.open = !self.uv.open; } });
         if level {
@@ -453,14 +454,17 @@ impl Tab for BuildTab {
     fn id(&self) -> &'static str { match self.kind { Kind::Model => "model", Kind::Level => "level" } }
     fn title(&self) -> &'static str { match self.kind { Kind::Model => "MODEL", Kind::Level => "LEVEL" } }
     fn ready(&self) -> bool { self.rendered }
+    fn help(&self) -> &'static str { match self.kind {
+        Kind::Model => "Blender keys. Middle mouse orbits, Shift+middle pans, scroll zooms; 1 3 7 front / right / top (Ctrl: opposite), 5 perspective / flat, 9 flips the view, Home frames all, . frames the selection\nTab object / edit mode; 1 2 3 vertex / edge / face in edit mode; A all, Alt+A none, Ctrl+I invert, B box select, L linked under the pointer, Ctrl+L linked to the selection\nG move, R rotate, S scale: then X Y Z lock an axis (Shift+X the plane across it), type a value, click or Enter confirms, Esc or right-click cancels\nShift+A add a shape, Shift+D duplicate, X or Delete delete, H hide, Shift+H hide others, Alt+H show all, Ctrl+J join, Ctrl+P parent\nE extrude, I inset, Ctrl+B bevel, Ctrl+R loop cut, K knife, M merge, P separate, F fill\nO proportional editing, Z wireframe, Alt+Z x-ray, N side panel, T tools, Ctrl+Z / Ctrl+Shift+Z undo / redo, F3 search",
+        Kind::Level => "B block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo" } }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut guard = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);
         if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
         self.uv_window(&ui.ctx().clone(), scene, cx); self.history_window(&ui.ctx().clone(), scene); self.rename_popup_pub(&ui.ctx().clone(), scene); if let Some(c) = self.pending.take() { self.run_named(&c, scene); }
-        egui::Panel::left("build_tools").exact_size(152.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene)));
-        egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.side_panel(ui, scene, cx)));
+        if !self.hide_tools { egui::Panel::left("build_tools").exact_size(152.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene))); }
+        if !self.hide_side { egui::Panel::right("build_side").default_size(330.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.side_panel(ui, scene, cx))); }
         egui::Panel::bottom("build_strip").frame(crate::theme::card()).show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { crate::theme::bar_card().show(ui, |ui| { ui.set_width(ui.available_width()); self.top_bar(ui, scene, cx); }); if self.has_options(scene) { egui::Frame::new().fill(crate::theme::INK2).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.set_width(ui.available_width()); self.tool_options(ui, scene); }); } self.viewport(ui, scene, cx); });
     }

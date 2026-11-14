@@ -6,7 +6,7 @@ use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 // Office and desk keep their shared helpers (Markdown, CSV, dates) here; their workspaces, Pixel, Cut and Fonts are separate module
 // files when the engine is built with the `plugins` feature (see `plugins.rs`). Fonts is loaded by path so that its sub-files resolve
 // the same way here and in its module crate.
-pub mod office; pub mod desk; pub mod particles; pub mod refboard; pub mod tiles; pub mod rooms; pub mod foley; pub mod playtest;
+pub mod office; pub mod desk; pub mod particles; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;

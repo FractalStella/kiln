@@ -72,3 +72,5 @@ Visual identity (owner's words: chimney, red bricks, glowing embers from below, 
   bricks, showing modules that are not installed, Scratch-like vector scenes, intro/entrance animations (dizzy), gradients,
   glossy highlights. 3D-like means real depth (bevels, recessed mortar, lighting), not gradients.
 - One window; modules open inside it with a way back. Plan first, check renders before installing, don't wing it.
+- Pose human bodies: assets/humans/*.khm are Blender Studio Human Base Meshes v1.4.1 (CC0), base level, exported with Blender (quantised u16, zlib). Skeleton auto-fitted in pose.rs load_human.
+- Pose stylised figures: assets/humans/stylized_*.rig = Quaternius Universal Base Characters (CC0, free Standard pack, Superhero bodies), imported through rig_from_scene and baked (zlib JSON Rig). Teen models deliberately not used.

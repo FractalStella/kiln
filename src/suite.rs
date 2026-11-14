@@ -30,18 +30,19 @@ pub const MODULES: &[Module] = &[
     Module { id: "ref", group: "art", title: "Ref", tagline: "Reference board", blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app", tabs: &["ref"], ext: "kref" },
     Module { id: "tiles", group: "levels", title: "Tiles", tagline: "2D tile maps", blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV", tabs: &["tiles"], ext: "ktiles" },
     Module { id: "rooms", group: "3d", title: "Rooms", tagline: "Room backgrounds", blurb: "Furnish a room and render it as a visual novel background, by day, evening or night", tabs: &["rooms"], ext: "kroom" },
+    Module { id: "pose", group: "3d", title: "Pose", tagline: "Posing stage", blurb: "Pose a mannequin with your own proportions among boxes and furniture, fly round it, and render shaded or line art references", tabs: &["pose"], ext: "kpose" },
     Module { id: "foley", group: "sound", title: "Foley", tagline: "Sound effect library", blurb: "Collect short sounds: import or record, tag, trim, rate, then export or send them to the sound bank", tabs: &["foley"], ext: "kfoley" },
     Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
 /// Every workspace in rail order (the full build shows them all).
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "ref", "tiles", "rooms", "foley", "playtest", "library"];
+pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "ref", "tiles", "rooms", "pose", "foley", "playtest", "library"];
 
 /// Can this module run here: compiled in (and not a separate file in this build), or loaded from its module file?
 pub fn built(id: &str) -> bool { (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "ref" | "tiles" | "rooms" | "foley" | "playtest" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }

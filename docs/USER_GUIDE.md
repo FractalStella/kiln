@@ -66,5 +66,6 @@ Database `.kdata`. Older `.kiln` projects open in any module, which takes its ow
 - **Tiles** (`.ktiles`): tile maps with layers, stamps, fill, box, solid tiles; export to Godot TileMapLayer, PNG, JSON, CSV.
 - **Ref** (`.kref`): reference board with paste, flip, turn, greyscale, notes, colour picking and "Keep Kiln on top".
 - **Rooms** (`.kroom`): furnish a room and render a visual novel background (camera angles, day / evening / night, lamps).
+- **Pose** (`.kpose`): a posing stage. Scenes (posing corner, grid floor, white void, room), a jointed mannequin with body proportions and pose presets, props, imported meshes; fly with right-drag + WASD; shaded or line art with perspective guides.
 - **Foley** (`.kfoley`): sound library with import, recording, trim, fades, tags, ratings; export WAV or send to the sound bank.
 - **Playtest** (`.kplay`): bug and feedback reports with screenshots; send them to the Board as cards; export Markdown or CSV.

@@ -42,7 +42,11 @@ struct BoneSt { head: Vec3, parent: Option<ObjId>, tail: Vec3, normal: Vec3 }
 struct Snap { label: String, scene: BuildScene }
 
 pub struct BuildTab {
-    pub(crate) kind: Kind, gpu: Gpu, r: render::Renderer, handle: Arc<RwLock<BuildScene>>, sel: Sel, list_anchor: Option<ObjId>, cam: Cam, picker: picker::Picker,
+    pub(crate) kind: Kind,
+    /// Blender-style modal transform (Model): what G / R / S started, a typed value, an axis or plane lock (axis, plane), Enter pressed,
+    /// where the pointer was when it started; B arms a box select; N and T hide the side panel and tool column; Shift+A menu position
+    modal_kind: GizmoMode, modal_num: String, modal_axis: Option<(usize, bool)>, modal_lock: Option<(usize, bool)>, modal_confirm: bool, modal_m0: Vec2, box_next: bool, hide_side: bool, hide_tools: bool, add_menu: Option<egui::Pos2>, no_menu: bool,
+    gpu: Gpu, r: render::Renderer, handle: Arc<RwLock<BuildScene>>, sel: Sel, list_anchor: Option<ObjId>, cam: Cam, picker: picker::Picker,
     tool: Tool, gizmo_mode: GizmoMode, local_space: bool, snap: bool, view: render::ViewOpts, active_mat: Option<MatId>, work_y: f32,
     undo: Vec<Snap>, undo_idx: usize, key: (u64, u64), initialized: bool,
     hover: render::Hover, last_hover_pos: Option<(f32, f32)>, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>, box_start: Option<egui::Pos2>, block: Option<BlockSt>, bone: Option<BoneSt>, painting: bool,
@@ -55,7 +59,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { new_model(g
 pub fn new_model(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(new_with(gpu, rs, scene_handle())) }
 pub fn new_level(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { let mut t = new_with(gpu, rs, level_handle()); t.kind = Kind::Level; Box::new(t) }
 fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> BuildTab {
-    BuildTab { kind: Kind::Model, gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
+    BuildTab { kind: Kind::Model, modal_kind: GizmoMode::Translate, modal_num: String::new(), modal_axis: None, modal_lock: None, modal_confirm: false, modal_m0: Vec2::ZERO, box_next: false, hide_side: false, hide_tools: false, add_menu: None, no_menu: false, gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
         view: render::ViewOpts::default(), active_mat: None, work_y: 0.0, undo: vec![], undo_idx: 0, key: (0, 0), initialized: false, hover: Default::default(), last_hover_pos: None, gdrag: None, gizmo_hover: None, box_start: None, block: None, bone: None, painting: false,
         side: SideTab::Scene, toast: None, hud: String::new(), vp_rect: Rect::NOTHING, block_depth: 0.0, paint_color: [1.0, 0.9, 0.7], paint_radius: 1.2, paint_strength: 1.0, cut_n: 1, extrude_dist: 0.5, inset_t: 0.25, light_kind: "omni", clip: vec![],
         order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false }
@@ -143,6 +147,12 @@ impl BuildTab {
         let snap = self.gsnap(scene); let Some(g) = &mut self.gdrag else { return };
         let Some(delta) = gizmo::update(&g.d, ray, mouse, if (self.snap != self.ctrl_held) && !g.free { snap.max(0.0001) } else { 0.0 }) else { return };
         let delta = match (delta, g.free && (self.snap != self.ctrl_held)) { (gizmo::Delta::Translate(t), true) => { let s = snap.max(0.0001); gizmo::Delta::Translate(Vec3::new((t.x / s).round() * s, (t.y / s).round() * s, (t.z / s).round() * s)) } (d, _) => d };
+        self.apply_delta(scene, delta);
+    }
+    /// Apply a move, turn or scale to what the current drag holds, measured from where the drag started (from the mouse, or a value
+    /// typed during G / R / S).
+    pub(super) fn apply_delta(&mut self, scene: &mut BuildScene, delta: gizmo::Delta) {
+        let Some(g) = &mut self.gdrag else { return };
         let (o, b) = (g.d.origin, g.d.basis);
         let m = match delta {
             gizmo::Delta::Translate(t) => Mat4::from_translation(t),
