@@ -102,6 +102,12 @@ impl Database {
 }
 impl Tab for Database {
     fn id(&self) -> &'static str { "database" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let row = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        self.book.sheets = vec![Sheet { name: "Shop items".into(), cols: row(&["Item", "Kind", "Price", "Stock", "Value", "Unlocks"]), rows: vec![row(&["Silk ribbon", "Gift", "40", "6", "=C2*D2", "Mira, chapter 2"]), row(&["Old photograph", "Key item", "0", "1", "=C3*D3", "Hal's story"]),
+            row(&["Red dress", "Outfit", "220", "1", "=C4*D4", "Gallery 4"]), row(&["Ferry ticket", "Key item", "15", "10", "=C5*D5", "Ending B"]), row(&["Whisky, 12 yr", "Gift", "65", "4", "=C6*D6", "Theo"]), row(&["Rain coat", "Outfit", "90", "2", "=C7*D7", "Gallery 2"]),
+            row(&["Total", "", "", "=SUM(D2:D7)", "=SUM(E2:E7)", ""])] }];
+    }
     fn title(&self) -> &'static str { "DATABASE" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("db_csv") { self.add_csv(&p); }

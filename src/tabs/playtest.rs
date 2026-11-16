@@ -66,6 +66,12 @@ impl Playtest {
 }
 impl Tab for Playtest {
     fn id(&self) -> &'static str { "playtest" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let r = |id: u32, t: &str, kind: u8, sev: u8, st: u8, tester: &str, steps: &str| Report { id, title: t.into(), kind, severity: sev, status: st, build: "0.4.2".into(), tester: tester.into(), steps: steps.into(), date: "2026-11-12".into(), ..Report::default() };
+        self.doc.reports = vec![r(1, "Choice timer keeps running in the menu", 0, 2, 0, "Rae", "1. Reach the storm choice\n2. Open the menu\n3. The timer runs out behind it"), r(2, "Mira's blink loops twice on chapter start", 0, 1, 1, "Rae", "Load chapter 3 from the gallery"),
+            r(3, "Text box covers the bar sign", 1, 0, 0, "Dee", "Bar scene, evening"), r(4, "Want a skip-seen-text option", 2, 1, 0, "Dee", ""), r(5, "Footsteps too loud on carpet", 1, 1, 2, "Kit", "Bedroom, walk to the window")];
+        self.doc.next = 6; self.sel = Some(1);
+    }
     fn title(&self) -> &'static str { "PLAYTEST" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

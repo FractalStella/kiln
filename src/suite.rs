@@ -23,26 +23,28 @@ pub const MODULES: &[Module] = &[
     Module { id: "present", group: "writing", title: "Present", tagline: "Build slide decks", blurb: "Build a slide deck for a pitch or a devlog and present it full screen", tabs: &["present"], ext: "kslides" },
     Module { id: "cut", group: "sound", title: "Cut", tagline: "Trailers, cutscenes", blurb: "Edit video: cut clips into a trailer or cutscene and export an MP4. Needs ffmpeg", tabs: &["cut"], ext: "kcut" },
     Module { id: "pixel", group: "art", title: "Pixel", tagline: "Pixel art, sprites", blurb: "Draw pixel art and animate sprites frame by frame", tabs: &["pixel"], ext: "kpixel" },
-    Module { id: "board", group: "planning", title: "Board", tagline: "Plan tasks", blurb: "Plan the work: task cards in columns with due dates and checklists", tabs: &["board"], ext: "kboard" },
+    Module { id: "board", group: "planning", title: "Board", tagline: "Plan tasks", blurb: "Plan the work on several boards: task cards with types, priorities, sub-tasks and due dates, in columns, swimlanes, a list or a calendar", tabs: &["board"], ext: "kboard" },
     Module { id: "notes", group: "planning", title: "Notes", tagline: "Lore and design notes", blurb: "Keep linked notes: a private wiki for lore, characters and design decisions", tabs: &["notes"], ext: "knotes" },
     Module { id: "mind", group: "planning", title: "Mind", tagline: "Maps and flowcharts", blurb: "Map out ideas: mind maps, flowcharts and quest trees on an endless canvas", tabs: &["mind"], ext: "kmind" },
     Module { id: "particles", group: "art", title: "Particles", tagline: "Fire, smoke, magic FX", blurb: "Make 2D effects from layered emitters with a live preview; export to Godot, a sprite sheet or a GIF", tabs: &["particles"], ext: "kfx" },
+    Module { id: "brushes", group: "art", title: "Brushes", tagline: "Brushes for 3 apps", blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs", tabs: &["brushes"], ext: "kbrushes" },
     Module { id: "ref", group: "art", title: "Ref", tagline: "Reference board", blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app", tabs: &["ref"], ext: "kref" },
     Module { id: "tiles", group: "levels", title: "Tiles", tagline: "2D tile maps", blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV", tabs: &["tiles"], ext: "ktiles" },
     Module { id: "rooms", group: "3d", title: "Rooms", tagline: "Room backgrounds", blurb: "Furnish a room and render it as a visual novel background, by day, evening or night", tabs: &["rooms"], ext: "kroom" },
     Module { id: "pose", group: "3d", title: "Pose", tagline: "Posing stage", blurb: "Pose a mannequin with your own proportions among boxes and furniture, fly round it, and render shaded or line art references", tabs: &["pose"], ext: "kpose" },
     Module { id: "foley", group: "sound", title: "Foley", tagline: "Sound effect library", blurb: "Collect short sounds: import or record, tag, trim, rate, then export or send them to the sound bank", tabs: &["foley"], ext: "kfoley" },
     Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
+    Module { id: "jams", group: "planning", title: "Jams", tagline: "Game jam tracker", blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first", tabs: &["jams"], ext: "" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
 /// Every workspace in rail order (the full build shows them all).
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "ref", "tiles", "rooms", "pose", "foley", "playtest", "library"];
+pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "library"];
 
 /// Can this module run here: compiled in (and not a separate file in this build), or loaded from its module file?
 pub fn built(id: &str) -> bool { (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }

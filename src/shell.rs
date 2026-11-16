@@ -33,7 +33,7 @@ fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(),
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),
@@ -173,12 +173,12 @@ macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, s
 
 /// One line per workspace, shown when hovering its name in the bar.
 fn tab_blurb(id: &str) -> &'static str { match id {
-    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "particles" => "2D particle effects", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
+    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "particles" => "2D particle effects", "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
     "world" => "3D world / terrain layout", "animate" => "Animate 3D models (keyframes on 3D bones). 2D characters are animated in Rig 2D",
     "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
     "paint" => "Paint textures", "generate" => "Generate textures procedurally", "patterns" => "Tileable patterns", "shaders" => "Shaders and screen effects", "nodes" => "Animation node graphs",
     "scribe" => "Write documents in Markdown with a page header and footer", "present" => "Slides and a presenter view", "database" => "Tables with formulas, sorting and CSV",
-    "board" => "Task board: cards, labels, due dates", "notes" => "Linked notes and a project wiki", "mind" => "Mind maps and idea boards", "pixel" => "Pixel art and sprite animation", "cut" => "Video editor for trailers and cutscenes",
+    "board" => "Task board: cards, labels, due dates", "jams" => "Game jams: deadlines, themes, rules and your entries", "notes" => "Linked notes and a project wiki", "mind" => "Mind maps and idea boards", "pixel" => "Pixel art and sprite animation", "cut" => "Video editor for trailers and cutscenes",
     "dialogue" => "Branching dialogue", "font" => "Make a font: draw each character here, or print a template, fill it in and scan it. Exports .ttf", "studio" => "Record and clean up voice lines", "music" => "Tracker: compose music and sounds", "daw" => "Arrange audio tracks and mix", "library" => "Every asset made in Kiln, ready to export",
     _ => "" } }
 fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), "ANIMATE" => "Animate".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
@@ -651,12 +651,13 @@ impl Shell {
         egui::Panel::top("module_bar").exact_size(40.0).resizable(false).show_separator_line(true).frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+                if m.ext.is_empty() { ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3)).on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save"); } else {
                 ui.add_enabled_ui(!busy, |ui| { let b = egui::containers::menu::MenuButton::from_button(egui::Button::new("File").min_size(vec2(0.0, 28.0))); b.ui(ui, |ui| { self.file_menu(ui, ctx, busy); }); });
                 let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
                 let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes. Click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet. Click to choose where (Ctrl+S)".to_string() };
                 let r = ui.add(egui::Button::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 })).frame(false).min_size(vec2(0.0, 28.0))).on_hover_text(tip);
                 if dirty { ui.label(egui::RichText::new("Unsaved").small().color(theme::EMBER_HI)); }
-                if r.clicked() && !busy { self.save_project(ctx, false); }
+                if r.clicked() && !busy { self.save_project(ctx, false); } }
                 let idx = self.tabs_of(m);
                 if idx.len() > 1 {
                     ui.add_space(12.0); ui.separator(); ui.add_space(4.0);
@@ -720,7 +721,7 @@ impl Shell {
         let Some(mut pal) = self.palette.take() else { return };
         let mut cmds: Vec<(String, &'static str, Cmd)> = self.scope().into_iter().map(|i| (nice_title(self.tabs[i].title()), "Workspace", Cmd::Tab(i))).collect();
         for (k, m) in suite::MODULES.iter().enumerate() { if suite::built(m.id) && self.module.map(|x| x.id) != Some(m.id) { cmds.push((format!("Open Kiln {}", m.title), "Module", Cmd::Module(k))); } }
-        if self.module.is_some() { cmds.push(("Back to the wall".to_string(), "Module", Cmd::Wall)); for (l, c) in [("New", Cmd::New), ("Save", Cmd::Save), ("Save as…", Cmd::SaveAs)] { cmds.push((l.to_string(), "File", c)); } }
+        if let Some(m) = self.module { cmds.push(("Back to the wall".to_string(), "Module", Cmd::Wall)); if !m.ext.is_empty() { for (l, c) in [("New", Cmd::New), ("Save", Cmd::Save), ("Save as…", Cmd::SaveAs)] { cmds.push((l.to_string(), "File", c)); } } }
         for (l, c) in [("Open…", Cmd::Open), ("Help and shortcuts", Cmd::Help)] { cmds.push((l.to_string(), "File", c)); }
         for (k, l) in crate::unity::ENGINES { cmds.push((format!("Export for {l}"), "Engine", Cmd::Engine(k))); }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs)); cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
@@ -771,8 +772,10 @@ impl eframe::App for Shell {
         let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
         if !modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::NONE, egui::Key::F3)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
         if !modal {
-            if ko { self.open_dialog(ctx); }
-            if self.module.is_some() { if kn { self.request(Act::New, ctx); } if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); } }
+            let files = self.module.is_none_or(|m| !m.ext.is_empty());
+            if ko && files { self.open_dialog(ctx); }
+            if ko && !files { notify(Level::Info, "This module keeps its data by itself: there are no files to open"); }
+            if self.module.is_some() && files { if kn { self.request(Act::New, ctx); } if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); } }
             if self.module.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowLeft)) { self.switch_to(None); }
             if let Some(m) = self.module { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) { self.request(Act::CloseTab(m.id), ctx); } }
             // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab, the wall counting as the first

@@ -11,6 +11,8 @@ static READY: Mutex<Option<HashMap<String, Vec<PathBuf>>>> = Mutex::new(None);
 
 /// Called once by the shell so finished dialogs can wake the UI.
 pub fn init(ctx: &egui::Context) { let _ = CTX.set(ctx.clone()); }
+/// The UI context, for worker threads that need to wake the window.
+pub fn ctx() -> Option<egui::Context> { CTX.get().cloned() }
 fn repaint() { if let Some(c) = CTX.get() { c.request_repaint(); } }
 
 /// Ask for a file name, then write it on the worker: `write` returns the message for the notification (Err = shown as an error).

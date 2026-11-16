@@ -76,6 +76,12 @@ impl Mind {
 }
 impl Tab for Mind {
     fn id(&self) -> &'static str { "mind" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let it = |id: u32, x: f32, y: f32, t: &str, kind: u8, color: u8| Item { id, x, y, w: 170.0, h: 54.0, text: t.into(), kind, color };
+        self.doc.items = vec![it(1, 420.0, 40.0, "The storm night", 1, 0), it(2, 160.0, 170.0, "Stay at the bar", 0, 1), it(3, 680.0, 170.0, "Walk Mira home", 0, 2), it(4, 40.0, 310.0, "Talk about Hal", 0, 1), it(5, 290.0, 310.0, "Play cards", 0, 1),
+            it(6, 560.0, 310.0, "Share the umbrella", 0, 2), it(7, 800.0, 310.0, "Take the long way", 3, 2), it(8, 300.0, 450.0, "Friendship ending", 2, 3), it(9, 680.0, 450.0, "Romance ending", 2, 4)];
+        self.doc.links = [(1, 2), (1, 3), (2, 4), (2, 5), (3, 6), (3, 7), (4, 8), (5, 8), (6, 9), (7, 9)].iter().map(|(a, b)| Link { a: *a, b: *b }).collect(); self.doc.next = 10; self.sel = Some(3);
+    }
     fn title(&self) -> &'static str { "MIND" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("mind_md") { if let Ok(t) = std::fs::read_to_string(&p) { self.doc = Doc::from_outline(&t); self.sel = None; self.editing = None; } }

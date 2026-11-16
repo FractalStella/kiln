@@ -21,7 +21,7 @@ pub fn glaze(id: &str) -> Color32 {
         "rig" => [220, 140, 122], "model" => [70, 112, 186], "level" => [104, 150, 132], "animate" => [140, 126, 204], "paint" => [228, 158, 66], "texture" => [196, 158, 82],
         "story" => [160, 98, 162], "fonts" => [222, 206, 166], "audio" => [70, 168, 156], "cut" => [222, 106, 70], "pixel" => [142, 184, 138],
         "board" => [96, 150, 188], "notes" => [216, 180, 94], "mind" => [172, 140, 204], "scribe" => [128, 158, 196], "present" => [230, 162, 108],
-        "database" => [98, 162, 128], "assets" => [156, 166, 176], "particles" => [214, 96, 150], "tiles" => [72, 150, 170], "ref" => [176, 160, 140], "rooms" => [150, 118, 180], "pose" => [222, 170, 110], "foley" => [200, 122, 80], "playtest" => [200, 90, 90], _ => [180, 170, 160],
+        "database" => [98, 162, 128], "assets" => [156, 166, 176], "particles" => [214, 96, 150], "brushes" => [196, 120, 200], "tiles" => [72, 150, 170], "ref" => [176, 160, 140], "rooms" => [150, 118, 180], "pose" => [222, 170, 110], "foley" => [200, 122, 80], "jams" => [236, 120, 96], "playtest" => [200, 90, 90], _ => [180, 170, 160],
     };
     Color32::from_rgb(c[0], c[1], c[2])
 }
@@ -38,6 +38,8 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
         "rig" => { ring(0.0, -12.0, 4.5); l((0.0, -7.0), (0.0, 4.0)); l((0.0, -3.0), (-10.0, 2.0)); l((0.0, -3.0), (10.0, -6.0)); l((0.0, 4.0), (-7.0, 15.0)); l((0.0, 4.0), (8.0, 14.0)); for q in [(-10.0, 2.0), (10.0, -6.0), (-7.0, 15.0), (8.0, 14.0)] { dot(q.0, q.1, 2.6); } }
         // a burst: a hot centre, rays and loose sparks
         "particles" => { dot(0.0, 0.0, 4.0); for k in 0..8 { let a = k as f32 * std::f32::consts::FRAC_PI_4; let (c, s) = (a.cos(), a.sin()); if k % 2 == 0 { l((c * 7.0, s * 7.0), (c * 14.0, s * 14.0)); } else { dot(c * 12.0, s * 12.0, 2.0); } } }
+        // a brush: handle, ferrule and a tapered stroke
+        "brushes" => { l((8.0, -16.0), (0.0, -2.0)); boxed(-3.5, -3.0, 6.0, 6.0); let pts: Vec<Pos2> = (0..=10).map(|i| { let t = i as f32 / 10.0; at(-1.0 - t * 14.0, 4.0 + t * 8.0 + (t * 3.0).sin() * 2.0) }).collect(); for (k, w) in pts.windows(2).enumerate() { p.line_segment([w[0], w[1]], Stroke::new((3.2 - k as f32 * 0.28).max(0.6) * s, col)); } }
         // a patch of tiles, some filled
         "tiles" => { for y in 0..3 { for x in 0..3 { let (px, py) = (-15.0 + x as f32 * 10.5, -15.0 + y as f32 * 10.5); if (x + y * 2) % 3 == 0 { fill(px, py, 9.0, 9.0); } else { boxed(px, py, 9.0, 9.0); } } } }
         // two pinned pictures, one over the other
@@ -48,6 +50,8 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
         "pose" => { ring(0.0, -14.0, 4.0); l((0.0, -10.0), (1.0, 2.0)); l((0.0, -7.0), (-9.0, -1.0)); l((-9.0, -1.0), (-12.0, -9.0)); l((0.0, -7.0), (8.0, -2.0)); l((8.0, -2.0), (13.0, 3.0)); l((1.0, 2.0), (-6.0, 9.0)); l((-6.0, 9.0), (-8.0, 17.0)); l((1.0, 2.0), (7.0, 9.0)); l((7.0, 9.0), (12.0, 15.0)); for q in [(-9.0, -1.0), (8.0, -2.0), (-6.0, 9.0), (7.0, 9.0), (1.0, 2.0)] { dot(q.0, q.1, 2.4); } }
         // a footprint: the sole and five toes
         "foley" => { p.add(egui::Shape::ellipse_filled(at(0.0, 5.0), vec2(6.5, 10.0) * s, col)); for (k, (x, y)) in [(-7.0f32, -11.0f32), (-2.5, -14.0), (2.0, -14.5), (6.0, -12.5), (8.5, -8.5)].iter().enumerate() { dot(*x, *y, if k == 0 { 2.8 } else { 2.0 }); } }
+        // a stopwatch: the race to the deadline
+        "jams" => { ring(0.0, 3.0, 12.0); l((0.0, -9.0), (0.0, -13.0)); l((-4.0, -14.0), (4.0, -14.0)); l((9.0, -7.0), (11.0, -9.0)); l((0.0, 3.0), (5.0, -4.0)); l((0.0, 3.0), (0.0, 3.5)); }
         // a bug
         "playtest" => { p.add(egui::Shape::ellipse_stroke(at(0.0, 3.0), vec2(7.0, 10.0) * s, st)); ring(0.0, -10.0, 3.5); l((0.0, -6.0), (0.0, 13.0)); for y in [-2.0f32, 3.0, 8.0] { l((-7.0, y), (-14.0, y - 3.0)); l((7.0, y), (14.0, y - 3.0)); } l((-2.0, -13.0), (-6.0, -17.0)); l((2.0, -13.0), (6.0, -17.0)); }
         // a floor plan: outer walls, an inner wall and a doorway

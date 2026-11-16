@@ -74,3 +74,36 @@ Visual identity (owner's words: chimney, red bricks, glowing embers from below, 
 - One window; modules open inside it with a way back. Plan first, check renders before installing, don't wing it.
 - Pose human bodies: assets/humans/*.khm are Blender Studio Human Base Meshes v1.4.1 (CC0), base level, exported with Blender (quantised u16, zlib). Skeleton auto-fitted in pose.rs load_human.
 - Pose stylised figures: assets/humans/stylized_*.rig = Quaternius Universal Base Characters (CC0, free Standard pack, Superhero bodies), imported through rig_from_scene and baked (zlib JSON Rig). Teen models deliberately not used.
+
+## Added 2026-11-15: Brushes module (`src/tabs/brushes.rs` + `brushes/`)
+- `settings.rs`: one table of every CSP / Photoshop / Procreate brush setting, each tagged with the apps that have it (badges in UI).
+- `engine.rs`: CPU emulation of each app (pressure stroke + tilt stroke, redrawn over 1.6 s after any change); only reads settings that app has.
+- Exporters: `procreate.rs` (.brush/.brushset, binary NSKeyedArchiver via `bplist.rs`, full Procreate 5 key set in `pc_defaults.rs`),
+  `abr.rs` (ABR 6.2 samp/patt/desc/phry, layout checked against a parser that reads real Photoshop files), `sut.rs` (SQLite, columns from
+  the csp-format project). CSP tip/paper pictures are encrypted materials: a picture tip exports as round + PNGs + README.
+- My brushes = `<data dir>/brushes/*.kbrush`; set brushes are published to Assets. None of the three apps has opened the files yet.
+
+## Added 2026-11-16: Board rewrite (`src/tabs/desk/board.rs`)
+- Several boards per file as tabs (`Doc.boards`, `boards.json`; tab state in `view.json`, not counted as a change), Split shows two side by
+  side with drag between them; Boards ▾ reopens closed tabs, imports boards from another .kboard/.kiln, saves one board as its own file.
+- From Jira/Azure Boards/Plane: card ids + keys (KEY-12), types with painted badges (Task/Bug/Story/Epic/Idea/Chore) or an emoji icon,
+  5 priorities, estimate, start/due, parent (epic) + sub-tasks, blocks/blocked by, comments, activity log, cover colour, archive;
+  column state (done columns finish cards), colour, WIP limit, fold, sort; swimlanes by owner/priority/type/epic/label (drop sets the
+  value); quick filters; display toggles; List, Calendar (drop on a day = due) and Archive views; right-click menu; quick add per column.
+- Old `board.json` migrates (ids assigned, priority 0/1/2 -> 1/2/3, column states guessed from names). Selection is by card id now.
+- Not hand-tested; no undo for board edits.
+
+## Added 2026-11-16: Jams module (`src/tabs/jams.rs`, id "jams", PLANNING shelf, compiled in)
+- No files: `Module.ext == ""` means the shell hides File/name/Unsaved and ignores Ctrl+N/O/S. Jams auto-save to `<data>/jams/jams.json` + `img/N.png` (0.4 s after a change, 2 s while typing, and on drop); `load_entries` only adopts jams from old project files/autosaves.
+- itch.io has no jam API: `fetch` reads the jam page (ureq): og:title, `jam_host_header`, "Joined" stat, `I.ViewJam(... {"start_date",
+  "end_date","voting_end_date"})` (taken as UTC), `jam_content` text as rules, og:image banner (downscaled to 640 px, saved as img/N.png).
+- Theme and NSFW (Unknown / Allowed / Allowed if tagged / Not allowed) are keyword guesses from the rules, flagged `guessed` until the
+  user edits them. Times are shown in local time (offset from `date +%z`, Unix only; Windows shows UTC).
+- Focus = running, unsubmitted jam with highest priority then nearest deadline; timeline; status, team, engine, game page, submitted
+  time, result, checklist, notes; .ics export with 24 h alarm; "Deadline to Board" posts a card (Board mailbox now reads `due`, `kind`, `from`).
+- Parser checked against one real page (GWJ #99) by hand only; not hand-tested in the GUI.
+- 2026-11-16: eframe was built without its `clipboard` feature, so Ctrl+C/V/X never reached text fields anywhere in Kiln (no `Event::Paste`). Enabled in Cargo.toml (pulls smithay-clipboard for Wayland). Paint/Font/Animate paste handlers that listen for `Event::Paste` now fire too.
+- Jams > Browse (`src/tabs/jams/browse.rs`): itch.io/jams embeds `R.Jam.FilteredJamCalendar({"jams":[...]})` (~620 jams: url, title,
+  short_text, start/end/voting dates, joined, ranked, no_ai, featured, hue) = one request. NSFW/theme/host/banner need each jam page:
+  read on select or "Check shown" (max 40, serial via `get`'s gate), cached in `<data>/jams/browse.json` + `browse_img/ID.png`;
+  list reloads when older than 3 h. NSFW before checking = guess from title/short text only.

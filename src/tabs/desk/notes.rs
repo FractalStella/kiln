@@ -49,6 +49,13 @@ impl Notes {
 }
 impl Tab for Notes {
     fn id(&self) -> &'static str { "notes" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let n = |t: &str, f: &str, x: &str| Note { title: t.into(), folder: f.into(), text: x.into(), pinned: false };
+        self.doc.notes = vec![n("Mira", "Characters", "# Mira\nBartender at the Ember Room, 26. Warm with regulars, guarded with [[Theo]].\n\n- Wants: to buy the bar from [[Old Hal]]\n- Fears: being stuck in [[Port Lowell]] forever\n- Routes: friendship, romance (chapter 3)\n\n#main #romance"),
+            n("Theo", "Characters", "# Theo\nNew in town. Rents the room above the bar. Knows more about [[Mira]]'s past than he lets on.\n\n#main"), n("Old Hal", "Characters", "Owns the Ember Room. Selling up after the winter. #side"),
+            n("Port Lowell", "World", "# Port Lowell\nA fishing town gone quiet. The ferry runs twice a day; the last one leaves at 19:40.\n\n#setting"), n("Chapter 3 outline", "Story", "1. The storm closes the ferry\n2. [[Mira]] and [[Theo]] stuck at the bar\n3. Choice: stay or walk her home\n\n#outline")];
+        self.cur = 0;
+    }
     fn title(&self) -> &'static str { "NOTES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(d) = fd::take("notes_dir") { self.import_dir(&d); }

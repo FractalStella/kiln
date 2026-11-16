@@ -1,230 +1,784 @@
-//! Board: columns of task cards. Drag cards between columns, give them labels, a due date, an owner and a checklist; a list view
-//! sorts and filters everything; export as CSV.
+//! Board: several task boards in one file, opened as tabs (two side by side with Split). Ideas taken from Jira, Azure Boards and
+//! Plane: card types with icons and keys (KEY-12), five priorities, estimates, start/due dates, sub-tasks under a parent (epic),
+//! "blocks" links, comments and an activity log, archive; columns with a colour, a state (done columns finish their cards) and a WIP
+//! limit; swimlanes (group by owner, priority, type, epic or label), quick filters, display options; board, list, calendar and
+//! archive views; multi-select with Ctrl/Shift and a right-click menu; CSV export and moving cards between boards.
 use crate::{tabs::{fd, notify, office::{csv::write_csv, md}, Level, Tab, TabCtx}, theme};
-use eframe::egui::{self, vec2, Color32, Rect};
+use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Card { title: String, text: String, labels: Vec<usize>, due: String, who: String, /** 0 low, 1 normal, 2 high */ priority: u8, checks: Vec<(bool, String)>, /** pictures, by id (saved as img/ID.png) */ images: Vec<u32> }
+struct Comment { date: String, text: String }
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Column { name: String, cards: Vec<Card> }
+struct Card {
+    id: u32, title: String, text: String, /** index into KINDS */ kind: u8, /** an emoji shown instead of the type badge */ icon: String,
+    labels: Vec<usize>, start: String, due: String, who: String, /** 0 none, 1 low, 2 medium, 3 high, 4 urgent */ priority: u8, points: u32,
+    checks: Vec<(bool, String)>, /** pictures, by id (saved as img/ID.png) */ images: Vec<u32>, /** parent card (epic) id, 0 = none */ parent: u32,
+    /** ids of the cards this one blocks */ blocks: Vec<u32>, comments: Vec<Comment>, /** (date, what happened) */ log: Vec<(String, String)>,
+    cover: Option<[u8; 3]>, archived: bool, created: String,
+}
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Doc { columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_img: u32 }
-impl Default for Doc { fn default() -> Self { Doc { columns: ["Backlog", "Doing", "Review", "Done"].iter().map(|n| Column { name: n.to_string(), cards: vec![] }).collect(),
-    labels: vec![("Art".into(), [214, 96, 150]), ("Code".into(), [92, 160, 232]), ("Audio".into(), [150, 204, 110]), ("Writing".into(), [232, 180, 80]), ("Bug".into(), [232, 92, 80])], next_img: 0 } } }
-const PRIORITY: [&str; 3] = ["Low", "Normal", "High"];
-const LABEL_COLS: [[u8; 3]; 8] = [[214, 96, 150], [92, 160, 232], [150, 204, 110], [232, 180, 80], [232, 92, 80], [150, 118, 180], [72, 150, 170], [200, 122, 80]];
-struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
+struct Column { name: String, cards: Vec<Card>, color: [u8; 3], /** 0 = no limit */ wip: u32, /** index into STATES */ state: u8, folded: bool }
+impl Default for Column { fn default() -> Self { Column { name: "New column".into(), cards: vec![], color: [130, 120, 112], wip: 0, state: 1, folded: false } } }
 
-pub struct Board { doc: Doc, seen: Doc, rev: u64, sel: Option<(usize, usize)>, /** more cards picked with Ctrl / Shift (includes `sel`) */ multi: Vec<(usize, usize)>, drag: Option<(usize, usize)>, filter: String, list: bool, sort: (usize, bool), new_check: String, new_label: String,
-    bulk_who: String, bulk_due: String, imgs: HashMap<u32, Img>, view: Option<u32>, todo: Vec<&'static str> }
+/// One board: its own columns, labels and card numbering.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
+struct Bd { name: String, /** key prefix: cards are KEY-1, KEY-2 … */ key: String, icon: String, color: [u8; 3], columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_id: u32 }
+impl Default for Bd { fn default() -> Self { Bd { name: "Board".into(), key: "KLN".into(), icon: "📋".into(), color: [232, 132, 72],
+    columns: [("Backlog", 0, [130, 120, 112]), ("To do", 1, [92, 160, 232]), ("Doing", 2, [232, 180, 80]), ("Review", 2, [168, 120, 220]), ("Done", 3, [130, 196, 100])].iter().map(|(n, s, c)| Column { name: n.to_string(), state: *s, color: *c, ..Column::default() }).collect(),
+    labels: vec![("Art".into(), [214, 96, 150]), ("Code".into(), [92, 160, 232]), ("Audio".into(), [150, 204, 110]), ("Writing".into(), [232, 180, 80]), ("Bug".into(), [232, 92, 80])], next_id: 0 } } }
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
+struct Doc { v: u32, boards: Vec<Bd>, next_img: u32 }
+impl Default for Doc { fn default() -> Self { Doc { v: 2, boards: vec![Bd::default()], next_img: 0 } } }
+/// Which boards are open as tabs; saved beside the boards but switching tabs does not count as a change.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
+struct Open { open: Vec<usize>, active: usize, split: Option<usize> }
+/// The one-board file from before boards had tabs (board.json).
+#[derive(Deserialize, Default)] #[serde(default)]
+struct Legacy { columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_img: u32 }
+
+const KINDS: [(&str, [u8; 3]); 6] = [("Task", [92, 160, 232]), ("Bug", [232, 92, 80]), ("Story", [130, 196, 100]), ("Epic", [168, 120, 220]), ("Idea", [236, 186, 72]), ("Chore", [150, 140, 132])];
+const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Urgent"];
+const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
+const GROUPS: [&str; 6] = ["No swimlanes", "Owner", "Priority", "Type", "Epic", "Label"];
+const PALETTE: [[u8; 3]; 12] = [[214, 96, 150], [92, 160, 232], [150, 204, 110], [232, 180, 80], [232, 92, 80], [168, 120, 220], [72, 170, 180], [220, 132, 72], [130, 120, 112], [236, 206, 90], [110, 132, 220], [200, 110, 200]];
+const ICONS: &[&str] = &["📋", "🎨", "🎮", "🐞", "🔥", "⭐", "💡", "📌", "🚀", "🎵", "🎬", "📝", "🔧", "🧩", "🗺", "🏠", "🌲", "🎯", "📦", "💬", "🔒", "⚡", "❤", "🎭", "🖌", "🎹", "🎤", "📷", "🧪", "📅", "🏁", "🛠", "🗡", "🛡", "👾", "🌙", "☀", "🍀", "💎", "🐉", "👑", "🎲", "🧠", "📚", "✨", "🎁", "🔔", "🏷", "⚙", "✏", "🔍", "📈", "🧱", "🌋", "🕯", "🪵", "🎪", "👻", "💀", "🌸", "🍺", "☕", "🐱", "🦊"];
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
+#[derive(Clone, Copy, PartialEq)] enum View { Board, List, Calendar, Archive }
+#[derive(Clone, PartialEq, Default)] struct Quick { overdue: bool, soon: bool, high: bool, blocked: bool, hide_done: bool, who: String, /** bit per KINDS entry, 0 = every type */ kinds: u8 }
+#[derive(Clone, Copy)] struct Show { key: bool, labels: bool, dates: bool, who: bool, points: bool, checks: bool, pics: bool }
+/// Somewhere a dragged card can land: a column cell (optionally in a swimlane) or a calendar day.
+struct Zone { b: usize, col: usize, lane: Option<String>, day: Option<String>, rect: Rect, cards: Vec<(f32, u32)> }
+/// Things the UI asks for while it is drawing; applied once drawing is done.
+enum Act { Pick(usize, u32, egui::Modifiers, Vec<u32>), PickIfNot(usize, u32), Drag(usize, u32), Open(usize, u32), Move { b: usize, ids: Vec<u32>, to: usize, col: usize, before: Option<u32>, lane: Option<String> },
+    New { b: usize, col: usize, title: String, parent: u32, lane: Option<String> }, Each(Edit), Link(usize, u32, u32, bool), ColOp(usize, usize, ColOp), Cmd(&'static str), Due(usize, Vec<u32>, String) }
+#[derive(Clone)] enum Edit { Prio(u8), Kind(u8), Archive(bool), Who(String), Due(String), Points(u32), Parent(u32), Label(usize, bool) }
+#[derive(Clone, Copy)] enum ColOp { Left, Right, Delete, Fold, SortPrio, SortDue }
+
+pub struct Board {
+    doc: Doc, seen: Doc, rev: u64, open: Vec<usize>, active: usize, split: Option<usize>,
+    /** board of the picked cards */ pb: usize, /** picked card ids, last = the one shown in the card panel */ picked: Vec<u32>, drag: Option<(usize, u32)>,
+    filter: String, quick: Quick, view: View, group: u8, show: Show, sort: (usize, bool), month: (i32, u32), folded_lanes: HashSet<String>,
+    new_check: String, new_label: String, new_sub: String, new_comment: String, quick_add: Option<(usize, usize, Option<String>, String)>, edit_md: bool,
+    bulk_who: String, bulk_due: String, imgs: HashMap<u32, Img>, pic: Option<u32>, settings: Option<usize>, confirm_del: Option<usize>, todo: Vec<&'static str>,
+}
 pub fn new() -> Box<dyn Tab> { Box::new(Board::fresh()) }
+
+// ---- small helpers
+fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
+fn key(bd: &Bd, id: u32) -> String { format!("{}-{id}", bd.key) }
+fn today_s() -> String { let (y, m, d) = super::today(); format!("{y:04}-{m:02}-{d:02}") }
+use super::days;
+fn ymd(n: i64) -> String { let (y, m, d) = super::civil(n); format!("{y:04}-{m:02}-{d:02}") }
+fn shift(s: &str, n: i64) -> String { ymd(days(s).unwrap_or(0) + n) }
+fn short_date(s: &str, today: &str) -> String { if !super::is_date(s) { return s.to_string(); } let m = s[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12); let d = s[8..10].trim_start_matches('0'); if s[0..4] == today[0..4] { format!("{} {d}", MONTHS[m - 1]) } else { format!("{} {d} {}", MONTHS[m - 1], &s[0..4]) } }
+fn find(bd: &Bd, id: u32) -> Option<(usize, usize)> { bd.columns.iter().enumerate().find_map(|(c, col)| col.cards.iter().position(|x| x.id == id).map(|i| (c, i))) }
+fn card(bd: &Bd, id: u32) -> Option<&Card> { find(bd, id).map(|(c, i)| &bd.columns[c].cards[i]) }
+fn card_mut(bd: &mut Bd, id: u32) -> Option<&mut Card> { find(bd, id).map(|(c, i)| &mut bd.columns[c].cards[i]) }
+fn is_done(bd: &Bd, id: u32) -> bool { find(bd, id).is_some_and(|(c, _)| bd.columns[c].state >= 3) }
+/// Cards held up by an open card that blocks them.
+fn blocked_set(bd: &Bd) -> HashSet<u32> { bd.columns.iter().filter(|c| c.state < 3).flat_map(|c| c.cards.iter()).filter(|c| !c.archived).flat_map(|c| c.blocks.iter().copied()).collect() }
+fn label_text(bd: &Bd, c: &Card) -> String { c.labels.iter().filter_map(|l| bd.labels.get(*l).map(|x| x.0.clone())).collect::<Vec<_>>().join(" ") }
+fn state_for(name: &str) -> u8 { match name.to_lowercase().as_str() { "backlog" | "ideas" => 0, "doing" | "in progress" | "review" | "testing" => 2, "done" | "finished" | "shipped" => 3, "cancelled" | "canceled" | "dropped" => 4, _ => 1 } }
+
+struct Flt { text: String, q: Quick, today: String, soon: String }
+fn shows(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bool {
+    if c.archived { return false; }
+    let t = &f.text; if !t.is_empty() && !(c.title.to_lowercase().contains(t) || c.who.to_lowercase().contains(t) || c.text.to_lowercase().contains(t) || key(bd, c.id).to_lowercase() == *t || label_text(bd, c).to_lowercase().contains(t)) { return false; }
+    let q = &f.q; let open = col.state < 3; let dated = super::is_date(&c.due);
+    !(q.overdue && !(open && dated && c.due < f.today) || q.soon && !(open && dated && c.due >= f.today && c.due <= f.soon) || q.high && c.priority < 3 || q.blocked && !blocked.contains(&c.id)
+        || q.hide_done && !open || !q.who.is_empty() && !c.who.eq_ignore_ascii_case(&q.who) || q.kinds != 0 && q.kinds & (1 << c.kind.min(7)) == 0)
+}
+
+// ---- swimlanes: a lane is a value of the grouped property, as text
+fn lane_val(c: &Card, g: u8) -> String { match g { 1 => c.who.trim().to_string(), 2 => c.priority.to_string(), 3 => c.kind.to_string(), 4 => c.parent.to_string(), 5 => c.labels.first().map_or(String::new(), |l| l.to_string()), _ => String::new() } }
+fn lane_name(bd: &Bd, g: u8, v: &str) -> String {
+    let n = v.parse::<usize>().unwrap_or(0);
+    match g { 1 => if v.is_empty() { "Unassigned".into() } else { v.to_string() }, 2 => PRIORITY[n.min(4)].into(), 3 => KINDS[n.min(KINDS.len() - 1)].0.into(),
+        4 => if n == 0 { "No epic".into() } else { card(bd, n as u32).map_or("Removed card".into(), |c| format!("{}  {}", key(bd, c.id), c.title)) }, 5 => bd.labels.get(n).filter(|_| !v.is_empty()).map_or("No label".into(), |l| l.0.clone()), _ => String::new() }
+}
+fn lane_sort(g: u8, v: &str) -> (i64, String) { let n = v.parse::<i64>().unwrap_or(0); match g { 1 => (v.is_empty() as i64, v.to_lowercase()), 2 => (-n, String::new()), 4 => (if n == 0 { i64::MAX } else { n }, String::new()), 5 => (if v.is_empty() { i64::MAX } else { n }, String::new()), _ => (n, String::new()) } }
+fn set_lane(c: &mut Card, g: u8, v: &str) {
+    match g { 1 => c.who = v.to_string(), 2 => c.priority = v.parse::<u8>().unwrap_or(0).min(4), 3 => c.kind = v.parse::<u8>().unwrap_or(0).min(KINDS.len() as u8 - 1),
+        4 => { let p = v.parse().unwrap_or(0); if p != c.id { c.parent = p; } }
+        5 => match v.parse::<usize>() { Ok(k) => { c.labels.retain(|x| *x != k); c.labels.insert(0, k); } Err(_) => c.labels.clear() }, _ => {} }
+}
+
+// ---- painted icons
+fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
+    let k = (kind as usize).min(KINDS.len() - 1); let col = rgb(KINDS[k].1); p.rect_filled(r.shrink(0.5), 3.5, col);
+    let c = r.center(); let w = Stroke::new(1.5, Color32::WHITE); let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    match k {
+        0 => { p.add(egui::Shape::line(vec![pt(-3.4, 0.2), pt(-1.0, 2.6), pt(3.5, -2.5)], w)); }
+        1 => { p.circle_filled(c, 3.3, Color32::WHITE); p.circle_filled(c, 1.4, col); }
+        2 => { p.add(egui::Shape::closed_line(vec![pt(-2.8, -3.8), pt(2.8, -3.8), pt(2.8, 3.8), pt(0.0, 1.5), pt(-2.8, 3.8)], Stroke::new(1.4, Color32::WHITE))); }
+        3 => { p.add(egui::Shape::closed_line(vec![pt(1.2, -4.4), pt(-2.8, 0.8), pt(0.2, 0.8), pt(-1.0, 4.4), pt(3.0, -0.9), pt(0.0, -0.9)], Stroke::new(1.2, Color32::WHITE))); }
+        4 => { p.circle_stroke(pt(0.0, -0.9), 2.7, w); p.line_segment([pt(-1.4, 3.4), pt(1.4, 3.4)], w); }
+        _ => { for y in [-2.8f32, 0.0, 2.8] { p.line_segment([pt(-3.2, y), pt(3.2, y)], Stroke::new(1.3, Color32::WHITE)); } }
+    }
+}
+fn kind_badge(ui: &mut egui::Ui, c: &Card) -> egui::Response {
+    if !c.icon.is_empty() { return ui.label(egui::RichText::new(&c.icon).size(13.0)).on_hover_text(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0); }
+    let (r, resp) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, c.kind); resp.on_hover_text(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0)
+}
+fn paint_prio(p: &egui::Painter, r: Rect, prio: u8) {
+    let c = r.center();
+    match prio {
+        0 => { for x in [-4.0f32, 0.0, 4.0] { p.circle_filled(pos2(c.x + x, c.y + 2.5), 1.0, theme::BONE3); } }
+        4 => { p.rect_filled(Rect::from_center_size(c, vec2(12.0, 12.0)), 3.0, theme::DANGER); p.line_segment([pos2(c.x, c.y - 3.5), pos2(c.x, c.y + 1.0)], Stroke::new(1.8, Color32::WHITE)); p.circle_filled(pos2(c.x, c.y + 3.3), 1.0, Color32::WHITE); }
+        n => { let on = match n { 1 => theme::BONE2, 2 => theme::GOLD, _ => theme::EMBER_HI }; for k in 0..3u8 { let h = 4.0 + k as f32 * 3.0; let x = c.x - 4.5 + k as f32 * 4.0; p.rect_filled(Rect::from_min_max(pos2(x, c.y + 5.0 - h), pos2(x + 2.6, c.y + 5.0)), 1.0, if k < n { on } else { theme::INK3 }); } }
+    }
+}
+fn prio_icon(ui: &mut egui::Ui, prio: u8) -> egui::Response { let (r, resp) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover()); paint_prio(ui.painter(), r, prio); resp.on_hover_text(format!("Priority: {}", PRIORITY[(prio as usize).min(4)])) }
+fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover()); let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
+    ui.painter().circle_filled(r.center(), 9.0, rgb(PALETTE[h as usize % PALETTE.len()]).gamma_multiply(0.85)); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(8.5, theme::semibold()), Color32::WHITE); resp.on_hover_text(name)
+}
+fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
+    let mut changed = false;
+    for c in PALETTE { let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, rgb(c)); if *cur == c { ui.painter().rect_stroke(r.expand(1.5), 5.0, Stroke::new(1.5, theme::BONE), egui::StrokeKind::Outside); } if resp.clicked() { *cur = c; changed = true; } }
+    changed
+}
+fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
+    let mut changed = false; ui.set_max_width(260.0);
+    ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        if allow_none && ui.add(egui::Button::new(egui::RichText::new("None").small()).selected(cur.is_empty())).clicked() { cur.clear(); changed = true; }
+        for i in ICONS { if ui.add(egui::Button::new(egui::RichText::new(*i).size(16.0)).selected(cur == i).min_size(vec2(26.0, 26.0))).clicked() { *cur = i.to_string(); changed = true; } } });
+    if changed { ui.close(); } changed
+}
+fn date_edit(ui: &mut egui::Ui, s: &mut String, id: &str, today: &str) {
+    let ok = s.is_empty() || super::is_date(s); ui.add(egui::TextEdit::singleline(s).hint_text("YYYY-MM-DD").desired_width(92.0).text_color(if ok { theme::BONE } else { theme::EMBER_HI }));
+    ui.push_id(id, |ui| ui.menu_button("▾", |ui| { for (t, n) in [("Today", 0), ("Tomorrow", 1), ("In a week", 7), ("In two weeks", 14), ("In a month", 30)] { if ui.button(t).clicked() { *s = shift(today, n); ui.close(); } } ui.separator(); if ui.button("Clear").clicked() { s.clear(); ui.close(); } }));
+}
+
+/// A card as drawn on the board. `id` keeps its click/drag area apart in each pane.
+fn card_ui(ui: &mut egui::Ui, s: &Show, imgs: &HashMap<u32, Img>, bd: &Bd, c: &Card, done: bool, picked: bool, blocked: bool, kids: (usize, usize), today: &str, id: egui::Id) -> egui::Response {
+    let out = egui::Frame::new().fill(if picked { theme::CARD_SEL } else { theme::INK2 }).corner_radius(6.0).stroke(if picked { Stroke::new(1.0, theme::EMBER_DIM) } else { Stroke::new(1.0, theme::INK3) })
+        .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 }).show(ui, |ui| {
+        ui.set_width(ui.available_width()); ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
+        ui.horizontal(|ui| { kind_badge(ui, c); if s.key { ui.label(egui::RichText::new(key(bd, c.id)).small().color(theme::BONE3)); }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { prio_icon(ui, c.priority); if blocked { ui.label(egui::RichText::new("⛔").small().color(theme::DANGER)).on_hover_text("Blocked by an open card"); } }); });
+        if s.pics { if let Some(t) = c.images.first().and_then(|id| imgs.get(id)).and_then(|m| m.tex.as_ref()) { let sz = t.size_vec2(); let w = ui.available_width(); let h = (w * sz.y / sz.x.max(1.0)).min(110.0); ui.add(egui::Image::new(t).fit_to_exact_size(vec2(w, h)).maintain_aspect_ratio(true).corner_radius(4.0)); } }
+        let title = egui::RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title }).color(if done { theme::BONE3 } else { theme::BONE }); ui.label(if done { title.strikethrough() } else { title });
+        if s.labels && !c.labels.is_empty() { ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(4.0, 3.0); for l in &c.labels { if let Some((n, col)) = bd.labels.get(*l) { egui::Frame::new().fill(rgb(*col).gamma_multiply(0.22)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(6, 0)).show(ui, |ui| { ui.label(egui::RichText::new(n).size(10.5).color(rgb(*col))); }); } } }); }
+        let done_checks = c.checks.iter().filter(|k| k.0).count(); let mut bits: Vec<(String, Color32, &str)> = vec![];
+        if s.dates && !c.due.is_empty() { let late = !done && super::is_date(&c.due) && c.due.as_str() < today; let near = !done && !late && super::is_date(&c.due) && c.due <= shift(today, 2); bits.push((short_date(&c.due, today), if late { theme::EMBER_HI } else if near { theme::GOLD } else { theme::BONE3 }, if late { "Overdue" } else { "Due" })); }
+        if s.checks && !c.checks.is_empty() { bits.push((format!("☑ {done_checks}/{}", c.checks.len()), if done_checks == c.checks.len() { theme::MOSS } else { theme::BONE3 }, "Checklist")); }
+        if kids.0 > 0 { bits.push((format!("↳ {}/{}", kids.1, kids.0), if kids.1 == kids.0 { theme::MOSS } else { theme::BONE3 }, "Sub-tasks done")); }
+        if !c.comments.is_empty() { bits.push((format!("💬 {}", c.comments.len()), theme::BONE3, "Comments")); }
+        if s.pics && c.images.len() > 1 { bits.push((format!("🖼 {}", c.images.len()), theme::BONE3, "Pictures")); }
+        if s.points && c.points > 0 { bits.push((format!("{} pt", c.points), theme::TEAL, "Estimate")); }
+        if !bits.is_empty() || s.who && !c.who.is_empty() { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 8.0; for (t, col, tip) in bits { ui.label(egui::RichText::new(t).size(11.0).color(col)).on_hover_text(tip); }
+            if s.who && !c.who.is_empty() { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { avatar(ui, &c.who); }); } }); }
+    }).response;
+    if let Some(col) = c.cover { let r = out.rect; ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 4.0)), egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, rgb(col)); }
+    ui.interact(out.rect, id, egui::Sense::click_and_drag())
+}
+/// Right-click menu for the picked cards.
+fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
+    let bd = &boards[b];
+    if ui.button("Open").clicked() { acts.push(Act::Cmd("open")); ui.close(); }
+    ui.menu_button("Status", |ui| { for (k, col) in bd.columns.iter().enumerate() { if ui.button(&col.name).clicked() { acts.push(Act::Move { b, ids: vec![], to: b, col: k, before: None, lane: None }); ui.close(); } } });
+    ui.menu_button("Priority", |ui| { for (k, p) in PRIORITY.iter().enumerate().rev() { ui.horizontal(|ui| { prio_icon(ui, k as u8); if ui.button(*p).clicked() { acts.push(Act::Each(Edit::Prio(k as u8))); ui.close(); } }); } });
+    ui.menu_button("Type", |ui| { for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); if ui.button(t.0).clicked() { acts.push(Act::Each(Edit::Kind(k as u8))); ui.close(); } }); } });
+    if !bd.labels.is_empty() { ui.menu_button("Label", |ui| { for (k, (n, c)) in bd.labels.iter().enumerate() { if ui.button(egui::RichText::new(n).color(rgb(*c))).clicked() { acts.push(Act::Each(Edit::Label(k, true))); ui.close(); } } }); }
+    if boards.len() > 1 { ui.menu_button("Move to board", |ui| { for (k, o) in boards.iter().enumerate() { if k != b && ui.button(format!("{} {}", o.icon, o.name)).clicked() { acts.push(Act::Move { b, ids: vec![], to: k, col: 0, before: None, lane: None }); ui.close(); } } }); }
+    ui.separator();
+    if ui.button("Duplicate          Ctrl+D").clicked() { acts.push(Act::Cmd("dup")); ui.close(); }
+    if ui.button("Copy key").clicked() { acts.push(Act::Cmd("copykey")); ui.close(); }
+    if ui.button("Archive").clicked() { acts.push(Act::Each(Edit::Archive(true))); ui.close(); }
+    if ui.button(egui::RichText::new("Delete               Del").color(theme::DANGER)).clicked() { acts.push(Act::Cmd("delete")); ui.close(); }
+}
+
 impl Board {
-    fn fresh() -> Board { Board { doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, drag: None, filter: String::new(), list: false, sort: (0, false), new_check: String::new(), new_label: String::new(), bulk_who: String::new(), bulk_due: String::new(), multi: vec![], imgs: HashMap::new(), view: None, todo: vec![] } }
-    fn picked(&self, p: (usize, usize)) -> bool { self.sel == Some(p) || self.multi.contains(&p) }
-    /// A click on a card: alone picks it; Ctrl adds or removes it; Shift picks the run from the last picked card (in `order`).
-    fn click(&mut self, p: (usize, usize), m: egui::Modifiers, order: &[(usize, usize)]) {
-        if m.command { if self.multi.is_empty() { if let Some(s) = self.sel { self.multi.push(s); } } if let Some(k) = self.multi.iter().position(|q| *q == p) { self.multi.remove(k); self.sel = self.multi.last().copied(); } else { self.multi.push(p); self.sel = Some(p); } }
-        else if m.shift { if let (Some(a), Some(b)) = (self.sel.and_then(|s| order.iter().position(|q| *q == s)), order.iter().position(|q| *q == p)) { let (lo, hi) = (a.min(b), a.max(b)); for q in &order[lo..=hi] { if !self.multi.contains(q) { self.multi.push(*q); } } if let Some(s) = self.sel { if !self.multi.contains(&s) { self.multi.insert(0, s); } } self.sel = Some(p); } else { self.sel = Some(p); self.multi.clear(); } }
-        else { self.sel = Some(p); self.multi.clear(); }
-        if self.multi.len() == 1 { self.sel = self.multi.pop(); }
+    fn fresh() -> Board {
+        let (y, m, _) = super::today();
+        Board { doc: Doc::default(), seen: Doc::default(), rev: 0, open: vec![0], active: 0, split: None, pb: 0, picked: vec![], drag: None, filter: String::new(), quick: Quick::default(), view: View::Board, group: 0,
+            show: Show { key: true, labels: true, dates: true, who: true, points: true, checks: true, pics: true }, sort: (0, false), month: (y, m), folded_lanes: HashSet::new(),
+            new_check: String::new(), new_label: String::new(), new_sub: String::new(), new_comment: String::new(), quick_add: None, edit_md: false, bulk_who: String::new(), bulk_due: String::new(),
+            imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![] }
     }
-    fn add_label(&mut self, name: &str) -> Option<usize> { let n = name.trim(); if n.is_empty() { return None; } if let Some(k) = self.doc.labels.iter().position(|l| l.0.eq_ignore_ascii_case(n)) { return Some(k); } let c = LABEL_COLS[self.doc.labels.len() % LABEL_COLS.len()]; self.doc.labels.push((n.to_string(), c)); Some(self.doc.labels.len() - 1) }
+    fn bd(&self) -> &Bd { &self.doc.boards[self.active.min(self.doc.boards.len() - 1)] }
+    fn focus(&self) -> Option<(usize, u32)> { self.picked.last().map(|id| (self.pb, *id)) }
+    fn picked_ids(&self) -> Vec<u32> { let Some(bd) = self.doc.boards.get(self.pb) else { return vec![] }; self.picked.iter().copied().filter(|id| find(bd, *id).is_some()).collect() }
+    /// Click on a card: alone picks it; Ctrl adds or removes it; Shift picks the run from the last picked card (in `order`).
+    fn click(&mut self, b: usize, id: u32, m: egui::Modifiers, order: &[u32]) {
+        if b != self.pb { self.pb = b; self.picked.clear(); }
+        if m.command { if let Some(k) = self.picked.iter().position(|x| *x == id) { self.picked.remove(k); } else { self.picked.push(id); } }
+        else if m.shift { if let (Some(a), Some(z)) = (self.picked.last().and_then(|s| order.iter().position(|q| q == s)), order.iter().position(|q| *q == id)) { for q in &order[a.min(z)..=a.max(z)] { if !self.picked.contains(q) { self.picked.push(*q); } } self.picked.retain(|x| *x != id); self.picked.push(id); } else { self.picked = vec![id]; } }
+        else { self.picked = vec![id]; }
+    }
+    fn add_label(bd: &mut Bd, name: &str) -> Option<usize> { let n = name.trim(); if n.is_empty() { return None; } if let Some(k) = bd.labels.iter().position(|l| l.0.eq_ignore_ascii_case(n)) { return Some(k); } bd.labels.push((n.to_string(), PALETTE[bd.labels.len() % PALETTE.len()])); Some(bd.labels.len() - 1) }
     fn add_image(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
-        let Some((c, i)) = self.sel.filter(|_| self.multi.is_empty()) else { notify(Level::Info, "Pick one card first, then paste or add its picture"); return };
-        self.doc.next_img += 1; let id = self.doc.next_img; let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
-        self.imgs.insert(id, Img { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); if let Some(card) = self.doc.columns.get_mut(c).and_then(|x| x.cards.get_mut(i)) { card.images.push(id); }
+        let Some((b, id)) = self.focus().filter(|_| self.picked.len() == 1) else { notify(Level::Info, "Pick one card first, then paste or add its picture"); return };
+        self.doc.next_img += 1; let im = self.doc.next_img; let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
+        self.imgs.insert(im, Img { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); if let Some(c) = card_mut(&mut self.doc.boards[b], id) { c.images.push(im); }
     }
-    fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.imgs.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("board_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
-    fn all_picked(&self) -> Vec<(usize, usize)> { let mut v = self.multi.clone(); if let Some(s) = self.sel { if !v.contains(&s) { v.push(s); } } v.retain(|(c, i)| self.doc.columns.get(*c).is_some_and(|x| *i < x.cards.len())); v }
-    fn matches(&self, c: &Card) -> bool { let f = self.filter.trim().to_lowercase(); f.is_empty() || c.title.to_lowercase().contains(&f) || c.who.to_lowercase().contains(&f) || c.text.to_lowercase().contains(&f) || c.labels.iter().any(|l| self.doc.labels.get(*l).is_some_and(|x| x.0.to_lowercase().contains(&f))) }
-    /// Take a card out and put it into `col` before position `at`.
-    fn move_card(&mut self, from: (usize, usize), col: usize, at: usize) {
-        if from.0 >= self.doc.columns.len() || col >= self.doc.columns.len() || from.1 >= self.doc.columns[from.0].cards.len() { return; }
-        self.multi.clear(); let card = self.doc.columns[from.0].cards.remove(from.1); let at = if from.0 == col && at > from.1 { at - 1 } else { at }.min(self.doc.columns[col].cards.len());
-        self.doc.columns[col].cards.insert(at, card); self.sel = Some((col, at));
+    fn tex(&mut self, ctx: &egui::Context, id: u32) { if let Some(s) = self.imgs.get_mut(&id) { if s.tex.is_none() { s.tex = Some(ctx.load_texture(format!("board_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)); } } }
+    fn flt(&self) -> Flt { let today = today_s(); Flt { text: self.filter.trim().to_lowercase(), q: self.quick.clone(), soon: shift(&today, 7), today } }
+    fn new_card(&mut self, b: usize, col: usize, title: &str, parent: u32, lane: Option<&str>) -> u32 {
+        let g = self.group; let bd = &mut self.doc.boards[b]; let col = col.min(bd.columns.len().saturating_sub(1)); if bd.columns.is_empty() { bd.columns.push(Column::default()); }
+        bd.next_id += 1; let id = bd.next_id; let t = today_s(); let mut c = Card { id, title: title.to_string(), parent, created: t.clone(), log: vec![(t, "Created".into())], ..Card::default() };
+        if let Some(l) = lane { set_lane(&mut c, g, l); } bd.columns[col].cards.push(c); id
     }
-    fn csv(&self) -> String {
-        let mut rows = vec![["Title", "Column", "Due", "Owner", "Priority", "Labels", "Checklist", "Notes"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
-        for col in &self.doc.columns { for c in &col.cards { rows.push(vec![c.title.clone(), col.name.clone(), c.due.clone(), c.who.clone(), PRIORITY[(c.priority as usize).min(2)].to_string(),
-            c.labels.iter().filter_map(|l| self.doc.labels.get(*l).map(|x| x.0.clone())).collect::<Vec<_>>().join(" "), format!("{}/{}", c.checks.iter().filter(|k| k.0).count(), c.checks.len()), c.text.clone()]); } }
+    /// Move cards (in board order) into `col` of board `to`, before card `before` (or at the end), putting them in `lane`.
+    fn move_cards(&mut self, b: usize, ids: &[u32], to: usize, col: usize, before: Option<u32>, lane: Option<&str>) {
+        if b >= self.doc.boards.len() || to >= self.doc.boards.len() || col >= self.doc.boards[to].columns.len() { return; }
+        let order: Vec<u32> = self.doc.boards[b].columns.iter().flat_map(|c| c.cards.iter().map(|x| x.id)).filter(|id| ids.contains(id)).collect(); if order.is_empty() { return; }
+        let t = today_s(); let g = self.group;
+        let idx = before.and_then(|x| self.doc.boards[to].columns[col].cards.iter().position(|c| c.id == x)).unwrap_or(self.doc.boards[to].columns[col].cards.len());
+        let at = if b == to { idx - self.doc.boards[to].columns[col].cards[..idx].iter().filter(|c| order.contains(&c.id)).count() } else { idx };
+        let mut moving = vec![];
+        for id in &order { let Some((c, i)) = find(&self.doc.boards[b], *id) else { continue }; let mut card = self.doc.boards[b].columns[c].cards.remove(i);
+            let (from_name, to_name) = (self.doc.boards[b].columns[c].name.clone(), self.doc.boards[to].columns[col].name.clone());
+            if b != to { card.log.push((t.clone(), format!("Moved from board {} to {}", self.doc.boards[b].name, self.doc.boards[to].name))); } else if c != col { card.log.push((t.clone(), format!("{from_name} → {to_name}"))); }
+            if let Some(l) = lane { set_lane(&mut card, g, l); } moving.push(card); }
+        if b != to {
+            // new numbers in the new board; labels follow by name; links to the old board are dropped
+            let names: Vec<(String, [u8; 3])> = self.doc.boards[b].labels.clone();
+            for bd in [b] { for colm in &mut self.doc.boards[bd].columns { for c in &mut colm.cards { if order.contains(&c.parent) { c.parent = 0; } c.blocks.retain(|x| !order.contains(x)); } } }
+            for card in &mut moving { let tb = &mut self.doc.boards[to]; tb.next_id += 1; card.id = tb.next_id; card.parent = 0; card.blocks.clear();
+                let ls: Vec<usize> = card.labels.iter().filter_map(|l| names.get(*l)).map(|(n, c)| { let k = Board::add_label(tb, n); if let Some(k) = k { tb.labels[k].1 = *c; } k }).flatten().collect(); card.labels = ls; }
+        }
+        let new_ids: Vec<u32> = moving.iter().map(|c| c.id).collect(); let cards = &mut self.doc.boards[to].columns[col].cards; let at = at.min(cards.len());
+        for (k, c) in moving.into_iter().enumerate() { cards.insert(at + k, c); }
+        self.pb = to; self.picked = new_ids;
+    }
+    fn each(&mut self, e: Edit) {
+        let ids = self.picked_ids(); let b = self.pb; let t = today_s();
+        for id in &ids { let Some(c) = card_mut(&mut self.doc.boards[b], *id) else { continue };
+            match &e { Edit::Prio(p) => c.priority = *p, Edit::Kind(k) => c.kind = *k, Edit::Archive(a) => { c.archived = *a; c.log.push((t.clone(), if *a { "Archived" } else { "Restored" }.into())); }, Edit::Who(w) => c.who = w.clone(), Edit::Due(d) => c.due = d.clone(),
+                Edit::Points(p) => c.points = *p, Edit::Parent(p) => if *p != c.id { c.parent = *p }, Edit::Label(k, on) => { if *on { if !c.labels.contains(k) { c.labels.push(*k); } } else { c.labels.retain(|x| x != k); } } } }
+        if matches!(e, Edit::Archive(true)) { self.picked.clear(); }
+    }
+    fn delete_cards(&mut self, b: usize, ids: &[u32]) {
+        let Some(bd) = self.doc.boards.get_mut(b) else { return };
+        for col in &mut bd.columns { col.cards.retain(|c| { let gone = ids.contains(&c.id); gone.then(|| for i in &c.images { self.imgs.remove(i); }); !gone }); for c in &mut col.cards { if ids.contains(&c.parent) { c.parent = 0; } c.blocks.retain(|x| !ids.contains(x)); } }
+        self.picked.retain(|x| !ids.contains(x));
+    }
+    fn duplicate(&mut self) {
+        let b = self.pb; let ids = self.picked_ids(); let mut out = vec![];
+        for id in ids { let Some((c, i)) = find(&self.doc.boards[b], id) else { continue }; let mut n = self.doc.boards[b].columns[c].cards[i].clone();
+            self.doc.boards[b].next_id += 1; n.id = self.doc.boards[b].next_id; n.title = format!("{} (copy)", n.title); n.comments.clear(); n.log = vec![(today_s(), format!("Copied from {}", key(&self.doc.boards[b], id)))];
+            n.images = n.images.iter().filter_map(|im| { let m = self.imgs.get(im)?; let x = Img { png: m.png.clone(), rgba: m.rgba.clone(), w: m.w, h: m.h, tex: None }; self.doc.next_img += 1; self.imgs.insert(self.doc.next_img, x); Some(self.doc.next_img) }).collect();
+            out.push(n.id); self.doc.boards[b].columns[c].cards.insert(i + 1, n); }
+        if !out.is_empty() { self.picked = out; }
+    }
+    fn new_board(&mut self, from: Option<usize>) {
+        let mut bd = match from { Some(k) => { let mut x = self.doc.boards[k].clone(); x.name = format!("{} copy", x.name); for col in &mut x.columns { for c in &mut col.cards { c.images.clear(); } } x } None => Bd { name: format!("Board {}", self.doc.boards.len() + 1), ..Bd::default() } };
+        if from.is_none() { let n = self.doc.boards.len(); bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()]; bd.icon = ICONS[(n * 7) % ICONS.len()].to_string(); bd.key = format!("B{}", n + 1); }
+        self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; if from.is_none() { self.settings = Some(k); }
+    }
+    fn delete_board(&mut self, k: usize) {
+        if self.doc.boards.len() <= 1 || k >= self.doc.boards.len() { return; }
+        let ids: Vec<u32> = self.doc.boards[k].columns.iter().flat_map(|c| c.cards.iter()).flat_map(|c| c.images.iter().copied()).collect(); for i in ids { self.imgs.remove(&i); }
+        self.doc.boards.remove(k); let fix = |x: usize| if x > k { x - 1 } else { x };
+        self.open = self.open.iter().filter(|x| **x != k).map(|x| fix(*x)).collect(); if self.open.is_empty() { self.open.push(0); }
+        self.active = if self.active == k { self.open[0] } else { fix(self.active) }; self.split = self.split.filter(|s| *s != k).map(fix); if self.pb == k { self.picked.clear(); } self.pb = fix(self.pb);
+    }
+    fn import(&mut self, e: &HashMap<String, Vec<u8>>) -> usize {
+        let get = |n: &str| e.get(n).or_else(|| e.get(&format!("board/{n}")));
+        let doc = match get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) { Some(d) => d, None => match get("board.json").and_then(|b| crate::project::parse::<Legacy>(b)) { Some(l) => migrate(l), None => return 0 } };
+        let n = doc.boards.len();
+        for mut bd in doc.boards { for col in &mut bd.columns { for c in &mut col.cards { c.images = c.images.iter().filter_map(|im| { let png = get(&format!("img/{im}.png"))?; let (w, h, px) = crate::project::decode_rgba(png)?; self.doc.next_img += 1; self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None }); Some(self.doc.next_img) }).collect(); } }
+            self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; }
+        n
+    }
+    fn board_entries(&self, ks: &[usize]) -> Vec<(String, Vec<u8>)> {
+        let doc = Doc { v: 2, boards: ks.iter().filter_map(|k| self.doc.boards.get(*k).cloned()).collect(), next_img: self.doc.next_img };
+        let mut v = vec![("boards.json".to_string(), serde_json::to_vec(&doc).unwrap_or_default())];
+        for bd in &doc.boards { for col in &bd.columns { for c in &col.cards { for id in &c.images { if let Some(m) = self.imgs.get(id) { v.push((format!("img/{id}.png"), (*m.png).clone())); } } } } } v
+    }
+    fn csv(&self, b: usize) -> String {
+        let bd = &self.doc.boards[b];
+        let mut rows = vec![["Key", "Type", "Title", "Status", "Priority", "Estimate", "Labels", "Owner", "Start", "Due", "Checklist", "Parent", "Archived", "Notes"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
+        for col in &bd.columns { for c in &col.cards { rows.push(vec![key(bd, c.id), KINDS[(c.kind as usize).min(KINDS.len() - 1)].0.into(), c.title.clone(), col.name.clone(), PRIORITY[(c.priority as usize).min(4)].into(), if c.points > 0 { c.points.to_string() } else { String::new() },
+            label_text(bd, c), c.who.clone(), c.start.clone(), c.due.clone(), if c.checks.is_empty() { String::new() } else { format!("{}/{}", c.checks.iter().filter(|k| k.0).count(), c.checks.len()) }, if c.parent > 0 { key(bd, c.parent) } else { String::new() }, if c.archived { "yes".into() } else { String::new() }, c.text.clone()]); } }
         write_csv(&rows)
     }
     fn run(&mut self, what: &str) {
+        let b = self.active.min(self.doc.boards.len() - 1);
         match what {
-            "column" => self.doc.columns.push(Column { name: "New column".into(), cards: vec![] }),
-            "card" => { let c = self.sel.map_or(0, |s| s.0).min(self.doc.columns.len().saturating_sub(1)); if let Some(col) = self.doc.columns.get_mut(c) { col.cards.push(Card { title: "New card".into(), priority: 1, ..Card::default() }); self.sel = Some((c, col.cards.len() - 1)); } }
-            "delete" => { let mut all = self.all_picked(); all.sort(); for (c, i) in all.into_iter().rev() { let card = self.doc.columns[c].cards.remove(i); for id in card.images { self.imgs.remove(&id); } } self.sel = None; self.multi.clear(); }
+            "column" => self.doc.boards[b].columns.push(Column::default()),
+            "card" => { let col = self.focus().filter(|f| f.0 == b).and_then(|(_, id)| find(&self.doc.boards[b], id)).map_or(0, |p| p.0); let id = self.new_card(b, col, "New card", 0, None); self.pb = b; self.picked = vec![id]; }
+            "board" => self.new_board(None),
+            "dupboard" => self.new_board(Some(b)),
+            "settings" => self.settings = Some(b),
+            "delete" => { let ids = self.picked_ids(); self.delete_cards(self.pb, &ids); }
+            "dup" => self.duplicate(),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) { Ok(i) => { let (w, h) = (i.width as u32, i.height as u32); self.add_image(w, h, i.bytes.into_owned()); } Err(_) => notify(Level::Info, "There is no picture on the clipboard") },
             "image" => fd::pick_many("board_imgs", || rfd::FileDialog::new().set_title("Pictures for this card").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
-            "selall" => { let all: Vec<(usize, usize)> = self.doc.columns.iter().enumerate().flat_map(|(c, col)| (0..col.cards.len()).map(move |i| (c, i))).filter(|(c, i)| self.matches(&self.doc.columns[*c].cards[*i])).collect(); self.sel = all.last().copied(); self.multi = if all.len() > 1 { all } else { vec![] }; }
-            "csv" => { let bytes = self.csv().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export every card as CSV").add_filter("CSV", &["csv"]).set_file_name("board.csv"), bytes); }
+            "import" => fd::pick_many("board_import", || rfd::FileDialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])),
+            "exportboard" => { let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect(); let name = format!("{}.kboard", self.doc.boards[b].name);
+                fd::save(move || rfd::FileDialog::new().set_title("Save this board as its own file").add_filter("Kiln board", &["kboard"]).set_file_name(name), move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string())); }
+            "selall" => { let f = &self.flt(); let bd = &self.doc.boards[b]; let bl = &blocked_set(bd); self.picked = bd.columns.iter().flat_map(|col| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(|c| c.id)).collect(); self.pb = b; }
+            "csv" => { let bytes = self.csv(b).into_bytes(); let name = format!("{}.csv", self.doc.boards[b].name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export this board's cards as CSV").add_filter("CSV", &["csv"]).set_file_name(name), bytes); }
+            "nextboard" => { if let Some(k) = self.open.iter().position(|x| *x == self.active) { self.active = self.open[(k + 1) % self.open.len()]; } }
             _ => {}
         }
     }
-    fn card_panel(&mut self, ui: &mut egui::Ui, ci: usize, i: usize) {
-            egui::Panel::right("board_card").default_size(300.0).size_range(240.0..=440.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let labels = self.doc.labels.clone(); let mut add_new = false; let c = &mut self.doc.columns[ci].cards[i]; let soft = |t: &str| egui::RichText::new(t).color(theme::BONE2);
-                ui.add(egui::TextEdit::singleline(&mut c.title).hint_text("Card title").desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold())));
-                ui.add_space(4.0); ui.label(soft("Notes (Markdown)")); ui.add(egui::TextEdit::multiline(&mut c.text).desired_width(f32::INFINITY).desired_rows(5));
-                if !c.text.trim().is_empty() { md::show(ui, &md::parse(&c.text), &md::Look { size: 13.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK3 }); ui.spacing_mut().item_spacing = vec2(7.0, 6.0); }
-                ui.horizontal(|ui| { ui.label(soft("Due")); let ok = c.due.is_empty() || super::is_date(&c.due); ui.add(egui::TextEdit::singleline(&mut c.due).hint_text("2026-12-31").desired_width(96.0).text_color(if ok { theme::BONE } else { theme::EMBER_HI })); ui.label(soft("Owner")); ui.add(egui::TextEdit::singleline(&mut c.who).desired_width(f32::INFINITY)); });
-                ui.horizontal(|ui| { ui.label(soft("Priority")); for (k, p) in PRIORITY.iter().enumerate() { ui.selectable_value(&mut c.priority, k as u8, *p); } });
-                ui.label(soft("Labels")); ui.horizontal_wrapped(|ui| { for (k, (n, col)) in labels.iter().enumerate() { let on = c.labels.contains(&k); if ui.selectable_label(on, egui::RichText::new(n).color(Color32::from_rgb(col[0], col[1], col[2]))).clicked() { if on { c.labels.retain(|x| *x != k); } else { c.labels.push(k); } } } });
-                ui.add_space(4.0); ui.label(soft("Checklist")); let mut drop = None;
-                for (k, (done, text)) in c.checks.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(done, ""); if ui.small_button("×").clicked() { drop = Some(k); } ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY)); }); }
-                if let Some(k) = drop { c.checks.remove(k); }
-                ui.horizontal(|ui| { let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { c.checks.push((false, std::mem::take(&mut self.new_check))); e.request_focus(); } });
-                ui.horizontal(|ui| { let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("New label").desired_width(120.0)); if (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.small_button("+").clicked() { add_new = true; } });
-                ui.add_space(4.0); ui.horizontal(|ui| { ui.label(soft("Pictures")); if ui.small_button("Add…").clicked() { self.todo.push("image"); } if ui.small_button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { self.todo.push("paste"); } });
-                let imgs = c.images.clone(); let mut gone = None; ui.horizontal_wrapped(|ui| { for id in imgs { if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { let sz = t.size_vec2(); let h = 90.0; let r = ui.add(egui::Image::new(&t).fit_to_exact_size(vec2(h * sz.x / sz.y.max(1.0), h).min(vec2(ui.available_width(), h))).sense(egui::Sense::click())).on_hover_text("Click to view, right-click to remove");
-                    if r.clicked() { self.view = Some(id); } if r.secondary_clicked() { gone = Some(id); } } } });
-                if let Some(id) = gone { c.images.retain(|x| *x != id); self.imgs.remove(&id); }
-                ui.add_space(8.0); ui.horizontal(|ui| { if ui.button("Delete card").clicked() { self.todo.push("delete"); } if ui.button("Close").clicked() { self.sel = None; } });
-                if add_new { let n = std::mem::take(&mut self.new_label); if let Some(k) = self.add_label(&n) { let c = &mut self.doc.columns[ci].cards[i]; if !c.labels.contains(&k) { c.labels.push(k); } } }
-            }); }));
+    fn apply(&mut self, acts: Vec<Act>, ctx: &egui::Context) {
+        for a in acts { match a {
+            Act::Pick(b, id, m, order) => self.click(b, id, m, &order),
+            Act::PickIfNot(b, id) => if !(self.pb == b && self.picked.contains(&id)) { self.pb = b; self.picked = vec![id]; },
+            Act::Drag(b, id) => { if !(self.pb == b && self.picked.contains(&id)) { self.pb = b; self.picked = vec![id]; } self.drag = Some((b, id)); }
+            Act::Open(b, id) => { self.pb = b; self.picked = vec![id]; if !self.open.contains(&b) { self.open.push(b); } if self.split != Some(b) { self.active = b; } }
+            Act::Move { b, ids, to, col, before, lane } => { let (b, ids) = if ids.is_empty() { (self.pb, self.picked_ids()) } else { (b, ids) }; self.move_cards(b, &ids, to, col, before, lane.as_deref()); }
+            Act::New { b, col, title, parent, lane } => { let id = self.new_card(b, col, &title, parent, lane.as_deref()); if parent == 0 { self.pb = b; self.picked = vec![id]; } }
+            Act::Each(e) => self.each(e),
+            Act::Link(b, from, to, on) => if let Some(c) = card_mut(&mut self.doc.boards[b], from) { if on { if from != to && !c.blocks.contains(&to) { c.blocks.push(to); } } else { c.blocks.retain(|x| *x != to); } },
+            Act::Due(b, ids, d) => for id in ids { if let Some(c) = card_mut(&mut self.doc.boards[b], id) { c.due = d.clone(); } },
+            Act::ColOp(b, ci, op) => { let bd = &mut self.doc.boards[b]; if ci >= bd.columns.len() { continue; } match op {
+                ColOp::Left => if ci > 0 { bd.columns.swap(ci, ci - 1) }, ColOp::Right => if ci + 1 < bd.columns.len() { bd.columns.swap(ci, ci + 1) }, ColOp::Fold => bd.columns[ci].folded = !bd.columns[ci].folded,
+                ColOp::Delete => if bd.columns.len() > 1 { let cards = bd.columns.remove(ci).cards; let to = ci.min(bd.columns.len() - 1); bd.columns[to].cards.extend(cards); },
+                ColOp::SortPrio => bd.columns[ci].cards.sort_by(|a, b| b.priority.cmp(&a.priority)), ColOp::SortDue => bd.columns[ci].cards.sort_by_key(|c| if c.due.is_empty() { "9999".to_string() } else { c.due.clone() }) } }
+            Act::Cmd("open") => {}
+            Act::Cmd("copykey") => { let bd = &self.doc.boards[self.pb]; let t: Vec<String> = self.picked_ids().iter().filter_map(|id| card(bd, *id).map(|c| format!("{} {}", key(bd, c.id), c.title))).collect(); ctx.copy_text(t.join("\n")); notify(Level::Info, "Copied"); }
+            Act::Cmd(c) => self.run(c),
+        } }
     }
-    /// Several cards picked: label, re-prioritise, assign, date, move or delete them together.
-    fn bulk_panel(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::right("board_bulk").default_size(300.0).size_range(240.0..=440.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let all = self.all_picked(); let soft = |t: &str| egui::RichText::new(t).color(theme::BONE2); let n = all.len();
+
+    // ---- views
+    /// Kanban columns for board `b`, with swimlanes when grouping is on.
+    fn board_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
+        let (w, fw) = (264.0f32, 42.0f32); let g = self.group; let full_h = ui.available_height();
+        let bd = &self.doc.boards[b]; let bl = blocked_set(bd);
+        let kids: HashMap<u32, (usize, usize)> = { let mut m: HashMap<u32, (usize, usize)> = HashMap::new(); for col in &bd.columns { for c in col.cards.iter().filter(|c| c.parent > 0 && !c.archived) { let e = m.entry(c.parent).or_default(); e.0 += 1; if col.state >= 3 { e.1 += 1; } } } m };
+        let mut lanes: Vec<String> = if g == 0 { vec![String::new()] } else { let mut v: Vec<String> = bd.columns.iter().flat_map(|col| col.cards.iter().filter(|c| shows(f, bd, col, c, &bl)).map(|c| lane_val(c, g))).collect::<HashSet<_>>().into_iter().collect(); v.sort_by_key(|x| lane_sort(g, x)); if v.is_empty() { v.push(lane_val(&Card::default(), g)); } v };
+        if g == 4 { lanes.retain(|v| v == "0" || bd.columns.iter().any(|c| c.cards.iter().any(|x| x.id.to_string() == *v))); }
+        let mut order = vec![];
+        egui::ScrollArea::both().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
+            // column headers
+            ui.horizontal_top(|ui| {
+                let n = self.doc.boards[b].columns.len();
+                for ci in 0..n {
+                    let col = &mut self.doc.boards[b].columns[ci]; let folded = col.folded; let (count, pts) = col.cards.iter().filter(|c| !c.archived).fold((0u32, 0u32), |a, c| (a.0 + 1, a.1 + c.points)); let over = col.wip > 0 && count > col.wip;
+                    let r = egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin { left: 8, right: 6, top: 9, bottom: 6 }).show(ui, |ui| { ui.set_width(if folded { fw - 14.0 } else { w - 14.0 });
+                        if folded { ui.vertical_centered(|ui| { if ui.small_button("▸").on_hover_text("Unfold").clicked() { acts.push(Act::ColOp(b, ci, ColOp::Fold)); } ui.label(egui::RichText::new(count.to_string()).color(if over { theme::DANGER } else { theme::BONE3 })); }); return; }
+                        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 5.0; ui.add(egui::TextEdit::singleline(&mut col.name).desired_width(w - 120.0).frame(egui::Frame::NONE).font(egui::FontId::new(13.5, theme::semibold())));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.menu_button("•••", |ui| { ui.label(egui::RichText::new("State").small().color(theme::BONE3)); ui.horizontal_wrapped(|ui| { for (k, s) in STATES.iter().enumerate() { ui.selectable_value(&mut col.state, k as u8, *s); } });
+                                    ui.label(egui::RichText::new("Colour").small().color(theme::BONE3)); ui.horizontal_wrapped(|ui| { swatches(ui, &mut col.color); });
+                                    ui.horizontal(|ui| { ui.label("WIP limit"); ui.add(egui::DragValue::new(&mut col.wip).range(0..=99)).on_hover_text("Most cards this column should hold; 0 = no limit"); });
+                                    ui.separator(); if ui.button("Sort by priority").clicked() { acts.push(Act::ColOp(b, ci, ColOp::SortPrio)); ui.close(); } if ui.button("Sort by due date").clicked() { acts.push(Act::ColOp(b, ci, ColOp::SortDue)); ui.close(); }
+                                    if ui.button("Fold").clicked() { acts.push(Act::ColOp(b, ci, ColOp::Fold)); ui.close(); } if ui.button("Move left").clicked() { acts.push(Act::ColOp(b, ci, ColOp::Left)); ui.close(); } if ui.button("Move right").clicked() { acts.push(Act::ColOp(b, ci, ColOp::Right)); ui.close(); }
+                                    if n > 1 && ui.button(egui::RichText::new(if count > 0 { "Delete (cards go to the next column)" } else { "Delete column" }).color(theme::DANGER)).clicked() { acts.push(Act::ColOp(b, ci, ColOp::Delete)); ui.close(); } });
+                                let wip = if col.wip > 0 { format!("{count}/{}", col.wip) } else { count.to_string() }; ui.label(egui::RichText::new(wip).color(if over { theme::DANGER } else { theme::BONE3 })).on_hover_text(if over { "Over the WIP limit" } else { "Cards" });
+                                if pts > 0 { ui.label(egui::RichText::new(format!("{pts} pt")).small().color(theme::TEAL)); }
+                                if col.state >= 3 { ui.label(egui::RichText::new("✔").color(theme::MOSS)).on_hover_text(format!("{} column: its cards count as finished", STATES[col.state as usize])); } }); });
+                    }).response.rect;
+                    let col = &self.doc.boards[b].columns[ci]; ui.painter().rect_filled(Rect::from_min_size(r.min + vec2(6.0, 2.0), vec2(r.width() - 12.0, 3.0)), 1.5, if over { theme::DANGER } else { rgb(col.color) });
+                }
+                if ui.add(egui::Button::new("+ Column").min_size(vec2(90.0, 32.0))).clicked() { acts.push(Act::Cmd("column")); }
+            });
+            let bd = &self.doc.boards[b];
+            for lv in &lanes {
+                if g != 0 { let lk = format!("{b}:{g}:{lv}"); let folded = self.folded_lanes.contains(&lk); let n: usize = bd.columns.iter().map(|col| col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && lane_val(c, g) == *lv).count()).sum();
+                    let hr = ui.horizontal(|ui| { if g == 1 && !lv.is_empty() { avatar(ui, lv); } if g == 2 { prio_icon(ui, lv.parse().unwrap_or(0)); } if g == 3 { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, lv.parse().unwrap_or(0)); }
+                        ui.add(egui::Button::new(egui::RichText::new(format!("{} {}", if folded { "▸" } else { "▾" }, lane_name(bd, g, lv))).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE2)).frame(false)).clicked() }).inner;
+                    ui.label(egui::RichText::new(format!("{n}")).small().color(theme::BONE3));
+                    if hr { if folded { self.folded_lanes.remove(&lk); } else { self.folded_lanes.insert(lk); } } if folded { continue; } }
+                ui.horizontal_top(|ui| {
+                    for (ci, col) in bd.columns.iter().enumerate() {
+                        let mut ys = vec![];
+                        let out = egui::Frame::new().fill(if col.state >= 3 { theme::INK1.gamma_multiply(0.9) } else { theme::INK1 }).corner_radius(8.0).inner_margin(egui::Margin::same(7)).show(ui, |ui| { ui.vertical(|ui| {
+                            ui.set_width(if col.folded { fw - 14.0 } else { w - 14.0 }); if g == 0 { ui.set_min_height((full_h - 70.0).max(160.0)); } else { ui.set_min_height(54.0); }
+                            if col.folded { let (r, _) = ui.allocate_exact_size(vec2(fw - 14.0, 120.0), egui::Sense::hover()); let gal = ui.painter().layout_no_wrap(col.name.clone(), egui::FontId::new(13.0, theme::semibold()), theme::BONE2); ui.painter().add(egui::epaint::TextShape::new(pos2(r.center().x + 7.0, r.min.y + 4.0), gal, theme::BONE2).with_angle(std::f32::consts::FRAC_PI_2)); return; }
+                            for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && (g == 0 || lane_val(c, g) == *lv)) {
+                                let picked = self.pb == b && self.picked.contains(&c.id);
+                                let r = card_ui(ui, &self.show, &self.imgs, bd, c, col.state >= 3, picked, bl.contains(&c.id), kids.get(&c.id).copied().unwrap_or_default(), &f.today, egui::Id::unique(("bcard", pane, b, c.id)));
+                                ys.push((r.rect.center().y, c.id)); order.push(c.id);
+                                if r.clicked() { acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![])); } if r.drag_started() { acts.push(Act::Drag(b, c.id)); } if r.secondary_clicked() { acts.push(Act::PickIfNot(b, c.id)); }
+                                r.context_menu(|ui| card_menu(ui, &self.doc.boards, b, acts));
+                            }
+                            let lane = (g != 0).then(|| lv.clone());
+                            match &mut self.quick_add { Some((qb, qc, ql, text)) if *qb == b && *qc == ci && *ql == lane => {
+                                    let e = ui.add(egui::TextEdit::multiline(text).hint_text("Title, then Enter").desired_rows(2).desired_width(f32::INFINITY)); e.request_focus();
+                                    let (enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::Enter) && !i.modifiers.shift, i.key_pressed(egui::Key::Escape)));
+                                    if enter { let t = text.trim().to_string(); text.clear(); if !t.is_empty() { acts.push(Act::New { b, col: ci, title: t, parent: 0, lane: lane.clone() }); } } if esc || e.lost_focus() && !enter { self.quick_add = None; } }
+                                _ => if ui.add(egui::Button::new(egui::RichText::new("+ Add card").color(theme::BONE3)).frame(false)).clicked() { self.quick_add = Some((b, ci, lane, String::new())); } }
+                        }); });
+                        zones.push(Zone { b, col: ci, lane: (g != 0).then(|| lv.clone()), day: None, rect: out.response.rect.intersect(ui.clip_rect()), cards: ys });
+                    }
+                });
+            }
+        });
+        // shift-click order: as drawn
+        for a in acts.iter_mut() { if let Act::Pick(_, _, _, o) = a { if o.is_empty() { *o = order.clone(); } } }
+    }
+    fn list_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
+        let bd = &self.doc.boards[b]; let bl = &blocked_set(bd);
+        let mut rows: Vec<(usize, &Card)> = bd.columns.iter().enumerate().flat_map(|(ci, col)| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(move |c| (ci, c))).collect();
+        let skey = |(ci, c): &(usize, &Card), k: usize| -> String { match k { 0 => format!("{:08}", c.id), 1 => c.kind.to_string(), 2 => c.title.to_lowercase(), 3 => format!("{ci:04}"), 4 => (9 - c.priority).to_string(), 5 => if c.who.is_empty() { "~".into() } else { c.who.to_lowercase() }, 6 => format!("{:08}", c.points), 7 => if c.start.is_empty() { "9999".into() } else { c.start.clone() }, _ => if c.due.is_empty() { "9999".into() } else { c.due.clone() } } };
+        rows.sort_by(|a, b2| { let o = skey(a, self.sort.0).cmp(&skey(b2, self.sort.0)); if self.sort.1 { o.reverse() } else { o } });
+        let order: Vec<u32> = rows.iter().map(|r| r.1.id).collect(); let mut sort = self.sort;
+        egui::ScrollArea::both().id_salt(("board_list", pane, b)).auto_shrink([false, false]).show(ui, |ui| { egui::Grid::new(("board_list_grid", pane, b)).striped(true).min_col_width(40.0).spacing(vec2(16.0, 7.0)).show(ui, |ui| {
+            for (k, h) in ["Key", "Type", "Title", "Status", "Priority", "Owner", "Est.", "Start", "Due", "Labels", "Progress"].iter().enumerate() {
+                if k > 8 { ui.label(egui::RichText::new(*h).color(theme::BONE2)); continue; }
+                if ui.selectable_label(sort.0 == k, egui::RichText::new(format!("{h}{}", if sort.0 == k { if sort.1 { " ↓" } else { " ↑" } } else { "" })).color(theme::BONE2)).clicked() { sort = (k, sort.0 == k && !sort.1); } }
+            ui.end_row();
+            for (ci, c) in &rows { let col = &bd.columns[*ci];
+                ui.label(egui::RichText::new(key(bd, c.id)).color(theme::BONE3)); kind_badge(ui, c);
+                let r = ui.selectable_label(self.pb == b && self.picked.contains(&c.id), if col.state >= 3 { egui::RichText::new(&c.title).strikethrough().color(theme::BONE3) } else { egui::RichText::new(&c.title) });
+                if r.clicked() { acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), order.clone())); } if r.secondary_clicked() { acts.push(Act::PickIfNot(b, c.id)); } r.context_menu(|ui| card_menu(ui, &self.doc.boards, b, acts));
+                ui.horizontal(|ui| { let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover()); ui.painter().circle_filled(d.center(), 4.0, rgb(col.color)); ui.label(&col.name); });
+                ui.horizontal(|ui| { prio_icon(ui, c.priority); ui.label(PRIORITY[(c.priority as usize).min(4)]); });
+                ui.horizontal(|ui| { if !c.who.is_empty() { avatar(ui, &c.who); } ui.label(&c.who); });
+                ui.label(if c.points > 0 { c.points.to_string() } else { String::new() }); ui.label(short_date(&c.start, &f.today));
+                ui.label(egui::RichText::new(short_date(&c.due, &f.today)).color(if col.state < 3 && super::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }));
+                ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; for l in &c.labels { if let Some((n, lc)) = bd.labels.get(*l) { ui.label(egui::RichText::new(n).small().color(rgb(*lc))); } } });
+                if c.checks.is_empty() { ui.label(""); } else { let d = c.checks.iter().filter(|k| k.0).count(); ui.add(egui::ProgressBar::new(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0)); }
+                ui.end_row(); }
+        }); });
+        self.sort = sort;
+    }
+    fn calendar_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
+        let (y, m) = self.month;
+        ui.horizontal(|ui| { if ui.button("‹").clicked() { self.month = if m == 1 { (y - 1, 12) } else { (y, m - 1) }; } ui.label(egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1])).font(egui::FontId::new(15.0, theme::semibold())));
+            if ui.button("›").clicked() { self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) }; } if ui.button("Today").clicked() { let (ty, tm, _) = super::today(); self.month = (ty, tm); }
+            ui.label(egui::RichText::new("Drag a card onto a day to set its due date").small().color(theme::BONE3)); });
+        let first = days(&format!("{y:04}-{m:02}-01")).unwrap_or(0); let start = first - (first + 3).rem_euclid(7);
+        let bd = &self.doc.boards[b]; let bl = blocked_set(bd); let mut by_day: HashMap<&str, Vec<(&Column, &Card)>> = HashMap::new();
+        for col in &bd.columns { for c in &col.cards { if super::is_date(&c.due) && shows(f, bd, col, c, &bl) { by_day.entry(c.due.as_str()).or_default().push((col, c)); } } }
+        let cw = ((ui.available_width() - 6.0 * 4.0) / 7.0).floor().max(90.0); let ch = ((ui.available_height() - 30.0 - 5.0 * 4.0) / 6.0).floor().max(86.0);
+        let mut order = vec![];
+        egui::ScrollArea::both().id_salt(("board_cal", pane, b)).auto_shrink([false, false]).show(ui, |ui| { ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            ui.horizontal(|ui| { for d in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] { ui.add_sized(vec2(cw, 16.0), egui::Label::new(egui::RichText::new(d).small().color(theme::BONE3))); } });
+            for wk in 0..6 { ui.horizontal(|ui| { for d in 0..7 {
+                let n = start + wk * 7 + d; let date = ymd(n); let inside = date[5..7].parse::<u32>().ok() == Some(m); let (r, _) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::hover());
+                let p = ui.painter(); p.rect_filled(r, 6.0, if inside { theme::INK1 } else { theme::INK0 }); if date == f.today { p.rect_stroke(r, 6.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Inside); }
+                p.text(r.min + vec2(7.0, 5.0), egui::Align2::LEFT_TOP, date[8..10].trim_start_matches('0'), egui::FontId::new(12.0, theme::semibold()), if inside { theme::BONE2 } else { theme::BONE3 });
+                let list = by_day.get(date.as_str()).cloned().unwrap_or_default(); let fit = ((ch - 26.0) / 19.0).floor().max(1.0) as usize;
+                for (k, (col, c)) in list.iter().enumerate().take(fit) {
+                    let rr = Rect::from_min_size(pos2(r.min.x + 4.0, r.min.y + 23.0 + k as f32 * 19.0), vec2(cw - 8.0, 17.0));
+                    if k + 1 == fit && list.len() > fit { ui.painter().text(rr.left_center() + vec2(4.0, 0.0), egui::Align2::LEFT_CENTER, format!("+{} more", list.len() - k), egui::FontId::proportional(11.0), theme::BONE3); break; }
+                    let resp = ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id)), egui::Sense::click_and_drag()); let picked = self.pb == b && self.picked.contains(&c.id);
+                    let p = ui.painter(); p.rect_filled(rr, 4.0, if picked { theme::CARD_SEL } else if resp.hovered() { theme::INK3 } else { theme::INK2 }); p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
+                    paint_kind(p, Rect::from_center_size(rr.left_center() + vec2(12.0, 0.0), vec2(12.0, 12.0)), c.kind);
+                    let maxc = ((cw - 34.0) / 6.3) as usize; let t: String = if c.title.chars().count() > maxc { c.title.chars().take(maxc.saturating_sub(1)).collect::<String>() + "…" } else { c.title.clone() };
+                    p.text(rr.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, t, egui::FontId::proportional(11.5), if col.state >= 3 { theme::BONE3 } else { theme::BONE });
+                    order.push(c.id); let resp = resp.on_hover_text(format!("{}  {}\n{}", key(bd, c.id), c.title, col.name));
+                    if resp.clicked() { acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![])); } if resp.drag_started() { acts.push(Act::Drag(b, c.id)); } if resp.secondary_clicked() { acts.push(Act::PickIfNot(b, c.id)); }
+                    resp.context_menu(|ui| card_menu(ui, &self.doc.boards, b, acts));
+                }
+                zones.push(Zone { b, col: 0, lane: None, day: Some(date), rect: r.intersect(ui.clip_rect()), cards: vec![] });
+            } }); }
+        });
+        for a in acts.iter_mut() { if let Act::Pick(_, _, _, o) = a { if o.is_empty() { *o = order.clone(); } } }
+    }
+    fn archive_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, acts: &mut Vec<Act>) {
+        let bd = &self.doc.boards[b]; let rows: Vec<(&Column, &Card)> = bd.columns.iter().flat_map(|col| col.cards.iter().filter(|c| c.archived).map(move |c| (col, c))).collect();
+        if rows.is_empty() { ui.add_space(30.0); ui.vertical_centered(|ui| ui.label(egui::RichText::new("No archived cards. Archive finished cards from their right-click menu to keep the board tidy.").color(theme::BONE3))); return; }
+        egui::ScrollArea::vertical().id_salt(("board_arch", pane, b)).auto_shrink([false, false]).show(ui, |ui| { egui::Grid::new(("board_arch_grid", pane, b)).striped(true).spacing(vec2(16.0, 7.0)).show(ui, |ui| {
+            for (col, c) in rows { ui.label(egui::RichText::new(key(bd, c.id)).color(theme::BONE3)); kind_badge(ui, c); ui.label(&c.title); ui.label(egui::RichText::new(&col.name).color(theme::BONE2));
+                if ui.button("Restore").clicked() { acts.push(Act::PickIfNot(b, c.id)); acts.push(Act::Each(Edit::Archive(false))); }
+                if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { acts.push(Act::PickIfNot(b, c.id)); acts.push(Act::Cmd("delete")); } ui.end_row(); }
+        }); });
+    }
+
+    // ---- side panels
+    fn card_panel(&mut self, ui: &mut egui::Ui, b: usize, id: u32, today: &str, acts: &mut Vec<Act>) {
+        let Some((ci, i)) = find(&self.doc.boards[b], id) else { return };
+        let bd = &self.doc.boards[b]; let k = key(bd, id); let col_names: Vec<String> = bd.columns.iter().map(|c| c.name.clone()).collect(); let labels = bd.labels.clone();
+        let others: Vec<(u32, String, u8)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.id != id && !c.archived).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title), c.kind)).collect();
+        let children: Vec<(u32, String, bool, u8)> = bd.columns.iter().flat_map(|col| col.cards.iter().filter(|c| c.parent == id).map(move |c| (c.id, c.title.clone(), col.state >= 3, c.kind))).collect();
+        let blocked_by: Vec<(u32, String)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.blocks.contains(&id)).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title))).collect();
+        let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
+        let name_of = |x: u32| others.iter().find(|o| o.0 == x).map_or_else(|| format!("#{x}"), |o| o.1.clone());
+        let mut add_label = false;
+        egui::Panel::right("board_card").default_size(350.0).size_range(290.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let c = &mut self.doc.boards[b].columns[ci].cards[i]; let soft = |t: &str| egui::RichText::new(t).color(theme::BONE2); let head = |t: &str| egui::RichText::new(t).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
+            ui.horizontal(|ui| {
+                kind_badge(ui, c); ui.menu_button(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0, |ui| { for (n, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, n as u8); if ui.button(t.0).clicked() { c.kind = n as u8; ui.close(); } }); } });
+                ui.label(egui::RichText::new(&k).color(theme::BONE3)); if ui.small_button("Copy").on_hover_text("Copy key and title").clicked() { ui.ctx().copy_text(format!("{k} {}", c.title)); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("×").on_hover_text("Close (Esc)").clicked() { acts.push(Act::Cmd("close")); }
+                    ui.menu_button(if c.icon.is_empty() { "☺".to_string() } else { c.icon.clone() }, |ui| { ui.label(egui::RichText::new("Card icon (shown instead of the type badge)").small().color(theme::BONE3)); icon_grid(ui, &mut c.icon, true); }).response.on_hover_text("Icon"); });
+            });
+            ui.add(egui::TextEdit::multiline(&mut c.title).hint_text("Card title").desired_rows(1).desired_width(f32::INFINITY).font(egui::FontId::new(16.0, theme::semibold())));
+            ui.add_space(4.0);
+            egui::Grid::new("board_props").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                ui.label(soft("Status")); let mut to = ci; egui::ComboBox::from_id_salt("board_status").selected_text(&col_names[ci]).width(170.0).show_ui(ui, |ui| { for (n, name) in col_names.iter().enumerate() { ui.selectable_value(&mut to, n, name); } }); if to != ci { acts.push(Act::Move { b, ids: vec![id], to: b, col: to, before: None, lane: None }); } ui.end_row();
+                ui.label(soft("Priority")); ui.horizontal(|ui| { prio_icon(ui, c.priority); egui::ComboBox::from_id_salt("board_prio").selected_text(PRIORITY[(c.priority as usize).min(4)]).width(150.0).show_ui(ui, |ui| { for (n, p) in PRIORITY.iter().enumerate().rev() { ui.selectable_value(&mut c.priority, n as u8, *p); } }); }); ui.end_row();
+                ui.label(soft("Owner")); ui.horizontal(|ui| { if !c.who.is_empty() { avatar(ui, &c.who); } ui.add(egui::TextEdit::singleline(&mut c.who).hint_text("Nobody").desired_width(130.0)); if !owners.is_empty() { ui.menu_button("▾", |ui| { for o in &owners { if ui.button(o).clicked() { c.who = o.clone(); ui.close(); } } }); } }); ui.end_row();
+                ui.label(soft("Start")); ui.horizontal(|ui| date_edit(ui, &mut c.start, "bstart", today)); ui.end_row();
+                ui.label(soft("Due")); ui.horizontal(|ui| date_edit(ui, &mut c.due, "bdue", today)); ui.end_row();
+                ui.label(soft("Estimate")); ui.add(egui::DragValue::new(&mut c.points).range(0..=999).suffix(" pt")).on_hover_text("Story points or hours: whatever your team counts in"); ui.end_row();
+                ui.label(soft("Parent")); let ptxt = if c.parent == 0 { "None".to_string() } else { name_of(c.parent) };
+                egui::ComboBox::from_id_salt("board_parent").selected_text(ptxt.chars().take(28).collect::<String>()).width(190.0).height(320.0).show_ui(ui, |ui| { ui.selectable_value(&mut c.parent, 0, "None");
+                    let mut list: Vec<&(u32, String, u8)> = others.iter().filter(|o| !children.iter().any(|ch| ch.0 == o.0)).collect(); list.sort_by_key(|o| o.2 != 3); for o in list { ui.selectable_value(&mut c.parent, o.0, if o.2 == 3 { format!("⚡ {}", o.1) } else { o.1.clone() }); } }); ui.end_row();
+                ui.label(soft("Cover")); ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing.x = 3.0; let mut cv = c.cover.unwrap_or([0, 0, 0]); if swatches(ui, &mut cv) { c.cover = Some(cv); } if c.cover.is_some() && ui.small_button("×").on_hover_text("No cover").clicked() { c.cover = None; } }); ui.end_row();
+            });
+            ui.add_space(6.0); ui.label(head("LABELS")); ui.horizontal_wrapped(|ui| { for (n, (name, col)) in labels.iter().enumerate() { let on = c.labels.contains(&n); if ui.add(egui::Button::new(egui::RichText::new(name).color(if on { Color32::WHITE } else { rgb(*col) })).fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::INK2 }).corner_radius(10.0)).clicked() { if on { c.labels.retain(|x| *x != n); } else { c.labels.push(n); } } }
+                let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("+ label").desired_width(80.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { add_label = true; } });
+            ui.add_space(6.0); ui.horizontal(|ui| { ui.label(head("DESCRIPTION")); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.selectable_value(&mut self.edit_md, false, "Preview"); ui.selectable_value(&mut self.edit_md, true, "Edit"); }); });
+            if self.edit_md || c.text.trim().is_empty() { ui.add(egui::TextEdit::multiline(&mut c.text).hint_text("Markdown: **bold**, - lists, # headings").desired_width(f32::INFINITY).desired_rows(5)); }
+            else { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); md::show(ui, &md::parse(&c.text), &md::Look { size: 13.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK3 }); }); ui.spacing_mut().item_spacing = vec2(7.0, 6.0); }
+            ui.add_space(6.0); let done_kids = children.iter().filter(|x| x.2).count(); ui.label(head(&if children.is_empty() { "SUB-TASKS".to_string() } else { format!("SUB-TASKS  {done_kids}/{}", children.len()) }));
+            for (cid, t, done, kind) in &children { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, *kind); let txt = egui::RichText::new(format!("{}-{cid}  {t}", self.doc.boards[b].key)); if ui.add(egui::Button::new(if *done { txt.strikethrough().color(theme::BONE3) } else { txt }).frame(false)).on_hover_text("Open").clicked() { acts.push(Act::Open(b, *cid)); } }); }
+            let e = ui.add(egui::TextEdit::singleline(&mut self.new_sub).hint_text("Add a sub-task, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_sub.trim().is_empty() { acts.push(Act::New { b, col: ci, title: std::mem::take(&mut self.new_sub).trim().to_string(), parent: id, lane: None }); e.request_focus(); }
+            let c = &mut self.doc.boards[b].columns[ci].cards[i];
+            ui.add_space(6.0); let dn = c.checks.iter().filter(|k| k.0).count(); ui.label(head("CHECKLIST")); if !c.checks.is_empty() { ui.add(egui::ProgressBar::new(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::MOSS)); }
+            let mut drop = None; for (n, (done, text)) in c.checks.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(done, ""); if ui.small_button("×").clicked() { drop = Some(n); } ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY)); }); } if let Some(n) = drop { c.checks.remove(n); }
+            let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { c.checks.push((false, std::mem::take(&mut self.new_check))); e.request_focus(); }
+            ui.add_space(6.0); ui.label(head("LINKS"));
+            let mut unblock = None; for x in c.blocks.clone() { ui.horizontal(|ui| { ui.label(egui::RichText::new("blocks").small().color(theme::EMBER_HI)); if ui.add(egui::Button::new(name_of(x)).frame(false)).clicked() { acts.push(Act::Open(b, x)); } if ui.small_button("×").clicked() { unblock = Some(x); } }); } if let Some(x) = unblock { c.blocks.retain(|y| *y != x); }
+            for (x, n) in &blocked_by { ui.horizontal(|ui| { ui.label(egui::RichText::new("blocked by").small().color(theme::DANGER)); if ui.add(egui::Button::new(n).frame(false)).clicked() { acts.push(Act::Open(b, *x)); } if ui.small_button("×").clicked() { acts.push(Act::Link(b, *x, id, false)); } }); }
+            ui.horizontal(|ui| { let pick = |ui: &mut egui::Ui| -> Option<u32> { let mut r = None; egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for o in &others { if ui.button(&o.1).clicked() { r = Some(o.0); ui.close(); } } }); r };
+                if let Some(x) = ui.menu_button("+ Blocks…", pick).inner.flatten() { if !c.blocks.contains(&x) { c.blocks.push(x); } }
+                if let Some(x) = ui.menu_button("+ Blocked by…", pick).inner.flatten() { acts.push(Act::Link(b, x, id, true)); } });
+            ui.add_space(6.0); ui.horizontal(|ui| { ui.label(head("PICTURES")); if ui.small_button("Add…").clicked() { self.todo.push("image"); } if ui.small_button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { self.todo.push("paste"); } });
+            let imgs = c.images.clone(); let mut gone = None; ui.horizontal_wrapped(|ui| { for im in imgs { if let Some(t) = self.imgs.get(&im).and_then(|m| m.tex.clone()) { let sz = t.size_vec2(); let h = 80.0; let r = ui.add(egui::Image::new(&t).fit_to_exact_size(vec2(h * sz.x / sz.y.max(1.0), h).min(vec2(ui.available_width(), h))).corner_radius(4.0).sense(egui::Sense::click())).on_hover_text("Click to view, right-click to remove"); if r.clicked() { self.pic = Some(im); } if r.secondary_clicked() { gone = Some(im); } } } });
+            if let Some(im) = gone { c.images.retain(|x| *x != im); self.imgs.remove(&im); }
+            ui.add_space(6.0); ui.label(head(&format!("COMMENTS  {}", c.comments.len()))); let mut del = None;
+            for (n, cm) in c.comments.iter().enumerate() { egui::Frame::new().fill(theme::INK2).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.horizontal(|ui| { ui.label(egui::RichText::new(short_date(&cm.date, today)).small().color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("×").clicked() { del = Some(n); } }); }); ui.label(&cm.text); }); }
+            if let Some(n) = del { c.comments.remove(n); }
+            ui.add(egui::TextEdit::multiline(&mut self.new_comment).hint_text("Write a comment (Ctrl+Enter)").desired_rows(2).desired_width(f32::INFINITY));
+            if (ui.button("Comment").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter))) && !self.new_comment.trim().is_empty() { c.comments.push(Comment { date: today.to_string(), text: std::mem::take(&mut self.new_comment).trim().to_string() }); }
+            ui.add_space(4.0); egui::CollapsingHeader::new(head(&format!("ACTIVITY  {}", c.log.len()))).id_salt("board_activity").show(ui, |ui| { if !c.created.is_empty() { ui.label(egui::RichText::new(format!("Created {}", short_date(&c.created, today))).small().color(theme::BONE3)); } for (d, t) in c.log.iter().rev() { ui.horizontal(|ui| { ui.label(egui::RichText::new(short_date(d, today)).small().color(theme::BONE3)); ui.label(egui::RichText::new(t).small()); }); } });
+            ui.add_space(8.0); ui.horizontal(|ui| { if ui.button("Duplicate").clicked() { acts.push(Act::Cmd("dup")); } if ui.button("Archive").clicked() { acts.push(Act::Each(Edit::Archive(true))); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { acts.push(Act::Cmd("delete")); } });
+        }); }));
+        if add_label { let n = std::mem::take(&mut self.new_label); let bd = &mut self.doc.boards[b]; if let Some(l) = Board::add_label(bd, &n) { let c = &mut bd.columns[ci].cards[i]; if !c.labels.contains(&l) { c.labels.push(l); } } }
+    }
+    /// Several cards picked: change them together.
+    fn bulk_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let b = self.pb; let all = self.picked_ids(); let n = all.len();
+        egui::Panel::right("board_bulk").default_size(310.0).size_range(250.0..=460.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let soft = |t: &str| egui::RichText::new(t).color(theme::BONE2); let bd = &self.doc.boards[b]; let cards: Vec<&Card> = all.iter().filter_map(|id| card(bd, *id)).collect();
             ui.label(egui::RichText::new(format!("{n} CARDS PICKED")).font(egui::FontId::new(12.0, theme::logo_font())).color(theme::BONE3));
-            ui.label(egui::RichText::new("Ctrl+click adds or removes a card, Shift+click picks a run, Ctrl+A picks every card showing").small().color(theme::BONE3));
-            ui.add_space(6.0); ui.label(soft("Labels (click: on for all, again: off for all)")); let labels = self.doc.labels.clone(); let mut toggle = None;
-            ui.horizontal_wrapped(|ui| { for (k, (nm, col)) in labels.iter().enumerate() { let have = all.iter().filter(|(c, i)| self.doc.columns[*c].cards[*i].labels.contains(&k)).count(); let txt = if have > 0 && have < n { format!("{nm} ({have})") } else { nm.clone() };
-                if ui.selectable_label(have == n, egui::RichText::new(txt).color(Color32::from_rgb(col[0], col[1], col[2]))).clicked() { toggle = Some((k, have == n)); } } });
-            let mut add_new = false; ui.horizontal(|ui| { let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("New label for all").desired_width(140.0)); if (e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.small_button("+").clicked() { add_new = true; } });
-            if add_new { let nm = std::mem::take(&mut self.new_label); if let Some(k) = self.add_label(&nm) { toggle = Some((k, false)); } }
-            if let Some((k, off)) = toggle { for (c, i) in &all { let l = &mut self.doc.columns[*c].cards[*i].labels; if off { l.retain(|x| *x != k); } else if !l.contains(&k) { l.push(k); } } }
-            ui.add_space(6.0); ui.horizontal(|ui| { ui.label(soft("Priority")); for (k, p) in PRIORITY.iter().enumerate() { let on = all.iter().all(|(c, i)| self.doc.columns[*c].cards[*i].priority == k as u8); if ui.selectable_label(on, *p).clicked() { for (c, i) in &all { self.doc.columns[*c].cards[*i].priority = k as u8; } } } });
-            ui.horizontal(|ui| { ui.label(soft("Owner")); ui.add(egui::TextEdit::singleline(&mut self.bulk_who).desired_width(120.0)); if ui.small_button("Set").clicked() { for (c, i) in &all { self.doc.columns[*c].cards[*i].who = self.bulk_who.clone(); } } });
-            ui.horizontal(|ui| { ui.label(soft("Due")); let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due); ui.add(egui::TextEdit::singleline(&mut self.bulk_due).hint_text("2026-12-31").desired_width(96.0).text_color(if ok { theme::BONE } else { theme::EMBER_HI })); if ui.add_enabled(ok, egui::Button::new("Set").small()).clicked() { for (c, i) in &all { self.doc.columns[*c].cards[*i].due = self.bulk_due.clone(); } } });
-            ui.add_space(6.0); let mut to = None; ui.horizontal_wrapped(|ui| { ui.label(soft("Move to")); for (k, col) in self.doc.columns.iter().enumerate() { if ui.small_button(&col.name).clicked() { to = Some(k); } } });
-            if let Some(k) = to { let mut pick = all.clone(); pick.sort(); let mut moved = vec![]; for (c, i) in pick.into_iter().rev() { moved.push(self.doc.columns[c].cards.remove(i)); } moved.reverse(); let start = self.doc.columns[k].cards.len(); let m = moved.len(); self.doc.columns[k].cards.extend(moved); self.multi = (start..start + m).map(|i| (k, i)).collect(); self.sel = self.multi.last().copied(); }
-            ui.add_space(10.0); ui.horizontal(|ui| { if ui.button(egui::RichText::new(format!("Delete {n} cards")).color(theme::DANGER)).clicked() { self.todo.push("delete"); } if ui.button("Clear").on_hover_text("Esc").clicked() { self.multi.clear(); self.sel = None; } });
+            ui.label(egui::RichText::new("Ctrl+click adds or removes a card, Shift+click picks a run, Ctrl+A picks every card showing. Drag any of them to move them all.").small().color(theme::BONE3));
+            ui.add_space(6.0); ui.label(soft("Status")); ui.horizontal_wrapped(|ui| { for (k, col) in bd.columns.iter().enumerate() { if ui.small_button(&col.name).clicked() { acts.push(Act::Move { b, ids: all.clone(), to: b, col: k, before: None, lane: None }); } } });
+            ui.add_space(4.0); ui.horizontal(|ui| { ui.label(soft("Priority")); for k in (0..5u8).rev() { let on = cards.iter().all(|c| c.priority == k); let r = ui.add(egui::Button::new("    ").selected(on).min_size(vec2(26.0, 22.0))).on_hover_text(PRIORITY[k as usize]); paint_prio(ui.painter(), r.rect, k); if r.clicked() { acts.push(Act::Each(Edit::Prio(k))); } } });
+            ui.horizontal(|ui| { ui.label(soft("Type")); for (k, t) in KINDS.iter().enumerate() { let on = cards.iter().all(|c| c.kind == k as u8); let r = ui.add(egui::Button::new("    ").selected(on).min_size(vec2(26.0, 22.0))).on_hover_text(t.0); paint_kind(ui.painter(), Rect::from_center_size(r.rect.center(), vec2(15.0, 15.0)), k as u8); if r.clicked() { acts.push(Act::Each(Edit::Kind(k as u8))); } } });
+            ui.add_space(4.0); ui.label(soft("Labels (click: on for all, again: off for all)"));
+            ui.horizontal_wrapped(|ui| { for (k, (nm, col)) in bd.labels.iter().enumerate() { let have = cards.iter().filter(|c| c.labels.contains(&k)).count(); let txt = if have > 0 && have < n { format!("{nm} ({have})") } else { nm.clone() };
+                if ui.selectable_label(have == n, egui::RichText::new(txt).color(rgb(*col))).clicked() { acts.push(Act::Each(Edit::Label(k, have != n))); } } });
+            ui.horizontal(|ui| { ui.label(soft("Owner")); ui.add(egui::TextEdit::singleline(&mut self.bulk_who).desired_width(120.0)); if ui.small_button("Set").clicked() { acts.push(Act::Each(Edit::Who(self.bulk_who.trim().to_string()))); } });
+            let today = today_s(); ui.horizontal(|ui| { ui.label(soft("Due")); date_edit(ui, &mut self.bulk_due, "bbulkdue", &today); let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due); if ui.add_enabled(ok, egui::Button::new("Set").small()).clicked() { acts.push(Act::Each(Edit::Due(self.bulk_due.clone()))); } });
+            ui.horizontal(|ui| { ui.label(soft("Estimate")); for p in [0u32, 1, 2, 3, 5, 8, 13] { if ui.small_button(if p == 0 { "–".to_string() } else { p.to_string() }).clicked() { acts.push(Act::Each(Edit::Points(p))); } } });
+            let epics: Vec<(u32, String)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.kind == 3 && !all.contains(&c.id)).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title))).collect();
+            if !epics.is_empty() { ui.horizontal(|ui| { ui.label(soft("Epic")); ui.menu_button("Set…", |ui| { if ui.button("None").clicked() { acts.push(Act::Each(Edit::Parent(0))); ui.close(); } for (id, t) in &epics { if ui.button(t).clicked() { acts.push(Act::Each(Edit::Parent(*id))); ui.close(); } } }); }); }
+            if self.doc.boards.len() > 1 { ui.horizontal_wrapped(|ui| { ui.label(soft("Board")); for (k, o) in self.doc.boards.iter().enumerate() { if k != b && ui.small_button(format!("{} {}", o.icon, o.name)).clicked() { acts.push(Act::Move { b, ids: all.clone(), to: k, col: 0, before: None, lane: None }); } } }); }
+            ui.add_space(10.0); ui.horizontal(|ui| { if ui.button("Duplicate").clicked() { acts.push(Act::Cmd("dup")); } if ui.button("Archive").clicked() { acts.push(Act::Each(Edit::Archive(true))); } if ui.button(egui::RichText::new(format!("Delete {n}")).color(theme::DANGER)).clicked() { acts.push(Act::Cmd("delete")); } if ui.button("Clear").on_hover_text("Esc").clicked() { acts.push(Act::Cmd("close")); } });
         }); }));
     }
-    fn card_ui(&self, ui: &mut egui::Ui, c: &Card, selected: bool, today: &str) -> egui::Response {
-        let r = egui::Frame::new().fill(if selected { theme::CARD_SEL } else { theme::INK2 }).corner_radius(6.0).inner_margin(egui::Margin::symmetric(9, 7)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if !c.labels.is_empty() { ui.horizontal_wrapped(|ui| { for l in &c.labels { if let Some((n, col)) = self.doc.labels.get(*l) { let (r, _) = ui.allocate_exact_size(vec2(30.0, 5.0), egui::Sense::hover()); ui.painter().rect_filled(r, 2.5, Color32::from_rgb(col[0], col[1], col[2])); let _ = n; } } }); }
-            if let Some(t) = c.images.first().and_then(|id| self.imgs.get(id)).and_then(|m| m.tex.as_ref()) { let sz = t.size_vec2(); let w = ui.available_width(); let h = (w * sz.y / sz.x.max(1.0)).min(110.0); ui.add(egui::Image::new(t).fit_to_exact_size(vec2(w, h)).maintain_aspect_ratio(true).corner_radius(4.0)); }
-            ui.label(egui::RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title }).color(theme::BONE));
-            let done = c.checks.iter().filter(|k| k.0).count(); let mut bits: Vec<(String, Color32)> = vec![];
-            if !c.due.is_empty() { bits.push((c.due.clone(), if super::is_date(&c.due) && c.due.as_str() < today { theme::EMBER_HI } else { theme::BONE3 })); }
-            if !c.checks.is_empty() { bits.push((format!("{done}/{}", c.checks.len()), if done == c.checks.len() { theme::MOSS } else { theme::BONE3 })); }
-            if c.images.len() > 1 { bits.push((format!("{} pictures", c.images.len()), theme::BONE3)); }
-            if !c.who.is_empty() { bits.push((c.who.clone(), theme::BONE3)); } if c.priority == 2 { bits.push(("High".into(), theme::EMBER_HI)); }
-            if !bits.is_empty() { ui.horizontal_wrapped(|ui| { for (t, col) in bits { ui.label(egui::RichText::new(t).small().color(col)); } }); }
-        }).response;
-        ui.interact(r.rect, ui.scope_id().with(("card", c as *const Card as usize)), egui::Sense::click_and_drag())
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        let Some(k) = self.settings.filter(|k| *k < self.doc.boards.len()) else { self.settings = None; return }; let mut open = true; let mut del_label = None; let mut del_board = false; let n_boards = self.doc.boards.len();
+        egui::Window::new("Board settings").open(&mut open).collapsible(false).resizable(false).default_width(380.0).show(ctx, |ui| {
+            let bd = &mut self.doc.boards[k];
+            egui::Grid::new("board_settings").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+                ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut bd.name).desired_width(220.0)); ui.end_row();
+                ui.label("Key"); ui.horizontal(|ui| { let mut kk = bd.key.clone(); ui.add(egui::TextEdit::singleline(&mut kk).desired_width(70.0)); bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(6).collect::<String>().to_uppercase(); if bd.key.is_empty() { bd.key = "K".into(); } ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::BONE3)); }); ui.end_row();
+                ui.label("Icon"); ui.menu_button(egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(16.0), |ui| { icon_grid(ui, &mut bd.icon, true); }); ui.end_row();
+                ui.label("Colour"); ui.horizontal_wrapped(|ui| { swatches(ui, &mut bd.color); }); ui.end_row();
+            });
+            ui.separator(); ui.label(egui::RichText::new("LABELS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            for (n, (name, col)) in bd.labels.iter_mut().enumerate() { ui.horizontal(|ui| { let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, rgb(*col)); if resp.on_hover_text("Click for the next colour").clicked() { let p = PALETTE.iter().position(|x| x == col).map_or(0, |p| (p + 1) % PALETTE.len()); *col = PALETTE[p]; }
+                ui.add(egui::TextEdit::singleline(name).desired_width(200.0)); if ui.small_button("×").on_hover_text("Delete this label from every card").clicked() { del_label = Some(n); } }); }
+            ui.horizontal(|ui| { let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("New label, then Enter").desired_width(200.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { let n = std::mem::take(&mut self.new_label); Board::add_label(bd, &n); } });
+            ui.separator(); ui.label(egui::RichText::new("COLUMNS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            egui::Grid::new("board_cols").num_columns(3).spacing(vec2(8.0, 4.0)).show(ui, |ui| { for col in bd.columns.iter_mut() { ui.add(egui::TextEdit::singleline(&mut col.name).desired_width(140.0));
+                egui::ComboBox::from_id_salt(("bcolstate", col as *const Column as usize)).selected_text(STATES[(col.state as usize).min(4)]).width(110.0).show_ui(ui, |ui| { for (s, t) in STATES.iter().enumerate() { ui.selectable_value(&mut col.state, s as u8, *t); } });
+                ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).prefix("WIP ")); ui.end_row(); } });
+            ui.separator(); ui.horizontal(|ui| { if n_boards > 1 { if self.confirm_del == Some(k) { if ui.button(egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER)).clicked() { del_board = true; } } else if ui.button(egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() { self.confirm_del = Some(k); } } });
+        });
+        if let Some(l) = del_label { let bd = &mut self.doc.boards[k]; bd.labels.remove(l); for col in &mut bd.columns { for c in &mut col.cards { c.labels.retain(|x| *x != l); for x in c.labels.iter_mut() { if *x > l { *x -= 1; } } } } }
+        if del_board { self.delete_board(k); self.settings = None; self.confirm_del = None; return; }
+        if !open { self.settings = None; self.confirm_del = None; }
+    }
+    fn tab_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let mut close = None; let mut right = None;
+        egui::ScrollArea::horizontal().id_salt("board_tabs_scroll").show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0;
+            for (slot, &b) in self.open.clone().iter().enumerate() { let Some(bd) = self.doc.boards.get(b) else { continue }; let on = self.active == b; let side = self.split == Some(b);
+                let r = ui.scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| { egui::Frame::new().fill(if on || side { theme::INK3 } else { theme::INK2 }).corner_radius(egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 }).inner_margin(egui::Margin { left: 10, right: 6, top: 5, bottom: 5 }).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0;
+                    if !bd.icon.is_empty() { ui.label(egui::RichText::new(&bd.icon).size(14.0)); } ui.label(egui::RichText::new(&bd.name).font(egui::FontId::new(13.0, theme::semibold())).color(if on || side { theme::BONE } else { theme::BONE2 }));
+                    let n: usize = bd.columns.iter().filter(|c| c.state < 3).map(|c| c.cards.iter().filter(|x| !x.archived).count()).sum(); ui.label(egui::RichText::new(n.to_string()).small().color(theme::BONE3)).on_hover_text("Open cards");
+                    if self.open.len() > 1 && ui.add(egui::Button::new(egui::RichText::new("×").color(theme::BONE3)).frame(false)).on_hover_text("Close the tab (the board stays in the file: reopen it from Boards)").clicked() { close = Some(slot); } }); }); }).response;
+                if on || side { ui.painter().rect_filled(Rect::from_min_size(pos2(r.rect.min.x, r.rect.max.y - 2.5), vec2(r.rect.width(), 2.5)), 0.0, rgb(bd.color)); }
+                if r.clicked() { if side { self.split = Some(self.active); } self.active = b; } if r.double_clicked() { self.settings = Some(b); }
+                r.context_menu(|ui| { if ui.button("Board settings…").clicked() { self.settings = Some(b); ui.close(); } if !on && ui.button("Show on the right").clicked() { right = Some(b); ui.close(); } if ui.button("Duplicate board").clicked() { self.active = b; acts.push(Act::Cmd("dupboard")); ui.close(); } if self.open.len() > 1 && ui.button("Close tab").clicked() { close = Some(slot); ui.close(); } });
+            }
+            if ui.button("+").on_hover_text("New board").clicked() { acts.push(Act::Cmd("board")); }
+            ui.menu_button("Boards ▾", |ui| { ui.label(egui::RichText::new("Every board in this file").small().color(theme::BONE3));
+                for (k, bd) in self.doc.boards.iter().enumerate() { let is_open = self.open.contains(&k); if ui.add(egui::Button::new(format!("{} {}", bd.icon, bd.name)).selected(is_open)).clicked() { if !is_open { self.open.push(k); } self.active = k; ui.close(); } }
+                ui.separator(); if ui.button("New board").clicked() { acts.push(Act::Cmd("board")); ui.close(); } if ui.button("Open boards from a file…").clicked() { acts.push(Act::Cmd("import")); ui.close(); } if ui.button("Save this board as a file…").clicked() { acts.push(Act::Cmd("exportboard")); ui.close(); } });
+        }); });
+        if let Some(s) = close { let b = self.open.remove(s); if self.split == Some(b) { self.split = None; } if self.active == b { self.active = self.open[s.min(self.open.len() - 1)]; if self.split == Some(self.active) { self.split = None; } } }
+        if let Some(b) = right { self.split = Some(b); }
     }
 }
+
+fn migrate(l: Legacy) -> Doc {
+    let mut bd = Bd { name: "Board".into(), columns: l.columns, labels: l.labels, ..Bd::default() }; let mut n = 0;
+    for (k, col) in bd.columns.iter_mut().enumerate() { col.state = state_for(&col.name); col.color = [[130, 120, 112], [232, 180, 80], [168, 120, 220], [130, 196, 100], [92, 160, 232]][k % 5];
+        for c in &mut col.cards { n += 1; c.id = n; c.priority = (c.priority + 1).min(3); } }
+    bd.next_id = n; Doc { v: 2, boards: vec![bd], next_img: l.next_img }
+}
+/// Give every card a unique id (files from other tools or hand edits).
+fn repair(doc: &mut Doc) {
+    if doc.boards.is_empty() { doc.boards.push(Bd::default()); }
+    for bd in &mut doc.boards { let mut seen = HashSet::new(); let mut next = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.id).max().unwrap_or(0).max(bd.next_id);
+        for col in &mut bd.columns { for c in &mut col.cards { if c.id == 0 || !seen.insert(c.id) { next += 1; c.id = next; seen.insert(next); } } } bd.next_id = next; }
+}
+
 impl Tab for Board {
     fn id(&self) -> &'static str { "board" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let mut id = 0; let mut c = |t: &str, kind: u8, l: &[usize], due: &str, who: &str, pr: u8, pts: u32, ch: &[(bool, &str)]| { id += 1; Card { id, title: t.into(), kind, labels: l.to_vec(), due: due.into(), who: who.into(), priority: pr, points: pts, checks: ch.iter().map(|(d, s)| (*d, s.to_string())).collect(), ..Card::default() } };
+        let cols = [vec![c("Chapter 3 route", 3, &[3], "", "Ash", 2, 0, &[]), c("Night version of the bar", 0, &[0], "", "", 0, 2, &[])],
+            vec![c("Write chapter 3 branches", 2, &[3], "2026-12-02", "Ash", 2, 5, &[]), c("Sketch Mira's outfit variants", 0, &[0], "2026-11-28", "June", 2, 3, &[(false, "Casual"), (false, "Swimwear")])],
+            vec![c("Rig Mira's idle loop", 0, &[0], "2026-11-20", "June", 3, 8, &[(true, "Bones"), (true, "Weights"), (false, "Breathing"), (false, "Blink")]), c("Bedroom background, evening", 0, &[0], "2026-11-22", "Ash", 2, 3, &[]), c("Gallery unlock screen", 0, &[1], "", "Kit", 2, 5, &[(true, "Layout"), (false, "Save slots")])],
+            vec![c("Footstep foley pass", 5, &[2], "2026-11-18", "Kit", 1, 2, &[(true, "Wood"), (true, "Carpet")]), c("Choice timer crashes on load", 1, &[1, 4], "2026-11-16", "Kit", 4, 3, &[])],
+            vec![c("Main menu music loop", 0, &[2], "", "Ash", 2, 3, &[(true, "Mix"), (true, "Loop point")]), c("Prologue script", 2, &[3], "", "Ash", 2, 5, &[])]];
+        let bd = &mut self.doc.boards[0]; bd.name = "Game".into(); bd.icon = "🎮".into(); for (col, cards) in bd.columns.iter_mut().zip(cols) { col.cards = cards; } bd.next_id = id;
+        bd.columns[1].cards[0].parent = 1; bd.columns[2].cards[2].blocks = vec![9]; bd.columns[1].cards[1].comments.push(Comment { date: today_s(), text: "Keep the palette warm".into() });
+        let mut art = Bd { name: "Art".into(), key: "ART".into(), icon: "🎨".into(), color: PALETTE[0], ..Bd::default() }; art.next_id = 1; art.columns[1].cards.push(Card { id: 1, title: "Key art".into(), priority: 3, ..Card::default() });
+        self.doc.boards.push(art); self.open = vec![0, 1]; self.pb = 0; self.picked = vec![3];
+    }
     fn title(&self) -> &'static str { "BOARD" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        // cards sent from other modules (Playtest reports) land in the first column
-        for (kind, payload) in crate::tabs::mailbox::take("board") { if kind != "card" { continue; } let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
-            let label = v["label"].as_str().unwrap_or(""); let labels: Vec<usize> = self.doc.labels.iter().position(|l| !label.is_empty() && l.0 == label).into_iter().collect();
-            if self.doc.columns.is_empty() { self.doc.columns.push(Column { name: "Backlog".into(), cards: vec![] }); }
-            self.doc.columns[0].cards.push(Card { title: v["title"].as_str().unwrap_or("Card").to_string(), text: v["text"].as_str().unwrap_or("").to_string(), labels, priority: v["priority"].as_u64().unwrap_or(1).min(2) as u8, ..Card::default() }); }
         let ctx = ui.ctx().clone();
+        // cards sent from other modules (Playtest reports) land in the first column of the board in front
+        for (kind, payload) in crate::tabs::mailbox::take("board") { if kind != "card" { continue; } let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
+            let b = self.active.min(self.doc.boards.len() - 1); let label = v["label"].as_str().unwrap_or("").to_string(); let id = self.new_card(b, 0, v["title"].as_str().unwrap_or("Card"), 0, None);
+            let bd = &mut self.doc.boards[b]; let l = bd.labels.iter().position(|l| !label.is_empty() && l.0 == label); if let Some(c) = card_mut(bd, id) { c.text = v["text"].as_str().unwrap_or("").to_string(); c.labels = l.into_iter().collect(); c.priority = match v["priority"].as_u64().unwrap_or(1) { 0 => 1, 1 => 2, _ => 3 }; if label == "Bug" { c.kind = 1; } if let Some(d) = v["due"].as_str().filter(|d| super::is_date(d)) { c.due = d.to_string(); } if let Some(k) = v["kind"].as_u64() { c.kind = (k as u8).min(KINDS.len() as u8 - 1); } c.log = vec![(today_s(), format!("Sent from {}", v["from"].as_str().unwrap_or("Playtest")))]; } }
         if let Some(ps) = fd::take_many("board_imgs") { for p in ps { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => self.add_image(w, h, px), None => notify(Level::Warn, format!("Couldn't read {}", p.display())) } } }
+        if let Some(ps) = fd::take_many("board_import") { for p in ps { match crate::project::read_zip(&p) { Ok(e) => { let n = self.import(&e); if n == 0 { notify(Level::Warn, format!("No boards in {}", p.display())); } else { notify(Level::Success, format!("Opened {n} board{} from {}", if n == 1 { "" } else { "s" }, p.display())); } } Err(e) => notify(Level::Error, format!("Couldn't open {}: {e}", p.display())) } } }
         let ids: Vec<u32> = self.imgs.keys().copied().collect(); for id in ids { self.tex(&ctx, id); }
-        // pictures: Ctrl+V (when not typing), a pasted picture event, or files dropped on the window, go on the picked card
-        let (paste_img, paste_key, drops) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_))), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V), i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()));
-        if self.sel.is_some() && self.multi.is_empty() && (paste_img || paste_key && ctx.memory(|m| m.focused().is_none())) { if arboard::Clipboard::new().and_then(|mut c| c.get_image()).is_ok() { self.todo.push("paste"); } }
-        let _ = drops;
-        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { if i.consume_key(egui::Modifiers::COMMAND, egui::Key::A) { self.todo.push("selall"); } if i.key_pressed(egui::Key::Escape) { self.sel = None; self.multi.clear(); } if i.key_pressed(egui::Key::Delete) && !self.multi.is_empty() { self.todo.push("delete"); } }); }
-        let (y, m, d) = super::today(); let today = format!("{y:04}-{m:02}-{d:02}");
-        if let Some((c, i)) = self.sel { if !self.doc.columns.get(c).is_some_and(|x| i < x.cards.len()) { self.sel = None; } }
-        self.multi = self.all_picked().into_iter().filter(|p| self.multi.contains(p)).collect();
-        if self.multi.len() > 1 { self.bulk_panel(ui); }
-        else if let Some((ci, i)) = self.sel { self.card_panel(ui, ci, i); }
-        if let Some(id) = self.view { let mut open = true; if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } else { open = false; } if !open { self.view = None; } }
+        // keep tabs and picks valid
+        let nb = self.doc.boards.len(); self.open.retain(|b| *b < nb); self.open.dedup(); if self.open.is_empty() { self.open.push(0); } if !self.open.contains(&self.active) { self.active = self.open[0]; }
+        self.split = self.split.filter(|s| *s < nb && *s != self.active && self.open.contains(s)); if self.pb >= nb { self.pb = 0; self.picked.clear(); } self.picked = self.picked_ids();
+        // pictures: Ctrl+V when not typing, or a pasted picture event, go on the picked card
+        let (paste_img, paste_key) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_))), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
+        let typing = ctx.memory(|m| m.focused().is_some());
+        if self.picked.len() == 1 && (paste_img || paste_key && !typing) && arboard::Clipboard::new().and_then(|mut c| c.get_image()).is_ok() { self.todo.push("paste"); }
+        let mut acts: Vec<Act> = vec![];
+        if !typing { ctx.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::COMMAND, egui::Key::A) { self.todo.push("selall"); } if i.consume_key(egui::Modifiers::COMMAND, egui::Key::D) && !self.picked.is_empty() { self.todo.push("dup"); }
+            if i.consume_key(egui::Modifiers::CTRL, egui::Key::Tab) { self.todo.push("nextboard"); }
+            if i.key_pressed(egui::Key::Escape) { self.picked.clear(); } if i.key_pressed(egui::Key::Delete) && !self.picked.is_empty() { self.todo.push("delete"); } if i.consume_key(egui::Modifiers::NONE, egui::Key::N) { self.todo.push("card"); }
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Slash) { i.events.retain(|e| !matches!(e, egui::Event::Text(_))); ctx.memory_mut(|m| m.request_focus(egui::Id::unique("board_filter"))); } }); }
+        let f = self.flt();
+        if let Some(id) = self.pic { let mut open = true; if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } else { open = false; } if !open { self.pic = None; } }
+        self.settings_window(&ctx);
+        egui::Panel::top("board_tabs").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 })).show(ui, |ui| self.tab_strip(ui, &mut acts));
         egui::Panel::top("board_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Card").on_hover_text("New card in the selected card's column").clicked() { self.todo.push("card"); }
-            if ui.button("+ Column").clicked() { self.todo.push("column"); }
-            ui.separator(); ui.selectable_value(&mut self.list, false, "Board"); ui.selectable_value(&mut self.list, true, "List");
-            ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter: text, owner or label").desired_width(190.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Export CSV…").clicked() { self.todo.push("csv"); } let n: usize = self.doc.columns.iter().map(|c| c.cards.len()).sum(); ui.label(egui::RichText::new(format!("{n} {}", if n == 1 { "card" } else { "cards" })).color(theme::BONE3)); });
+            if ui.button("+ Card").on_hover_text("New card in the picked card's column (N)").clicked() { acts.push(Act::Cmd("card")); }
+            ui.separator(); for (v, t) in [(View::Board, "Board"), (View::List, "List"), (View::Calendar, "Calendar"), (View::Archive, "Archive")] { ui.selectable_value(&mut self.view, v, t); }
+            if self.view == View::Board { ui.separator(); egui::ComboBox::from_id_salt("board_group").selected_text(if self.group == 0 { "Swimlanes: none".to_string() } else { format!("Lanes: {}", GROUPS[self.group as usize]) }).width(130.0).show_ui(ui, |ui| { for (k, g) in GROUPS.iter().enumerate() { ui.selectable_value(&mut self.group, k as u8, *g); } }); }
+            ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.filter).id(egui::Id::unique("board_filter")).hint_text("Filter (/)  text, key, owner, label").desired_width(190.0));
+            let q = &mut self.quick; for (on, t, tip) in [(&mut q.overdue, "Overdue", "Due date passed, not done"), (&mut q.soon, "Due soon", "Due in the next 7 days"), (&mut q.high, "High+", "High and urgent priority"), (&mut q.blocked, "Blocked", "Held up by an open card"), (&mut q.hide_done, "Hide done", "Hide cards in done columns")] { ui.toggle_value(on, t).on_hover_text(tip); }
+            let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
+            if !owners.is_empty() { egui::ComboBox::from_id_salt("board_who").selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() }).width(90.0).show_ui(ui, |ui| { ui.selectable_value(&mut q.who, String::new(), "Anyone"); for o in owners { ui.selectable_value(&mut q.who, o.clone(), o); } }); }
+            ui.menu_button(if q.kinds == 0 { "Types ▾".to_string() } else { format!("Types ({}) ▾", q.kinds.count_ones()) }, |ui| { for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); let mut on = q.kinds & (1 << k) != 0; if ui.checkbox(&mut on, t.0).changed() { q.kinds ^= 1 << k; } }); } if ui.button("All types").clicked() { q.kinds = 0; ui.close(); } });
+            if *q != Quick::default() || !self.filter.is_empty() { if ui.small_button("Clear filters").clicked() { self.quick = Quick::default(); self.filter.clear(); } }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("•••", |ui| { if ui.button("Board settings…").clicked() { acts.push(Act::Cmd("settings")); ui.close(); } if ui.button("New board").clicked() { acts.push(Act::Cmd("board")); ui.close(); } if ui.button("Duplicate board").clicked() { acts.push(Act::Cmd("dupboard")); ui.close(); }
+                    ui.separator(); if ui.button("Export cards as CSV…").clicked() { acts.push(Act::Cmd("csv")); ui.close(); } if ui.button("Save this board as a file…").clicked() { acts.push(Act::Cmd("exportboard")); ui.close(); } if ui.button("Open boards from a file…").clicked() { acts.push(Act::Cmd("import")); ui.close(); } });
+                ui.menu_button("Display", |ui| { let s = &mut self.show; ui.checkbox(&mut s.key, "Keys"); ui.checkbox(&mut s.labels, "Labels"); ui.checkbox(&mut s.dates, "Due dates"); ui.checkbox(&mut s.who, "Owners"); ui.checkbox(&mut s.points, "Estimates"); ui.checkbox(&mut s.checks, "Checklists"); ui.checkbox(&mut s.pics, "Pictures"); });
+                let can = self.open.len() > 1; let mut on = self.split.is_some(); if ui.add_enabled(can, egui::Button::new("Split").selected(on)).on_hover_text("Show two open boards side by side; drag cards between them").on_disabled_hover_text("Open a second board first").clicked() { on = !on; self.split = if on { self.open.iter().copied().find(|b| *b != self.active) } else { None }; }
+            });
         }); });
+        let today = f.today.clone();
+        if self.picked.len() > 1 { self.bulk_panel(ui, &mut acts); } else if let Some((b, id)) = self.focus() { self.card_panel(ui, b, id, &today, &mut acts); }
+        let mut zones = vec![];
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
-            if self.list {
-                let mut rows: Vec<(usize, usize)> = self.doc.columns.iter().enumerate().flat_map(|(c, col)| (0..col.cards.len()).map(move |i| (c, i))).filter(|(c, i)| self.matches(&self.doc.columns[*c].cards[*i])).collect();
-                let key = |s: &Board, (c, i): (usize, usize), k: usize| -> String { let x = &s.doc.columns[c].cards[i]; match k { 0 => x.title.to_lowercase(), 1 => format!("{c:04}"), 2 => if x.due.is_empty() { "9999".into() } else { x.due.clone() }, 3 => x.who.to_lowercase(), _ => (2 - x.priority.min(2)).to_string() } };
-                rows.sort_by(|a, b| { let o = key(self, *a, self.sort.0).cmp(&key(self, *b, self.sort.0)); if self.sort.1 { o.reverse() } else { o } });
-                let mut pick = None;
-                egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| { egui::Grid::new("board_list").striped(true).min_col_width(90.0).spacing(vec2(18.0, 7.0)).show(ui, |ui| {
-                    for (k, h) in ["Title", "Column", "Labels", "Due", "Owner", "Priority"].iter().enumerate() { if k == 2 { ui.label(egui::RichText::new(*h).color(theme::BONE2)); continue; } let k = if k > 2 { k - 1 } else { k }; if ui.selectable_label(self.sort.0 == k, egui::RichText::new(format!("{h}{}", if self.sort.0 == k { if self.sort.1 { " ↓" } else { " ↑" } } else { "" })).color(theme::BONE2)).clicked() { self.sort = (k, self.sort.0 == k && !self.sort.1); } }
-                    ui.end_row();
-                    for &(c, i) in &rows { let x = &self.doc.columns[c].cards[i]; if ui.selectable_label(self.picked((c, i)), &x.title).clicked() { pick = Some((c, i)); }
-                        ui.label(&self.doc.columns[c].name);
-                        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; for l in &x.labels { if let Some((n, col)) = self.doc.labels.get(*l) { egui::Frame::new().fill(Color32::from_rgb(col[0], col[1], col[2]).gamma_multiply(0.28)).corner_radius(4.0).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| { ui.label(egui::RichText::new(n).small().color(Color32::from_rgb(col[0], col[1], col[2]))); }); } } }); ui.label(egui::RichText::new(&x.due).color(if super::is_date(&x.due) && x.due.as_str() < today.as_str() { theme::EMBER_HI } else { theme::BONE2 })); ui.label(&x.who); ui.label(PRIORITY[(x.priority as usize).min(2)]); ui.end_row(); }
-                }); });
-                if let Some(p) = pick { let m = ui.input(|i| i.modifiers); self.click(p, m, &rows); }
-                return;
+            let panes: Vec<usize> = std::iter::once(self.active.min(nb - 1)).chain(self.split).collect(); let full = ui.available_rect_before_wrap(); let gap = 12.0; let w = (full.width() - gap * (panes.len() - 1) as f32) / panes.len() as f32;
+            for (k, &b) in panes.iter().enumerate() { let r = Rect::from_min_size(pos2(full.min.x + k as f32 * (w + gap), full.min.y), vec2(w, full.height()));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)), |ui| { ui.set_clip_rect(r.expand(2.0).intersect(ui.clip_rect()));
+                    if panes.len() > 1 { let bd = &self.doc.boards[b]; ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{} {}", bd.icon, bd.name)).font(egui::FontId::new(13.0, theme::semibold())).color(rgb(bd.color))); if k == 1 && ui.small_button("×").on_hover_text("Close the right side").clicked() { self.split = None; } }); }
+                    match self.view { View::Board => self.board_view(ui, b, k, &f, &mut acts, &mut zones), View::List => self.list_view(ui, b, k, &f, &mut acts), View::Calendar => self.calendar_view(ui, b, k, &f, &mut acts, &mut zones), View::Archive => self.archive_view(ui, b, k, &mut acts) }
+                });
+                if k == 0 && panes.len() > 1 { ui.painter().line_segment([pos2(r.max.x + gap / 2.0, r.min.y), pos2(r.max.x + gap / 2.0, r.max.y)], Stroke::new(1.0, theme::INK3)); }
             }
-            let pointer = ui.input(|i| i.pointer.interact_pos()); let released = ui.input(|i| i.pointer.any_released());
-            let (mut zones, mut pick, mut drag_from, mut del_col): (Vec<(Rect, Vec<f32>)>, Option<(usize, usize)>, Option<(usize, usize)>, Option<usize>) = (vec![], None, None, None);
-            egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| { ui.horizontal_top(|ui| {
-                for ci in 0..self.doc.columns.len() {
-                    let out = egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(250.0); ui.set_min_height(ui.available_height() - 16.0); let mut ys = vec![]; ui.vertical(|ui| {
-                        ui.horizontal(|ui| { let n = self.doc.columns[ci].cards.len(); ui.add(egui::TextEdit::singleline(&mut self.doc.columns[ci].name).desired_width(170.0).frame(egui::Frame::NONE).font(egui::FontId::new(13.5, theme::semibold())));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n == 0 && self.doc.columns.len() > 1 && ui.small_button("×").on_hover_text("Remove this empty column").clicked() { del_col = Some(ci); } ui.label(egui::RichText::new(n.to_string()).color(theme::BONE3)); }); });
-                        egui::ScrollArea::vertical().id_salt(("board_col", ci)).auto_shrink([false, false]).show(ui, |ui| {
-                            for i in 0..self.doc.columns[ci].cards.len() { let c = &self.doc.columns[ci].cards[i]; if !self.matches(c) { continue; }
-                                let r = self.card_ui(ui, c, self.picked((ci, i)), &today); ys.push(r.rect.center().y); if r.clicked() { pick = Some((ci, i)); } if r.drag_started() { drag_from = Some((ci, i)); } ui.add_space(2.0); }
-                        });
-                    }); ys });
-                    zones.push((out.response.rect, out.inner));
-                }
-            }); });
-            if let Some(c) = del_col { self.doc.columns.remove(c); self.sel = None; }
-            if let Some(p) = pick { let m = ui.input(|i| i.modifiers); let order: Vec<(usize, usize)> = self.doc.columns.iter().enumerate().flat_map(|(c, col)| (0..col.cards.len()).map(move |i| (c, i))).filter(|(c, i)| self.matches(&self.doc.columns[*c].cards[*i])).collect(); self.click(p, m, &order); } if let Some(d) = drag_from { self.drag = Some(d); }
-            if let (Some(from), Some(pos)) = (self.drag, pointer) {
-                if let Some(c) = self.doc.columns.get(from.0).and_then(|x| x.cards.get(from.1)) { let g = ui.painter().layout_no_wrap(c.title.clone(), egui::FontId::proportional(13.0), theme::BONE); let r = Rect::from_min_size(pos + vec2(10.0, 6.0), g.size() + vec2(16.0, 10.0)); let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag"))); p.rect_filled(r, 5.0, theme::CARD_SEL); p.galley(r.min + vec2(8.0, 5.0), g, theme::BONE); }
-                if released { if let Some((col, (_, ys))) = zones.iter().enumerate().find(|(_, z)| z.0.x_range().contains(pos.x)) { let shown = ys.iter().filter(|y| **y < pos.y).count();
-                    // position among the cards that are showing -> position in the full column
-                    let vis: Vec<usize> = (0..self.doc.columns[col].cards.len()).filter(|i| self.matches(&self.doc.columns[col].cards[*i])).collect(); let at = vis.get(shown).copied().unwrap_or(self.doc.columns[col].cards.len()); self.move_card(from, col, at); } }
-            }
-            if released { self.drag = None; }
         });
+        // dragging: a ghost under the pointer, then drop into a column cell or a calendar day
+        let (pointer, released) = ctx.input(|i| (i.pointer.interact_pos(), i.pointer.any_released()));
+        if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
+            let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
+            if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) { let t = if ids.len() > 1 { format!("{} cards", ids.len()) } else { c.title.clone() }; let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag"))); let g = p.layout_no_wrap(t, egui::FontId::proportional(13.0), theme::BONE); let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0)); p.rect_filled(r, 6.0, theme::CARD_SEL); p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside); p.galley(r.min + vec2(9.0, 6.0), g, theme::BONE); }
+            if released { if let Some(z) = zones.iter().find(|z| z.rect.contains(pos)) {
+                if let Some(d) = &z.day { acts.push(Act::Due(fb, ids, d.clone())); } else { let before = z.cards.iter().find(|(y, _)| *y > pos.y).map(|c| c.1); acts.push(Act::Move { b: fb, ids, to: z.b, col: z.col, before, lane: z.lane.clone() }); } } }
+        }
+        if released { self.drag = None; }
+        let close = acts.iter().any(|a| matches!(a, Act::Cmd("close"))); acts.retain(|a| !matches!(a, Act::Cmd("close")));
+        self.apply(acts, &ctx); if close { self.picked.clear(); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "Drag a card to another column, or up and down inside one\nCtrl+click picks more cards, Shift+click a run, Ctrl+A every card showing; then label, move or delete them together on the right\nPictures: paste with Ctrl+V, drop files on the window, or Add… in the card; click one to view it, right-click to remove\nClick a card to edit it on the right: notes in Markdown, due date (year-month-day), owner, priority, labels, checklist\nList shows every card in a table; click a heading to sort\nFilter matches the title, notes, owner and label names\nA due date in the past shows in orange" }
-    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { return vec![]; } let mut v = vec![("board.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())];
-        for col in &self.doc.columns { for c in &col.cards { for id in &c.images { if let Some(m) = self.imgs.get(id) { v.push((format!("img/{id}.png"), (*m.png).clone())); } } } } v }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.doc = e.get("board.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.doc.clone(); self.rev += 1; self.sel = None; self.multi.clear(); self.imgs.clear();
-        for col in &self.doc.columns { for c in &col.cards { for id in &c.images { if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) { self.imgs.insert(*id, Img { png: Arc::new(e[&format!("img/{id}.png")].clone()), rgba: Arc::new(px), w, h, tex: None }); } } } } }
+    fn help(&self) -> &'static str { "Boards: each tab is a board in this file. + makes one, × closes the tab (Boards ▾ reopens it), double-click a tab for its settings (name, key, icon, colour, labels, columns)\nSplit shows two open boards side by side; drag cards between them. Ctrl+Tab goes to the next board\nDrag a card to another column, or up and down; drag a picked card to move every picked card\nClick a card to edit it on the right: type, status, priority, owner, start and due dates, estimate, parent (epic), cover, labels, description (Markdown), sub-tasks, checklist, links (blocks / blocked by), pictures, comments, activity\nCtrl+click picks more cards, Shift+click a run, Ctrl+A every card showing; then change them together on the right\nRight-click a card for status, priority, type, label, move to board, duplicate (Ctrl+D), copy key, archive, delete (Del)\nN new card, / filter, Esc clear the pick\nColumn ⋯ menu: state (done columns finish cards), colour, WIP limit, sort, fold, move, delete\nSwimlanes group the board by owner, priority, type, epic or label; dropping into a lane sets that value\nQuick filters: overdue, due soon, high+, blocked, hide done, owner, types\nList sorts by any heading; Calendar shows cards by due date (drop on a day to set it); Archive holds archived cards\nPictures: paste with Ctrl+V or Add… in the card; click one to view it, right-click to remove" }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        if self.doc == Doc::default() { return vec![]; } let all: Vec<usize> = (0..self.doc.boards.len()).collect(); let mut v = self.board_entries(&all);
+        v.push(("view.json".into(), serde_json::to_vec(&Open { open: self.open.clone(), active: self.active, split: self.split }).unwrap_or_default())); v
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        let rev = self.rev + 1; *self = Board { rev, ..Board::fresh() };
+        let mut doc = match e.get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) { Some(d) => d, None => e.get("board.json").and_then(|b| crate::project::parse::<Legacy>(b)).map(migrate).unwrap_or_default() };
+        repair(&mut doc); self.doc = doc; self.seen = self.doc.clone();
+        for bd in &self.doc.boards { for col in &bd.columns { for c in &col.cards { for id in &c.images { if let Some(png) = e.get(&format!("img/{id}.png")) { if let Some((w, h, px)) = crate::project::decode_rgba(png) { self.imgs.insert(*id, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None }); } } } } } }
+        if let Some(o) = e.get("view.json").and_then(|b| serde_json::from_slice::<Open>(b).ok()) { self.open = o.open; self.active = o.active; self.split = o.split; }
+        let nb = self.doc.boards.len(); self.open.retain(|b| *b < nb); if self.open.is_empty() { self.open = vec![0]; } if !self.open.contains(&self.active) { self.active = self.open[0]; }
+    }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Board { rev, ..Board::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if self.sel.is_none() || !self.multi.is_empty() || !p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { return false; }
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        if self.picked.len() != 1 || !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { return false; }
         match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { self.add_image(w, h, px); true } None => false }
     }
-    fn commands(&self) -> Vec<(String, String)> { [("New card", "card"), ("New column", "column"), ("Export cards as CSV", "csv")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
-    fn run_command(&mut self, id: &str) { if let Some(t) = ["card", "column", "csv"].iter().find(|t| **t == id) { self.todo.push(t); } }
+    fn commands(&self) -> Vec<(String, String)> { [("New card", "card"), ("New column", "column"), ("New board", "board"), ("Board settings", "settings"), ("Export cards as CSV", "csv"), ("Open boards from a file", "import"), ("Save this board as a file", "exportboard")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if let Some(t) = ["card", "column", "board", "settings", "csv", "import", "exportboard"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
 
 #[cfg(test)]
-impl Board { fn save_entries_test(&self) -> Vec<String> { let mut v = vec!["board.json".to_string()]; for col in &self.doc.columns { for c in &col.cards { for id in &c.images { if self.imgs.contains_key(id) { v.push(format!("img/{id}.png")); } } } } v } }
-#[cfg(test)]
 mod tests {
     use super::*;
+    fn titles(b: &Board, bd: usize, col: usize) -> Vec<String> { b.doc.boards[bd].columns[col].cards.iter().map(|c| c.title.clone()).collect() }
     #[test] fn cards_move_and_export() {
-        let mut b = Board::fresh(); for t in ["a", "b", "c"] { b.run("card"); let s = b.sel.unwrap(); b.doc.columns[s.0].cards[s.1].title = t.into(); }
-        b.move_card((0, 0), 0, 3); assert_eq!(b.doc.columns[0].cards.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), vec!["b", "c", "a"]);
-        b.move_card((0, 1), 2, 0); assert_eq!(b.doc.columns[2].cards[0].title, "c"); assert_eq!(b.sel, Some((2, 0)));
-        b.doc.columns[2].cards[0].labels = vec![4]; b.doc.columns[2].cards[0].checks = vec![(true, "x".into()), (false, "y, z".into())];
-        let csv = b.csv(); assert!(csv.contains("c,Review,,,Normal,Bug,1/2,")); b.filter = "bug".into(); assert!(b.matches(&b.doc.columns[2].cards[0]) && !b.matches(&b.doc.columns[0].cards[0]));
-        b.run("delete"); assert!(b.doc.columns[2].cards.is_empty());
-        // pick several and label them together; delete them together
-        let mut b = Board::fresh(); for _ in 0..4 { b.run("card"); } let order: Vec<(usize, usize)> = (0..4).map(|i| (0, i)).collect(); b.click((0, 0), egui::Modifiers::NONE, &order); b.click((0, 2), egui::Modifiers::SHIFT, &order); assert_eq!(b.all_picked().len(), 3);
-        b.click((0, 1), egui::Modifiers::COMMAND, &order); assert_eq!(b.all_picked().len(), 2); b.add_image(2, 2, vec![255; 16]); assert!(b.imgs.is_empty(), "no picture while several are picked");
-        b.run("delete"); assert_eq!(b.doc.columns[0].cards.len(), 2); b.sel = Some((0, 0)); b.add_image(2, 2, vec![255; 16]); assert_eq!(b.doc.columns[0].cards[0].images.len(), 1); assert_eq!(b.save_entries_test().len(), 2);
+        let mut b = Board::fresh(); let ids: Vec<u32> = ["a", "b", "c"].iter().map(|t| b.new_card(0, 0, t, 0, None)).collect();
+        b.move_cards(0, &[ids[0]], 0, 0, None, None); assert_eq!(titles(&b, 0, 0), vec!["b", "c", "a"]);
+        b.move_cards(0, &[ids[2]], 0, 0, Some(ids[1]), None); assert_eq!(titles(&b, 0, 0), vec!["c", "b", "a"]);
+        b.move_cards(0, &[ids[2]], 0, 3, None, None); assert_eq!(titles(&b, 0, 3), vec!["c"]); assert_eq!(b.picked, vec![ids[2]]);
+        assert!(card(&b.doc.boards[0], ids[2]).unwrap().log.iter().any(|l| l.1 == "Backlog → Review"));
+        { let c = card_mut(&mut b.doc.boards[0], ids[2]).unwrap(); c.labels = vec![4]; c.checks = vec![(true, "x".into()), (false, "y, z".into())]; c.priority = 3; }
+        let csv = b.csv(0); assert!(csv.contains("KLN-3,Task,c,Review,High,,Bug,,,,1/2,,,"), "{csv}");
+        b.filter = "bug".into(); let f = b.flt(); let bd = &b.doc.boards[0]; let bl = blocked_set(bd); assert!(shows(&f, bd, &bd.columns[3], &bd.columns[3].cards[0], &bl) && !shows(&f, bd, &bd.columns[0], &bd.columns[0].cards[0], &bl));
+        b.picked = vec![ids[2]]; b.run("delete"); assert!(b.doc.boards[0].columns[3].cards.is_empty());
+        // pick several, move them together; pictures only with one card picked
+        let mut b = Board::fresh(); let ids: Vec<u32> = (0..4).map(|i| b.new_card(0, 0, &i.to_string(), 0, None)).collect();
+        b.click(0, ids[0], egui::Modifiers::NONE, &ids); b.click(0, ids[2], egui::Modifiers::SHIFT, &ids); assert_eq!(b.picked.len(), 3);
+        b.click(0, ids[1], egui::Modifiers::COMMAND, &ids); assert_eq!(b.picked.len(), 2); b.add_image(2, 2, vec![255; 16]); assert!(b.imgs.is_empty());
+        b.move_cards(0, &b.picked_ids(), 0, 2, None, None); assert_eq!(titles(&b, 0, 2), vec!["0", "2"]);
+        b.picked = vec![ids[1]]; b.add_image(2, 2, vec![255; 16]); assert_eq!(card(&b.doc.boards[0], ids[1]).unwrap().images.len(), 1);
+    }
+    #[test] fn boards_tabs_and_transfer() {
+        let mut b = Board::fresh(); let a = b.new_card(0, 1, "art", 0, None); let kid = b.new_card(0, 1, "kid", a, None); card_mut(&mut b.doc.boards[0], a).unwrap().labels = vec![0];
+        b.run("board"); assert_eq!((b.doc.boards.len(), b.open.clone(), b.active), (2, vec![0, 1], 1));
+        b.doc.boards[1].labels.clear(); b.move_cards(0, &[a], 1, 0, None, None);
+        let moved = &b.doc.boards[1].columns[0].cards[0]; assert_eq!((moved.id, moved.title.as_str(), moved.labels.clone()), (1, "art", vec![0])); assert_eq!(b.doc.boards[1].labels[0].0, "Art");
+        assert_eq!(card(&b.doc.boards[0], kid).unwrap().parent, 0, "link to a card on another board is dropped");
+        b.delete_board(0); assert_eq!((b.doc.boards.len(), b.open.clone(), b.active), (1, vec![0], 0));
+        // saving and loading keeps boards and open tabs
+        let mut b = Board::fresh(); b.run("board"); b.new_card(1, 0, "x", 0, None);
+        let e: HashMap<String, Vec<u8>> = b.board_entries(&[0, 1]).into_iter().chain([("view.json".to_string(), serde_json::to_vec(&Open { open: vec![1, 0], active: 1, split: Some(0) }).unwrap())]).collect();
+        let mut c = Board::fresh(); let n = c.import(&e); assert_eq!((n, c.doc.boards.len()), (2, 3));
+        let mut d = Board::fresh(); d.doc = Doc::default(); let e2 = e.clone(); { let mut doc: Doc = serde_json::from_slice(&e2["boards.json"]).unwrap(); repair(&mut doc); d.doc = doc; } assert_eq!(titles(&d, 1, 0), vec!["x"]);
+    }
+    #[test] fn old_files_migrate() {
+        let old = r#"{"columns":[{"name":"Backlog","cards":[{"title":"a","priority":2},{"title":"b"}]},{"name":"Done","cards":[{"title":"c"}]}],"labels":[["Art",[1,2,3]]],"next_img":0}"#;
+        let doc = migrate(serde_json::from_str(old).unwrap()); let bd = &doc.boards[0];
+        assert_eq!(bd.columns[0].cards.iter().map(|c| (c.id, c.priority)).collect::<Vec<_>>(), vec![(1, 3), (2, 1)]); assert_eq!((bd.columns[1].state, bd.next_id), (3, 3));
+        assert_eq!(days("2026-11-16"), Some(20773)); assert_eq!(ymd(20773), "2026-11-16"); assert_eq!(shift("2026-12-30", 3), "2027-01-02");
+    }
+    #[test] fn lanes_set_values() {
+        let mut c = Card::default(); set_lane(&mut c, 1, "Kit"); set_lane(&mut c, 2, "4"); set_lane(&mut c, 3, "1"); set_lane(&mut c, 5, "2");
+        assert_eq!((c.who.as_str(), c.priority, c.kind, c.labels.clone()), ("Kit", 4, 1, vec![2])); assert_eq!(lane_val(&c, 1), "Kit");
+        let mut v = vec!["".to_string(), "b".into(), "A".into()]; v.sort_by_key(|x| lane_sort(1, x)); assert_eq!(v, vec!["A", "b", ""]);
     }
 }

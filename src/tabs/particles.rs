@@ -142,6 +142,7 @@ impl Particles {
 }
 impl Tab for Particles {
     fn id(&self) -> &'static str { "particles" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) { let mut e = preset("Fire"); e.extend(preset("Sparks")); self.fx.emitters = e; self.fx.name = "Campfire".into(); self.sim = Sim::new(); for _ in 0..90 { self.sim.step(&self.fx, 1.0 / 30.0); } }
     fn title(&self) -> &'static str { "PARTICLES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

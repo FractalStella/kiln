@@ -91,7 +91,7 @@ impl Home {
             if resp.clicked() { acts.push(Act::Open(m)); }
             resp.clone().on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| { ui.set_max_width(300.0);
                 ui.label(egui::RichText::new(format!("Kiln {}", m.title)).font(egui::FontId::new(14.0, theme::logo_font())).color(hearth::glaze(m.id))); ui.label(m.blurb);
-                ui.label(egui::RichText::new(format!("Saves .{} files · right-click for more", m.ext)).small().color(theme::BONE3)); });
+                ui.label(egui::RichText::new(if m.ext.is_empty() { "Saved automatically · right-click for more".to_string() } else { format!("Saves .{} files · right-click for more", m.ext) }).small().color(theme::BONE3)); });
             resp.context_menu(|ui| { ui.set_min_width(220.0);
                 if ui.button(format!("Open Kiln {}", m.title)).clicked() { acts.push(Act::Open(m)); ui.close(); }
                 if !files.is_empty() { ui.separator(); ui.label(egui::RichText::new("Recent files").small().color(theme::BONE3)); for file in files.iter().take(6) { if ui.button(file_name(file)).on_hover_text(file.display().to_string()).clicked() { acts.push(Act::OpenFile(m, (*file).clone())); ui.close(); } } }

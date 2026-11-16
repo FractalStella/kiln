@@ -109,6 +109,19 @@ impl Tiles {
 }
 impl Tab for Tiles {
     fn id(&self) -> &'static str { "tiles" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        // a small tileset drawn in code: grass, grass with tufts, dirt, stone, water, sand, flowers, rock
+        let cols: [[u8; 3]; 8] = [[86, 150, 70], [78, 140, 64], [150, 110, 70], [128, 128, 132], [60, 120, 190], [214, 190, 130], [86, 150, 70], [110, 110, 116]];
+        let (n, t) = (8u32, 16u32); let mut px = vec![0u8; (n * t * t * 4) as usize];
+        for k in 0..n { for y in 0..t { for x in 0..t { let hsh = ((x * 73 + y * 151 + k * 31) ^ (x * y + k)) % 17; let mut c = cols[k as usize]; let d = hsh as i32 - 8; for ch in &mut c { *ch = (*ch as i32 + d * 2).clamp(0, 255) as u8; }
+            if k == 6 && (x % 6 == 2 && y % 5 == 2) { c = [230, 120, 160]; } if k == 7 && (x as i32 - 8).pow(2) + (y as i32 - 9).pow(2) < 30 { c = [90, 90, 96]; } if k == 4 && y % 6 == 0 && (x + y) % 4 < 2 { c = [120, 170, 230]; }
+            let i = ((y * n * t + k * t + x) * 4) as usize; px[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]); } } }
+        let p = std::env::temp_dir().join("kiln_sample_tiles.png"); if let Ok(b) = crate::project::png(n * t, t, &px, image::ExtendedColorType::Rgba8) { let _ = std::fs::write(&p, b); self.add_sheet(&p); }
+        let (w, h) = (self.map.w as i32, self.map.h as i32); let cell = |x: i32, y: i32| -> i32 { let pond = ((x - 28) * (x - 28)) as f32 / 30.0 + ((y - 8) * (y - 8)) as f32 / 12.0 < 1.0; let sand = ((x - 28) * (x - 28)) as f32 / 46.0 + ((y - 8) * (y - 8)) as f32 / 20.0 < 1.0;
+            if pond { 4 } else if sand { 5 } else if (y - 14 - (x / 6) % 2).abs() <= 1 { 2 } else if (x * 7 + y * 3) % 11 == 0 { 1 } else { 0 } };
+        self.map.layers[0].cells = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| cell(x, y)).collect();
+        let mut det = Layer { name: "Details".into(), cells: vec![-1; (w * h) as usize], ..Layer::default() }; for (x, y, k) in [(5, 4, 6), (6, 5, 6), (12, 20, 7), (19, 6, 6), (34, 18, 7), (8, 19, 6), (22, 21, 6), (37, 3, 7)] { det.cells[(y * w + x) as usize] = k; } self.map.layers.push(det);
+    }
     fn title(&self) -> &'static str { "TILES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
