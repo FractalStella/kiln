@@ -52,8 +52,10 @@ pub struct Paint {
     status: String, start: Instant, ev_cursor: u64, pressure: Option<f32>, pen_pressure: bool,
     /// held I = momentary eyedropper: tool to return to on release, when I went down, whether a pick happened meanwhile
     spring: Option<(Tool, Instant, bool)>,
-    /// right panel's lower part: 0 Textures, 1 Adjust, 2 Animate
+    /// floating card over the canvas: 0 none, 1 Adjust, 2 Animate
     dock: u8,
+    /// the colour popover edits the secondary colour
+    edit2: bool,
 }
 
 /// Line icons for the tool column (theme::glyph has the pen, eraser and bucket; the rest are drawn here).
@@ -90,7 +92,7 @@ impl Paint {
         Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
-            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0 }
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0, edit2: false }
     }
 
     // ------------------------------------------------------------ documents / shared textures
@@ -259,20 +261,36 @@ impl Paint {
     fn draw_noise(w: i32, h: i32) -> Vec<u8> { let mut i = Img::new(w, h); i.d.chunks_mut(4).for_each(|p| p[3] = 255); i.d.chunks_mut(4).for_each(|p| p[..3].fill(128)); ops::add_noise(&mut i, 15.0, 7); i.d }
 
     // ------------------------------------------------------------ UI
-    // ---- layout (Krita / Procreate): top bar = texture, undo/redo, view ... ⋯, Export PNG; left = tool column + the colour pair;
-    // over the canvas = the current tool's options; right = colour, palette, then Textures / Adjust / Animate; bottom = status.
+    // ---- layout (Krita / Procreate): top bar = texture picker + New, undo/redo, view ... Adjust, Animate, ⋯, Export PNG; left = tool column + the colour pair;
+    // over the canvas = the current tool's options; Adjust / Animate float over the canvas; bottom = palette + readout. No side panel.
     fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             for (t, name, k) in TOOLS { if tool_btn(ui, t, self.tool == t, name, k).clicked() { self.tool = t; self.spring = None; } }
             ui.add_space(12.0);
-            // the colour pair: primary on top, secondary behind; click swaps them
+            // the colour pair (Procreate / Krita): primary on top, secondary behind; click opens the colour picker, Swap (X) trades them
             let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click()); let p = ui.painter();
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0)); let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
             p.rect_filled(back, 3.0, c32(self.c2)); p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
-            p.rect_filled(front, 3.0, c32(self.c1)); p.rect_stroke(front, 3.0, EStroke::new(1.5, crate::theme::INK0), egui::StrokeKind::Outside);
-            if resp.on_hover_text("Primary (left mouse) and secondary (right mouse) colour. Click to swap them (X)").clicked() { self.swap_colors(); }
+            p.rect_filled(front, 3.0, c32(self.c1)); p.rect_stroke(front, 3.0, EStroke::new(1.5, if resp.hovered() { crate::theme::EMBER_HI } else { crate::theme::INK0 }), egui::StrokeKind::Outside);
+            let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).align(egui::RectAlign::RIGHT_START).show(|ui| self.colour_popover(ui));
+            if ui.add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::BONE2)).frame(false)).on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); }
         });
+    }
+    /// The colour popover from the tool column (Procreate's colour disc): a picker for the primary or secondary, its hex, recent colours.
+    fn colour_popover(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(250.0);
+        ui.horizontal(|ui| { crate::theme::segmented(ui, &mut self.edit2, &[(false, "Primary", "Left mouse"), (true, "Secondary", "Right mouse")]);
+            if crate::theme::quiet_button(ui, "Swap", "Swap primary and secondary (X)").clicked() { self.swap_colors(); } });
+        ui.add_space(4.0);
+        let n = if self.edit2 { 2 } else { 1 }; let cur = if self.edit2 { self.c2 } else { self.c1 }; let mut c = c32(cur);
+        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) { self.set_color(n, [c.r(), c.g(), c.b()]); }
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Hex").color(crate::theme::BONE2));
+            let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 }; let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
+            if r.lost_focus() { let h = hex.clone(); match ops::hex2rgb(&h) { Some(c) => self.set_color(n, c), None => self.set_color(n, cur) } } });
+        if !self.recent.is_empty() { crate::theme::section(ui, "Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0); if let Some((m, c)) = p { self.set_color(m, c); } }
+        ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::BONE3));
     }
     /// The strip over the canvas: the options of the current tool, then the drawing aids that apply to every tool.
     fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
@@ -307,15 +325,70 @@ impl Paint {
             });
         });
     }
+    fn new_dialog(&mut self, cx: &TabCtx) { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
+    /// The document picker at the top left (Procreate's gallery / Photoshop's document tabs): the current texture, click for all of them.
+    fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let (name, size) = match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) { Some(x) => x, None => ("No texture".to_string(), String::new()) };
+        let ng = ui.painter().layout_no_wrap(name.clone(), egui::FontId::new(14.0, crate::theme::semibold()), crate::theme::BONE); let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(12.0), crate::theme::BONE3);
+        let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click()); let p = ui.painter();
+        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::INK3 } else { crate::theme::INK0 }); p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Inside);
+        let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0)); p.rect_filled(tr, 3.0, crate::theme::WELL);
+        if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) { let s = th.size_vec2(); let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y))); p.image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+        let tx = tr.right() + 8.0; let nw = ng.size().x.min(180.0);
+        p.with_clip_rect(ERect::from_min_size(pos2(tx, r.min.y), vec2(nw, r.height()))).galley(pos2(tx, r.center().y - ng.size().y / 2.0), ng, crate::theme::BONE);
+        p.galley(pos2(tx + nw + 8.0, r.center().y - sg.size().y / 2.0), sg, crate::theme::BONE3);
+        let cx0 = r.right() - 14.0; p.add(egui::Shape::convex_polygon(vec![pos2(cx0 - 4.0, r.center().y - 2.0), pos2(cx0 + 4.0, r.center().y - 2.0), pos2(cx0, r.center().y + 3.0)], crate::theme::BONE2, EStroke::NONE));
+        let resp = resp.on_hover_text("Your textures: switch, make a new one, import a picture");
+        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
+    }
+    /// All textures as cards (Procreate gallery): + New and Import first; click opens, double-click renames, right-click for more.
+    fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        ui.set_width(372.0);
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Textures").font(egui::FontId::new(14.0, crate::theme::semibold())).color(crate::theme::BONE)); ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::BONE3)); });
+        ui.add_space(4.0);
+        let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
+        let mut act: Option<(&'static str, u32)> = None;
+        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0); let cs = vec2(86.0, 104.0);
+            for (k, (g, l, tip)) in [("plus", "New", "A blank texture"), ("import", "Import", "A picture as a new texture or into this one. Dropping an image on the window works too")].into_iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(cs, Sense::click()); let p = ui.painter(); let hot = resp.hovered();
+                p.rect_filled(r, 8.0, if hot { crate::theme::CARD_HOVER } else { crate::theme::INK0 }); p.rect_stroke(r, 8.0, EStroke::new(1.0, if k == 0 { crate::theme::a_ember(140) } else { crate::theme::LINE }), egui::StrokeKind::Inside);
+                crate::theme::glyph(p, g, r.center() - vec2(0.0, 12.0), if k == 0 { crate::theme::EMBER_HI } else { crate::theme::BONE2 }); p.text(r.center() + vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, l, egui::FontId::new(13.0, crate::theme::semibold()), crate::theme::BONE);
+                if resp.on_hover_text(tip).clicked() { act = Some((if k == 0 { "new" } else { "import" }, 0)); }
+            }
+            for (id, name, w, h) in &list {
+                let (r, resp) = ui.allocate_exact_size(cs, Sense::click()); let p = ui.painter(); let sel = self.cur == Some(*id);
+                p.rect_filled(r, 8.0, if sel { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::CARD_HOVER } else { crate::theme::CARD });
+                if sel { p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a_ember(150)), egui::StrokeKind::Inside); }
+                let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0)); p.rect_filled(tr, 4.0, crate::theme::WELL);
+                if let Some((_, th)) = self.thumbs.get(id) { let s = th.size_vec2(); let k = (72.0 / s.x).min(64.0 / s.y); p.image(th.id(), ERect::from_center_size(tr.center(), s * k), ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+                p.with_clip_rect(r.shrink(4.0)).text(pos2(r.min.x + 7.0, tr.bottom() + 5.0), egui::Align2::LEFT_TOP, name, egui::FontId::proportional(12.0), crate::theme::BONE);
+                p.text(pos2(r.min.x + 7.0, tr.bottom() + 20.0), egui::Align2::LEFT_TOP, format!("{w} × {h}"), egui::FontId::proportional(10.5), crate::theme::BONE3);
+                let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
+                if resp.double_clicked() { act = Some(("rename", *id)); } else if resp.clicked() { act = Some(("open", *id)); }
+                resp.context_menu(|ui| { for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] { if ui.button(l).clicked() { act = Some((a, *id)); ui.close(); } } });
+            }
+        }); });
+        let Some((a, id)) = act else { return };
+        match a {
+            "new" => self.new_dialog(cx),
+            "import" => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
+            "open" => self.select_tex(id),
+            "rename" => { let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone()); self.dialog = Some(Dialog::Rename { id, name }); }
+            "dup" => { let src = match doc.as_ref().filter(|d| d.id == id) { Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())), None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) };
+                let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name)); if let Some((w, h, px)) = src { self.add_tex(cx, &name, w, h, px); } }
+            "delete" => self.dialog = Some(Dialog::Delete { id }),
+            _ => {}
+        }
+        if a != "dup" { ui.close(); }
+    }
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
-            match doc.as_ref() {
-                Some(d) => { if ui.add(egui::Label::new(egui::RichText::new(&name).font(egui::FontId::new(15.0, crate::theme::semibold())).color(crate::theme::BONE)).sense(Sense::click())).on_hover_text("Double-click to rename").double_clicked() { self.dialog = Some(Dialog::Rename { id: d.id, name: name.clone() }); }
-                    ui.label(egui::RichText::new(format!("{} × {}", d.buf.w, d.buf.h)).color(crate::theme::BONE3)); }
-                None => { ui.label(egui::RichText::new("No texture").color(crate::theme::BONE3)); }
-            }
+            self.doc_picker(ui, cx, doc);
+            if crate::theme::quiet_button(ui, "+ New", "A new blank texture").clicked() { self.new_dialog(cx); }
             if let Some(d) = doc.as_mut() {
                 ui.separator();
                 ui.add_enabled_ui(d.buf.can_undo(), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
@@ -332,6 +405,7 @@ impl Paint {
                 let id = doc.as_ref().map(|d| d.id); let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
+                    if ui.button("New texture…").clicked() { act = Some("new"); ui.close(); }
                     if ui.button("Import image…").on_hover_text("As a new texture or into this one. Dropping an image on the window works too").clicked() { act = Some("import"); ui.close(); }
                     ui.separator();
                     ui.add_enabled_ui(has, |ui| {
@@ -342,9 +416,15 @@ impl Paint {
                         ui.separator();
                         if ui.button("Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked() { act = Some("generate"); ui.close(); }
                     });
-                    if ui.add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes")).on_hover_text("Open the node graph of this texture's animation (pick an effect under Animate first)").on_disabled_hover_text("Pick an effect under Animate (right panel) first").clicked() { act = Some("nodes"); ui.close(); }
+                    if ui.add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes")).on_hover_text("Open the node graph of this texture's animation (pick an effect under Animate first)").on_disabled_hover_text("Pick an effect under Animate (top bar) first").clicked() { act = Some("nodes"); ui.close(); }
+                });
+                ui.add_enabled_ui(has, |ui| {
+                    ui.separator();
+                    if crate::theme::icon_text_button(ui, "animate", "Animate", self.dock == 2, "Quick texture animations: scroll, water, pulse, flipbook…").clicked() { self.dock = if self.dock == 2 { 0 } else { 2 }; }
+                    if crate::theme::icon_text_button(ui, "filter", "Adjust", self.dock == 1, "Hue, saturation, brightness, contrast and filters (blur, quantize, dither, make seamless…)").clicked() { self.dock = if self.dock == 1 { 0 } else { 1 }; }
                 });
                 match (act, id) {
+                    (Some("new"), _) => self.new_dialog(cx),
                     (Some("import"), _) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); },
@@ -357,69 +437,59 @@ impl Paint {
             });
         });
     }
-    fn texture_list(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
-        for (id, name, w, h) in list {
-            let sel = self.cur == Some(id);
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-            ui.painter().rect_filled(r, 5.0, if sel { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::CARD_HOVER } else { crate::theme::CARD });
-            if let Some((_, th)) = self.thumbs.get(&id) { let s = th.size_vec2(); let k = 32.0 / s.x.max(s.y); let ir = ERect::from_center_size(pos2(r.min.x + 22.0, r.center().y), s * k); ui.painter().rect_filled(ir, 0.0, Color32::from_gray(60)); ui.painter().image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
-            ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 5.0), egui::Align2::LEFT_TOP, &name, egui::FontId::proportional(13.0), crate::theme::BONE);
-            ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 22.0), egui::Align2::LEFT_TOP, format!("{w} × {h}"), egui::FontId::proportional(11.0), crate::theme::BONE3);
-            if resp.clicked() { self.select_tex(id); }
-            if resp.double_clicked() { self.dialog = Some(Dialog::Rename { id, name: name.clone() }); }
-            resp.on_hover_text("Click to edit, double-click to rename");
-        }
-        if cx.shared.textures.is_empty() { ui.label(egui::RichText::new("No textures yet. Make one with + New, or drop an image on the window.").color(crate::theme::BONE3)); }
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("+ New").clicked() { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
-            if ui.add_enabled(doc.is_some(), egui::Button::new("Duplicate")).clicked() { if let Some(d) = doc.as_ref() { let name = cx.shared.texture(d.id).map_or("texture".into(), |t| format!("{}_copy", t.name)); let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &name, w, h, px); } }
-            if ui.add_enabled(doc.is_some(), egui::Button::new("Resize…")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); } }
-            if ui.add_enabled(doc.is_some(), egui::Button::new("Delete…")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Delete { id: d.id }); } }
-        });
-    }
 
-    fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool) -> (Option<(u8, [u8; 3])>, Option<usize>) {
+    fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool, wrap: bool, s: f32) -> (Option<(u8, [u8; 3])>, Option<usize>) {
         let mut pick = None; let mut rem = None; ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-        ui.horizontal_wrapped(|ui| { for (i, c) in list.iter().enumerate() {
-            let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click()); ui.painter().rect_filled(r, 1.0, c32(*c)); resp.clone().on_hover_text(ops::rgb2hex(*c));
+        let body = |ui: &mut egui::Ui| { for (i, c) in list.iter().enumerate() {
+            let (r, resp) = ui.allocate_exact_size(vec2(s, s), Sense::click()); ui.painter().rect_filled(r, 2.0, c32(*c)); if resp.hovered() { ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); }
+            let resp = resp.on_hover_text(format!("{}  ·  click = primary, right-click = secondary{}", ops::rgb2hex(*c), if removable { ", Shift+click = remove" } else { "" }));
             if resp.clicked() { if removable && ui.input(|i| i.modifiers.shift) { rem = Some(i); } else { pick = Some((1, *c)); } }
             if resp.secondary_clicked() { pick = Some((2, *c)); }
-        } });
+        } };
+        if wrap { ui.horizontal_wrapped(body); } else { ui.horizontal(body); }
         (pick, rem)
     }
 
-    fn right_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        crate::theme::section(ui, "Colour");
-        let mut c1 = self.c1; let mut c2 = self.c2;
-        ui.horizontal(|ui| { if ui.color_edit_button_srgb(&mut c1).on_hover_text("Primary colour (left mouse)").changed() { self.set_color(1, c1); }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(68.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
-            if ui.small_button("Swap").on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); } });
-        ui.horizontal(|ui| { if ui.color_edit_button_srgb(&mut c2).on_hover_text("Secondary colour (right mouse)").changed() { self.set_color(2, c2); }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(68.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
-        if !self.recent.is_empty() { let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); } }
-        crate::theme::section(ui, "Palette");
-        let (p, rem) = Self::swatches(ui, &self.palette.clone(), true); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); }
+    /// The bar under the canvas (Aseprite / Krita palette docker): the palette on the left, the cursor readout and messages on the right.
+    fn palette_bar(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
         ui.horizontal(|ui| {
-            if ui.small_button("+").on_hover_text("Add the primary colour. Click a swatch = primary, right-click = secondary, Shift+click = remove").clicked() { self.palette.push(self.c1); }
-            egui::ComboBox::from_id_salt("palpreset").selected_text("Presets…").width(90.0).show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
-            crate::theme::more_menu(ui, "More palette actions", |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let pal = self.palette.clone(); let room = (ui.available_width() - 520.0).max(80.0);
+            egui::ScrollArea::horizontal().id_salt("paint_pal_scroll").max_width(room).auto_shrink([true, true]).show(ui, |ui| { let (p, rem) = Self::swatches(ui, &pal, true, false, 18.0); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); } });
+            if pal.is_empty() { ui.label(egui::RichText::new("Empty palette").color(crate::theme::BONE3)); }
+            if ui.small_button("+").on_hover_text("Add the primary colour to the palette").clicked() && !self.palette.contains(&self.c1) { self.palette.push(self.c1); }
+            egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
+            crate::theme::more_menu(ui, "Palette", |ui| {
                 if ui.button("Import palette…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); ui.close(); }
                 if ui.button("Export palette…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); ui.close(); }
                 if ui.button("Clear palette").clicked() { self.palette.clear(); ui.close(); }
                 ui.separator();
-                ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
+                ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.add_enabled(doc.is_some(), egui::Button::new("Extract from texture")).clicked() { if let Some(d) = doc { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let Some(d) = doc else { return };
+                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::BONE3));
+                if let Some((x, y)) = self.mouse { if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h { let p = d.buf.get(x, y); ui.monospace(format!("{x},{y}  {}{}", ops::rgb2hex([p[0], p[1], p[2]]), if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() })); } }
+                if !self.status.is_empty() { ui.colored_label(Color32::from_rgb(232, 184, 106), &self.status); }
+                let _ = cx;
             });
         });
         if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colors found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
-        ui.add_space(8.0);
-        if let Some(i) = crate::theme::tab_bar(ui, &["Textures", "Adjust", "Animate"], self.dock as usize) { self.dock = i as u8; }
-        ui.add_space(4.0);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.dock {
-            1 => self.adjust_panel(ui, doc.as_mut()),
-            2 => self.anim_panel(ui, cx, doc.as_ref()),
-            _ => self.texture_list(ui, cx, doc),
+    }
+
+    /// Adjust / Animate as a floating card over the canvas's top-right corner (Procreate's adjustment popovers), closed with ✕ or the toggle.
+    fn float_card(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        if self.dock == 0 || doc.is_none() { return; }
+        let r = self.canvas_rect; let w = 272.0f32.min(r.width() - 16.0); if w < 120.0 { return; }
+        let title = if self.dock == 1 { "Adjust" } else { "Animate" };
+        egui::Area::new(egui::Id::unique("paint_float_card")).order(egui::Order::Middle).fixed_pos(pos2(r.right() - w - 8.0, r.top() + 8.0)).show(ctx, |ui| {
+            crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
+                ui.set_width(w - 20.0); ui.spacing_mut().slider_width = (w - 150.0).max(60.0);
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(egui::FontId::new(14.0, crate::theme::semibold())).color(crate::theme::BONE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() { self.dock = 0; } }); });
+                ui.add_space(2.0);
+                egui::ScrollArea::vertical().max_height((r.height() - 80.0).max(120.0)).show(ui, |ui| { if self.dock == 1 { self.adjust_panel(ui, doc.as_mut()); } else { self.anim_panel(ui, cx, doc.as_ref()); } });
+            });
         });
     }
 
@@ -480,14 +550,6 @@ impl Paint {
         if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
     }
 
-    fn status_bar(&self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
-        ui.horizontal(|ui| {
-            let Some(d) = doc else { ui.label("No texture - create one with + New"); return };
-            ui.strong(cx.shared.texture(d.id).map_or("", |t| t.name.as_str())); ui.label(format!("{}x{}  ·  {}%", d.buf.w, d.buf.h, (self.zoom * 100.0).round()));
-            if let Some((x, y)) = self.mouse { if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h { let p = d.buf.get(x, y); ui.monospace(format!("{x},{y}  {}{}", ops::rgb2hex([p[0], p[1], p[2]]), if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() })); } }
-            if !self.status.is_empty() { ui.colored_label(Color32::from_rgb(232, 184, 106), &self.status); }
-        });
-    }
 
     fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx(); if ctx.text_edit_focused() { return; }
@@ -511,11 +573,12 @@ impl Paint {
         let _ = mods;
     }
 
-    fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+    /// Returns the empty state's button when there is no texture (0 New, 1 Import).
+    fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect;
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
-        let Some(d) = doc.as_mut() else { painter.text(rect.center(), egui::Align2::CENTER_CENTER, "Create a texture with + New (or drop an image)", egui::FontId::proportional(15.0), Color32::GRAY); return };
+        let Some(d) = doc.as_mut() else { return crate::theme::empty_state(ui, rect, "Start a texture", "A blank texture to paint, or a picture to touch up. Your textures live in the picker at the top left.", &["New texture…", "Import image…"]) };
         if self.fit_pending { self.fit(d); self.fit_pending = false; }
         // ---- input
         let ctx = ui.ctx().clone(); let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
@@ -574,6 +637,7 @@ impl Paint {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         } }
         if self.drag.is_some() || d.push_at.get().is_some() { ctx.request_repaint(); }
+        None
     }
 
     fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
@@ -705,11 +769,12 @@ impl Tab for Paint {
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
         if let Some(p) = super::fd::take("paint_img") { self.start_import(&p); }
         egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
-        egui::Panel::bottom("paint_status").frame(crate::theme::card()).show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
+        egui::Panel::bottom("paint_status").frame(crate::theme::bar_card()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools").exact_size(46.0).resizable(false).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8))).show(ui, |ui| self.tool_column(ui));
-        egui::Panel::right("paint_right").default_size(250.0).size_range(220.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right_panel(ui, cx, &mut doc)));
         egui::Panel::top("paint_opts").frame(crate::theme::bar_card().fill(crate::theme::INK0)).show(ui, |ui| self.tool_options(ui, &mut doc));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc));
+        let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
+        match empty { Some(0) => self.new_dialog(cx), Some(_) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])), None => {} }
+        self.float_card(&ctx, cx, &mut doc);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc { self.docs.insert(d.id, d); }
     }
