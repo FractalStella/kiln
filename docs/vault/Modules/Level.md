@@ -19,3 +19,4 @@ Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: E
 ## Status
 - 2026-11-17: redesigned. World: preset/camera/view moved from the inspector to the top bar, Export section to the primary menu, .tres text to a window; empty state opens Level (was the dead id "build").
 - Hand-test: World Export (bundle, .tres), preset combo, camera combo; Level Export menu.
+- 2026-11-17 (TrenchBroom pass): build/level.rs: Door / window tool (Tool::Opening, D; door/window/opening presets, width/height/sill, cuts through the wall via a cutter + apply_cutters, adds a Door or Window glass box); brush face handles in Select/Object mode (coloured squares on each side of the selected brush in every view, drag moves that side along its axis snapped to grid; works on rooms too: moves both wall faces of that side). Level opens in 4 views; '1 view | 4 views' toggle in the header. Hand-test: doors on room walls, handles in top view, undo.

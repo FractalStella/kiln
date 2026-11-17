@@ -50,6 +50,7 @@ impl BuildTab {
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
         crate::theme::top_bar(ui, if level { "level" } else { "model" }, |ui| {
             let mut g = me.borrow_mut(); let (this, scene, cx) = &mut *g;
+            if this.kind == Kind::Level { let mut q = this.quad; if crate::theme::segmented(ui, &mut q, &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")]) && q != this.quad { this.toggle_quad(); } ui.separator(); }
             // Object / Edit, then vertex / edge / face while editing
             let mut edit = this.sel.mode != Mode::Object;
             if crate::theme::segmented(ui, &mut edit, &[(false, "Object", "Work on whole objects (Tab)"), (true, "Edit", "Work on the faces, edges and vertices of the selected mesh (Tab)")]) {
@@ -281,6 +282,7 @@ impl BuildTab {
                 if tb(ui, sel && self.gizmo_mode == GizmoMode::Translate, "select", "Select", "Q", "Click objects (Shift adds); drag the gizmo to transform") { self.set_tool(Tool::Select); }
                 if tb(ui, self.tool == Tool::Block, "cube", if level { "Block brush" } else { "Block" }, "B", "Drag on the grid or a surface to draw a box") { self.set_tool(Tool::Block); }
                 if level && tb(ui, self.tool == Tool::Room, "room", "Room", "N", "Drag to draw a room (floor, walls, open top)") { self.set_tool(Tool::Room); }
+                if level && tb(ui, self.tool == Tool::Opening, "hole", "Door / window", "D", "Click a wall to cut a door, window or opening (with the door or glass)") { self.set_tool(Tool::Opening); }
                 for (g, icon, l, k) in [(GizmoMode::Translate, "move", "Move", key("G", "W")), (GizmoMode::Rotate, "rotate", "Rotate", key("R", "E")), (GizmoMode::Scale, "scale", "Scale", key("S", "R"))] {
                     if tb(ui, sel && self.gizmo_mode == g, icon, l, k, "Gizmo mode for the selection") { self.set_tool(Tool::Select); self.gizmo_mode = g; } }
             });
@@ -613,7 +615,7 @@ impl Tab for BuildTab {
     fn ready(&self) -> bool { self.rendered }
     fn help(&self) -> &'static str { match self.kind {
         Kind::Model => "Blender keys. Middle mouse orbits, Shift+middle pans, scroll zooms; 1 3 7 front / right / top (Ctrl: opposite), 5 perspective / flat, 9 flips the view, Home frames all, . frames the selection\nTab object / edit mode; 1 2 3 vertex / edge / face in edit mode; A all, Alt+A none, Ctrl+I invert, B box select, L linked under the pointer, Ctrl+L linked to the selection\nG move, R rotate, S scale: then X Y Z lock an axis (Shift+X the plane across it), type a value, click or Enter confirms, Esc or right-click cancels\nShift+A add a shape, Shift+D duplicate, X or Delete delete, H hide, Shift+H hide others, Alt+H show all, Ctrl+J join, Ctrl+P parent\nE extrude, I inset, Ctrl+B bevel, Ctrl+R loop cut, K knife, M merge, P separate, F fill\nO proportional editing, Z wireframe, Alt+Z x-ray, N side panel, T tools, Ctrl+Z / Ctrl+Shift+Z undo / redo, F3 search",
-        Kind::Level => "B block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo" } }
+        Kind::Level => "1 view / 4 views (top bar, Alt+Q): Top, Front, Side and 3D at once; draw brushes in any of them\nD door / window: click a wall to cut it (adds the door or glass)\nSelect a brush: drag the coloured squares on its sides to move a wall, floor or ceiling (snaps to the grid)\nB block brush, N room, Q select; W E R move / rotate / scale gizmo; G grab (X Y Z lock), Shift+D duplicate, X or Delete delete\nShift+E extrude, V knife, O hole, Shift+M merge; T texture faces, Shift+C collider, Shift+F fog, Shift+L light, Shift+K camera\nRight mouse drag looks around (W A S D Q E fly), middle mouse pans, scroll zooms; [ ] grid size, Shift+G snap\nTab object / face; 1 2 3 4 vertex / edge / face / object; F frames the selection; Ctrl+Z / Ctrl+Shift+Z undo / redo" } }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let handle = self.handle.clone(); let mut guard = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut guard;
         self.ensure_defaults(scene, cx);

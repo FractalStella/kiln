@@ -20,9 +20,9 @@ fn unit_shape(key: &str) -> emesh::EMesh {
 fn on_plane(ray: (Vec3, Vec3), p: Vec3, n: Vec3) -> Option<Vec3> { let den = ray.1.dot(n); if den.abs() < 1e-7 { return None; } Some(ray.0 + ray.1 * ((p - ray.0).dot(n) / den)) }
 
 impl BuildTab {
-    fn tool_mesh(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<picker::PickHit> { self.pick_obj(scene, ray).filter(|h| scene.obj(h.id).is_some_and(|o| o.is_mesh() && !o.cutter && o.fog.is_none() && !o.locked)) }
+    pub(super) fn tool_mesh(&mut self, scene: &BuildScene, ray: (Vec3, Vec3)) -> Option<picker::PickHit> { self.pick_obj(scene, ray).filter(|h| scene.obj(h.id).is_some_and(|o| o.is_mesh() && !o.cutter && o.fog.is_none() && !o.locked)) }
     fn active_mesh(&self, scene: &BuildScene) -> Option<ObjId> { self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) }
-    fn want_mode(&mut self, scene: &BuildScene, m: Mode) { if self.active_mesh(scene).is_some() && self.sel.mode != m { self.set_mode(scene, m); } }
+    pub(super) fn want_mode(&mut self, scene: &BuildScene, m: Mode) { if self.active_mesh(scene).is_some() && self.sel.mode != m { self.set_mode(scene, m); } }
     fn screen(&self, rect: Rect, p: Vec3) -> Vec2 { self.cam.project(p, Vec2::new(rect.width(), rect.height())).0 }
 
     pub(super) fn modal_cancel(&mut self, scene: &mut BuildScene) {
@@ -187,7 +187,7 @@ impl BuildTab {
         let Some((_, u)) = &self.hole.unit else { return }; let c = [1.0, 0.28, 0.22, 1.0];
         for f in &u.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(u.verts[f.v[i] as usize]), emesh::v3(u.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, m.transform_point3(a), m.transform_point3(b), c); } }
     }
-    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror) }
+    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror) }
     /// Choices of the current tool, in a strip above the viewport. Nothing shows for tools that have none.
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
@@ -203,6 +203,7 @@ impl BuildTab {
             if let Some(id) = self.active_mesh(scene) { let mut on = scene.obj(id).is_some_and(|o| o.sym_x); if ui.checkbox(&mut on, "Mirror X").on_hover_text("Edit both sides at once. Tools apply to the mirrored part too").changed() { if let Some(o) = scene.obj_mut(id) { o.sym_x = on; } self.commit(scene, "mirror editing"); } } }); }
         if matches!(self.tool, Tool::Bone | Tool::Pose) { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(self.tool.name()).strong()); let has = scene.objects.iter().any(|o| o.kind == ObjKind::Bone); let mesh = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())); if ui.add_enabled(has && mesh, egui::Button::new("Skin selected mesh to bones")).on_hover_text("Each vertex follows the nearest bones, then test it with Pose (P). Replaces any earlier skin").on_disabled_hover_text("Needs bones in the scene and a selected mesh").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::auto_skin(sc, &s)); } }); return; }
         match self.tool {
+            Tool::Opening => self.opening_options(ui),
             Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
                 for (k, l) in HOLE_SHAPES { if ui.selectable_label(self.hole.shape == k, l).clicked() { self.hole.shape = k; } } ui.separator();
                 for (k, l, tip) in [(true, "Through", "Goes all the way through the mesh you drew on"), (false, "Pocket", "Stops at this depth and leaves a floor")] { if ui.selectable_label(self.hole.through == k, l).on_hover_text(tip).clicked() { self.hole.through = k; } }
