@@ -88,7 +88,7 @@ impl Rig2d {
                 self.sharp = 8.5 - smooth;
                 let rebind = set != cur || r.drag_stopped() || r.lost_focus();
                 ui.horizontal(|ui| {
-                    if theme::icon_text_button(ui, "weights", "Paint weights", self.tool == Tool::Weights, "Weights tool (W): paint how strongly each bone moves this layer").clicked() { self.set_tool(Tool::Weights); }
+                    if !self.qa.simple && theme::icon_text_button(ui, "weights", "Paint weights", self.tool == Tool::Weights, "Weights tool (W): paint how strongly each bone moves this layer").clicked() { self.set_tool(Tool::Weights); }
                     if ui.button("Re-skin").on_hover_text("Recompute the automatic weights (painted weights are replaced)").clicked() { self.reskin(id, &set); }
                 });
                 if rebind && !set.is_empty() { self.bind_set = set.iter().copied().collect(); self.reskin(id, &set); }

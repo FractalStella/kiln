@@ -64,7 +64,8 @@ impl Rig2d {
         ui.label(RichText::new("Nothing selected. Click a layer or bone on the canvas or in the lists.").small().color(theme::BONE3)); ui.add_space(6.0);
         ui.label(RichText::new("Shortcuts").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         egui::Grid::new("insp_keys").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
-            for (k, t) in [("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I / Shift+I", "key the selection / key all"), ("R", "set a bone's parent (click it)"), ("Drag bone", "rotate (Alt = move)"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")] {
+            let tools: &[(&str, &str)] = if self.qa.simple { &[("Q B M O", "select, bone, mesh, pivot")] } else { &[("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text")] };
+            for (k, t) in tools.iter().copied().chain([("1-9", "pick a swap-set option"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I / Shift+I", "key the selection / key all"), ("R", "set a bone's parent (click it)"), ("Drag bone", "rotate (Alt = move)"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")]) {
                 ui.label(RichText::new(k).monospace().color(theme::EMBER_HI)); ui.label(RichText::new(t).small().color(theme::BONE2)); ui.end_row(); }
         });
     }
@@ -89,11 +90,11 @@ impl Rig2d {
             if kind == SelKind::Camera { return; }
             self.opacity_slider(ui, &[id]);
             // blend: layers directly; groups through isolation (Effect layers set it in their own card)
-            if let Some(b0) = layer_blend.filter(|_| kind != SelKind::Effect) { let mut b = b0;
+            if let Some(b0) = layer_blend.filter(|_| kind != SelKind::Effect && !self.qa.simple) { let mut b = b0;
                 ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend")).on_hover_text("How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.");
                     egui::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
                 if b != b0 { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = b; } bump_rev(); self.dirty = true; self.commit(); } }
-            if matches!(kind, SelKind::Group | SelKind::Switch) { let mut gp = gp0; let mut b = gp.blend();
+            if matches!(kind, SelKind::Group | SelKind::Switch) && !self.qa.simple { let mut gp = gp0; let mut b = gp.blend();
                 ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
                     ui.add_enabled_ui(gp.isolated, |ui| { egui::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
                     ui.checkbox(&mut gp.isolated, "Isolate").on_hover_text("On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
@@ -120,6 +121,7 @@ impl Rig2d {
         self.transform_section(ui, id, is_layer && kind != SelKind::Effect);
         if kind != SelKind::Effect { self.rig_section(ui, id); }
         if is_layer && !matches!(kind, SelKind::Effect | SelKind::Text) { self.mesh_section(ui, id); }
+        if self.qa.simple { return; }
         if is_layer && kind != SelKind::Effect { self.effects_section(ui, id); }
         if kind != SelKind::Camera { self.mask_section(ui, id, is_layer); }
         if kind == SelKind::Text { egui::CollapsingHeader::new(RichText::new("Advanced: mesh").color(theme::BONE2)).id_salt(("text_mesh", id)).show(ui, |ui| self.mesh_section(ui, id)); }
@@ -185,6 +187,6 @@ impl Rig2d {
         if chrome::sec(ui, "bxf", "Transform", false) { let t = Target::Bone(b); for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }); } }
         self.bone_section(ui, b);
         self.bone_layers_ui(ui, b);
-        self.bone_physics(ui, b);
+        if !self.qa.simple { self.bone_physics(ui, b); }
     }
 }

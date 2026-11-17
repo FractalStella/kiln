@@ -23,10 +23,22 @@ pub struct Qa {
     pub speed: f32,
     pub pose_clip: super::qol::PoseClip,
     pub(super) sync: super::sync::SyncState,
+    /// Simple mode: only the basics (bones, mesh bend, swap sets, opacity / visibility keys); remembered between runs
+    pub simple: bool,
 }
-impl Default for Qa { fn default() -> Self { Self { wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None, last_bones: vec![], sync: Default::default(), ik: false, ik_full: false, show_names: false, speed: 1.0, pose_clip: vec![] } } }
+impl Default for Qa { fn default() -> Self { Self { simple: load_simple(), wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None, last_bones: vec![], sync: Default::default(), ik: false, ik_full: false, show_names: false, speed: 1.0, pose_clip: vec![] } } }
+
+fn simple_path() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("rig2d.json")) }
+fn load_simple() -> bool { simple_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v.get("simple").and_then(|x| x.as_bool())).unwrap_or(false) }
 
 impl Rig2d {
+    /// Switch Simple mode: tools and panels it hides are left (tool back to Select, dope sheet instead of curves) and the choice is saved.
+    pub(super) fn set_simple(&mut self, on: bool) {
+        self.qa.simple = on;
+        if on { if !matches!(self.tool, Tool::Select | Tool::Bone | Tool::Mesh | Tool::Pivot) { self.tool = Tool::Select; } self.x.curves = false; self.dr.open = false; self.ext_ui.assets_open = false; self.sc.cam_view = false; self.dirty = true; }
+        if let Some(p) = simple_path() { let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p)); let _ = std::fs::write(p, serde_json::json!({ "simple": on }).to_string()); }
+        self.status = if on { "Simple mode: bones, mesh bend, swap sets and opacity. Click Simple again for every tool".into() } else { "Full mode: every tool and panel".into() };
+    }
     /// A message shown big on the canvas for a few seconds (and in the status bar); `switch` adds a button that changes mode.
     pub(super) fn nudge(&mut self, msg: impl Into<String>, switch: Option<Mode>) { let m = msg.into(); self.status = m.clone(); self.qa.nudge = Some((m, Instant::now(), switch)); }
 

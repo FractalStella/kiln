@@ -89,16 +89,18 @@ impl Rig2d {
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             if ui.button("Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
+            if !self.qa.simple {
             if ui.button("Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
             egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
             ui.checkbox(&mut self.qa.rest_key, "Rest at 0").on_hover_text("Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
             if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }
             if theme::tool_button(ui, "curve", self.x.curves, "Curves", "", "Value-over-time graph with Bezier handles").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }
+            }
             ui.checkbox(&mut self.x.tl_all, "All targets").on_hover_text("Show / select / loop the keys of every animated bone and layer, not just the selection");
             let n = self.x.ksel.len();
             ui.menu_button(if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui)).response.on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
-            fx_tracks::toolbar(self, ui);
+            if !self.qa.simple { fx_tracks::toolbar(self, ui); }
         });
         if let Some(cid) = self.x.del_clip { let name = self.doc.as_ref().and_then(|d| d.anims.iter().find(|a| a.id == cid)).map(|a| a.name.clone());
             match name { None => self.x.del_clip = None, Some(name) => { let mut act = None;
