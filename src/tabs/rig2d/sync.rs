@@ -65,6 +65,56 @@ fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
     Watch { path: src.path.clone(), stop, force, rx }
 }
 
+/// For each new point: up to three old points and their weights (inside an old triangle: barycentric, else the nearest old point).
+fn remap(old: &[V2], tris: &[u32], new: &[V2]) -> Vec<[(usize, f32); 3]> {
+    let boxes: Vec<[f32; 4]> = tris.chunks_exact(3).map(|t| { let (a, b, c) = (old[t[0] as usize], old[t[1] as usize], old[t[2] as usize]); [a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1]), a[0].max(b[0]).max(c[0]), a[1].max(b[1]).max(c[1])] }).collect();
+    new.iter().map(|q| {
+        for (k, t) in tris.chunks_exact(3).enumerate() { let bx = boxes[k]; if q[0] < bx[0] - 1e-3 || q[0] > bx[2] + 1e-3 || q[1] < bx[1] - 1e-3 || q[1] > bx[3] + 1e-3 { continue; }
+            let (i0, i1, i2) = (t[0] as usize, t[1] as usize, t[2] as usize); let (p0, p1, p2) = (old[i0], old[i1], old[i2]);
+            let d = (p1[1] - p2[1]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[1] - p2[1]); if d.abs() < 1e-9 { continue; }
+            let l1 = ((p1[1] - p2[1]) * (q[0] - p2[0]) + (p2[0] - p1[0]) * (q[1] - p2[1])) / d; let l2 = ((p2[1] - p0[1]) * (q[0] - p2[0]) + (p0[0] - p2[0]) * (q[1] - p2[1])) / d; let l3 = 1.0 - l1 - l2;
+            if l1 >= -1e-4 && l2 >= -1e-4 && l3 >= -1e-4 { return [(i0, l1.max(0.0)), (i1, l2.max(0.0)), (i2, l3.max(0.0))]; } }
+        let n = old.iter().enumerate().min_by(|a, b| { let da = (a.1[0] - q[0]).powi(2) + (a.1[1] - q[1]).powi(2); let db = (b.1[0] - q[0]).powi(2) + (b.1[1] - q[1]).powi(2); da.total_cmp(&db) }).map_or(0, |x| x.0);
+        [(n, 1.0), (n, 0.0), (n, 0.0)]
+    }).collect()
+}
+/// Per-vertex values (`dim` floats each) moved onto the new points.
+fn carry(map: &[[(usize, f32); 3]], vals: &[f32], dim: usize) -> Vec<f32> { map.iter().flat_map(|m| (0..dim).map(move |c| m.iter().map(|(i, w)| vals.get(i * dim + c).copied().unwrap_or(0.0) * w).sum::<f32>())).collect() }
+/// New pixels for layer `e` from the file. Returns true when the mesh was rebuilt (size or outline changed) and its data carried over.
+fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>) -> bool {
+    let Some(l) = doc.layer(e) else { return false };
+    let resized = l.w != fl.w || l.h != fl.h || l.src[0] != fl.src[0] || l.src[1] != fl.src[1];
+    let reshaped = l.mesh.is_contour() && (l.pick.w != fl.pick.w || l.pick.h != fl.pick.h || l.pick.a != fl.pick.a);
+    if !resized && !reshaped { let Some(l) = doc.layer_mut(e) else { return false }; l.color = fl.color; l.pick = fl.pick; l.masks = fl.masks; if clip.is_some() { l.clip = clip; } if l.mesh.tight { l.rebuild_geo(g); } return false; }
+    // old points (without mesh edits) in the new layer's frame: the pivot keeps its place in the picture
+    let pv = l.pivot; let piv = |src: [f32; 4], w: u32, h: u32| [src[0] + pv[0] * w as f32, src[1] + (1.0 - pv[1]) * h as f32];
+    let (op, np) = (piv(l.src, l.w, l.h), piv(fl.src, fl.w, fl.h)); let (dx, dy) = (np[0] - op[0], np[1] - op[1]);
+    let off_old = l.mesh.off.clone(); let tris_old: Vec<u32> = l.tris().into_owned();
+    let old: Vec<V2> = doc.rest_local(e).iter().enumerate().map(|(k, p)| [p[0] - off_old.get(k * 2).copied().unwrap_or(0.0) - dx, p[1] - off_old.get(k * 2 + 1).copied().unwrap_or(0.0) + dy]).collect();
+    let bind_old = doc.layer(e).and_then(|l| l.bind.clone()); let contour = doc.layer(e).is_some_and(|l| l.mesh.is_contour());
+    { let Node { xf, kind: Kind::Layer(l), .. } = &mut doc.nodes[e] else { return false };
+      xf.x += dx; xf.y -= dy; l.w = fl.w; l.h = fl.h; l.src = fl.src; l.color = fl.color; l.pick = fl.pick; l.masks = fl.masks; if clip.is_some() { l.clip = clip; }
+      let m = &l.mesh; let p = crate::rig::meshgen::Params { detail: m.detail, density: m.density, margin: m.margin };
+      let fitted = if contour { let px = g.read_tex(&l.color, 4); let a: Vec<u8> = px.chunks_exact(4).map(|p| p[3]).collect(); Some(crate::rig::meshgen::generate(&a, l.w as usize, l.h as usize, &p)).filter(|x| !x.tris.is_empty()) } else { None };
+      let (x0, y1) = (-pv[0] * l.w as f32, (1.0 - pv[1]) * l.h as f32);
+      l.mesh = match fitted { Some(f) => Mesh { cols: l.mesh.cols.max(1), rows: l.mesh.rows.max(1), tight: true, contour: true, rest: f.pts.iter().flat_map(|p| [x0 + p[0], y1 - p[1]]).collect(), tris: f.tris, detail: m.detail, density: m.density, margin: m.margin, shade: m.shade.clone(), ..Default::default() },
+          None => Mesh { cols: l.mesh.cols, rows: l.mesh.rows, tight: l.mesh.tight && !l.mesh.is_contour(), detail: m.detail, density: m.density, margin: m.margin, shade: m.shade.clone(), ..Default::default() } };
+      l.bind = None; l.rebuild_geo(g); }
+    let new = doc.rest_local(e); let map = remap(&old, &tris_old, &new); let n_old = old.len();
+    if let Some(l) = doc.layer_mut(e) {
+        if off_old.len() == n_old * 2 && off_old.iter().any(|v| *v != 0.0) { l.mesh.off = carry(&map, &off_old, 2); l.rebuild_geo(g); }
+        if let Some(b) = bind_old.filter(|b| b.wt.len() == n_old * 4) { let nb = b.bones.len();
+            let dense: Vec<f32> = (0..n_old).flat_map(|v| { let mut d = vec![0.0f32; nb]; for k in 0..4 { let w = b.wt[v * 4 + k]; if w > 0.0 { if let Some(x) = d.get_mut(b.idx[v * 4 + k] as usize) { *x += w; } } } d }).collect();
+            let nd = carry(&map, &dense, nb); let (mut idx, mut wt) = (vec![0u8; new.len() * 4], vec![0f32; new.len() * 4]);
+            for v in 0..new.len() { let d = &nd[v * nb..(v + 1) * nb]; let mut o: Vec<usize> = (0..nb).collect(); o.sort_by(|a, c| d[*c].total_cmp(&d[*a])); o.truncate(4);
+                let s: f32 = o.iter().map(|k| d[*k]).sum::<f32>().max(1.0); for (k, j) in o.iter().enumerate() { if d[*j] > 0.0 { idx[v * 4 + k] = *j as u8; wt[v * 4 + k] = d[*j] / s; } } }
+            l.bind = Some(Bind { bones: b.bones, idx, wt }); }
+    }
+    for a in &mut doc.anims { if let Some(t) = a.nodes.get_mut(&e) { for k in &mut t.ffd { k.v = if k.v.len() == n_old * 2 { carry(&map, &k.v, 2) } else { vec![0.0; new.len() * 2] }; } } }
+    for d in &mut doc.ext.rigx.drives { for b in &mut d.binds { if b.prop == crate::rig::drive::Prop::Ffd(e) { for pt in &mut b.pts { pt.v = if pt.v.len() == n_old * 2 { carry(&map, &pt.v, 2) } else { vec![0.0; new.len() * 2] }; } } } }
+    true
+}
+
 impl Rig2d {
     pub(super) fn sync_tick(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.qa.sync.pick_rx { match rx.try_recv() { Ok(p) => { self.qa.sync.pick_rx = None; if let Some(p) = p { self.link_source_file(p); } } Err(mpsc::TryRecvError::Disconnected) => self.qa.sync.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
@@ -121,7 +171,7 @@ impl Rig2d {
         let fchildren: Vec<Vec<Id>> = (0..fresh.nodes.len()).map(|i| fresh.children(i).to_vec()).collect();
         let fnames: Vec<(String, bool)> = fresh.nodes.iter().map(|n| (n.name.clone(), matches!(n.kind, Kind::Group { .. }))).collect();
         let mut fnodes: Vec<Option<Node>> = fresh.nodes.into_iter().map(Some).collect();
-        let (sharp, g) = (self.sharp, &self.gpu);
+        let g = &self.gpu;
         let Some(doc) = self.doc.as_mut() else { return };
         let first = doc.ext.source.as_ref().is_some_and(|s| s.first);
         if doc.ext.src_keys.is_empty() { doc.ext.src_keys = keys(doc).into_iter().collect(); }
@@ -129,7 +179,7 @@ impl Rig2d {
         let is_group = |d: &Doc, i: Id| matches!(d.nodes[i].kind, Kind::Group { .. });
         // fresh id -> existing id; deleted-in-Kiln nodes map to themselves but are left alone
         let mut map: HashMap<Id, Id> = HashMap::new(); let mut skip: HashSet<Id> = HashSet::new();
-        let (mut updated, mut added, mut reskin, mut ignored) = (0usize, 0usize, vec![], 0usize);
+        let (mut updated, mut added, mut ignored) = (0usize, 0usize, 0usize);
         for (f, k) in &fkeys {
             let Some(&e) = by_key.get(k) else { continue }; if is_group(doc, e) != fnames[*f].1 { continue; }
             map.insert(*f, e); if !doc.is_live(e) { skip.insert(*f); }
@@ -140,23 +190,14 @@ impl Rig2d {
           for (i, _) in keys(doc) { if !used.contains(&i) && doc.is_live(i) && !doc.fx.is_effect(i) { pool.entry((doc.nodes[i].name.clone(), is_group(doc, i))).or_default().push_back(i); } }
           for (f, _) in &fkeys { if map.contains_key(f) { continue; } if let Some(e) = pool.get_mut(&fnames[*f]).and_then(|q| q.pop_front()) { map.insert(*f, e); } } }
         for (f, k) in &fkeys { if let Some(&e) = map.get(f) { doc.ext.src_keys.insert(e, k.clone()); } }
-        // matched layers: new pixels (and position / mesh when the size changed)
+        // matched layers: new pixels; the mesh follows the new picture (a fitted mesh is fitted again) and painted weights,
+        // mesh edits and deform keys are carried over to the new points
+        let mut refit = 0usize;
         for (&f, &e) in &map {
             if skip.contains(&f) { continue; }
             let Some(Node { kind: Kind::Layer(fl), .. }) = fnodes[f].take() else { continue };
             let clip = fl.clip.and_then(|c| map.get(&c).copied());
-            let Node { xf, kind: Kind::Layer(l), .. } = &mut doc.nodes[e] else { continue };
-            let resized = l.w != fl.w || l.h != fl.h || l.src[0] != fl.src[0] || l.src[1] != fl.src[1];
-            if resized {
-                let (oc, nc) = ([l.src[0] + l.w as f32 / 2.0, l.src[1] + l.h as f32 / 2.0], [fl.src[0] + fl.w as f32 / 2.0, fl.src[1] + fl.h as f32 / 2.0]);
-                xf.x += nc[0] - oc[0]; xf.y -= nc[1] - oc[1];
-                l.w = fl.w; l.h = fl.h; l.src = fl.src;
-                let (cols, rows, tight) = (l.mesh.cols, l.mesh.rows, l.mesh.tight && !l.mesh.is_contour());
-                l.mesh = Mesh { cols, rows, tight, detail: l.mesh.detail, density: l.mesh.density, margin: l.mesh.margin, shade: l.mesh.shade.clone(), ..Default::default() };
-                if let Some(b) = l.bind.take() { reskin.push((e, b.bones)); }
-            }
-            l.color = fl.color; l.pick = fl.pick; l.masks = fl.masks; if clip.is_some() { l.clip = clip; }
-            if resized || l.mesh.tight { l.rebuild_geo(g); }
+            if refresh_layer(doc, g, e, fl, clip) { refit += 1; }
             updated += 1;
         }
         // new nodes, in file order (parents come before their children); a freshly linked rig only remembers them (they may have been deleted on purpose)
@@ -177,11 +218,10 @@ impl Rig2d {
             let list = match parent { Some(p) => match &mut doc.nodes[p].kind { Kind::Group { children } => children, _ => continue }, None => &mut doc.roots };
             let at = below.and_then(|b| list.iter().position(|x| *x == b)).map_or(0, |i| i + 1); list.insert(at.min(list.len()), id);
         }
-        for (e, bones) in &reskin { let set: Vec<u32> = bones.iter().copied().filter(|b| doc.bones.iter().any(|x| x.id == *b)).collect(); if !set.is_empty() { doc.auto_bind(*e, &set, sharp); } }
         if let Some(s) = doc.ext.source.as_mut() { s.mtime = m; s.first = false; }
         let mut msg = format!("Synced with the source file: {updated} layer(s) updated, {added} new");
-        if !reskin.is_empty() { msg += &format!(", {} resized layer(s) re-skinned with automatic weights", reskin.len()); }
-        if ignored > 0 { msg += &crate::pl(format!(" · left out {ignored} layer(s) of the file that are not in this rig")); }
+        if refit > 0 { msg += &crate::pl(format!(", {refit} mesh(es) refitted to the new shape (weights and deform keys carried over)")); }
+        if ignored > 0 { msg += &crate::pl(format!(" · left out {ignored} layer(s) of the file (not in this rig)")); }
         self.status = msg; bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
 }
@@ -211,7 +251,20 @@ impl Rig2d {
         touch(&f, &a); wait(&mut r);
         assert_eq!(n_layers(&r), n0 - 1, "the deleted layer stays deleted and nothing is duplicated");
         assert_eq!(r.doc.as_ref().unwrap().nodes[ls[0]].name, "renamed in kiln", "Kiln's name stays");
+        // a fitted (contour) mesh, skinned to a bone, with a deform key: the next sync refits it and keeps the data
+        let fit = ls[0];
+        { let d = r.doc.as_mut().unwrap(); d.bones.push(Bone { id: 7, name: "b".into(), parent: None, x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, len: 100.0, phys: Default::default() });
+          let m = d.layer(fit).unwrap().mesh.clone(); d.set_contour(&gpu, fit, m.detail, m.density, m.margin).expect("contour"); d.auto_bind(fit, &[7], 2.0);
+          let n = d.rest_local(fit).len(); let mut an = Anim::new(9, "a"); an.nodes.entry(fit).or_default().ffd = vec![VKey { t: 0.5, v: vec![3.0; n * 2], e: Ease::Linear }]; d.anims.push(an); }
         touch(&f, &b); wait(&mut r); println!("after B: {} layers", n_layers(&r));
+        { let d = r.doc.as_ref().unwrap(); let l = d.layer(fit).unwrap(); let n = d.rest_local(fit).len();
+          assert!(l.mesh.is_contour(), "still a fitted mesh"); let bd = l.bind.as_ref().expect("still skinned"); assert_eq!(bd.wt.len(), n * 4); assert!(bd.bones == vec![7]);
+          let k = &d.anims.iter().find(|a| a.id == 9).unwrap().nodes[&fit].ffd[0]; assert_eq!(k.v.len(), n * 2, "deform key follows the new points"); assert!(k.v.iter().all(|x| (x - 3.0).abs() < 1e-3), "and keeps its values");
+          // the mesh covers the new picture: every visible cell of the pick mask lies inside some triangle
+          let (pw, ph) = (l.pick.w as usize, l.pick.h as usize); let v = d.rest_local(fit); let t = l.tris(); let (x0, y1) = (-l.pivot[0] * l.w as f32, (1.0 - l.pivot[1]) * l.h as f32); let mut miss = 0; let mut seen = 0;
+          for y in 0..ph { for x in 0..pw { if l.pick.a[y * pw + x] < 200 { continue; } seen += 1; let q = [x0 + (x as f32 + 0.5) * 8.0, y1 - (y as f32 + 0.5) * 8.0];
+            if !t.chunks_exact(3).any(|tr| { let (a, b, c) = (v[tr[0] as usize], v[tr[1] as usize], v[tr[2] as usize]); let s = |p: V2, q: V2, r: V2| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); let (d1, d2, d3) = (s(a, b, q), s(b, c, q), s(c, a, q)); !((d1 < -1e-3 || d2 < -1e-3 || d3 < -1e-3) && (d1 > 1e-3 || d2 > 1e-3 || d3 > 1e-3)) }) { miss += 1; } } }
+          println!("fitted mesh covers {}/{} solid cells", seen - miss, seen); assert!(miss * 50 <= seen, "the refitted mesh must cover the new picture"); }
         // an older rig without a link: link it by hand, the first sync only refreshes
         { let d = r.doc.as_mut().unwrap(); d.ext.source = None; d.ext.src_keys.clear(); } r.sync_tick(&ctx);
         let before = n_layers(&r); r.link_source_file(f.clone()); wait(&mut r); assert_eq!(n_layers(&r), before, "linking adds no layers");

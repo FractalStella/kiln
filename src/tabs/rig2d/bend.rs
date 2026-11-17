@@ -158,9 +158,32 @@ impl Bend {
         let m = self.anchor_matrix(pose); if p.anchor_bone.is_some_and(|b| pose.bones.contains_key(&b)) || p.anchor.is_some_and(|a| pose.nodes.get(a).is_some()) { return Some((apply(&m, p.lc[0], p.lc[1]), unit(lin(&m, p.ln)).unwrap_or([0.0, 1.0]))); }
         Some((p.lc, unit(p.ln).unwrap_or([0.0, 1.0])))
     }
+    /// Skinned layers under the hole's anchor layer / group (empty: the anchor moves only with its node transform).
+    fn anchor_skin(&self, doc: &crate::doc::Doc) -> Vec<usize> {
+        let Some(p) = self.portal.as_ref() else { return vec![] }; if p.anchor_bone.is_some() { return vec![]; } let Some(a) = p.anchor.filter(|a| *a < doc.nodes.len()) else { return vec![] };
+        let mut ids = vec![]; let mut st = vec![a]; while let Some(x) = st.pop() { st.extend_from_slice(doc.children(x)); if doc.is_bound(x) { ids.push(x); } } ids
+    }
+    /// `hole`, following the bent surface when the anchor layer is skinned to bones (its node transform alone stays put while the bones move it).
+    pub fn hole_in(&self, doc: Option<&crate::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
+        if let (Some(d), Some(p)) = (doc, self.portal.as_ref()) { let ids = self.anchor_skin(d); if !ids.is_empty() {
+            let rest = d.rest_pose(); let m = rest.nodes[p.anchor?].world; let c0 = apply(&m, p.lc[0], p.lc[1]); let n0 = unit(lin(&m, p.ln)).unwrap_or([0.0, 1.0]);
+            let c = d.skin_point(&ids, pose, &rest, c0)?; let t = d.skin_point(&ids, pose, &rest, [c0[0] + n0[0] * 8.0, c0[1] + n0[1] * 8.0])?;
+            return Some((c, unit([t[0] - c[0], t[1] - c[1]]).unwrap_or(n0))); } }
+        self.hole(pose)
+    }
+    /// `set_hole` for a hole on a skinned layer: finds the rest spot that the bones carry to `c` (so the hole can be moved while the rig is posed).
+    pub fn set_hole_in(&mut self, doc: Option<&crate::doc::Doc>, pose: &Pose, c: V2, n: V2) {
+        if let Some(d) = doc { let ids = self.anchor_skin(d); if let (false, Some(a)) = (ids.is_empty(), self.portal.as_ref().and_then(|p| p.anchor)) {
+            let rest = d.rest_pose(); let m = rest.nodes[a].world; let im = inv(&m);
+            let back = |q: V2| { let mut r = q; for _ in 0..8 { let Some(s) = d.skin_point(&ids, pose, &rest, r) else { break }; r = [r[0] + q[0] - s[0], r[1] + q[1] - s[1]]; } r };
+            let (rc, rt) = (back(c), back([c[0] + n[0] * 8.0, c[1] + n[1] * 8.0]));
+            if let Some(p) = self.portal.as_mut() { p.lc = apply(&im, rc[0], rc[1]); p.ln = unit(lin(&im, [rt[0] - rc[0], rt[1] - rc[1]])).unwrap_or([0.0, 1.0]); p.c = c; p.rot = (-n[0]).atan2(n[1]).to_degrees(); }
+            return; } }
+        self.set_hole(pose, c, n)
+    }
     /// Re-attach the hole to a layer / group, a bone or nothing without moving it in the scene.
-    pub fn reattach(&mut self, pose: &Pose, node: Option<usize>, bone: Option<u32>) {
-        let Some((c, n)) = self.hole(pose) else { return }; if let Some(p) = self.portal.as_mut() { p.anchor = node; p.anchor_bone = bone; } self.set_hole(pose, c, n);
+    pub fn reattach(&mut self, doc: Option<&crate::doc::Doc>, pose: &Pose, node: Option<usize>, bone: Option<u32>) {
+        let Some((c, n)) = self.hole_in(doc, pose) else { return }; if let Some(p) = self.portal.as_mut() { p.anchor = node; p.anchor_bone = bone; } self.set_hole_in(doc, pose, c, n);
     }
     /// World <- anchor frame helpers for editing the hole.
     pub fn anchor_matrix(&self, pose: &Pose) -> Aff { let Some(p) = self.portal.as_ref() else { return crate::rig::IDENT };
@@ -183,12 +206,12 @@ impl Bend {
         let at = |s: f32| { let q = loc(s); apply(&m, q[0], q[1]) }; Some((at(st), at(sp)))
     }
     /// `live_in` without the document (ignores skinning of the target).
-    #[cfg(test)] pub fn live(&self, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(None, pose)?; self.live_from(pose, b, t) }
+    #[cfg(test)] pub fn live(&self, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(None, pose)?; self.live_from(None, pose, b, t) }
     /// Everything an attract hole needs for this frame; follows bone-driven (skinned) targets.
-    pub fn live_in(&self, doc: &crate::doc::Doc, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(Some(doc), pose)?; self.live_from(pose, b, t) }
-    fn live_from(&self, pose: &Pose, base: V2, tip: V2) -> Option<Live> {
+    pub fn live_in(&self, doc: &crate::doc::Doc, pose: &Pose) -> Option<Live> { let (b, t) = self.axis(Some(doc), pose)?; self.live_from(Some(doc), pose, b, t) }
+    fn live_from(&self, doc: Option<&crate::doc::Doc>, pose: &Pose, base: V2, tip: V2) -> Option<Live> {
         let len = (tip[0] - base[0]).hypot(tip[1] - base[1]); let e = unit([tip[0] - base[0], tip[1] - base[1]])?;
-        let (c, n) = self.hole(pose)?; let bc = [c[0] - base[0], c[1] - base[1]]; let dist = bc[0].hypot(bc[1]);
+        let (c, n) = self.hole_in(doc, pose)?; let bc = [c[0] - base[0], c[1] - base[1]]; let dist = bc[0].hypot(bc[1]);
         let gap = dist - len; let mut w = 1.0 - smooth(gap / self.range.max(1.0));
         let facing = unit(bc).map_or(1.0, |u| u[0] * e[0] + u[1] * e[1]); w *= smooth((facing + 0.25) / 0.6);
         if !self.enabled || w <= 1e-3 { return Some(Live { base, tip, e, len, c, n, w: 0.0, entry: dist, curve: None }); }

@@ -65,9 +65,11 @@ impl Rig2d {
                 else if let Some(b) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)) { if i < b.path.len() { b.path[i] = w; } },
             H::PortalC(bid) | H::PortalR(bid, _) if self.doc.as_ref().is_some_and(|d| d.ext.bends.iter().any(|b| b.id == bid && b.attract)) => {
                 let Some(pose) = self.pose.take() else { return };
-                if let Some(b) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)) { if let Some((c, n)) = b.hole(&pose) {
-                    match h { H::PortalC(_) => b.set_hole(&pose, w, n), _ => { let (dx, dy) = (w[0] - c[0], w[1] - c[1]); let r = dx.hypot(dy).max(3.0); let u = [dx / r, dy / r]; let mut nn = [-u[1], u[0]]; if nn[0] * n[0] + nn[1] * n[1] < 0.0 { nn = [-nn[0], -nn[1]]; }
-                        if let Some(p) = b.portal.as_mut() { let k = p.ry / p.rx.max(1e-3); p.rx = r; p.ry = (r * k).max(2.0); } b.set_hole(&pose, c, nn); } } } }
+                let mut bb = self.doc.as_ref().and_then(|d| d.ext.bends.iter().find(|b| b.id == bid)).cloned(); let dref = self.doc.as_ref();
+                if let Some(b) = bb.as_mut() { if let Some((c, n)) = b.hole_in(dref, &pose) {
+                    match h { H::PortalC(_) => b.set_hole_in(dref, &pose, w, n), _ => { let (dx, dy) = (w[0] - c[0], w[1] - c[1]); let r = dx.hypot(dy).max(3.0); let u = [dx / r, dy / r]; let mut nn = [-u[1], u[0]]; if nn[0] * n[0] + nn[1] * n[1] < 0.0 { nn = [-nn[0], -nn[1]]; }
+                        if let Some(p) = b.portal.as_mut() { let k = p.ry / p.rx.max(1e-3); p.rx = r; p.ry = (r * k).max(2.0); } b.set_hole_in(dref, &pose, c, nn); } } } }
+                if let (Some(b), Some(d)) = (bb, self.doc.as_mut()) { if let Some(x) = d.ext.bends.iter_mut().find(|x| x.id == bid) { *x = b; } }
                 self.pose = Some(pose);
             }
             H::PortalC(bid) => { if let Some(p) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)).and_then(|b| b.portal.as_mut()) { p.c = w; } }
@@ -136,12 +138,13 @@ impl Rig2d {
         let bid = doc.new_id(); let kk = doc.ext.bends.len() + 1;
         let mut b = Bend { id: bid, name: format!("Hole {kk}"), target: id, attract: true, origin: o, dir: d, lo, ld: [ldr[0] / k, ldr[1] / k], s0: s0 * k, s1: s1 * k, flip, range: len * 0.6, fit: 1.0, thick, ..Default::default() };
         b.portal = Some(Portal { c, rx: rx.max(4.0), ry: (rx * 0.35).max(3.0), feather: 3.0, hide: true, body: None, anchor, depth_scale: len * 0.5, push_r: rx * 2.0, push: 0.0, dimple: 0.0, ..Default::default() });
-        if let Some(ps) = self.pose.as_ref() { b.set_hole(ps, c, n); }
+        if let Some(ps) = self.pose.as_ref() { b.set_hole_in(self.doc.as_ref(), ps, c, n); }
         if let Some(doc) = self.doc.as_mut() { doc.ext.bends.push(b); }
         self.ext_ui.x2.sel_bend = Some(bid); self.sync_bend_masks(); let sharp = self.sharp; let (refit, kept) = self.fit_hole_mesh(id, thick, sharp); self.tool = Tool::Select;
         let mut notes = String::new();
         if refit > 0 { notes.push_str(&crate::pl(format!(" Re-meshed {refit} layer(s) with a tight mesh around their visible pixels so they bend cleanly (their mesh shape was rebuilt{}).", if self.doc.as_ref().is_some_and(|d| d.is_bound(id) || !d.bones.is_empty()) { "; skinned layers were re-weighted automatically" } else { "" }))); }
         if !kept.is_empty() { notes.push_str(&format!(" Kept the mesh of {} (it has deform keys, drive shapes or a hand-edited shape) - if it bends coarsely, give it more mesh detail in Mesh & skin.", kept.join(", "))); }
+        if let Some(a) = anchor { if let Some(n) = self.doc.as_ref().and_then(|d| d.nodes.get(a)) { notes.push_str(&format!(" It is attached to '{}' and moves with it, bones included (change it under Attached to).", n.name)); } }
         self.status = format!("Hole made.{notes} Now move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole (Shift-drag when they sit on the object).");
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
@@ -229,7 +232,7 @@ impl Rig2d {
                         egui::ComboBox::from_id_salt(("holeon_layer", b.id)).selected_text("layer…").width(110.0).height(300.0).show_ui(ui, |ui| { for (i, n) in &layers { if ui.selectable_label(ab.is_none() && an == Some(*i), n).clicked() { pick = Some((Some(*i), None)); } } });
                         if !doc.bones.is_empty() { egui::ComboBox::from_id_salt(("holeon_bone", b.id)).selected_text("bone…").width(110.0).height(300.0).show_ui(ui, |ui| { for bn in &doc.bones { if ui.selectable_label(ab == Some(bn.id), &bn.name).clicked() { pick = Some((None, Some(bn.id))); } } }); }
                         if (an.is_some() || ab.is_some()) && ui.small_button("detach").on_hover_text("Keep the hole where it is but stop it following anything").clicked() { pick = Some((None, None)); }
-                        if let Some((n, bo)) = pick { b.reattach(pose, n, bo); moved = true; done = true; } });
+                        if let Some((n, bo)) = pick { b.reattach(Some(doc), pose, n, bo); moved = true; done = true; } });
                     ui.weak("Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
                 if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
                     conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
