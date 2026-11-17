@@ -9,7 +9,8 @@
 Focus card, jam list + timeline, detail.
 
 ## Code map
-_(fill in: main struct, ui entry fn, panels, where export lives)_
+- `src/tabs/jams.rs`: `Jams` (`fresh()`, saved in the data dir, not the project), `Tab::ui`; `timeline()`, `card()`, `detail()` (right panel), `ics()`. `jams/browse.rs`: the Browse page (`Browse::ui`, its own filter bar and detail).
+- Layout (itch.io): top bar = segmented My jams / Browse jams; on My jams also Active/Upcoming/Past/All + sort | link box, ⋯ (add by hand, refresh all, export .ics), Add jam (primary). Body: focus card, timeline, jam cards; detail panel on the right.
 
 ## Status
-- 2026-11-17: redesign planned.
+- 2026-11-17: page switch, filters and add-link merged into one top bar; Add by hand / Refresh all / Calendar moved into ⋯. Detail panel date hints truncate instead of clipping.

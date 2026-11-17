@@ -59,13 +59,14 @@ pub struct DialogueTab {
     undo: Vec<String>, redo: Vec<String>, dirty: bool,
     runner: Option<Runner>, stage: Stage, rlog: Vec<String>, seed: u64,
     status: String, export: Option<String>, prompt: Option<Prompt>, pick: Option<PickTex>, canvas_ms: f32, test_result: String, want_size: Option<egui::Vec2>, hide_left: bool, hide_right: bool, ev_cursor: u64,
+    /** right panel: 0 the selected node, 1 the selected character, 2 play test */ side: u8, /** node selection last frame (a new pick shows the node) */ last_sel: String,
 }
 
 impl DialogueTab {
     fn new() -> Self {
         let d = Dialogue::default(); let snap = serde_json::to_string(&d).unwrap_or_default();
         DialogueTab { d, images: Images::default(), gid: String::new(), sel: String::new(), charid: String::new(), cv: canvas::Cv::default(), undo: vec![snap], redo: vec![], dirty: false,
-            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0 }
+            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0, side: 0, last_sel: String::new() }
     }
     fn mark_struct(&mut self) { self.cv.rev += 1; self.dirty = true; }
     fn gi(&self) -> Option<usize> { self.d.graphs.iter().position(|g| g.id == self.gid) }
@@ -104,7 +105,7 @@ impl DialogueTab {
         let images = &mut self.images; let shared = &mut *cx.shared;
         let id = make_sample(&mut self.d, &mut |name, px| { let sid = shared.add_texture(name, 32, 32, px.clone()); let iid = images.add(name, 32, 32, px); images.link(iid, sid, 1); iid });
         self.gid = id; self.sel.clear(); self.charid = self.d.characters.first().map(|c| c.id.clone()).unwrap_or_default(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); self.mark_struct(); self.commit_now();
-        self.status = "Added \"Sample: The Gatekeeper\". Press Start in the Playtest panel.".into();
+        self.status = "Added \"Sample: The Gatekeeper\". Press Play test (top right) to try it.".into();
     }
     fn import_images(&mut self, ch_id: &str, paths: Vec<std::path::PathBuf>, cx: &mut TabCtx) -> usize {
         let mut n = 0;
@@ -256,53 +257,69 @@ impl DialogueTab {
     }
 
     // ------------------------------------------------------------ UI
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Add").small().color(DIM));
-            for t in ADD_ORDER { if ui.small_button(format!("+ {}", t.label())).on_hover_text(t.desc()).clicked() { self.add_node_toolbar(t); } }
-            ui.add_space(12.0);
-            if ui.small_button("Auto-layout").clicked() { self.auto_layout(); }
-            if ui.small_button("Fit").clicked() { self.cv.fit_next = true; }
-            if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo").small()).clicked() { self.do_undo(); }
-            if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo").small()).clicked() { self.do_redo(); }
-            ui.add_space(12.0);
-            if ui.small_button("Export JSON…").clicked() { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
-            if ui.small_button("Import JSON…").clicked() { super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])); }
-            if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
-            if ui.add(egui::Button::new(RichText::new(if crate::unity::is_unity() { "Export dialogue + Unity scripts…" } else { "Export dialogue + Godot addon…" }).color(Color32::WHITE)).small().fill(ACTION_FILL)).clicked() { self.export = Some(addon::slug("story")); }
+    /// Top bar (Twine / articy): Add node, undo, tidy on the left; Play test, then Export (the one primary) on the right.
+    fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2;
+        crate::theme::top_bar(ui, "dialogue", |ui| {
+            let r = crate::theme::icon_text_button(ui, "plus", "Add node", false, "Add a node in the middle of the view (or right-click the canvas)");
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(250.0); for t in ADD_ORDER { if ui.add(egui::Button::new(RichText::new(t.label()).strong())).on_hover_text(t.desc()).clicked() { add = Some(t); ui.close(); } ui.label(RichText::new(t.desc()).small().color(crate::theme::BONE3)); ui.add_space(2.0); } });
+            ui.add_space(6.0);
+            if ui.add_enabled(can_undo, egui::Button::new("Undo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Z").clicked() { act_l = Some("undo"); }
+            if ui.add_enabled(can_redo, egui::Button::new("Redo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Y").clicked() { act_l = Some("redo"); }
+            ui.add_space(6.0);
+            if crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked() { act_l = Some("tidy"); }
+            if crate::theme::tool_button(ui, "fit", false, "Fit", "", "Show the whole conversation").clicked() { act_l = Some("fit"); }
+        }, |ui| {
+            let r = crate::theme::primary_button(ui, "export", "Export", if unity { "Your story with the Unity player scripts, or a JSON file" } else { "Your story with the Godot addon, or a JSON file" });
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(280.0);
+                if ui.button(if unity { "Unity project (story + player scripts)…" } else { "Godot project (story + addon)…" }).on_hover_text("Writes everything your game needs into the project folder, or a .zip").clicked() { act = Some("export"); ui.close(); }
+                if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked() { act = Some("json"); ui.close(); } });
+            if crate::theme::icon_text_button(ui, "play", "Play test", playing, "Play the conversation from its start, as the player sees it").clicked() { act = Some("play"); }
+            crate::theme::more_menu(ui, "More", |ui| {
+                if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() { act = Some("import"); ui.close(); }
+                if ui.button("Add the sample story").clicked() { act = Some("sample"); ui.close(); }
+                ui.separator(); let (mut l, mut r) = (!self.hide_left, !self.hide_right); if ui.checkbox(&mut l, "Show the story panel (left)").changed() { self.hide_left = !l; } if ui.checkbox(&mut r, "Show the inspector (right)").changed() { self.hide_right = !r; }
+            });
         });
+        if let Some(t) = add { self.add_node_toolbar(t); } let act = act.or(act_l);
+        match act {
+            Some("undo") => self.do_undo(), Some("redo") => self.do_redo(), Some("tidy") => self.auto_layout(), Some("fit") => self.cv.fit_next = true,
+            Some("export") => self.export = Some(addon::slug("story")),
+            Some("json") => { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
+            Some("import") => super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])),
+            Some("sample") => self.load_sample(cx),
+            Some("play") => { if self.side == 2 { self.side = 0; } else { self.side = 2; self.hide_right = false; if !self.stage.active { self.start_test(false); } } }
+            _ => {}
+        }
     }
 
     fn left_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone();
         egui::ScrollArea::vertical().id_salt("dlg_left_scroll").show(ui, |ui| {
-            ui.label(RichText::new("Conversations").small().color(DIM));
-            egui::ScrollArea::vertical().id_salt("dlg_graphs").max_height(160.0).show(ui, |ui| {
-                let mut pick = None; for g in &self.d.graphs { if ui.selectable_label(g.id == self.gid, &g.name).clicked() { pick = Some(g.id.clone()); } }
-                if self.d.graphs.is_empty() { ui.label(RichText::new("No conversations yet").color(DIM)); }
-                if let Some(id) = pick { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); }
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("+ New").clicked() { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
-                if ui.button("Rename").clicked() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
-                if ui.button("Delete").clicked() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
-                if ui.button("+ Sample story").clicked() { self.load_sample(cx); }
-            });
-            ui.separator();
-            ui.label(RichText::new("Characters").small().color(DIM));
+            let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(egui::Button::new(RichText::new("+").size(16.0)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
+            if head(ui, "Conversations", "New conversation") { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
+            let (mut pick, mut rename, mut delete) = (None, None, None);
+            for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
+                if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
+                r.context_menu(|ui| { if ui.button("Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
+            if self.d.graphs.is_empty() { ui.label(RichText::new("No conversations yet. Press + above, or add the sample story from the ⋯ menu.").small().color(DIM)); if ui.button("Add the sample story").clicked() { self.load_sample(cx); } }
+            if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
+            if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
+            if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
+            ui.add_space(6.0);
+            if head(ui, "Characters", "New character") { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
             let mut pick = None;
-            for c in &self.d.characters { ui.horizontal_wrapped(|ui| { let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover()); ui.painter().circle_filled(r.center(), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE)); if ui.selectable_label(c.id == self.charid, &c.name).clicked() { pick = Some(c.id.clone()); } ui.label(RichText::new(c.portraits.iter().filter(|p| p.tex.is_some()).count().to_string()).color(DIM)); }); }
-            if self.d.characters.is_empty() { ui.label(RichText::new("No characters yet").color(DIM)); }
-            if let Some(p) = pick { self.charid = p; }
-            if ui.button("+ New character").clicked() { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
-            if let Some(ci) = self.d.characters.iter().position(|c| c.id == self.charid) { self.character_ui(ui, &ctx, ci, cx); }
-            ui.separator();
+            for c in &self.d.characters { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
+                ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE));
+                if r.clicked() { pick = Some(c.id.clone()); } }
+            if self.d.characters.is_empty() { ui.label(RichText::new("No characters yet").small().color(DIM)); }
+            if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
+            ui.add_space(6.0); ui.separator();
             egui::CollapsingHeader::new("Variables").default_open(true).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
                 for (i, v) in self.d.variables.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width(70.0).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
-                    egui::ComboBox::from_id_salt(("vty", i)).width(56.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
-                    ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width(54.0).hint_text("default")).changed();
+                    let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 162.0).clamp(46.0, 140.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                    egui::ComboBox::from_id_salt(("vty", i)).width(48.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
+                    ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width(42.0).hint_text("default")).changed();
                     if ui.small_button("x").clicked() { del = Some(i); }
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
@@ -574,16 +591,25 @@ impl Tab for DialogueTab {
         self.sync_shared(cx);
         self.tick_stage(cx.dt, &ctx);
         if let Some(sz) = self.want_size.take() { ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0))); }
+        if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
+        if self.sel != self.last_sel { if !self.sel.is_empty() && self.side != 2 { self.side = 0; } self.last_sel = self.sel.clone(); }
+        self.top_bar(ui, cx);
         let aw = ui.available_width();
-        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(210.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))); }
-        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.24).clamp(240.0, 330.0)).size_range(200.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+        // story navigator (articy / Twine): conversations, characters, variables
+        if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(230.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))); }
+        // inspector: what is selected (a node or a character), or the play test
+        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.25).clamp(260.0, 340.0)).size_range(220.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            crate::theme::segmented(ui, &mut self.side, &[(0, "Node", "The selected node"), (1, "Character", "The selected character: name, colour, portraits"), (2, "Play test", "Play the conversation as the player sees it")]);
+            ui.add_space(6.0);
             egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| {
-                ui.label(RichText::new("Selected node").small().color(DIM)); self.inspector(ui, &ctx);
-                ui.separator(); ui.label(RichText::new("Playtest").small().color(DIM)); self.playtest(ui, &ctx);
+                match self.side {
+                    1 => match self.d.characters.iter().position(|c| c.id == self.charid) { Some(ci) => self.character_ui(ui, &ctx, ci, cx), None => { ui.label(RichText::new("Pick a character in the list on the left, or make one with + next to Characters.").color(DIM)); } },
+                    2 => self.playtest(ui, &ctx),
+                    _ => self.inspector(ui, &ctx),
+                }
             });
         })); }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            egui::Panel::top("dlg_bar").frame(crate::theme::bar_card()).show(ui, |ui| self.toolbar(ui));
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
                 let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => String::new() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
@@ -594,7 +620,7 @@ impl Tab for DialogueTab {
         self.export_window(&ctx); self.prompt_window(&ctx);
         self.flush_undo(&ctx); flush_status(&mut self.status);
     }
-    fn help(&self) -> &'static str { "Right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
+    fn help(&self) -> &'static str { "Left: conversations, characters and variables. Right: the selected node or character, or Play test. Export (top right): Godot or Unity project, or JSON\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) { let n = self.d.characters.len(); let c = Character::new(&format!("Character {}", n + 1), CHAR_COLORS[n % CHAR_COLORS.len()]); self.charid = c.id.clone(); self.d.characters.push(c); }

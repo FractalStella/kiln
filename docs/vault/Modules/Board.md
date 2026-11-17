@@ -9,7 +9,8 @@
 Board tabs, columns, card detail on the right.
 
 ## Code map
-_(fill in: main struct, ui entry fn, panels, where export lives)_
+- `src/tabs/desk/board.rs`: `Board` (`fresh()`), `Tab::ui` -> `tab_strip()` (board tabs), the top bar, then `card_panel()` / `bulk_panel()` (right), and `board_view` / `list_view` / `calendar_view` / `archive_view` per pane (Split shows two). `apply()` runs `Act`s, `run()` commands, `settings_window()`.
+- Layout (Linear/Jira): board tabs row; top bar = segmented Board/List/Calendar/Archive, Search (/), Filter popover (quick filters, owner, types, count on the button), Clear | Split, Display popover (swimlanes + card fields), ⋯ (board settings, new/duplicate board, CSV, save/open board files), New card (primary). Card detail on the right when one card is picked.
 
 ## Status
-- 2026-11-17: redesign planned.
+- 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.

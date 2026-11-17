@@ -9,7 +9,8 @@
 Note list/tree left, editor, backlinks.
 
 ## Code map
-_(fill in: main struct, ui entry fn, panels, where export lives)_
+- `src/tabs/desk/notes.rs`: `Notes` (`fresh()`), `Tab::ui`; `run()` new/import/export/delete, `links()`, `tags()`, `backlinks()`.
+- Layout (Obsidian): top bar = segmented Write / Split / Read | note count, ⋯ (import folder, export files, delete), New note (primary). Left: search, tag chips, notes by folder (right-click: pin, delete). Centre: big title + editor/preview. Right: Properties (folder, pinned), links out, Mentioned in (backlinks), tags.
 
 ## Status
-- 2026-11-17: redesign planned.
+- 2026-11-17: redesigned. Notebook buttons moved from the right panel into ⋯; view switch moved to the top bar; empty state offers New note / Import.

@@ -16,17 +16,17 @@ impl Default for Report { fn default() -> Self { Report { id: 0, title: String::
 struct Doc { reports: Vec<Report>, next: u32, next_shot: u32 }
 struct Shot { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 
-pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str> }
+pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>, /** 0 open (New, Confirmed), 1 closed (Fixed, Won't fix), 2 all */ open_f: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Playtest::fresh()) }
 fn today() -> String { let (y, m, d) = crate::tabs::desk::today(); format!("{y:04}-{m:02}-{d:02}") }
 fn sev_col(s: u8) -> Color32 { [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)] }
 
 impl Playtest {
-    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![] } }
+    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0 } }
     fn cur(&mut self) -> Option<&mut Report> { let id = self.sel?; self.doc.reports.iter_mut().find(|r| r.id == id) }
     fn shown(&self) -> Vec<usize> {
         let f = self.filter.trim().to_lowercase();
-        (0..self.doc.reports.len()).filter(|k| { let r = &self.doc.reports[*k]; self.kind_f.is_none_or(|x| r.kind == x) && self.status_f.is_none_or(|x| r.status == x)
+        (0..self.doc.reports.len()).filter(|k| { let r = &self.doc.reports[*k]; self.kind_f.is_none_or(|x| r.kind == x) && self.status_f.is_none_or(|x| r.status == x) && (self.open_f == 2 || (r.status < 2) == (self.open_f == 0))
             && (f.is_empty() || r.title.to_lowercase().contains(&f) || r.notes.to_lowercase().contains(&f) || r.tester.to_lowercase().contains(&f) || r.build.to_lowercase().contains(&f)) }).collect()
     }
     fn add_shot(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
@@ -76,20 +76,24 @@ impl Tab for Playtest {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } }
-        egui::Panel::top("pt_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new(egui::RichText::new("+ Report").strong().color(theme::INK0)).fill(theme::EMBER)).on_hover_text("Ctrl+N is the file; this adds one report").clicked() { self.todo.push("new"); }
-            ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
+        // top bar (GitHub Issues / Linear): Open / Closed / All with counts, search and filters on the left; New report (the one primary) right-most
+        let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
+        theme::top_bar(ui, "playtest", |ui| {
+            let (o, c, a) = (format!("Open {open}"), format!("Closed {}", all - open), format!("All {all}"));
+            theme::segmented(ui, &mut self.open_f, &[(0, o.as_str(), "New and confirmed reports"), (1, c.as_str(), "Fixed and won't-fix reports"), (2, a.as_str(), "Every report")]);
+            ui.add_space(4.0); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
             egui::ComboBox::from_id_salt("pt_kind").width(96.0).selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.kind_f, None, "Any kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.kind_f, Some(i as u8), *k); } });
             egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("Export", |ui| { if ui.button("Markdown…").clicked() { self.todo.push("md"); ui.close(); } if ui.button("CSV…").clicked() { self.todo.push("csv"); ui.close(); } });
-                if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); }
-                let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); ui.label(egui::RichText::new(format!("{open} open · {} total", self.doc.reports.len())).color(theme::BONE3));
-            });
-        }); });
+        }, |ui| {
+            if theme::primary_button(ui, "plus", "New report", "A new report: what a tester told you").clicked() { self.todo.push("new"); }
+            theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
+            let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
+        });
+        if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
         egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Press + Report when a tester tells you something." } else { "No report matches the filters." }).color(theme::BONE3)); }
+                let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Press New report when a tester tells you something." } else { "No report matches the filters." }).color(theme::BONE3)); }
                 for k in shown { let r = &self.doc.reports[k]; let on = self.sel == Some(r.id);
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click()); let p = ui.painter();
                     p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
@@ -100,25 +104,40 @@ impl Tab for Playtest {
         }));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report on the left, or add one.").color(theme::BONE3)); }); return };
-            let shots = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.shots.clone()).unwrap_or_default();
+            let shots = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.shots.clone()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(r) = self.cur() else { return }; let lab = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).color(theme::BONE2)); };
                 ui.add(egui::TextEdit::singleline(&mut r.title).hint_text("What happened, in a few words").desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    lab(ui, "Kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut r.kind, i as u8, *k); } ui.add_space(12.0);
-                    lab(ui, "Severity"); egui::ComboBox::from_id_salt("pt_sev").width(90.0).selected_text(SEVERITY[r.severity as usize % 4]).show_ui(ui, |ui| { for (i, k) in SEVERITY.iter().enumerate() { ui.selectable_value(&mut r.severity, i as u8, *k); } });
-                    lab(ui, "Status"); egui::ComboBox::from_id_salt("pt_st").width(100.0).selected_text(STATUS[r.status as usize % 4]).show_ui(ui, |ui| { for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut r.status, i as u8, *k); } });
+                ui.add_space(8.0);
+                let side = if ui.available_width() > 640.0 { 230.0 } else { 0.0 }; let main_w = ui.available_width() - if side > 0.0 { side + 20.0 } else { 0.0 };
+                let mut act: Option<&'static str> = None; let mut drop = None; let mut view = None;
+                let props = |ui: &mut egui::Ui, r: &mut Report, act: &mut Option<&'static str>| {
+                    egui::Grid::new("pt_props").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
+                        lab(ui, "Status"); egui::ComboBox::from_id_salt("pt_st").width(130.0).selected_text(STATUS[r.status as usize % 4]).show_ui(ui, |ui| { for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut r.status, i as u8, *k); } }); ui.end_row();
+                        lab(ui, "Kind"); egui::ComboBox::from_id_salt("pt_kd").width(130.0).selected_text(KINDS[r.kind as usize % 4]).show_ui(ui, |ui| { for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut r.kind, i as u8, *k); } }); ui.end_row();
+                        lab(ui, "Severity"); egui::ComboBox::from_id_salt("pt_sev").width(130.0).selected_text(egui::RichText::new(SEVERITY[r.severity as usize % 4]).color(if r.severity >= 2 { sev_col(r.severity) } else { theme::BONE })).show_ui(ui, |ui| { for (i, k) in SEVERITY.iter().enumerate() { ui.selectable_value(&mut r.severity, i as u8, *k); } }); ui.end_row();
+                        lab(ui, "Build"); ui.add(egui::TextEdit::singleline(&mut r.build).hint_text("0.3.1").desired_width(130.0)); ui.end_row();
+                        lab(ui, "Tester"); ui.add(egui::TextEdit::singleline(&mut r.tester).hint_text("Who told you").desired_width(130.0)); ui.end_row();
+                        lab(ui, "Date"); ui.add(egui::TextEdit::singleline(&mut r.date).desired_width(130.0)); ui.end_row();
+                    });
+                    ui.add_space(12.0);
+                    if ui.add(egui::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" }).min_size(vec2(0.0, 26.0))).on_hover_text("Becomes a card in the Board's first column").clicked() { *act = Some("send"); }
+                    ui.add_space(4.0); if ui.add(egui::Button::new(egui::RichText::new("Delete report").color(theme::DANGER)).frame_when_inactive(false)).clicked() { *act = Some("delete"); }
+                };
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| { ui.set_width(main_w);
+                        if side == 0.0 { props(ui, r, &mut act); ui.add_space(10.0); }
+                        lab(ui, "Steps to reproduce"); ui.add(egui::TextEdit::multiline(&mut r.steps).hint_text("1. Start a new game\n2. ...").desired_rows(5).desired_width(f32::INFINITY));
+                        ui.add_space(8.0); lab(ui, "Notes"); ui.add(egui::TextEdit::multiline(&mut r.notes).hint_text("What the tester said, what you think it is").desired_rows(5).desired_width(f32::INFINITY));
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| { lab(ui, "Screenshots"); if ui.small_button("Add…").clicked() { act = Some("shot"); } if ui.small_button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { act = Some("paste"); } });
+                        if shots.is_empty() { ui.label(egui::RichText::new("Drop pictures on the window, or paste one with Ctrl+V").small().color(theme::BONE3)); }
+                        ui.horizontal_wrapped(|ui| { for s in &shots { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 120.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button("Remove screenshot").clicked() { drop = Some(*s); ui.close(); } }); } } });
+                    });
+                    if side > 0.0 { ui.add_space(20.0); ui.vertical(|ui| { ui.set_width(side); egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| { ui.set_width(side - 24.0); props(ui, r, &mut act); }); }); }
                 });
-                ui.horizontal(|ui| { lab(ui, "Build"); ui.add(egui::TextEdit::singleline(&mut r.build).hint_text("0.3.1").desired_width(110.0)); lab(ui, "Tester"); ui.add(egui::TextEdit::singleline(&mut r.tester).desired_width(150.0)); lab(ui, "Date"); ui.add(egui::TextEdit::singleline(&mut r.date).desired_width(96.0)); });
-                ui.add_space(8.0); lab(ui, "Steps to reproduce"); ui.add(egui::TextEdit::multiline(&mut r.steps).hint_text("1. Start a new game\n2. ...").desired_rows(4).desired_width(f32::INFINITY));
-                ui.add_space(6.0); lab(ui, "Notes"); ui.add(egui::TextEdit::multiline(&mut r.notes).hint_text("What the tester said, what you think it is").desired_rows(4).desired_width(f32::INFINITY));
-                ui.add_space(10.0);
-                ui.horizontal(|ui| { lab(ui, "Screenshots"); if ui.button("Add…").clicked() { self.todo.push("shot"); } if ui.button("Paste").on_hover_text("A picture from the clipboard").clicked() { self.todo.push("paste"); } });
-                let mut drop = None; ui.horizontal_wrapped(|ui| { for s in &shots { if let Some(t) = self.tex(&ui.ctx().clone(), *s) { let sz = t.size_vec2(); let h = 120.0; let r = ui.add(egui::Image::new(&t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if r.clicked() { self.view = Some(*s); } r.context_menu(|ui| { if ui.button("Remove screenshot").clicked() { drop = Some(*s); ui.close(); } }); } } });
+                if let Some(a) = act { self.todo.push(a); } if view.is_some() { self.view = view; }
                 if let Some(s) = drop { if let Some(r) = self.cur() { r.shots.retain(|x| *x != s); } self.shots.remove(&s); }
-                ui.add_space(14.0);
-                ui.horizontal(|ui| { if ui.button("Send to Board").on_hover_text("Becomes a card in the Board's first column").clicked() { self.todo.push("send"); } if ui.button(egui::RichText::new("Delete report").color(theme::DANGER)).clicked() { self.todo.push("delete"); } });
             });
         });
         if let Some(s) = self.view { let mut open = true; if let Some(t) = self.tex(&ctx, s) { egui::Window::new("Screenshot").open(&mut open).resizable(true).default_size([900.0, 560.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } if !open { self.view = None; } }
@@ -126,7 +145,7 @@ impl Tab for Playtest {
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "+ Report adds a report; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV" }
+    fn help(&self) -> &'static str { "New report (top right) adds a report; Open / Closed / All switch the list like GitHub issues; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV" }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if self.sel.is_some() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { let ok = self.add_shot_file(p); if ok { self.rev += 1; } ok } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { return vec![]; } let mut out = vec![("reports.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (id, s) in &self.shots { out.push((format!("shot/{id}.png"), s.png.to_vec())); } out }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {

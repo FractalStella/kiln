@@ -668,23 +668,37 @@ impl Tab for Board {
         if let Some(id) = self.pic { let mut open = true; if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } else { open = false; } if !open { self.pic = None; } }
         self.settings_window(&ctx);
         egui::Panel::top("board_tabs").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 })).show(ui, |ui| self.tab_strip(ui, &mut acts));
-        egui::Panel::top("board_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Card").on_hover_text("New card in the picked card's column (N)").clicked() { acts.push(Act::Cmd("card")); }
-            ui.separator(); for (v, t) in [(View::Board, "Board"), (View::List, "List"), (View::Calendar, "Calendar"), (View::Archive, "Archive")] { ui.selectable_value(&mut self.view, v, t); }
-            if self.view == View::Board { ui.separator(); egui::ComboBox::from_id_salt("board_group").selected_text(if self.group == 0 { "Swimlanes: none".to_string() } else { format!("Lanes: {}", GROUPS[self.group as usize]) }).width(130.0).show_ui(ui, |ui| { for (k, g) in GROUPS.iter().enumerate() { ui.selectable_value(&mut self.group, k as u8, *g); } }); }
-            ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.filter).id(egui::Id::unique("board_filter")).hint_text("Filter (/)  text, key, owner, label").desired_width(190.0));
-            let q = &mut self.quick; for (on, t, tip) in [(&mut q.overdue, "Overdue", "Due date passed, not done"), (&mut q.soon, "Due soon", "Due in the next 7 days"), (&mut q.high, "High+", "High and urgent priority"), (&mut q.blocked, "Blocked", "Held up by an open card"), (&mut q.hide_done, "Hide done", "Hide cards in done columns")] { ui.toggle_value(on, t).on_hover_text(tip); }
-            let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
-            if !owners.is_empty() { egui::ComboBox::from_id_salt("board_who").selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() }).width(90.0).show_ui(ui, |ui| { ui.selectable_value(&mut q.who, String::new(), "Anyone"); for o in owners { ui.selectable_value(&mut q.who, o.clone(), o); } }); }
-            ui.menu_button(if q.kinds == 0 { "Types ▾".to_string() } else { format!("Types ({}) ▾", q.kinds.count_ones()) }, |ui| { for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); let mut on = q.kinds & (1 << k) != 0; if ui.checkbox(&mut on, t.0).changed() { q.kinds ^= 1 << k; } }); } if ui.button("All types").clicked() { q.kinds = 0; ui.close(); } });
-            if *q != Quick::default() || !self.filter.is_empty() { if ui.small_button("Clear filters").clicked() { self.quick = Quick::default(); self.filter.clear(); } }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("•••", |ui| { if ui.button("Board settings…").clicked() { acts.push(Act::Cmd("settings")); ui.close(); } if ui.button("New board").clicked() { acts.push(Act::Cmd("board")); ui.close(); } if ui.button("Duplicate board").clicked() { acts.push(Act::Cmd("dupboard")); ui.close(); }
-                    ui.separator(); if ui.button("Export cards as CSV…").clicked() { acts.push(Act::Cmd("csv")); ui.close(); } if ui.button("Save this board as a file…").clicked() { acts.push(Act::Cmd("exportboard")); ui.close(); } if ui.button("Open boards from a file…").clicked() { acts.push(Act::Cmd("import")); ui.close(); } });
-                ui.menu_button("Display", |ui| { let s = &mut self.show; ui.checkbox(&mut s.key, "Keys"); ui.checkbox(&mut s.labels, "Labels"); ui.checkbox(&mut s.dates, "Due dates"); ui.checkbox(&mut s.who, "Owners"); ui.checkbox(&mut s.points, "Estimates"); ui.checkbox(&mut s.checks, "Checklists"); ui.checkbox(&mut s.pics, "Pictures"); });
-                let can = self.open.len() > 1; let mut on = self.split.is_some(); if ui.add_enabled(can, egui::Button::new("Split").selected(on)).on_hover_text("Show two open boards side by side; drag cards between them").on_disabled_hover_text("Open a second board first").clicked() { on = !on; self.split = if on { self.open.iter().copied().find(|b| *b != self.active) } else { None }; }
-            });
-        }); });
+        // top bar (Linear / Jira): view switch, search and one Filter menu on the left; New card (the one primary) right-most
+        let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
+        let can_split = self.open.len() > 1; let mut split_click = false; let view = self.view; let mut new_card = false; let mut more: Option<&'static str> = None;
+        theme::top_bar(ui, "board", |ui| {
+            theme::segmented(ui, &mut self.view, &[(View::Board, "Board", "Columns of cards"), (View::List, "List", "Every card in one table"), (View::Calendar, "Calendar", "Cards on their due dates"), (View::Archive, "Archive", "Archived cards")]);
+            ui.add_space(4.0);
+            ui.add(egui::TextEdit::singleline(&mut self.filter).id(egui::Id::unique("board_filter")).hint_text("Search  (/)").desired_width(170.0)).on_hover_text("Text, key (KLN-12), owner or label");
+            let q = &mut self.quick; let n = [q.overdue, q.soon, q.high, q.blocked, q.hide_done].iter().filter(|x| **x).count() + (!q.who.is_empty()) as usize + (q.kinds != 0) as usize;
+            let r = theme::icon_text_button(ui, "filter", &if n == 0 { "Filter".to_string() } else { format!("Filter · {n}") }, n > 0, "Show only some cards: overdue, due soon, high priority, blocked, by owner or type");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(230.0);
+                theme::section(ui, "Show only");
+                for (on, t, tip) in [(&mut q.overdue, "Overdue", "Due date passed, not done"), (&mut q.soon, "Due soon", "Due in the next 7 days"), (&mut q.high, "High and urgent", "High and urgent priority"), (&mut q.blocked, "Blocked", "Held up by an open card")] { ui.checkbox(on, t).on_hover_text(tip); }
+                ui.checkbox(&mut q.hide_done, "Hide done cards").on_hover_text("Hide cards in done columns");
+                if !owners.is_empty() { theme::section(ui, "Owner"); egui::ComboBox::from_id_salt("board_who").selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() }).width(160.0).show_ui(ui, |ui| { ui.selectable_value(&mut q.who, String::new(), "Anyone"); for o in &owners { ui.selectable_value(&mut q.who, o.clone(), o); } }); }
+                theme::section(ui, "Type");
+                for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); let mut on = q.kinds & (1 << k) != 0; if ui.checkbox(&mut on, t.0).changed() { q.kinds ^= 1 << k; } }); }
+                ui.separator(); if ui.add_enabled(n > 0, egui::Button::new("Clear filters")).clicked() { *q = Quick::default(); ui.close(); } });
+            if n > 0 || !self.filter.is_empty() { if theme::quiet_button(ui, "Clear", "Clear the search and every filter").clicked() { self.quick = Quick::default(); self.filter.clear(); } }
+        }, |ui| {
+            if theme::primary_button(ui, "plus", "New card", "A new card in the picked card's column, or the first column (N)").clicked() { new_card = true; }
+            theme::more_menu(ui, "Board", |ui| { let mut item = |ui: &mut egui::Ui, t: &str, id: &'static str| { if ui.button(t).clicked() { more = Some(id); ui.close(); } };
+                item(ui, "Board settings…", "settings"); item(ui, "New board", "board"); item(ui, "Duplicate board", "dupboard");
+                ui.separator(); item(ui, "Export cards as CSV…", "csv"); item(ui, "Save this board as a file…", "exportboard"); item(ui, "Open boards from a file…", "import"); });
+            let r = theme::quiet_button(ui, "Display", "Swimlanes and what the cards show");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(200.0);
+                if view == View::Board { theme::section(ui, "Swimlanes"); egui::ComboBox::from_id_salt("board_group").selected_text(GROUPS[self.group as usize % GROUPS.len()]).width(170.0).show_ui(ui, |ui| { for (k, g) in GROUPS.iter().enumerate() { ui.selectable_value(&mut self.group, k as u8, *g); } }); }
+                theme::section(ui, "On cards"); let s = &mut self.show; ui.checkbox(&mut s.key, "Keys"); ui.checkbox(&mut s.labels, "Labels"); ui.checkbox(&mut s.dates, "Due dates"); ui.checkbox(&mut s.who, "Owners"); ui.checkbox(&mut s.points, "Estimates"); ui.checkbox(&mut s.checks, "Checklists"); ui.checkbox(&mut s.pics, "Pictures"); });
+            let on = self.split.is_some(); if ui.add_enabled(can_split, egui::Button::new("Split").selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Show two open boards side by side; drag cards between them").on_disabled_hover_text("Open a second board first").clicked() { split_click = true; }
+        });
+        if new_card { acts.push(Act::Cmd("card")); } if let Some(m) = more { acts.push(Act::Cmd(m)); }
+        if split_click { self.split = if self.split.is_some() { None } else { self.open.iter().copied().find(|b| *b != self.active) }; }
         let today = f.today.clone();
         if self.picked.len() > 1 { self.bulk_panel(ui, &mut acts); } else if let Some((b, id)) = self.focus() { self.card_panel(ui, b, id, &today, &mut acts); }
         let mut zones = vec![];
