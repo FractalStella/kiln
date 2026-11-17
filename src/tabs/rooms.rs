@@ -23,8 +23,8 @@ const KINDS: [(&str, &str, bool, [u8; 3], [u8; 3]); 19] = [
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Surface { color: [u8; 3], pattern: u8 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32, color: [u8; 3], color2: [u8; 3], on: bool, /** an imported mesh (index into the file's meshes) instead of a library piece */ mesh: Option<usize> }
-impl Default for Item { fn default() -> Self { Item { kind: 0, x: 2.0, z: 2.0, rot: 0.0, scale: 1.0, color: [200, 200, 200], color2: [120, 90, 60], on: true, mesh: None } } }
+struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32, /** raised off the floor (or lowered from the ceiling), metres */ lift: f32, /** height stretch, 1 = as designed */ tall: f32, color: [u8; 3], color2: [u8; 3], on: bool, /** an imported mesh (index into the file's meshes) instead of a library piece */ mesh: Option<usize> }
+impl Default for Item { fn default() -> Self { Item { kind: 0, x: 2.0, z: 2.0, rot: 0.0, scale: 1.0, lift: 0.0, tall: 1.0, color: [200, 200, 200], color2: [120, 90, 60], on: true, mesh: None } } }
 impl Default for Surface { fn default() -> Self { Surface { color: [180, 170, 150], pattern: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8, /** free camera: turn and tilt in degrees, distance */ orbit: [f32; 3], snap: bool, /** 0 shaded, 1 line art (white with black outlines) */ style: u8, /** perspective guides over the view; also saved as their own PNG */ guides: bool, guides_file: bool }
@@ -130,10 +130,10 @@ pub(crate) fn mesh_from_file(p: &std::path::Path) -> Result<Mesh, String> {
 /// item, and its colour slot. Wall pieces are pushed against the wall they face away from.
 fn placed(doc: &Doc, it: &Item) -> (Vec<([Vec3; 8], u8)>, f32) {
     let (s, c) = it.rot.to_radians().sin_cos(); let sc = it.scale.clamp(0.3, 3.0); let y0 = if it.kind == 18 && it.mesh.is_none() { doc.h } else { 0.0 };
-    (parts(it.kind).iter().map(|p| { let q = std::array::from_fn(|i| { let (x, y, z) = (if i & 1 != 0 { p.hi.x } else { p.lo.x }, if i & 2 != 0 { p.hi.y } else { p.lo.y }, if i & 4 != 0 { p.hi.z } else { p.lo.z }); Vec3::new((x * c - z * s) * sc + it.x, y0 + y * sc, (x * s + z * c) * sc + it.z) }); (q, p.slot) }).collect(), sc)
+    (parts(it.kind).iter().map(|p| { let q = std::array::from_fn(|i| { let (x, y, z) = (if i & 1 != 0 { p.hi.x } else { p.lo.x }, if i & 2 != 0 { p.hi.y } else { p.lo.y }, if i & 4 != 0 { p.hi.z } else { p.lo.z }); Vec3::new((x * c - z * s) * sc + it.x, y0 + it.lift + y * sc * it.tall.clamp(0.1, 10.0), (x * s + z * c) * sc + it.z) }); (q, p.slot) }).collect(), sc)
 }
 /// Turn and place an imported mesh's point.
-fn mesh_point(it: &Item, x: f32, y: f32, z: f32) -> Vec3 { let (s, c) = it.rot.to_radians().sin_cos(); let sc = it.scale.clamp(0.05, 20.0); let x = -x; Vec3::new((x * c - z * s) * sc + it.x, y * sc, (x * s + z * c) * sc + it.z) }
+fn mesh_point(it: &Item, x: f32, y: f32, z: f32) -> Vec3 { let (s, c) = it.rot.to_radians().sin_cos(); let sc = it.scale.clamp(0.05, 20.0); let x = -x; Vec3::new((x * c - z * s) * sc + it.x, it.lift + y * sc * it.tall.clamp(0.1, 10.0), (x * s + z * c) * sc + it.z) }
 fn is_wall(it: &Item) -> bool { it.mesh.is_none() && KINDS[it.kind as usize % KINDS.len()].2 }
 fn rgbf(c: [u8; 3]) -> [f32; 3] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0] }
 fn scene(doc: &Doc, meshes: &[Arc<Mesh>]) -> (Vec<Tri>, Vec<(Vec3, f32)>) {
@@ -405,6 +405,8 @@ impl Tab for Rooms {
                     if !wall { row(ui, "Turn", |ui| { if ui.button("⟲").on_hover_text("90° left (Shift+R)").clicked() { it.rot = (it.rot - 90.0).rem_euclid(360.0); } ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°")); if ui.button("⟳").on_hover_text("90° right (R)").clicked() { it.rot = (it.rot + 90.0).rem_euclid(360.0); } }); }
                     if it.mesh.is_some() { row(ui, "Size", |ui| { ui.add(theme::drag_value(&mut it.scale).range(0.05..=20.0).speed(0.005)).on_hover_text("1 = its size when imported"); }); row(ui, "Tint", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours"); }); }
                     else { row(ui, "Size", |ui| { ui.add(theme::slider(&mut it.scale, 0.5..=2.0).show_value(false)); }); }
+                    let hmax = self.doc.h; row(ui, "Height", |ui| { ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text("Stretch it taller or shorter (100% = as designed)"); if ui.small_button("Reset").clicked() { it.tall = 1.0; } });
+                    row(ui, "Raise", |ui| { ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m")).on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it"); if ui.small_button("Floor").clicked() { it.lift = 0.0; } });
                     if it.mesh.is_none() { row(ui, "Colours", |ui| { ui.color_edit_button_srgb(&mut it.color); ui.color_edit_button_srgb(&mut it.color2); }); }
                     if it.mesh.is_none() && matches!(it.kind, 17 | 18) { ui.checkbox(&mut it.on, "Light on"); }
                     ui.horizontal(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { self.todo.push("dup"); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Del").clicked() { self.todo.push("delete"); } }); }

@@ -43,6 +43,10 @@ fn main() -> anyhow::Result<()> {
         // big skinned meshes / texture readbacks need more than the 256 MiB buffer / 128 MiB storage-binding defaults: take what the adapter offers
         c.device_descriptor = std::sync::Arc::new(|adapter| { let a = adapter.limits(); wgpu::DeviceDescriptor { label: Some("kiln"), required_limits: wgpu::Limits { max_texture_dimension_2d: a.max_texture_dimension_2d, max_buffer_size: a.max_buffer_size, max_storage_buffer_binding_size: a.max_storage_buffer_binding_size, ..wgpu::Limits::default() }, ..Default::default() } });
     }
-    eframe::run_native("Kiln", options, Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), module.clone(), auto.clone(), data_dir.clone()))))).map_err(|e| anyhow::anyhow!("{e}"))
+    let r = eframe::run_native("Kiln", options, Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), module.clone(), auto.clone(), data_dir.clone()))))).map_err(|e| anyhow::anyhow!("{e}"));
+    // end the process right here: worker threads (audio, file watchers, exports) or a slow GPU / audio driver teardown must never keep an
+    // invisible Kiln alive holding files open (Windows then refuses to delete the folders it used)
+    if let Err(e) = &r { eprintln!("{e}"); }
+    std::process::exit(if r.is_ok() { 0 } else { 1 })
 }
 
