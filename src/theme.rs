@@ -25,6 +25,7 @@ pub fn dev() -> bool { DEV.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn toggle_dev() -> bool { !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed) }
 /// Empty state: a headline, one line of explanation and up to three buttons (returns the index of the clicked one).
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
+    heat_lines(ui, rect, 1.0);
     let mut out = None; let w = 460.0f32.min(rect.width() - 24.0); let r = Rect::from_center_size(rect.center(), vec2(w, 150.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| { ui.vertical_centered(|ui| {
         ui.label(egui::RichText::new(title).size(20.0).color(BONE)); ui.add_space(4.0); ui.label(egui::RichText::new(body).color(BONE2)); ui.add_space(12.0);
@@ -37,8 +38,11 @@ pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
 /// Inter Medium: buttons, emphasis, headings and big numbers (`display` is kept as a name for callers).
 pub fn medium() -> FontFamily { FontFamily::Name("medium".into()) }
 pub fn display() -> FontFamily { FontFamily::Name("display".into()) }
-/// A workspace panel: flat, one tone step above the stage; panels part with the hairline egui draws between them.
-pub fn card() -> egui::Frame { egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)) }
+/// A workspace panel: a card floating on the stage (rounded, hairline lit edge, soft shadow), so the forge's heat shows between panels.
+pub fn card() -> egui::Frame {
+    egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(3)).corner_radius(CornerRadius::same(10))
+        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16))).shadow(Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(70) })
+}
 /// A slimmer card for bars (toolbar, status).
 pub fn bar_card() -> egui::Frame { card().inner_margin(egui::Margin::symmetric(10, 6)) }
 
@@ -429,4 +433,48 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; left(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); });
     });
+}
+
+// ---- the forge's heat: slow ember isolines rising from below (stage background, empty states) ----------------------------------------------
+static HEAT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Turn the moving heat lines on or off (Preferences). Off = nothing is drawn.
+pub fn set_heat(on: bool) { HEAT_ON.store(on, std::sync::atomic::Ordering::Relaxed); }
+pub fn heat_on() -> bool { HEAT_ON.load(std::sync::atomic::Ordering::Relaxed) }
+/// Contour lines of a drifting heat field over `rect`, in ember, brightest at the bottom (the fire) and gone towards the top. One mesh,
+/// marching squares on a ~24 px grid; asks for a repaint at ~25 fps while the window has focus. `strength` 1 = normal.
+pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
+    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 { return; }
+    let ctx = ui.ctx(); let (t, focused) = ctx.input(|i| (i.time as f32, i.focused));
+    if focused { ctx.request_repaint_after(std::time::Duration::from_millis(40)); }
+    let mut mesh = egui::Mesh::default(); heat_mesh(&mut mesh, rect, t, strength);
+    if !mesh.is_empty() { ui.painter().with_clip_rect(rect).add(Shape::mesh(mesh)); }
+}
+fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, t: f32, strength: f32) {
+    let cell = 24.0f32; let cols = (rect.width() / cell).ceil() as usize + 1; let rows = (rect.height() / cell).ceil() as usize + 1;
+    let (tt, rise) = (t * 0.075, t * 7.0);   // slow drift; the whole field climbs ~7 px/s like warm air
+    let field = |x: f32, y: f32| { let y = y + rise; (x * 0.0105 + tt).sin() + (y * 0.0085 - tt * 0.7).sin() + ((x + y) * 0.006 + tt * 0.4).sin() + ((x - rect.width() * 0.5).hypot(y - rect.height() * 1.1) * 0.011 - tt * 0.5).sin() * 1.4 };
+    let g: Vec<f32> = (0..=rows).flat_map(|j| (0..=cols).map(move |i| (i, j))).map(|(i, j)| field(i as f32 * cell, j as f32 * cell)).collect();
+    let at = |i: usize, j: usize| g[j * (cols + 1) + i];
+    let h = rect.height().max(1.0);
+    // alpha by height: strong near the bottom (the hearth), fading out by two thirds up
+    let alpha = |y: f32, bright: bool| { let u = ((y - rect.min.y) / h).clamp(0.0, 1.0); let k = ((u - 0.25) / 0.75).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 70.0 } else { 34.0 }) * (0.12 + 0.88 * k) * strength).min(255.0) as u8 };
+    let mut seg = |a: Pos2, b: Pos2, bright: bool| {
+        let d = b - a; let l = d.length(); if l < 0.01 { return; } let n = vec2(-d.y, d.x) / l; let w = if bright { 0.75 } else { 0.5 }; let f = w + 0.9;
+        let (ca, cb) = (alpha(a.y, bright), alpha(b.y, bright)); if ca == 0 && cb == 0 { return; }
+        let col = |al: u8| Color32::from_rgba_unmultiplied(255, 122, 46, al); let z = Color32::TRANSPARENT; let base = mesh.vertices.len() as u32;
+        for (p, c) in [(a + n * f, z), (a + n * w, col(ca)), (a - n * w, col(ca)), (a - n * f, z), (b + n * f, z), (b + n * w, col(cb)), (b - n * w, col(cb)), (b - n * f, z)] { mesh.colored_vertex(p, c); }
+        for k in 0..3u32 { mesh.add_triangle(base + k, base + k + 1, base + k + 4); mesh.add_triangle(base + k + 1, base + k + 5, base + k + 4); }
+    };
+    let levels = 9;
+    for l in 0..levels {
+        let iso = -3.2 + 6.4 * l as f32 / (levels - 1) as f32; let bright = l % 4 == 1;
+        for j in 0..rows { for i in 0..cols {
+            let (x, y) = (rect.min.x + i as f32 * cell, rect.min.y + j as f32 * cell); let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            let idx = ((a > iso) as u8) << 3 | ((b > iso) as u8) << 2 | ((c > iso) as u8) << 1 | (d > iso) as u8; if idx == 0 || idx == 15 { continue; }
+            let lerp = |x1: f32, y1: f32, x2: f32, y2: f32, v1: f32, v2: f32| { let k = (iso - v1) / if (v2 - v1).abs() < 1e-9 { 1e-9 } else { v2 - v1 }; pos2(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k) };
+            let tp = lerp(x, y, x + cell, y, a, b); let rt = lerp(x + cell, y, x + cell, y + cell, b, c); let bt = lerp(x, y + cell, x + cell, y + cell, d, c); let lf = lerp(x, y, x, y + cell, a, d);
+            match idx { 1 | 14 => seg(lf, bt, bright), 2 | 13 => seg(bt, rt, bright), 3 | 12 => seg(lf, rt, bright), 4 | 11 => seg(tp, rt, bright), 5 => { seg(tp, lf, bright); seg(bt, rt, bright); }
+                10 => { seg(tp, rt, bright); seg(lf, bt, bright); } 6 | 9 => seg(tp, bt, bright), _ => seg(tp, lf, bright) }
+        } }
+    }
 }

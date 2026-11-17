@@ -53,7 +53,7 @@ impl Tab for Unbuilt { fn id(&self) -> &'static str { self.0 } fn title(&self) -
 
 /// Remembered between runs (`prefs.json` in the data dir). Window geometry is ours alone (eframe's window persistence is off).
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
-pub struct Prefs { /** module tabs left open last time */ pub open_tabs: Vec<String>, /** no rising embers on the Kiln tab */ pub still: bool, pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>, /** 0 Godot, 1 Unity (URP), 2 Unity (Built-in): what exports target */ pub engine: u8, /** interface size, 1 = normal */ pub ui_scale: f32, pub rail_small: bool,
+pub struct Prefs { /** module tabs left open last time */ pub open_tabs: Vec<String>, /** no rising embers on the Kiln tab */ pub still: bool, /** no moving heat lines behind the panels */ pub no_heat: bool, pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>, /** 0 Godot, 1 Unity (URP), 2 Unity (Built-in): what exports target */ pub engine: u8, /** interface size, 1 = normal */ pub ui_scale: f32, pub rail_small: bool,
     /** the modules on the wall, in order */ pub wall: Vec<String>, /** per module: recent files, newest first */ pub recent_by: BTreeMap<String, Vec<String>>, /** per module: the file open when it was last left */ pub last_by: BTreeMap<String, String> }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
@@ -710,6 +710,7 @@ impl Shell {
             egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                 ui.label("Interface size"); let mut z = ctx.zoom_factor(); if ui.add(crate::theme::slider(&mut z, 0.7..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).changed() { ctx.set_zoom_factor(z); } ui.end_row();
                 ui.label("Kiln tab"); let mut on = !self.prefs.still; if ui.checkbox(&mut on, "Rising embers").on_hover_text("Small sparks drifting up from the fire on the Kiln tab").changed() { self.prefs.still = !on; } ui.end_row();
+                ui.label("Background"); let mut on = !self.prefs.no_heat; if ui.checkbox(&mut on, "Moving heat lines").on_hover_text("Faint ember lines drifting up behind the panels, like heat over a forge").changed() { self.prefs.no_heat = !on; } ui.end_row();
                 ui.label("Export for"); ui.horizontal(|ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }); ui.end_row();
             });
             ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
@@ -823,7 +824,8 @@ impl eframe::App for Shell {
         let cur = self.cur; let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); match &crashed {
+        theme::set_heat(!self.prefs.no_heat);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.8); match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         } });
