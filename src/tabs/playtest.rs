@@ -10,29 +10,39 @@ const SEVERITY: [&str; 4] = ["Low", "Normal", "High", "Blocker"];
 const STATUS: [&str; 4] = ["New", "Confirmed", "Fixed", "Won't fix"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Report { id: u32, title: String, kind: u8, severity: u8, status: u8, build: String, tester: String, steps: String, notes: String, shots: Vec<u32>, date: String, sent: bool }
-impl Default for Report { fn default() -> Self { Report { id: 0, title: String::new(), kind: 0, severity: 1, status: 0, build: String::new(), tester: String::new(), steps: String::new(), notes: String::new(), shots: vec![], date: String::new(), sent: false } } }
+struct Report { id: u32, title: String, kind: u8, severity: u8, status: u8, build: String, tester: String, steps: String, notes: String, shots: Vec<u32>, date: String, sent: bool, tags: Vec<String> }
+impl Default for Report { fn default() -> Self { Report { id: 0, title: String::new(), kind: 0, severity: 1, status: 0, build: String::new(), tester: String::new(), steps: String::new(), notes: String::new(), shots: vec![], date: String::new(), sent: false, tags: vec![] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Doc { reports: Vec<Report>, next: u32, next_shot: u32 }
 struct Shot { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 
-pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>, /** 0 open (New, Confirmed), 1 closed (Fixed, Won't fix), 2 all */ open_f: u8 }
+pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>, /** 0 open (New, Confirmed), 1 closed (Fixed, Won't fix), 2 all */ open_f: u8,
+    /** quick capture line, pictures pasted into it, focus request */ quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)> }
 pub fn new() -> Box<dyn Tab> { Box::new(Playtest::fresh()) }
 fn today() -> String { let (y, m, d) = crate::tabs::desk::today(); format!("{y:04}-{m:02}-{d:02}") }
 fn sev_col(s: u8) -> Color32 { [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)] }
 
 impl Playtest {
-    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0 } }
+    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0, quick: String::new(), quick_shots: vec![], focus_quick: false, flash: None } }
     fn cur(&mut self) -> Option<&mut Report> { let id = self.sel?; self.doc.reports.iter_mut().find(|r| r.id == id) }
     fn shown(&self) -> Vec<usize> {
         let f = self.filter.trim().to_lowercase();
         (0..self.doc.reports.len()).filter(|k| { let r = &self.doc.reports[*k]; self.kind_f.is_none_or(|x| r.kind == x) && self.status_f.is_none_or(|x| r.status == x) && (self.open_f == 2 || (r.status < 2) == (self.open_f == 0))
-            && (f.is_empty() || r.title.to_lowercase().contains(&f) || r.notes.to_lowercase().contains(&f) || r.tester.to_lowercase().contains(&f) || r.build.to_lowercase().contains(&f)) }).collect()
+            && (f.is_empty() || r.title.to_lowercase().contains(&f) || r.notes.to_lowercase().contains(&f) || r.tester.to_lowercase().contains(&f) || r.build.to_lowercase().contains(&f) || r.tags.iter().any(|t| t.to_lowercase().contains(f.trim_start_matches('#')))) }).collect()
     }
     fn add_shot(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
         let Some(id) = self.sel else { notify(Level::Info, "Pick or add a report first, then add its screenshot"); return };
         self.doc.next_shot += 1; let n = self.doc.next_shot; let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
         self.shots.insert(n, Shot { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.shots.push(n); }
+    }
+    /// Quick capture: the line typed in "Report a bug…" becomes a report with the last report's kind, severity, build and tester,
+    /// overridden by inline tokens. Returns the new report's id.
+    fn quick_add(&mut self) -> Option<u32> {
+        let r = quick_parse(&self.quick, self.doc.reports.iter().max_by_key(|r| r.id)); if r.title.is_empty() && self.quick_shots.is_empty() { return None; }
+        self.doc.next += 1; let id = self.doc.next; self.doc.reports.insert(0, Report { id, date: today(), title: if r.title.is_empty() { "Screenshot".into() } else { r.title.clone() }, ..r });
+        let keep = self.sel; self.sel = Some(id); for (w, h, px) in std::mem::take(&mut self.quick_shots) { self.add_shot(w, h, px); } self.sel = keep;
+        self.quick.clear(); if !self.shown().iter().any(|k| self.doc.reports[*k].id == id) { self.open_f = 0; self.filter.clear(); self.kind_f = None; self.status_f = None; }
+        Some(id)
     }
     fn add_shot_file(&mut self, p: &std::path::Path) -> bool { match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { self.add_shot(w, h, px); true } None => false } }
     fn markdown(&self) -> String {
@@ -64,6 +74,22 @@ impl Playtest {
     }
     fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.shots.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("pt_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
 }
+/// Parses a quick-capture line: `!high` severity (any prefix of Low/Normal/High/Blocker), `#bug #feedback #idea #crash` kind
+/// (other `#words` become tags), `@name` tester, `v0.4.2` build; the rest is the title. Missing parts come from `last`.
+fn quick_parse(line: &str, last: Option<&Report>) -> Report {
+    let mut r = Report { status: 0, ..Report::default() }; if let Some(l) = last { r.kind = l.kind; r.severity = l.severity; r.build = l.build.clone(); r.tester = l.tester.clone(); }
+    let mut words = vec![];
+    for w in line.split_whitespace() {
+        let lw = w.to_lowercase(); let rest = lw.get(1..).unwrap_or("");
+        if let Some(i) = (w.starts_with('!') && !rest.is_empty()).then(|| SEVERITY.iter().position(|s| s.to_lowercase().starts_with(rest))).flatten() { r.severity = i as u8; }
+        else if w.starts_with('#') && !rest.is_empty() { match KINDS.iter().position(|k| rest.len() >= 3 && k.to_lowercase().starts_with(rest)) { Some(i) => r.kind = i as u8, None => if !r.tags.iter().any(|t| *t == w[1..]) { r.tags.push(w[1..].to_string()); } } }
+        else if w.starts_with('@') && w.len() > 1 { r.tester = w[1..].to_string(); }
+        else if lw.len() > 1 && lw.starts_with('v') && lw[1..].starts_with(|c: char| c.is_ascii_digit()) && lw[1..].chars().all(|c| c.is_ascii_digit() || c == '.') { r.build = w[1..].to_string(); }
+        else { words.push(w); }
+    }
+    r.title = words.join(" "); r
+}
+
 impl Tab for Playtest {
     fn id(&self) -> &'static str { "playtest" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
@@ -85,20 +111,41 @@ impl Tab for Playtest {
             egui::ComboBox::from_id_salt("pt_kind").width(96.0).selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.kind_f, None, "Any kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.kind_f, Some(i as u8), *k); } });
             egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } });
         }, |ui| {
-            if theme::primary_button(ui, "plus", "New report", "A new report: what a tester told you").clicked() { self.todo.push("new"); }
+            if theme::primary_button(ui, "plus", "New report", "A new report with the full form. For speed, type in \"Report a bug…\" (N) and press Enter").clicked() { self.todo.push("new"); }
             theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
             let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
         });
         if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
+        // keyboard: N (nothing focused) or Ctrl+Shift+B jumps to quick capture
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
+        let quick_id = egui::Id::unique("pt_quick");
+        let quick_on = ctx.memory(|m| m.has_focus(quick_id));
+        let pasted: Vec<(u32, u32, Vec<u8>)> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(im) = e { Some((im.size[0] as u32, im.size[1] as u32, im.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect())) } else { None }).collect());
+        let nothing_focused = ctx.memory(|m| m.focused().is_none());
+        for (w, h, px) in pasted { if quick_on || (nothing_focused && self.sel.is_none()) { self.quick_shots.push((w, h, px)); self.focus_quick = true; } else if nothing_focused { self.add_shot(w, h, px); } }
         egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            // quick capture (Linear / GitHub quick add): type, Enter, next
+            let te = egui::TextEdit::singleline(&mut self.quick).id(quick_id).hint_text("Report a bug…").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6));
+            let resp = ui.add(te).on_hover_text("Type what happened and press Enter: it is added as an open report.\n!high / !blocker / !low = severity · #bug #idea #feedback #crash = kind · other #words = tags · @name = tester · v0.4.2 = build\nPaste a picture (Ctrl+V) to attach it · N or Ctrl+Shift+B jumps here · Esc clears");
+            if self.focus_quick { resp.request_focus(); self.focus_quick = false; }
+            if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { if let Some(id) = self.quick_add() { self.flash = Some((id, ui.input(|i| i.time))); } resp.request_focus(); }
+            if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) { self.quick.clear(); self.quick_shots.clear(); resp.surrender_focus(); }
+            if resp.has_focus() || !self.quick.is_empty() || !self.quick_shots.is_empty() {
+                let r = quick_parse(&self.quick, self.doc.reports.iter().max_by_key(|r| r.id));
+                let mut bits = vec![KINDS[r.kind as usize % 4].to_string(), SEVERITY[r.severity as usize % 4].to_string()]; if !r.build.is_empty() { bits.push(r.build.clone()); } if !r.tester.is_empty() { bits.push(format!("@{}", r.tester)); } bits.extend(r.tags.iter().map(|t| format!("#{t}")));
+                if !self.quick_shots.is_empty() { bits.push(format!("{} picture{}", self.quick_shots.len(), if self.quick_shots.len() == 1 { "" } else { "s" })); }
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Enter adds: {}", bits.join(" · "))).small().color(sev_col(r.severity).linear_multiply(1.0))); });
+            }
+            ui.add_space(4.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Press New report when a tester tells you something." } else { "No report matches the filters." }).color(theme::BONE3)); }
+                let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Type one in \"Report a bug…\" above and press Enter." } else { "No report matches the filters." }).color(theme::BONE3)); }
                 for k in shown { let r = &self.doc.reports[k]; let on = self.sel == Some(r.id);
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click()); let p = ui.painter();
-                    p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
+                    let glow = self.flash.filter(|(f, _)| *f == r.id).map(|(_, t)| (1.0 - (ui.input(|i| i.time) - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0); if glow > 0.0 { ui.ctx().request_repaint(); }
+                    p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); if glow > 0.0 { p.rect_stroke(rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); } p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
                     let clip = p.with_clip_rect(rect.shrink(4.0)); clip.text(rect.min + vec2(14.0, 16.0), egui::Align2::LEFT_CENTER, if r.title.is_empty() { "Untitled" } else { &r.title }, egui::FontId::new(14.0, theme::semibold()), if r.status >= 2 { theme::BONE3 } else { theme::BONE });
-                    clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }), egui::FontId::proportional(12.0), theme::BONE3);
+                    clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>(), egui::FontId::proportional(12.0), theme::BONE3);
                     if resp.clicked() { self.sel = Some(r.id); } ui.add_space(4.0); }
             });
         }));
@@ -119,6 +166,7 @@ impl Tab for Playtest {
                         lab(ui, "Build"); ui.add(egui::TextEdit::singleline(&mut r.build).hint_text("0.3.1").desired_width(130.0)); ui.end_row();
                         lab(ui, "Tester"); ui.add(egui::TextEdit::singleline(&mut r.tester).hint_text("Who told you").desired_width(130.0)); ui.end_row();
                         lab(ui, "Date"); ui.add(egui::TextEdit::singleline(&mut r.date).desired_width(130.0)); ui.end_row();
+                        lab(ui, "Tags"); let mut t = r.tags.join(", "); if ui.add(egui::TextEdit::singleline(&mut t).hint_text("ui, audio").desired_width(130.0)).changed() { r.tags = t.split(',').map(|x| x.trim().trim_start_matches('#').to_string()).filter(|x| !x.is_empty()).collect(); } ui.end_row();
                     });
                     ui.add_space(12.0);
                     if ui.add(egui::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" }).min_size(vec2(0.0, 26.0))).on_hover_text("Becomes a card in the Board's first column").clicked() { *act = Some("send"); }
@@ -141,11 +189,10 @@ impl Tab for Playtest {
             });
         });
         if let Some(s) = self.view { let mut open = true; if let Some(t) = self.tex(&ctx, s) { egui::Window::new("Screenshot").open(&mut open).resizable(true).default_size([900.0, 560.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } if !open { self.view = None; } }
-        if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)) { self.todo.push("paste"); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "New report (top right) adds a report; Open / Closed / All switch the list like GitHub issues; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV" }
+    fn help(&self) -> &'static str { "Report a bug… (top of the list, N or Ctrl+Shift+B): type and press Enter; !high #ui @tester v0.4.2 set severity, tags/kind, tester, build; paste a picture to attach it\nNew report (top right) opens the full form; Open / Closed / All switch the list like GitHub issues; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV" }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if self.sel.is_some() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { let ok = self.add_shot_file(p); if ok { self.rev += 1; } ok } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { return vec![]; } let mut out = vec![("reports.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (id, s) in &self.shots { out.push((format!("shot/{id}.png"), s.png.to_vec())); } out }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
@@ -155,13 +202,20 @@ impl Tab for Playtest {
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Playtest { rev, ..Playtest::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
-    fn commands(&self) -> Vec<(String, String)> { [("Add a report", "new"), ("Send open reports to Board", "sendall"), ("Export reports as Markdown", "md"), ("Export reports as CSV", "csv")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
-    fn run_command(&mut self, id: &str) { if let Some(t) = ["new", "sendall", "md", "csv"].iter().find(|t| **t == id) { self.todo.push(t); } }
+    fn commands(&self) -> Vec<(String, String)> { [("Add a report", "new"), ("Quick report (type and Enter)", "quick"), ("Send open reports to Board", "sendall"), ("Export reports as Markdown", "md"), ("Export reports as CSV", "csv")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if id == "quick" { self.focus_quick = true; } else if let Some(t) = ["new", "sendall", "md", "csv"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn quick_capture_parses_tokens_and_keeps_last_used() {
+        let mut p = Playtest::fresh(); p.quick = "Menu music cuts out !high #ui #crash @Rae v0.4.2".into(); let a = p.quick_add().unwrap();
+        let r = p.doc.reports[0].clone(); assert_eq!((r.id, r.title.as_str(), r.severity, r.kind, r.tester.as_str(), r.build.as_str(), r.status), (a, "Menu music cuts out", 2, 3, "Rae", "0.4.2", 0)); assert_eq!(r.tags, vec!["ui".to_string()]);
+        p.quick_shots.push((1, 1, vec![1, 2, 3, 255])); p.quick = "Second one #idea".into(); p.quick_add(); let r = &p.doc.reports[0];
+        assert_eq!((r.kind, r.severity, r.tester.as_str(), r.build.as_str(), r.shots.len()), (2, 2, "Rae", "0.4.2", 1)); assert!(p.sel.is_none() && p.quick.is_empty() && p.quick_shots.is_empty());
+        p.quick = "   ".into(); assert!(p.quick_add().is_none()); assert_eq!(quick_parse("!b crash", None).severity, 3);
+    }
     #[test] fn reports_filter_export_and_reach_the_board() {
         let mut p = Playtest::fresh(); p.run("new"); p.run("new"); let a = p.doc.reports[0].id; p.sel = Some(a);
         { let r = p.cur().unwrap(); r.title = "Crash in shop".into(); r.kind = 3; r.severity = 3; r.steps = "Open shop".into(); }
