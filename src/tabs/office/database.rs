@@ -104,35 +104,51 @@ impl Tab for Database {
     fn id(&self) -> &'static str { "database" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let row = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        self.book.sheets = vec![Sheet { name: "Shop items".into(), cols: row(&["Item", "Kind", "Price", "Stock", "Value", "Unlocks"]), rows: vec![row(&["Silk ribbon", "Gift", "40", "6", "=C2*D2", "Mira, chapter 2"]), row(&["Old photograph", "Key item", "0", "1", "=C3*D3", "Hal's story"]),
-            row(&["Red dress", "Outfit", "220", "1", "=C4*D4", "Gallery 4"]), row(&["Ferry ticket", "Key item", "15", "10", "=C5*D5", "Ending B"]), row(&["Whisky, 12 yr", "Gift", "65", "4", "=C6*D6", "Theo"]), row(&["Rain coat", "Outfit", "90", "2", "=C7*D7", "Gallery 2"]),
-            row(&["Total", "", "", "=SUM(D2:D7)", "=SUM(E2:E7)", ""])] }];
+        self.book.sheets = vec![Sheet { name: "Shop items".into(), cols: row(&["Item", "Kind", "Price", "Stock", "Value", "Unlocks"]), rows: vec![row(&["Silk ribbon", "Gift", "40", "6", "=C1*D1", "Mira, chapter 2"]), row(&["Old photograph", "Key item", "0", "1", "=C2*D2", "Hal's story"]),
+            row(&["Red dress", "Outfit", "220", "1", "=C3*D3", "Gallery 4"]), row(&["Ferry ticket", "Key item", "15", "10", "=C4*D4", "Ending B"]), row(&["Whisky, 12 yr", "Gift", "65", "4", "=C5*D5", "Theo"]), row(&["Rain coat", "Outfit", "90", "2", "=C6*D6", "Gallery 2"]),
+            row(&["Total", "", "", "=SUM(D1:D6)", "=SUM(E1:E6)", ""])] }];
     }
     fn title(&self) -> &'static str { "DATABASE" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("db_csv") { self.add_csv(&p); }
         if self.book.sheets.is_empty() { self.book.sheets.push(Sheet::default()); } self.sheet = self.sheet.min(self.book.sheets.len() - 1); self.sh().fix();
         let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.sel = (self.sel.0.min(nr.saturating_sub(1)), self.sel.1.min(nc - 1)); let (r, c) = self.sel;
-        egui::Panel::top("db_top").frame(theme::bar_card()).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (label, id, tip) in [("+ Row", "row", "New row under the selected one"), ("+ Column", "col", "New column right of the selected one"), ("Delete row", "delrow", ""), ("Delete column", "delcol", ""), ("Sort A→Z", "az", "Sort the rows by the selected column"), ("Sort Z→A", "za", "Sort the rows by the selected column, biggest first")] { let b = ui.button(label); let b = if tip.is_empty() { b } else { b.on_hover_text(tip) }; if b.clicked() { self.todo.push(id); } }
-                ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(130.0));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Export CSV…").on_hover_text("This sheet, with formulas turned into their results").clicked() { self.todo.push("export"); } if ui.button("Import CSV…").on_hover_text("Adds the file as a new sheet. Dropping a .csv on the window works too").clicked() { self.todo.push("import"); } });
-            });
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(format!("{}{}", col_name(c), r + 1)).monospace().color(theme::BONE2));
-                let focus = std::mem::take(&mut self.focus); let s = self.sh();
-                ui.label(egui::RichText::new("Column").color(theme::BONE3)); ui.add(egui::TextEdit::singleline(&mut s.cols[c]).hint_text("Name").desired_width(120.0)).on_hover_text("Name of the selected column");
-                ui.label(egui::RichText::new("Cell").color(theme::BONE3)); let cell = &mut s.rows[r][c]; let e = ui.add(egui::TextEdit::singleline(cell).hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2").desired_width(f32::INFINITY).font(egui::FontId::monospace(13.0)));
-                if focus { e.request_focus(); }
-                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { if r + 1 >= nr { self.todo.push("row"); } else { self.sel.0 = r + 1; } self.focus = true; }
+        // top bar (Numbers / Airtable): the sheets as tabs on the left; Export CSV (the one primary) right-most, Import beside it
+        let multi = self.book.sheets.len() > 1; let mut pick_sheet = None; let mut new_sheet = false; let mut del_sheet = false;
+        theme::top_bar(ui, "database", |ui| {
+            for i in 0..self.book.sheets.len() { let on = i == self.sheet;
+                let r = ui.add(egui::Button::new(egui::RichText::new(&self.book.sheets[i].name).font(egui::FontId::new(13.0, theme::semibold())).color(if on { theme::BONE } else { theme::BONE2 })).selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0)))
+                    .on_hover_text("Right-click to rename or delete");
+                if r.clicked() || r.secondary_clicked() { pick_sheet = Some(i); }
+                r.context_menu(|ui| { theme::section(ui, "Sheet name"); ui.add(egui::TextEdit::singleline(&mut self.book.sheets[i].name).desired_width(180.0));
+                    ui.separator(); if ui.add_enabled(multi, egui::Button::new("Delete sheet")).on_disabled_hover_text("The last sheet can't be deleted").clicked() { del_sheet = true; ui.close(); } });
+            }
+            if theme::tool_button(ui, "plus", false, "New sheet", "", "").clicked() { new_sheet = true; }
+        }, |ui| {
+            if theme::primary_button(ui, "export", "Export CSV", "This sheet as a CSV file, with formulas turned into their results").clicked() { self.todo.push("export"); }
+            if theme::quiet_button(ui, "Import CSV…", "Adds a CSV file as a new sheet. Dropping a .csv on the window works too").clicked() { self.todo.push("import"); }
+            theme::more_menu(ui, "More", |ui| {
+                let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| { if ui.add_enabled(on, egui::Button::new(t)).clicked() { self.todo.push(id); ui.close(); } };
+                item(ui, true, "Add a row under the selected one", "row"); item(ui, true, "Add a column right of the selected one", "col");
+                item(ui, nr > 1, "Delete the selected row", "delrow"); item(ui, nc > 1, "Delete the selected column", "delcol");
+                ui.separator(); item(ui, true, "New sheet", "sheet"); item(ui, multi, "Delete this sheet", "delsheet");
             });
         });
-        egui::Panel::bottom("db_sheets").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            for i in 0..self.book.sheets.len() { if ui.selectable_label(i == self.sheet, &self.book.sheets[i].name).clicked() { self.sheet = i; self.sel = (0, 0); } }
-            if ui.button("+").on_hover_text("New sheet").clicked() { self.todo.push("sheet"); }
-            ui.separator(); let multi = self.book.sheets.len() > 1; ui.add(egui::TextEdit::singleline(&mut self.sh().name).desired_width(110.0)).on_hover_text("Name of this sheet");
-            if ui.add_enabled(multi, egui::Button::new("Delete sheet")).clicked() { self.todo.push("delsheet"); }
+        if let Some(i) = pick_sheet { if i != self.sheet { self.sheet = i; self.sel = (0, 0); } } if new_sheet { self.todo.push("sheet"); } if del_sheet { self.todo.push("delsheet"); }
+        // formula bar: which cell, its column's name, its value or formula; sort and filter on the right
+        egui::Panel::top("db_formula").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 })).show(ui, |ui| { ui.horizontal(|ui| {
+            egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(format!("{}{}", col_name(c), r + 1)).monospace().color(theme::BONE)); });
+            let focus = std::mem::take(&mut self.focus); let filter = &mut self.filter; let todo = &mut self.todo; let sel = &mut self.sel; let next_focus = &mut self.focus;
+            let s = &mut self.book.sheets[self.sheet];
+            ui.add(egui::TextEdit::singleline(&mut s.cols[c]).hint_text(format!("Column {} name", col_name(c))).desired_width(130.0)).on_hover_text("Name of the selected column (the header)");
+            ui.label(egui::RichText::new("fx").italics().color(theme::BONE3));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(egui::TextEdit::singleline(filter).hint_text("Filter rows").desired_width(140.0)).on_hover_text("Shows only the rows that contain this text");
+                ui.menu_button("Sort ▾", |ui| { if ui.button(format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() { todo.push("az"); ui.close(); } if ui.button(format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() { todo.push("za"); ui.close(); } }).response.on_hover_text("Sort the rows by the selected column");
+                let cell = &mut s.rows[r][c]; let e = ui.add(egui::TextEdit::singleline(cell).hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2").desired_width(ui.available_width()).font(egui::FontId::monospace(13.0)));
+                if focus { e.request_focus(); }
+                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { if r + 1 >= nr { todo.push("row"); } else { sel.0 = r + 1; } *next_focus = true; }
+            });
         }); });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6))).show(ui, |ui| {
             // arrow keys move the selection while no text field has the keyboard
@@ -140,20 +156,33 @@ impl Tab for Database {
                 self.sel = ((r as i32 + dy).clamp(0, nr as i32 - 1) as usize, (c as i32 + dx).clamp(0, nc as i32 - 1) as usize); if ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::F2)) { self.focus = true; } }
             let s = self.sh().clone(); let f = self.filter.trim().to_lowercase();
             let rows: Vec<usize> = (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| s.shown(*r, c).to_lowercase().contains(&f))).collect();
-            let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0); let mut pick = None;
-            egui::ScrollArea::both().auto_shrink([false, false]).show_rows(ui, ch, rows.len() + 1, |ui, range| {
+            let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0); let mut pick = None; let todo = &mut self.todo; let sel = self.sel;
+            // right-click menus, as in every spreadsheet
+            let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Insert row below").clicked() { todo.push("row"); ui.close(); } if ui.add_enabled(nr > 1, egui::Button::new("Delete row")).clicked() { todo.push("delrow"); ui.close(); } };
+            let col_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Sort A→Z, 1→9").clicked() { todo.push("az"); ui.close(); } if ui.button("Sort Z→A, 9→1").clicked() { todo.push("za"); ui.close(); } ui.separator();
+                if ui.button("Insert column right").clicked() { todo.push("col"); ui.close(); } if ui.add_enabled(nc > 1, egui::Button::new("Delete column")).clicked() { todo.push("delcol"); ui.close(); } };
+            egui::ScrollArea::both().auto_shrink([false, false]).show_rows(ui, ch, rows.len() + 2, |ui, range| {
                 for i in range { ui.horizontal(|ui| {
-                    let (nrect, _) = ui.allocate_exact_size(vec2(nw, ch), egui::Sense::hover());
+                    let (nrect, nresp) = ui.allocate_exact_size(vec2(nw, ch), egui::Sense::click());
                     if i == 0 { for c in 0..nc { let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); ui.painter().rect_filled(rect, 0.0, theme::INK2);
-                        ui.painter().with_clip_rect(rect).text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) }, egui::FontId::new(12.5, theme::semibold()), if c == self.sel.1 { theme::EMBER_HI } else { theme::BONE2 }); if resp.clicked() { pick = Some((self.sel.0, c, false)); } } return; }
-                    let r = rows[i - 1]; ui.painter().text(nrect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, r + 1, egui::FontId::proportional(11.5), if r == self.sel.0 { theme::EMBER_HI } else { theme::BONE3 });
+                        ui.painter().with_clip_rect(rect).text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) }, egui::FontId::new(12.5, theme::semibold()), if c == sel.1 { theme::EMBER_HI } else { theme::BONE2 });
+                        if resp.clicked() || resp.secondary_clicked() { pick = Some((sel.0, c, false)); } resp.context_menu(|ui| col_menu(ui, todo)); }
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ch + 6.0, ch), egui::Sense::click()); ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK1 }); ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "+", egui::FontId::proportional(15.0), theme::BONE2);
+                        if resp.on_hover_text("Add a column at the end").clicked() { pick = Some((sel.0, nc - 1, false)); todo.push("col"); }
+                        return; }
+                    if i == rows.len() + 1 { let w = nc as f32 * (cw + 1.0) - 1.0; let (rect, resp) = ui.allocate_exact_size(vec2(w, ch), egui::Sense::click()); if resp.hovered() { ui.painter().rect_filled(rect, 0.0, theme::INK1); }
+                        ui.painter().text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, "+  New row", egui::FontId::proportional(13.0), if resp.hovered() { theme::BONE } else { theme::BONE3 });
+                        if resp.clicked() { pick = Some((nr - 1, sel.1, false)); todo.push("row"); } return; }
+                    let r = rows[i - 1]; ui.painter().text(nrect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, r + 1, egui::FontId::proportional(11.5), if r == sel.0 { theme::EMBER_HI } else { theme::BONE3 });
+                    if nresp.clicked() || nresp.secondary_clicked() { pick = Some((r, sel.1, false)); } nresp.context_menu(|ui| row_menu(ui, todo));
                     for c in 0..nc {
-                        let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); let on = (r, c) == self.sel; let text = s.shown(r, c);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); let on = (r, c) == sel; let text = s.shown(r, c);
                         ui.painter().rect_filled(rect, 0.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::CARD_HOVER } else { theme::INK1 });
                         let number = text.parse::<f64>().is_ok(); let col = if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::EMBER_HI } else { theme::BONE };
                         let p = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0))); if number { p.text(rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, text, font.clone(), col); } else { p.text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, text, font.clone(), col); }
                         if on { ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
-                        if resp.clicked() { pick = Some((r, c, true)); } if resp.double_clicked() { pick = Some((r, c, true)); }
+                        if resp.clicked() || resp.double_clicked() { pick = Some((r, c, true)); } if resp.secondary_clicked() { pick = Some((r, c, false)); }
+                        resp.context_menu(|ui| { row_menu(ui, todo); ui.separator(); col_menu(ui, todo); });
                     }
                 }); }
             });
@@ -162,7 +191,7 @@ impl Tab for Database {
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.book != self.seen { self.rev += 1; self.seen = self.book.clone(); }
     }
-    fn help(&self) -> &'static str { "Click a cell and type in the bar above the table; Enter goes to the next row\nArrow keys move between cells when no text field is active; Enter or F2 starts typing\nFormulas start with = and use cell names: =A1+B2*2, =SUM(A1:A9), =AVG(B1:B5), also MIN, MAX, COUNT\nSort and Delete act on the selected row or column; Filter hides rows that do not contain the text\nImport CSV adds a sheet (dropping a .csv works too); Export CSV writes the current sheet" }
+    fn help(&self) -> &'static str { "Sheets are the tabs in the top bar (+ adds one; right-click a tab to rename or delete it)\nClick a cell and type in the formula bar (fx); Enter goes to the next row. Right-click a cell, row number or column header for insert, delete and sort\nArrow keys move between cells when no text field is active; Enter or F2 starts typing\nFormulas start with = and use cell names: =A1+B2*2, =SUM(A1:A9), =AVG(B1:B5), also MIN, MAX, COUNT\nSort (formula bar) orders the rows by the selected column; Filter hides rows that do not contain the text\nExport CSV (top right) writes the current sheet; Import CSV adds a sheet (dropping a .csv works too)" }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "csv" | "tsv")) { self.add_csv(p) } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.book == Book::default() { vec![] } else { vec![("book.json".to_string(), serde_json::to_vec(&self.book).unwrap_or_default())] } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.book.clone(); self.rev += 1; self.sheet = 0; self.sel = (0, 0); }

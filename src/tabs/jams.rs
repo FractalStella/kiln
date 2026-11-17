@@ -307,7 +307,7 @@ impl Jams {
             for (n, (lab, fld)) in [("Starts", 0usize), ("Submissions close", 1), ("Voting ends", 2)].iter().enumerate() { ui.horizontal(|ui| { ui.add_sized(vec2(112.0, 22.0), egui::Label::new(soft(lab))); let ok = from_local(&self.buf[*fld]).is_some();
                 let e = ui.add_sized(vec2(132.0, 22.0), egui::TextEdit::singleline(&mut self.buf[*fld]).hint_text("YYYY-MM-DD HH:MM").text_color(if ok { theme::BONE } else { theme::EMBER_HI }));
                 if e.lost_focus() { if let Some(v) = from_local(&self.buf[*fld]) { match n { 0 => j.start = v, 1 => j.end = v, _ => j.voting = v } } }
-                let v = match n { 0 => j.start, 1 => j.end, _ => j.voting }; if v != 0 { ui.label(egui::RichText::new(nice(v)).small().color(theme::BONE3)); } }); }
+                let v = match n { 0 => j.start, 1 => j.end, _ => j.voting }; if v != 0 { ui.add(egui::Label::new(egui::RichText::new(nice(v)).small().color(theme::BONE3)).truncate()); } }); }
             ui.add_space(6.0); ui.label(head("YOUR ENTRY"));
             egui::Grid::new("jam_entry").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Game")); ui.add(egui::TextEdit::singleline(&mut j.game).hint_text("Working title").desired_width(220.0)); ui.end_row();
@@ -347,24 +347,30 @@ impl Tab for Jams {
         let ctx = ui.ctx().clone(); self.receive(); let t = now(); ctx.request_repaint_after(std::time::Duration::from_secs(30));
         for (k, m) in self.imgs.iter_mut() { if m.tex.is_none() { m.tex = Some(ctx.load_texture(format!("jam_{k}"), egui::ColorImage::from_rgba_unmultiplied([m.w as usize, m.h as usize], &m.rgba), egui::TextureOptions::LINEAR)); } }
         if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel = None; self.browse.sel = None; }
-        egui::Panel::top("jams_pages").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 6 })).show(ui, |ui| { ui.horizontal(|ui| {
-            for (n, t) in [(0u8, format!("My jams ({})", self.doc.jams.iter().filter(|j| !past(j, t)).count())), (1, "Browse jams".to_string())] { if ui.add(egui::Button::new(egui::RichText::new(t).font(egui::FontId::new(14.0, theme::semibold()))).selected(self.page == n).min_size(vec2(0.0, 30.0))).clicked() { self.page = n; } }
-            if self.page == 1 { ui.label(egui::RichText::new("Every jam on itch.io's calendar. Click one to read its rules; double-click or Add to put it in My jams").small().color(theme::BONE3)); } }); });
+        // top bar (itch.io): My jams / Browse on the left with the list filters; paste a link + Add jam (the one primary) right-most
+        let mine_n = self.doc.jams.iter().filter(|j| !past(j, t)).count(); let mut add: Option<String> = None; let mut more: Option<&'static str> = None; let has = !self.doc.jams.is_empty(); let browse = self.page == 1;
+        theme::top_bar(ui, "jams", |ui| {
+            let m = format!("My jams ({mine_n})"); theme::segmented(ui, &mut self.page, &[(0, m.as_str(), "The jams you follow, with deadlines and your entry"), (1, "Browse jams", "Every jam on itch.io's calendar")]);
+            if browse { ui.label(egui::RichText::new("Click a jam to read its rules; double-click or Add to put it in My jams").color(theme::BONE3)); }
+            else { ui.add_space(8.0); theme::segmented(ui, &mut self.show, &[(Show::Active, "Active", "Running now or about to"), (Show::Upcoming, "Upcoming", "Not started yet"), (Show::Past, "Past", "Over, or submitted and done"), (Show::All, "All", "Every jam")]);
+                egui::ComboBox::from_id_salt("jams_sort").selected_text(["By deadline", "By priority", "By start"][self.sort as usize % 3]).width(110.0).show_ui(ui, |ui| { for (n, s) in ["By deadline", "By priority", "By start"].iter().enumerate() { ui.selectable_value(&mut self.sort, n as u8, *s); } }); }
+        }, |ui| { if browse { return; }
+            let enter = ui.ctx().memory(|m| m.has_focus(egui::Id::unique("jams_link"))) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if theme::primary_button(ui, "plus", "Add jam", "Add the jam whose itch.io link is in the box (Kiln reads its dates, host, banner and rules)").clicked() || enter { add = Some(std::mem::take(&mut self.link)); }
+            theme::more_menu(ui, "More", |ui| {
+                if ui.button("Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() { more = Some("hand"); ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Refresh every jam from itch.io")).clicked() { more = Some("refreshall"); ui.close(); }
+                ui.separator(); if ui.button("Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
+            });
+            ui.add(egui::TextEdit::singleline(&mut self.link).id(egui::Id::unique("jams_link")).hint_text("Paste an itch.io jam link").desired_width((ui.available_width() - 20.0).clamp(140.0, 300.0)));
+        });
+        if let Some(l) = add { self.add(&l); }
+        match more { Some("hand") => { self.doc.next += 1; let id = self.doc.next; self.doc.jams.push(Jam { id, ..Jam::default() }); self.sel = Some(id); } Some(m @ ("refreshall" | "ics")) => self.todo.push(m), _ => {} }
         if self.page == 1 { let mine: Vec<String> = self.doc.jams.iter().map(|j| j.url.clone()).collect(); if let Some(p) = self.browse.ui(ui, &mine) { self.add_pick(p); } self.autosave(&ctx); return; }
-        egui::Panel::top("jams_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            let e = ui.add(egui::TextEdit::singleline(&mut self.link).hint_text("Paste an itch.io jam link").desired_width(280.0)); let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Add jam").clicked() || enter { let l = std::mem::take(&mut self.link); self.add(&l); }
-            if ui.button("Add by hand").on_hover_text("A jam that isn't on itch.io").clicked() { self.doc.next += 1; let id = self.doc.next; self.doc.jams.push(Jam { id, ..Jam::default() }); self.sel = Some(id); }
-            
-            ui.separator(); for (v, s) in [(Show::Active, "Active"), (Show::Upcoming, "Upcoming"), (Show::Past, "Past"), (Show::All, "All")] { ui.selectable_value(&mut self.show, v, s); }
-            ui.separator(); egui::ComboBox::from_id_salt("jams_sort").selected_text(["By deadline", "By priority", "By start"][self.sort as usize % 3]).width(110.0).show_ui(ui, |ui| { for (n, s) in ["By deadline", "By priority", "By start"].iter().enumerate() { ui.selectable_value(&mut self.sort, n as u8, *s); } });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { self.todo.push("ics"); }
-                if !self.doc.jams.is_empty() && ui.button("Refresh all").clicked() { self.todo.push("refreshall"); } });
-        }); });
         if let Some(id) = self.sel { self.detail(ui, id, t); }
         let rows = self.visible(t);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            if self.doc.jams.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(18.0, theme::semibold())).color(theme::BONE2)); ui.label(egui::RichText::new("Paste a jam link from itch.io above (for example https://itch.io/jam/godot-wild-jam-99). Kiln reads its dates, host, banner and rules,\nand guesses the theme and whether NSFW games are allowed. Or use Add by hand.").color(theme::BONE3)); }); return; }
+            if self.doc.jams.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(18.0, theme::semibold())).color(theme::BONE2)); ui.label(egui::RichText::new("Paste a jam link from itch.io in the box at the top right and press Add jam (for example https://itch.io/jam/godot-wild-jam-99).\nKiln reads its dates, host, banner and rules, and guesses the theme and whether NSFW games are allowed. Or pick one in Browse jams.").color(theme::BONE3)); }); return; }
             // what to work on now
             let live: Vec<&Jam> = self.doc.jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).collect();
             if let Some(f) = focus(&self.doc.jams, t) { let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority); let others = live.len() - 1;
