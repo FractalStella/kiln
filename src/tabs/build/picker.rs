@@ -11,7 +11,7 @@ pub struct PickHit { pub id: ObjId, pub face: Option<u32>, pub point: Vec3, pub 
 /// Ray picking against what the viewport displays: shape keys and GPU skinning are reproduced on the CPU (cached per mesh revision +
 /// deformation hash, rebuilt only when a click happens after the pose changed). `rest` = object shown undeformed (the mesh in edit mode).
 #[derive(Default)]
-pub struct Picker { bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>, bounds: HashMap<ObjId, (u64, Vec3, Vec3)>, pub rest: Option<ObjId> }
+pub struct Picker { bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>, base_bvhs: HashMap<ObjId, (u64, Arc<MeshBvh>)>, bounds: HashMap<ObjId, (u64, Vec3, Vec3)>, pub rest: Option<ObjId> }
 
 fn ray_segment_dist(o: Vec3, d: Vec3, a: Vec3, b: Vec3) -> (f32, f32) { // (distance, t along ray)
     let u = d; let v = b - a; let w = o - a; let (aa, bb, cc, dd, ee) = (u.dot(u), u.dot(v), v.dot(v), u.dot(w), v.dot(w));
@@ -20,10 +20,10 @@ fn ray_segment_dist(o: Vec3, d: Vec3, a: Vec3, b: Vec3) -> (f32, f32) { // (dist
 fn hmix(h: &mut u64, v: u64) { *h = (*h ^ v).wrapping_mul(0x100000001b3).rotate_left(5); }
 
 impl Picker {
-    pub fn invalidate(&mut self) { self.bvhs.clear(); self.bounds.clear(); }
+    pub fn invalidate(&mut self) { self.bvhs.clear(); self.base_bvhs.clear(); self.bounds.clear(); }
     /// Joint matrices (when skinned and not `rest`) and a cache key over revision, shape-key weights and those matrices.
     fn deform_key(&self, scene: &BuildScene, world: &[Mat4], i: usize) -> (u64, Option<Vec<Mat4>>) {
-        let o = &scene.objects[i]; let mut h = o.rev;
+        let o = &scene.objects[i]; let mut h = o.rev; if self.rest != Some(o.id) { hmix(&mut h, super::modifiers::sig(o, false, false)); }
         for (k, m) in o.active_morphs().enumerate() { hmix(&mut h, k as u64 + 1); hmix(&mut h, m.weight.to_bits() as u64); }
         let mats = if self.rest == Some(o.id) { None } else { scene.skin_matrices(i, world) };
         if let Some(ms) = &mats { for f in ms.iter().flat_map(|m| m.to_cols_array()) { hmix(&mut h, f.to_bits() as u64); } }
@@ -33,7 +33,9 @@ impl Picker {
     fn mesh_bvh(&mut self, scene: &BuildScene, world: &[Mat4], i: usize) -> Arc<MeshBvh> {
         let o = &scene.objects[i]; let (key, mats) = self.deform_key(scene, world, i);
         if let Some((k, b)) = self.bvhs.get(&o.id) { if *k == key { return b.clone(); } }
-        let b = Arc::new(match deformed_verts(o, mats.as_deref()) { Some(v) => { self.set_bounds(o.id, key, &v); MeshBvh::build_with(&o.mesh, &v) } None => MeshBvh::build(&o.mesh) });
+        // what the view shows: the modifier result (not for the mesh being edited, which shows and picks its cage)
+        let d = if self.rest == Some(o.id) { std::borrow::Cow::Borrowed(o) } else { super::modifiers::shown(o, false, false) }; let mods = !matches!(d, std::borrow::Cow::Borrowed(_));
+        let b = Arc::new(match deformed_verts(&d, mats.as_deref()) { Some(v) => { self.set_bounds(o.id, key, &v); MeshBvh::build_with(&d.mesh, &v) } None => { if mods { self.set_bounds(o.id, key, &d.mesh.verts); } MeshBvh::build(&d.mesh) } });
         self.bvhs.insert(o.id, (key, b.clone())); b
     }
     fn set_bounds(&mut self, id: ObjId, key: u64, v: &[[f32; 3]]) {
@@ -41,7 +43,7 @@ impl Picker {
         if v.is_empty() { mn = Vec3::ZERO; mx = Vec3::ZERO; } self.bounds.insert(id, (key, mn, mx));
     }
     fn ensure_bounds(&mut self, scene: &BuildScene, world: &[Mat4]) {
-        let keys: Vec<(usize, u64, bool)> = (0..scene.objects.len()).map(|i| { let o = &scene.objects[i]; let deformed = o.is_mesh() && (o.active_morphs().next().is_some() || (o.valid_skin().is_some() && self.rest != Some(o.id)));
+        let keys: Vec<(usize, u64, bool)> = (0..scene.objects.len()).map(|i| { let o = &scene.objects[i]; let deformed = o.is_mesh() && (o.active_morphs().next().is_some() || (self.rest != Some(o.id) && (o.valid_skin().is_some() || !o.mods.is_empty())));
             (i, if deformed { self.deform_key(scene, world, i).0 } else { o.rev }, deformed) }).collect();
         let missing: Vec<(usize, u64, bool)> = keys.into_iter().filter(|(i, k, _)| self.bounds.get(&scene.objects[*i].id).map(|b| b.0 != *k).unwrap_or(true)).collect();
         // deformed meshes: bounds of the displayed positions (computed with the BVH)
@@ -69,7 +71,7 @@ impl Picker {
                 ObjKind::Mesh => {
                     if ob.mesh.faces.is_empty() { continue; }
                     let bv = self.mesh_bvh(scene, world, i);
-                    bv.raycast(lo, ld, tmax).map(|h| PickHit { id: ob.id, face: Some(h.face), point: o + d * h.t, normal: w.transform_vector3(h.normal).normalize_or_zero(), t: h.t })
+                    bv.raycast(lo, ld, tmax).map(|h| { let face = if self.rest != Some(ob.id) && super::modifiers::sig(ob, false, false) != 0 { self.base_face(ob, lo, ld) } else { Some(h.face) }; PickHit { id: ob.id, face, point: o + d * h.t, normal: w.transform_vector3(h.normal).normalize_or_zero(), t: h.t } })
                 }
                 ObjKind::Bone => { let a = w.transform_point3(Vec3::ZERO); let b = w.transform_point3(Vec3::Y * ob.length); let (dist, t) = ray_segment_dist(o, d, a, b);
                     if dist < (0.14 * ob.length).clamp(0.05, 0.2) { Some(PickHit { id: ob.id, face: None, point: o + d * t, normal: Vec3::Y, t }) } else { None } }
@@ -103,6 +105,11 @@ impl Picker {
             if ht <= mt + (0.02 * mt).max(0.05) || (lp.cmpge(mn - pad).all() && lp.cmple(mx + pad).all()) { return Some(h); }
         }
         mesh
+    }
+    /// Face of the base mesh (the editable one) along a local ray, for objects whose view shows a modifier result: faces only exist there.
+    fn base_face(&mut self, o: &Object, lo: Vec3, ld: Vec3) -> Option<u32> {
+        let b = match self.base_bvhs.get(&o.id) { Some((k, b)) if *k == o.rev => b.clone(), _ => { let b = Arc::new(MeshBvh::build(&o.mesh)); self.base_bvhs.insert(o.id, (o.rev, b.clone())); b } };
+        b.raycast(lo, ld, f32::INFINITY).map(|h| h.face)
     }
     /// Raycast against one object only (used for paint tools / face hover on the active mesh). Uses the displayed (deformed) shape,
     /// except for `rest`, which the viewport shows undeformed.

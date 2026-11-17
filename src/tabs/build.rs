@@ -7,7 +7,7 @@ use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};
 
-pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; mod panels; mod viewport; mod scenario; mod mpaint;
+pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; pub mod modifiers; mod modpanel; mod panels; mod viewport; mod scenario; mod mpaint;
 use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
@@ -38,7 +38,7 @@ struct GDrag { d: gizmo::Drag, kind: DragKind, moved: bool, /// Moved in the cam
     free: bool }
 struct BlockSt { phase: u8, ax: usize, n: Vec3, d: f32, p0: Vec3, p1: Vec3, h: f32, room: bool }
 struct BoneSt { head: Vec3, parent: Option<ObjId>, tail: Vec3, normal: Vec3 }
-#[derive(Clone, Copy, PartialEq)] pub(crate) enum SideTab { Scene, Edit, Look }
+#[derive(Clone, Copy, PartialEq)] pub(crate) enum SideTab { Scene, Edit, Mods, Look }
 struct Snap { label: String, scene: BuildScene }
 
 pub struct BuildTab {
@@ -54,6 +54,10 @@ pub struct BuildTab {
     cut_n: u32, extrude_dist: f32, inset_t: f32, light_kind: &'static str, clip: Vec<Object>, order: (u64, Vec<(usize, usize)>), transient: HelperGeo, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     shelf_drag: Option<String>, mp: mpaint::MPaint, bevel_w: f32, selftest: u8, ghost: Option<(String, Vec<(Vec3, Vec3)>, f32)>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String, knife: Vec<Vec3>, knife_hover: Option<Vec3>, quad: bool, pane: usize, panes: [Cam; 4], iso: Option<Vec<(ObjId, bool)>>, rename: Option<String>, history: bool, list_q: String, ctrl_held: bool, pending: Option<String>, uv: uv_editor::UvState, ref_opacity: f32, grab_axis: Option<usize>, last_op: Option<tools::Modal>, soft_on: bool, soft_radius: f32, vp_ppp: f32, tweak: Option<egui::Pos2>, grab: bool, grab_req: bool, knife_press: Option<egui::Pos2>, mat_drag: Option<u32>, vp_shift: bool, modal: Option<tools::Modal>, hole: tools::HoleTool, hole_return: bool, loop_prev: Option<(((u32, u32), u64, u32), Vec<(Vec3, Vec3)>)>, subdiv_smooth: bool, col_pick: (u8, bool), merge_from: Option<u32>, merge_eps: f32, mirror_axis: usize, mirror_sym: bool, /// Shelf under the view: 0 shapes, 1 textures.
     shelf: u8,
+    /// Edges of the mesh being edited (for CPU edge picking), keyed by object and mesh revision.
+    edge_cache: Option<(ObjId, u64, Arc<Vec<emesh::Edge>>)>,
+    /// Snap moves to the vertex under the pointer instead of the grid; menu opened by a key at the pointer (0 merge, 1 extrude).
+    snap_vert: bool, popup: Option<(u8, egui::Pos2)>,
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { new_model(gpu, rs) }
@@ -63,7 +67,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
     BuildTab { kind: Kind::Model, modal_kind: GizmoMode::Translate, modal_num: String::new(), modal_axis: None, modal_lock: None, modal_confirm: false, modal_m0: Vec2::ZERO, box_next: false, hide_side: false, hide_tools: false, add_menu: None, no_menu: false, gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
         view: render::ViewOpts::default(), active_mat: None, work_y: 0.0, undo: vec![], undo_idx: 0, key: (0, 0), initialized: false, hover: Default::default(), last_hover_pos: None, gdrag: None, gizmo_hover: None, box_start: None, block: None, bone: None, painting: false,
         side: SideTab::Edit, toast: None, hud: String::new(), vp_rect: Rect::NOTHING, block_depth: 0.0, paint_color: [1.0, 0.9, 0.7], paint_radius: 1.2, paint_strength: 1.0, cut_n: 1, extrude_dist: 0.5, inset_t: 0.25, light_kind: "omni", clip: vec![],
-        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false, shelf: 0 }
+        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false, shelf: 0, edge_cache: None, snap_vert: false, popup: None }
 }
 
 impl BuildTab {
@@ -164,12 +168,15 @@ impl BuildTab {
         match &g.kind {
             DragKind::Objects(ts) => { for (id, w0, pinv) in ts { if let Some(ob) = scene.obj_mut(*id) { let local = *pinv * m * *w0; ob.set_local(local); } } scene.touch_xf(); }
             DragKind::Verts { id, vs, world, inv, part, x0, soft, soft_part } => {
-                if let Some(ob) = scene.obj_mut(*id) { let mesh = ob.mesh_mut();
+                if let Some(ob) = scene.obj_mut(*id) { let clip = modifiers::clip_axes(ob); let mesh = ob.mesh_mut();
                     for (k, &vi) in vs.iter().enumerate() { mesh.verts[vi as usize] = inv.transform_point3(m.transform_point3(world[k])).to_array(); }
                     for (vi, w0, t) in soft { let q = inv.transform_point3(w0.lerp(m.transform_point3(*w0), *t)).to_array(); mesh.verts[*vi as usize] = q; if let Some(&j) = soft_part.get(vi) { mesh.verts[j as usize] = [-q[0], q[1], q[2]]; } }
                     if let Some(part) = part { let inset: HashSet<u32> = vs.iter().copied().collect();
-                        for (k, &vi) in vs.iter().enumerate() { let p = mesh.verts[vi as usize]; match part.get(&vi) { None => { if x0[k].abs() < 1e-4 { mesh.verts[vi as usize][0] = 0.0; } } Some(&j) => { if inset.contains(&j) && x0[k] < 0.0 { continue; } mesh.verts[j as usize] = [-p[0], p[1], p[2]]; } } } } }
-                scene.touch();
+                        for (k, &vi) in vs.iter().enumerate() { let p = mesh.verts[vi as usize]; match part.get(&vi) { None => { if x0[k].abs() < 1e-4 { mesh.verts[vi as usize][0] = 0.0; } } Some(&j) => { if inset.contains(&j) && x0[k] < 0.0 { continue; } mesh.verts[j as usize] = [-p[0], p[1], p[2]]; } } } }
+                    // Mirror modifier clipping: middle vertices stay on the plane, nothing crosses it
+                    if clip.iter().any(|c| *c) { for (k, &vi) in vs.iter().enumerate() { let o0 = inv.transform_point3(world[k]); let p = &mut mesh.verts[vi as usize]; for ax in 0..3 { if clip[ax] && (o0[ax].abs() < 1e-4 || o0[ax] * p[ax] < 0.0) { p[ax] = 0.0; } } } } }
+                // positions only: GPU buffers, overlays and BVHs follow the mesh revision; the release commits a structural touch
+                scene.touch_xf();
             }
         }
     }

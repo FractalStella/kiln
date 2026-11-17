@@ -37,6 +37,7 @@ fn plain_names(scene: &BuildScene) -> HashMap<ObjId, String> {
     m
 }
 pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Result<Vec<u8>> {
+    if let Some(s) = scene.with_modifiers(true) { return export_glb_for(&s, shared, godot); }
     if let Some(s) = without_fog(scene) { return export_glb_for(&s, shared, godot); }
     let names = if godot { export_names(scene) } else { plain_names(scene) }; let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut nodes: Vec<Value> = vec![]; let mut meshes = vec![]; let mut materials: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut lights: Vec<Value> = vec![]; let mut cameras: Vec<Value> = vec![];
@@ -125,7 +126,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
 fn build_mesh_json(o: &Object, bin: &mut Bin, mat_index: &HashMap<MatId, usize>, default_mat: usize, size_fn: &dyn Fn(Option<u32>) -> (u32, u32), texel: f32) -> (Value, Vec<String>) {
     let m = &*o.mesh; let mut order: Vec<usize> = (0..m.faces.len()).collect(); order.sort_by_key(|&f| m.faces[f].m.map(|x| x as i64).unwrap_or(-1));
     let morphs: Vec<&Morph> = o.morphs.iter().filter(|mo| mo.verts.len() == m.verts.len()).collect();
-    let sm = if o.smooth { Some(SmoothNormals::new(&m.verts, m)) } else { None }; let skin = o.valid_skin();
+    let sm = if o.smooth { Some(SmoothNormals::with_cos(&m.verts, m, o.smooth_cos)) } else { None }; let skin = o.valid_skin();
     let mut prims = vec![]; let mut i = 0;
     while i < order.len() {
         let mt = m.faces[order[i]].m; let mut j = i; while j < order.len() && m.faces[order[j]].m == mt { j += 1; }
@@ -256,6 +257,7 @@ pub fn anim_props(g: &crate::texgen::anim::Graph) -> Vec<Value> {
 }
 /// Files of a Unity bundle: `<name>.glb`, `<name>.kiln.json` (Kiln's editor scripts build `<name>.prefab` from it), shaders, textures and sounds.
 pub fn unity_bundle(scene: &BuildScene, shared: &Shared, pipe: crate::unity::Pipeline) -> Result<Vec<(String, Vec<u8>)>> {
+    if let Some(s) = scene.with_modifiers(true) { return unity_bundle(&s, shared, pipe); }
     use crate::tabs::shaders::{generate_godot_shader, godot_uniforms}; use crate::unity::{shader, to_unity_pos, to_unity_rot};
     // fog walls are read from the full scene; everything below works on the scene without them, like the .glb does
     let (world, vis) = (scene.world_matrices(), scene.effective_visible()); let mut used: HashSet<String> = HashSet::new(); let mut fogs = vec![];
@@ -291,9 +293,11 @@ pub fn unity_bundle(scene: &BuildScene, shared: &Shared, pipe: crate::unity::Pip
 }
 /// The folder and engine a bundle export is for, as a Godot or Unity bundle.
 pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<Vec<(String, Vec<u8>)>> {
+    if let Some(s) = scene.with_modifiers(true) { return engine_bundle(&s, shared, dir); }
     match crate::unity::pipeline() { Some(p) => unity_bundle(scene, shared, p), None => godot_bundle(scene, shared, &crate::export::res_path(dir)) }
 }
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+    if let Some(s) = scene.with_modifiers(true) { return godot_bundle(&s, shared, res); }
     let (fog_subs, fog_tscn, fog_n) = fog_nodes(scene); let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene);
     // the project root is "res://": joined as "res:/" + "/name" (a plain trim would give "res:///name")
     let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/" } else { r } };

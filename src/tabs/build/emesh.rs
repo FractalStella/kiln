@@ -90,18 +90,20 @@ pub fn newell_raw(verts: &[P3], f: &Face) -> Vec3 {
 }
 /// "Shade smooth" corner normals (shared by the viewport and the GLB exporter): a corner averages the area-weighted normals of the faces
 /// around its vertex that are within 60 degrees of its own face (hard edges stay hard).
-pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>> }
+pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>>, cos: f32 }
 impl SmoothNormals {
-    pub fn new(verts: &[P3], m: &EMesh) -> Self {
+    pub fn new(verts: &[P3], m: &EMesh) -> Self { Self::with_cos(verts, m, None) }
+    /// `cos`: faces closer than this angle (as a cosine) blend; None = 60 degrees.
+    pub fn with_cos(verts: &[P3], m: &EMesh, cos: Option<f32>) -> Self {
         let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
         let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
         for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
-        SmoothNormals { fnr, adj }
+        SmoothNormals { fnr, adj, cos: cos.unwrap_or(0.5) }
     }
     /// Normal of the corner of face `fi` at vertex `v`; `flat` when the face is degenerate.
     pub fn corner(&self, fi: usize, v: u32, flat: [f32; 3]) -> [f32; 3] {
         let fu = self.fnr[fi].normalize_or_zero(); if fu == Vec3::ZERO { return flat; }
-        let mut acc = Vec3::ZERO; for &g in self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > 0.5 { acc += gv; } }
+        let mut acc = Vec3::ZERO; for &g in self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > self.cos { acc += gv; } }
         acc.try_normalize().unwrap_or(fu).to_array()
     }
 }

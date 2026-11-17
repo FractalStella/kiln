@@ -81,7 +81,7 @@ impl BuildTab {
     }
     fn edge_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: Pos2) -> Option<emesh::Edge> {
         let id = self.active_mesh(scene)?; if self.sel.mode != Mode::Edge { return None; } let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        let i = self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray)?; self.r.edge_of(id, i).map(|e| emesh::edge_key(e.0, e.1))
+        self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| emesh::edge_key(e.0, e.1))
     }
     /// With no mesh active, a click picks one; true means the click was used for that.
     fn click_picks_mesh(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, pressed: bool, mode: Mode) -> bool {
@@ -125,7 +125,7 @@ impl BuildTab {
         self.want_mode(scene, Mode::Vertex); let Some(p) = ptr else { return };
         if self.click_picks_mesh(scene, rect, p, pressed && hovered, Mode::Vertex) { return; } let Some(id) = self.active_mesh(scene) else { return }; if self.sel.mode != Mode::Vertex { return; }
         let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        let v = self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, 12.0 * ppp, self.view.xray); self.hover = Default::default(); self.hover.vert = v;
+        let v = self.pick_vert(scene, id, px, cur, 12.0 * ppp); self.hover = Default::default(); self.hover.vert = v;
         let onto = v.filter(|b| self.merge_from.is_some_and(|a| a != *b));
         if pressed && hovered && onto.is_none() { self.merge_from = v; return; }
         if (pressed && hovered) || released { if let (Some(a), Some(b)) = (self.merge_from, onto) {

@@ -101,13 +101,23 @@ pub struct Object {
     #[serde(default)] pub links: crate::unity::Links,
     /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
+    /// Modifier stack (see `modifiers.rs`), applied for display and export; the mesh above stays the base. Additive: absent in older projects.
+    #[serde(default)] pub mods: Vec<super::modifiers::Modifier>,
+    /// Smooth-shading angle limit as a cosine (None = 60 degrees). Set by Smooth by Angle.
+    #[serde(default)] pub smooth_cos: Option<f32>,
 }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, reference: false, engine: Default::default(), links: Default::default(), props: Default::default(),
-            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen() }
+            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen(), mods: vec![], smooth_cos: None }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
+    /// A copy without the per-vertex data (shape keys, skin weights) or modifiers: for inspectors and display copies.
+    pub fn clone_light(&self) -> Object {
+        Object { id: self.id, name: self.name.clone(), kind: self.kind, pos: self.pos, rot: self.rot, scl: self.scl, parent: self.parent, visible: self.visible, locked: self.locked, collision: self.collision, props: self.props.clone(), mesh: self.mesh.clone(),
+            light: self.light.clone(), cam: self.cam.clone(), length: self.length, sym_x: self.sym_x, smooth: self.smooth, morphs: vec![], skin: None, fog: self.fog.clone(), cutter: self.cutter, cutter_target: self.cutter_target, reference: self.reference,
+            engine: self.engine.clone(), links: self.links.clone(), rev: self.rev, mods: vec![], smooth_cos: self.smooth_cos }
+    }
     pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }
     pub fn local_matrix(&self) -> Mat4 { Mat4::from_scale_rotation_translation(Vec3::from(self.scl), self.quat(), Vec3::from(self.pos)) }
     /// Copy-on-write access to the mesh; bumps `rev` so GPU/BVH caches rebuild.

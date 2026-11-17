@@ -344,18 +344,48 @@ impl BuildTab {
     }
     fn element_under(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
         let ray = self.ray(rect, p); if self.sel.mode == Mode::Object { return self.pick_obj(scene, ray).is_some(); } let Some(id) = self.sel.active() else { return false }; let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        match self.sel.mode { Mode::Vertex => self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, 12.0 * ppp, self.view.xray).is_some(), Mode::Edge => self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray).is_some(), _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some() }
+        match self.sel.mode { Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some(), Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).is_some(), _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some() }
     }
     fn element_selected(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) -> bool {
         let ray = self.ray(rect, p); if self.sel.mode == Mode::Object { return self.pick_obj(scene, ray).is_some_and(|h| self.sel.objs.contains(&h.id)); } let Some(id) = self.sel.active() else { return false }; let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
-        match self.sel.mode { Mode::Vertex => self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, 12.0 * ppp, self.view.xray).is_some_and(|v| self.sel.verts.contains(&v)), Mode::Edge => { let e = self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray).and_then(|i| self.r.edge_of(id, i)); e.is_some_and(|e| self.sel.edges.contains(&emesh::edge_key(e.0, e.1))) } _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some_and(|f| self.sel.faces.contains(&(f as usize))) }
+        match self.sel.mode { Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).is_some_and(|v| self.sel.verts.contains(&v)), Mode::Edge => { let e = self.pick_edge(scene, id, px, cur, 9.0 * ppp); e.is_some_and(|e| self.sel.edges.contains(&emesh::edge_key(e.0, e.1))) } _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).is_some_and(|f| self.sel.faces.contains(&(f as usize))) }
+    }
+    /// Nearest visible vertex of `id` to `cur` (pixels of a `px` view) within `rad`; with x-ray a hidden one when none is visible.
+    /// CPU: projects the vertices and checks the few candidates against the mesh BVH (the old GPU id pass waited on the GPU every hover).
+    pub(super) fn pick_vert(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<u32> {
+        let o = scene.obj(id).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty())?;
+        if o.mesh.verts.len() > 400_000 { return self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, rad, self.view.xray); }
+        let w = scene.world_of(id); let size = Vec2::new(px.0 as f32, px.1 as f32); let cam = &self.cam;
+        let mut c: Vec<(f32, u32, Vec3)> = o.mesh.verts.par_iter().enumerate().filter_map(|(i, p)| { let q = w.transform_point3(emesh::v3(*p)); let (s, _, ok) = cam.project(q, size); let d = (s - cur).length(); (ok && d <= rad).then_some((d, i as u32, q)) }).collect();
+        c.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for &(_, i, q) in c.iter().take(24) { if self.visible_point(scene, id, q, size) { return Some(i); } }
+        if self.view.xray { c.first().map(|x| x.1) } else { None }
+    }
+    /// Nearest visible edge (sorted vertex pair) of `id`, as `pick_vert`.
+    pub(super) fn pick_edge(&mut self, scene: &BuildScene, id: ObjId, px: (u32, u32), cur: Vec2, rad: f32) -> Option<(u32, u32)> {
+        let o = scene.obj(id).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty())?;
+        if o.mesh.verts.len() > 400_000 { return self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, rad, self.view.xray).and_then(|i| self.r.edge_of(id, i)); }
+        let edges = match &self.edge_cache { Some((i, r, e)) if *i == id && *r == o.rev => e.clone(), _ => { let e = Arc::new(emesh::EdgeTable::build(&o.mesh).edges); self.edge_cache = Some((id, o.rev, e.clone())); e } };
+        let w = scene.world_of(id); let size = Vec2::new(px.0 as f32, px.1 as f32); let cam = &self.cam;
+        let sp: Vec<(Vec2, bool, Vec3)> = o.mesh.verts.par_iter().map(|p| { let q = w.transform_point3(emesh::v3(*p)); let (s, _, ok) = cam.project(q, size); (s, ok, q) }).collect();
+        let mut c: Vec<(f32, (u32, u32), Vec3)> = edges.par_iter().filter_map(|e| { let (a, b) = (sp[e.0 as usize], sp[e.1 as usize]); if !a.1 || !b.1 { return None; }
+            let ab = b.0 - a.0; let t = ((cur - a.0).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0); let d = (a.0 + ab * t - cur).length(); (d <= rad).then(|| (d, *e, a.2.lerp(b.2, t))) }).collect();
+        c.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for &(_, e, q) in c.iter().take(24) { let mid = (sp[e.0 as usize].2 + sp[e.1 as usize].2) * 0.5; if self.visible_point(scene, id, q, size) || self.visible_point(scene, id, mid, size) { return Some(e); } }
+        if self.view.xray { c.first().map(|x| x.1) } else { None }
+    }
+    /// True when nothing of mesh `id` lies in front of world point `q` (seen from the camera).
+    fn visible_point(&mut self, scene: &BuildScene, id: ObjId, q: Vec3, size: Vec2) -> bool {
+        let (s, _, ok) = self.cam.project(q, size); if !ok { return false; } let ndc = Vec2::new(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0);
+        let (ro, rd) = self.cam.ray(ndc, size.x / size.y.max(1.0)); let tv = (q - ro).dot(rd) / rd.length_squared().max(1e-12);
+        match self.picker.pick_object(scene, id, ro, rd) { Some(h) => h.t >= tv - (tv.abs() * 2e-3).max(1e-4), None => true }
     }
     fn update_hover(&mut self, scene: &BuildScene, rect: Rect, ppp: f32, p: egui::Pos2) {
         let Some(id) = self.sel.active() else { return }; self.hover = Default::default();
         let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
         match self.sel.mode {
-            Mode::Vertex => self.hover.vert = self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, 12.0 * ppp, self.view.xray),
-            Mode::Edge => self.hover.edge = self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray).and_then(|i| self.r.edge_of(id, i)),
+            Mode::Vertex => self.hover.vert = self.pick_vert(scene, id, px, cur, 12.0 * ppp),
+            Mode::Edge => self.hover.edge = self.pick_edge(scene, id, px, cur, 9.0 * ppp),
             Mode::Face => { let ray = self.ray(rect, p); self.hover.face = self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face); }
             Mode::Object => {}
         }
@@ -375,14 +405,14 @@ impl BuildTab {
             self.sel.set_objs(ids, scene); return;
         }
         if mods.alt { if let Some(id) = self.sel.active() { if let Some(o) = scene.obj(id) {
-            if self.sel.mode == Mode::Edge { let (px, cur) = (((rect.width() * ppp) as u32, (rect.height() * ppp) as u32), Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp)); if let Some(e) = self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray).and_then(|i| self.r.edge_of(id, i)) { let l = meshtools::edge_loop(&o.mesh, emesh::edge_key(e.0, e.1)); if !add { self.sel.clear_sub(); } self.sel.edges.extend(l); self.sel.touch(); return; } }
+            if self.sel.mode == Mode::Edge { let (px, cur) = (((rect.width() * ppp) as u32, (rect.height() * ppp) as u32), Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp)); if let Some(e) = self.pick_edge(scene, id, px, cur, 9.0 * ppp) { let l = meshtools::edge_loop(&o.mesh, emesh::edge_key(e.0, e.1)); if !add { self.sel.clear_sub(); } self.sel.edges.extend(l); self.sel.touch(); return; } }
             if self.sel.mode == Mode::Face { if let Some(h) = self.picker.pick_object(scene, id, ray.0, ray.1) { if let Some(f) = h.face { let lp = scene.world_of(id).inverse().transform_point3(h.point); let l = meshtools::face_ring(&o.mesh, f as usize, lp); if !add { self.sel.clear_sub(); } self.sel.faces.extend(l); self.sel.touch(); return; } } }
         } } }
         let Some(id) = self.sel.active() else { return }; let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
         enum K { V(u32), E((u32, u32)), F(usize) }
         let k = match self.sel.mode {
-            Mode::Vertex => self.r.pick_element(scene, id, render::PickKind::Vert, &self.cam, px, cur, 12.0 * ppp, self.view.xray).map(K::V),
-            Mode::Edge => self.r.pick_element(scene, id, render::PickKind::Edge, &self.cam, px, cur, 9.0 * ppp, self.view.xray).and_then(|i| self.r.edge_of(id, i)).map(K::E),
+            Mode::Vertex => self.pick_vert(scene, id, px, cur, 12.0 * ppp).map(K::V),
+            Mode::Edge => self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(K::E),
             _ => self.picker.pick_object(scene, id, ray.0, ray.1).and_then(|h| h.face).map(|f| K::F(f as usize)),
         };
         let Some(k) = k else {
