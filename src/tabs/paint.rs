@@ -52,6 +52,31 @@ pub struct Paint {
     status: String, start: Instant, ev_cursor: u64, pressure: Option<f32>, pen_pressure: bool,
     /// held I = momentary eyedropper: tool to return to on release, when I went down, whether a pick happened meanwhile
     spring: Option<(Tool, Instant, bool)>,
+    /// right panel's lower part: 0 Textures, 1 Adjust, 2 Animate
+    dock: u8,
+}
+
+/// Line icons for the tool column (theme::glyph has the pen, eraser and bucket; the rest are drawn here).
+fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
+    let s = EStroke::new(1.6, col); let sq = |x: f32, y: f32, w: f32| ERect::from_min_size(c + vec2(x, y), vec2(w, w));
+    match t {
+        Tool::Pencil => crate::theme::glyph(p, "pen", c, col), Tool::Eraser => crate::theme::glyph(p, "eraser", c, col), Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
+        Tool::Dither => { for (i, j) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] { p.rect_filled(sq(-6.0 + i as f32 * 4.0, -6.0 + j as f32 * 4.0, 4.0), 0.0, col); } p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle); }
+        Tool::Spray => { for (x, y) in [(-5.0, -3.0), (-1.0, -6.0), (3.0, -4.0), (-3.0, 1.0), (1.0, -1.0), (5.0, 1.0), (-5.0, 5.0), (0.0, 4.0), (4.0, 6.0)] { p.circle_filled(c + vec2(x, y), 1.1, col); } }
+        Tool::Line => { p.line_segment([c + vec2(-6.0, 6.0), c + vec2(6.0, -6.0)], s); p.circle_filled(c + vec2(-6.0, 6.0), 1.8, col); p.circle_filled(c + vec2(6.0, -6.0), 1.8, col); }
+        Tool::Rect => { p.rect_stroke(ERect::from_center_size(c, vec2(13.0, 10.0)), 1.0, s, egui::StrokeKind::Middle); }
+        Tool::Ellipse => { p.circle_stroke(c, 6.0, s); }
+        Tool::Gradient => { for i in 0..4 { p.rect_filled(ERect::from_min_size(c + vec2(-6.0 + i as f32 * 3.0, -6.0), vec2(3.0, 12.0)), 0.0, col.gamma_multiply(1.0 - i as f32 * 0.28)); } p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle); }
+        Tool::Pick => { p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], EStroke::new(2.0, col)); p.circle_filled(c + vec2(3.5, -3.5), 3.2, col); }
+        Tool::Select => { let r = ERect::from_center_size(c, vec2(13.0, 11.0)); for (a, b) in [(r.left_top(), r.right_top()), (r.right_top(), r.right_bottom()), (r.right_bottom(), r.left_bottom()), (r.left_bottom(), r.left_top())] { let n = 4; for k in 0..n { if k % 2 == 0 { let (u, v) = (k as f32 / n as f32, (k + 1) as f32 / n as f32); p.line_segment([a + (b - a) * u, a + (b - a) * v], EStroke::new(1.4, col)); } } } }
+    }
+}
+/// A tool button of the left column: same look as `theme::tool_button`, with this module's icons; the tooltip carries the key and what it does.
+fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click()); let p = ui.painter(); let hot = resp.hovered();
+    if selected { p.rect_filled(rect, 6.0, crate::theme::a_ember(30)); p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside); } else if hot { p.rect_filled(rect, 6.0, crate::theme::INK3); }
+    tool_icon(p, t, rect.center() - vec2(0.0, 0.5), if selected { crate::theme::EMBER_HI } else if hot { Color32::WHITE } else { crate::theme::BONE2 });
+    resp.on_hover_ui(|ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, crate::theme::semibold())).color(crate::theme::BONE)); ui.label(egui::RichText::new(key.to_string()).monospace().color(crate::theme::BONE3)); }); ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::BONE2)); })
 }
 
 fn c32(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
@@ -65,7 +90,7 @@ impl Paint {
         Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
-            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None }
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0 }
     }
 
     // ------------------------------------------------------------ documents / shared textures
@@ -234,61 +259,124 @@ impl Paint {
     fn draw_noise(w: i32, h: i32) -> Vec<u8> { let mut i = Img::new(w, h); i.d.chunks_mut(4).for_each(|p| p[3] = 255); i.d.chunks_mut(4).for_each(|p| p[..3].fill(128)); ops::add_noise(&mut i, 15.0, 7); i.d }
 
     // ------------------------------------------------------------ UI
-    fn left_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.heading("Textures");
-            egui::ScrollArea::vertical().id_salt("texlist").max_height(210.0).show(ui, |ui| {
-                let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
-                for (id, name, w, h) in list {
-                    let sel = self.cur == Some(id);
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-                    let bg = if sel { Color32::from_rgb(66, 53, 49) } else if resp.hovered() { Color32::from_gray(44) } else { Color32::from_gray(30) };
-                    ui.painter().rect_filled(r, 3.0, bg);
-                    if let Some((_, th)) = self.thumbs.get(&id) { let s = th.size_vec2(); let k = (36.0 / s.x.max(s.y)).min(36.0 / s.x.max(s.y)); let ir = ERect::from_center_size(pos2(r.min.x + 22.0, r.center().y), s * k); ui.painter().rect_filled(ir, 0.0, Color32::from_gray(60)); ui.painter().image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
-                    ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 5.0), egui::Align2::LEFT_TOP, &name, egui::FontId::proportional(13.0), Color32::from_gray(225));
-                    ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 22.0), egui::Align2::LEFT_TOP, format!("{w} x {h}"), egui::FontId::proportional(11.0), Color32::GRAY);
-                    if resp.clicked() { self.select_tex(id); }
-                    if resp.double_clicked() { self.dialog = Some(Dialog::Rename { id, name: name.clone() }); }
-                    resp.on_hover_text("Click to edit - double-click to rename");
-                }
-                if cx.shared.textures.is_empty() { ui.weak("No textures yet. Create one with + New or drop an image."); }
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("+ New").clicked() { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
-                if ui.add_enabled(doc.is_some(), egui::Button::new("Duplicate")).clicked() { if let Some(d) = doc.as_ref() { let name = cx.shared.texture(d.id).map_or("texture".into(), |t| format!("{}_copy", t.name)); let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &name, w, h, px); } }
-                if ui.add_enabled(doc.is_some(), egui::Button::new("Resize")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); } }
-                if ui.add_enabled(doc.is_some(), egui::Button::new("Delete")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Delete { id: d.id }); } }
-            });
-            ui.separator(); ui.heading("Tools");
-            ui.horizontal_wrapped(|ui| { for (t, name, k) in TOOLS { if ui.selectable_label(self.tool == t, format!("{name} {k}")).clicked() { self.tool = t; } } });
-            ui.separator(); ui.heading("Brush & options");
-            let o = &mut self.opts; let t = self.tool;
+    // ---- layout (Krita / Procreate): top bar = texture, undo/redo, view ... ⋯, Export PNG; left = tool column + the colour pair;
+    // over the canvas = the current tool's options; right = colour, palette, then Textures / Adjust / Animate; bottom = status.
+    fn tool_column(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            for (t, name, k) in TOOLS { if tool_btn(ui, t, self.tool == t, name, k).clicked() { self.tool = t; self.spring = None; } }
+            ui.add_space(12.0);
+            // the colour pair: primary on top, secondary behind; click swaps them
+            let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click()); let p = ui.painter();
+            let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0)); let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
+            p.rect_filled(back, 3.0, c32(self.c2)); p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+            p.rect_filled(front, 3.0, c32(self.c1)); p.rect_stroke(front, 3.0, EStroke::new(1.5, crate::theme::INK0), egui::StrokeKind::Outside);
+            if resp.on_hover_text("Primary (left mouse) and secondary (right mouse) colour. Click to swap them (X)").clicked() { self.swap_colors(); }
+        });
+    }
+    /// The strip over the canvas: the options of the current tool, then the drawing aids that apply to every tool.
+    fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let t = self.tool; let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
+            ui.label(egui::RichText::new(name).font(egui::FontId::new(13.5, crate::theme::semibold())).color(crate::theme::BONE)).on_hover_text(hint(t));
+            let o = &mut self.opts;
             if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH)).on_hover_text("[ and ] change it"); if ui.selectable_label(!o.round, "Square").clicked() { o.round = false; } if ui.selectable_label(o.round, "Round").clicked() { o.round = true; } });
+                ui.label(egui::RichText::new("Size").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
+                crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
             }
             if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
-            if t == Tool::Fill { ui.horizontal_wrapped(|ui| { ui.label("Tolerance %"); ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5)); }); }
+            if t == Tool::Fill { ui.label(egui::RichText::new("Tolerance").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %")); }
             if t == Tool::Dither {
-                egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4 (density)", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
                     ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker"); ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)"); ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines"); ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns"); });
-                if o.dpat == Dpat::Bayer { ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625).text("Density")); }
+                if o.dpat == Dpat::Bayer { ui.label(egui::RichText::new("Density").color(crate::theme::BONE2)); ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625)); }
             }
-            if t == Tool::Spray { ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0).text("Density")); }
+            if t == Tool::Spray { ui.label(egui::RichText::new("Density").color(crate::theme::BONE2)); ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0)); }
             if t == Tool::Gradient { ui.checkbox(&mut o.gdither, "Ordered dither"); }
             if t == Tool::Select { if let Some(d) = doc.as_mut() {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Copy").clicked() { self.copy_sel(d); } if ui.button("Cut").clicked() { self.copy_sel(d); self.clear_sel(d); } if ui.button("Paste").clicked() { self.paste(d); }
-                    if ui.button("Clear").clicked() { self.clear_sel(d); } if ui.button("Select all").clicked() { self.sel = Some(d.buf.full()); } if ui.button("Deselect").clicked() { self.sel = None; }
-                });
+                if ui.button("Copy").on_hover_text("Ctrl+C").clicked() { self.copy_sel(d); } if ui.button("Cut").on_hover_text("Ctrl+X").clicked() { self.copy_sel(d); self.clear_sel(d); } if ui.button("Paste").on_hover_text("Ctrl+V").clicked() { self.paste(d); }
+                if ui.button("Clear").on_hover_text("Delete").clicked() { self.clear_sel(d); } if ui.button("All").on_hover_text("Select all (Ctrl+A)").clicked() { self.sel = Some(d.buf.full()); } if ui.button("None").on_hover_text("Deselect (Esc)").clicked() { self.sel = None; }
             } }
-            ui.weak(hint(t));
-            ui.separator(); ui.heading("Image file");
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Import image…").clicked() { super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])); }
-                if let Some(p) = super::fd::take("paint_img") { self.start_import(&p); }
-                if ui.add_enabled(doc.is_some(), egui::Button::new("Export PNG")).clicked() { if let Some(d) = doc.as_ref() { let n = cx.shared.texture(d.id).map_or("texture".to_string(), |t| t.name.clone()); self.export_png(d, &n); } }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.checkbox(&mut self.pen_pressure, "Pressure").on_hover_text("Brush size follows touch/pen force when the windowing system reports it");
+                ui.checkbox(&mut self.opts.wrap, "Wrap").on_hover_text("Strokes that leave one edge come back on the other, for tiling textures");
+                ui.checkbox(&mut self.opts.sym_y, "Mirror Y").on_hover_text("Draw the same upside down");
+                ui.checkbox(&mut self.opts.sym_x, "Mirror X").on_hover_text("Draw the same on the other half");
             });
-            ui.weak("Drop an image onto the window to import it as a new texture.");
+        });
+    }
+    fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
+            match doc.as_ref() {
+                Some(d) => { if ui.add(egui::Label::new(egui::RichText::new(&name).font(egui::FontId::new(15.0, crate::theme::semibold())).color(crate::theme::BONE)).sense(Sense::click())).on_hover_text("Double-click to rename").double_clicked() { self.dialog = Some(Dialog::Rename { id: d.id, name: name.clone() }); }
+                    ui.label(egui::RichText::new(format!("{} × {}", d.buf.w, d.buf.h)).color(crate::theme::BONE3)); }
+                None => { ui.label(egui::RichText::new("No texture").color(crate::theme::BONE3)); }
+            }
+            if let Some(d) = doc.as_mut() {
+                ui.separator();
+                ui.add_enabled_ui(d.buf.can_undo(), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
+                ui.add_enabled_ui(d.buf.can_redo(), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
+                ui.separator();
+                ui.checkbox(&mut self.opts.grid, "Grid").on_hover_text("Pixel grid (H)");
+                if ui.checkbox(&mut self.opts.tile, "Tile 3×3").on_hover_text("See the texture repeated, to check seams (T)").changed() { self.fit_pending = true; }
+                if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() { self.fit_pending = true; }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let has = doc.is_some();
+                if ui.add_enabled_ui(has, |ui| crate::theme::primary_button(ui, "export", "Export PNG", "Save this texture as a PNG file")).inner.clicked() { if let Some(d) = doc.as_ref() { self.export_png(d, if name.is_empty() { "texture" } else { &name }); } }
+                let id = doc.as_ref().map(|d| d.id); let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
+                let mut act: Option<&'static str> = None;
+                crate::theme::more_menu(ui, "More", |ui| {
+                    if ui.button("Import image…").on_hover_text("As a new texture or into this one. Dropping an image on the window works too").clicked() { act = Some("import"); ui.close(); }
+                    ui.separator();
+                    ui.add_enabled_ui(has, |ui| {
+                        if ui.button("Rename…").clicked() { act = Some("rename"); ui.close(); }
+                        if ui.button("Resize…").clicked() { act = Some("resize"); ui.close(); }
+                        if ui.button("Duplicate").clicked() { act = Some("dup"); ui.close(); }
+                        if ui.button("Delete texture…").clicked() { act = Some("delete"); ui.close(); }
+                        ui.separator();
+                        if ui.button("Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked() { act = Some("generate"); ui.close(); }
+                    });
+                    if ui.add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes")).on_hover_text("Open the node graph of this texture's animation (pick an effect under Animate first)").on_disabled_hover_text("Pick an effect under Animate (right panel) first").clicked() { act = Some("nodes"); ui.close(); }
+                });
+                match (act, id) {
+                    (Some("import"), _) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
+                    (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
+                    (Some("resize"), Some(_)) => if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); },
+                    (Some("dup"), Some(_)) => if let Some(d) = doc.as_ref() { let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &format!("{name}_copy"), w, h, px); },
+                    (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
+                    (Some("generate"), Some(id)) => { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); }
+                    (Some("nodes"), Some(id)) => if let Some(g) = g { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); },
+                    _ => {}
+                }
+            });
+        });
+    }
+    fn texture_list(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
+        for (id, name, w, h) in list {
+            let sel = self.cur == Some(id);
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+            ui.painter().rect_filled(r, 5.0, if sel { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::CARD_HOVER } else { crate::theme::CARD });
+            if let Some((_, th)) = self.thumbs.get(&id) { let s = th.size_vec2(); let k = 32.0 / s.x.max(s.y); let ir = ERect::from_center_size(pos2(r.min.x + 22.0, r.center().y), s * k); ui.painter().rect_filled(ir, 0.0, Color32::from_gray(60)); ui.painter().image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+            ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 5.0), egui::Align2::LEFT_TOP, &name, egui::FontId::proportional(13.0), crate::theme::BONE);
+            ui.painter().text(pos2(r.min.x + 46.0, r.min.y + 22.0), egui::Align2::LEFT_TOP, format!("{w} × {h}"), egui::FontId::proportional(11.0), crate::theme::BONE3);
+            if resp.clicked() { self.select_tex(id); }
+            if resp.double_clicked() { self.dialog = Some(Dialog::Rename { id, name: name.clone() }); }
+            resp.on_hover_text("Click to edit, double-click to rename");
+        }
+        if cx.shared.textures.is_empty() { ui.label(egui::RichText::new("No textures yet. Make one with + New, or drop an image on the window.").color(crate::theme::BONE3)); }
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("+ New").clicked() { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
+            if ui.add_enabled(doc.is_some(), egui::Button::new("Duplicate")).clicked() { if let Some(d) = doc.as_ref() { let name = cx.shared.texture(d.id).map_or("texture".into(), |t| format!("{}_copy", t.name)); let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &name, w, h, px); } }
+            if ui.add_enabled(doc.is_some(), egui::Button::new("Resize…")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); } }
+            if ui.add_enabled(doc.is_some(), egui::Button::new("Delete…")).clicked() { if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Delete { id: d.id }); } }
         });
     }
 
@@ -303,36 +391,35 @@ impl Paint {
     }
 
     fn right_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let id = doc.as_ref().map(|d| d.id);
-                if ui.add_enabled(id.is_some(), egui::Button::new("Generate…")).on_hover_text("Open Generate with this texture as the starting point").clicked() { if let Some(id) = id { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); } }
-                let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
-                if ui.add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes")).on_hover_text("Open the node graph of this texture's animation in the Anim nodes tab (pick an effect below first)").clicked() { if let (Some(g), Some(id)) = (g, id) { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); } }
+        crate::theme::section(ui, "Colour");
+        let mut c1 = self.c1; let mut c2 = self.c2;
+        ui.horizontal(|ui| { if ui.color_edit_button_srgb(&mut c1).on_hover_text("Primary colour (left mouse)").changed() { self.set_color(1, c1); }
+            let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(68.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
+            if ui.small_button("Swap").on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); } });
+        ui.horizontal(|ui| { if ui.color_edit_button_srgb(&mut c2).on_hover_text("Secondary colour (right mouse)").changed() { self.set_color(2, c2); }
+            let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(68.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
+        if !self.recent.is_empty() { let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); } }
+        crate::theme::section(ui, "Palette");
+        let (p, rem) = Self::swatches(ui, &self.palette.clone(), true); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); }
+        ui.horizontal(|ui| {
+            if ui.small_button("+").on_hover_text("Add the primary colour. Click a swatch = primary, right-click = secondary, Shift+click = remove").clicked() { self.palette.push(self.c1); }
+            egui::ComboBox::from_id_salt("palpreset").selected_text("Presets…").width(90.0).show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
+            crate::theme::more_menu(ui, "More palette actions", |ui| {
+                if ui.button("Import palette…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); ui.close(); }
+                if ui.button("Export palette…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); ui.close(); }
+                if ui.button("Clear palette").clicked() { self.palette.clear(); ui.close(); }
+                ui.separator();
+                ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
             });
-            egui::CollapsingHeader::new("Animate this texture").default_open(true).show(ui, |ui| self.anim_panel(ui, cx, doc.as_ref()));
-            egui::CollapsingHeader::new("Color").default_open(true).show(ui, |ui| {
-                let mut c1 = self.c1; let mut c2 = self.c2;
-                ui.horizontal_wrapped(|ui| { ui.label("Primary"); if ui.color_edit_button_srgb(&mut c1).changed() { self.set_color(1, c1); }
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.hex1).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex1) { Some(c) => self.set_color(1, c), None => self.hex1 = ops::rgb2hex(self.c1) } }
-                    if ui.button("Swap (X)").clicked() { self.swap_colors(); } });
-                ui.horizontal_wrapped(|ui| { ui.label("Secondary"); if ui.color_edit_button_srgb(&mut c2).changed() { self.set_color(2, c2); }
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.hex2).desired_width(72.0)); if r.lost_focus() { match ops::hex2rgb(&self.hex2) { Some(c) => self.set_color(2, c), None => self.hex2 = ops::rgb2hex(self.c2) } } });
-                ui.weak("Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false); if let Some((n, c)) = p { self.set_color(n, c); }
-            });
-            egui::CollapsingHeader::new("Palette").default_open(true).show(ui, |ui| {
-                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets…").show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
-                let (p, rem) = Self::swatches(ui, &self.palette.clone(), true); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); }
-                ui.weak("Click = primary - Right = secondary - Shift = remove");
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("+ Primary").clicked() { self.palette.push(self.c1); } if ui.button("Clear").clicked() { self.palette.clear(); }
-                    if ui.button("Import…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); }
-                    if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colors found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
-                    if ui.button("Export…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); }
-                });
-                ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colors ")); if ui.button("Extract from texture").clicked() { if let Some(d) = doc.as_ref() { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } } });
-            });
-            egui::CollapsingHeader::new("Adjust colors").default_open(false).show(ui, |ui| self.adjust_panel(ui, doc.as_mut()));
+        });
+        if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colors found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
+        ui.add_space(8.0);
+        if let Some(i) = crate::theme::tab_bar(ui, &["Textures", "Adjust", "Animate"], self.dock as usize) { self.dock = i as u8; }
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.dock {
+            1 => self.adjust_panel(ui, doc.as_mut()),
+            2 => self.anim_panel(ui, cx, doc.as_ref()),
+            _ => self.texture_list(ui, cx, doc),
         });
     }
 
@@ -389,20 +476,8 @@ impl Paint {
         if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
         if qa.kind != Kind::None { ui.label(format!("Applied to \"{name}\".")); }
+        if qa.kind != Kind::None && ui.button("Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked() { if let Some(g) = qa.graph_json() { mailbox::post("nodes", "graph", serde_json::json!({"texture": d.id, "graph": g}).to_string()); request_tab("nodes"); } }
         if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
-    }
-
-    fn top_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.opts.grid, "Grid"); if ui.checkbox(&mut self.opts.tile, "Tile 3x3").changed() { self.fit_pending = true; }
-            ui.checkbox(&mut self.pen_pressure, "Pen pressure").on_hover_text("Brush size follows touch/pen force when the windowing system reports it (egui exposes force on touch events only; tilt is not available)");
-            ui.checkbox(&mut self.opts.wrap, "Wrap draw"); ui.checkbox(&mut self.opts.sym_x, "Mirror X"); ui.checkbox(&mut self.opts.sym_y, "Mirror Y");
-            // wraps to a second row on narrow windows instead of painting over the checkboxes; size + zoom live in the status bar
-            if let Some(d) = doc.as_mut() { ui.separator();
-                if ui.button("Fit").clicked() { self.fit_pending = true; }
-                if ui.add_enabled(d.buf.can_undo(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.undo(d); }
-                if ui.add_enabled(d.buf.can_redo(), egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { self.redo(d); } }
-        });
     }
 
     fn status_bar(&self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
@@ -628,10 +703,12 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);
-        egui::Panel::left("paint_left").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_panel(ui, cx, &mut doc)));
-        egui::Panel::right("paint_right").default_size(260.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right_panel(ui, cx, &mut doc)));
-        egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, &mut doc));
+        if let Some(p) = super::fd::take("paint_img") { self.start_import(&p); }
+        egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
         egui::Panel::bottom("paint_status").frame(crate::theme::card()).show(ui, |ui| self.status_bar(ui, cx, doc.as_ref()));
+        egui::Panel::left("paint_tools").exact_size(46.0).resizable(false).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8))).show(ui, |ui| self.tool_column(ui));
+        egui::Panel::right("paint_right").default_size(250.0).size_range(220.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.right_panel(ui, cx, &mut doc)));
+        egui::Panel::top("paint_opts").frame(crate::theme::bar_card().fill(crate::theme::INK0)).show(ui, |ui| self.tool_options(ui, &mut doc));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc));
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc { self.docs.insert(d.id, d); }

@@ -20,6 +20,9 @@ const UNDO_MAX: usize = 60;
 
 pub fn new(_g: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(FontTab::default()) }
 
+/// The three views of the tab (see the layout note above `top_bar`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View { Glyphs, Draw, Paper }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool { Pen, Nib, Brush, Eraser, Fill, Move }
 const TOOLS: [(Tool, &str, &str, &str, &str); 6] = [
@@ -68,13 +71,14 @@ pub struct FontTab {
     pen: Option<Pen>, moving: Option<(Vec<u8>, Pos2)>, undo: Vec<Edit>, redo: Vec<Edit>, clip: Option<Vec<u8>>,
     canvas: Option<egui::TextureHandle>, canvas_for: Option<(char, u64)>, thumbs: HashMap<char, Thumb>,
     preview: String, preview_px: f32, only_missing: bool, list_missing: bool, faint: bool, threshold: f32, todo: Vec<&'static str>, lig_new: String,
+    view: View, info_open: bool,
 }
 impl Default for FontTab {
     fn default() -> Self {
         FontTab { doc: Doc::default(), doc_seen: Doc::default(), masks: HashMap::new(), grev: HashMap::new(), rev: 0, sections: vec![], list: vec![], sel: 'A',
             tool: Tool::Pen, size: 34.0, nib_deg: 40.0, steady: 0.35, guide_letter: true, pen_pressure: true, pressure: None,
             pen: None, moving: None, undo: vec![], redo: vec![], clip: None, canvas: None, canvas_for: None, thumbs: HashMap::new(),
-            preview: "The quick brown fox jumps over the lazy dog 0123456789".into(), preview_px: 56.0, only_missing: false, list_missing: false, faint: false, threshold: 0.55, todo: vec![], lig_new: String::new() }
+            preview: "The quick brown fox jumps over the lazy dog 0123456789".into(), preview_px: 56.0, only_missing: false, list_missing: false, faint: false, threshold: 0.55, todo: vec![], lig_new: String::new(), view: View::Glyphs, info_open: false }
     }
 }
 
@@ -140,6 +144,18 @@ fn thumb_image(m: &[u8]) -> egui::ColorImage {
 }
 fn full_image(m: Option<&Vec<u8>>) -> egui::ColorImage {
     match m { Some(m) => egui::ColorImage::new([CELL, CELL], m.iter().map(|a| Color32::from_rgba_premultiplied(*a, *a, *a, *a)).collect()), None => egui::ColorImage::filled([CELL, CELL], Color32::TRANSPARENT) }
+}
+/// "12 / 62 drawn" with a thin bar under it, for the top bar.
+fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(92.0, 28.0), Sense::hover()); let p = ui.painter();
+    p.text(pos2(rect.left(), rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{done} / {total} drawn"), egui::FontId::proportional(12.0), theme::BONE2);
+    let bar = Rect::from_min_size(pos2(rect.left(), rect.bottom() - 7.0), vec2(rect.width(), 3.0)); p.rect_filled(bar, 1.5, theme::INK3);
+    if total > 0 { p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 1.5, theme::EMBER_HI); }
+    resp.on_hover_text("Characters drawn, of all the characters the font covers");
+}
+/// A labelled number in font units, value on the right.
+fn metric(ui: &mut egui::Ui, label: &str, v: &mut i16, range: std::ops::RangeInclusive<i16>, tip: &str) {
+    ui.horizontal(|ui| { ui.label(egui::RichText::new(label).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(theme::drag_value(v).range(range).speed(2.0)).on_hover_text(tip); }); });
 }
 fn slug(name: &str) -> String { let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect(); let s = s.trim_matches('-').to_string(); if s.is_empty() { "font".into() } else { s } }
 
@@ -292,7 +308,7 @@ impl FontTab {
             }
         }
         if !edit.is_empty() { self.undo.push(edit); if self.undo.len() > UNDO_MAX { self.undo.remove(0); } self.redo.clear(); if let Some(c) = touched.first() { self.sel = *c; }
-            notify(Level::Success, format!("Imported {total} {} (Ctrl+Z undoes the import)", if total == 1 { "character" } else { "characters" })); }
+            self.view = View::Glyphs; notify(Level::Success, format!("Imported {total} {} (Ctrl+Z undoes the import)", if total == 1 { "character" } else { "characters" })); }
     }
     /// Make every missing accented letter whose base letter and accent mark are both drawn. Returns how many were made.
     fn build_accents(&mut self) -> usize {
@@ -314,6 +330,7 @@ impl FontTab {
             "import" => fd::pick_many("font_pages", || rfd::FileDialog::new().set_title("Filled-in template pages (scans, photos or edited PNGs)").add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
             "fallback" => fd::pick("font_fallback", || rfd::FileDialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])),
             "accents" => { let n = self.build_accents(); if n == 0 { notify(Level::Warn, "Nothing to build. Draw the base letters and the accent marks first (turn on the \"Accent marks\" set), and turn on a set with accented letters"); } else { notify(Level::Success, format!("Built {n} accented {}. Each one can be touched up like any other character", if n == 1 { "letter" } else { "letters" })); } }
+            "undo" => self.step(true), "redo" => self.step(false),
             "clear" => { if self.masks.contains_key(&self.sel) { self.checkpoint(&[self.sel]); self.set_mask(self.sel, None); } }
             "copy" => { self.clip = self.masks.get(&self.sel).cloned(); }
             "paste" => { if let Some(m) = self.clip.clone() { self.checkpoint(&[self.sel]); self.set_mask(self.sel, Some(m)); } }
@@ -329,15 +346,19 @@ impl FontTab {
         if hit(M::COMMAND | M::SHIFT, Key::Z) || hit(M::COMMAND, Key::Y) { self.step(false); } else if hit(M::COMMAND, Key::Z) { self.step(true); }
         let (copy, paste) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::Copy)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))));
         if copy { self.run("copy"); } if paste { self.run("paste"); }
-        for (dx, dy, k) in [(-4, 0, Key::ArrowLeft), (4, 0, Key::ArrowRight), (0, -4, Key::ArrowUp), (0, 4, Key::ArrowDown)] {
+        if self.view == View::Paper { return; }
+        if self.view == View::Glyphs && hit(M::NONE, Key::Enter) { self.view = View::Draw; }
+        let draw = self.view == View::Draw;
+        if draw { for (dx, dy, k) in [(-4, 0, Key::ArrowLeft), (4, 0, Key::ArrowRight), (0, -4, Key::ArrowUp), (0, 4, Key::ArrowDown)] {
             if hit(M::SHIFT, k) { if let Some(m) = self.masks.get(&self.sel) { let n = shift(m, dx, dy); self.checkpoint(&[self.sel]); self.set_mask(self.sel, Some(n)); } }
-        }
+        } }
         let at = self.list.iter().position(|c| *c == self.sel).unwrap_or(0);
         if hit(M::NONE, Key::ArrowRight) || hit(M::NONE, Key::ArrowDown) { if let Some(c) = self.list.get(at + 1) { self.sel = *c; } }
         if hit(M::NONE, Key::ArrowLeft) || hit(M::NONE, Key::ArrowUp) { if at > 0 { self.sel = self.list[at - 1]; } }
+        if hit(M::NONE, Key::Delete) { self.run("clear"); }
+        if !draw { return; }
         for (t, _, _, key, _) in TOOLS { if let Some(k) = Key::from_name(key) { if hit(M::NONE, k) { self.tool = t; } } }
         if hit(M::NONE, Key::OpenBracket) { self.size = (self.size / 1.15).max(4.0); } if hit(M::NONE, Key::CloseBracket) { self.size = (self.size * 1.15).min(160.0); }
-        if hit(M::NONE, Key::Delete) { self.run("clear"); }
     }
     fn nib(&self, pen: &Pen) -> (f32, f32, f32) {
         let press = match (self.pen_pressure, self.pressure) { (true, Some(p)) => 0.3 + 0.7 * p.clamp(0.0, 1.0), _ => 1.0 }; let r = self.size * 0.5 * press;
@@ -370,181 +391,378 @@ impl FontTab {
     }
 
     // ------------------------------------------------------------------------------------------------------------ panels
+    // Layout (modelled on Glyphs / Calligraphr): a top bar with the font name, the three views and Export; the views are
+    //   Characters  = sets the font covers (left) + the big glyph grid (drawn vs not drawn) + the type-test line (bottom)
+    //   Draw        = tool strip (left) + tool options over a big canvas + this character and a small grid to hop (right) + type test
+    //   Print & scan = the paper template as three numbered steps
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            for (t, icon, title, key, desc) in TOOLS { if theme::tool_button(ui, icon, self.tool == t, title, key, desc).clicked() { self.tool = t; } }
-            ui.spacing_mut().item_spacing.x = 8.0; ui.separator();
-            ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.step(true); } });
-            ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.step(false); } });
-            ui.separator();
-            if !matches!(self.tool, Tool::Fill | Tool::Move) {
-                ui.label("Size"); ui.add(theme::slider(&mut self.size, 4.0..=160.0).logarithmic(true).fixed_decimals(0)).on_hover_text("Stroke width. [ and ] change it");
-                if self.tool == Tool::Nib { ui.label("Angle"); ui.add(theme::slider(&mut self.nib_deg, 0.0..=90.0).fixed_decimals(0).suffix("°")).on_hover_text("How the flat nib is held: 0 is flat, 90 is upright"); }
-                ui.label("Steady"); ui.add(theme::slider(&mut self.steady, 0.0..=0.9).show_value(false)).on_hover_text("Smooths a shaky hand: the line follows the pointer more slowly");
-            }
-            ui.checkbox(&mut self.guide_letter, "Guide letter").on_hover_text("Show the character faintly behind the drawing, to trace or to judge proportions. It is not part of the font");
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text("Font name").desired_width(150.0).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("The font's name, as it will show in font menus");
+            theme::segmented(ui, &mut self.view, &[
+                (View::Glyphs, "Characters", "Every character of the font at a glance: what is drawn and what is left"),
+                (View::Draw, "Draw", "Draw the selected character with a pen, nib or brush"),
+                (View::Paper, "Print & scan", "Print boxes, fill them in by hand, scan them back"),
+            ]);
+            let (done, total) = (self.drawn(&self.list), self.list.len());
+            ui.add_space(4.0); progress(ui, done, total);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Export font…").strong().color(Color32::WHITE)).fill(theme::ACTION_FILL)).on_hover_text("Save a .ttf that installs like any font and works in Godot, Unity and on the web").clicked() { self.todo.push("ttf"); }
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let r = theme::primary_button(ui, "export", "Export font", "Save a .ttf that installs like any font and works in Godot, Unity and on the web");
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.export_sheet(ui));
+                let has_layouts = !self.doc.layouts.is_empty(); let mut want: Option<&'static str> = None; let mut pressure = self.pen_pressure;
+                theme::more_menu(ui, "More", |ui| {
+                    if ui.button("Save template pages…").clicked() { want = Some("template"); ui.close(); }
+                    if ui.add_enabled(has_layouts, egui::Button::new("Import filled pages…")).on_disabled_hover_text("Save template pages from this project first").clicked() { want = Some("import"); ui.close(); }
+                    ui.separator();
+                    if ui.button("Build missing accented letters").clicked() { want = Some("accents"); ui.close(); }
+                    if ui.button("Clear this character").on_hover_text("Delete").clicked() { want = Some("clear"); ui.close(); }
+                    ui.separator();
+                    ui.checkbox(&mut pressure, "Pen pressure").on_hover_text("Stroke width follows pen force when the tablet reports it");
+                });
+                self.pen_pressure = pressure; if let Some(w) = want { self.todo.push(w); }
+                if theme::quiet_button(ui, "Font info", "Spacing and guide-line heights for the whole font").clicked() { self.info_open = !self.info_open; }
+                ui.add_space(4.0);
+                ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
+                ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.todo.push("undo"); } });
             });
         });
     }
-    fn left_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add(egui::TextEdit::singleline(&mut self.doc.name).hint_text("Font name").desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold())));
-        let (done, total) = (self.drawn(&self.list), self.list.len());
-        ui.add_space(2.0);
-        ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{done} of {total} drawn")).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.checkbox(&mut self.list_missing, "To do").on_hover_text("Only list the characters that are not drawn yet"); }); });
-        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover()); ui.painter().rect_filled(bar, 2.0, theme::INK3);
-        if total > 0 { ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 2.0, theme::EMBER_HI); }
-        ui.add_space(4.0);
-        egui::CollapsingHeader::new("Character sets").id_salt("font_sets").default_open(false).show(ui, |ui| {
-            // (group, tick everything in it or nothing)
-            let mut bulk: Option<(&str, bool)> = None;
-            egui::ScrollArea::vertical().id_salt("font_sets_scroll").max_height(270.0).show(ui, |ui| {
-                let mut group = "";
-                for s in chars::SETS {
-                    if s.group != group {
-                        if !group.is_empty() { ui.add_space(6.0); } group = s.group;
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(group).small().color(theme::BONE3));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(8.0); if ui.small_button("None").clicked() { bulk = Some((group, false)); } if ui.small_button("All").clicked() { bulk = Some((group, true)); } });
-                        });
-                    }
-                    let mut on = self.doc.sets.iter().any(|x| x == s.id); let n = s.chars.chars().count();
-                    if ui.checkbox(&mut on, format!("{}  ({n})", s.name)).on_hover_text(s.chars).changed() { if on { self.doc.sets.push(s.id.to_string()); } else { self.doc.sets.retain(|x| x != s.id); } }
-                }
+    /// Everything about the exported file, behind the Export button.
+    fn export_sheet(&mut self, ui: &mut egui::Ui) {
+        ui.set_width(310.0);
+        ui.label(egui::RichText::new("Export font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+        let n = self.masks.len();
+        ui.label(egui::RichText::new(format!("{}.ttf · {n} drawn {}", slug(&self.doc.name), if n == 1 { "character" } else { "characters" })).color(theme::BONE2));
+        theme::section(ui, "Designer");
+        ui.add(egui::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY));
+        theme::section(ui, "Outlines");
+        let mut s = self.doc.smooth as i32;
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Smoothing").color(theme::BONE2)); if ui.add(theme::slider(&mut s, 0..=4)).on_hover_text("How much the traced outlines are smoothed. 0 keeps every wobble, 4 irons scans out").changed() { self.doc.smooth = s as u8; } });
+        theme::section(ui, "Characters you did not draw");
+        ui.checkbox(&mut self.doc.fallback, "Fill in from a fallback font").on_hover_text("Characters you have not drawn are borrowed from another font instead of showing an empty box. Your own drawings always win");
+        if self.doc.fallback {
+            ui.radio_value(&mut self.doc.fallback_all, false, "Only my character sets").on_hover_text("The ticked sets, extra characters and ligature letters");
+            ui.radio_value(&mut self.doc.fallback_all, true, "Everything the fallback has").on_hover_text("Every character the fallback font knows: a few thousand, so the file gets bigger");
+            let own = !self.doc.fallback_font.is_empty(); let shown = if own { std::path::Path::new(&self.doc.fallback_font).file_name().map_or_else(|| self.doc.fallback_font.clone(), |n| n.to_string_lossy().into_owned()) } else { "Built-in (Inter, Noto Emoji)".to_string() };
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(shown).color(theme::BONE2)).on_hover_text(if own { self.doc.fallback_font.as_str() } else { "Inter for letters and symbols, Noto Emoji for emoji" });
+                if ui.small_button("Choose…").on_hover_text("Use a .ttf or .otf of your own first; anything it lacks still comes from the built-in one. Colour emoji fonts made of pictures cannot be used").clicked() { self.todo.push("fallback"); }
+                if own && ui.small_button("Built-in").clicked() { self.doc.fallback_font.clear(); }
             });
-            if let Some((g, on)) = bulk { for s in chars::SETS.iter().filter(|s| s.group == g) { self.doc.sets.retain(|x| x != s.id); if on { self.doc.sets.push(s.id.to_string()); } } }
-            ui.add_space(2.0); ui.label(egui::RichText::new("Extra characters").color(theme::BONE2));
-            ui.add(egui::TextEdit::singleline(&mut self.doc.custom).hint_text("Type or paste any others").desired_width(f32::INFINITY)).on_hover_text("Anything not covered above: other alphabets, more emoji, game icons mapped to a character");
-        });
-        ui.separator();
-        let mut pick = None; let sections = std::mem::take(&mut self.sections);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            // as many 44 px cells as fit, stretched a little so the row fills the panel
-            let gap = 4.0f32; let w = ui.available_width() - 2.0; let cols = (((w + gap) / (44.0 + gap)).floor() as usize).max(1); let size = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor().min(64.0);
-            for (title, chars) in &sections {
-                let shown: Vec<char> = chars.iter().copied().filter(|c| !self.list_missing || !self.masks.contains_key(c)).collect(); if shown.is_empty() { continue; }
-                ui.add_space(6.0); ui.label(egui::RichText::new(format!("{title}   {}/{}", self.drawn(chars), chars.len())).small().color(theme::BONE3)); ui.add_space(1.0);
-                for row in shown.chunks(cols) { ui.horizontal(|ui| { ui.spacing_mut().item_spacing = vec2(gap, gap); for &c in row { if self.glyph_cell(ui, c, size) { pick = Some(c); } } }); }
-            }
-            if self.list.is_empty() { ui.add_space(12.0); ui.label(egui::RichText::new("No characters yet. Open \"Character sets\" above and tick what the font should cover.").color(theme::BONE2)); }
-            else if self.list_missing && done == total { ui.add_space(12.0); ui.label(egui::RichText::new("Every character is drawn.").color(theme::BONE2)); }
-        });
-        self.sections = sections; if let Some(c) = pick { self.sel = c; }
-    }
-    fn glyph_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> bool {
-        let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click()); let sel = self.sel == c; let p = ui.painter();
-        p.rect_filled(rect, 5.0, if sel { theme::CARD_SEL } else if resp.hovered() { theme::CARD_HOVER } else { theme::CARD });
-        match self.thumbs.get(&c) {
-            Some(t) => {
-                // the 400 px of the picture around the ink, so letters fill the cell
-                let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61); let uv = Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85));
-                p.image(t.tex.id(), rect.shrink(2.0), uv, theme::BONE);
-                p.text(rect.right_bottom() - vec2(3.0, 1.0), egui::Align2::RIGHT_BOTTOM, self.label(c), egui::FontId::proportional(9.5), theme::BONE3);
-            }
-            None => { let l = self.label(c); let n = l.chars().count().max(1) as f32; p.text(rect.center(), egui::Align2::CENTER_CENTER, l, egui::FontId::proportional((19.0f32).min(size * 1.2 / n)), theme::BONE3.gamma_multiply(0.75)); }
+            ui.label(egui::RichText::new("Borrowed letters keep their font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers your font.").small().color(theme::BONE3));
         }
-        if sel { p.rect_stroke(rect, 5.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside); }
-        let clicked = resp.clicked(); resp.on_hover_text(format!("{}   {}", self.label(c), chars::code(c))); clicked
+        ui.add_space(10.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if theme::primary_button(ui, "export", "Save .ttf…", "").clicked() { self.todo.push("ttf"); ui.close(); }
+        });
     }
-    fn right_panel(&mut self, ui: &mut egui::Ui) {
-        let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(10.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.add_space(2.0); };
-        let hint = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).small().color(theme::BONE3)); };
-        fn num(ui: &mut egui::Ui, label: &str, v: &mut i16, range: std::ops::RangeInclusive<i16>, tip: &str) { ui.horizontal(|ui| { ui.label(egui::RichText::new(label).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(10.0); ui.add(theme::drag_value(v).range(range).speed(2.0)).on_hover_text(tip); }); }); }
+    /// Font-wide numbers (Glyphs' "Font Info"): a small window so the canvas updates while you change them.
+    fn info_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.info_open;
+        egui::Window::new("Font info").open(&mut open).collapsible(false).resizable(false).default_width(260.0).anchor(egui::Align2::RIGHT_TOP, vec2(-16.0, 60.0)).show(ctx, |ui| {
+            theme::section(ui, "Spacing");
+            metric(ui, "Side room", &mut self.doc.bearing, 0..=300, "Space on each side of every character, in font units (1000 = the font size)");
+            metric(ui, "Space width", &mut self.doc.space, 50..=1000, "Width of the space character");
+            metric(ui, "Letter spacing", &mut self.doc.tracking, -100..=400, "Extra room after every character");
+            metric(ui, "Line spacing", &mut self.doc.line_gap, 0..=1000, "Extra room between lines");
+            theme::section(ui, "Guide lines");
+            metric(ui, "Ascender", &mut self.doc.asc, 300..=880, "Top of tall letters such as b, d, h");
+            metric(ui, "Capital height", &mut self.doc.cap, 200..=880, "Top of capital letters");
+            metric(ui, "x-height", &mut self.doc.xh, 100..=800, "Top of small letters such as a, e, x");
+            metric(ui, "Descender", &mut self.doc.desc, 50..=370, "How far g, p, y hang below the line");
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new("1000 units = the font size. The guide lines show in the drawing area and on printed templates.").small().color(theme::BONE3));
+        });
+        self.info_open = open;
+    }
+
+    // ---- Characters view
+    /// Left of the Characters view: what the font covers (sets, extra characters, ligatures) and accents it can build.
+    fn sets_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let c = self.sel; let has = self.masks.contains_key(&c);
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(self.label(c)).size(30.0).color(theme::BONE));
-                ui.vertical(|ui| { ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::BONE2)); ui.label(egui::RichText::new(if has { "Drawn" } else { "Not drawn yet" }).small().color(if has { theme::MOSS } else { theme::BONE3 })); });
-            });
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(has, egui::Button::new("Copy")).on_hover_text("Ctrl+C").clicked() { self.todo.push("copy"); }
-                if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste")).on_hover_text("Ctrl+V: put the copied drawing into this character, a quick start for similar letters").clicked() { self.todo.push("paste"); }
-                if ui.add_enabled(has, egui::Button::new("Clear")).on_hover_text("Delete").clicked() { self.todo.push("clear"); }
-            });
-            if has {
-                let mut a = self.doc.adj.get(&c).copied().unwrap_or([0, 0]); let before = a;
-                num(ui, "Room on the left", &mut a[0], -400..=600, "Extra space before this character only (negative tucks it under its neighbour)");
-                num(ui, "Room on the right", &mut a[1], -400..=600, "Extra space after this character only");
-                if a != before { if a == [0, 0] { self.doc.adj.remove(&c); } else { self.doc.adj.insert(c, a); } }
+            theme::section(ui, "The font covers");
+            let mut bulk: Option<(&str, bool)> = None; let mut groups: Vec<&str> = vec![];
+            for s in chars::SETS { if !groups.contains(&s.group) { groups.push(s.group); } }
+            for (gi, group) in groups.iter().enumerate() {
+                let in_group: Vec<&chars::Set> = chars::SETS.iter().filter(|x| x.group == *group).collect();
+                let on = in_group.iter().filter(|x| self.doc.sets.iter().any(|y| y == x.id)).count();
+                let id = ui.make_persistent_id(("font_group", gi));
+                egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, gi == 0).show_header(ui, |ui| {
+                    ui.label(egui::RichText::new(*group).color(theme::BONE));
+                    ui.label(egui::RichText::new(format!("{on}/{}", in_group.len())).small().color(theme::BONE3));
+                }).body(|ui| {
+                    ui.horizontal(|ui| { if ui.small_button("Tick all").clicked() { bulk = Some((group, true)); } if ui.small_button("None").clicked() { bulk = Some((group, false)); } });
+                    for s in &in_group {
+                        let mut on = self.doc.sets.iter().any(|x| x == s.id); let n = s.chars.chars().count();
+                        // name, then the count dimmer; long names wrap inside the panel
+                        let mut job = egui::text::LayoutJob::default(); job.wrap.max_width = ui.available_width() - 26.0;
+                        job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(14.0), theme::BONE2));
+                        job.append(&format!("  {n}"), 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                        if ui.checkbox(&mut on, job).on_hover_text(s.chars).changed() { if on { self.doc.sets.push(s.id.to_string()); } else { self.doc.sets.retain(|x| x != s.id); } }
+                    }
+                });
             }
+            if let Some((g, on)) = bulk { for s in chars::SETS.iter().filter(|s| s.group == g) { self.doc.sets.retain(|x| x != s.id); if on { self.doc.sets.push(s.id.to_string()); } } }
+            ui.add_space(4.0); ui.label(egui::RichText::new("Extra characters").color(theme::BONE2));
+            ui.add(egui::TextEdit::singleline(&mut self.doc.custom).hint_text("Type or paste any others").desired_width(f32::INFINITY)).on_hover_text("Anything not covered above: other alphabets, more emoji, game icons mapped to a character");
 
-            head(ui, "Template");
-            hint(ui, "Print the pages, draw in the boxes and scan or photograph them. Or open the PNGs in a paint program and draw on top.");
-            ui.add_space(2.0);
-            egui::ComboBox::from_id_salt("font_paper").width(ui.available_width() - 8.0).selected_text(sheet::PAPERS[(self.doc.paper as usize).min(1)].0).show_ui(ui, |ui| { for (i, p) in sheet::PAPERS.iter().enumerate() { ui.selectable_value(&mut self.doc.paper, i as u8, p.0); } });
-            egui::ComboBox::from_id_salt("font_box").width(ui.available_width() - 8.0).selected_text(sheet::BOXES[(self.doc.box_size as usize).min(2)].0).show_ui(ui, |ui| { for (i, b) in sheet::BOXES.iter().enumerate() { ui.selectable_value(&mut self.doc.box_size, i as u8, b.0); } });
-            ui.checkbox(&mut self.only_missing, "Only characters not drawn yet");
-            ui.checkbox(&mut self.faint, "Print faint guide letters").on_hover_text("A very pale copy of each character in its box, to trace over. It is too pale to be picked up when the page is read back");
-            let g = sheet::grid(self.doc.paper, sheet::BOXES[(self.doc.box_size as usize).min(2)].1); let n = self.list.iter().filter(|c| !self.only_missing || !self.masks.contains_key(c)).count();
-            hint(ui, &format!("{n} characters, {} per page: {} {}", g.per_page(), n.div_ceil(g.per_page().max(1)), if n.div_ceil(g.per_page().max(1)) == 1 { "page" } else { "pages" }));
-            ui.add_space(2.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Export template…").on_hover_text("Save the pages as PNG files (300 dpi)").clicked() { self.todo.push("template"); }
-                if ui.add_enabled(!self.doc.layouts.is_empty(), egui::Button::new("Import filled pages…")).on_hover_text("Scans, photos or edited PNGs of pages exported from this project. Dropping the files on the window works too").on_disabled_hover_text("Export a template from this project first").clicked() { self.todo.push("import"); }
-            });
-            ui.horizontal(|ui| { ui.label(egui::RichText::new("Pick up faint ink").color(theme::BONE2)); ui.add(theme::slider(&mut self.threshold, 0.3..=0.7).show_value(false)).on_hover_text("Used when pages are imported. Raise it for pencil or a pale scan; lower it if smudges and paper texture come through"); });
-
-            head(ui, "Accents");
-            hint(ui, "Draw the letters and the marks (the \"Accent marks\" set) once, and Kiln puts them together.");
-            if ui.button("Build missing accented letters").clicked() { self.todo.push("accents"); }
-
-            head(ui, "Ligatures");
-            hint(ui, "Letters that become one drawing when typed together, like fi or ->. Add one, then draw it like any other character.");
+            theme::section(ui, "Ligatures");
+            ui.label(egui::RichText::new("Letters that become one drawing when typed together, like fi or ->.").small().color(theme::BONE3));
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(64.0)); let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0)); let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if ui.button("Add").clicked() || enter { let t = std::mem::take(&mut self.lig_new); if !t.trim().is_empty() { self.add_lig(&t); } }
                 if ui.button("Common").on_hover_text("Add ff, fi, fl, ffi and ffl").clicked() { let keep = self.sel; for t in ["ff", "fi", "fl", "ffi", "ffl"] { self.add_lig(t); } self.sel = keep; }
             });
             let mut drop = None;
             ui.horizontal_wrapped(|ui| { for (i, l) in self.doc.ligs.iter().enumerate() {
                 let done = self.masks.contains_key(&l.cp);
-                if ui.selectable_label(self.sel == l.cp, egui::RichText::new(&l.seq).color(if done { theme::BONE } else { theme::BONE3 })).on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }).clicked() { self.sel = l.cp; }
+                if ui.selectable_label(self.sel == l.cp, egui::RichText::new(&l.seq).color(if done { theme::BONE } else { theme::BONE3 })).on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }).clicked() { self.sel = l.cp; self.view = View::Draw; }
                 if ui.small_button("×").on_hover_text("Remove this ligature and its drawing").clicked() { drop = Some(i); }
                 ui.add_space(4.0);
             } });
             if let Some(i) = drop { let l = self.doc.ligs.remove(i); if self.masks.contains_key(&l.cp) { self.checkpoint(&[l.cp]); self.set_mask(l.cp, None); } }
 
-            head(ui, "Undrawn characters");
-            ui.checkbox(&mut self.doc.fallback, "Fill in from a fallback font").on_hover_text("When the font is exported, characters you have not drawn are borrowed from another font instead of showing an empty box. Your own drawings always win");
-            if self.doc.fallback {
-                egui::ComboBox::from_id_salt("font_fb_scope").width(ui.available_width() - 8.0).selected_text(if self.doc.fallback_all { "Everything the fallback has" } else { "Only my character sets" }).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.doc.fallback_all, false, "Only my character sets").on_hover_text("The ticked sets, extra characters and ligature letters");
-                    ui.selectable_value(&mut self.doc.fallback_all, true, "Everything the fallback has").on_hover_text("Every character the fallback font knows: a few thousand, so the file gets bigger");
-                });
-                let own = !self.doc.fallback_font.is_empty(); let shown = if own { std::path::Path::new(&self.doc.fallback_font).file_name().map_or_else(|| self.doc.fallback_font.clone(), |n| n.to_string_lossy().into_owned()) } else { "Built-in (Inter, Noto Emoji)".to_string() };
-                ui.label(egui::RichText::new(shown).color(theme::BONE2)).on_hover_text(if own { self.doc.fallback_font.as_str() } else { "Inter for letters and symbols, Noto Emoji for emoji" });
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button("Choose font…").on_hover_text("Use a .ttf or .otf of your own first; anything it lacks still comes from the built-in one. Colour emoji fonts made of pictures cannot be used").clicked() { self.todo.push("fallback"); }
-                    if own && ui.button("Built-in").clicked() { self.doc.fallback_font.clear(); }
-                });
-                hint(ui, "Borrowed letters keep their own font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers the exported font.");
+            let accented = self.list.iter().filter(|c| !self.masks.contains_key(c) && chars::decompose(**c).is_some()).count();
+            if accented > 0 {
+                theme::section(ui, "Accents");
+                let n = self.buildable();
+                if n > 0 {
+                    ui.label(egui::RichText::new(format!("{n} accented {} can be put together from letters and marks you drew.", if n == 1 { "letter" } else { "letters" })).color(theme::BONE2));
+                    if ui.button(format!("Build {n} accented {}", if n == 1 { "letter" } else { "letters" })).clicked() { self.todo.push("accents"); }
+                } else {
+                    ui.label(egui::RichText::new("Draw a letter and an accent mark (tick \"Accent marks\") once, and Kiln builds é, ñ, ü… for you.").small().color(theme::BONE3));
+                }
             }
-
-            head(ui, "Spacing");
-            num(ui, "Side room", &mut self.doc.bearing, 0..=300, "Space on each side of every character, in font units (1000 = the font size)");
-            num(ui, "Space width", &mut self.doc.space, 50..=1000, "Width of the space character");
-            num(ui, "Letter spacing", &mut self.doc.tracking, -100..=400, "Extra room after every character");
-            num(ui, "Line spacing", &mut self.doc.line_gap, 0..=1000, "Extra room between lines");
-
-            head(ui, "Guide lines");
-            num(ui, "Ascender", &mut self.doc.asc, 300..=880, "Top of tall letters such as b, d, h");
-            num(ui, "Capital height", &mut self.doc.cap, 200..=880, "Top of capital letters");
-            num(ui, "x-height", &mut self.doc.xh, 100..=800, "Top of small letters such as a, e, x");
-            num(ui, "Descender", &mut self.doc.desc, 50..=370, "How far g, p, y hang below the line");
-
-            head(ui, "Outlines");
-            let mut s = self.doc.smooth as i32; ui.horizontal(|ui| { ui.label(egui::RichText::new("Smoothing").color(theme::BONE2)); if ui.add(theme::slider(&mut s, 0..=4)).on_hover_text("How much the traced outlines are smoothed when the font is exported. 0 keeps every wobble, 4 irons scans out").changed() { self.doc.smooth = s as u8; } });
-            ui.horizontal(|ui| { ui.label(egui::RichText::new("Designer").color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY)); });
-            ui.checkbox(&mut self.pen_pressure, "Pen pressure").on_hover_text("Stroke width follows pen force when the tablet reports it");
             ui.add_space(8.0);
         });
     }
+    /// How many missing accented letters `build_accents` could make right now.
+    fn buildable(&self) -> usize {
+        self.list.iter().filter(|c| !self.masks.contains_key(c)).filter_map(|c| chars::decompose(*c))
+            .filter(|(b, m, p)| self.masks.contains_key(m) && (self.masks.contains_key(b) || (*b == 'i' && matches!(p, chars::Place::Above) && self.masks.contains_key(&'ı')))).count()
+    }
+    /// The middle of the Characters view: every character as a big tile, grouped by set. Click one to draw it.
+    fn glyph_grid(&mut self, ui: &mut egui::Ui) {
+        let (done, total) = (self.drawn(&self.list), self.list.len());
+        let area = ui.available_rect_before_wrap();
+        if total == 0 { theme::empty_state(ui, area, "What should the font cover?", "Tick character sets on the left: letters, numbers, other alphabets, emoji.", &[]); return; }
+        ui.horizontal(|ui| {
+            theme::segmented(ui, &mut self.list_missing, &[(false, "All", "Every character of the font"), (true, "Not drawn yet", "Only what is left to draw")]);
+            ui.add_space(6.0); ui.label(egui::RichText::new("Click a character to draw it. Right-click for copy, paste and clear.").color(theme::BONE3));
+        });
+        ui.add_space(6.0);
+        if done == 0 {
+            let mut go: Option<View> = None;
+            theme::card().fill(theme::INK2).corner_radius(8.0).show(ui, |ui| { ui.set_width(ui.available_width());
+                ui.label(egui::RichText::new("Two ways to make your font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                ui.label(egui::RichText::new("Draw each character here with a mouse or pen tablet, or print a template, fill it in by hand and scan it back.").color(theme::BONE2));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let first = self.list.first().copied().unwrap_or('A');
+                    if ui.add(egui::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong()).min_size(vec2(0.0, 28.0))).clicked() { self.sel = first; go = Some(View::Draw); }
+                    if ui.add(egui::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0))).clicked() { go = Some(View::Paper); }
+                });
+            });
+            if let Some(v) = go { self.view = v; }
+            ui.add_space(6.0);
+        }
+        let mut act: Option<(char, &'static str)> = None; let sections = std::mem::take(&mut self.sections);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let gap = 8.0f32; let w = ui.available_width() - 4.0; let cols = (((w + gap) / (76.0 + gap)).floor() as usize).max(1); let size = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor().min(96.0);
+            for (title, chars) in &sections {
+                let shown: Vec<char> = chars.iter().copied().filter(|c| !self.list_missing || !self.masks.contains_key(c)).collect(); if shown.is_empty() { continue; }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(format!("{} of {} drawn", self.drawn(chars), chars.len())).color(theme::BONE3)); });
+                ui.add_space(2.0);
+                for row in shown.chunks(cols) { ui.horizontal(|ui| { ui.spacing_mut().item_spacing = vec2(gap, gap); for &c in row { if let Some(a) = self.big_cell(ui, c, size) { act = Some((c, a)); } } }); }
+            }
+            if self.list_missing && done == total { ui.add_space(16.0); ui.label(egui::RichText::new("Every character is drawn. Export the font with the button at the top right.").color(theme::BONE2)); }
+            ui.add_space(8.0);
+        });
+        self.sections = sections;
+        if let Some((c, a)) = act { self.sel = c; if a == "open" { self.view = View::Draw; } else { self.todo.push(a); } }
+    }
+    /// A big tile of the overview grid: the drawing (or a faint stand-in letter), its name underneath, a dot when drawn.
+    fn big_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> Option<&'static str> {
+        let (rect, resp) = ui.allocate_exact_size(vec2(size, size + 18.0), Sense::click()); let sel = self.sel == c; let p = ui.painter(); let has = self.thumbs.contains_key(&c);
+        let pic = Rect::from_min_size(rect.min, vec2(size, size)); let foot = Rect::from_min_max(pos2(rect.min.x, pic.max.y), rect.max);
+        p.rect_filled(rect, 6.0, if resp.hovered() { theme::CARD_HOVER } else { theme::CARD }); p.rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, sw: 6, se: 6 }, theme::INK0);
+        match self.thumbs.get(&c) {
+            Some(t) => { let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61); p.image(t.tex.id(), pic.shrink(4.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::BONE); }
+            None => { let l = self.label(c); let n = l.chars().count().max(1) as f32; p.text(pic.center(), egui::Align2::CENTER_CENTER, l, egui::FontId::proportional((size * 0.42).min(size * 1.1 / n)), theme::BONE3.gamma_multiply(0.22)); }
+        }
+        let name = self.label(c); p.text(foot.center(), egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(11.0), if has { theme::BONE2 } else { theme::BONE3 });
+        if has { p.circle_filled(pos2(foot.right() - 8.0, foot.center().y), 2.5, theme::MOSS); }
+        if sel { p.rect_stroke(rect, 6.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside); } else if resp.hovered() { p.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside); }
+        let mut out = None; if resp.clicked() { out = Some("open"); }
+        resp.context_menu(|ui| {
+            if ui.button("Draw").clicked() { out = Some("open"); ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Copy drawing")).clicked() { out = Some("copy"); ui.close(); }
+            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste drawing")).clicked() { out = Some("paste"); ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Clear")).clicked() { out = Some("clear"); ui.close(); }
+        });
+        resp.on_hover_text(format!("{}   {}\n{}", self.label(c), chars::code(c), if has { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }));
+        out
+    }
+
+    // ---- Draw view
+    fn tool_strip(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0; ui.add_space(4.0);
+            for (t, icon, title, key, desc) in TOOLS { if theme::tool_button(ui, icon, self.tool == t, title, key, desc).clicked() { self.tool = t; } }
+        });
+    }
+    /// The strip over the canvas: which character, stepping through them, and the options of the current tool.
+    fn tool_options(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let at = self.list.iter().position(|c| *c == self.sel);
+            if ui.add_enabled(at.is_some_and(|i| i > 0), egui::Button::new("‹")).on_hover_text("Previous character (Left arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i - 1]; } }
+            ui.label(egui::RichText::new(self.label(self.sel)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+            if ui.add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›")).on_hover_text("Next character (Right arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i + 1]; } }
+            ui.separator();
+            let (_, _, title, _, desc) = TOOLS.iter().find(|t| t.0 == self.tool).copied().unwrap_or(TOOLS[0]);
+            ui.label(egui::RichText::new(title).color(theme::BONE));
+            if matches!(self.tool, Tool::Fill | Tool::Move) {
+                ui.label(egui::RichText::new(desc).color(theme::BONE3));
+            } else {
+                ui.label(egui::RichText::new("Size").color(theme::BONE2)); ui.add(theme::slider(&mut self.size, 4.0..=160.0).logarithmic(true).fixed_decimals(0)).on_hover_text("Stroke width. [ and ] change it");
+                if self.tool == Tool::Nib { ui.label(egui::RichText::new("Angle").color(theme::BONE2)); ui.add(theme::slider(&mut self.nib_deg, 0.0..=90.0).fixed_decimals(0).suffix("°")).on_hover_text("How the flat nib is held: 0 is flat, 90 is upright"); }
+                ui.label(egui::RichText::new("Steady").color(theme::BONE2)); ui.add(theme::slider(&mut self.steady, 0.0..=0.9).show_value(false)).on_hover_text("Smooths a shaky hand: the line follows the pointer more slowly");
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.checkbox(&mut self.guide_letter, "Guide letter").on_hover_text("Show the character faintly behind the drawing, to trace or to judge proportions. It is not part of the font");
+            });
+        });
+    }
+    /// Right of the Draw view: this character (status, copy/paste/clear, its own spacing) and a small grid to hop to another.
+    fn glyph_panel(&mut self, ui: &mut egui::Ui) {
+        let c = self.sel; let has = self.masks.contains_key(&c);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::BONE));
+            ui.vertical(|ui| { ui.add_space(4.0); ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::BONE2)); ui.label(egui::RichText::new(if has { "Drawn" } else { "Not drawn yet" }).small().color(if has { theme::MOSS } else { theme::BONE3 })); });
+        });
+        ui.horizontal(|ui| {
+            if ui.add_enabled(has, egui::Button::new("Copy")).on_hover_text("Ctrl+C").clicked() { self.todo.push("copy"); }
+            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste")).on_hover_text("Ctrl+V: put the copied drawing into this character, a quick start for similar letters").clicked() { self.todo.push("paste"); }
+            if ui.add_enabled(has, egui::Button::new("Clear")).on_hover_text("Delete").clicked() { self.todo.push("clear"); }
+        });
+        if has {
+            theme::section(ui, "Room around it");
+            let mut a = self.doc.adj.get(&c).copied().unwrap_or([0, 0]); let before = a;
+            metric(ui, "Left", &mut a[0], -400..=600, "Extra space before this character only (negative tucks it under its neighbour)");
+            metric(ui, "Right", &mut a[1], -400..=600, "Extra space after this character only");
+            if a != before { if a == [0, 0] { self.doc.adj.remove(&c); } else { self.doc.adj.insert(c, a); } }
+            ui.label(egui::RichText::new("The teal lines show the width it takes in text.").small().color(theme::BONE3));
+        }
+        theme::section(ui, "Characters");
+        let mut pick = None; let sections = std::mem::take(&mut self.sections);
+        egui::ScrollArea::vertical().id_salt("font_hop").auto_shrink([false, false]).show(ui, |ui| {
+            let gap = 3.0f32; let w = ui.available_width() - 2.0; let cols = (((w + gap) / (34.0 + gap)).floor() as usize).max(1); let size = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor().min(48.0);
+            for (title, chars) in &sections {
+                ui.add_space(4.0); ui.label(egui::RichText::new(format!("{title}   {}/{}", self.drawn(chars), chars.len())).small().color(theme::BONE3));
+                for row in chars.chunks(cols) { ui.horizontal(|ui| { ui.spacing_mut().item_spacing = vec2(gap, gap); for &c in row { if self.glyph_cell(ui, c, size) { pick = Some(c); } } }); }
+            }
+        });
+        self.sections = sections; if let Some(c) = pick { self.sel = c; }
+    }
+    fn glyph_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> bool {
+        let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click()); let sel = self.sel == c; let p = ui.painter();
+        p.rect_filled(rect, 4.0, if sel { theme::CARD_SEL } else if resp.hovered() { theme::CARD_HOVER } else { theme::CARD });
+        match self.thumbs.get(&c) {
+            Some(t) => { let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61); p.image(t.tex.id(), rect.shrink(2.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::BONE); }
+            None => { let l = self.label(c); let n = l.chars().count().max(1) as f32; p.text(rect.center(), egui::Align2::CENTER_CENTER, l, egui::FontId::proportional((size * 0.45).min(size * 1.1 / n)), theme::BONE3.gamma_multiply(0.6)); }
+        }
+        if sel { p.rect_stroke(rect, 4.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside); }
+        let clicked = resp.clicked(); resp.on_hover_text(format!("{}   {}", self.label(c), chars::code(c))); clicked
+    }
+
+    // ---- Print & scan view
+    /// The paper template as a guided flow (Calligraphr): 1 choose the pages, 2 print and fill them in, 3 bring them back.
+    fn paper_view(&mut self, ui: &mut egui::Ui) {
+        // the step cards fill the height of the view (and scroll when the window is very short)
+        let card_h = (ui.available_height() - 118.0).clamp(360.0, 640.0);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+          // a readable column on wide screens
+          let pad = ((ui.available_width() - 1280.0) / 2.0).max(0.0);
+          ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(20.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new("Print pages of boxes, draw one character in each, then scan or photograph them. Kiln cuts every character out and puts it in the font.").color(theme::BONE2));
+            ui.add_space(12.0);
+            let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
+            let step = |ui: &mut egui::Ui, n: u8, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+                ui.allocate_ui_with_layout(vec2(cw, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    theme::card().corner_radius(10.0).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                        ui.set_width(cw - 32.0); if wide { ui.set_min_height(card_h - 32.0); }
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::EMBER));
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI);
+                            ui.label(egui::RichText::new(title).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                        });
+                        ui.add_space(8.0); body(ui);
+                    });
+                });
+            };
+            let mut want: Option<&'static str> = None; let has_layouts = !self.doc.layouts.is_empty(); let mut threshold = self.threshold;
+            let mut body1 = |ui: &mut egui::Ui| self.paper_step_pages(ui, card_h - 300.0);
+            let layout = if wide { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) };
+            ui.with_layout(layout, |ui| {
+                ui.spacing_mut().item_spacing = vec2(gap, gap);
+                step(ui, 1, "Choose the pages", &mut body1);
+                step(ui, 2, "Print and fill them in", &mut |ui| {
+                    ui.label(egui::RichText::new("Save the pages and print them at 100% (no \"fit to page\"). Draw each character inside its box, sitting on the baseline. A felt-tip or dark pen reads best.").color(theme::BONE2));
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("No printer? Open the PNGs in any paint program and draw on top.").color(theme::BONE3));
+                    ui.add_space(12.0);
+                    if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi").clicked() { want = Some("template"); }
+                });
+                step(ui, 3, "Bring them back", &mut |ui| {
+                    ui.label(egui::RichText::new("Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.").color(theme::BONE2));
+                    ui.add_space(12.0);
+                    if ui.add_enabled(has_layouts, egui::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
+                    if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::BONE3)); }
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new("Pick up faint ink").color(theme::BONE2));
+                    ui.add(theme::slider(&mut threshold, 0.3..=0.7).show_value(false)).on_hover_text("Raise it for pencil or a pale scan; lower it if smudges and paper texture come through");
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new("Afterwards, check every character in Characters and touch it up in Draw. Ctrl+Z undoes an import.").small().color(theme::BONE3));
+                });
+            });
+            self.threshold = threshold; if let Some(w) = want { self.todo.push(w); }
+          }); });
+        });
+    }
+    fn paper_step_pages(&mut self, ui: &mut egui::Ui, max_h: f32) {
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Paper").color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            theme::segmented(ui, &mut self.doc.paper, &[(0, "A4", "A4 paper"), (1, "US Letter", "US Letter paper")]); }); });
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Boxes").color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            theme::segmented(ui, &mut self.doc.box_size, &[(0, "Small", sheet::BOXES[0].0), (1, "Medium", sheet::BOXES[1].0), (2, "Large", sheet::BOXES[2].0)]); }); });
+        ui.checkbox(&mut self.only_missing, "Only characters not drawn yet");
+        ui.checkbox(&mut self.faint, "Faint guide letters to trace").on_hover_text("A very pale copy of each character in its box. It is too pale to be picked up when the page is read back");
+        let cell = sheet::BOXES[(self.doc.box_size as usize).min(2)].1; let g = sheet::grid(self.doc.paper, cell);
+        let list: Vec<char> = self.list.iter().copied().filter(|c| !self.only_missing || !self.masks.contains_key(c)).collect(); let per = g.per_page().max(1); let pages = list.len().div_ceil(per);
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(format!("{} characters · {per} per page · {pages} {}", list.len(), if pages == 1 { "page" } else { "pages" })).color(theme::BONE));
+        // a picture of page 1, so the box size means something
+        ui.add_space(6.0);
+        let h = (ui.available_width() * g.h as f32 / g.w as f32).min(max_h.max(140.0)); let w = h * g.w as f32 / g.h as f32;
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover()); let page = Rect::from_center_size(r.center(), vec2(w, h)); let p = ui.painter(); let k = w / g.w as f32;
+        p.rect_filled(page, 2.0, Color32::from_rgb(244, 238, 228));
+        for i in 0..per.min(list.len().max(1)) {
+            let (x, y) = g.at(i); let b = Rect::from_min_size(page.min + vec2(x as f32 * k, y as f32 * k), vec2(g.cell as f32 * k, g.cell as f32 * k));
+            p.rect_stroke(b, 0.0, Stroke::new(0.8, Color32::from_rgb(120, 110, 100)), StrokeKind::Inside);
+            if let Some(c) = list.get(i) { p.text(b.center_top() - vec2(0.0, 1.0), egui::Align2::CENTER_BOTTOM, self.label(*c), egui::FontId::proportional((b.height() * 0.22).clamp(5.0, 9.0)), Color32::from_rgb(90, 80, 72)); }
+        }
+        for (cx, cy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] { let c = pos2(page.min.x + (100.0 + cx * (g.w as f32 - 200.0)) * k, page.min.y + (100.0 + cy * (g.h as f32 - 200.0)) * k); p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, Color32::BLACK); }
+    }
+
+    // ---- type test (bottom of Characters and Draw)
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Preview").color(theme::BONE2));
-            ui.add(theme::slider(&mut self.preview_px, 20.0..=120.0).show_value(false)).on_hover_text("Preview size");
+            ui.label(egui::RichText::new("Type test").color(theme::BONE2));
+            ui.add(theme::slider(&mut self.preview_px, 20.0..=120.0).show_value(false)).on_hover_text("Text size");
             ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         });
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 6.0, theme::INK0);
@@ -579,8 +797,6 @@ impl FontTab {
             for x in [x0, x1] { if x > rect.left() && x < rect.right() { p.line_segment([pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)], Stroke::new(1.0, theme::TEAL.gamma_multiply(0.45))); } } }
         if let Some(t) = &self.canvas { p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::BONE); }
         if !self.masks.contains_key(&self.sel) && self.pen.is_none() { p.text(pos2(rect.center().x, rect.bottom() - 14.0), egui::Align2::CENTER_BOTTOM, "Draw the character here, sitting on the baseline", egui::FontId::proportional(12.5), theme::BONE3); }
-        // which character, and stepping through them
-        p.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, format!("{}   {}", self.label(self.sel), chars::code(self.sel)), egui::FontId::new(13.0, theme::semibold()), theme::BONE2);
 
         // ---- pointer
         let to_canvas = |q: Pos2| pos2((q.x - rect.left()) / k, (q.y - rect.top()) / k);
@@ -613,14 +829,26 @@ impl Tab for FontTab {
         if let Some(p) = fd::take("font_fallback") { self.doc.fallback_font = p.display().to_string(); }
         self.rebuild_list(); self.keys(&ctx); self.sync_textures(&ctx);
         egui::Panel::top("font_top").frame(theme::bar_card()).show(ui, |ui| self.top_bar(ui));
-        egui::Panel::left("font_left").default_size(266.0).size_range(210.0..=380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.left_panel(ui)));
-        egui::Panel::right("font_right").default_size(270.0).size_range(240.0..=380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.right_panel(ui)));
-        egui::Panel::bottom("font_preview").default_size(150.0).size_range(90.0..=420.0).resizable(true).frame(theme::card()).show(ui, |ui| self.preview_panel(ui));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
+        match self.view {
+            View::Glyphs => {
+                egui::Panel::left("font_sets").default_size(260.0).size_range(220.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.sets_panel(ui)));
+                egui::Panel::bottom("font_preview").default_size(110.0).size_range(80.0..=360.0).resizable(true).frame(theme::card()).show(ui, |ui| self.preview_panel(ui));
+                egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 10))).show(ui, |ui| self.glyph_grid(ui));
+            }
+            View::Draw => {
+                egui::Panel::left("font_tools").exact_size(46.0).resizable(false).frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8))).show(ui, |ui| self.tool_strip(ui));
+                egui::Panel::right("font_glyph").default_size(250.0).size_range(220.0..=340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.glyph_panel(ui)));
+                egui::Panel::bottom("font_preview").default_size(110.0).size_range(80.0..=360.0).resizable(true).frame(theme::card()).show(ui, |ui| self.preview_panel(ui));
+                egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::INK0)).show(ui, |ui| self.tool_options(ui));
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
+            }
+            View::Paper => { egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(24, 14))).show(ui, |ui| self.paper_view(ui)); }
+        }
+        if self.info_open { self.info_window(&ctx); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.doc_seen { self.rev += 1; self.doc_seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "B pen, C calligraphy nib, N brush, E eraser, G fill, V move\nRight mouse button - erase (with Fill: remove a blob)\n[ ] - stroke size\nLeft / Right - previous / next character      Shift+arrows - nudge the drawing\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Ctrl+C / Ctrl+V - copy / paste a drawing      Del - clear\nTemplate: export the pages, print at 100% or draw over the PNGs, then import the scans, photos or edited files (or drop them on the window)\nAccents: draw letters and accent marks once, then Build missing accented letters\nLigatures: add letters that join (fi, ->) in the right panel and draw them; they switch in automatically where the font is used\nUndrawn characters: tick \"Fill in from a fallback font\" to borrow anything you did not draw" }
+    fn help(&self) -> &'static str { "Characters: every character of the font; click one to draw it. Tick what the font covers on the left\nDraw: B pen, C calligraphy nib, N brush, E eraser, G fill, V move\nRight mouse button - erase (with Fill: remove a blob)\n[ ] - stroke size\nLeft / Right - previous / next character      Shift+arrows - nudge the drawing\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Ctrl+C / Ctrl+V - copy / paste a drawing      Del - clear\nPrint & scan: save the template pages, print at 100% or draw over the PNGs, then import the scans, photos or edited files (or drop them on the window)\nAccents: draw letters and accent marks once, then Build accented letters (Characters view, left)\nLigatures: add letters that join (fi, ->) in the Characters view and draw them; they switch in automatically where the font is used\nFont info (top bar): spacing and guide lines. Export font: designer, smoothing, and filling undrawn characters from a fallback font" }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let img = p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp"));
         if !img { return false; }
@@ -654,6 +882,8 @@ impl Tab for FontTab {
         let strokes: [(char, &[(f32, f32)]); 4] = [('A', &[(150.0, 360.0), (256.0, 80.0), (362.0, 360.0)]), ('B', &[(180.0, 360.0), (180.0, 80.0), (300.0, 110.0), (300.0, 200.0), (180.0, 220.0), (330.0, 260.0), (320.0, 350.0), (180.0, 360.0)]), ('a', &[(320.0, 200.0), (220.0, 190.0), (190.0, 290.0), (250.0, 360.0), (320.0, 300.0), (320.0, 190.0), (330.0, 360.0)]), ('o', &[(256.0, 180.0), (190.0, 270.0), (256.0, 360.0), (322.0, 270.0), (256.0, 180.0)])];
         for (c, pts) in strokes { let mut m = vec![0u8; CELL * CELL]; for w in pts.windows(2) { for i in 0..=60 { let t = i as f32 / 60.0; stamp(&mut m, w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t, 17.0, 17.0, 0.0, false); } } self.set_mask(c, Some(m)); }
         let mut m = self.masks[&'A'].clone(); for i in 0..=40 { stamp(&mut m, 200.0 + i as f32 * 2.8, 260.0, 14.0, 14.0, 0.0, false); } self.set_mask('A', Some(m)); self.preview = "A Baobab".into();
+        // screenshots of the other views: KILN_SHOT_FONT_VIEW=draw | paper
+        self.view = match crate::dev_env("KILN_SHOT_FONT_VIEW").as_deref() { Ok("draw") => View::Draw, Ok("paper") => View::Paper, _ => View::Glyphs };
     }
 }
 

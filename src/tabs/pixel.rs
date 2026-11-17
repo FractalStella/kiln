@@ -19,12 +19,14 @@ pub struct Pixel {
     meta: Meta, /** [frame][layer] RGBA */ cels: Vec<Vec<Vec<u8>>>, rev: u64, frame: usize, layer: usize, tool: Tool, color: [u8; 4], zoom: f32, pan: Vec2, mirror: bool, onion: bool,
     play_at: Option<f64>, undo: Vec<(usize, usize, Vec<u8>)>, redo: Vec<(usize, usize, Vec<u8>)>, tex: Option<(egui::TextureHandle, (u64, usize, bool))>,
     last: Option<(i32, i32)>, shape: Option<((i32, i32), Vec<u8>)>, scale: u32, new_size: (u32, u32), todo: Vec<&'static str>,
+    /// which cels have pixels, for the timeline dots: (revision it was worked out at, [frame][layer])
+    filled: (u64, Vec<Vec<bool>>),
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pixel::fresh()) }
 fn blank(w: u32, h: u32) -> Vec<u8> { vec![0; (w * h * 4) as usize] }
 pub fn upscale(px: &[u8], w: u32, h: u32, s: u32) -> Vec<u8> { let mut o = Vec::with_capacity((w * h * s * s * 4) as usize); for y in 0..h * s { for x in 0..w * s { let i = (((y / s) * w + x / s) * 4) as usize; o.extend_from_slice(&px[i..i + 4]); } } o }
 impl Pixel {
-    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![] } }
+    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![], filled: (u64::MAX, vec![]) } }
     fn touch(&mut self) { self.rev += 1; }
     fn cel(&mut self) -> &mut Vec<u8> { &mut self.cels[self.frame][self.layer] }
     fn checkpoint(&mut self) { let c = self.cels[self.frame][self.layer].clone(); self.undo.push((self.frame, self.layer, c)); if self.undo.len() > 80 { self.undo.remove(0); } self.redo.clear(); }
@@ -59,6 +61,72 @@ impl Pixel {
         }
     }
     fn open_image(&mut self, p: &std::path::Path) -> bool { match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) if w <= 1024 && h <= 1024 => { self.resize_doc(w, h, vec![vec![px]]); self.meta.layers = vec![("Layer 1".into(), true)]; self.zoom = (480.0 / w.max(h) as f32).clamp(1.0, 32.0).floor(); true } Some(_) => { notify(Level::Warn, "That picture is larger than 1024 px; Pixel is for small sprites"); true } None => false } }
+    /// The timeline at the bottom (Aseprite): layers as rows (eye, name), frames as columns; a dot shows a cel with pixels in it.
+    fn timeline(&mut self, ui: &mut egui::Ui) {
+        self.meta.ms.resize(self.cels.len(), 100);
+        if self.filled.0 != self.rev || self.filled.1.len() != self.cels.len() { self.filled = (self.rev, self.cels.iter().map(|f| f.iter().map(|c| c.chunks_exact(4).any(|p| p[3] > 0)).collect()).collect()); }
+        const NAME_W: f32 = 170.0; const CELL_W: f32 = 26.0; const ROW_H: f32 = 24.0;
+        let n = self.cels.len();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let playing = self.play_at.is_some();
+            if theme::tool_button(ui, if playing { "stop" } else { "play" }, playing, if playing { "Stop" } else { "Play" }, "Space", "").clicked() { self.play_at = if playing { None } else { Some(ui.input(|i| i.time)) }; }
+            ui.label(egui::RichText::new(format!("Frame {} of {n}", self.frame + 1)).color(theme::BONE2));
+            let before = self.meta.ms[self.frame]; ui.add(theme::drag_value(&mut self.meta.ms[self.frame]).range(10..=5000).suffix(" ms")).on_hover_text("How long this frame shows"); if self.meta.ms[self.frame] != before { self.rev += 1; }
+            ui.separator();
+            for (l, id, tip) in [("+ Frame", "frame", "New frame, a copy of this one"), ("+ Empty", "blank", "New empty frame"), ("Delete frame", "delframe", "Remove this frame")] { if ui.add_enabled(id != "delframe" || n > 1, egui::Button::new(l)).on_hover_text(tip).clicked() { self.todo.push(id); } }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let nl = self.meta.layers.len();
+                for (l, id, tip, on) in [("Delete layer", "dellayer", "Remove the selected layer", nl > 1), ("Down", "lower", "Move the layer down", self.layer > 0), ("Up", "raise", "Move the layer up", self.layer + 1 < nl), ("+ Layer", "layer", "New layer on top", true)] { if ui.add_enabled(on, egui::Button::new(l)).on_hover_text(tip).clicked() { self.todo.push(id); } }
+            });
+        });
+        ui.add_space(2.0);
+        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+            ui.horizontal(|ui| { ui.add_space(NAME_W);
+                for f in 0..n { let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, 16.0), egui::Sense::click()); let on = f == self.frame;
+                    if on { ui.painter().rect_filled(r, 3.0, theme::a_ember(40)); }
+                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (f + 1).to_string(), egui::FontId::proportional(11.0), if on { theme::EMBER_HI } else { theme::BONE3 });
+                    if resp.clicked() { self.frame = f; } }
+            });
+            let mut changed = false;
+            for l in (0..self.meta.layers.len()).rev() {
+                ui.horizontal(|ui| {
+                    ui.allocate_ui_with_layout(vec2(NAME_W - 2.0, ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_width(NAME_W - 2.0);
+                        if theme::eye_toggle(ui, self.meta.layers[l].1).on_hover_text("Show or hide this layer").clicked() { self.meta.layers[l].1 ^= true; changed = true; }
+                        if l == self.layer { changed |= ui.add(egui::TextEdit::singleline(&mut self.meta.layers[l].0).desired_width(NAME_W - 44.0)).changed(); }
+                        else if ui.selectable_label(false, self.meta.layers[l].0.as_str()).on_hover_text("Click to draw on this layer").clicked() { self.layer = l; }
+                    });
+                    for f in 0..n {
+                        let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, ROW_H), egui::Sense::click()); let p = ui.painter(); let cur = f == self.frame && l == self.layer;
+                        p.rect_filled(r, 3.0, if f == self.frame { theme::INK3 } else if resp.hovered() { theme::INK2 } else { theme::INK1 });
+                        if cur { p.rect_stroke(r, 3.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                        if self.filled.1.get(f).and_then(|x| x.get(l)).copied().unwrap_or(false) { p.circle_filled(r.center(), 4.0, theme::BONE2); } else { p.circle_stroke(r.center(), 3.5, egui::Stroke::new(1.0, theme::BONE3.gamma_multiply(0.6))); }
+                        if resp.clicked() { self.frame = f; self.layer = l; }
+                    }
+                });
+            }
+            if changed { self.touch(); }
+        });
+    }
+}
+/// Line icons for the tools (theme::glyph has the pen, eraser and bucket; the rest are drawn here).
+fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
+    let s = egui::Stroke::new(1.6, col);
+    match t {
+        Tool::Pencil => theme::glyph(p, "pen", c, col), Tool::Eraser => theme::glyph(p, "eraser", c, col), Tool::Fill => theme::glyph(p, "bucket", c, col),
+        Tool::Line => { p.line_segment([c + vec2(-6.0, 6.0), c + vec2(6.0, -6.0)], s); p.circle_filled(c + vec2(-6.0, 6.0), 1.8, col); p.circle_filled(c + vec2(6.0, -6.0), 1.8, col); }
+        Tool::Rect => { p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 10.0)), 1.0, s, egui::StrokeKind::Middle); }
+        Tool::Pick => { p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], egui::Stroke::new(2.0, col)); p.circle_filled(c + vec2(3.5, -3.5), 3.2, col); }
+    }
+}
+/// A tool button of the left column: same look as `theme::tool_button`, with this module's icons.
+fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let hot = resp.hovered();
+    if selected { p.rect_filled(rect, 6.0, theme::a_ember(30)); p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::a_ember(110)), egui::StrokeKind::Inside); } else if hot { p.rect_filled(rect, 6.0, theme::INK3); }
+    tool_icon(p, t, rect.center() - vec2(0.0, 0.5), if selected { theme::EMBER_HI } else if hot { Color32::WHITE } else { theme::BONE2 });
+    resp.on_hover_ui(|ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(key).monospace().color(theme::BONE3)); }); ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::BONE2)); })
 }
 impl Tab for Pixel {
     fn id(&self) -> &'static str { "pixel" }
@@ -71,35 +139,62 @@ impl Tab for Pixel {
             for (t, _, k) in TOOLS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.tool = t; } }
             if i.key_pressed(Key::ArrowRight) { self.frame = (self.frame + 1) % self.cels.len(); } if i.key_pressed(Key::ArrowLeft) { self.frame = (self.frame + self.cels.len() - 1) % self.cels.len(); } if i.key_pressed(Key::Space) { self.play_at = if self.play_at.is_some() { None } else { Some(i.time) }; } }); }
         if let Some(t) = self.play_at { let now = ctx.input(|i| i.time); let ms = self.meta.ms.get(self.frame).copied().unwrap_or(100).max(10) as f64 / 1000.0; if now - t >= ms { self.frame = (self.frame + 1) % self.cels.len(); self.play_at = Some(now); } ctx.request_repaint_after(std::time::Duration::from_millis(15)); }
-        egui::Panel::top("pixel_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            for (t, name, key) in TOOLS { if ui.selectable_label(self.tool == t, name).on_hover_text(format!("{key}. The right mouse button erases")).clicked() { self.tool = t; } }
-            ui.separator(); ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour"); ui.checkbox(&mut self.mirror, "Mirror").on_hover_text("Draw the same on the other half"); ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Show the previous frame faintly");
+        // Layout (Aseprite): top bar = sprite size, undo/redo, Mirror, Onion ... ⋯, Export (PNG / sheet / GIF in its sheet);
+        // left = tool column, then colour + palette; bottom = the timeline (layers as rows, frames as columns); the canvas fills the rest.
+        egui::Panel::top("pixel_top").frame(theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.label(egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h)).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
+            ui.label(egui::RichText::new(format!("{:.0}x", self.zoom)).color(theme::BONE3)).on_hover_text("Zoom. Scroll on the canvas to change it");
+            ui.separator();
+            ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.todo.push("undo"); } });
+            ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
+            ui.separator();
+            ui.checkbox(&mut self.mirror, "Mirror").on_hover_text("Draw the same on the other half");
+            ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Show the previous frame faintly");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("File", |ui| { for (l, id) in [("Open a picture…", "import"), ("Export this frame (PNG)…", "png"), ("Export sprite sheet…", "sheet"), ("Export animation (GIF)…", "gif")] { if ui.button(l).clicked() { self.todo.push(id); ui.close(); } }
-                    ui.separator(); ui.horizontal(|ui| { ui.label("Export size"); for s in [1, 2, 4, 8] { ui.selectable_value(&mut self.scale, s, format!("{s}x")); } });
-                    ui.separator(); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.new_size.0).range(1..=1024)); ui.label("x"); ui.add(theme::drag_value(&mut self.new_size.1).range(1..=1024)); if ui.button("New sprite").on_hover_text("Starts over at this size").clicked() { self.todo.push("new"); ui.close(); } }); });
-                if ui.button("Redo").clicked() { self.todo.push("redo"); } if ui.button("Undo").clicked() { self.todo.push("undo"); }
-                ui.label(egui::RichText::new(format!("{} x {}   {:.0}x", self.meta.w, self.meta.h, self.zoom)).color(theme::BONE3));
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let r = theme::primary_button(ui, "export", "Export", "Save the sprite as a PNG, a sprite sheet or an animated GIF");
+                let mut want: Option<&'static str> = None; let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len());
+                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    ui.set_min_width(260.0);
+                    theme::section(ui, "Size");
+                    theme::segmented(ui, &mut self.scale, &[(1, "1x", "Actual pixels"), (2, "2x", ""), (4, "4x", ""), (8, "8x", "")]);
+                    let s = self.scale.max(1); ui.label(egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s)).small().color(theme::BONE3));
+                    theme::section(ui, "Save as");
+                    let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], egui::Button::new(t));
+                    if big(ui, "This frame (PNG)…").clicked() { want = Some("png"); ui.close(); }
+                    if big(ui, &format!("Sprite sheet, {n} {} (PNG + JSON)…", if n == 1 { "frame" } else { "frames" })).on_hover_text("All frames side by side, with a JSON of where each one is and how long it shows").clicked() { want = Some("sheet"); ui.close(); }
+                    if big(ui, "Animation (GIF)…").clicked() { want = Some("gif"); ui.close(); }
+                });
+                let mut size = self.new_size;
+                theme::more_menu(ui, "More", |ui| {
+                    if ui.button("Open a picture…").on_hover_text("Starts a new sprite from a picture").clicked() { want = Some("import"); ui.close(); }
+                    ui.separator();
+                    ui.label(egui::RichText::new("New sprite (starts over)").small().color(theme::BONE3));
+                    ui.horizontal(|ui| { ui.add(theme::drag_value(&mut size.0).range(1..=1024)); ui.label("×"); ui.add(theme::drag_value(&mut size.1).range(1..=1024)); if ui.button("New sprite").clicked() { want = Some("new"); ui.close(); } });
+                });
+                self.new_size = size; if let Some(w) = want { self.todo.push(w); }
             });
-        }); });
-        egui::Panel::right("pixel_right").default_size(200.0).size_range(170.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            let head = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); };
-            head(ui, "Palette");
-            egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); } } });
-            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(1.5, theme::BONE), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
+        }));
+        egui::Panel::left("pixel_tools").exact_size(46.0).resizable(false).frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8))).show(ui, |ui| ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for (t, name, key) in TOOLS { if tool_btn(ui, t, self.tool == t, name, key).clicked() { self.tool = t; } }
+        }));
+        egui::Panel::left("pixel_pal").default_size(176.0).size_range(150.0..=280.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            theme::section(ui, "Colour");
+            ui.horizontal(|ui| { let c = self.color;
+                ui.spacing_mut().interact_size = vec2(46.0, 30.0); ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. Click to change it");
+                ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::BONE3));
+            });
+            theme::section(ui, "Palette");
+            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
                 if ui.small_button("+").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
             if let Some(k) = drop { self.meta.palette.remove(k); self.touch(); }
-            ui.add_space(10.0); head(ui, "Layers");
-            ui.horizontal_wrapped(|ui| { for (l, id, tip) in [("+", "layer", "New layer on top"), ("Delete", "dellayer", "Remove the selected layer"), ("Up", "raise", "Move the layer up"), ("Down", "lower", "Move the layer down")] { if ui.button(l).on_hover_text(tip).clicked() { self.todo.push(id); } } });
-            let mut changed = false; for l in (0..self.meta.layers.len()).rev() { ui.horizontal(|ui| { changed |= ui.checkbox(&mut self.meta.layers[l].1, "").on_hover_text("Visible").changed(); if l == self.layer { changed |= ui.add(egui::TextEdit::singleline(&mut self.meta.layers[l].0).desired_width(f32::INFINITY)).changed(); } else if ui.selectable_label(false, &self.meta.layers[l].0).clicked() { self.layer = l; } }); }
-            if changed { self.touch(); }
+            ui.add_space(4.0);
+            egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); } } });
         }));
-        egui::Panel::bottom("pixel_frames").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.button(if self.play_at.is_some() { "Stop" } else { "Play" }).on_hover_text("Space").clicked() { self.play_at = if self.play_at.is_some() { None } else { Some(ui.input(|i| i.time)) }; }
-            for f in 0..self.cels.len() { if ui.selectable_label(f == self.frame, format!("{}", f + 1)).clicked() { self.frame = f; } }
-            for (l, id, tip) in [("+ Copy", "frame", "New frame, a copy of this one"), ("+ Empty", "blank", "New empty frame"), ("Delete", "delframe", "Remove this frame")] { if ui.button(l).on_hover_text(tip).clicked() { self.todo.push(id); } }
-            ui.separator(); self.meta.ms.resize(self.cels.len(), 100); let before = self.meta.ms[self.frame]; ui.add(theme::drag_value(&mut self.meta.ms[self.frame]).range(10..=5000).suffix(" ms")).on_hover_text("How long this frame shows"); if self.meta.ms[self.frame] != before { self.rev += 1; }
-        }); });
+        let rows = self.meta.layers.len() as f32;
+        egui::Panel::bottom("pixel_frames").default_size((rows * 26.0 + 92.0).clamp(118.0, 300.0)).size_range(80.0..=420.0).resizable(true).frame(theme::card().inner_margin(egui::Margin::symmetric(8, 6))).show(ui, |ui| self.timeline(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let (w, h) = (self.meta.w as f32, self.meta.h as f32);
             if resp.hovered() { let s = ui.input(|i| i.smooth_scroll_delta.y); if s != 0.0 { self.zoom = (self.zoom * (1.0 + s * 0.004)).clamp(1.0, 64.0); } }
@@ -144,6 +239,11 @@ impl Tab for Pixel {
         if meta.w == 0 || meta.h == 0 || meta.w > 1024 || meta.h > 1024 || meta.layers.is_empty() { return; } let frames = meta.ms.len().max(1);
         self.cels = (0..frames).map(|f| (0..meta.layers.len()).map(|l| e.get(&format!("c/{f}_{l}.png")).and_then(|b| crate::project::decode_rgba(b)).filter(|d| d.0 == meta.w && d.1 == meta.h).map_or_else(|| blank(meta.w, meta.h), |d| d.2)).collect()).collect();
         self.new_size = (meta.w, meta.h); self.meta = meta;
+    }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        // a small sprite on two layers and three frames, so screenshots show the timeline
+        self.checkpoint(); for i in 6..26 { self.plot(i, 16, [255, 163, 0, 255]); self.plot(16, i, [255, 163, 0, 255]); }
+        self.run("layer"); self.line((6, 6), (25, 25), [41, 173, 255, 255]); self.run("frame"); self.run("blank"); self.frame = 1; self.layer = 0; self.touch();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Pixel { rev, ..Pixel::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
