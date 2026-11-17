@@ -30,3 +30,10 @@ already know for that job** (see each module note). Apple-level obviousness: the
 `section(ui, title)`, `top_bar(ui, id, left, right)` (right side is right-to-left: add the primary button first). Older:
 `tool_button` (30x28 icon + rich tooltip), `icon_text_button`, `card()/bar_card()`, `fixed_panel`, `empty_state`, `glyph(painter, id, ..)`
 (icon ids: grep `"[a-z]+" =>` in theme.rs), `drag_value`, `slider`.
+
+## Look, 2026-11-17 (owner liked brushfactory.co's calm, clean feel; adapted, not copied)
+- **Forge heat** (`theme::heat_lines(ui, rect, strength)`): ember isolines (marching squares over a drifting sine field) that climb
+  slowly like warm air, brighter towards the bottom. Shell draws it on the stage at 0.45 behind every workspace; `theme::empty_state`
+  draws it at 1.0 (use it in big empty canvases). ~25 fps repaint only while focused. Preferences → "Moving heat lines" (`prefs.no_heat`).
+- **Floating cards**: `theme::card()` / `bar_card()` = INK1, 10 px radius, 3 px outer margin, hairline lit edge, soft shadow.
+- Reference values from brushfactory: 1 px borders, 12 px radii, one filled CTA per view, short plain labels, generous spacing.
