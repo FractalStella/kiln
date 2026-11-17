@@ -96,7 +96,7 @@ impl Pixel {
                         ui.set_min_width(NAME_W - 2.0);
                         if theme::eye_toggle(ui, self.meta.layers[l].1).on_hover_text("Show or hide this layer").clicked() { self.meta.layers[l].1 ^= true; changed = true; }
                         if l == self.layer { changed |= ui.add(egui::TextEdit::singleline(&mut self.meta.layers[l].0).desired_width(NAME_W - 44.0)).changed(); }
-                        else if ui.add_sized([NAME_W - 44.0, ROW_H - 4.0], egui::Button::selectable(false, self.meta.layers[l].0.as_str())).clicked() { self.layer = l; }
+                        else if ui.selectable_label(false, self.meta.layers[l].0.as_str()).on_hover_text("Click to draw on this layer").clicked() { self.layer = l; }
                     });
                     for f in 0..n {
                         let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, ROW_H), egui::Sense::click()); let p = ui.painter(); let cur = f == self.frame && l == self.layer;
@@ -182,10 +182,9 @@ impl Tab for Pixel {
         }));
         egui::Panel::left("pixel_pal").default_size(176.0).size_range(150.0..=280.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             theme::section(ui, "Colour");
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover()); let c = self.color;
-                ui.painter().rect_filled(r, 5.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); ui.painter().rect_stroke(r, 5.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
-                ui.vertical(|ui| { ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour"); ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().small().color(theme::BONE3)); });
+            ui.horizontal(|ui| { let c = self.color;
+                ui.spacing_mut().interact_size = vec2(46.0, 30.0); ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. Click to change it");
+                ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::BONE3));
             });
             theme::section(ui, "Palette");
             let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
@@ -195,7 +194,7 @@ impl Tab for Pixel {
             egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); } } });
         }));
         let rows = self.meta.layers.len() as f32;
-        egui::Panel::bottom("pixel_frames").default_size((rows * 24.0 + 64.0).clamp(96.0, 260.0)).size_range(80.0..=420.0).resizable(true).frame(theme::card().inner_margin(egui::Margin::symmetric(8, 6))).show(ui, |ui| self.timeline(ui));
+        egui::Panel::bottom("pixel_frames").default_size((rows * 26.0 + 92.0).clamp(118.0, 300.0)).size_range(80.0..=420.0).resizable(true).frame(theme::card().inner_margin(egui::Margin::symmetric(8, 6))).show(ui, |ui| self.timeline(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let (w, h) = (self.meta.w as f32, self.meta.h as f32);
             if resp.hovered() { let s = ui.input(|i| i.smooth_scroll_delta.y); if s != 0.0 { self.zoom = (self.zoom * (1.0 + s * 0.004)).clamp(1.0, 64.0); } }
@@ -240,6 +239,11 @@ impl Tab for Pixel {
         if meta.w == 0 || meta.h == 0 || meta.w > 1024 || meta.h > 1024 || meta.layers.is_empty() { return; } let frames = meta.ms.len().max(1);
         self.cels = (0..frames).map(|f| (0..meta.layers.len()).map(|l| e.get(&format!("c/{f}_{l}.png")).and_then(|b| crate::project::decode_rgba(b)).filter(|d| d.0 == meta.w && d.1 == meta.h).map_or_else(|| blank(meta.w, meta.h), |d| d.2)).collect()).collect();
         self.new_size = (meta.w, meta.h); self.meta = meta;
+    }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        // a small sprite on two layers and three frames, so screenshots show the timeline
+        self.checkpoint(); for i in 6..26 { self.plot(i, 16, [255, 163, 0, 255]); self.plot(16, i, [255, 163, 0, 255]); }
+        self.run("layer"); self.line((6, 6), (25, 25), [41, 173, 255, 255]); self.run("frame"); self.run("blank"); self.frame = 1; self.layer = 0; self.touch();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Pixel { rev, ..Pixel::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }

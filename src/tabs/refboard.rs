@@ -50,6 +50,29 @@ impl RefBoard {
         for _ in 0..it.turn % 4 { (u, v) = (v, 1.0 - u); } if it.flip { u = 1.0 - u; }
         let (x, y) = (((u * it.w as f32) as u32).min(it.w - 1), ((v * it.h as f32) as u32).min(it.h - 1)); let i = ((y * it.w + x) * 4) as usize; pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
+    /// The right-click menu: the picture under the pointer first, then the board.
+    fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
+        let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, label: &str, key: &str, id: &'static str| {
+            if ui.add(egui::Button::new(label).shortcut_text(key)).clicked() { todo.push(id); ui.close(); }
+        };
+        if let Some(k) = k {
+            let note = self.doc.items[k].w == 0;
+            if note && ui.button("Edit text").clicked() { self.editing = Some(self.doc.items[k].id); ui.close(); }
+            go(ui, &mut self.todo, "Flip", "H", "flip"); go(ui, &mut self.todo, "Quarter turn", "R", "turn");
+            let it = &mut self.doc.items[k];
+            if ui.checkbox(&mut it.grey, "Greyscale").clicked() { ui.close(); }
+            if ui.checkbox(&mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() { ui.close(); }
+            ui.horizontal(|ui| { ui.label("Opacity"); ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).show_value(false)); });
+            ui.separator();
+            go(ui, &mut self.todo, "Bring to front", "", "front"); go(ui, &mut self.todo, "Send to back", "", "back");
+            go(ui, &mut self.todo, "Remove", "Del", "delete");
+            ui.separator();
+        }
+        go(ui, &mut self.todo, "Add pictures…", "", "import"); go(ui, &mut self.todo, "Paste a picture", "Ctrl+V", "paste"); go(ui, &mut self.todo, "Add a note", "", "note");
+        ui.separator();
+        go(ui, &mut self.todo, "Fit everything in view", "F", "fit"); go(ui, &mut self.todo, "Arrange in a grid", "", "arrange");
+        let mut on = self.on_top; if ui.checkbox(&mut on, "Keep Kiln on top").clicked() { self.todo.push("ontop"); ui.close(); }
+    }
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
@@ -77,24 +100,11 @@ impl Tab for RefBoard {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("ref_import") { for p in paths { self.add_file(&p); } }
-        let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
-        egui::Panel::top("ref_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.button("Add pictures…").clicked() { self.todo.push("import"); } if ui.button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { self.todo.push("paste"); } if ui.button("+ Note").clicked() { self.todo.push("note"); }
-            ui.separator(); if ui.button("Fit all").on_hover_text("F").clicked() { self.todo.push("fit"); } if ui.button("Arrange").on_hover_text("Lay every picture out in a tidy grid").clicked() { self.todo.push("arrange"); }
-            ui.separator();
-            ui.add_enabled_ui(k.is_some(), |ui| { for (l, id, tip) in [("Flip", "flip", "Mirror left to right (H)"), ("Turn", "turn", "Quarter turn (R)"), ("Grey", "grey", "Show in greyscale, to judge values (G)"), ("Lock", "lock", "Locked pictures cannot be moved"), ("To front", "front", ""), ("Delete", "delete", "Del")] { let b = ui.button(l); if (if tip.is_empty() { b } else { b.on_hover_text(tip) }).clicked() { self.todo.push(id); } }
-                if let Some(k) = k { ui.label(egui::RichText::new("Opacity").color(theme::BONE3)); ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false)); } });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.selectable_label(self.on_top, "Keep Kiln on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { self.todo.push("ontop"); }
-                for c in self.doc.picks.iter().rev().take(8) { let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2])); let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]); if resp.on_hover_text(format!("{hex} - click to copy")).clicked() { ctx.copy_text(hex); } }
-                if !self.doc.picks.is_empty() { ui.label(egui::RichText::new("Picked").color(theme::BONE3)); }
-            });
-        }); });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let org = rect.min;
             // dotted board
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::INK3); x += step; } y += step; } }
-            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around.", egui::FontId::proportional(14.0), theme::BONE3); }
+            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(14.0), theme::BONE3); }
             let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && ctx.memory(|m| m.focused().is_none())));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); let w = self.to_board(org, at); self.pan = at - org - w.to_vec2() * z; self.zoom = z; } } }
             // pictures and notes, back to front
@@ -132,6 +142,41 @@ impl Tab for RefBoard {
             // editing a note in place
             if let Some(id) = self.editing { if let Some(k) = self.doc.items.iter().position(|i| i.id == id) { let it = &self.doc.items[k]; let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)).shrink(8.0); let z = self.zoom * it.scale;
                 let e = ui.put(r, egui::TextEdit::multiline(&mut self.doc.items[k].text).frame(egui::Frame::NONE).text_color(hearth_ink()).font(egui::FontId::proportional(15.0 * z))); if e.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.editing = None; } } }
+            // ---- chrome (PureRef): no panels, just small floating pills over the board and a right-click menu for everything
+            if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
+            let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
+            bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
+            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
+            // top right: the board's own actions, Add pictures right-most
+            let mut want: Option<&'static str> = None; let on_top = self.on_top;
+            egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
+                if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
+                theme::more_menu(ui, "More", |ui| {
+                        if ui.button("Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
+                        if ui.button("Add a note").clicked() { want = Some("note"); ui.close(); }
+                        ui.separator();
+                        if ui.button("Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
+                    });
+                if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
+            }));
+            // top left, only with a selection: what you can do to it
+            if let Some(k) = k {
+                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                    let it = &self.doc.items[k];
+                    for (l, id, tip, on) in [("Flip", "flip", "Mirror left to right (H)", it.flip), ("Turn", "turn", "Quarter turn (R)", it.turn != 0), ("Grey", "grey", "Show in greyscale, to judge values (G)", it.grey), ("Lock", "lock", "Locked pictures cannot be moved", it.locked)] { if ui.selectable_label(on, l).on_hover_text(tip).clicked() { want = Some(id); } }
+                    ui.label(egui::RichText::new("Opacity").color(theme::BONE3)); ui.spacing_mut().slider_width = 80.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
+                    if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
+                }));
+            }
+            // bottom left: colours picked with I, click one to copy it
+            if !self.doc.picks.is_empty() {
+                egui::Area::new(egui::Id::unique("ref_picks")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(pos2(rect.left() + 12.0, rect.bottom() - 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                    ui.label(egui::RichText::new("Picked").color(theme::BONE3));
+                    for c in self.doc.picks.iter().rev().take(12) { let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2])); let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]); if resp.on_hover_text(format!("{hex} - click to copy")).clicked() { ctx.copy_text(hex); } }
+                }));
+            }
+            if let Some(w) = want { self.todo.push(w); }
             // keys
             if ctx.memory(|m| m.focused().is_none()) && self.editing.is_none() { let (del, f, h, r, g, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
                 if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if v { self.todo.push("paste"); } }
@@ -150,6 +195,14 @@ impl Tab for RefBoard {
         let rev = self.rev + 1; *self = RefBoard { rev, ..RefBoard::fresh() }; self.doc = e.get("board.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for it in &self.doc.items { if let Some(b) = e.get(&format!("img/{}.png", it.id)) { if let Some((_, _, px)) = crate::project::decode_rgba(b) { self.pics.insert(it.id, Pic { rgba: Arc::new(px), png: Arc::new(b.clone()), tex: None, grey: None }); } } }
         self.seen = self.doc.clone(); self.todo.push("fit");
+    }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        // two made-up pictures and a note, the first selected, so screenshots show the floating bars
+        for (w, h, a, b) in [(320u32, 220u32, [190u8, 120, 70], [60u8, 70, 110]), (220, 300, [90, 140, 90], [230, 210, 160])] {
+            let px: Vec<u8> = (0..w * h).flat_map(|i| { let t = (i % w) as f32 / w as f32 * 0.6 + (i / w) as f32 / h as f32 * 0.4; [0, 1, 2].map(|k| (a[k] as f32 * (1.0 - t) + b[k] as f32 * t) as u8).into_iter().chain([255]) }).collect();
+            self.add_picture(w, h, px, vec![]);
+        }
+        self.doc.picks = vec![[190, 120, 70], [60, 70, 110]]; self.sel = self.doc.items.first().map(|i| i.id); self.todo.push("fit");
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = RefBoard { rev, ..RefBoard::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
