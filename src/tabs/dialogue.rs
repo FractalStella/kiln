@@ -7,6 +7,7 @@ use std::collections::HashSet;
 pub(crate) mod addon;
 mod canvas;
 mod expr;
+mod ink;
 pub(crate) mod model;
 mod runner;
 use model::*;
@@ -273,7 +274,8 @@ impl DialogueTab {
             let r = crate::theme::primary_button(ui, "export", "Export", if unity { "Your story with the Unity player scripts, or a JSON file" } else { "Your story with the Godot addon, or a JSON file" });
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(280.0);
                 if ui.button(if unity { "Unity project (story + player scripts)…" } else { "Godot project (story + addon)…" }).on_hover_text("Writes everything your game needs into the project folder, or a .zip").clicked() { act = Some("export"); ui.close(); }
-                if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked() { act = Some("json"); ui.close(); } });
+                if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked() { act = Some("json"); ui.close(); }
+                if ui.button("Ink script (.ink)…").on_hover_text("inkle's ink: one knot per conversation, for Inky, Unity/Godot ink runtimes").clicked() { act = Some("ink"); ui.close(); } });
             if crate::theme::icon_text_button(ui, "play", "Play test", playing, "Play the conversation from its start, as the player sees it").clicked() { act = Some("play"); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() { act = Some("import"); ui.close(); }
@@ -286,6 +288,7 @@ impl DialogueTab {
             Some("undo") => self.do_undo(), Some("redo") => self.do_redo(), Some("tidy") => self.auto_layout(), Some("fit") => self.cv.fit_next = true,
             Some("export") => self.export = Some(addon::slug("story")),
             Some("json") => { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
+            Some("ink") => { let b = ink::to_ink(&self.d, "story", "").into_bytes(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"), b); }
             Some("import") => super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])),
             Some("sample") => self.load_sample(cx),
             Some("play") => { if self.side == 2 { self.side = 0; } else { self.side = 2; self.hide_right = false; if !self.stage.active { self.start_test(false); } } }
@@ -620,7 +623,7 @@ impl Tab for DialogueTab {
         self.export_window(&ctx); self.prompt_window(&ctx);
         self.flush_undo(&ctx); flush_status(&mut self.status);
     }
-    fn help(&self) -> &'static str { "Left: conversations, characters and variables. Right: the selected node or character, or Play test. Export (top right): Godot or Unity project, or JSON\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
+    fn help(&self) -> &'static str { "Left: conversations, characters and variables. Right: the selected node or character, or Play test. Export (top right): Godot or Unity project, JSON or an ink script\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) { let n = self.d.characters.len(); let c = Character::new(&format!("Character {}", n + 1), CHAR_COLORS[n % CHAR_COLORS.len()]); self.charid = c.id.clone(); self.d.characters.push(c); }
