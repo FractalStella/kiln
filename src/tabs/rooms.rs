@@ -271,7 +271,7 @@ pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: 
     px
 }
 
-pub struct Rooms { doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str> }
+pub struct Rooms { doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>, /** catalogue pictures, one per library piece */ thumbs: Vec<egui::TextureHandle> }
 /// What the pointer is holding: an item (and where on it it was grabbed), its rotate handle, or the free camera.
 #[derive(Clone, Copy, PartialEq)] enum Drag { Item(usize, f32, f32), Turn(usize), Orbit }
 pub fn new() -> Box<dyn Tab> { Box::new(Rooms::fresh()) }
@@ -284,7 +284,7 @@ fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
 }
 fn inside(pt: Vec2, poly: &[Vec2; 4]) -> bool { (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) >= 0.0 }) || (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) <= 0.0 }) }
 impl Rooms {
-    fn fresh() -> Rooms { Rooms { meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![] } }
+    fn fresh() -> Rooms { Rooms { meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
     /// Keep a wall piece on the wall nearest to where it is put, facing into the room; keep floor pieces inside the room.
     fn snap(doc: &Doc, it: &mut Item) {
         if !is_wall(it) { it.x = it.x.clamp(0.1, doc.w - 0.1); it.z = it.z.clamp(0.1, doc.d - 0.1); return; }
@@ -314,6 +314,87 @@ impl Rooms {
             "redo" => if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); },
             "empty" => { self.doc.items.clear(); self.sel = None; }
             _ => {}
+        }
+    }
+    /// One small picture per library piece for the catalogue, rendered once with the room's own renderer.
+    fn make_thumbs(&mut self, ctx: &egui::Context) {
+        if self.thumbs.len() == KINDS.len() { return; }
+        self.thumbs = (0..KINDS.len() as u8).map(|k| {
+            let ps = parts(k); let (lo, hi) = ps.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |a, p| (a.0.min(p.lo), a.1.max(p.hi))); let ext = hi - lo;
+            let side = (ext.x.max(ext.z) * 1.5).max(1.4); let h = if k == 18 { 1.5 } else { (hi.y + 0.4).max(1.4) };
+            let kd = KINDS[k as usize]; let it = Item { kind: k, x: side * 0.5, z: if kd.2 { side } else { side * 0.5 }, color: kd.3, color2: kd.4, ..Item::default() };
+            let doc = Doc { w: side, d: side, h, ceiling: false, items: vec![it], cam: 5, orbit: [-32.0, 24.0, 0.95], light: 0, floor: Surface { color: [120, 98, 80], pattern: 0 }, walls: Surface { color: [96, 82, 70], pattern: 0 }, ..Doc::default() };
+            let (tw, th) = (128usize, 96usize); let (px, _) = render(&doc, &[], tw, th);
+            ctx.load_texture(format!("rooms_thumb_{k}"), egui::ColorImage::from_rgba_unmultiplied([tw, th], &px), egui::TextureOptions::LINEAR)
+        }).collect();
+    }
+    /// The catalogue (Sims build mode): pictures of every piece by room, then your own meshes. Click adds, drag places.
+    fn catalogue(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        ui.label(egui::RichText::new("Click to add, or drag onto the plan or the 3D view").small().color(theme::BONE3));
+        let mut shelf = ""; let gap = 6.0; let tw = ((ui.available_width() - gap) / 2.0).floor(); let th = (tw * 0.75).round();
+        let mut k = 0usize;
+        while k < KINDS.len() {
+            let group = KINDS[k].1; if group != shelf { shelf = group; theme::section(ui, group); }
+            ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = gap;
+                for _ in 0..2 { if k >= KINDS.len() || KINDS[k].1 != shelf { break; } let (name, _, wall, _, _) = KINDS[k];
+                    let (r, resp) = ui.allocate_exact_size(vec2(tw, th + 20.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry == Some(k as u8); let p = ui.painter();
+                    p.rect_filled(r, 6.0, if hot { theme::INK3 } else { theme::INK1 }); let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
+                    if let Some(t) = self.thumbs.get(k) { p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+                    if hot { p.rect_stroke(r, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside); }
+                    p.text(pos2(r.center().x, r.bottom() - 10.0), egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(12.0), if hot { Color32::WHITE } else { theme::BONE });
+                    if resp.drag_started() { self.carry = Some(k as u8); } if resp.clicked() { let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.55); self.add_at(k as u8, x, z); }
+                    resp.on_hover_text(if wall { "Goes on the nearest wall" } else { "Stands on the floor" }).on_hover_cursor(egui::CursorIcon::Grab); k += 1; } });
+        }
+        theme::section(ui, "Your meshes");
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || rfd::FileDialog::new().set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
+            if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
+        if self.from_model { let sc = crate::tabs::build::scene_handle(); let sc = sc.read().ok();
+            if let Some(sc) = sc { let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
+                if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
+                else { let mut pick = None; if ui.small_button("Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if ui.small_button(n).clicked() { pick = Some(Some((*id, n.clone()))); } }
+                    if let Some(pk) = pick { let m = match &pk { None => mesh_from_scene(&sc, &cx.shared, None, "Model scene"), Some((id, n)) => mesh_from_scene(&sc, &cx.shared, Some(&[*id]), n) }; drop(sc); self.add_mesh(m); self.from_model = false; } } } }
+        if self.meshes.is_empty() && !self.from_model { ui.label(egui::RichText::new("Furniture of your own, from a file or from Model, shows up here").small().color(theme::BONE3)); }
+        for i in 0..self.meshes.len() { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry_mesh == Some(i);
+            if hot { ui.painter().rect_filled(r, 5.0, theme::INK2); } let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]); ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
+            ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &self.meshes[i].name, egui::FontId::proportional(13.0), theme::BONE);
+            if resp.drag_started() { self.carry_mesh = Some(i); } if resp.clicked() { let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.55); self.add_mesh_at(i, x, z); }
+            resp.on_hover_text(format!("{} triangles", self.meshes[i].tris.len())).on_hover_cursor(egui::CursorIcon::Grab); }
+    }
+    /// The inspector: the picked piece, or the room itself when nothing is picked (as in Sweet Home 3D).
+    fn inspector(&mut self, ui: &mut egui::Ui) {
+        fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
+        match self.sel { Some(k) => { let (w, d) = (self.doc.w, self.doc.d); let name = self.label(&self.doc.items[k]); let mut todo = vec![];
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(&name).size(15.0).strong().color(theme::BONE));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 2.0;
+                        if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take this piece out of the room").clicked() { todo.push("delete"); }
+                        if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Another one next to it").clicked() { todo.push("dup"); } }); });
+                let it = &mut self.doc.items[k]; let wall = is_wall(it);
+                theme::section(ui, "Place");
+                row(ui, "Position", |ui| { ui.add(theme::drag_value(&mut it.x).range(0.0..=w).speed(0.01).suffix(" m")); ui.add(theme::drag_value(&mut it.z).range(0.0..=d).speed(0.01).suffix(" m")); });
+                if !wall { row(ui, "Turn", |ui| { if ui.button("⟲").on_hover_text("90° left (Shift+R)").clicked() { it.rot = (it.rot - 90.0).rem_euclid(360.0); } ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°")); if ui.button("⟳").on_hover_text("90° right (R)").clicked() { it.rot = (it.rot + 90.0).rem_euclid(360.0); } }); }
+                let hmax = self.doc.h; row(ui, "Raise", |ui| { ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m")).on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it"); if ui.small_button("Floor").clicked() { it.lift = 0.0; } });
+                theme::section(ui, "Size");
+                if it.mesh.is_some() { row(ui, "Size", |ui| { ui.add(theme::drag_value(&mut it.scale).range(0.05..=20.0).speed(0.005)).on_hover_text("1 = its size when imported"); }); }
+                else { row(ui, "Size", |ui| { ui.add(theme::slider(&mut it.scale, 0.5..=2.0).show_value(false)); }); }
+                row(ui, "Height", |ui| { ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text("Stretch it taller or shorter (100% = as designed)"); if ui.small_button("Reset").clicked() { it.tall = 1.0; } });
+                theme::section(ui, "Look");
+                if it.mesh.is_some() { row(ui, "Tint", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours"); }); }
+                else { row(ui, "Colours", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("Main colour"); ui.color_edit_button_srgb(&mut it.color2).on_hover_text("Second colour"); }); }
+                if it.mesh.is_none() && matches!(it.kind, 17 | 18) { ui.checkbox(&mut it.on, "Light on"); }
+                ui.add_space(12.0); if theme::quiet_button(ui, "‹  Room settings", "Size, floor and walls of the room (Esc, or click empty floor)").clicked() { self.sel = None; }
+                self.todo.extend(todo); }
+            None => { ui.label(egui::RichText::new("Room").size(15.0).strong().color(theme::BONE));
+                ui.label(egui::RichText::new("Click a piece on the plan or in the 3D view to edit it").small().color(theme::BONE3));
+                let d = &mut self.doc;
+                theme::section(ui, "Size");
+                row(ui, "Floor", |ui| { ui.add(theme::drag_value(&mut d.w).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Width"); ui.label(egui::RichText::new("x").color(theme::BONE3)); ui.add(theme::drag_value(&mut d.d).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Depth"); });
+                row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut d.h).range(2.2..=5.0).speed(0.01).suffix(" m")); });
+                theme::section(ui, "Surfaces");
+                for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] { row(ui, l, |ui| { ui.color_edit_button_srgb(&mut s.color); egui::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(ui, |ui| { for (i, p) in PATTERNS.iter().enumerate() { ui.selectable_value(&mut s.pattern, i as u8, *p); } }); }); }
+                ui.checkbox(&mut d.ceiling, "Ceiling");
+                theme::section(ui, "Placing");
+                ui.checkbox(&mut d.snap, "Snap to 5 cm").on_hover_text("Moving pieces steps in 5 cm; turning steps in 15° (hold Shift for 1°)"); }
         }
     }
     /// The floor plan: the room from above, front (the open side) at the bottom. Drag furniture to move it, its handle to turn it.
@@ -358,66 +439,36 @@ impl Tab for Rooms {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if let Some(p) = fd::take("rooms_mesh") { match mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); self.sel = self.sel.filter(|k| *k < self.doc.items.len());
-        egui::Panel::top("rooms_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            for (i, l) in ["Plan", "Both", "View"].iter().enumerate() { ui.selectable_value(&mut self.view, i as u8, *l); } ui.separator();
-            ui.label(egui::RichText::new("Camera").color(theme::BONE3)); for (i, c) in CAMS.iter().enumerate() { ui.selectable_value(&mut self.doc.cam, i as u8, *c).on_hover_text(if i == 5 { "Drag in the view to turn round the room, scroll to come closer" } else { "" }); }
-            ui.label(egui::RichText::new("Lens").color(theme::BONE3)); ui.add(theme::slider(&mut self.doc.fov, 30.0..=100.0).show_value(false)).on_hover_text("Wide or narrow view");
-            ui.separator(); for (i, l) in LIGHTS.iter().enumerate() { ui.selectable_value(&mut self.doc.light, i as u8, *l); }
-            ui.separator(); ui.selectable_value(&mut self.doc.style, 0, "Shaded"); ui.selectable_value(&mut self.doc.style, 1, "Line art").on_hover_text("White with black outlines, ready to colour");
-            ui.toggle_value(&mut self.doc.guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up drawings");
-            if self.doc.guides { ui.checkbox(&mut self.doc.guides_file, "Save with render").on_hover_text("Render also writes NAME_guides.png, a see-through layer"); }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Render…").strong().color(theme::INK0)).fill(theme::EMBER)).on_hover_text("Save the background as a PNG").clicked() { self.todo.push("render"); }
-                egui::ComboBox::from_id_salt("rooms_size").width(110.0).selected_text(format!("{} x {}", SIZES[self.doc.size as usize % 3].0, SIZES[self.doc.size as usize % 3].1)).show_ui(ui, |ui| { for (i, s) in SIZES.iter().enumerate() { ui.selectable_value(&mut self.doc.size, i as u8, format!("{} x {}", s.0, s.1)); } });
-                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo")).clicked() { self.todo.push("redo"); } if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.todo.push("undo"); }
-            });
-        }); });
-        egui::Panel::left("rooms_lib").default_size(180.0).size_range(150.0..=260.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(egui::RichText::new("Click to add, or drag onto the plan or the view").small().color(theme::BONE3));
-            ui.add_space(4.0); ui.horizontal_wrapped(|ui| {
-                if ui.button("Import mesh…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || rfd::FileDialog::new().set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
-                if ui.button("From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
-            if self.from_model { let sc = crate::tabs::build::scene_handle(); let sc = sc.read().ok();
-                if let Some(sc) = sc { let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
-                    if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
-                    else { let mut pick = None; if ui.small_button("Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if ui.small_button(n).clicked() { pick = Some(Some((*id, n.clone()))); } }
-                        if let Some(pk) = pick { let m = match &pk { None => mesh_from_scene(&sc, &cx.shared, None, "Model scene"), Some((id, n)) => mesh_from_scene(&sc, &cx.shared, Some(&[*id]), n) }; drop(sc); self.add_mesh(m); self.from_model = false; } } } }
-            if !self.meshes.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new("YOUR MESHES").font(egui::FontId::new(11.0, theme::logo_font())).color(theme::BONE3));
-                for i in 0..self.meshes.len() { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry_mesh == Some(i);
-                    if hot { ui.painter().rect_filled(r, 5.0, theme::INK2); } let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]); ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
-                    ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &self.meshes[i].name, egui::FontId::proportional(13.0), theme::BONE);
-                    if resp.drag_started() { self.carry_mesh = Some(i); } if resp.clicked() { let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.55); self.add_mesh_at(i, x, z); }
-                    resp.on_hover_text(format!("{} triangles", self.meshes[i].tris.len())).on_hover_cursor(egui::CursorIcon::Grab); } }
-            let mut shelf = "";
-            for (k, (name, group, wall, c, _)) in KINDS.iter().enumerate() { if *group != shelf { shelf = group; ui.add_space(6.0); ui.label(egui::RichText::new(group.to_uppercase()).font(egui::FontId::new(11.0, theme::logo_font())).color(theme::BONE3)); }
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry == Some(k as u8);
-                if hot { ui.painter().rect_filled(r, 5.0, theme::INK2); } ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
-                ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, *name, egui::FontId::proportional(13.0), theme::BONE);
-                if resp.drag_started() { self.carry = Some(k as u8); } if resp.clicked() { let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.55); self.add_at(k as u8, x, z); }
-                resp.on_hover_text(if *wall { "Goes on the nearest wall" } else { "Stands on the floor" }).on_hover_cursor(egui::CursorIcon::Grab); }
-        }); }));
-        egui::Panel::right("rooms_props").default_size(260.0).size_range(220.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(8.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(11.5, theme::logo_font())).color(theme::BONE3)); };
-            fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
-            match self.sel { Some(k) => { let (w, d) = (self.doc.w, self.doc.d); let name = self.label(&self.doc.items[k]); let it = &mut self.doc.items[k]; let wall = is_wall(it);
-                    head(ui, &name.to_uppercase());
-                    row(ui, "Position", |ui| { ui.add(theme::drag_value(&mut it.x).range(0.0..=w).speed(0.01).suffix(" m")); ui.add(theme::drag_value(&mut it.z).range(0.0..=d).speed(0.01).suffix(" m")); });
-                    if !wall { row(ui, "Turn", |ui| { if ui.button("⟲").on_hover_text("90° left (Shift+R)").clicked() { it.rot = (it.rot - 90.0).rem_euclid(360.0); } ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°")); if ui.button("⟳").on_hover_text("90° right (R)").clicked() { it.rot = (it.rot + 90.0).rem_euclid(360.0); } }); }
-                    if it.mesh.is_some() { row(ui, "Size", |ui| { ui.add(theme::drag_value(&mut it.scale).range(0.05..=20.0).speed(0.005)).on_hover_text("1 = its size when imported"); }); row(ui, "Tint", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours"); }); }
-                    else { row(ui, "Size", |ui| { ui.add(theme::slider(&mut it.scale, 0.5..=2.0).show_value(false)); }); }
-                    let hmax = self.doc.h; row(ui, "Height", |ui| { ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text("Stretch it taller or shorter (100% = as designed)"); if ui.small_button("Reset").clicked() { it.tall = 1.0; } });
-                    row(ui, "Raise", |ui| { ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m")).on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it"); if ui.small_button("Floor").clicked() { it.lift = 0.0; } });
-                    if it.mesh.is_none() { row(ui, "Colours", |ui| { ui.color_edit_button_srgb(&mut it.color); ui.color_edit_button_srgb(&mut it.color2); }); }
-                    if it.mesh.is_none() && matches!(it.kind, 17 | 18) { ui.checkbox(&mut it.on, "Light on"); }
-                    ui.horizontal(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { self.todo.push("dup"); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Del").clicked() { self.todo.push("delete"); } }); }
-                None => { head(ui, "NOTHING PICKED"); ui.label(egui::RichText::new("Click a piece on the plan or in the view. Drag it to move it; on the plan, drag its orange handle to turn it.").color(theme::BONE2)); } }
-            head(ui, "ROOM"); let d = &mut self.doc;
-            row(ui, "Size", |ui| { ui.add(theme::drag_value(&mut d.w).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Width"); ui.add(theme::drag_value(&mut d.d).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Depth"); });
-            row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut d.h).range(2.2..=5.0).speed(0.01).suffix(" m")); });
-            for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] { row(ui, l, |ui| { ui.color_edit_button_srgb(&mut s.color); egui::ComboBox::from_id_salt(id).width(90.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(ui, |ui| { for (i, p) in PATTERNS.iter().enumerate() { ui.selectable_value(&mut s.pattern, i as u8, *p); } }); }); }
-            ui.checkbox(&mut d.ceiling, "Ceiling"); ui.checkbox(&mut d.snap, "Snap to 5 cm").on_hover_text("Moving pieces steps in 5 cm; turning steps in 15° (hold Shift for 1°)");
-            ui.add_space(8.0); if ui.button("Empty the room").clicked() { self.todo.push("empty"); }
-        }); }));
+        let ctx2 = ctx.clone(); self.make_thumbs(&ctx2);
+        // top bar (Sweet Home 3D / Sims build mode): what you look at on the left, Render on the right
+        let (mut view, mut cam, mut fov, mut light, mut style, mut guides) = (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
+        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
+        theme::top_bar(ui, "rooms", |ui| {
+            theme::segmented(ui, &mut view, &[(0u8, "Plan", "The floor plan only"), (1, "Plan + 3D", "The plan and the finished picture side by side"), (2, "3D", "The finished picture only")]);
+            ui.separator();
+            let r = theme::quiet_button(ui, &format!("Camera: {}  ▾", CAMS[cam as usize % CAMS.len()]), "Where the picture is taken from, and the lens");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0);
+                theme::section(ui, "Camera"); for (i, c) in CAMS.iter().enumerate() { ui.selectable_value(&mut cam, i as u8, *c).on_hover_text(if i == 5 { "Drag empty space in the 3D view to turn round the room, scroll to come closer" } else { "" }); }
+                theme::section(ui, "Lens"); ui.add(theme::slider(&mut fov, 30.0..=100.0).suffix("°")).on_hover_text("Narrow (flat) to wide (strong perspective)"); });
+            theme::segmented(ui, &mut light, &[(0u8, "Day", "Daylight through the windows"), (1, "Evening", "Low warm sun, lamps glowing"), (2, "Night", "Dark outside; only the lamps light the room")]);
+            theme::segmented(ui, &mut style, &[(0u8, "Shaded", "Colours and light"), (1, "Line art", "White with black outlines, ready to colour")]);
+            ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up drawings");
+        }, |ui| {
+            let r = theme::primary_button(ui, "camera", "Render", "Save the background as a PNG: pick the size here");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0);
+                theme::section(ui, "Render the background");
+                ui.label(egui::RichText::new("Size").color(theme::BONE2)); theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
+                ui.add_space(6.0); ui.checkbox(&mut guides_file, "Also save the perspective guides").on_hover_text("Writes NAME_guides.png next to it, a see-through layer for your painting program");
+                ui.label(egui::RichText::new(&look).small().color(theme::BONE3));
+                ui.add_space(8.0); if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() { todo.push("render"); ui.close(); } });
+            theme::more_menu(ui, "More", |ui| { if ui.button(egui::RichText::new("Empty the room").color(theme::DANGER)).on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() { todo.push("empty"); ui.close(); } });
+            if ui.add_enabled(can_redo, |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "")).clicked() { todo.push("redo"); }
+            if ui.add_enabled(can_undo, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "")).clicked() { todo.push("undo"); }
+        });
+        (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) = (view, cam, fov, light, style, guides, size, guides_file); self.todo.extend(todo);
+        let w = ui.available_width();
+        egui::Panel::left("rooms_lib").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.catalogue(ui, cx)); }));
+        egui::Panel::right("rooms_props").default_size((w * 0.2).clamp(240.0, 300.0)).size_range(220.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
             let full = ui.max_rect(); let (plan_r, view_r) = match self.view { 0 => (Some(full), None), 2 => (None, Some(full)), _ => { let x = full.left() + full.width() * 0.4; (Some(Rect::from_min_max(full.min, pos2(x - 6.0, full.max.y))), Some(Rect::from_min_max(pos2(x + 6.0, full.min.y), full.max))) } };
             if let Some(r) = plan_r { self.plan(ui, r); }
@@ -452,7 +503,7 @@ impl Tab for Rooms {
         });
         if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers};
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); } if i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("dup"); }
-            if i.key_pressed(Key::Delete) { self.todo.push("delete"); } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
+            if i.key_pressed(Key::Delete) { self.todo.push("delete"); } if i.key_pressed(Key::Escape) { self.sel = None; } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
             // arrow keys nudge the picked piece (5 cm, 25 cm with Shift); up is towards the back wall
             if let Some(k) = self.sel { let step = if i.modifiers.shift { 0.25 } else { 0.05 }; let (dx, dz) = (i.key_pressed(Key::ArrowRight) as i32 - i.key_pressed(Key::ArrowLeft) as i32, i.key_pressed(Key::ArrowUp) as i32 - i.key_pressed(Key::ArrowDown) as i32);
                 if dx != 0 || dz != 0 { let doc = self.doc.clone(); let it = &mut self.doc.items[k]; it.x += dx as f32 * step; it.z += dz as f32 * step; Rooms::snap(&doc, it); } } }); }
@@ -461,7 +512,7 @@ impl Tab for Rooms {
         if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "The floor plan (left) and the finished picture (right); Plan, Both and View switch between them\nAdd furniture: click it in the list, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender saves the background at the chosen size" }
+    fn help(&self) -> &'static str { "The floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself" }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() && self.meshes.is_empty() { vec![] } else { let mut v = vec![("room.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (i, m) in self.meshes.iter().enumerate() { v.push((format!("mesh/{i}.json"), serde_json::to_vec(&**m).unwrap_or_default())); } v } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Rooms { rev, ..Rooms::fresh() }; self.doc = e.get("room.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         let mut i = 0; while let Some(m) = e.get(&format!("mesh/{i}.json")).and_then(|b| crate::project::parse::<Mesh>(b)) { self.meshes.push(Arc::new(m)); i += 1; } self.seen = self.doc.clone(); self.last = self.doc.clone(); }

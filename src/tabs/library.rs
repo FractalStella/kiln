@@ -230,48 +230,60 @@ impl Library {
         self.focus = Some(key); self.anchor = Some(vi);
     }
 
+    /// Filter sidebar (Eagle / Finder): kinds, folders, categories / origins / tags, and the animated filter.
     fn left_panel(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-                let te = ui.add(egui::TextEdit::singleline(&mut self.filter.q).hint_text("Search…").desired_width(f32::INFINITY));
-        if te.changed() { self.refilter(); }
-        ui.add_space(4.0);
-        let total = self.items.len();
-        let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } };
-        set_kind(self, None, format!("Everything  ({total})"));
-        for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
-        ui.separator();
-        self.organiser(ui);
-        ui.separator();
-        if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
-        ui.checkbox(&mut self.animate, "Live animated thumbnails");
-        ui.horizontal_wrapped(|ui| { ui.label("sort"); let cur = self.filter.sort;
-            egui::ComboBox::from_id_salt("lib_sort").selected_text(format!("{cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut self.filter.sort, s, format!("{s:?}")).clicked() { self.refilter(); } } }); });
-        ui.horizontal_wrapped(|ui| { ui.label("Size"); ui.add(crate::theme::slider(&mut self.tile, 64.0..=192.0).show_value(false)); });
-        ui.separator();
-        if ui.add_sized([ui.available_width(), 26.0], egui::Button::new("Import files…")).clicked() {
-            super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets"));
-        }
-        if ui.add_sized([ui.available_width(), 22.0], egui::Button::new("Import folder (recursive)…")).on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { super::fd::pick_folder("lib_import", || rfd::FileDialog::new().set_title("Import every supported file in this folder")); }
-        ui.add_space(6.0);
-        if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(RichText::new("Export project…").strong()).fill(crate::theme::ACTION_FILL)).clicked() { self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }); }
-        ui.separator(); ui.label(RichText::new("Make something new").strong());
-        ui.horizontal_wrapped(|ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "model"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); } } });
-        ui.add_space(6.0);
-        let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else if total == self.view.len() { String::new() } else { format!("{} of {total} items", self.view.len()) };
-        ui.label(RichText::new(line).small().color(Color32::GRAY));
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let total = self.items.len();
+            crate::theme::section(ui, "Library");
+            let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } };
+            set_kind(self, None, format!("Everything  ({total})"));
+            for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
+            if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
+            self.organiser(ui);
+            ui.add_space(6.0);
+            let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else { String::new() };
+            if !line.is_empty() { ui.label(RichText::new(line).small().color(Color32::GRAY)); }
+        });
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(self.filter.kind.map_or("Everything", |k| k.label())).strong().size(15.0)); ui.label(RichText::new(format!("{} shown", self.view.len())).color(Color32::GRAY));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let n = self.sel.len();
-                if ui.add_enabled(n > 0, egui::Button::new(if n > 0 { format!("Export {n} selected…") } else { "Export selected…".into() })).clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
-                let tex_sel: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
-                if ui.add_enabled(!tex_sel.is_empty(), egui::Button::new("Delete")).clicked() { self.confirm = Some(tex_sel); }
-                if ui.add_enabled(n > 0, egui::Button::new("Deselect")).clicked() { self.sel.clear(); }
-                if ui.add_enabled(!self.view.is_empty(), egui::Button::new("Select all shown")).clicked() { for &i in &self.view { self.sel.insert(self.items[i].key); } }
+    /// The module's top bar: search and view options on the left; Export (the one ember button), ⋯ and Import on the right.
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        let n = self.sel.len(); let shown = self.view.len(); let title = self.filter.kind.map_or("Everything", |k| k.label());
+        let deletable: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
+        let mut animate = self.animate; let mut refilter = false; let mut acts: Vec<&'static str> = vec![];
+        let (filter, tile) = (&mut self.filter, &mut self.tile);
+        crate::theme::top_bar(ui, "library", |ui| {
+            if ui.add(egui::TextEdit::singleline(&mut filter.q).hint_text("Search…").desired_width(180.0)).changed() { refilter = true; }
+            ui.add_space(6.0); ui.label(RichText::new(title).strong().size(14.0)); ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::BONE3));
+            ui.separator();
+            let cur = filter.sort;
+            egui::ComboBox::from_id_salt("lib_sort").width(110.0).selected_text(format!("Sort: {cur:?}")).show_ui(ui, |ui| { for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] { if ui.selectable_value(&mut filter.sort, s, format!("{s:?}")).clicked() { refilter = true; } } });
+            ui.label(RichText::new("Size").color(crate::theme::BONE3)); ui.add(crate::theme::slider(tile, 64.0..=192.0).show_value(false)).on_hover_text("Thumbnail size");
+        }, |ui| {
+            let (label, tip) = if n > 0 { (format!("Export {n} selected"), "Export the selected assets into a folder, ready for your engine. Formats and options next") } else { ("Export all".to_string(), "Export the whole project into a folder, ready for your engine. Select assets first to export only those") };
+            if crate::theme::primary_button(ui, "export", &label, tip).clicked() { acts.push(if n > 0 { "exp_sel" } else { "exp_all" }); }
+            crate::theme::more_menu(ui, "More", |ui| {
+                if ui.add_enabled(shown > 0, egui::Button::new("Select all shown")).clicked() { acts.push("all"); ui.close(); }
+                if ui.add_enabled(n > 0, egui::Button::new("Deselect")).clicked() { acts.push("none"); ui.close(); }
+                if ui.add_enabled(!deletable.is_empty(), egui::Button::new(RichText::new("Delete selected…").color(DANGER))).on_hover_text("Textures and imported files (Del)").clicked() { acts.push("delete"); ui.close(); }
+                ui.separator();
+                if ui.button("Import a folder (with sub-folders)…").on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { acts.push("import_dir"); ui.close(); }
+                if ui.button("Export the whole project…").clicked() { acts.push("exp_all"); ui.close(); }
+                ui.separator(); ui.checkbox(&mut animate, "Live animated thumbnails");
+                ui.separator(); ui.menu_button("Make something new", |ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "model"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); ui.close(); } } });
             });
+            if crate::theme::quiet_button(ui, "Import…", "Add images, sounds, models, shaders or dialogues (or drop files on the window)").clicked() { acts.push("import"); }
         });
+        self.animate = animate; if refilter { self.refilter(); }
+        for a in acts { match a {
+            "exp_sel" => self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }),
+            "exp_all" => self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }),
+            "all" => { for &i in &self.view { self.sel.insert(self.items[i].key); } }
+            "none" => self.sel.clear(),
+            "delete" => self.confirm = Some(deletable.clone()),
+            "import" => super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets")),
+            "import_dir" => super::fd::pick_folder("lib_import", || rfd::FileDialog::new().set_title("Import every supported file in this folder")),
+            _ => {} } }
     }
 
     fn grid(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -313,13 +325,23 @@ impl Library {
         let _ = kind;
     }
 
+    /// Details pane (Finder's preview / Eagle's inspector): preview, name and info, where to open it, organise, quick animation.
     fn details(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        ui.add_space(6.0); ui.heading("Details");
         let nsel = self.sel.len();
-        let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else { ui.label(RichText::new("Click an asset to see what you can do with it. Ctrl-click / shift-click or tick the corner box to select several, then export them together.").color(Color32::GRAY)); return; };
+        let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
+            ui.add_space(6.0); ui.label(RichText::new("Details").size(15.0).strong().color(crate::theme::BONE));
+            ui.label(RichText::new("Click an asset to see it here. Ctrl-click, Shift-click or tick the corner box to select several, then Export them together (top right).").color(crate::theme::BONE3)); return; };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.add_space(4.0);
+            ui.label(RichText::new(it.kind.label().to_uppercase()).size(10.0).extra_letter_spacing(1.2).color(accent()));
+            // name
+            if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
+            let renamable = matches!(it.key, Key::Tex(_) | Key::File(_));
+            let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).font(egui::TextStyle::Heading).desired_width(f32::INFINITY)).on_hover_text(if renamable { "Rename" } else { "Rename it where it was made" });
+            if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
+            ui.add_space(4.0);
             // preview
-            let side = (ui.available_width() - 8.0).min(260.0).max(96.0);
+            let side = (ui.available_width() - 4.0).min(300.0).max(96.0);
             let (r, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
             match it.tex {
                 Some(tid) if self.src_for(cx.shared, tid) => {
@@ -329,71 +351,40 @@ impl Library {
                 }
                 _ => { let idx = self.index[&it.key]; let p = ui.painter_at(r); self.paint_thumb(&p, r, idx, cx.shared); }
             }
-            if it.tex.is_some() { ui.horizontal_wrapped(|ui| { ui.label("tiles"); ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)); }); }
-            ui.label(RichText::new(it.kind.label()).small().color(accent()));
-            // name
-            if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
-            let renamable = matches!(it.key, Key::Tex(_) | Key::File(_));
-            ui.horizontal_wrapped(|ui| { ui.label("name");
-                let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).desired_width(f32::INFINITY));
-                if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
-            });
+            if it.tex.is_some() { ui.horizontal(|ui| { ui.label(RichText::new("Tiled").color(crate::theme::BONE3)); ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)).on_hover_text("Repeat it to check that it tiles"); }); }
+            crate::theme::section(ui, "Info");
             egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| { for (k, v) in &it.info { ui.label(RichText::new(k).color(Color32::GRAY)); ui.add(egui::Label::new(v).wrap()); ui.end_row(); } });
-            ui.separator(); self.organise_panel(ui, &it);
-            ui.separator();
-            // actions
-            ui.label(RichText::new("Actions").strong());
-            ui.horizontal_wrapped(|ui| {
-                match it.key {
-                    Key::Tex(id) => {
-                        if ui.button("Animate (Nodes)").clicked() { nav("nodes"); } if ui.button("Open in Paint").clicked() { nav("paint"); } if ui.button("Use in Build").clicked() { nav("build"); }
-                        if ui.button("Duplicate").clicked() { self.acts.push(Act::Duplicate(vec![it.key])); }
-                        if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); }
-                        let _ = id;
-                    }
-                    Key::File(_) => { if ui.button(RichText::new("Delete").color(DANGER)).clicked() { self.confirm = Some(vec![it.key]); } }
-                    Key::Model(_) | Key::Mat(_) => { if ui.button("Open in Model").clicked() { nav("model"); } }
-                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(format!("Open in {}", p.source)).clicked() { nav(match p.source.as_str() { "tracker" | "sound fx" => "music", "sound bank" | "import" => "studio", s => s }); } } }
-                }
-            });
-            ui.add_space(4.0); ui.label(RichText::new("Export").strong());
-            let one = Scope::One(it.key);
+            crate::theme::section(ui, "Open in");
             ui.horizontal_wrapped(|ui| {
                 match it.key {
                     Key::Tex(_) => {
-                        if ui.button("PNG").clicked() { self.exp_now(one.clone(), ExportOpts::png_only(), cx); }
-                        if ui.button(format!("{} files (png+material)", crate::unity::name())).clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); }
-                        if it.animated {
-                            if ui.button("Sprite sheet").clicked() { self.exp_now(one.clone(), ExportOpts::sheet_only(), cx); }
-                            if ui.button("PNG frames").clicked() { self.exp_now(one.clone(), ExportOpts::frames_only(), cx); }
-                            if ui.button("GIF").on_hover_text("Transparent animated GIF of one loop").clicked() { self.exp_now(one.clone(), ExportOpts::gif_only(), cx); }
-                            if ui.button("APNG").on_hover_text("Lossless animated PNG with full alpha").clicked() { self.exp_now(one.clone(), ExportOpts::apng_only(), cx); }
-                            if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Mp4) && ui.button("MP4").on_hover_text("H.264 video of one loop (GPU encoder when available)").clicked() { self.exp_now(one.clone(), ExportOpts::mp4_only(), cx); }
-                            if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Webm) && ui.button("WebM").on_hover_text("VP9 video with alpha").clicked() { self.exp_now(one.clone(), ExportOpts::webm_only(), cx); }
-                            if ui.button(if crate::unity::is_unity() { ".shader" } else { ".gdshader" }).clicked() { self.exp_now(one.clone(), ExportOpts::shader_only(), cx); }
-                        }
+                        if ui.button("Nodes (animate)").clicked() { nav("nodes"); } if ui.button("Paint").clicked() { nav("paint"); } if ui.button("Build").on_hover_text("Use it on a model").clicked() { nav("build"); }
                     }
-                    Key::Model(_) => { if ui.button("GLB + materials").clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
-                    Key::Mat(_) => { if ui.button(if crate::unity::is_unity() { "Material + textures" } else { ".tres + textures" }).clicked() { self.exp_now(one.clone(), ExportOpts { sheet: false, frames: false, ..Default::default() }, cx); } }
-                    _ => { if ui.button("Save a copy").clicked() { self.exp_now(one.clone(), ExportOpts::default(), cx); } }
+                    Key::File(_) => { ui.label(RichText::new("An imported file").color(crate::theme::BONE3)); }
+                    Key::Model(_) | Key::Mat(_) => { if ui.button("Model").clicked() { nav("model"); } }
+                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(p.source.as_str()).clicked() { nav(match p.source.as_str() { "tracker" | "sound fx" => "music", "sound bank" | "import" => "studio", s => s }); } } }
                 }
-                if ui.button("More…").clicked() { self.exp = Some(ExportReq { scope: one.clone(), opts: ExportOpts::default() }); }
             });
-            if let Key::Tex(id) = it.key { ui.separator(); self.quick_panel(ui, id, it.animated); }
-            if nsel > 1 { ui.separator(); ui.label(RichText::new(format!("{nsel} selected")).strong());
-                ui.horizontal_wrapped(|ui| { if ui.button("Export selected…").clicked() { self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }); }
+            ui.horizontal_wrapped(|ui| {
+                if matches!(it.key, Key::Tex(_)) && ui.button("Duplicate").clicked() { self.acts.push(Act::Duplicate(vec![it.key])); }
+                if matches!(it.key, Key::Tex(_) | Key::File(_)) && ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Del").clicked() { self.confirm = Some(vec![it.key]); }
+                if ui.button("Export this…").on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...").clicked() { self.exp = Some(ExportReq { scope: Scope::One(it.key), opts: ExportOpts::default() }); }
+            });
+            self.organise_panel(ui, &it);
+            if let Key::Tex(id) = it.key { self.quick_panel(ui, id, it.animated); }
+            if nsel > 1 { crate::theme::section(ui, &format!("{nsel} selected"));
+                ui.horizontal_wrapped(|ui| {
                     let tex: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_))).map(|i| i.key).collect();
                     if !tex.is_empty() && ui.button("Duplicate selected").clicked() { self.acts.push(Act::Duplicate(tex)); }
                     let ids = self.selected_tex_ids(); if ids.len() > 1 && ui.button("Apply this animation to all").clicked() { let q = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; self.acts.push(Act::Quick(ids, q)); } });
             }
         });
     }
-    fn exp_now(&mut self, scope: Scope, opts: ExportOpts, cx: &TabCtx) { self.start_export(scope, opts, cx); }
 
     /// Quick animation presets (js/quickanim.js): pick an effect + parameters; applied live to the texture.
     fn quick_panel(&mut self, ui: &mut egui::Ui, id: u32, animated: bool) {
         if self.quick_for != Some(id) { self.quick_for = Some(id); self.quick = self.anims.get(&id).and_then(|g| g.quick.clone()).unwrap_or(QuickOpts { kind: if animated { "none".into() } else { "scroll".into() }, ..Default::default() }); }
-        ui.label(RichText::new("Quick animation").strong());
+        crate::theme::section(ui, "Quick animation");
         let mut changed = false; let q = &mut self.quick;
         egui::ComboBox::from_id_salt("lib_quick").selected_text(EFFECTS.iter().find(|e| e.0 == q.kind).map_or("None", |e| e.1)).show_ui(ui, |ui| { for (k, label, _) in EFFECTS { if ui.selectable_value(&mut q.kind, k.to_string(), *label).changed() { changed = true; } } });
         if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) { ui.label(RichText::new(e.2).small().color(Color32::GRAY)); }
@@ -408,25 +399,45 @@ impl Library {
         if animated && ui.button("Remove animation").clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
     }
 
+    /// The export sheet behind the Export button: a quick format choice, the exact options, then the folder.
     fn export_dialog(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+        let one = match self.exp.as_ref().map(|r| r.scope.clone()) { Some(Scope::One(k)) => self.item(k).map(|i| (i.key, i.animated)), _ => None };
         let Some(req) = &mut self.exp else { return }; let mut open = true; let mut go = false; let mut close = false;
         let title = match &req.scope { Scope::All => format!("Export for {}: whole project", crate::unity::name()), Scope::Selected => format!("Export {} selected", self.sel.len()), Scope::One(_) => "Export asset".to_string() };
-        egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+        let eng = crate::unity::name(); let unity = crate::unity::is_unity(); let engine_files = ExportOpts { sheet: false, frames: false, ..Default::default() };
+        let mut pre: Vec<(String, ExportOpts, &str)> = vec![];
+        match one {
+            Some((Key::Tex(_), anim)) => { pre.push(("PNG".into(), ExportOpts::png_only(), "Just the picture")); pre.push((format!("{eng} files"), engine_files.clone(), "PNG plus a material"));
+                if anim { pre.push(("Sprite sheet".into(), ExportOpts::sheet_only(), "Every frame on one picture")); pre.push(("PNG frames".into(), ExportOpts::frames_only(), "One PNG per frame")); pre.push(("GIF".into(), ExportOpts::gif_only(), "Transparent animated GIF of one loop")); pre.push(("APNG".into(), ExportOpts::apng_only(), "Lossless animated PNG with full alpha"));
+                    if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Mp4) { pre.push(("MP4".into(), ExportOpts::mp4_only(), "H.264 video of one loop (GPU encoder when available)")); }
+                    if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Webm) { pre.push(("WebM".into(), ExportOpts::webm_only(), "VP9 video with alpha")); }
+                    pre.push((if unity { ".shader".into() } else { ".gdshader".into() }, ExportOpts::shader_only(), "The animation as a shader")); } }
+            Some((Key::Model(_), _)) => pre.push(("GLB + materials".into(), engine_files.clone(), "")),
+            Some((Key::Mat(_), _)) => pre.push((if unity { "Material + textures".into() } else { ".tres + textures".into() }, engine_files.clone(), "")),
+            Some(_) => pre.push(("A copy of the file".into(), ExportOpts::default(), "")),
+            None => { pre.push(("Everything".into(), ExportOpts::default(), "Every format below that applies (recommended)")); pre.push(("PNG only".into(), ExportOpts::png_only(), "")); pre.push(("Sprite sheets only".into(), ExportOpts::sheet_only(), "Animated textures as sprite sheets")); pre.push(("GIFs only".into(), ExportOpts::gif_only(), "Animated textures as GIFs")); }
+        }
+        egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
             let o = &mut req.opts;
-            ui.label(if crate::unity::is_unity() { "Files are written into the folder you choose (pick one inside Assets):\ntextures/  textures/animated/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md".to_string() } else { "Files are written into the folder you choose, laid out for Godot:\ntextures/  textures/animated/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md".to_string() });
-            ui.separator();
-            ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
-            ui.checkbox(&mut o.anim_shader, if crate::unity::is_unity() { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
-            ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
-            if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
+            crate::theme::section(ui, "Format");
+            ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = ui.button(l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
+                if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
+            egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
+                ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
+                ui.checkbox(&mut o.anim_shader, if unity { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
+                ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
+                if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
+            });
             if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
                 ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
-            if !crate::unity::is_unity() { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); }); }
+            if !unity { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); }); }
+            crate::theme::section(ui, "Where");
+            ui.label(RichText::new(if unity { "Into the folder you choose (pick one inside Assets): textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" } else { "Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" }).small().color(Color32::GRAY));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
-            ui.separator();
-            ui.horizontal(|ui| { if ui.button(RichText::new("Choose folder and export").strong()).clicked() { go = true; } if ui.button("Cancel").clicked() { close = true; } });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
         if go { let r = self.exp.take().unwrap(); self.start_export(r.scope, r.opts, cx); } else if !open || close { self.exp = None; }
     }
@@ -458,7 +469,7 @@ impl Library {
     /// FOLDERS / CATEGORIES / CREATED IN / TAGS filter lists (left column). Folders take dropped cards.
     fn organiser(&mut self, ui: &mut egui::Ui) {
         let folders = self.all_folders(); let count = |f: &str, items: &[Item]| items.iter().filter(|i| in_folder(&i.folder, f)).count();
-        ui.label(RichText::new("Folders").strong()).on_hover_text("Drag cards onto a folder to file them");
+        crate::theme::section(ui, "Folders"); ui.label(RichText::new("Drag cards onto a folder to file them").small().color(crate::theme::BONE3));
         let mut set: Option<Option<String>> = None; let mut drop_to: Option<(String, Vec<Key>)> = None; let mut del: Option<String> = None; let mut ren: Option<String> = None;
         if ui.selectable_label(self.filter.folder.is_none(), "All folders").clicked() { set = Some(None); }
         let r = ui.selectable_label(self.filter.folder.as_deref() == Some(""), format!("Unfiled  ({})", count("", &self.items))); if r.clicked() { set = Some(Some(String::new())); }
@@ -494,7 +505,7 @@ impl Library {
     /// Folder / category / tags / origin editor in the details column (applies to every selected asset when several are selected).
     fn organise_panel(&mut self, ui: &mut egui::Ui, it: &Item) {
         let keys = self.target_keys(it.key); let n = keys.len();
-        ui.label(RichText::new(if n > 1 { format!("Organise ({n} selected)") } else { "Organise".to_string() }).strong());
+        crate::theme::section(ui, &if n > 1 { format!("Organise ({n} selected)") } else { "Organise".to_string() });
         let folders = self.all_folders();
         ui.horizontal_wrapped(|ui| { ui.label("folder"); let mut pick = None;
             egui::ComboBox::from_id_salt("lib_fold").width(ui.available_width() - 8.0).selected_text(if it.folder.is_empty() { "Unfiled".to_string() } else { it.folder.clone() }).show_ui(ui, |ui| {
@@ -539,12 +550,15 @@ impl Tab for Library {
         if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
             let keys: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect(); if !keys.is_empty() { self.confirm = Some(keys); }
         }
+        if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel.clear(); }
         if self.dirty || self.last_refresh.elapsed() > Duration::from_millis(500) { self.last_refresh = Instant::now(); self.refresh(cx); self.refreshed = true; }
         self.atlas.begin_frame(); self.poll_job();
-        egui::Panel::left("lib_left").default_size(230.0).size_range(180.0..=320.0).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_panel(ui, cx)));
-        egui::Panel::right("lib_right").default_size(310.0).size_range(230.0..=380.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.details(ui, cx)));
+        self.bar(ui); let w = ui.available_width();
+        egui::Panel::left("lib_left").default_size((w * 0.16).clamp(190.0, 250.0)).size_range(180.0..=320.0).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_panel(ui, cx)));
+        egui::Panel::right("lib_right").default_size((w * 0.22).clamp(240.0, 330.0)).size_range(230.0..=400.0).resizable(true).frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0)).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.details(ui, cx)));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(INK0).inner_margin(8.0)).show(ui, |ui| {
-            self.top_bar(ui);
+            let n = self.sel.len(); if n > 0 { ui.horizontal(|ui| { ui.label(RichText::new(crate::pl(format!("{n} selected"))).color(accent()));
+                if crate::theme::quiet_button(ui, "Deselect", "Esc").clicked() { self.sel.clear(); } }); }
             if let Some(j) = &self.job { let d = j.progress.load(Ordering::Relaxed); ui.add(egui::ProgressBar::new(d as f32 / j.total.max(1) as f32).text(format!("Exporting {} ({d}/{})", j.label, j.total))); ctx.request_repaint(); }
             else if let Some(j) = &self.import { let (d, t) = (j.progress.load(Ordering::Relaxed), j.total.load(Ordering::Relaxed)); ui.add(egui::ProgressBar::new(if t == 0 { 0.0 } else { d as f32 / t as f32 }).text(if t == 0 { "Scanning folders…".to_string() } else { format!("Importing {d}/{t}") })); ctx.request_repaint(); }
             else if !self.status.is_empty() { ui.label(RichText::new(&self.status).small().color(Color32::GRAY)); }

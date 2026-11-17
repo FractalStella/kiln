@@ -37,9 +37,11 @@ fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0)
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some(); let compact = ui.available_width() < 1240.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));   // narrow window: labelled buttons become icons (tooltips keep the names), very narrow: no cluster titles
+        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));   // narrow window: labelled buttons become icons (tooltips keep the names), very narrow: no cluster titles
         // one row: on narrow windows the labelled buttons turn into icons, cluster titles go and the row scrolls sideways if it still does not fit
-        egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
+        // Export is the one ember button, pinned right-most outside the scrolling row so it never slides out of sight
+        ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
+        egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
             let simple = self.qa.simple;
             cluster(ui, "Level", |ui| {
@@ -124,9 +126,9 @@ impl Rig2d {
                 if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).clicked() { self.request_delete(); }
             });
             vsep(ui);
-            cluster(ui, "Import / export", |ui| {
+            cluster(ui, "File", |ui| {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
-                if !simple { let r = itb(ui, compact, "import", "Import", false, "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
+                if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
                     ui.checkbox(&mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
@@ -135,9 +137,11 @@ impl Rig2d {
                     ui.checkbox(&mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
                     ui.separator(); self.source_ui(ui);
                 }); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "export", "Export", self.ex.open, "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings.")).clicked() { self.open_export(); }
             });
         }));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(4.0); ui.add_enabled_ui(has, |ui| {
+                if theme::primary_button(ui, "export", "Export", "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings (open a file first)").clicked() { self.open_export(); } }); });
+        });
     }
 
     /// One line telling what the active tool does and what to do next.
@@ -194,7 +198,7 @@ impl Rig2d {
                 for (n, g, head, body) in [("1", "open", "Open a layered file", "Every layer of a PSD or CLIP becomes a movable part. A single PNG works too."),
                     ("2", "bone", "Draw bones (B) in Setup", "Drag in the view to draw a skeleton, then pin or skin layers in the inspector (Rig)."),
                     ("3", "animate", "Switch to Animate (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),
-                    ("4", "export", "Export", "Godot .glb model, sprite sheet + .tres, GIF, APNG or video from the Export menu.")] {
+                    ("4", "export", "Export", "Godot .glb model, sprite sheet + .tres, GIF, APNG or video: the orange Export button, top right.")] {
                     ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
                     ui.add_space(3.0);
                 }

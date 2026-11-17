@@ -546,12 +546,12 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
 #[derive(Clone, Copy, PartialEq)] enum Carry { Prop(u8), Mesh(usize), Figure(u8), Custom(usize) }
 #[derive(Clone, Copy, PartialEq)] enum Drag { GMove(usize, Vec3), GTurn(usize, Option<usize>, Vec3, f32), Move(usize, Vec2), Lift(usize), Turn(usize), Joint(usize, usize), Twist(usize, usize), Reach(usize, usize, Vec3), Orbit(Vec3), Pan }
 pub struct Pose { /** 0 move arrows, 1 turn rings, 2 none */ gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
-    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>) }
+    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>), /** inspector tab for a figure: 0 pose, 1 body, 2 place */ insp: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pose::fresh()) }
 /// The document without the cameras: moving round is not an undo step.
 fn still(d: &Doc) -> Doc { let mut d = d.clone(); for s in &mut d.scenes { s.view = View::default(); } d }
 impl Pose {
-    fn fresh() -> Pose { Pose { gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None) } }
+    fn fresh() -> Pose { Pose { gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None), insp: 0 } }
     fn cur(&self) -> usize { self.doc.cur.min(self.doc.scenes.len().saturating_sub(1)) }
     fn sc(&self) -> &Scene { &self.doc.scenes[self.cur()] }
     fn sc_mut(&mut self) -> &mut Scene { let c = self.cur(); &mut self.doc.scenes[c] }
@@ -596,18 +596,21 @@ impl Pose {
     }
     fn fix_sel(&mut self) { let n = self.sc().props.len(); self.sel = self.sel.filter(|k| *k < n); if self.sel.is_none() { self.joint = None; } }
 
+    /// Left column (Magic Poser / Clip Studio): what is in this scene (click to pick), then what can be added.
     fn library(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(8.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(11.0, theme::logo_font())).color(theme::BONE3)); };
-        head(ui, "SCENES"); let mut go = None;
-        for i in 0..self.doc.scenes.len() { if ui.selectable_label(i == self.cur(), &self.doc.scenes[i].name).on_hover_text("Each scene keeps its own set, props and camera").clicked() { go = Some(i); } }
-        if let Some(i) = go { self.doc.cur = i; self.sel = None; self.joint = None; }
-        ui.horizontal_wrapped(|ui| { ui.menu_button("New scene", |ui| { for (k, s) in SETS.iter().enumerate() { if ui.button(*s).clicked() { self.todo.push(["new0", "new1", "new2", "new3"][k]); ui.close(); } } });
-            if ui.small_button("Copy").on_hover_text("Duplicate this scene").clicked() { self.todo.push("dupscene"); }
-            if ui.add_enabled(self.doc.scenes.len() > 1, egui::Button::new(egui::RichText::new("Delete").color(theme::DANGER)).small()).clicked() { self.todo.push("delscene"); } });
-        head(ui, "ADD"); ui.label(egui::RichText::new("Click to add, or drag into the view").small().color(theme::BONE3));
+        theme::section(ui, "In this scene"); let mut pick = None;
+        let n = self.sc().props.len(); if n == 0 { ui.label(egui::RichText::new("Nothing yet: add a figure below").small().color(theme::BONE3)); }
+        for i in 0..n { let p = &self.sc().props[i]; let name = self.label(p); let mann = is_mann(p); let on = self.sel == Some(i);
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click()); let pt = ui.painter();
+            if on { pt.rect_filled(r, 5.0, theme::a_ember(40)); pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::EMBER); } else if resp.hovered() { pt.rect_filled(r, 5.0, theme::INK2); }
+            theme::glyph(pt, if mann { "pose" } else { "cube" }, pos2(r.left() + 14.0, r.center().y), if on { theme::EMBER_HI } else { theme::BONE2 });
+            pt.text(pos2(r.left() + 28.0, r.center().y), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(13.0), if on { Color32::WHITE } else { theme::BONE });
+            if resp.clicked() { pick = Some(i); } }
+        if let Some(i) = pick { self.sel = Some(i); self.joint = if self.sc().props.get(i).is_some_and(is_mann) { Some(0) } else { None }; }
         let row = |ui: &mut egui::Ui, name: &str, c: [u8; 3], hot: bool| -> egui::Response { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             if hot || resp.hovered() { ui.painter().rect_filled(r, 5.0, theme::INK2); } ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.0), theme::BONE); resp.on_hover_cursor(egui::CursorIcon::Grab) };
+        theme::section(ui, "Add a figure"); ui.label(egui::RichText::new("Click to add, or drag into the view").small().color(theme::BONE3));
         for (f, name) in FIGS.iter().enumerate() { let c = if f == 0 { [214, 184, 146] } else { SKIN }; let resp = row(ui, name, c, self.carry == Some(Carry::Figure(f as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Figure(f as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Figure(f as u8), at); } }
         for k in 0..self.figures.len() { let name = self.figures[k].1.name.clone(); let resp = row(ui, &name, [255, 255, 255], self.carry == Some(Carry::Custom(k))).on_hover_text("An imported figure");
@@ -615,12 +618,12 @@ impl Pose {
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend / .dae (read through Blender if it's installed). It should stand in a T- or A-pose").clicked() {
             fd::pick("pose_fig", || rfd::FileDialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "obj", "fbx", "blend", "dae"])); }
-        ui.add_space(4.0);
+        theme::section(ui, "Add a prop");
         for (k, name) in PROPS.iter().enumerate().skip(1) { let c = [205, 205, 205]; let resp = row(ui, name, c, self.carry == Some(Carry::Prop(k as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Prop(k as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Prop(k as u8), at); } }
-        head(ui, "MESHES"); ui.horizontal_wrapped(|ui| {
+        theme::section(ui, "Your meshes"); ui.horizontal_wrapped(|ui| {
             if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("pose_mesh", || rfd::FileDialog::new().set_title("A mesh for the scene").add_filter("Meshes", &["glb", "gltf", "obj"])); }
-            if ui.button("From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
+            if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
         if self.from_model { if let Ok(sc) = crate::tabs::build::scene_handle().read() {
             let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
             if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
@@ -630,53 +633,76 @@ impl Pose {
             if resp.drag_started() { self.carry = Some(Carry::Mesh(i)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Mesh(i), at); } }
     }
 
+    /// Right column: the picked figure (Pose / Body / Place tabs, like DesignDoll) or prop, or the scene when nothing is picked.
     fn props_panel(&mut self, ui: &mut egui::Ui) {
-        let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(8.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(11.5, theme::logo_font())).color(theme::BONE3)); };
         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
         let dv = |ui: &mut egui::Ui, v: &mut f32, sp: f64, suf: &str| { ui.add(theme::drag_value(v).speed(sp).suffix(suf.to_string()).max_decimals(2)); };
         match self.sel.filter(|k| *k < self.sc().props.len()) {
-            Some(k) => { let lb = self.last_body.clone(); let name = self.label(&self.sc().props[k]); let joint = self.joint; let mut todo = vec![]; let mut pick_joint = None; let mut preset_i = None;
-                head(ui, &name.to_uppercase()); let p = &mut self.sc_mut().props[k]; let mann = is_mann(p);
-                row(ui, "Position", |ui| { for a in 0..3 { dv(ui, &mut p.pos[a], 0.01, ""); } });
-                row(ui, "Turn", |ui| { dv(ui, &mut p.rot[0], 1.0, "°"); ui.label(egui::RichText::new("tilt").small().color(theme::BONE3)); dv(ui, &mut p.rot[1], 1.0, "°"); dv(ui, &mut p.rot[2], 1.0, "°"); });
-                let mut refig = None; if mann { row(ui, "Figure", |ui| { egui::ComboBox::from_id_salt("pose_fig").width(140.0).selected_text(FIGS[p.figure as usize % FIGS.len()]).show_ui(ui, |ui| { for (i, n) in FIGS.iter().enumerate() { if ui.selectable_label(p.figure as usize == i, *n).clicked() { refig = Some(i as u8); } } }); }); }
-                if let Some(f) = refig { let lo = lowest(p); let keep = (p.pose.clone(), p.body.clone(), p.build); p.figure = f; p.height = natural(p); p.color = if f == 0 { [214, 184, 146] } else { SKIN }; (p.pose, p.body, p.build) = keep; let lo2 = lowest(p); p.pos[1] += lo - lo2; }
-                if mann { row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut p.height).range(0.5..=2.5).speed(0.01).suffix(" m")); }); row(ui, "Build", |ui| { ui.add(theme::slider(&mut p.build, 0.7..=1.4).show_value(false)).on_hover_text("Slim to broad"); }); }
-                else { row(ui, "Size", |ui| { for a in 0..3 { ui.add(theme::drag_value(&mut p.size[a]).range(0.05..=20.0).speed(0.01)); } }); }
-                row(ui, "Colour", |ui| { ui.color_edit_button_srgb(&mut p.color).on_hover_text(if p.mesh.is_some() { "White keeps the mesh's own colours" } else { "" }); });
-                ui.horizontal_wrapped(|ui| { if ui.button("Duplicate").on_hover_text("Shift+D").clicked() { todo.push("dup"); } if ui.button("To floor").on_hover_text("Stand it on the floor").clicked() { todo.push("floor"); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Del").clicked() { todo.push("delete"); } });
-                if mann {
-                    head(ui, "BODY"); let mut bp = None; ui.horizontal_wrapped(|ui| { for (i, n) in BODIES.iter().enumerate() { if ui.small_button(*n).clicked() { bp = Some(i); } } }); if let Some(i) = bp { p.body = body_preset(i); }
-                    egui::CollapsingHeader::new("Proportions").id_salt("pose_body").default_open(false).show(ui, |ui| { let b = &mut p.body;
-                        for (l, v, r) in [("Head", &mut b.head, 0.6..=1.6), ("Neck", &mut b.neck, 0.5..=2.0), ("Shoulders", &mut b.shoulders, 0.6..=1.6), ("Chest", &mut b.chest, 0.6..=1.8), ("Bust", &mut b.bust, 0.0..=3.0), ("Waist", &mut b.waist, 0.5..=1.8), ("Belly", &mut b.belly, 0.6..=2.2),
-                            ("Hips", &mut b.hips, 0.6..=1.8), ("Buttocks", &mut b.glutes, 0.0..=3.0), ("Groin", &mut b.groin, 0.0..=3.0), ("Arm length", &mut b.arms, 0.7..=1.4), ("Upper arms", &mut b.upper_arms, 0.6..=2.0), ("Hands", &mut b.hands, 0.6..=1.6),
-                            ("Leg length", &mut b.legs, 0.7..=1.4), ("Thighs", &mut b.thighs, 0.6..=2.0), ("Calves", &mut b.calves, 0.6..=2.0), ("Feet", &mut b.feet, 0.6..=1.6)] {
-                            ui.horizontal(|ui| { ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); ui.add(theme::slider(v, r).max_decimals(2)); }); }
-                        if ui.small_button("Average body").clicked() { *b = Body::default(); } });
-                    head(ui, "POSE"); ui.horizontal_wrapped(|ui| { for (i, n) in PRESETS.iter().enumerate() { if ui.small_button(*n).clicked() { preset_i = Some(i); } } });
-                    ui.horizontal(|ui| { if ui.button("Mirror").on_hover_text("Swap left and right (M)").clicked() { todo.push("mirror"); } if ui.button("Reset").clicked() { preset_i = Some(0); } });
-                    head(ui, "JOINTS"); ui.horizontal_wrapped(|ui| { for (j, n) in JN.iter().enumerate() { if ui.selectable_label(joint == Some(j), *n).clicked() { pick_joint = Some(j); } } });
-                    if let Some(j) = joint { p.pose.resize(17, [0.0; 3]); ui.add_space(4.0); ui.label(egui::RichText::new(JN[j]).strong().color(theme::EMBER_HI));
+            Some(k) => { let lb = self.last_body.clone(); let name = self.label(&self.sc().props[k]); let joint = self.joint; let mut todo = vec![]; let mut pick_joint = None; let mut preset_i = None; let mut insp = self.insp;
+                ui.horizontal(|ui| { ui.add(egui::Label::new(egui::RichText::new(&name).size(15.0).strong().color(theme::BONE)).truncate());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 2.0;
+                        if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take it out of the scene").clicked() { todo.push("delete"); }
+                        if theme::tool_button(ui, "duplicate", false, "Duplicate", "Shift+D", "Another one next to it").clicked() { todo.push("dup"); } }); });
+                let p = &mut self.sc_mut().props[k]; let mann = is_mann(p);
+                if mann { if let Some(t) = theme::tab_bar(ui, &["Pose", "Body", "Place"], insp as usize) { insp = t as u8; } ui.add_space(2.0); } else { insp = 2; }
+                if mann && insp == 0 {
+                    theme::section(ui, "Presets"); let gap = ui.spacing().item_spacing.x; let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
+                    ui.horizontal_wrapped(|ui| { for (i, n) in PRESETS.iter().enumerate() { if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(12.0))).clicked() { preset_i = Some(i); } } });
+                    ui.horizontal(|ui| { if ui.button("Mirror").on_hover_text("Swap left and right (M)").clicked() { todo.push("mirror"); } if ui.button("Reset").on_hover_text("Back to standing").clicked() { preset_i = Some(0); } });
+                    theme::section(ui, "Joint");
+                    row(ui, "Joint", |ui| { egui::ComboBox::from_id_salt("pose_joint").width(ui.available_width() - 8.0).selected_text(joint.map_or("Click a body part", |j| JN[j])).show_ui(ui, |ui| { for (j, n) in JN.iter().enumerate() { if ui.selectable_label(joint == Some(j), *n).clicked() { pick_joint = Some(j); } } }); });
+                    if let Some(j) = joint { p.pose.resize(17, [0.0; 3]);
                         for (a, l, tip) in [(0, "Bend", "Forward and back"), (1, "Twist", "Round its own length"), (2, "Side", "Left and right")] { row(ui, l, |ui| { ui.add(theme::slider(&mut p.pose[j][a], -180.0..=180.0).suffix("°")).on_hover_text(tip); }); }
                         if ui.small_button("Straighten this joint").clicked() { p.pose[j] = [0.0; 3]; } }
-                    else { ui.label(egui::RichText::new("Click a body part (or a dot) to pick a joint").small().color(theme::BONE3)); }
+                    else { ui.label(egui::RichText::new("Click a body part (or a dot) in the view to pick a joint").small().color(theme::BONE3)); }
+                    ui.add_space(4.0); ui.label(egui::RichText::new("Drag a part to swing it; drag a hand or foot to reach with the whole limb (Shift swings just that part); Ctrl+drag twists").small().color(theme::BONE3));
+                }
+                if mann && insp == 1 {
+                    let mut refig = None; theme::section(ui, "Figure");
+                    row(ui, "Figure", |ui| { egui::ComboBox::from_id_salt("pose_fig").width(140.0).selected_text(FIGS[p.figure as usize % FIGS.len()]).show_ui(ui, |ui| { for (i, n) in FIGS.iter().enumerate() { if ui.selectable_label(p.figure as usize == i, *n).clicked() { refig = Some(i as u8); } } }); });
+                    if let Some(f) = refig { let lo = lowest(p); let keep = (p.pose.clone(), p.body.clone(), p.build); p.figure = f; p.height = natural(p); p.color = if f == 0 { [214, 184, 146] } else { SKIN }; (p.pose, p.body, p.build) = keep; let lo2 = lowest(p); p.pos[1] += lo - lo2; }
+                    row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut p.height).range(0.5..=2.5).speed(0.01).suffix(" m")); }); row(ui, "Build", |ui| { ui.add(theme::slider(&mut p.build, 0.7..=1.4).show_value(false)).on_hover_text("Slim to broad"); });
+                    theme::section(ui, "Body type"); let mut bp = None; ui.horizontal_wrapped(|ui| { for (i, n) in BODIES.iter().enumerate() { if ui.small_button(*n).clicked() { bp = Some(i); } } }); if let Some(i) = bp { p.body = body_preset(i); }
+                    theme::section(ui, "Proportions"); let b = &mut p.body;
+                    for (l, v, r) in [("Head", &mut b.head, 0.6..=1.6), ("Neck", &mut b.neck, 0.5..=2.0), ("Shoulders", &mut b.shoulders, 0.6..=1.6), ("Chest", &mut b.chest, 0.6..=1.8), ("Bust", &mut b.bust, 0.0..=3.0), ("Waist", &mut b.waist, 0.5..=1.8), ("Belly", &mut b.belly, 0.6..=2.2),
+                        ("Hips", &mut b.hips, 0.6..=1.8), ("Buttocks", &mut b.glutes, 0.0..=3.0), ("Groin", &mut b.groin, 0.0..=3.0), ("Arm length", &mut b.arms, 0.7..=1.4), ("Upper arms", &mut b.upper_arms, 0.6..=2.0), ("Hands", &mut b.hands, 0.6..=1.6),
+                        ("Leg length", &mut b.legs, 0.7..=1.4), ("Thighs", &mut b.thighs, 0.6..=2.0), ("Calves", &mut b.calves, 0.6..=2.0), ("Feet", &mut b.feet, 0.6..=1.6)] {
+                        ui.horizontal(|ui| { ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); ui.add(theme::slider(v, r).max_decimals(2)); }); }
+                    if ui.small_button("Average body").clicked() { *b = Body::default(); }
+                }
+                if insp == 2 {
+                    theme::section(ui, "Place");
+                    row(ui, "Position", |ui| { for a in 0..3 { dv(ui, &mut p.pos[a], 0.01, ""); } });
+                    row(ui, "Turn", |ui| { dv(ui, &mut p.rot[0], 1.0, "°"); ui.label(egui::RichText::new("tilt").small().color(theme::BONE3)); dv(ui, &mut p.rot[1], 1.0, "°"); dv(ui, &mut p.rot[2], 1.0, "°"); });
+                    if ui.button("To floor").on_hover_text("Stand it on the floor").clicked() { todo.push("floor"); }
+                    if !mann { theme::section(ui, "Size"); row(ui, "Size", |ui| { for a in 0..3 { ui.add(theme::drag_value(&mut p.size[a]).range(0.05..=20.0).speed(0.01)); } }); }
+                    theme::section(ui, "Look");
+                    row(ui, "Colour", |ui| { ui.color_edit_button_srgb(&mut p.color).on_hover_text(if p.mesh.is_some() { "White keeps the mesh's own colours" } else { "" }); });
+                    ui.label(egui::RichText::new("In the view: drag slides it on the floor, Shift+drag raises it, Ctrl+drag turns it").small().color(theme::BONE3));
                 }
                 if let Some(i) = preset_i { apply_preset(p, i); }
                 // longer or shorter legs keep the feet where they were
                 if mann && (p.body != lb.0 || p.height != lb.1) && lb.2 == Some(k) { let lo = lowest(p); if lo.abs() < 0.3 { p.pos[1] -= lo; } }
                 let p = &self.doc.scenes[self.cur()].props[k]; self.last_body = (p.body.clone(), p.height, Some(k));
-                if let Some(j) = pick_joint { self.joint = Some(j); } self.todo.extend(todo);
+                if let Some(j) = pick_joint { self.joint = Some(j); } self.todo.extend(todo); if mann { self.insp = insp; }
+                ui.add_space(12.0); if theme::quiet_button(ui, "‹  Scene settings", "Set, light and lens of this scene (Esc)").clicked() { self.sel = None; self.joint = None; }
             }
-            None => { head(ui, "NOTHING PICKED"); ui.label(egui::RichText::new("Click something in the view. Drag a body part to pose it; drag a hand or foot to reach with the whole limb.").color(theme::BONE2)); }
+            None => { let s = self.sc_mut();
+                ui.label(egui::RichText::new("Scene").size(15.0).strong().color(theme::BONE));
+                ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::BONE3));
+                theme::section(ui, "Scene");
+                row(ui, "Name", |ui| { ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(ui.available_width() - 8.0)); });
+                row(ui, "Set", |ui| { egui::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(ui, |ui| { for (i, n) in SETS.iter().enumerate() { ui.selectable_value(&mut s.set, i as u8, *n); } }); });
+                row(ui, "Floor", |ui| { ui.color_edit_button_srgb(&mut s.floor); ui.label(egui::RichText::new("walls").color(theme::BONE2)); ui.color_edit_button_srgb(&mut s.walls); });
+                ui.horizontal(|ui| { ui.checkbox(&mut s.grid, "Grid"); ui.checkbox(&mut s.shadows, "Shadows"); });
+                theme::section(ui, "Light");
+                row(ui, "Sun", |ui| { ui.add(theme::slider(&mut s.sun[0], -180.0..=180.0).show_value(false)).on_hover_text("Where the light comes from"); });
+                row(ui, "Height", |ui| { ui.add(theme::slider(&mut s.sun[1], 5.0..=89.0).show_value(false)).on_hover_text("How high the sun is"); });
+                theme::section(ui, "Camera");
+                row(ui, "Lens", |ui| { ui.add(theme::slider(&mut s.view.fov, 15.0..=100.0).suffix("°")).on_hover_text("Narrow (long lens, flat) to wide (strong perspective)"); });
+                ui.label(egui::RichText::new("Drag empty space to orbit, middle-drag to pan, scroll to move in; hold the right button and use WASD to fly").small().color(theme::BONE3));
+            }
         }
-        head(ui, "SCENE"); let s = self.sc_mut();
-        row(ui, "Name", |ui| { ui.text_edit_singleline(&mut s.name); });
-        row(ui, "Set", |ui| { egui::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(ui, |ui| { for (i, n) in SETS.iter().enumerate() { ui.selectable_value(&mut s.set, i as u8, *n); } }); });
-        row(ui, "Floor", |ui| { ui.color_edit_button_srgb(&mut s.floor); ui.label(egui::RichText::new("walls").color(theme::BONE2)); ui.color_edit_button_srgb(&mut s.walls); });
-        row(ui, "Sun", |ui| { ui.add(theme::slider(&mut s.sun[0], -180.0..=180.0).show_value(false)).on_hover_text("Where the light comes from"); });
-        row(ui, "Sun height", |ui| { ui.add(theme::slider(&mut s.sun[1], 5.0..=89.0).show_value(false)); });
-        ui.horizontal(|ui| { ui.checkbox(&mut s.grid, "Grid"); ui.checkbox(&mut s.shadows, "Shadows"); });
-        row(ui, "Lens", |ui| { ui.add(theme::slider(&mut s.view.fov, 15.0..=100.0).suffix("°")).on_hover_text("Narrow (long lens, flat) to wide (strong perspective)"); });
     }
 }
 impl Tab for Pose {
@@ -688,22 +714,45 @@ impl Tab for Pose {
             Ok(Err(e)) => { self.pending = None; notify(Level::Error, e); } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None, Err(_) => {} } }
         if let Some(p) = fd::take("pose_mesh") { match rooms::mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); if self.doc.scenes.is_empty() { self.doc.scenes.push(Scene::new(0)); } self.fix_sel();
-        egui::Panel::top("pose_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            let s = self.sc_mut(); ui.selectable_value(&mut s.style, 0, "Shaded"); ui.selectable_value(&mut s.style, 1, "Line art").on_hover_text("White with black outlines, ready to colour");
-            ui.toggle_value(&mut s.guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
-            if s.guides { ui.checkbox(&mut s.guides_file, "Save with render").on_hover_text("Render also writes NAME_guides.png, a see-through layer"); }
-            ui.separator(); ui.label(egui::RichText::new("Gizmo").color(theme::BONE3)); for (i, (l, tip)) in [("Move", "Arrows to slide along an axis (W)"), ("Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"), ("Off", "")].iter().enumerate() { ui.selectable_value(&mut self.gizmo, i as u8, *l).on_hover_text(*tip); }
-            ui.separator(); ui.label(egui::RichText::new("Fly speed").color(theme::BONE3)); ui.add(theme::slider(&mut self.speed, 0.3..=12.0).show_value(false)).on_hover_text("Hold the right button and use WASD; scroll while flying changes it too");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Render…").strong().color(theme::INK0)).fill(theme::EMBER)).on_hover_text("Save this scene as a PNG").clicked() { self.todo.push("render"); }
-                let sz = SIZES[self.doc.size as usize % SIZES.len()]; egui::ComboBox::from_id_salt("pose_size").width(110.0).selected_text(format!("{} x {}", sz.0, sz.1)).show_ui(ui, |ui| { for (i, s) in SIZES.iter().enumerate() { ui.selectable_value(&mut self.doc.size, i as u8, format!("{} x {}", s.0, s.1)); } });
-                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo")).clicked() { self.todo.push("redo"); } if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.todo.push("undo"); }
-            });
-        }); });
-        egui::Panel::left("pose_lib").default_size(180.0).size_range(150.0..=260.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.library(ui, cx)); }));
-        egui::Panel::right("pose_props").default_size(270.0).size_range(230.0..=380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.props_panel(ui)); }));
+        // top bar: scene switcher and what the view shows on the left; Render (the one ember button) on the right
+        let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect(); let cur = self.cur(); let nsc = names.len();
+        let (mut gizmo, mut style, mut guides, mut size, mut guides_file, mut speed) = (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file, self.speed);
+        let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
+        theme::top_bar(ui, "pose", |ui| {
+            let r = theme::quiet_button(ui, &format!("{}  ▾", names[cur]), "Scenes in this file: each keeps its own set, figures, props and camera");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0);
+                theme::section(ui, "Scenes"); for (i, n) in names.iter().enumerate() { if ui.selectable_label(i == cur, n).clicked() { go = Some(i); ui.close(); } }
+                ui.separator(); theme::section(ui, "New scene"); for (k, s) in SETS.iter().enumerate() { if ui.button(*s).clicked() { todo_l.push(["new0", "new1", "new2", "new3"][k]); ui.close(); } }
+                ui.separator(); if ui.button("Duplicate this scene").clicked() { todo_l.push("dupscene"); ui.close(); }
+                if ui.add_enabled(nsc > 1, egui::Button::new(egui::RichText::new("Delete this scene").color(theme::DANGER))).clicked() { todo_l.push("delscene"); ui.close(); } });
+            ui.separator();
+            theme::segmented(ui, &mut gizmo, &[(0u8, "Move", "Arrows to slide along an axis (W)"), (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"), (2, "No gizmo", "Hide the arrows and rings")]);
+            ui.separator();
+            theme::segmented(ui, &mut style, &[(0u8, "Shaded", "Light and shadow"), (1, "Line art", "White with black outlines, ready to colour")]);
+            ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
+        }, |ui| {
+            let r = theme::primary_button(ui, "camera", "Render", "Save this scene as a PNG: pick the size here");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(260.0);
+                theme::section(ui, "Render this scene");
+                for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() { ui.selectable_value(&mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1)); }
+                ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::BONE3));
+                ui.add_space(4.0); ui.add_enabled(guides_on, egui::Checkbox::new(&mut guides_file, "Also save the perspective guides")).on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
+                ui.add_space(8.0); if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() { todo.push("render"); ui.close(); } });
+            theme::more_menu(ui, "More", |ui| {
+                if ui.button("Frame the picked thing   F").clicked() { todo.push("frame"); ui.close(); }
+                if ui.button("Reset the camera   Home").clicked() { todo.push("home"); ui.close(); }
+                if ui.button("Mirror the pose   M").clicked() { todo.push("mirror"); ui.close(); }
+                ui.separator(); ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::BONE3)); ui.add(theme::slider(&mut speed, 0.3..=12.0).show_value(false)); });
+            if ui.add_enabled(can_redo, |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "")).clicked() { todo.push("redo"); }
+            if ui.add_enabled(can_undo, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "")).clicked() { todo.push("undo"); }
+        });
+        self.gizmo = gizmo; self.doc.size = size; self.speed = speed; { let s = self.sc_mut(); s.style = style; s.guides = guides; s.guides_file = guides_file; } self.todo.extend(todo); self.todo.extend(todo_l);
+        if let Some(i) = go { self.doc.cur = i; self.sel = None; self.joint = None; }
+        let w = ui.available_width();
+        egui::Panel::left("pose_lib").default_size((w * 0.16).clamp(190.0, 240.0)).size_range(160.0..=300.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.library(ui, cx)); }));
+        egui::Panel::right("pose_props").default_size((w * 0.21).clamp(250.0, 320.0)).size_range(230.0..=380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.props_panel(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            let area = ui.max_rect(); let (sw, sh) = SIZES[self.doc.size as usize % SIZES.len()]; let aspect = sw as f32 / sh as f32; let vw = area.width().min(area.height() * aspect); let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
+            let area = ui.max_rect(); let area = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - 18.0)); let (sw, sh) = SIZES[self.doc.size as usize % SIZES.len()]; let aspect = sw as f32 / sh as f32; let vw = area.width().min(area.height() * aspect); let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
             let busy = self.drag.is_some() || self.flying || ctx.input(|i| i.pointer.any_down()); let ppp = ctx.pixels_per_point(); let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400); let ph = ((pw as f32 / aspect) as usize).max(16);
             let key = (self.rev, pw, self.sel, self.joint);
             if self.tex.as_ref().is_none_or(|t| t.1 != key) { let sel_id = match (self.sel, self.joint) { (Some(p), Some(j)) => ((p as u32 + 1) << 5) | (j as u32 + 1), _ => 0 }; let (px, ids) = render(self.sc(), &self.meshes, pw, ph, self.sel, sel_id); self.ids = ids;
@@ -785,7 +834,7 @@ impl Tab for Pose {
             }
             if resp.drag_stopped() || !ctx.input(|i| i.pointer.any_down()) { self.drag = None; }
             self.ids = ids;
-            painter.text(rect.left_bottom() + vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, "Right-drag + WASD fly  ·  W / E move / turn gizmo  ·  drag a part to pose  ·  hands and feet reach (Shift swings)  ·  Ctrl twists  ·  drag empty space to orbit  ·  F frame", egui::FontId::proportional(11.0), Color32::from_black_alpha(150));
+            ui.painter().text(pos2(area.center().x, area.bottom() + 17.0), egui::Align2::CENTER_BOTTOM, "Drag a part to pose  ·  drag empty space to orbit  ·  right-drag + WASD to fly  ·  F frames", egui::FontId::proportional(11.0), theme::BONE3);
             if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) { let n = match c { Carry::Prop(k) => PROPS[k as usize].to_string(), Carry::Figure(f) => FIGS[f as usize].to_string(), Carry::Custom(k) => self.figures.get(k).map_or_else(String::new, |f| f.1.name.clone()), Carry::Mesh(m) => self.meshes.get(m).map_or_else(String::new, |m| m.name.clone()) }; ui.painter().text(q + vec2(14.0, 4.0), egui::Align2::LEFT_CENTER, n, egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI); ctx.set_cursor_icon(egui::CursorIcon::Grabbing); }
             if ctx.input(|i| i.pointer.any_released()) { self.carry = None; }
         });
