@@ -8,12 +8,12 @@
 //! line, the default chain, the room-tone noise profile) is saved in the project as `studio/session.json`.
 use super::*;
 use crate::sfx::{bank, fx::{self, Fx, FxKind}, Pcm};
-use crate::theme::{ACTION_FILL, BONE, BONE2, BONE3, DANGER, GOLD, INK0, MOSS, PANEL_BG, TEAL, WARN, WELL};
+use crate::theme::{self as theme, BONE, BONE2, BONE3, DANGER, GOLD, INK0, MOSS, PANEL_BG, TEAL, WARN, WELL};
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke};
 use serde::{Deserialize, Serialize};
 use std::{collections::{BTreeSet, HashMap}, sync::Arc, time::{Duration, Instant}};
 
-pub mod rec; mod wave;
+pub mod rec; mod wave; pub mod kit;
 
 pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Studio::new()) }
 
@@ -45,6 +45,8 @@ pub struct Studio {
     meter: Meter, script_edit: Option<String>, filter: String, folder: Option<String>, all_sounds: bool,
     stats: HashMap<u32, (bank::Edit, fx::Stats)>, bypass: bool, play_tag: u64, play_rate: f32, play_off: f32,
     bank_ed: crate::sfx::ui::Editor, status: String, export_ids: Vec<u32>, tpl: String, tag_buf: String, folder_buf: String, confirm_del: Option<Vec<u32>>,
+    /// the Effects side panel is shown; the export sheet is open and what it exports (0 selected, 1 this session, 2 every clip)
+    show_fx: bool, export_open: bool, export_scope: u8,
 }
 
 fn fill(tpl: &str, who: &str, line: Option<usize>, n: usize, take: usize, session: &str, text: &str) -> String {
@@ -70,7 +72,7 @@ impl Studio {
             sel: BTreeSet::new(), focus: None, chain_for: ChainFor::Session, count_until: None, rec_for: None, rec_at: None, r_down: false,
             meter: Meter { peak: 0.0, rms: 0.0, hold: 0.0, hold_at: Instant::now() }, script_edit: None, filter: String::new(), folder: None, all_sounds: false,
             stats: HashMap::new(), bypass: false, play_tag: 7000, play_rate: 48000.0, play_off: 0.0, bank_ed: Default::default(), status: String::new(), export_ids: vec![],
-            tpl: "{who}_{line}_{n}".into(), tag_buf: String::new(), folder_buf: String::new(), confirm_del: None }
+            tpl: "{who}_{line}_{n}".into(), tag_buf: String::new(), folder_buf: String::new(), confirm_del: None, show_fx: true, export_open: false, export_scope: 0 }
     }
     fn save_prefs(&mut self) {
         if self.prefs == self.prefs_saved { return; } self.prefs_saved = self.prefs.clone();
@@ -216,166 +218,221 @@ fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Respon
     for (lo, hi, c) in [(-60.0, -18.0, MOSS), (-18.0, -6.0, WARN), (-6.0, 0.0, DANGER)] { let e = pk.min(hi); if e > lo { p.rect_filled(Rect::from_x_y_ranges(x(lo)..=x(e), bar.y_range()), 0.0, c); } }
     if rms > -60.0 { p.rect_filled(Rect::from_x_y_ranges(rect.left()..=x(rms), (bar.bottom() - 4.0)..=bar.bottom()), 0.0, BONE); }
     let hx = x(fx::a2db(m.hold)); p.line_segment([pos2(hx, bar.top()), pos2(hx, bar.bottom())], Stroke::new(2.0, BONE));
-    for db in [-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] { let xx = x(db); p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, BONE3)); p.text(pos2(xx, rect.bottom()), Align2::CENTER_BOTTOM, format!("{db:.0}"), FontId::monospace(9.0), BONE3); }
+    for db in [-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] { let xx = x(db); p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, BONE3)); p.text(pos2(xx, rect.bottom()), if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM }, format!("{db:.0}"), FontId::monospace(9.0), BONE3); }
     if clipped { p.rect_stroke(rect, 3.0, Stroke::new(2.0, DANGER), egui::StrokeKind::Inside); }
     resp.on_hover_text("Input level in dBFS (bar = peak, thin line = loudness, tick = peak hold). Aim for peaks around -12 to -6. Click to reset the clip warning.")
 }
 fn level_words(pk_db: f32, clipped: bool) -> (&'static str, Color32) {
-    if clipped { ("CLIPPING - lower the gain", DANGER) } else if pk_db < -60.0 { ("No signal - check the mic / input", BONE3) } else if pk_db < -30.0 { ("Very quiet", WARN) } else if pk_db < -18.0 { ("A bit quiet", BONE2) } else if pk_db < -3.0 { ("Good level", MOSS) } else { ("Hot - close to clipping", WARN) }
+    if clipped { ("CLIPPING - lower the gain", DANGER) } else if pk_db < -60.0 { ("No signal: check the mic", BONE3) } else if pk_db < -30.0 { ("Very quiet", WARN) } else if pk_db < -18.0 { ("A bit quiet", BONE2) } else if pk_db < -3.0 { ("Good level", MOSS) } else { ("Hot - close to clipping", WARN) }
 }
 
 impl Studio {
+    fn mic_name(&self) -> String { self.rec.as_ref().map(|r| r.name.clone()).or_else(|| self.prefs.device.as_ref().and_then(|d| self.inputs.iter().find(|i| &i.id == d).map(|i| i.name.clone()))).unwrap_or_else(|| "System default".into()) }
+    /// Top bar: Record / Clips / Sound bank and (Record) the microphone on the left, the take clock in the middle, Export right-most.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            for (v, l, tip) in [(View::Record, "Record", "Script, recording, cutting clips"), (View::Clips, "Clips", "Every clip: batch rename / process / export / send"), (View::Bank, "Sound bank", "The project sound bank editor / splitter")] {
-                if ui.selectable_label(self.view == v, RichText::new(l).strong()).on_hover_text(tip).clicked() { self.view = v; } }
-            ui.separator();
-            if !self.listed { self.inputs = rec::list_inputs(); self.listed = true; }
-            let cur = self.rec.as_ref().map(|r| r.name.clone()).or_else(|| self.prefs.device.as_ref().and_then(|d| self.inputs.iter().find(|i| &i.id == d).map(|i| i.name.clone()))).unwrap_or_else(|| "System default".into());
-            ui.label("Mic"); let mut pick: Option<Option<String>> = None;
-            egui::ComboBox::from_id_salt("st_dev").width(220.0).selected_text(cur).show_ui(ui, |ui| {
-                if ui.selectable_label(self.prefs.device.is_none(), "System default").clicked() { pick = Some(None); }
-                for i in &self.inputs { if ui.selectable_label(self.prefs.device.as_deref() == Some(&i.id), format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate)).on_hover_text(&i.id).clicked() { pick = Some(Some(i.id.clone())); } }
-                if self.inputs.is_empty() { ui.weak("No input devices found"); }
-            });
-            if let Some(d) = pick { self.prefs.device = d; self.prefs.chan = 0; self.open_mic(); }
-            if ui.small_button("Refresh").on_hover_text("Look for newly plugged-in microphones").clicked() { self.inputs = rec::list_inputs(); }
-            let nch = self.rec.as_ref().map_or(2, |r| r.channels);
-            if nch > 1 { egui::ComboBox::from_id_salt("st_ch").width(90.0).selected_text(if self.prefs.chan == 0 { "All ch".to_string() } else { format!("Input {}", self.prefs.chan) }).show_ui(ui, |ui| {
-                for c in 0..=nch as usize { if ui.selectable_value(&mut self.prefs.chan, c, if c == 0 { "Mix all channels".to_string() } else { format!("Input {c} only") }).clicked() { if let Some(r) = &self.rec { r.set_chan(c); } } } }).response.on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into"); }
-            ui.label("Gain"); if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
-            if self.rec.is_some() { if ui.small_button("Release mic").on_hover_text("Close the input device (it reopens when you record)").clicked() && !self.recording() { self.rec = None; } }
-            else if ui.button("Open mic").clicked() { self.open_mic(); }
-            ui.menu_button("Settings", |ui| {
-                ui.checkbox(&mut self.prefs.big, "Larger text everywhere in the Studio");
-                ui.checkbox(&mut self.prefs.contrast, "High-contrast script (white on black)");
-                ui.horizontal(|ui| { ui.label("Script text size"); ui.add(crate::theme::slider(&mut self.prefs.text, 16.0..=72.0)); });
-                ui.separator();
-                ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
-                ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(crate::theme::slider(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
-                ui.horizontal(|ui| { ui.label("Extra DAW recording latency"); ui.add(crate::theme::slider(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("The DAW already lines recordings up using the delays your sound drivers report. If takes recorded in the DAW still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
-                ui.checkbox(&mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)");
-                ui.checkbox(&mut self.prefs.auto_clip, "Make a processed clip from every take automatically");
-                ui.checkbox(&mut self.prefs.auto_next, "Jump to the next script line after a take");
-                ui.separator();
-                ui.horizontal(|ui| { ui.label("Export bit depth"); for b in [16u32, 24, 32] { ui.selectable_value(&mut self.prefs.bits, b, format!("{b}{}", if b == 32 { " float" } else { "" })); } });
-                ui.checkbox(&mut self.prefs.csv, "Write lines.csv (file, character, line, text) next to exports");
-            });
+        if !self.listed { self.inputs = rec::list_inputs(); self.listed = true; }
+        let mut v = self.view; let mut pick: Option<Option<String>> = None; let mut chan = self.prefs.chan;
+        let (cur, nch, rec_view, inputs, dev) = (self.mic_name(), self.rec.as_ref().map_or(2, |r| r.channels), self.view == View::Record, self.inputs.clone(), self.prefs.device.clone());
+        let secs = self.rec.as_ref().filter(|r| r.recording()).map(|r| r.take_secs()).or_else(|| self.take.map(secs_of)).unwrap_or(0.0);
+        let sub = if self.recording() { "RECORDING".to_string() } else if self.s.lines.is_empty() { "FREE TAKE".to_string() } else { format!("LINE {} OF {}", self.s.cur + 1, self.s.lines.len()) };
+        kit::bar3(ui, "st_top", |ui| {
+            theme::segmented(ui, &mut v, &[(View::Record, "Record", "Read the line, press the red button, cut clips out of the take"), (View::Clips, "Clips", "Every clip: play, rename, tag, process, send to Arrange"), (View::Bank, "Sound bank", "The project sound bank: edit, trim and split any sound")]);
+            if rec_view {
+                ui.add_space(10.0); ui.label(RichText::new("Mic").color(BONE3));
+                egui::ComboBox::from_id_salt("st_dev").width(190.0).selected_text(cur).show_ui(ui, |ui| {
+                    if ui.selectable_label(dev.is_none(), "System default").clicked() { pick = Some(None); }
+                    for i in &inputs { if ui.selectable_label(dev.as_deref() == Some(&i.id), format!("{}  ({} ch, {} Hz)", i.name, i.channels, i.rate)).on_hover_text(&i.id).clicked() { pick = Some(Some(i.id.clone())); } }
+                    if inputs.is_empty() { ui.weak("No input devices found"); }
+                }).response.on_hover_text("The microphone to record from (more mic options in ⋯)");
+                if nch > 1 { egui::ComboBox::from_id_salt("st_ch").width(84.0).selected_text(if chan == 0 { "All inputs".to_string() } else { format!("Input {chan}") }).show_ui(ui, |ui| {
+                    for c in 0..=nch as usize { ui.selectable_value(&mut chan, c, if c == 0 { "Mix all inputs".to_string() } else { format!("Input {c} only") }); } }).response.on_hover_text("Interfaces with several inputs: pick the one your mic is plugged into"); }
+            }
+        }, |ui| { if rec_view { kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, 118.0).on_hover_text("Length of the take (counts up while recording)"); } }, |ui| {
+            if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() { self.export_open = true; }
+            theme::more_menu(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
+            if self.view != View::Bank && theme::icon_text_button(ui, "effect", "Effects", self.show_fx, "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...").clicked() { self.show_fx = !self.show_fx; }
         });
-        ui.horizontal(|ui| {
-            let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
-            if meter_ui(ui, &self.meter, clipped, (ui.available_width() * 0.55).clamp(200.0, 620.0)).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
-            let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", BONE3) } else { level_words(pk, clipped) };
-            ui.label(RichText::new(w).color(c).strong()); if self.rec.is_some() { ui.monospace(format!("{:>6.1} dB", pk.max(-99.0))); }
-            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, e).on_hover_text("Pick another device, or check that no other program holds the mic exclusively"); }
-            if let Some(r) = &self.rec { ui.weak(format!("{} Hz", r.rate)); }
-        });
+        self.view = v;
+        if let Some(d) = pick { self.prefs.device = d; self.prefs.chan = 0; self.open_mic(); }
+        if chan != self.prefs.chan { self.prefs.chan = chan; if let Some(r) = &self.rec { r.set_chan(chan); } }
+    }
+    /// The ⋯ menu: rarely changed microphone, recording and display settings.
+    fn more_items(&mut self, ui: &mut egui::Ui) {
+        theme::section(ui, "Microphone");
+        if ui.button("Look for new microphones").on_hover_text("After plugging one in").clicked() { self.inputs = rec::list_inputs(); }
+        if self.rec.is_some() { if ui.add_enabled(!self.recording(), egui::Button::new("Release the microphone")).on_hover_text("Close the input device (it reopens when you record)").clicked() { self.rec = None; } }
+        else if ui.button("Open the microphone").clicked() { self.open_mic(); }
+        if ui.add_enabled(!self.recording(), egui::Button::new("Record room tone (5 s)")).on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that").clicked() { self.arm(RecFor::RoomTone); ui.close(); }
+        theme::section(ui, "Recording");
+        ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
+        ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(crate::theme::slider(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
+        ui.checkbox(&mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)");
+        ui.checkbox(&mut self.prefs.auto_clip, "Make a processed clip from every take automatically");
+        ui.checkbox(&mut self.prefs.auto_next, "Jump to the next script line after a take");
+        ui.horizontal(|ui| { ui.label("Extra Arrange recording latency"); ui.add(crate::theme::slider(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("Arrange already lines recordings up using the delays your sound drivers report. If takes recorded there still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
+        theme::section(ui, "Display");
+        ui.checkbox(&mut self.prefs.big, "Larger text everywhere in Record");
+        ui.checkbox(&mut self.prefs.contrast, "High-contrast script (white on black)");
+        ui.horizontal(|ui| { ui.label("Script text size"); ui.add(crate::theme::slider(&mut self.prefs.text, 16.0..=72.0)); });
     }
 
     fn script_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Script").strong()); let r = ui.add(egui::TextEdit::singleline(&mut self.s.name).desired_width(120.0).hint_text("session name")); r.on_hover_text("Session name (used for folders and file names)"); });
+        ui.horizontal(|ui| { ui.label(RichText::new("Script").size(15.0).strong().color(BONE));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(egui::TextEdit::singleline(&mut self.s.name).desired_width(ui.available_width().min(150.0)).hint_text("session name")).on_hover_text("Session name (used for folders and file names)"); }); });
+        ui.add_space(4.0);
         if let Some(buf) = self.script_edit.as_mut() {
             ui.label(RichText::new("One line per take. 'NAME: text' sets the character. Lines starting with # are ignored.").small().color(BONE3));
-            egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 40.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(buf).desired_rows(18).desired_width(f32::INFINITY).hint_text("BOB: Hello there!\nALICE: Hi Bob.\n…")); });
-            let mut done = None; ui.horizontal_wrapped(|ui| { if ui.button(RichText::new("Apply").strong()).clicked() { done = Some(true); } if ui.button("Cancel").clicked() { done = Some(false); } });
+            egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 44.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(buf).desired_rows(18).desired_width(f32::INFINITY).hint_text("BOB: Hello there!\nALICE: Hi Bob.\n…")); });
+            let mut done = None; ui.horizontal(|ui| { if ui.add(egui::Button::new(RichText::new("Use this script").strong()).min_size(vec2(0.0, 28.0))).clicked() { done = Some(true); } if theme::quiet_button(ui, "Cancel", "").clicked() { done = Some(false); } });
             if let Some(ok) = done { let t = self.script_edit.take().unwrap_or_default(); if ok { self.set_script(&t); } }
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Paste / edit").on_hover_text("Type or paste the script").clicked() { self.script_edit = Some(self.s.lines.iter().map(|l| if l.who.is_empty() { l.text.clone() } else { format!("{}: {}", l.who, l.text) }).collect::<Vec<_>>().join("\n")); }
-            if ui.button("Load .txt…").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
-            if ui.button("+ Line").clicked() { self.s.lines.push(Line { id: self.s.next_id, text: "New line".into(), ..Default::default() }); self.s.next_id += 1; self.s.cur = self.s.lines.len() - 1; }
-        });
-        let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count(); if !self.s.lines.is_empty() { ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).text(format!("{done} / {} lines recorded", self.s.lines.len()))); }
-        let mut pick = None; let cur = self.s.cur;
-        egui::ScrollArea::vertical().id_salt("st_lines").auto_shrink([false, false]).show(ui, |ui| {
+        let edit_text = |s: &Session| s.lines.iter().map(|l| if l.who.is_empty() { l.text.clone() } else { format!("{}: {}", l.who, l.text) }).collect::<Vec<_>>().join("\n");
+        if self.s.lines.is_empty() {
+            ui.add_space(10.0);
+            ui.label(RichText::new("No script yet").size(15.0).color(BONE)); ui.add_space(2.0);
+            ui.label(RichText::new("Paste the lines to record: each take is then named after its line and character. You can also just press record (free takes).").color(BONE2)); ui.add_space(8.0);
+            if ui.add(egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() { self.script_edit = Some(String::new()); }
+            if theme::quiet_button(ui, "Load a .txt file…", "A text file: one line per take, 'NAME: text' sets the character").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
+            return;
+        }
+        let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count(); ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).desired_height(6.0)); ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(BONE3));
+        let mut pick = None; let cur = self.s.cur; let recording = self.recording();
+        egui::ScrollArea::vertical().id_salt("st_lines").auto_shrink([false, false]).max_height(ui.available_height() - 36.0).show(ui, |ui| {
             for (i, l) in self.s.lines.iter().enumerate() {
-                let mark = if l.takes.is_empty() { "  " } else { "✔" }; let t: String = l.text.chars().take(60).collect();
-                let lbl = RichText::new(format!("{mark} {:>3}  {}{}{}", i + 1, if l.who.is_empty() { String::new() } else { format!("{}: ", l.who) }, t, if l.takes.len() > 1 { format!("  ({} takes)", l.takes.len()) } else { String::new() })).color(if l.takes.is_empty() { BONE } else { MOSS });
-                let r = ui.selectable_label(i == cur, lbl); if r.clicked() { pick = Some(i); } if i == cur && self.recording() { r.scroll_to_me(Some(egui::Align::Center)); }
+                let t: String = l.text.chars().take(80).collect(); let w = ui.available_width();
+                let (r, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click()); let p = ui.painter();
+                p.rect_filled(r, 6.0, if i == cur { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::INK2 } else { Color32::TRANSPARENT });
+                let num = if l.takes.is_empty() { format!("{}", i + 1) } else { "✔".into() };
+                p.text(r.left_center() + vec2(14.0, 0.0), Align2::CENTER_CENTER, num, FontId::monospace(11.0), if l.takes.is_empty() { BONE3 } else { MOSS });
+                let clip = p.with_clip_rect(r.shrink2(vec2(6.0, 2.0)));
+                clip.text(r.left_top() + vec2(30.0, 12.0), Align2::LEFT_CENTER, if l.who.is_empty() { "—".to_string() } else { l.who.clone() }, FontId::new(11.0, crate::theme::semibold()), GOLD);
+                if l.takes.len() > 1 { clip.text(r.right_top() + vec2(-8.0, 12.0), Align2::RIGHT_CENTER, format!("{} takes", l.takes.len()), FontId::proportional(10.5), BONE3); }
+                let mut job = egui::text::LayoutJob::simple_singleline(t, FontId::proportional(13.0), BONE); job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 40.0);
+                let g = ui.painter().layout_job(job); clip.galley(r.left_top() + vec2(30.0, 28.0 - g.size().y / 2.0), g, BONE);
+                if resp.clicked() { pick = Some(i); } if i == cur && recording { resp.scroll_to_me(Some(egui::Align::Center)); }
+                ui.add_space(2.0);
             }
-            if self.s.lines.is_empty() { ui.weak("No script. You can record without one (free takes), or paste a script to record line by line with auto-named files."); }
+        });
+        ui.horizontal(|ui| {
+            if theme::quiet_button(ui, "Edit script", "Change, add or remove lines (takes stay with their line)").clicked() { self.script_edit = Some(edit_text(&self.s)); }
+            if theme::quiet_button(ui, "Load…", "Load a .txt script").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
+            if theme::quiet_button(ui, "+ Line", "Add one line at the end").clicked() { self.s.lines.push(Line { id: self.s.next_id, text: "New line".into(), ..Default::default() }); self.s.next_id += 1; self.s.cur = self.s.lines.len() - 1; }
         });
         if let Some(i) = pick { self.s.cur = i; if let Some(t) = self.s.lines[i].takes.last() { self.take = Some(*t); } }
     }
 
     fn prompter(&mut self, ui: &mut egui::Ui) {
         let (bg, fg) = if self.prefs.contrast { (Color32::BLACK, Color32::WHITE) } else { (INK0, BONE) };
-        egui::Frame::new().fill(bg).corner_radius(6.0).inner_margin(12.0).show(ui, |ui| { ui.set_width(ui.available_width());
+        egui::Frame::new().fill(bg).corner_radius(8.0).inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| { ui.set_width(ui.available_width());
             match self.s.lines.get(self.s.cur) {
                 Some(l) => {
-                    ui.horizontal(|ui| { ui.label(RichText::new(format!("LINE {} / {}", self.s.cur + 1, self.s.lines.len())).color(BONE3).monospace()); if !l.who.is_empty() { ui.label(RichText::new(&l.who).color(GOLD).size(self.prefs.text * 0.6).strong()); } });
+                    if !l.who.is_empty() { ui.label(RichText::new(&l.who).color(GOLD).size((self.prefs.text * 0.55).max(13.0)).strong()); }
                     ui.label(RichText::new(&l.text).color(fg).size(self.prefs.text));
-                    if let Some(n) = self.s.lines.get(self.s.cur + 1) { ui.add_space(4.0); ui.label(RichText::new(format!("next: {}{}", if n.who.is_empty() { String::new() } else { format!("{}: ", n.who) }, n.text)).color(BONE3).size((self.prefs.text * 0.45).max(13.0))); }
+                    if let Some(n) = self.s.lines.get(self.s.cur + 1) { ui.add_space(6.0); ui.label(RichText::new(format!("Next:  {}{}", if n.who.is_empty() { String::new() } else { format!("{}: ", n.who) }, n.text)).color(BONE3).size((self.prefs.text * 0.42).max(13.0))); }
                 }
-                None => { ui.label(RichText::new("Free recording - no script line selected").color(BONE3).size(self.prefs.text * 0.6)); }
+                None => { ui.label(RichText::new("Free recording").color(BONE2).size((self.prefs.text * 0.7).max(16.0))); ui.label(RichText::new("No script line is picked: takes are kept as free takes. Paste a script on the left to record line by line.").color(BONE3)); }
             }
         });
     }
 
+    /// The record row, centred: previous line, the big record button, next line; under it what R does right now.
     fn transport(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            let recording = self.recording(); let sz = vec2(132.0, 46.0);
-            let rec_lbl = if recording { "■  STOP" } else { "●  REC" };
-            if ui.add(egui::Button::new(big(rec_lbl, 20.0).color(Color32::WHITE)).fill(if recording { DANGER } else { Color32::from_rgb(150, 30, 26) }).min_size(sz)).on_hover_text(if self.prefs.hold { "Hold R" } else { "R - start / stop recording   Esc - throw the take away" }).clicked() {
-                if recording { self.finish(true); } else { let w = self.s.lines.get(self.s.cur).map_or(RecFor::Free, |l| RecFor::Line(l.id)); self.arm(w); } }
-            let playing = self.playhead().is_some();
-            if ui.add_enabled(!recording, egui::Button::new(big(if playing { "■  STOP" } else { "▶  PLAY" }, 20.0)).fill(if playing { DANGER.gamma_multiply(0.6) } else { MOSS.gamma_multiply(0.35) }).min_size(sz)).on_hover_text("Space - play the selection / picked clip / take").clicked() { self.play_toggle(); }
-            if ui.add_enabled(!recording && !self.s.lines.is_empty(), egui::Button::new(big("◀", 20.0)).min_size(vec2(46.0, 46.0))).on_hover_text("Previous line (Up / P)").clicked() { self.s.cur = self.s.cur.saturating_sub(1); }
-            if ui.add_enabled(!recording && !self.s.lines.is_empty(), egui::Button::new(big("▶", 20.0)).min_size(vec2(46.0, 46.0))).on_hover_text("Next line (Down / N)").clicked() { self.s.cur = (self.s.cur + 1).min(self.s.lines.len().saturating_sub(1)); }
-            ui.add_space(8.0);
-            if let Some(r) = &self.rec { if r.recording() { ui.label(big(&format!("● {:.1} s", r.take_secs()), 24.0).color(DANGER)); } }
-            if let Some(t) = self.count_until { let left = t.saturating_duration_since(Instant::now()).as_secs_f32(); ui.label(big(&format!("{}", left.ceil() as u32), 30.0).color(GOLD)); }
-            if !recording { if ui.button("Record room tone (5 s)").on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that").clicked() { self.arm(RecFor::RoomTone); } }
-            ui.toggle_value(&mut self.bypass, "Bypass FX").on_hover_text("B - listen to the raw recording instead of the processed clip (A/B)");
+        let recording = self.recording(); let has_lines = !self.s.lines.is_empty(); let d = 64.0;
+        let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), d)); let c = row.center();
+        let rec_r = Rect::from_center_size(c, vec2(d, d));
+        let tip = if self.prefs.hold { "Hold R to record, release to stop" } else { "R - start / stop recording      Esc - throw the take away" };
+        if ui.scope_builder(egui::UiBuilder::new().max_rect(rec_r), |ui| kit::record_button(ui, recording, d, tip)).inner.clicked() {
+            if recording { self.finish(true); } else { let w = self.s.lines.get(self.s.cur).map_or(RecFor::Free, |l| RecFor::Line(l.id)); self.arm(w); } }
+        let bw = 150.0; let can = !recording && has_lines;
+        let prev = Rect::from_min_size(pos2(c.x - d / 2.0 - 24.0 - bw, c.y - 16.0), vec2(bw, 32.0)); let next = Rect::from_min_size(pos2(c.x + d / 2.0 + 24.0, c.y - 16.0), vec2(bw, 32.0));
+        let nav = |ui: &mut egui::Ui, r: Rect, t: &str| ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ui.add_enabled(can, egui::Button::new(t).min_size(r.size()))).inner;
+        if nav(ui, prev, "◀  Previous line").on_hover_text("Up / P").clicked() { self.s.cur = self.s.cur.saturating_sub(1); if let Some(t) = self.s.lines[self.s.cur].takes.last() { self.take = Some(*t); } }
+        if nav(ui, next, "Next line  ▶").on_hover_text("Down / N").clicked() { self.s.cur = (self.s.cur + 1).min(self.s.lines.len() - 1); if let Some(t) = self.s.lines[self.s.cur].takes.last() { self.take = Some(*t); } }
+        ui.allocate_rect(row, Sense::hover());
+        let hint = match (&self.rec, self.count_until) {
+            (_, Some(t)) => (format!("Recording in {} …", t.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u32), GOLD),
+            (Some(r), _) if r.recording() => (format!("● Recording  {:.1} s      R stops, Esc throws it away", r.take_secs()), DANGER),
+            _ => (if self.prefs.hold { "Hold R to record" } else { "Press R or the red button to record" }.to_string(), BONE3),
+        };
+        ui.vertical_centered(|ui| ui.label(RichText::new(hint.0).color(hint.1)));
+    }
+
+    /// Input strip: level meter, what the level means, gain, room tone.
+    fn input_strip(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
+            let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
+            let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", BONE3) } else { level_words(pk, clipped) };
+            if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().slider_width = 100.0;
+                    let learned = self.s.noise.len() == fx::BINS;
+                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { MOSS } else { BONE })).min_size(vec2(0.0, 26.0))).on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
+                    if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
+                    ui.label(RichText::new("Gain").color(BONE3));
+                });
+            });
+            if let Some(e) = &self.rec_err { ui.colored_label(DANGER, format!("Microphone: {e}")).on_hover_text("Pick another device at the top, or check that no other program holds the mic exclusively"); }
         });
-        if self.s.noise.len() == fx::BINS { ui.label(RichText::new("Room tone learned ✔ (noise reduction uses it)").small().color(MOSS)); }
     }
 
     fn take_area(&mut self, ui: &mut egui::Ui) {
         let li = self.s.cur; let takes: Vec<u32> = if let Some(l) = self.s.lines.get(li) { l.takes.clone() } else { self.s.free.clone() };
-        ui.horizontal_wrapped(|ui| { ui.label(RichText::new(if self.s.lines.get(li).is_some() { "TAKES OF THIS LINE" } else { "FREE TAKES" }).strong());
-            let mut star = None;
+        let recording = self.recording();
+        ui.horizontal(|ui| {
+            let playing = self.playhead().is_some();
+            if ui.add_enabled_ui(!recording, |ui| kit::play_button(ui, playing, 32.0, "Space - play the selection, the picked clip or the take")).inner.clicked() { self.play_toggle(); }
+            ui.label(RichText::new("Takes").size(14.0).strong().color(BONE)); let mut star = None;
             for (k, t) in takes.iter().enumerate() { let (st, name) = bank().get(*t).map_or((false, String::new()), |s| (s.star, s.name.clone()));
-                let r = ui.selectable_label(self.take == Some(*t), format!("{}Take {}  {:.1}s", if st { "★ " } else { "" }, k + 1, secs_of(*t))).on_hover_text(format!("{name}\nclick: open   right-click: star / delete"));
+                let r = ui.add(egui::Button::selectable(self.take == Some(*t), format!("{}Take {}  {:.1}s", if st { "★ " } else { "" }, k + 1, secs_of(*t))).min_size(vec2(0.0, 26.0))).on_hover_text(format!("{name}\nclick: open   right-click: star / delete"));
                 if r.clicked() { self.take = Some(*t); }
                 r.context_menu(|ui| { if ui.button(if st { "Unstar" } else { "Star as best take (S)" }).clicked() { star = Some(*t); ui.close(); } if ui.button("Delete take").clicked() { self.confirm_del = Some(vec![*t]); ui.close(); } }); }
             if let Some(t) = star { if let Some(s) = bank().get_mut(t) { s.star = !s.star; } }
-            if takes.is_empty() { ui.weak("none yet - press R"); }
+            if takes.is_empty() { ui.label(RichText::new(if self.s.lines.get(li).is_some() { "none for this line yet" } else { "none yet" }).color(BONE3)); }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { kit::toggle(ui, &mut self.bypass, "Bypass FX", "B - listen to the raw recording instead of the processed clip (A/B)"); });
         });
+        ui.add_space(4.0);
         // live waveform while recording
         if let Some(r) = self.rec.as_ref().filter(|r| r.recording()) {
-            let tail = r.tail((r.rate as usize) * 8); let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 4.0, WELL);
-            let w = rect.width() as usize; let per = (r.rate as usize * 8 / w.max(1)).max(1); let off = (r.rate as usize * 8).saturating_sub(tail.len());
+            let tail = r.tail((r.rate as usize) * 8); let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 6.0, WELL);
+            let w = rect.width() as usize; let per = (r.rate as usize * 8 / w.max(1)).max(1); let off = (r.rate as usize * 8).saturating_sub(tail.len()); let hh = rect.height() * 0.45;
             for i in 0..w { let a = (i * per).saturating_sub(off); let b = ((i + 1) * per).saturating_sub(off); if b <= a || a >= tail.len() { continue; } let (lo, hi) = tail[a..b.min(tail.len())].iter().fold((0f32, 0f32), |(l, h), v| (l.min(*v), h.max(*v)));
-                let x = rect.left() + i as f32; p.line_segment([pos2(x, rect.center().y - hi * 55.0), pos2(x, rect.center().y - lo * 55.0 + 0.5)], Stroke::new(1.0, if hi > 0.99 || lo < -0.99 { DANGER } else { DANGER.gamma_multiply(0.7) })); }
-            p.text(rect.left_top() + vec2(6.0, 4.0), Align2::LEFT_TOP, "RECORDING", FontId::proportional(13.0), DANGER); ui.ctx().request_repaint(); return;
+                let x = rect.left() + i as f32; p.line_segment([pos2(x, rect.center().y - hi * hh), pos2(x, rect.center().y - lo * hh + 0.5)], Stroke::new(1.0, if hi > 0.99 || lo < -0.99 { DANGER } else { DANGER.gamma_multiply(0.7) })); }
+            p.text(rect.left_top() + vec2(8.0, 6.0), Align2::LEFT_TOP, "RECORDING", FontId::proportional(13.0), DANGER); ui.ctx().request_repaint(); return;
         }
-        let Some(take) = self.take else { ui.add_space(20.0); ui.vertical_centered(|ui| ui.label(RichText::new("Press R (or the red button) to record a take.\nPick a take to cut clips out of it.").color(BONE3).size(16.0))); return };
+        let Some(take) = self.take else {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover()); ui.painter().rect_filled(rect, 6.0, WELL);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, "The take's waveform appears here. Drag on it to pick a part and make a clip.", FontId::proportional(14.0), BONE3); return };
         let Some(m) = self.mip(take) else { ui.weak("This take has no audio (missing source)"); return };
         let regions: Vec<wave::Region> = self.clips_of(take).into_iter().map(|(id, a, b, name, star)| wave::Region { id, a, b, name: format!("{}{name}", if star { "★ " } else { "" }), sel: self.sel.contains(&id), color: crate::sfx::ui::sound_color(id) }).collect();
-        let ph = self.playhead(); let out = wave::show(ui, &mut self.wave, &m, (take, m.pcm.data.len()), &regions, ph, 170.0);
+        let ph = self.playhead(); let h = (ui.available_height() - 80.0).clamp(150.0, 440.0); let out = wave::show(ui, &mut self.wave, &m, (take, m.pcm.data.len()), &regions, ph, h);
         if ph.is_some() { ui.ctx().request_repaint(); }
         if let Some((id, ctrl)) = out.pick { if ctrl { if !self.sel.remove(&id) { self.sel.insert(id); } } else { self.sel.clear(); self.sel.insert(id); } self.focus = Some(id); self.chain_for = ChainFor::Clip; }
         else if out.changed_sel && self.wave.sel.is_none() { self.focus = None; }
         if let Some(id) = out.play_region { self.play_sound(id); }
+        ui.add_space(2.0);
         ui.horizontal_wrapped(|ui| {
             let has_sel = self.wave.sel_sorted().is_some();
-            if ui.add_enabled(has_sel, egui::Button::new(RichText::new("✂ Make clip from selection").strong()).fill(ACTION_FILL)).on_hover_text("Enter").clicked() { if let Some((a, b)) = self.wave.sel_sorted() { self.make_clip(take, a, b); self.wave.sel = None; } }
-            if ui.button("Whole take as clip").clicked() { self.make_clip(take, 0.0, 0.0); }
-            if ui.button("Auto-split at pauses").on_hover_text("A - one clip per phrase (cut at silences)").clicked() { self.auto_split(take); }
-            if ui.add_enabled(has_sel, egui::Button::new("Learn noise from selection")).on_hover_text("Select a stretch with only room noise (no voice)").clicked() { if let (Some((a, b)), Some(src)) = (self.wave.sel_sorted(), bank().source(take)) { self.s.noise = fx::noise_profile(&slice(&src, a, b).data); self.status = "Noise profile learned from the selection".into(); } }
-            if ui.button("Zoom to fit").clicked() { self.wave.fit(m.secs()); }
-            if let Some((a, b)) = self.wave.sel_sorted() { ui.weak(format!("selection {a:.2} - {b:.2} s")); }
+            if ui.add_enabled(has_sel, egui::Button::new(RichText::new("✂  Make clip from selection").strong()).min_size(vec2(0.0, 28.0))).on_hover_text("Enter - drag across the waveform first").clicked() { if let Some((a, b)) = self.wave.sel_sorted() { self.make_clip(take, a, b); self.wave.sel = None; } }
+            if theme::quiet_button(ui, "Whole take as clip", "").clicked() { self.make_clip(take, 0.0, 0.0); }
+            if theme::quiet_button(ui, "Split at pauses", "A - one clip per phrase (cut at the silences)").clicked() { self.auto_split(take); }
+            theme::more_menu(ui, "More take actions", |ui| {
+                if ui.add_enabled(has_sel, egui::Button::new("Learn noise from the selection")).on_hover_text("Select a stretch with only room noise (no voice) first").clicked() { if let (Some((a, b)), Some(src)) = (self.wave.sel_sorted(), bank().source(take)) { self.s.noise = fx::noise_profile(&slice(&src, a, b).data); self.status = "Noise profile learned from the selection".into(); } ui.close(); }
+                if ui.button("Zoom to fit").clicked() { self.wave.fit(m.secs()); ui.close(); }
+                if ui.button(RichText::new("Delete this take").color(DANGER)).clicked() { self.confirm_del = Some(vec![take]); ui.close(); }
+            });
+            let n = self.clips_of(take).len();
+            let info = match self.wave.sel_sorted() { Some((a, b)) => format!("selection {a:.2} – {b:.2} s"), None if n > 0 => format!("{n} clip{} from this take", if n == 1 { "" } else { "s" }), None => "Drag across the waveform to pick a part".into() };
+            ui.label(RichText::new(info).small().color(BONE3));
         });
-        let li = self.line_of_take(take); let clips = self.clips_of(take);
-        if !clips.is_empty() { ui.label(RichText::new(format!("{} clip{} from this take{}", clips.len(), if clips.len() == 1 { "" } else { "s" }, li.map_or(String::new(), |i| format!(" (line {})", i + 1)))).small().color(BONE3)); }
     }
 
     fn chain_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Processing").strong());
-            ui.selectable_value(&mut self.chain_for, ChainFor::Session, "New clips").on_hover_text("The chain every new clip of this session gets");
-            ui.add_enabled_ui(self.focus.is_some(), |ui| { ui.selectable_value(&mut self.chain_for, ChainFor::Clip, "Picked clip").on_hover_text("Edit the chain of the picked clip"); }); });
+        ui.label(RichText::new("Effects").size(15.0).strong().color(BONE)); ui.add_space(4.0);
+        if self.focus.is_some() { theme::segmented(ui, &mut self.chain_for, &[(ChainFor::Session, "New clips", "The chain every new clip of this session gets"), (ChainFor::Clip, "Picked clip", "Edit the chain of the picked clip")]); }
+        else { ui.label(RichText::new("For every new clip of this session. Pick a clip to edit its own chain.").small().color(BONE3)); }
+        ui.add_space(4.0);
         if self.chain_for == ChainFor::Clip && self.focus.is_none() { self.chain_for = ChainFor::Session; }
         let mut chain = match (self.chain_for, self.focus) { (ChainFor::Clip, Some(id)) => bank().get(id).map(|s| s.edit.fx.clone()).unwrap_or_default(), _ => self.s.chain.clone() };
         let before = chain.clone();
@@ -386,9 +443,12 @@ impl Studio {
         egui::ScrollArea::vertical().id_salt("st_chain").max_height((ui.available_height() - 210.0).max(160.0)).show(ui, |ui| {
             for (i, f) in chain.iter_mut().enumerate() {
                 egui::Frame::new().fill(if f.on { WELL } else { INK0 }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.set_width(ui.available_width());
-                    ui.horizontal_wrapped(|ui| { ui.checkbox(&mut f.on, RichText::new(f.kind.label()).strong()).on_hover_text(f.kind.help());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("remove").clicked() { act = Some((i, 0)); } if ui.small_button("▼").clicked() { act = Some((i, 1)); } if ui.small_button("▲").clicked() { act = Some((i, -1)); } }); });
-                    if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).text(p.name).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }
+                    let w = ui.available_width();
+                    ui.horizontal(|ui| { ui.checkbox(&mut f.on, "").on_hover_text("On / off");
+                        kit::label_w(ui, (w - 110.0).max(40.0), RichText::new(f.kind.label()).strong().color(if f.on { BONE } else { BONE3 })).on_hover_text(f.kind.help());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Remove").clicked() { act = Some((i, 0)); } if ui.small_button("▼").on_hover_text("Move down").clicked() { act = Some((i, 1)); } if ui.small_button("▲").on_hover_text("Move up").clicked() { act = Some((i, -1)); } }); });
+                    if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.horizontal(|ui| { kit::label_w(ui, 86.0, RichText::new(p.name).small().color(BONE2));
+                        ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0); ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }); }
                         if f.kind == FxKind::Denoise { ui.horizontal_wrapped(|ui| { ui.label(RichText::new(if !f.profile.is_empty() { "profile: learned" } else if has_room { "profile: room tone" } else { "profile: auto-guess" }).small().color(BONE3));
                             if ui.small_button("Learn from selection").clicked() { learn = Some(i); } if !f.profile.is_empty() && ui.small_button("Forget").clicked() { f.profile.clear(); } }); } }
                 });
@@ -420,63 +480,84 @@ impl Studio {
         } }
     }
 
+    fn fx_panel(&mut self, ui: &mut egui::Ui, id: &str) {
+        let w = kit::side_w(ui, 0.3, 310.0, 400.0); let max = (ui.available_width() * 0.36).max(310.0);
+        egui::Panel::right(egui::Id::unique(id)).default_size(w).size_range(290.0..=max).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt((id, "scroll")).show(ui, |ui| self.chain_panel(ui)); }));
+    }
     fn record_view(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("st_script").default_size(304.0).size_range(229.0..=450.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.script_panel(ui)));
-        egui::Panel::right("st_chain").default_size(376.0).size_range(320.0..=520.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right").show(ui, |ui| self.chain_panel(ui)); }));
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(8.0)).show(ui, |ui| {
-            self.prompter(ui); ui.add_space(6.0); self.transport(ui); ui.add_space(6.0); self.take_area(ui);
+        let w = kit::side_w(ui, 0.2, 230.0, 320.0); let max = (ui.available_width() * 0.3).max(230.0);
+        egui::Panel::left("st_script").default_size(w).size_range(210.0..=max).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.script_panel(ui)));
+        if self.show_fx { self.fx_panel(ui, "st_chain"); }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(egui::Margin::symmetric(16, 12))).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("st_center").auto_shrink([false, false]).show(ui, |ui| {
+                self.prompter(ui); ui.add_space(14.0); self.transport(ui); ui.add_space(10.0); self.input_strip(ui); ui.add_space(12.0); self.take_area(ui);
+            });
             if let Some(t) = self.count_until { let r = ui.max_rect(); let left = t.saturating_duration_since(Instant::now()).as_secs_f32().ceil(); ui.painter().text(r.center(), Align2::CENTER_CENTER, format!("{left}"), FontId::proportional(140.0), GOLD.gamma_multiply(0.8)); ui.ctx().request_repaint(); }
         });
     }
 
     fn clips_view(&mut self, ui: &mut egui::Ui) {
         let ids = self.studio_sounds(); let folders = bank().folders();
-        egui::Panel::left("st_folders").default_size(224.0).size_range(169.0..=330.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
-            ui.label(RichText::new("Folders").strong());
-            if ui.selectable_label(self.folder.is_none(), "All").clicked() { self.folder = None; }
-            egui::ScrollArea::vertical().id_salt("st_fold").show(ui, |ui| { for f in &folders { let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
+        let w = kit::side_w(ui, 0.16, 190.0, 260.0);
+        egui::Panel::left("st_folders").default_size(w).size_range(160.0..=330.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            ui.label(RichText::new("Folders").size(15.0).strong().color(BONE)); ui.add_space(4.0);
+            if ui.selectable_label(self.folder.is_none(), "All clips").clicked() { self.folder = None; }
+            egui::ScrollArea::vertical().id_salt("st_fold").max_height(ui.available_height() - 40.0).show(ui, |ui| { for f in &folders { let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
                 if ui.selectable_label(self.folder.as_deref() == Some(f), format!("{}{leaf}", "   ".repeat(depth))).on_hover_text(f).clicked() { self.folder = Some(f.clone()); } } });
-            ui.separator(); ui.checkbox(&mut self.all_sounds, "Show every bank sound (not only clips)");
+            ui.separator(); ui.checkbox(&mut self.all_sounds, "Show every bank sound").on_hover_text("Not only clips: takes, room tone, sounds from other modules");
         }));
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(8.0)).show(ui, |ui| {
-            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search name / tag / line text").desired_width(240.0));
-                if ui.button("Select all").clicked() { self.sel = ids.iter().copied().collect(); } if ui.button("Select none").clicked() { self.sel.clear(); } ui.label(format!("{} shown, {} selected", ids.len(), self.sel.len())); });
+        if self.show_fx { self.fx_panel(ui, "st_chain2"); }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
-            egui::Frame::new().fill(WELL).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.add_enabled_ui(n > 0, |ui| {
+            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search name, tag or line text").desired_width(240.0));
+                ui.label(RichText::new(format!("{} clips", ids.len())).color(BONE3));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
+            });
+            ui.add_space(4.0);
+            // selection action bar (Finder / Photos style): only what applies to the selected clips
+            egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button(RichText::new(format!("Export {n} as WAV…")).strong()).clicked() { self.export_ids = sel.clone(); fd::pick_folder("st_export", || rfd::FileDialog::new().set_title("Export clips to this folder")); }
-                    if ui.button("Send to DAW").on_hover_text("Drop them as audio clips on a DAW track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
-                    if ui.button("Make Tracker instruments").on_hover_text("One sample instrument per clip (also usable in the DAW)").clicked() { self.send(sel.clone(), "tracker"); }
-                    if ui.button("Normalize -16 LUFS").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
-                    if ui.button("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
+                    if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(BONE3)); return; }
+                    ui.label(RichText::new(format!("{n} selected")).strong().color(BONE)); ui.add_space(6.0);
+                    if ui.button("Send to Arrange").on_hover_text("Drop them as audio clips on an Arrange track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
+                    if ui.button("Make instruments").on_hover_text("One sample instrument per clip, for Compose and Arrange").clicked() { self.send(sel.clone(), "tracker"); }
+                    if ui.button("Normalize to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
+                    ui.menu_button("Rename, move, tag ▾", |ui| { ui.set_min_width(300.0);
+                        theme::section(ui, "Rename by pattern");
+                        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tpl).desired_width(170.0)).on_hover_text("{who} {line} {n} {take} {session} {text}");
+                            if ui.button("Rename").on_hover_text("Tokens: {who} character, {line} line number, {n} running number, {take}, {session}, {text} first words").clicked() {
+                                let tpl = self.tpl.clone(); for (k, id) in sel.iter().enumerate() { let li = self.line_of(*id); let (who, text) = li.and_then(|i| self.s.lines.get(i)).map_or((String::new(), String::new()), |l| (l.who.clone(), l.text.clone()));
+                                    let nm = fill(&tpl, &who, li, k + 1, 1, &self.s.name, &text); if let Some(s) = bank().get_mut(*id) { s.name = nm; } } } });
+                        theme::section(ui, "Move to folder");
+                        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.folder_buf).hint_text("folder/sub").desired_width(170.0));
+                            if ui.button("Move").clicked() { let f = self.folder_buf.trim().trim_matches('/').to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.folder = f.clone(); } } } });
+                        theme::section(ui, "Tag");
+                        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(120.0));
+                            if ui.button("Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
+                            if ui.button("Remove").clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
+                    });
+                    if ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
                 });
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.tpl).desired_width(170.0)).on_hover_text("{who} {line} {n} {take} {session} {text}");
-                    if ui.button("Rename by pattern").on_hover_text("Tokens: {who} character, {line} line number, {n} running number, {take}, {session}, {text} first words").clicked() {
-                        let tpl = self.tpl.clone(); for (k, id) in sel.iter().enumerate() { let li = self.line_of(*id); let (who, text) = li.and_then(|i| self.s.lines.get(i)).map_or((String::new(), String::new()), |l| (l.who.clone(), l.text.clone()));
-                            let nm = fill(&tpl, &who, li, k + 1, 1, &self.s.name, &text); if let Some(s) = bank().get_mut(*id) { s.name = nm; } } }
-                    ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.folder_buf).hint_text("folder/sub").desired_width(130.0));
-                    if ui.button("Move to folder").clicked() { let f = self.folder_buf.trim().trim_matches('/').to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.folder = f.clone(); } } }
-                    ui.separator(); ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(90.0));
-                    if ui.button("+ Tag").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
-                    if ui.button("- Tag").clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } }
-                });
-            }); });
+            });
+            ui.add_space(6.0);
             let rows: Vec<(u32, String, bool, String, Vec<String>, String)> = { let b = bank(); ids.iter().filter_map(|id| b.get(*id).map(|s| (s.id, s.name.clone(), s.star, s.folder.clone(), s.tags.clone(), s.origin.clone()))).collect() };
             let mut click = None; let mut play = None; let mut star = None;
-            egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 24.0, rows.len(), |ui, range| {
+            egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 28.0, rows.len(), |ui, range| {
                 for (id, name, st, folder, tags, origin) in &rows[range] {
-                    ui.horizontal(|ui| { ui.set_height(22.0);
-                        if ui.small_button("▶").on_hover_text("play").clicked() { play = Some(*id); }
-                        if ui.selectable_label(*st, if *st { "★" } else { "☆" }).on_hover_text("star / favourite").clicked() { star = Some(*id); }
-                        let r = ui.add_sized([260.0, 20.0], egui::Button::selectable(self.sel.contains(id), name.as_str())); if r.clicked() { click = Some((*id, ui.input(|i| i.modifiers))); }
-                        ui.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(BONE2));
-                        ui.label(RichText::new(folder).small().color(BONE3)); for t in tags { ui.label(RichText::new(format!("#{t}")).small().color(TEAL)); }
-                        if !origin.is_empty() { ui.label(RichText::new(format!("from {origin}")).small().color(BONE3)); }
-                    });
+                    let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                    ui.painter().rect_filled(r, 5.0, if on { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::INK2 } else { Color32::TRANSPARENT });
+                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    if row.small_button("▶").on_hover_text("play").clicked() { play = Some(*id); }
+                    if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { GOLD } else { BONE3 })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
+                    kit::label_w(&mut row, 260.0, RichText::new(name).color(BONE));
+                    row.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(BONE2));
+                    row.label(RichText::new(folder).small().color(BONE3)); for t in tags { row.label(RichText::new(format!("#{t}")).small().color(TEAL)); }
+                    if !origin.is_empty() { row.label(RichText::new(format!("from {origin}")).small().color(BONE3)); }
+                    if resp.clicked() { click = Some((*id, ui.input(|i| i.modifiers))); }
+                    if resp.double_clicked() { play = Some(*id); }
                 }
             });
-            if rows.is_empty() { ui.weak("No clips yet - record in the Record view (or tick 'Show every bank sound')."); }
+            if rows.is_empty() { ui.label(RichText::new("No clips yet - record in Record, or tick 'Show every bank sound'.").color(BONE3)); }
             if let Some(id) = play { self.play_sound(id); }
             if let Some(id) = star { if let Some(s) = bank().get_mut(id) { s.star = !s.star; } }
             if let Some((id, m)) = click { if m.shift { if let (Some(f), Some(b)) = (self.focus.and_then(|f| ids.iter().position(|x| *x == f)), ids.iter().position(|x| *x == id)) { for x in &ids[f.min(b)..=f.max(b)] { self.sel.insert(*x); } } }
@@ -485,8 +566,36 @@ impl Studio {
         });
     }
 
+    /// Everything about exporting, behind the one Export button: which clips, the WAV format, the script sheet.
+    fn export_window(&mut self, ctx: &egui::Context) {
+        if !self.export_open { return; }
+        let session: Vec<u32> = { let root = self.folder_root(); let b = bank(); b.sounds.iter().filter(|s| has_tag(s, "clip") && (s.folder == root || s.folder.starts_with(&format!("{root}/")))).map(|s| s.id).collect() };
+        let every: Vec<u32> = bank().sounds.iter().filter(|s| has_tag(s, "clip")).map(|s| s.id).collect();
+        if self.export_scope == 0 && self.sel.is_empty() { self.export_scope = 1; }
+        let mut go = false; let mut close = false;
+        let m = egui::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| { ui.set_width(420.0);
+            ui.label(RichText::new("Export clips").size(18.0).strong().color(BONE)); ui.add_space(8.0);
+            theme::section(ui, "Which clips");
+            ui.add_enabled_ui(!self.sel.is_empty(), |ui| ui.radio_value(&mut self.export_scope, 0, format!("The selected clips ({})", self.sel.len())));
+            ui.radio_value(&mut self.export_scope, 1, format!("Every clip of this session ({})", session.len()));
+            ui.radio_value(&mut self.export_scope, 2, format!("Every clip of the project ({})", every.len()));
+            theme::section(ui, "Format");
+            ui.horizontal(|ui| { ui.label("WAV bit depth"); for b in [16u32, 24, 32] { ui.selectable_value(&mut self.prefs.bits, b, format!("{b}{}", if b == 32 { " float" } else { "" })); } });
+            ui.checkbox(&mut self.prefs.csv, "Also write lines.csv (file, character, line, text)");
+            ui.label(RichText::new("Files are named after the clips (rename them in Clips). The effects of each clip are applied.").small().color(BONE3));
+            ui.add_space(12.0);
+            ui.horizontal(|ui| { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let n = match self.export_scope { 0 => self.sel.len(), 1 => session.len(), _ => every.len() };
+                if ui.add_enabled_ui(n > 0, |ui| theme::primary_button(ui, "export", &format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }), "Pick a folder")).inner.clicked() { go = true; }
+                if theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } }); });
+        });
+        if m.should_close() { close = true; }
+        if go { self.export_ids = match self.export_scope { 0 => self.sel.iter().copied().collect(), 1 => session, _ => every }; fd::pick_folder("st_export", || rfd::FileDialog::new().set_title("Export clips to this folder")); close = true; }
+        if close { self.export_open = false; }
+    }
+
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() || self.view == View::Bank || self.script_edit.is_some() { return; }
+        if ctx.egui_wants_keyboard_input() || self.view == View::Bank || self.script_edit.is_some() || self.export_open || self.confirm_del.is_some() { return; }
         let (r_press, r_rel) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::R, pressed: true, repeat: false, modifiers, .. } if !modifiers.command)), i.key_released(egui::Key::R)));
         let line = self.s.lines.get(self.s.cur).map_or(RecFor::Free, |l| RecFor::Line(l.id));
         if self.view == View::Record {
@@ -519,7 +628,7 @@ impl Studio {
 
 impl Tab for Studio {
     fn id(&self) -> &'static str { "studio" }
-    fn title(&self) -> &'static str { "STUDIO" }
+    fn title(&self) -> &'static str { "RECORD" }
     fn help(&self) -> &'static str { "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -535,13 +644,13 @@ impl Tab for Studio {
         if self.rec_for == Some(RecFor::RoomTone) && self.rec_at.is_some_and(|t| t.elapsed() >= Duration::from_secs(5)) { self.finish(true); }
         self.keys(&ctx);
         if self.prefs.big { for (_, f) in ui.style_mut().text_styles.iter_mut() { f.size = (f.size * 1.15).round(); } ui.style_mut().spacing.interact_size.y = 24.0; ui.style_mut().spacing.button_padding = vec2(8.0, 4.0); }
-        egui::Panel::top("st_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
+        self.top_bar(ui);
         match self.view {
             View::Record => self.record_view(ui),
-            View::Clips => { egui::Panel::right("st_chain2").default_size(376.0).size_range(320.0..=520.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("st_right2").show(ui, |ui| self.chain_panel(ui)); })); self.clips_view(ui); }
+            View::Clips => self.clips_view(ui),
             View::Bank => { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui)); flush_status(&mut self.bank_ed.status); }
         }
-        self.confirm(&ctx); self.save_prefs(); flush_status(&mut self.status);
+        self.export_window(&ctx); self.confirm(&ctx); self.save_prefs(); flush_status(&mut self.status);
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -558,6 +667,15 @@ impl Tab for Studio {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; true }
     fn revision(&self) -> Option<u64> { let j = serde_json::to_vec(&self.s).unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for b in j { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } Some(h) }
+    /// Sample session for the windowless screenshots: a short script, two synthetic takes and a clip.
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        self.set_script("NARRATOR: Long ago, the forge went cold.\nMIRA: Who's there? Show yourself!\nGUARD: Halt. State your business at the gate.\nMIRA: I'm here to see the smith.");
+        let rate = 48000.0f32; let voice = |seed: usize| -> Vec<f32> { (0..(rate as usize * 4)).map(|i| { let t = i as f32 / rate; let word = ((t * 3.1 + seed as f32).sin().abs()) * if (t % 1.3) < 1.0 { 1.0 } else { 0.03 }; (t * 180.0 * std::f32::consts::TAU).sin() * 0.45 * word + ((i * 7919 + seed) % 1000) as f32 / 1000.0 * 0.01 }).collect() };
+        let a = bank().add_take("NARRATOR_001_take1", &Pcm { data: voice(1), rate }, "studio", "Studio/Session 1/Takes"); self.s.lines[0].takes.push(a);
+        let b = bank().add_take("MIRA_002_take1", &Pcm { data: voice(2), rate }, "studio", "Studio/Session 1/Takes"); self.s.lines[1].takes.push(b);
+        self.s.cur = 1; self.take = Some(b); self.make_clip(b, 0.1, 1.05); self.make_clip(b, 1.35, 2.3);
+        if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "clips") { self.view = View::Clips; } else if crate::dev_env("KILN_STUDIO_VIEW").is_ok_and(|v| v == "export") { self.export_open = true; }
+    }
 }
 
 #[cfg(test)]

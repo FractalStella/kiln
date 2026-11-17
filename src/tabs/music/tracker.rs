@@ -27,7 +27,7 @@ fn hex2(n: usize) -> String { format!("{n:02X}") }
 
 #[derive(Default)]
 pub struct Out { pub commit: bool, pub mix: bool, pub audition: Option<(usize, i32)>, pub play_row: Option<(usize, usize)>, pub toggle_play: bool }
-pub struct TrackerUi { pub ord: usize, pub row: usize, pub ch: usize, pub sub: usize, pub octave: i32, pub step: usize, pub cur_inst: usize, scroll_to: bool, last_play_ord: Option<usize> }
+pub struct TrackerUi { pub ord: usize, pub row: usize, pub ch: usize, pub sub: usize, pub octave: i32, pub step: usize, pub cur_inst: usize, pub scroll_to: bool, last_play_ord: Option<usize> }
 impl Default for TrackerUi { fn default() -> Self { Self { ord: 0, row: 0, ch: 0, sub: 0, octave: 4, step: 1, cur_inst: 0, scroll_to: false, last_play_ord: None } } }
 
 impl TrackerUi {
