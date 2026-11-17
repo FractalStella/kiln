@@ -457,7 +457,7 @@ fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, t: f32, strength: f32) {
     let at = |i: usize, j: usize| g[j * (cols + 1) + i];
     let h = rect.height().max(1.0);
     // alpha by height: strong near the bottom (the hearth), fading out by two thirds up
-    let alpha = |y: f32, bright: bool| { let u = ((y - rect.min.y) / h).clamp(0.0, 1.0); let k = ((u - 0.25) / 0.75).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 70.0 } else { 34.0 }) * (0.12 + 0.88 * k) * strength).min(255.0) as u8 };
+    let alpha = |y: f32, bright: bool| { let u = ((y - rect.min.y) / h).clamp(0.0, 1.0); let k = (u / 0.85).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 88.0 } else { 44.0 }) * (0.4 + 0.6 * k) * strength).min(255.0) as u8 };
     let mut seg = |a: Pos2, b: Pos2, bright: bool| {
         let d = b - a; let l = d.length(); if l < 0.01 { return; } let n = vec2(-d.y, d.x) / l; let w = if bright { 0.75 } else { 0.5 }; let f = w + 0.9;
         let (ca, cb) = (alpha(a.y, bright), alpha(b.y, bright)); if ca == 0 && cb == 0 { return; }

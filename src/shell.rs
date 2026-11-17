@@ -825,7 +825,7 @@ impl eframe::App for Shell {
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
         theme::set_heat(!self.prefs.no_heat);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.8); match &crashed {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.45); match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         } });
