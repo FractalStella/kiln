@@ -108,6 +108,7 @@ impl Rig2d {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if images && ui.button(if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }
+                if files.len() == 1 && super::sync::syncable(&files[0]) && ui.button("Follow it as the rig's source").on_hover_text("Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)").clicked() { act = Some(3); }
                 if files.len() == 1 && ui.button("Replace the current rig").on_hover_text("Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.").clicked() { act = Some(2); }
                 if ui.button("Cancel  (Esc)").clicked() { act = Some(0); }
             });
@@ -115,6 +116,7 @@ impl Rig2d {
         match act {
             Some(1) => { self.qa.open_ask.clear(); self.add_image_layers(&files, None); }
             Some(2) => { self.qa.open_ask.clear(); self.start_open(files[0].clone()); }
+            Some(3) => { self.qa.open_ask.clear(); self.link_source_file(files[0].clone()); }
             Some(_) => self.qa.open_ask.clear(),
             None => {}
         }

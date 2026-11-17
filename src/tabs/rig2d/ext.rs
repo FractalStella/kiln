@@ -38,6 +38,8 @@ pub struct Ext {
     /// Live link to the .clip / .psd the rig was opened from (see sync.rs) and each imported node's path in that file
     #[serde(default)] pub source: Option<super::sync::Source>,
     #[serde(default)] pub src_keys: std::collections::BTreeMap<usize, String>,
+    /// paths in the source file that are not wanted in the rig (left out when it was linked): sync never adds them
+    #[serde(default)] pub src_skip: std::collections::BTreeSet<String>,
     /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
