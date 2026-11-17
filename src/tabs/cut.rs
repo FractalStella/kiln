@@ -57,12 +57,12 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
 }
 #[derive(Clone, Copy, PartialEq)] enum Sel { None, Clip(usize), Title(usize) }
 
-pub struct Cut { doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<(usize, i32)>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, (usize, i32))>, todo: Vec<&'static str> }
+pub struct Cut { doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<(usize, i32)>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, (usize, i32))>, todo: Vec<&'static str>, export_open: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Cut::fresh()) }
 fn name(m: &Media) -> String { std::path::Path::new(&m.path).file_name().map_or_else(|| m.path.clone(), |n| n.to_string_lossy().to_string()) }
 fn clock(t: f32) -> String { format!("{}:{:05.2}", (t / 60.0) as u32, t % 60.0) }
 impl Cut {
-    fn fresh() -> Cut { Cut { doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![] } }
+    fn fresh() -> Cut { Cut { doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false } }
     fn add_clip(&mut self, mi: usize) { let Some(m) = self.doc.media.get(mi) else { return }; let track = if m.video { 0 } else { 1 }; let start = self.doc.clips.iter().filter(|c| c.track == track).map(|c| c.start + c.len).fold(0.0, f32::max); self.doc.clips.push(Clip { media: mi, track, start, off: 0.0, len: m.dur, vol: 1.0, fade: 0.0, mute: false }); self.sel = Sel::Clip(self.doc.clips.len() - 1); }
     /// Cut the selected clip in two at the playhead.
     fn split(&mut self) { let Sel::Clip(i) = self.sel else { return }; let Some(c) = self.doc.clips.get(i).cloned() else { return }; let at = self.head - c.start; if at <= 0.05 || at >= c.len - 0.05 { return; } self.doc.clips[i].len = at; self.doc.clips.insert(i + 1, Clip { start: self.head, off: c.off + at, len: c.len - at, ..c }); self.sel = Sel::Clip(i + 1); }
@@ -88,45 +88,64 @@ impl Cut {
         std::thread::spawn(move || { let o = crate::ffmpeg::command("ffmpeg").args(["-v", "error", "-ss", &format!("{src:.3}"), "-i", &m.path, "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe", "-vcodec", "png", "-"]).output().ok().filter(|o| o.status.success()).map(|o| o.stdout); let _ = tx.send(o); ctx2.request_repaint(); });
     }
 }
+impl Cut {
+    /// Everything about the output, behind the one Export button: size, frame rate, then Export MP4.
+    fn export_sheet(&mut self, ctx: &egui::Context) {
+        if !self.export_open { return; } let mut close = false; let mut go = false; let ready = self.doc.clips.iter().any(|c| c.track == 0);
+        let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| { ui.set_width(400.0);
+            ui.label(egui::RichText::new("Export video").size(18.0).strong()); ui.add_space(4.0);
+            ui.label(egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::BONE2));
+            theme::section(ui, "Format");
+            ui.horizontal(|ui| { ui.add_sized([80.0, 20.0], egui::Label::new("Size")); egui::ComboBox::from_id_salt("cut_size").width(170.0).selected_text(SIZES.iter().find(|s| s.1 == self.doc.w && s.2 == self.doc.h).map_or_else(|| format!("Custom {}x{}", self.doc.w, self.doc.h), |s| format!("{}  {}x{}", s.0, s.1, s.2))).show_ui(ui, |ui| { for (n, w, h) in SIZES { if ui.selectable_label(self.doc.w == w && self.doc.h == h, format!("{n}  {w}x{h}")).clicked() { self.doc.w = w; self.doc.h = h; } } }); });
+            ui.horizontal(|ui| { ui.add_sized([80.0, 20.0], egui::Label::new("Frame rate")); egui::ComboBox::from_id_salt("cut_fps").width(170.0).selected_text(format!("{} fps", self.doc.fps)).show_ui(ui, |ui| { for f in [24, 30, 60] { ui.selectable_value(&mut self.doc.fps, f, format!("{f} fps")); } }); });
+            ui.label(egui::RichText::new("The size also sets the shape of the viewer. Needs the ffmpeg program; exporting runs in the background.").small().color(theme::BONE3));
+            if !ready { ui.colored_label(theme::WARN, "Put at least one clip on the video track first."); }
+            ui.add_space(10.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add_enabled_ui(ready, |ui| theme::primary_button(ui, "export", "Export MP4…", "Pick where to save the video")).inner.clicked() { go = true; } if theme::quiet_button(ui, "Close", "").clicked() { close = true; } });
+        });
+        if m.should_close() || close { self.export_open = false; }
+        if go { self.export_open = false; self.todo.push("export"); }
+    }
+    /// Sample edit for the windowless screenshots (fake files: the preview stays black).
+    fn sample(&mut self) {
+        self.doc.media = vec![Media { path: "/footage/intro_flyover.mp4".into(), dur: 8.0, video: true, audio: true, still: false }, Media { path: "/footage/boss_fight.mp4".into(), dur: 12.0, video: true, audio: true, still: false }, Media { path: "/art/key_art.png".into(), dur: 5.0, video: true, audio: false, still: true }, Media { path: "/music/theme.ogg".into(), dur: 40.0, video: false, audio: true, still: false }];
+        self.add_clip(0); self.add_clip(1); self.add_clip(2); self.add_clip(3); self.doc.titles.push(Title { text: "COMING SOON".into(), start: 21.0, len: 4.0, size: 96.0, y: 0.5 }); self.head = 9.5; self.sel = Sel::Clip(1);
+    }
+}
 impl Tab for Cut {
     fn id(&self) -> &'static str { "cut" }
     fn title(&self) -> &'static str { "CUT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("cut_media") { for p in paths { match probe(&p) { Ok(m) => { if !self.doc.media.contains(&m) { self.doc.media.push(m); } } Err(e) => notify(Level::Warn, e) } } }
-        if ctx.memory(|m| m.focused().is_none()) { let (s, del) = ctx.input(|i| (i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::Delete))); if s { self.todo.push("split"); } if del { self.todo.push("delete"); } }
+        if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (s, del) = ctx.input(|i| (i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::Delete))); if s { self.todo.push("split"); } if del { self.todo.push("delete"); } }
+        let fps = self.doc.fps.max(1) as f32;
+        if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (l, r, home, end) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Home), i.key_pressed(egui::Key::End)));
+            if l { self.head = (self.head - 1.0 / fps).max(0.0); } if r { self.head += 1.0 / fps; } if home { self.head = 0.0; } if end { self.head = self.doc.end(); } }
         self.preview(&ctx);
-        egui::Panel::top("cut_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if ui.button("Add media…").clicked() { self.todo.push("import"); } if ui.button("+ Title").on_hover_text("Text over the video, starting at the playhead").clicked() { self.todo.push("title"); }
-            ui.separator(); if ui.button("Split").on_hover_text("S: cut the selected clip at the playhead").clicked() { self.todo.push("split"); } if ui.button("Delete").clicked() { self.todo.push("delete"); } if ui.button("Close gaps").on_hover_text("Move the video clips together so nothing black shows between them").clicked() { self.todo.push("pack"); }
-            ui.separator(); egui::ComboBox::from_id_salt("cut_size").width(96.0).selected_text(SIZES.iter().find(|s| s.1 == self.doc.w && s.2 == self.doc.h).map_or("Custom", |s| s.0)).show_ui(ui, |ui| { for (n, w, h) in SIZES { if ui.selectable_label(self.doc.w == w && self.doc.h == h, format!("{n}  {w}x{h}")).clicked() { self.doc.w = w; self.doc.h = h; } } });
-            egui::ComboBox::from_id_salt("cut_fps").width(70.0).selected_text(format!("{} fps", self.doc.fps)).show_ui(ui, |ui| { for f in [24, 30, 60] { ui.selectable_value(&mut self.doc.fps, f, format!("{f} fps")); } });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new(egui::RichText::new("Export…").color(theme::INK0)).fill(theme::EMBER)).on_hover_text("MP4 (H.264 + AAC)").clicked() { self.todo.push("export"); } ui.label(egui::RichText::new(format!("{} / {}", clock(self.head), clock(self.doc.end()))).monospace().color(theme::BONE2)); });
-        }); });
-        egui::Panel::left("cut_bin").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            ui.label(egui::RichText::new("Media").font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                if self.doc.media.is_empty() { ui.label(egui::RichText::new("Add video, audio or pictures, then press + to put one on the timeline.").color(theme::BONE2)); }
-                let mut add = None; for (i, m) in self.doc.media.iter().enumerate() { ui.horizontal(|ui| { if ui.small_button("+").on_hover_text("Put at the end of the timeline").clicked() { add = Some(i); } ui.vertical(|ui| { ui.label(name(m)); ui.label(egui::RichText::new(format!("{}  {}", if m.still { "picture".to_string() } else { clock(m.dur) }, match (m.video, m.audio) { (true, true) => "video + sound", (true, false) => "video", _ => "sound" })).small().color(theme::BONE3)); }); }); }
-                if let Some(i) = add { self.add_clip(i); }
+        // top bar (iMovie): add media on the left, Export right-most; the format lives in the export sheet
+        let mut act: Option<&'static str> = None; let mut act_r: Option<&'static str> = None;
+        theme::top_bar(ui, "cut_top", |ui| {
+            if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).on_hover_text("Video, audio or pictures (needs ffmpeg)").clicked() { act = Some("import"); }
+            if ui.add(egui::Button::new("+ Title").min_size(vec2(0.0, 28.0))).on_hover_text("Text over the video, starting at the playhead").clicked() { act = Some("title"); }
+        }, |ui| {
+            if theme::primary_button(ui, "export", "Export", "Make an MP4 video (H.264 + AAC)").clicked() { act_r = Some("export_sheet"); }
+            theme::more_menu(ui, "More", |ui| { if ui.button("Close gaps on the video track").on_hover_text("Move the video clips together so nothing black shows between them").clicked() { act_r = Some("pack"); ui.close(); } if ui.button("Video size and frame rate…").clicked() { act_r = Some("export_sheet"); ui.close(); } });
+        });
+        match act.or(act_r) { Some("export_sheet") => self.export_open = true, Some(t) => self.todo.push(t), None => {} }
+        // timeline (bottom, full width under bin + viewer is iMovie; here it spans the viewer column)
+        let th = (ui.available_height() * 0.36).clamp(190.0, 360.0);
+        egui::Panel::bottom("cut_timeline").default_size(th).size_range(170.0..=520.0).resizable(true).frame(theme::card()).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let has = matches!(self.sel, Sel::Clip(_));
+                if ui.add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, 26.0))).on_hover_text("S - cut the selected clip at the playhead").clicked() { self.todo.push("split"); }
+                if ui.add_enabled(!matches!(self.sel, Sel::None), egui::Button::new("Delete").min_size(vec2(0.0, 26.0))).on_hover_text("Delete - remove the selected clip or title").clicked() { self.todo.push("delete"); }
+                if ui.add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0))).on_hover_text("Move the video clips together so nothing black shows between them").clicked() { self.todo.push("pack"); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().slider_width = 120.0; ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)).on_hover_text("Zoom the timeline"); ui.label(egui::RichText::new("Zoom").color(theme::BONE3)); });
             });
-        }));
-        egui::Panel::right("cut_props").default_size(230.0).size_range(190.0..=340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) { ui.horizontal(|ui| { ui.label(egui::RichText::new(l).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2)); }); }); }
-            match self.sel {
-                Sel::Clip(i) if i < self.doc.clips.len() => { let m = self.doc.media.get(self.doc.clips[i].media).cloned().unwrap_or_default(); let c = &mut self.doc.clips[i]; ui.label(egui::RichText::new(name(&m)).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
-                    num(ui, "Starts at", &mut c.start, 0.0, 36000.0, 0.05, " s"); let room = if m.still { 3600.0 } else { m.dur };
-                    if !m.still { num(ui, "Begins in the file at", &mut c.off, 0.0, (room - 0.1).max(0.0), 0.05, " s"); } num(ui, "Length", &mut c.len, 0.1, if m.still { 3600.0 } else { (room - c.off).max(0.1) }, 0.05, " s");
-                    num(ui, "Fade in and out", &mut c.fade, 0.0, 10.0, 0.02, " s"); if m.audio { num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x"); ui.checkbox(&mut c.mute, "Mute its sound"); } }
-                Sel::Title(i) if i < self.doc.titles.len() => { let t = &mut self.doc.titles[i]; ui.label(egui::RichText::new("Title").font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
-                    num(ui, "Starts at", &mut t.start, 0.0, 36000.0, 0.05, " s"); num(ui, "Length", &mut t.len, 0.2, 600.0, 0.05, " s"); num(ui, "Text size", &mut t.size, 12.0, 300.0, 0.5, ""); num(ui, "Height on screen", &mut t.y, 0.0, 1.0, 0.005, ""); }
-                _ => { ui.label(egui::RichText::new("Click a clip or a title on the timeline to change it here.").color(theme::BONE2)); }
-            }
-        }));
-        egui::Panel::bottom("cut_timeline").default_size(230.0).size_range(170.0..=420.0).resizable(true).frame(theme::card()).show(ui, |ui| {
-            ui.horizontal(|ui| { ui.label(egui::RichText::new("Zoom").color(theme::BONE2)); ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)); });
+            ui.add_space(4.0);
             egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
-                let (lab, row, ruler) = (56.0, 34.0, 20.0); let width = (lab + (self.doc.end() + 20.0) * self.pps).max(ui.available_width()); let (rect, bg) = ui.allocate_exact_size(vec2(width, ruler + row * 4.0 + 8.0), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let x0 = rect.left() + lab; let pps = self.pps;
+                let (lab, row, ruler) = (64.0, ((ui.available_height() - 36.0) / 4.0).clamp(30.0, 60.0), 20.0); let width = (lab + (self.doc.end() + 20.0) * self.pps).max(ui.available_width()); let (rect, bg) = ui.allocate_exact_size(vec2(width, ruler + row * 4.0 + 8.0), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let x0 = rect.left() + lab; let pps = self.pps;
                 let step = [0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(120.0); let mut t = 0.0; while x0 + t * pps < rect.right() { let x = x0 + t * pps; p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], egui::Stroke::new(1.0, theme::LINE)); p.text(pos2(x + 4.0, rect.top() + 2.0), egui::Align2::LEFT_TOP, clock(t), egui::FontId::proportional(10.5), theme::BONE3); t += step; }
                 let row_y = |k: usize| rect.top() + ruler + 4.0 + k as f32 * row; for (k, n) in ["Video", "Sound 1", "Sound 2", "Titles"].iter().enumerate() { let r = Rect::from_min_size(pos2(rect.left(), row_y(k)), vec2(rect.width(), row - 3.0)); p.rect_filled(r, 3.0, theme::INK2); p.text(pos2(rect.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, *n, egui::FontId::proportional(11.5), theme::BONE3); }
                 if (bg.clicked() || bg.dragged()) && bg.interact_pointer_pos().is_some_and(|q| q.y < rect.top() + ruler + 4.0 || bg.clicked()) { if let Some(q) = bg.interact_pointer_pos() { self.head = ((q.x - x0) / pps).max(0.0); if bg.clicked() && q.y > rect.top() + ruler { self.sel = Sel::None; } } }
@@ -142,12 +161,68 @@ impl Tab for Cut {
                 let hx = x0 + self.head * pps; p.line_segment([pos2(hx, rect.top()), pos2(hx, rect.bottom())], egui::Stroke::new(1.5, theme::EMBER_HI));
             });
         });
+        // media bin (top-left)
+        let bw = (ui.available_width() * 0.2).clamp(200.0, 300.0); let bmax = (ui.available_width() * 0.3).max(200.0);
+        egui::Panel::left("cut_bin").default_size(bw).size_range(180.0..=bmax).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            ui.label(egui::RichText::new("Media").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)); ui.add_space(4.0);
+            if self.doc.media.is_empty() { ui.label(egui::RichText::new("Your video, audio and pictures appear here.").color(theme::BONE2)); ui.add_space(6.0); if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() { self.todo.push("import"); } return; }
+            ui.label(egui::RichText::new("Double-click or + puts a file at the end of the timeline.").small().color(theme::BONE3)); ui.add_space(4.0);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                let mut add = None; let used: Vec<usize> = self.doc.clips.iter().map(|c| c.media).collect();
+                for (i, m) in self.doc.media.iter().enumerate() {
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click()); let p = ui.painter();
+                    p.rect_filled(r, 6.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
+                    let col = if m.still { Color32::from_rgb(150, 110, 56) } else if m.video { Color32::from_rgb(64, 96, 150) } else { Color32::from_rgb(64, 128, 96) };
+                    let th = Rect::from_min_size(r.min + vec2(6.0, 6.0), vec2(48.0, 32.0)); p.rect_filled(th, 4.0, col);
+                    p.text(th.center(), egui::Align2::CENTER_CENTER, if m.still { "PIC" } else if m.video { "VIDEO" } else { "AUDIO" }, egui::FontId::proportional(9.5), theme::BONE);
+                    let c = p.with_clip_rect(Rect::from_min_max(pos2(th.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
+                    c.text(pos2(th.right() + 8.0, r.top() + 14.0), egui::Align2::LEFT_CENTER, name(m), egui::FontId::new(12.5, theme::semibold()), theme::BONE);
+                    c.text(pos2(th.right() + 8.0, r.top() + 31.0), egui::Align2::LEFT_CENTER, format!("{}{}", if m.still { "picture".to_string() } else { clock(m.dur) }, if used.contains(&i) { "  · on the timeline" } else { "" }), egui::FontId::proportional(11.0), theme::BONE3);
+                    let br = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(24.0, 24.0));
+                    if ui.put(br, egui::Button::new("+")).on_hover_text("Put at the end of the timeline").clicked() || resp.double_clicked() { add = Some(i); }
+                    resp.on_hover_text(&m.path); ui.add_space(3.0);
+                }
+                if let Some(i) = add { self.add_clip(i); }
+            });
+        }));
+        // inspector (only when something is selected)
+        if !matches!(self.sel, Sel::None) {
+            let iw = (ui.available_width() * 0.22).clamp(220.0, 300.0);
+            egui::Panel::right("cut_props").default_size(iw).size_range(200.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+                fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) { ui.horizontal(|ui| { ui.label(egui::RichText::new(l).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2)); }); }); }
+                let head = |ui: &mut egui::Ui, t: &str| { ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).truncate()); ui.add_space(4.0); };
+                match self.sel {
+                    Sel::Clip(i) if i < self.doc.clips.len() => { let m = self.doc.media.get(self.doc.clips[i].media).cloned().unwrap_or_default(); let c = &mut self.doc.clips[i]; head(ui, &name(&m));
+                        theme::section(ui, "Timing"); num(ui, "Starts at", &mut c.start, 0.0, 36000.0, 0.05, " s"); let room = if m.still { 3600.0 } else { m.dur };
+                        if !m.still { num(ui, "Begins in the file at", &mut c.off, 0.0, (room - 0.1).max(0.0), 0.05, " s"); } num(ui, "Length", &mut c.len, 0.1, if m.still { 3600.0 } else { (room - c.off).max(0.1) }, 0.05, " s");
+                        theme::section(ui, "Look and sound"); num(ui, "Fade in and out", &mut c.fade, 0.0, 10.0, 0.02, " s"); if m.audio { num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x"); ui.checkbox(&mut c.mute, "Mute its sound"); } }
+                    Sel::Title(i) if i < self.doc.titles.len() => { let t = &mut self.doc.titles[i]; head(ui, "Title"); ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
+                        theme::section(ui, "Timing"); num(ui, "Starts at", &mut t.start, 0.0, 36000.0, 0.05, " s"); num(ui, "Length", &mut t.len, 0.2, 600.0, 0.05, " s");
+                        theme::section(ui, "Look"); num(ui, "Text size", &mut t.size, 12.0, 300.0, 0.5, ""); num(ui, "Height on screen", &mut t.y, 0.0, 1.0, 0.005, ""); }
+                    _ => {}
+                }
+                ui.add_space(10.0); ui.horizontal(|ui| { if ui.button("Split at playhead").on_hover_text("S").clicked() { self.todo.push("split"); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Delete").clicked() { self.todo.push("delete"); } });
+            }));
+        }
+        // viewer (top-right) with a step transport and the time under it
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
-            let all = ui.max_rect().shrink(14.0); let ar = self.doc.w as f32 / self.doc.h.max(1) as f32; let w = all.width().min(all.height() * ar); let r = Rect::from_center_size(all.center(), vec2(w, w / ar)); ui.painter().rect_filled(r, 2.0, Color32::BLACK);
+            let full = ui.max_rect(); let bar_h = 40.0; let all = Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - bar_h)).shrink(14.0);
+            let ar = self.doc.w as f32 / self.doc.h.max(1) as f32; let w = all.width().min(all.height() * ar); let r = Rect::from_center_size(all.center(), vec2(w, w / ar)); ui.painter().rect_filled(r, 2.0, Color32::BLACK);
             match &self.frame { Some(t) => { let s = t.size_vec2(); let k = (r.width() / s.x).min(r.height() / s.y); ui.painter().image(t.id(), Rect::from_center_size(r.center(), s * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 None => { ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, if self.doc.clips.is_empty() { "Add media, then put clips on the timeline" } else { "Nothing on the video track here" }, egui::FontId::proportional(13.0), theme::BONE3); } }
             for t in self.doc.titles.iter().filter(|t| self.head >= t.start && self.head < t.start + t.len) { ui.painter().text(pos2(r.center().x, r.top() + r.height() * t.y.clamp(0.0, 1.0)), egui::Align2::CENTER_CENTER, &t.text, egui::FontId::new(t.size * r.height() / 1080.0, theme::semibold()), Color32::WHITE); }
+            let tr = Rect::from_min_max(pos2(full.min.x + 12.0, full.max.y - bar_h), full.max - vec2(12.0, 4.0)); let fps = self.doc.fps.max(1) as f32; let end = self.doc.end();
+            ui.scope_builder(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                let cw = 4.0 * 36.0 + 190.0; ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
+                let b = |ui: &mut egui::Ui, t: &str, tip: &str| ui.add(egui::Button::new(t).min_size(vec2(32.0, 28.0))).on_hover_text(tip).clicked();
+                if b(ui, "|◀", "Home - to the start") { self.head = 0.0; } if b(ui, "◀", "Left arrow - one frame back") { self.head = (self.head - 1.0 / fps).max(0.0); }
+                let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover()); ui.painter().rect_filled(lr, 6.0, theme::INK1); ui.painter().rect_stroke(lr, 6.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+                ui.painter().text(lr.center(), egui::Align2::CENTER_CENTER, format!("{}  /  {}", clock(self.head), clock(end)), egui::FontId::monospace(14.0), theme::GOLD);
+                if b(ui, "▶", "Right arrow - one frame on") { self.head += 1.0 / fps; } if b(ui, "▶|", "End - to the end") { self.head = end; }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new(egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps)).small().color(theme::BONE3)).frame(false)).on_hover_text("Video size and frame rate (set in Export)").clicked() { self.export_open = true; } });
+            });
         });
+        self.export_sheet(&ctx);
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
@@ -156,6 +231,7 @@ impl Tab for Cut {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Cut { rev, ..Cut::fresh() }; self.doc = e.get("cut.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.doc.clone(); }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Cut { rev, ..Cut::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) { self.sample(); }
     fn commands(&self) -> Vec<(String, String)> { [("Add media", "import"), ("Add a title", "title"), ("Split clip at the playhead", "split"), ("Close gaps on the video track", "pack"), ("Export video", "export")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { if let Some(t) = ["import", "title", "split", "pack", "export"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }

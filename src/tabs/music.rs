@@ -17,7 +17,7 @@ fn core() -> std::rc::Rc<std::cell::RefCell<Music>> { CORE.with(|c| c.borrow_mut
 pub struct MusicTab { flavor: Flavor, core: std::rc::Rc<std::cell::RefCell<Music>> }
 impl Tab for MusicTab {
     fn id(&self) -> &'static str { if self.flavor == Flavor::Tracker { "music" } else { "daw" } }
-    fn title(&self) -> &'static str { if self.flavor == Flavor::Tracker { "TRACKER" } else { "DAW" } }
+    fn title(&self) -> &'static str { if self.flavor == Flavor::Tracker { "COMPOSE" } else { "ARRANGE" } }
     fn help(&self) -> &'static str { if self.flavor == Flavor::Tracker { self.core.borrow().help() } else { "Space - play / stop from the cursor      click the ruler - move the cursor, drag the ruler - loop region\nARRANGE: drag sounds from the left list onto audio tracks; drag clips to move (also to another audio track), drag their edges to trim\nS - split the selected clip at the cursor      Ctrl+D - duplicate the clip / the selected bars of an instrument track      Delete - delete\nDouble-click an instrument track - open it in the piano roll      wheel - scroll tracks, Shift+wheel - scroll time, Ctrl+wheel - zoom\n● rec on an audio track - record from the Studio's microphone while the song plays\nCtrl+Z / Ctrl+Shift+Z - undo / redo (shared with the Tracker)" } }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { let mut m = self.core.borrow_mut(); m.set_flavor(self.flavor); m.ui(ui, cx); }
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
@@ -34,7 +34,7 @@ impl Tab for MusicTab {
     fn test_scenario(&mut self, cx: &mut TabCtx) { if self.flavor == Flavor::Tracker { self.core.borrow_mut().test_scenario(cx); } }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)] enum View { Song, Arrange, Mixer, Inst, Sfx, Export }
+#[derive(Clone, Copy, PartialEq, Eq)] enum View { Song, Arrange, Mixer, Inst, Sfx }
 /// The one music core is shown by two workspaces: TRACKER (tracker songs) and DAW (arrangement + piano roll songs). Instruments, sound FX,
 /// the audio engine and undo are shared, so instruments made in one are usable in the other.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Flavor { Tracker, Daw }
@@ -54,12 +54,15 @@ pub struct Music {
     preset_filter: String, sample_wave: Option<(String, Vec<(f32, f32)>)>, exp: ExpOpts, status: String, job: Option<Job>, progress: Arc<AtomicU32>, confirm: Option<Confirm>,
     rt_cache: std::collections::HashMap<String, (Instrument, Option<SfxEntry>, Arc<InstRt>)>, was_playing: bool,
     audio: AudioPrefs, devices: Vec<(String, String)>, snap: std::sync::Mutex<(u64, Option<Arc<AssetSnap>>)>,
+    /// the Export sheet / the audio device sheet are open; the Arrange library shows the sound bank (0) or the instruments (1)
+    export_open: bool, audio_open: bool, lib_tab: u8,
 }
 /// Frozen copy of the song data (+ sample bytes) handed to the Library's lazy file renderers.
 type AssetSnap = (MusicData, std::collections::HashMap<String, Arc<Vec<u8>>>);
 fn audio_prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("music_audio.json")) }
 
-use crate::theme::{ACTION_FILL, DANGER, EMBER_HI, GOLD, MOSS, PANEL_BG, TEAL, WELL};
+use crate::theme::{DANGER, EMBER_HI, GOLD, MOSS, PANEL_BG, TEAL, WELL};
+use super::studio::kit;
 fn accent() -> Color32 { EMBER_HI }
 fn panel_bg() -> Color32 { PANEL_BG }
 
@@ -70,7 +73,7 @@ impl Music {
             flavor: Flavor::Tracker, views: [(View::Song, None), (View::Arrange, None)], arr: Default::default(), relink_ii: None, wav_si: None, all_zip: None, sfx_id: None, sfx_params: SfxParams::default(), sfx_wave: vec![], sfx_dirty: true, sfx_auto: true, sfx_play_at: None, sfx_name: String::new(), preset_filter: String::new(), sample_wave: None,
             exp: ExpOpts { sr: 44100, tail: 2.0, norm: true, loop_trim: false, mark_loop: true }, status: String::new(), job: None, progress: Arc::new(AtomicU32::new(0)), confirm: None,
             rt_cache: Default::default(), was_playing: false,
-            audio: audio_prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), devices: vec![], snap: Default::default() };
+            audio: audio_prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), devices: vec![], snap: Default::default(), export_open: false, audio_open: false, lib_tab: 0 };
         keyboard_owner(m.trk_id); keyboard_owner(m.roll_id);
         m.seed_new(); m.last_snap = m.snapshot(); m
     }
@@ -159,7 +162,7 @@ impl Music {
         else { c.mode = Mode::Tracker; c.tr = Some(roll_to_tracker(&s, &self.d.instruments, 4)); c.roll = None; c.name = format!("{} (tracker)", s.name); }
         let other = if mode == Mode::Roll { Flavor::Daw } else { Flavor::Tracker }; self.views[other as usize] = (View::Song, Some(c.id.clone())); self.d.songs.push(c); self.commit();
         request_tab(if mode == Mode::Roll { "daw" } else { "music" });
-        self.status = format!("Copied to the {} - original kept", if mode == Mode::Roll { "DAW" } else { "Tracker" });
+        self.status = format!("Copied to the {} - original kept", if mode == Mode::Roll { "Arrange" } else { "Compose" });
     }
     fn delete_inst(&mut self, id: &str) {
         if self.d.instruments.len() <= 1 { self.status = "Keep at least one instrument".into(); return; }
@@ -259,76 +262,133 @@ impl Music {
     }
 
     // ------------------------------------------------------------ UI: top bar
+    /// GarageBand-style control bar: song + view switch on the left, the transport centred, Export right-most (undo, import, audio device in ⋯).
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let views: &[(View, &str)] = if self.flavor == Flavor::Tracker { &[(View::Song, "Patterns"), (View::Inst, "Instruments"), (View::Sfx, "Sound FX"), (View::Export, "Export")] }
-                else { &[(View::Arrange, "Arrange"), (View::Song, "Piano roll"), (View::Mixer, "Mixer"), (View::Inst, "Instruments"), (View::Sfx, "Sound FX"), (View::Export, "Export")] };
-            for (v, l) in views { if ui.selectable_label(self.view == *v, *l).clicked() { self.view = *v; } }
-            ui.separator();
-            let playing = self.playing();
-            if ui.add(egui::Button::new(if playing { "Stop" } else { "Play" }).fill(if playing { DANGER.gamma_multiply(0.6) } else { MOSS.gamma_multiply(0.35) })).on_hover_text("Space").clicked() { self.toggle_play(); }
-            if ui.selectable_label(self.loop_on, "Loop").clicked() { self.loop_on = !self.loop_on; if playing { let p = self.position(); self.play(Some(p), None); } }
-            if ui.selectable_label(self.metro, "Metro").clicked() { self.metro = !self.metro; let m = self.metro; self.eng().set_metronome(m); }
-            if let Some(si) = self.song_idx() {
-                let mut bpm = self.d.songs[si].bpm; ui.label("BPM");
-                let r = ui.add(crate::theme::drag_value(&mut bpm).range(30..=300).speed(0.5).max_decimals(0));
-                if r.changed() { let old = self.d.songs[si].bpm; self.d.songs[si].bpm = bpm.round(); if playing { let p = self.position() * old as f64 / bpm.round().max(1.0) as f64; self.play(Some(p), None); } }
-                if r.drag_stopped() || r.lost_focus() { self.commit(); }
-            }
-            let pos = self.position(); ui.monospace(format!("{}:{:04.1}", (pos / 60.0) as u32, pos % 60.0));
-            if let Some(e) = self.eng.as_ref() { let (l, r) = e.shared.peaks(); for p in [l, r] { let (rc, _) = ui.allocate_exact_size(vec2(60.0, 6.0), Sense::hover()); ui.painter().rect_filled(rc, 1.0, WELL); let w = (p.min(1.0).sqrt()) * rc.width(); ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(w, rc.height())), 1.0, if p > 0.98 { DANGER } else { MOSS }); } }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // audio status as a dot (details on hover) instead of a long line that ran over the transport
-                let note: String = self.eng.as_ref().map_or_else(|| if self.eng_rx.is_some() { "Starting audio…".to_string() } else { "Audio starts with the first play".to_string() }, |e| e.note.clone());
-                let ok = self.eng.as_ref().is_some_and(|e| e.device.is_some()); let (rc, r) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
-                ui.painter().circle_filled(rc.center(), 4.5, if ok { MOSS } else if self.eng_rx.is_some() { crate::theme::WARN } else { crate::theme::BONE3 }); r.on_hover_text(note);
-                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { self.do_redo(); }
-                if ui.add_enabled(self.undo.len() > 1, egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { self.do_undo(); } });
+        let daw = self.flavor == Flavor::Daw; let mut view = self.view; let mut act: Option<&'static str> = None;
+        let views: &[(View, &str, &str)] = if daw { &[(View::Arrange, "Tracks", "Tracks with clips on a timeline: instrument tracks and audio tracks"), (View::Song, "Piano roll", "The notes of the selected instrument track"), (View::Mixer, "Mixer", "Volume, pan, reverb and delay per track, and the master effects"), (View::Inst, "Instruments", "Edit the selected instrument: synth, SoundFont, sample, drums"), (View::Sfx, "Sound FX", "Generate retro sound effects")] }
+            else { &[(View::Song, "Patterns", "The pattern grid: rows x channels, typed from the keyboard"), (View::Mixer, "Mixer", "Volume, pan, reverb and delay per channel, and the master effects"), (View::Inst, "Instruments", "Edit the selected instrument: synth, SoundFont, sample, drums"), (View::Sfx, "Sound FX", "Generate retro sound effects")] };
+        let si = self.song_idx(); let song_name = si.map_or("No song".to_string(), |i| self.d.songs[i].name.clone());
+        let playing = self.playing(); let pos = self.position(); let recording = self.arr.rec.is_some();
+        let (lcd_main, lcd_sub) = { let t = format!("{}:{:04.1}", (pos / 60.0) as u32, pos % 60.0);
+            match si.map(|i| &self.d.songs[i]) { Some(s) if s.mode == Mode::Roll => { let r = s.roll.as_ref(); let bpb = r.map_or(4.0, |r| r.ts[0] as f64 * 4.0 / r.ts[1].max(1) as f64); let beats = pos * s.bpm as f64 / 60.0; (t, format!("BAR {}  BEAT {}", (beats / bpb) as u32 + 1, (beats % bpb) as u32 + 1)) }
+                Some(_) => { let k = self.play_rows.partition_point(|r| r.0 <= pos); let (o, r) = if playing && k > 0 { (self.play_rows[k - 1].1, self.play_rows[k - 1].2) } else { (self.trk.ord, self.trk.row) }; (t, format!("ORDER {o:02X}  ROW {r:02X}")) }
+                None => (t, String::new()) } };
+        let mut bpm = si.map(|i| self.d.songs[i].bpm); let (mut loop_on, mut metro) = (self.loop_on, self.metro); let peaks = self.eng.as_ref().map(|e| e.shared.peaks());
+        let note: String = self.eng.as_ref().map_or_else(|| if self.eng_rx.is_some() { "Starting audio…".to_string() } else { "Audio starts with the first play".to_string() }, |e| e.note.clone());
+        let ok = self.eng.as_ref().is_some_and(|e| e.device.is_some()); let starting = self.eng_rx.is_some();
+        let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let can_rec = daw && view == View::Arrange && si.is_some();
+        let mut bpm_commit = false; let mut act_r: Option<&'static str> = None;
+        kit::bar3(ui, if daw { "daw_top" } else { "mus_top" }, |ui| {
+            let r = ui.add(egui::Button::new(egui::RichText::new(format!("{song_name}  ▾")).strong()).min_size(vec2(0.0, 28.0))).on_hover_text("Songs: pick, rename, new, duplicate, delete");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.song_menu_items(ui));
+            ui.add_space(4.0); crate::theme::segmented(ui, &mut view, views);
+        }, |ui| {
+            if kit::icon_button(ui, "Back to the start", kit::draw_rewind).clicked() { act = Some("rewind"); }
+            if kit::play_button(ui, playing, 32.0, "Space - play / stop").clicked() { act = Some("play"); }
+            if can_rec && kit::record_button(ui, recording, 32.0, "Record from the microphone onto the selected audio track (a new audio track if it is an instrument track)").clicked() { act = Some("rec"); }
+            if crate::theme::tool_button(ui, "loop", loop_on, "Loop", "", "Repeat the loop region (or the whole song)").clicked() { loop_on = !loop_on; }
+            if kit::icon_toggle(ui, metro, "Metronome", kit::draw_metronome).clicked() { metro = !metro; }
+            kit::lcd(ui, &lcd_main, &lcd_sub, 124.0);
+            if let Some(b) = bpm.as_mut() { let r = ui.add(crate::theme::drag_value(b).range(30..=300).speed(0.5).max_decimals(0).suffix(" bpm")).on_hover_text("Tempo (beats per minute)"); bpm_commit = r.drag_stopped() || r.lost_focus(); }
+            if let Some((l, r)) = peaks { ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 3.0; kit::mini_meter(ui, l, 46.0); kit::mini_meter(ui, r, 46.0); }); }
+        }, |ui| {
+            if crate::theme::primary_button(ui, "export", "Export", "WAV, MIDI or everything at once for your game").clicked() { act_r = Some("export"); }
+            crate::theme::more_menu(ui, "More: undo, import, audio device", |ui| {
+                if ui.add_enabled(can_undo, egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() { act_r = Some("undo"); ui.close(); }
+                if ui.add_enabled(can_redo, egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z")).clicked() { act_r = Some("redo"); ui.close(); }
+                ui.separator();
+                if ui.button("Import a song, instrument or sound file…").on_hover_text("Kiln song / instrument / sound FX JSON, or a whole web project").clicked() { act_r = Some("import"); ui.close(); }
+                if ui.button("Add a SoundFont (.sf2)…").clicked() { act_r = Some("sf2"); ui.close(); }
+                if ui.button("Add a sample (.wav)…").clicked() { act_r = Some("sample"); ui.close(); }
+                ui.separator();
+                if ui.button("Audio output device…").clicked() { act_r = Some("audio"); ui.close(); }
+            });
+            let (rc, r) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+            ui.painter().circle_filled(rc.center(), 4.5, if ok { MOSS } else if starting { crate::theme::WARN } else { crate::theme::BONE3 }); r.on_hover_text(note);
         });
+        if view != self.view { self.view = view; }
+        if loop_on != self.loop_on { self.loop_on = loop_on; if playing { let p = self.position(); self.play(Some(p), None); } }
+        if metro != self.metro { self.metro = metro; self.eng().set_metronome(metro); }
+        if let (Some(i), Some(b)) = (si, bpm) { if (b.round() - self.d.songs[i].bpm).abs() > 0.01 { let old = self.d.songs[i].bpm; self.d.songs[i].bpm = b.round(); if playing { let p = self.position() * old as f64 / b.round().max(1.0) as f64; self.play(Some(p), None); } } if bpm_commit { self.commit(); } }
+        let act = act.or(act_r);
+        match act {
+            Some("play") => self.toggle_play(),
+            Some("rewind") => { self.roll.start = 0.0; self.trk.ord = 0; self.trk.row = 0; self.trk.scroll_to = true; if playing { self.play(Some(0.0), None); } }
+            Some("rec") => { if let Some(i) = si { let t = self.arr.track; self.toggle_track_rec(i, t); } }
+            Some("export") => self.export_open = true,
+            Some("undo") => self.do_undo(), Some("redo") => self.do_redo(),
+            Some("import") => super::fd::pick("mus_song_import", || rfd::FileDialog::new().add_filter("KILN song", &["json"])),
+            Some("sf2") => self.pick_sf2(), Some("sample") => self.pick_sample(),
+            Some("audio") => self.audio_open = true,
+            _ => {}
+        }
     }
 
-    // ------------------------------------------------------------ UI: left column
-    fn left_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0); ui.label(egui::RichText::new("Songs").strong());
-        let mut pick = None; egui::ScrollArea::vertical().id_salt("songs").max_height(170.0).show(ui, |ui| {
-            let mode = self.mode(); for s in self.d.songs.iter().filter(|s| s.mode == mode) { if ui.selectable_label(self.song_id.as_deref() == Some(&s.id), &s.name).clicked() { pick = Some(s.id.clone()); } }
-            if !self.d.songs.iter().any(|s| s.mode == mode) { ui.weak("No songs yet"); }
+    /// The song picker under the song button: switch, rename, new, duplicate, demos, convert, bounce, delete.
+    fn song_menu_items(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(280.0); let mode = self.mode(); let mut pick = None; let has = self.song_idx().is_some();
+        crate::theme::section(ui, "Songs");
+        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for s in self.d.songs.iter().filter(|s| s.mode == mode) { if ui.add(egui::Button::selectable(self.song_id.as_deref() == Some(&s.id), &s.name).min_size(vec2(260.0, 24.0))).clicked() { pick = Some(s.id.clone()); } }
+            if !self.d.songs.iter().any(|s| s.mode == mode) { ui.weak("No songs yet"); } });
+        if let Some(id) = pick { self.pick_song(id); ui.close(); return; }
+        if let Some(si) = self.song_idx() { ui.add_space(4.0); ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut self.d.songs[si].name).desired_width(200.0)); if r.lost_focus() && r.changed() { self.commit(); } }); }
+        ui.separator();
+        if ui.button("+ New song").clicked() { let m = self.mode(); self.new_song(m); ui.close(); }
+        if ui.add_enabled(has, egui::Button::new("Duplicate")).clicked() { if let Some(si) = self.song_idx() { let mut c = self.d.songs[si].clone(); c.id = uid("g"); c.name += " copy"; self.song_id = Some(c.id.clone()); self.d.songs.push(c); self.commit(); } ui.close(); }
+        if ui.button("Load the demo songs").clicked() { self.load_demos(); ui.close(); }
+        ui.separator();
+        if ui.add_enabled(has, egui::Button::new(if self.flavor == Flavor::Tracker { "Copy to Arrange" } else { "Copy to Compose" })).on_hover_text("A converted copy of this song, opened in the other view").clicked() { self.convert(if self.flavor == Flavor::Tracker { Mode::Roll } else { Mode::Tracker }); ui.close(); }
+        if ui.add_enabled(has, egui::Button::new("Bounce to the sound bank")).on_hover_text("Render this song into the project sound bank (usable in Record, Arrange, Rig 2D, Animate)").clicked() { self.bounce(); ui.close(); }
+        ui.separator();
+        if ui.add_enabled(has, egui::Button::new(egui::RichText::new("Delete song…").color(DANGER))).clicked() { if let Some(id) = &self.song_id { self.confirm = Some(Confirm::Song(id.clone())); } ui.close(); }
+    }
+    fn pick_song(&mut self, id: String) {
+        self.stop(); self.song_id = Some(id); self.roll.track = 0; self.roll.sel.clear(); { let (o, st) = (self.trk.octave, self.trk.step); self.trk = tracker::TrackerUi::default(); self.trk.octave = o; self.trk.step = st; }
+        if !matches!(self.view, View::Song | View::Arrange | View::Mixer) { self.view = if self.flavor == Flavor::Daw { View::Arrange } else { View::Song }; }
+    }
+
+    // ------------------------------------------------------------ UI: library (left column)
+    /// Left column: in Arrange's Tracks view the sound bank (drag sounds onto tracks) and the instruments; elsewhere the instruments.
+    fn library_panel(&mut self, ui: &mut egui::Ui) {
+        if self.flavor == Flavor::Daw && self.view == View::Arrange {
+            let mut t = self.lib_tab; crate::theme::segmented(ui, &mut t, &[(0u8, "Sounds", "The project sound bank: drag a sound onto an audio track"), (1u8, "Instruments", "Instruments for the instrument tracks")]); self.lib_tab = t; ui.add_space(6.0);
+            if self.lib_tab == 0 { let si = self.song_idx().unwrap_or(0); self.sound_browser(ui, si); return; }
+        }
+        self.instruments_list(ui);
+    }
+    fn instruments_list(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("Instruments").size(15.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut add = None; let mut sf = false; let mut sm = false;
+                ui.menu_button("+ Add", |ui| {
+                    for ty in InstType::ALL { if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) { continue; } if ui.button(ty.label()).clicked() { add = Some(ty); ui.close(); } }
+                    ui.separator(); ui.menu_button("From the sound bank", |ui| { let names = crate::sfx::bank().names(); egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (id, n) in names { if ui.button(n).clicked() { self.bank_insts(&[id]); ui.close(); } } }); });
+                    if ui.button("SoundFont (.sf2)…").clicked() { sf = true; ui.close(); } if ui.button("Sample (.wav)…").clicked() { sm = true; ui.close(); } if ui.button("Generated SFX (pitched)").clicked() { add = Some(InstType::Sfx); ui.close(); }
+                });
+                if let Some(ty) = add { let mut i = default_inst(ty, None); if ty == InstType::Sfx { i.p.sfx = self.d.sfx.first().map(|s| s.id.clone()); } self.add_inst(i); }
+                if sf { self.pick_sf2(); } if sm { self.pick_sample(); }
+            }); });
+        ui.label(egui::RichText::new("Click to hear it, double-click to edit.").small().weak());
+        let mut pick = None; let mut dbl = false; let mut act = None;
+        egui::ScrollArea::vertical().id_salt("insts").max_height((ui.available_height() - 150.0).max(120.0)).show(ui, |ui| {
+            for (k, i) in self.d.instruments.iter().enumerate() { let r = ui.add(egui::Button::selectable(self.inst_id.as_deref() == Some(&i.id), format!("{:02X}  {}  {}", k + 1, i.ty.tag(), i.name)).min_size(vec2(ui.available_width(), 24.0)));
+                if r.clicked() { pick = Some((i.id.clone(), k)); } if r.double_clicked() { dbl = true; }
+                r.context_menu(|ui| { if ui.button("Edit").clicked() { pick = Some((i.id.clone(), k)); dbl = true; ui.close(); } if ui.button("Duplicate").clicked() { pick = Some((i.id.clone(), k)); act = Some("copy"); ui.close(); } if ui.button(egui::RichText::new("Delete…").color(DANGER)).clicked() { pick = Some((i.id.clone(), k)); act = Some("del"); ui.close(); } }); }
         });
-        if let Some(id) = pick { self.stop(); self.song_id = Some(id); self.roll.track = 0; self.roll.sel.clear(); { let (o, st) = (self.trk.octave, self.trk.step); self.trk = tracker::TrackerUi::default(); self.trk.octave = o; self.trk.step = st; } if !matches!(self.view, View::Song | View::Export | View::Arrange | View::Mixer) { self.view = if self.flavor == Flavor::Daw { View::Arrange } else { View::Song }; } }
-        ui.horizontal_wrapped(|ui| {
-            if ui.small_button("+ Song").clicked() { let m = self.mode(); self.new_song(m); } if ui.small_button("Demos").clicked() { self.load_demos(); }
-            let (other, olab) = if self.flavor == Flavor::Tracker { (Mode::Roll, "Copy to DAW") } else { (Mode::Tracker, "Copy to Tracker") };
-            let has_song = self.song_idx().is_some(); if ui.add_enabled(has_song, egui::Button::new(olab).small()).on_hover_text("Converted copy of this song, opened in the other workspace").clicked() { self.convert(other); }
-            if ui.add_enabled(has_song, egui::Button::new("Bounce to sound bank").small()).on_hover_text("Render this song and add it to the project sound bank (usable in the Studio, the DAW, Rig 2D / Animate)").clicked() { self.bounce(); }
-            if ui.add_enabled(has_song, egui::Button::new("Copy").small()).clicked() { if let Some(si) = self.song_idx() { let mut c = self.d.songs[si].clone(); c.id = uid("g"); c.name += " copy"; self.song_id = Some(c.id.clone()); self.d.songs.push(c); self.commit(); } }
-            if ui.add_enabled(has_song, egui::Button::new("Delete").small()).clicked() { if let Some(id) = &self.song_id { self.confirm = Some(Confirm::Song(id.clone())); } }
-        });
-        ui.separator(); ui.label(egui::RichText::new("Instruments").strong());
-        let mut pick = None; let mut dbl = false; egui::ScrollArea::vertical().id_salt("insts").max_height(210.0).show(ui, |ui| {
-            for (k, i) in self.d.instruments.iter().enumerate() { let r = ui.selectable_label(self.inst_id.as_deref() == Some(&i.id), format!("{:02X} {}  {}", k + 1, i.ty.tag(), i.name)); if r.clicked() { pick = Some((i.id.clone(), k)); } if r.double_clicked() { dbl = true; } }
-        });
-        if let Some((id, k)) = pick { self.inst_id = Some(id); self.trk.cur_inst = k; let o = self.octave; self.audition(k, 60 + 12 * (o - 4), 0.35, 0.85); }
+        if let Some((id, k)) = pick { self.inst_id = Some(id); self.trk.cur_inst = k; if act.is_none() && !dbl { let o = self.octave; self.audition(k, 60 + 12 * (o - 4), 0.35, 0.85); } }
         if dbl { self.view = View::Inst; }
-        ui.horizontal_wrapped(|ui| {
-            let mut add = None; let mut sf = false; let mut sm = false;
-            ui.menu_button("+ Add…", |ui| {
-                for ty in InstType::ALL { if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) { continue; } if ui.button(ty.label()).clicked() { add = Some(ty); ui.close(); } }
-                ui.separator(); ui.menu_button("From the sound bank", |ui| { let names = crate::sfx::bank().names(); egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (id, n) in names { if ui.button(n).clicked() { self.bank_insts(&[id]); ui.close(); } } }); });
-                if ui.button("SoundFont (.sf2)…").clicked() { sf = true; ui.close(); } if ui.button("Sample (.wav)…").clicked() { sm = true; ui.close(); } if ui.button("Generated SFX (pitched)").clicked() { add = Some(InstType::Sfx); ui.close(); }
-            });
-            if let Some(ty) = add { let mut i = default_inst(ty, None); if ty == InstType::Sfx { i.p.sfx = self.d.sfx.first().map(|s| s.id.clone()); } self.add_inst(i); }
-            if sf { self.pick_sf2(); } if sm { self.pick_sample(); }
-            if ui.small_button("Copy").clicked() { if let Some(ii) = self.inst_idx() { let mut c = self.d.instruments[ii].clone(); c.id = uid("i"); c.name += " copy"; self.inst_id = Some(c.id.clone()); self.d.instruments.push(c); self.commit(); } }
-            if ui.small_button("Delete").clicked() { if let Some(id) = &self.inst_id { self.confirm = Some(Confirm::Inst(id.clone())); } }
+        ui.horizontal(|ui| {
+            if crate::theme::quiet_button(ui, "Duplicate", "Copy the selected instrument").clicked() { act = Some("copy"); }
+            if crate::theme::quiet_button(ui, "Delete", "Delete the selected instrument").clicked() { act = Some("del"); }
         });
-        ui.separator(); ui.label(egui::RichText::new("Sound sources").strong());
-        let mut rm = None; egui::ScrollArea::vertical().id_salt("assets").max_height(140.0).show(ui, |ui| {
-            for a in &self.d.assets { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(a.kind.clone()).small().weak()); ui.label(&a.name).on_hover_text(&a.name); ui.weak(if a.size > 1 << 20 { format!("{:.1} MB", a.size as f32 / 1048576.0) } else { format!("{} KB", a.size / 1024) }); if ui.small_button("x").on_hover_text("remove").clicked() { rm = Some(a.hash.clone()); } }); }
-            if self.d.assets.is_empty() { ui.weak("No SF2 / samples yet"); }
+        match act { Some("copy") => { if let Some(ii) = self.inst_idx() { let mut c = self.d.instruments[ii].clone(); c.id = uid("i"); c.name += " copy"; self.inst_id = Some(c.id.clone()); self.d.instruments.push(c); self.commit(); } }
+            Some("del") => { if let Some(id) = &self.inst_id { self.confirm = Some(Confirm::Inst(id.clone())); } } _ => {} }
+        ui.add_space(6.0); crate::theme::section(ui, "Sound files");
+        let mut rm = None; egui::ScrollArea::vertical().id_salt("assets").max_height(90.0).show(ui, |ui| {
+            for a in &self.d.assets { ui.horizontal(|ui| { ui.label(egui::RichText::new(a.kind.clone()).small().weak()); ui.add(egui::Label::new(&a.name).truncate()).on_hover_text(&a.name); ui.weak(if a.size > 1 << 20 { format!("{:.1} MB", a.size as f32 / 1048576.0) } else { format!("{} KB", a.size / 1024) }); if ui.small_button("x").on_hover_text("remove").clicked() { rm = Some(a.hash.clone()); } }); }
+            if self.d.assets.is_empty() { ui.label(egui::RichText::new("SoundFonts and samples you add are kept inside the project file.").small().weak()); }
         });
         if let Some(h) = rm { self.confirm = Some(Confirm::Asset(h)); }
-        ui.horizontal_wrapped(|ui| { if ui.small_button("Import SF2…").clicked() { self.pick_sf2(); } if ui.small_button("Import sample…").clicked() { self.pick_sample(); } });
-        ui.label(egui::RichText::new("Sound files are embedded in the .kiln project (portable, but larger).").small().weak());
     }
     fn pick_sf2(&mut self) { super::fd::pick("mus_sf2", || rfd::FileDialog::new().add_filter("SoundFont", &["sf2"])); }
     fn pick_sample(&mut self) { super::fd::pick("mus_sample", || rfd::FileDialog::new().add_filter("Audio sample", &["wav", "ogg", "mp3", "flac"])); }
@@ -384,19 +444,11 @@ impl Music {
     // ------------------------------------------------------------ UI: song view
     fn song_view(&mut self, ui: &mut egui::Ui) {
         let Some(si) = self.song_idx() else {
-            ui.vertical_centered(|ui| { ui.add_space(80.0); ui.heading("Make some music"); ui.add_space(6.0);
-                ui.label(if self.flavor == Flavor::Tracker { "Tracker: rows x channels, hex effects, typed from the keyboard." } else { "DAW: tracks on a timeline - instrument tracks (piano roll) and audio tracks (recordings / sound-bank clips), a mixer, effects." });
-                ui.label("Instruments are shared between the Tracker and the DAW: chip synths, SoundFonts, your own samples, generated sound effects, sound-bank clips."); ui.add_space(10.0);
-                ui.add_space(8.0); if ui.button("+ New song").clicked() { let m = self.mode(); self.new_song(m); } if ui.button("Load demo songs").clicked() { self.load_demos(); } });
+            let r = ui.max_rect(); let body = if self.flavor == Flavor::Tracker { "A tracker: rows x channels, typed from the keyboard. Instruments are shared with Arrange." } else { "Tracks on a timeline: instrument tracks (piano roll) and audio tracks (recordings, sound-bank clips). Instruments are shared with Compose." };
+            match crate::theme::empty_state(ui, r, "Make some music", body, &["New song", "Load the demo songs"]) { Some(0) => { let m = self.mode(); self.new_song(m); } Some(_) => self.load_demos(), None => {} }
             return;
         };
-        let mode = self.d.songs[si].mode; let mut convert = None;
-        ui.horizontal(|ui| {
-            let s = &mut self.d.songs[si]; let r = ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(220.0)); if r.lost_focus() && r.changed() { self.commit(); }
-            if ui.button(if mode == Mode::Tracker { "Copy to DAW" } else { "Copy to Tracker" }).on_hover_text("Converted copy, opened in the other workspace").clicked() { convert = Some(if mode == Mode::Tracker { Mode::Roll } else { Mode::Tracker }); }
-            ui.weak(if mode == Mode::Tracker { "Pattern grid - type notes with the keyboard" } else { "Piano roll of the selected track - click to place notes (audio tracks are edited in Arrange)" });
-        });
-        if let Some(m) = convert { self.convert(m); return; }
+        let mode = self.d.songs[si].mode;
         let playing = self.playing(); let pos = self.position(); let bpm = self.d.songs[si].bpm;
         if mode == Mode::Tracker {
             let play = if playing { let k = self.play_rows.partition_point(|r| r.0 <= pos); if k > 0 { Some((self.play_rows[k - 1].1, self.play_rows[k - 1].2)) } else { None } } else { None };
@@ -430,7 +482,7 @@ impl Music {
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
                 ui.horizontal(|ui| { ui.label("name"); let r = ui.text_edit_singleline(&mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
-                if ui.add(egui::Button::new("Play C-4").fill(ACTION_FILL)).clicked() { aud = Some(60 + 12 * (oct - 4)); }
+                if ui.horizontal(|ui| ui.add(egui::Button::new("▶  Play C-4").min_size(vec2(0.0, 26.0)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
@@ -519,10 +571,10 @@ impl Music {
         if self.sfx_dirty { self.sfx_wave = sfx::generate(&self.sfx_params, 44100); self.sfx_dirty = false; }
         let mut changed = false; let mut play_now = false; let mut set_p: Option<SfxParams> = None; let mut commit = false;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.horizontal(|ui| { if ui.add(egui::Button::new("Play").fill(ACTION_FILL)).clicked() { play_now = true; } ui.weak(format!("{:.2} s", self.sfx_wave.len() as f32 / 44100.0));
+            ui.horizontal(|ui| { if kit::play_button(ui, false, 30.0, "Play the sound").clicked() { play_now = true; } ui.weak(format!("{:.2} s", self.sfx_wave.len() as f32 / 44100.0));
                 if ui.button("Add to sound bank").on_hover_text("Keep this sound in the sound bank so it can be placed on Rig 2D / Animate timelines").clicked() {
                     let nm = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).map_or("sound".to_string(), |x| x.name.clone());
-                    let id = crate::sfx::bank().add_pcm(&nm, &crate::sfx::Pcm { data: self.sfx_wave.clone(), rate: 44100.0 }); crate::sfx::bank().file_as(id, "sound fx", "Sound FX"); self.status = format!("\"{nm}\" added to the sound bank (Studio > Sound bank)"); } });
+                    let id = crate::sfx::bank().add_pcm(&nm, &crate::sfx::Pcm { data: self.sfx_wave.clone(), rate: 44100.0 }); crate::sfx::bank().file_as(id, "sound fx", "Sound FX"); self.status = format!("\"{nm}\" added to the sound bank (Record > Sound bank)"); } });
             let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width(), 110.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg()); pa.line_segment([pos2(rc.min.x, rc.center().y), pos2(rc.max.x, rc.center().y)], egui::Stroke::new(1.0, WELL));
             let wn = rc.width() as usize; let step = (self.sfx_wave.len() as f32 / wn.max(1) as f32).max(1.0);
             for x in 0..wn { let (mut mn, mut mx) = (1f32, -1f32); for k in 0..step.ceil() as usize { let v = self.sfx_wave.get((x as f32 * step) as usize + k).copied().unwrap_or(0.0); mn = mn.min(v); mx = mx.max(v); } pa.rect_filled(Rect::from_min_max(pos2(rc.min.x + x as f32, rc.center().y - mx * 52.0), pos2(rc.min.x + x as f32 + 1.0, rc.center().y - mn * 52.0 + 1.0)), 0.0, GOLD); }
@@ -531,7 +583,7 @@ impl Music {
                 let p = &mut self.sfx_params;
                 { let ui = &mut cols[0]; ui.label(egui::RichText::new("Generate").strong()); ui.label(egui::RichText::new("Each click rolls a new variation of that sound type.").small().weak());
                   ui.horizontal_wrapped(|ui| { for (k, l) in sfx::PRESET_LABELS { if ui.small_button(*l).clicked() { let seed = (rand_u32() % 99999) as i64; set_p = Some(sfx::preset(k, seed)); } } });
-                  ui.horizontal(|ui| { if ui.add(egui::Button::new("Randomize").fill(ACTION_FILL)).clicked() { set_p = Some(sfx::preset("random", (rand_u32() % 99999) as i64)); } if ui.small_button("Mutate").clicked() { set_p = Some(sfx::mutate(p, 0.12, rand_u32() as i64)); } });
+                  ui.horizontal(|ui| { if ui.add(egui::Button::new(egui::RichText::new("Randomize").strong())).clicked() { set_p = Some(sfx::preset("random", (rand_u32() % 99999) as i64)); } if ui.small_button("Mutate").clicked() { set_p = Some(sfx::mutate(p, 0.12, rand_u32() as i64)); } });
                   ui.checkbox(&mut self.sfx_auto, "Auto-play when changing");
                   ui.add_space(4.0); ui.label(egui::RichText::new("Wave").strong()); ui.horizontal(|ui| { for (k, w) in sfx::WAVES.iter().enumerate() { if ui.selectable_label(p.wave.round() as usize == k, *w).clicked() { p.wave = k as f32; changed = true; } } });
                   sfx_group(ui, "Envelope", &["attack", "sustain", "punch", "decay"], p, &mut changed); }
@@ -562,47 +614,63 @@ impl Music {
         if play_now { self.play_sfx(); } if commit { self.commit(); }
     }
 
-    // ------------------------------------------------------------ UI: export
-    fn export_view(&mut self, ui: &mut egui::Ui) {
-        let si = self.song_idx(); let mut inst_file = false; let mut sfx_file = false; let mut apply_audio = false; let mut wav = false; let mut mid = false; let mut file = false; let mut import = false; let mut all = None;
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.group(|ui| {
-                ui.label(egui::RichText::new("Export current song").strong()); ui.label(egui::RichText::new(format!("Song: {}", si.map_or("-".to_string(), |i| self.d.songs[i].name.clone()))).small().weak());
-                ui.horizontal(|ui| { ui.label("sample rate"); egui::ComboBox::from_id_salt("expsr").selected_text(format!("{} Hz", self.exp.sr)).show_ui(ui, |ui| { for (v, l) in [(44100, "44.1 kHz"), (48000, "48 kHz"), (22050, "22 kHz (lo-fi)")] { ui.selectable_value(&mut self.exp.sr, v, l); } }); });
-                ui.horizontal(|ui| { ui.label("tail (s)"); ui.add(crate::theme::drag_value(&mut self.exp.tail).range(0.0..=10.0).speed(0.1)); });
-                ui.checkbox(&mut self.exp.norm, "Normalize"); ui.checkbox(&mut self.exp.loop_trim, "Seamless loop: render only the loop region, tails wrapped (needs a loop region / Bxx loop)"); ui.checkbox(&mut self.exp.mark_loop, "Write loop points into the WAV (smpl chunk - Godot reads them)");
-                ui.horizontal_wrapped(|ui| { ui.add_enabled_ui(si.is_some() && self.job.is_none(), |ui| { if ui.add(egui::Button::new("Export WAV…").fill(ACTION_FILL)).clicked() { wav = true; } if ui.button("Export MIDI…").clicked() { mid = true; } if ui.button("Song file (.kmus.json)…").clicked() { file = true; } }); if ui.button("Import file…").on_hover_text("song / instrument / SFX JSON, or a whole web project").clicked() { import = true; } if ui.button("Instrument file…").clicked() { inst_file = true; } if ui.button("SFX file…").clicked() { sfx_file = true; } });
-            });
-            ui.add_space(6.0);
-            ui.group(|ui| {
-                ui.label(egui::RichText::new("Export everything").strong()); ui.label(egui::RichText::new("Writes audio/music/<song>.wav (+ .mid) and audio/sfx/<sound>.wav. Pick your Godot project folder, or save a zip. Songs render in parallel on all cores; WAV files carry loop points when a loop region exists.").small().weak());
-                ui.horizontal(|ui| { ui.add_enabled_ui(self.job.is_none(), |ui| { if ui.add(egui::Button::new("Choose folder & export all").fill(ACTION_FILL)).clicked() { all = Some(false); } if ui.button("Save zip…").clicked() { all = Some(true); } }); });
-            });
-            ui.add_space(6.0);
-            ui.group(|ui| {
-                ui.label(egui::RichText::new("Audio output").strong());
-                if self.devices.is_empty() { self.devices = engine::list_devices(); }
-                let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
-                ui.horizontal(|ui| { ui.label("device"); egui::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { ui.selectable_value(&mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { ui.selectable_value(&mut self.audio.device, Some(id), n); } }); if ui.small_button("Rescan").clicked() { self.devices = engine::list_devices(); } });
-                ui.horizontal(|ui| { ui.label("buffer"); egui::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { format!("{} frames", self.audio.buffer) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { ui.selectable_value(&mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { format!("{b} frames") }); } });
-                    if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
-                ui.horizontal(|ui| { if ui.button("Apply").clicked() { apply_audio = true; } ui.weak(self.eng.as_ref().map_or("not started", |e| e.note.as_str())); });
-                ui.weak("Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.");
-            });
-            ui.add_space(6.0);
-            if let Some(j) = &self.job { let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0; ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0))); ui.ctx().request_repaint_after(Duration::from_millis(50)); }
-            ui.group(|ui| { ui.label(egui::RichText::new("Notes").strong()); ui.label(egui::RichText::new("In Godot: WAV imports as AudioStreamWAV; loop points from the smpl chunk set the loop mode automatically. For long songs, convert to Ogg in Godot's import dock. MIDI can be opened in any DAW. SoundFont and sample instruments are rendered into the WAV - you do not need to ship the .sf2.").small().weak()); });
+    // ------------------------------------------------------------ export sheet (behind the Export button)
+    fn export_window(&mut self, ctx: &egui::Context) {
+        if !self.export_open && self.job.is_none() { return; }
+        if !self.export_open { // a render still running after the sheet closed: a small progress card
+            if let Some(j) = &self.job { let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0; let label = j.label.clone();
+                egui::Area::new(egui::Id::unique("mus_job")).anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).show(ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_width(260.0); ui.add(egui::ProgressBar::new(p).text(format!("{label}  {:.0}%", p * 100.0))); }); });
+                ctx.request_repaint_after(Duration::from_millis(50)); }
+            return;
+        }
+        let si = self.song_idx(); let mut inst_file = false; let mut sfx_file = false; let mut wav = false; let mut mid = false; let mut file = false; let mut all = None; let mut close = false;
+        let m = egui::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| { ui.set_width(460.0);
+            ui.label(egui::RichText::new("Export").size(18.0).strong()); ui.add_space(6.0);
+            crate::theme::section(ui, "This song");
+            ui.label(egui::RichText::new(si.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone())).strong());
+            ui.horizontal(|ui| { ui.label("Sample rate"); egui::ComboBox::from_id_salt("expsr").selected_text(format!("{} Hz", self.exp.sr)).show_ui(ui, |ui| { for (v, l) in [(44100, "44.1 kHz"), (48000, "48 kHz"), (22050, "22 kHz (lo-fi)")] { ui.selectable_value(&mut self.exp.sr, v, l); } });
+                ui.add_space(12.0); ui.label("Tail"); ui.add(crate::theme::drag_value(&mut self.exp.tail).range(0.0..=10.0).speed(0.1).suffix(" s")).on_hover_text("Seconds rendered after the last note (reverb and delay ring out)"); });
+            ui.checkbox(&mut self.exp.norm, "Normalize"); ui.checkbox(&mut self.exp.loop_trim, "Seamless loop: render only the loop region, tails wrapped").on_hover_text("Needs a loop region (Arrange) or a Bxx loop (Compose)"); ui.checkbox(&mut self.exp.mark_loop, "Write loop points into the WAV (Godot reads them)");
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| { ui.add_enabled_ui(si.is_some() && self.job.is_none(), |ui| {
+                if crate::theme::primary_button(ui, "export", "Export WAV…", "The song as a WAV file").clicked() { wav = true; }
+                if ui.add(egui::Button::new("MIDI…").min_size(vec2(0.0, 28.0))).on_hover_text("Notes for any other music program").clicked() { mid = true; }
+                if ui.add(egui::Button::new("Song file…").min_size(vec2(0.0, 28.0))).on_hover_text("A .kmus.json song file (re-importable, works with the web version)").clicked() { file = true; } }); });
+            ui.add_space(8.0); crate::theme::section(ui, "Everything for your game");
+            ui.label(egui::RichText::new("Writes audio/music/<song>.wav (+ .mid) and audio/sfx/<sound>.wav. Pick your game project folder, or save a zip.").small().weak());
+            ui.horizontal(|ui| { ui.add_enabled_ui(self.job.is_none(), |ui| { if ui.add(egui::Button::new(egui::RichText::new("Export all to a folder…").strong()).min_size(vec2(0.0, 28.0))).clicked() { all = Some(false); } if ui.add(egui::Button::new("Save as zip…").min_size(vec2(0.0, 28.0))).clicked() { all = Some(true); } }); });
+            ui.add_space(8.0); crate::theme::section(ui, "Single files");
+            ui.horizontal(|ui| { if ui.button("Selected instrument (.kinst.json)…").clicked() { inst_file = true; } if ui.button("Selected sound FX (.ksfx.json)…").clicked() { sfx_file = true; } });
+            if let Some(j) = &self.job { ui.add_space(6.0); let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0; ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0))); ui.ctx().request_repaint_after(Duration::from_millis(50)); }
+            ui.add_space(6.0); ui.label(egui::RichText::new("In Godot a WAV imports as AudioStreamWAV and its loop points set the loop mode. SoundFonts and samples are rendered into the WAV: you do not ship the .sf2.").small().weak());
+            ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::quiet_button(ui, "Close", "").clicked() { close = true; } });
         });
+        if m.should_close() || close { self.export_open = false; }
         if let Some(i) = si {
-            if wav { self.export_wav(i); }
+            if wav { self.export_wav(i); self.export_open = false; }
             if mid { let s = &self.d.songs[i]; let (n, b) = (format!("{}.mid", slug(&s.name)), encode_midi(s, &self.d.instruments)); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n).add_filter("MIDI", &["mid"]), b); }
             if file { let s = self.d.songs[i].clone(); let (n, b) = (format!("{}.kmus.json", slug(&s.name)), self.song_file_bytes(&s)); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n), b); }
         }
-        if import { super::fd::pick("mus_song_import", || rfd::FileDialog::new().add_filter("KILN song", &["json"])); }
-        if let Some(zip) = all { self.export_all(zip); }
+        if let Some(zip) = all { self.export_all(zip); self.export_open = false; }
         if inst_file { if let Some(ii) = self.inst_idx() { let i = self.d.instruments[ii].clone(); let sfx = i.p.sfx.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)); let v = webfmt::instrument_file(&i, sfx);
             let (n, b) = (format!("{}.kinst.json", slug(&i.name)), serde_json::to_vec_pretty(&v).unwrap_or_default()); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n), b); } }
         if sfx_file { if let Some(x) = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).cloned() { let (n, b) = (format!("{}.ksfx.json", slug(&x.name)), serde_json::to_vec_pretty(&webfmt::sfx_file(&x)).unwrap_or_default()); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n), b); } else { self.status = "Select a sound in Sound FX first".into(); } }
+    }
+    /// Audio output device + buffer size (from ⋯).
+    fn audio_window(&mut self, ctx: &egui::Context) {
+        if !self.audio_open { return; } let mut apply_audio = false; let mut close = false;
+        let m = egui::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
+            ui.label(egui::RichText::new("Audio output").size(18.0).strong()); ui.add_space(6.0);
+            if self.devices.is_empty() { self.devices = engine::list_devices(); }
+            let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
+            ui.horizontal(|ui| { ui.label("Device"); egui::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { ui.selectable_value(&mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { ui.selectable_value(&mut self.audio.device, Some(id), n); } }); if ui.small_button("Rescan").clicked() { self.devices = engine::list_devices(); } });
+            ui.horizontal(|ui| { ui.label("Buffer"); egui::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { format!("{} frames", self.audio.buffer) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { ui.selectable_value(&mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { format!("{b} frames") }); } });
+                if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
+            ui.label(egui::RichText::new(self.eng.as_ref().map_or("not started", |e| e.note.as_str())).small().weak());
+            ui.label(egui::RichText::new("Smaller buffers = lower latency but more risk of crackles. If the device or size is unavailable, Kiln falls back to the system default.").small().weak());
+            ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::primary_button(ui, "", "Apply", "").clicked() { apply_audio = true; close = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
+        });
+        if m.should_close() || close { self.audio_open = false; }
         if apply_audio {
             self.stop(); self.eng = None; self.rt_cache.clear(); if let Some(p) = audio_prefs_path() { if let Err(e) = crate::project::write_bytes_atomic(&p, &serde_json::to_vec_pretty(&self.audio).unwrap_or_default()) { notify(Level::Warn, format!("Could not remember the audio settings: {e}")); } }
             self.eng_rx = None; let n = self.eng().note.clone(); self.status = n;
@@ -680,7 +748,7 @@ impl Tab for Music {
         out.append(&mut bank_out); out
     }
     fn id(&self) -> &'static str { "music" }
-    fn title(&self) -> &'static str { "TRACKER" }
+    fn title(&self) -> &'static str { "COMPOSE" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); self.ensure_data(); self.pump_engine(); self.poll_job();
         let playing = self.playing(); if playing || self.job.is_some() || self.sfx_play_at.is_some() || self.eng_rx.is_some() { ctx.request_repaint(); }
@@ -696,10 +764,12 @@ impl Tab for Music {
             let focused = ctx.memory(|m| m.focused()); let canvas_focus = focused == Some(self.trk_id) || focused == Some(self.roll_id);
             if !canvas_focus && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.toggle_play(); }
         }
-        egui::Panel::top("mtop").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui));
-        egui::Panel::left("mleft").default_size(235.0).size_range(176.2..=352.5).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.left_panel(ui)); }));
-        if self.view == View::Song && self.song_idx().is_some() { egui::Panel::right("mright").default_size(260.0).size_range(195.0..=390.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("rightscroll").show(ui, |ui| self.right_panel(ui)); })); }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| match self.view { View::Song => self.song_view(ui), View::Arrange => self.arrange_view(ui), View::Mixer => self.mixer_view(ui), View::Inst => self.inst_view(ui), View::Sfx => self.sfx_view(ui), View::Export => self.export_view(ui) });
+        self.top_bar(ui); let daw = self.flavor == Flavor::Daw;
+        if matches!(self.view, View::Song | View::Arrange | View::Inst) { let w = kit::side_w(ui, 0.17, 200.0, 280.0); let max = (ui.available_width() * 0.3).max(200.0);
+            egui::Panel::left(if daw { "dleft" } else { "mleft" }).default_size(w).size_range(180.0..=max).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.library_panel(ui))); }
+        if daw && self.view == View::Song && self.song_idx().is_some() { let w = kit::side_w(ui, 0.22, 240.0, 320.0); egui::Panel::right("mright").default_size(w).size_range(220.0..=390.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().id_salt("rightscroll").show(ui, |ui| self.right_panel(ui)); })); }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(panel_bg()).inner_margin(6.0)).show(ui, |ui| match self.view { View::Song => self.song_view(ui), View::Arrange => self.arrange_view(ui), View::Mixer => self.mixer_view(ui), View::Inst => self.inst_view(ui), View::Sfx => self.sfx_view(ui) });
+        self.export_window(&ctx); self.audio_window(&ctx);
         self.confirm_window(&ctx); flush_status(&mut self.status);
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
@@ -748,10 +818,11 @@ impl Music {
         }
         println!("music scenario ({:.2}s): {}", t0.elapsed().as_secs_f64(), report.join(" | ")); self.status = report.join(" | ");
         match view.as_str() {
-            "roll" => { if let Some(i) = self.d.songs.iter().position(|s| s.mode == Mode::Roll) { self.song_id = Some(self.d.songs[i].id.clone()); self.roll.track = 2; self.roll.sel = (0..6).collect(); } self.play(None, None); }
+            "roll" => { if let Some(i) = self.d.songs.iter().position(|s| s.mode == Mode::Roll) { self.song_id = Some(self.d.songs[i].id.clone()); self.views[Flavor::Daw as usize] = (View::Song, self.song_id.clone()); self.roll.track = 2; self.roll.sel = (0..6).collect(); } self.play(None, None); }
+            "mixer" => { self.view = View::Mixer; self.views[Flavor::Daw as usize] = (View::Mixer, self.d.songs.iter().find(|s| s.mode == Mode::Roll).map(|s| s.id.clone())); }
             "inst" => { self.view = View::Inst; self.inst_id = Some("i_bell".into()); }
             "sfx" => { self.view = View::Sfx; self.sfx_id = self.d.sfx.get(1).map(|s| s.id.clone()); self.load_sfx_params(); }
-            "export" => self.view = View::Export,
+            "export" => self.export_open = true,
             _ => { self.trk.row = 18; self.trk.ch = 0; self.trk.sub = 0; self.play(None, None); }
         }
         self.commit();
