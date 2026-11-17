@@ -380,3 +380,53 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = [to(c[0]), to(c[1]), to(c[2])]; let r = ui.color_edit_button_srgb(&mut b); if r.changed() { *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0]; } r }
 /// [`color_rgb`] with alpha.
 pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3])); let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend); if r.changed() { let u = b.to_srgba_unmultiplied(); *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0]; } r }
+
+// ---- module UI kit (2026-11-17 redesign): every module uses these, so the same thing looks and sits the same everywhere -----------------
+// Layout rule: a module's top bar = [module-specific mode switch / document name] ... [secondary actions] [⋯ more] [ONE primary action].
+// The primary action (usually Export or Record or Render) is always the right-most, ember-filled button, and the only filled one on screen.
+
+/// The one filled, ember call-to-action of a view (Export, Render, Record...). 28 px tall, white bold text, optional glyph.
+pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), Color32::WHITE); let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click()); let p = ui.painter(); let on = ui.is_enabled();
+    let fill = if !on { a(ACTION_FILL, 90) } else if resp.is_pointer_button_down_on() { EMBER_DIM } else if resp.hovered() { EMBER } else { ACTION_FILL };
+    p.rect_filled(rect, 6.0, fill); p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(EMBER_HI, 120)));   // lit top edge (bevel, not a gradient)
+    if !glyph_id.is_empty() { glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), Color32::WHITE); }
+    p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, Color32::WHITE);
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+/// A plain text button for secondary actions (no fill until hovered).
+pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
+    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+    if tip.is_empty() { r } else { r.on_hover_text(tip) }
+}
+/// Apple-style segmented control for 2-5 modes. Returns true when the choice changed.
+pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
+    let font = FontId::new(12.5, semibold()); let ws: Vec<f32> = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
+    let (rect, _) = ui.allocate_exact_size(vec2(ws.iter().sum::<f32>() + 4.0, 28.0), egui::Sense::hover()); let p = ui.painter().clone();
+    p.rect_filled(rect, 7.0, INK0); p.rect_stroke(rect, 7.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    let mut x = rect.min.x + 2.0; let mut changed = false;
+    for (i, (v, t, tip)) in items.iter().enumerate() {
+        let r = Rect::from_min_size(pos2(x, rect.min.y + 2.0), vec2(ws[i], 24.0)); x += ws[i];
+        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click()); let on = *value == *v;
+        if on { p.rect_filled(r, 5.0, INK3); p.rect_stroke(r, 5.0, Stroke::new(1.0, a(EMBER, 120)), StrokeKind::Inside); } else if resp.hovered() { p.rect_filled(r, 5.0, INK2); }
+        p.text(r.center(), egui::Align2::CENTER_CENTER, *t, font.clone(), if on { BONE } else if resp.hovered() { Color32::WHITE } else { BONE2 });
+        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
+        if resp.clicked() && !on { *value = *v; changed = true; }
+    }
+    changed
+}
+/// "⋯" overflow menu: rare or advanced actions live here instead of crowding the bar.
+pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0); add(ui); });
+}
+/// Small caps section label inside a panel.
+pub fn section(ui: &mut egui::Ui, title: &str) { ui.add_space(8.0); ui.label(egui::RichText::new(title.to_uppercase()).size(10.0).extra_letter_spacing(1.4).color(BONE3)); ui.add_space(2.0); }
+/// A module's top bar: `left` (mode switch, document name, tools) and `right` (laid out right-to-left: put the primary button FIRST so it is right-most).
+pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
+        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; left(ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); });
+    });
+}
