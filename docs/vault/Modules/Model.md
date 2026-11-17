@@ -9,7 +9,18 @@
 Left tool column, top header with mode (Object/Edit) + select modes, outliner top-right, properties (N-panel) right, viewport fills.
 
 ## Code map
-_(fill in: main struct, ui entry fn, panels, where export lives)_
+- `src/tabs/build.rs`: `BuildTab` (shared by Model and Level, `Kind`), `new_model` / `new_level`, undo, gizmo math. Scene data: `build/model.rs`; ops: `build/ops.rs`.
+- `build/panels.rs`: `Tab::ui` (layout), `top_bar` (header), `export_menu`, `view_menu_bar`, `select_menu`, `add_menu_bar`, `object_items`/`obj_op` (`ObjOp`), `mesh_items`/`mesh_op` (`MeshOp`), `tool_panel` (tool column), `strip` (shelf: `shapes_shelf`, `texture_shelf`), `side_panel` (outliner `scene_list` + Object / Material / Scene tabs), `write_bundle`.
+- `build/tools.rs`: tool input + `tool_options` (tool settings strip under the header). `build/viewport.rs`: view, status bar `coach`, right-click `view_menu`, Shift+A menu, keys (`handle_keys`). `build/uv_editor.rs`: UV window. `build/mpaint.rs`: Paint 3D panel.
+- Export: primary Export button in `top_bar` opens `export_menu` (file name, glTF via `glb::export_glb_plain`, engine bundle via `write_bundle` / `glb::engine_bundle`, include environment, sync on save).
+
+## Layout (Blender 4)
+- Header: [Object | Edit] segmented, vertex / edge / face (edit mode), menus View · Select · Add · Object (object mode) or Mesh (edit mode) | Snap, grid, ⋯ (undo, redo, history, UV editor, show tool column / side panel), Import…, **Export** (primary).
+- Left: two-column icon tool column (select + transform, modelling tools, rig / light / camera, paint + UV). No labels; tooltips give name + key.
+- Under the header: tool settings strip (only when the tool has options).
+- Right: outliner (top, right-click = Object menu) + properties tabs Object (transform, light / camera / bone, engine settings, custom props, fog wall, mesh shading, shape keys) · Material (material, texture mapping, Paint 3D, vertex color) · Scene (environment, reference images).
+- Under the view: asset shelf [Shapes | Textures] (drag in / click).
 
 ## Status
-- 2026-11-17: redesign planned.
+- 2026-11-17: redesigned. Moved: right-panel operation buttons (Duplicate/Delete/Join/Parent/Unparent/Children, Apply scale, Origin, Flat/Smooth, Combine, Fill/Bridge/Dissolve/Smooth/Triangulate/Tris to quads/Snap/Delete, normals, holes) into the header Object / Mesh menus (+ outliner right-click); select modes from the tool column into the header; Undo/Redo/History/4 views/camera views into ⋯ and View; Import/Export submenu into Import… + the Export primary; shapes shelf from the side panel to the bottom shelf; "View & PSX look" side section removed (same controls in View menu); New low-poly character + reference images into Add.
+- Hand-test: menus with a selection in both modes, outliner right-click, Export menu (glTF save, bundle folder, sync), shelf drag-in, reference image add from Add menu.
