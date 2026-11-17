@@ -17,6 +17,7 @@ Keep notes short and current: when you change a module, update its note in the s
 
 ## Code at a glance
 Rust, eframe/egui 0.37 + wgpu, one crate `kiln-rs`. Each workspace is a `Tab` (`src/tabs/mod.rs`); a module ([[Kiln]] "brick")
-is one or more tabs listed in `src/suite.rs`. Window, rail, open/save, prefs, autosave, updates: `src/shell.rs`. Look and widgets:
+is one or more tabs listed in `src/suite.rs`. Window, header, open/save, prefs, autosave, updates: `src/shell.rs`. Home screen (recent files + brick-tile launcher on the forge
+heat): `src/home.rs`; module glazes, marks and small glazed bricks: `src/hearth.rs`. Look and widgets:
 `src/theme.rs`. Exports: `src/export.rs`, `src/texgen/animenc.rs` (GIF/APNG/video), `src/ffmpeg.rs`. Split build: `modules/*` crates
 just `#[path]` the same sources. Older long-form docs: `docs/HANDOFF.md`, `docs/UX_VISION.md`, `docs/AUDIT.md`.

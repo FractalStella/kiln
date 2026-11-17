@@ -430,6 +430,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) { ui.add_space(8.0); ui.label(egu
 /// A module's top bar: `left` (mode switch, document name, tools) and `right` (laid out right-to-left: put the primary button FIRST so it is right-most).
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
+        heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);   // the forge's heat shows faintly through the module's bar
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; left(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); });
     });
@@ -440,24 +441,49 @@ static HEAT_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Turn the moving heat lines on or off (Preferences). Off = nothing is drawn.
 pub fn set_heat(on: bool) { HEAT_ON.store(on, std::sync::atomic::Ordering::Relaxed); }
 pub fn heat_on() -> bool { HEAT_ON.load(std::sync::atomic::Ordering::Relaxed) }
-/// Contour lines of a drifting heat field over `rect`, in ember, brightest at the bottom (the fire) and gone towards the top. One mesh,
-/// marching squares on a ~24 px grid; asks for a repaint at ~25 fps while the window has focus. `strength` 1 = normal.
+/// Contour lines of one drifting heat field behind the whole window, shown over `rect` in ember: brightest towards the bottom of the window
+/// (the fire), fainter towards the top. The field lives in window coordinates, so every place that shows it (header, stage, empty states,
+/// dialogs) reveals the same lines and they meet seamlessly; callers only pick the strength (1 = normal, 0.3 = barely there).
+/// One mesh, marching squares on a 24 px grid; the mesh is cached per rect for each 1/25 s tick, and a repaint is asked at ~25 fps only
+/// while the window has focus. Preferences → "Moving heat lines" turns every use off.
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
-    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 { return; }
-    let ctx = ui.ctx(); let (t, focused) = ctx.input(|i| (i.time as f32, i.focused));
+    if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 { return; }
+    let ctx = ui.ctx(); let (t, focused, screen) = ctx.input(|i| (i.time, i.focused, i.content_rect()));
     if focused { ctx.request_repaint_after(std::time::Duration::from_millis(40)); }
-    let mut mesh = egui::Mesh::default(); heat_mesh(&mut mesh, rect, t, strength);
-    if !mesh.is_empty() { ui.painter().with_clip_rect(rect).add(Shape::mesh(mesh)); }
+    // one mesh per rect and per 1/25 s tick; a small ring of the latest ones (a resize makes new rects, old ones simply fall out)
+    let tick = (t * 25.0).floor() as i64; let key = [rect.min.x, rect.min.y, rect.max.x, rect.max.y, strength, screen.width(), screen.height()].map(f32::to_bits);
+    let hit = HEAT_CACHE.lock().ok().and_then(|c| c.iter().find(|e| e.0 == key && e.1 == tick).map(|e| e.2.clone()));
+    let mesh = hit.unwrap_or_else(|| { let mut m = egui::Mesh::default(); heat_mesh(&mut m, rect, screen, tick as f32 / 25.0, strength); let m = std::sync::Arc::new(m);
+        if let Ok(mut c) = HEAT_CACHE.lock() { c.retain(|e| e.0 != key); c.push((key, tick, m.clone())); if c.len() > 12 { c.remove(0); } } m });
+    if !mesh.is_empty() { ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(Shape::Mesh(mesh)); }
 }
-fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, t: f32, strength: f32) {
-    let cell = 24.0f32; let cols = (rect.width() / cell).ceil() as usize + 1; let rows = (rect.height() / cell).ceil() as usize + 1;
+static HEAT_CACHE: std::sync::Mutex<Vec<([u32; 7], i64, std::sync::Arc<egui::Mesh>)>> = std::sync::Mutex::new(Vec::new());
+/// The heat behind a dialog's contents (call first thing inside `Window::show`): faint, so text stays easy to read.
+pub fn window_heat(ui: &egui::Ui) { let r = ui.max_rect().expand(ui.spacing().window_margin.leftf()); heat_lines(ui, r, 0.35); }
+/// A loading / progress screen over `rect`: the heat at full strength, a spinner and one line saying what is happening.
+pub fn loading(ui: &mut egui::Ui, rect: Rect, text: &str) {
+    heat_lines(ui, rect, 1.0); let c = rect.center();
+    ui.put(Rect::from_center_size(c - vec2(0.0, 16.0), vec2(28.0, 28.0)), egui::Spinner::new().size(24.0).color(EMBER_HI));
+    ui.painter().text(c + vec2(0.0, 18.0), egui::Align2::CENTER_CENTER, text, FontId::new(13.0, FontFamily::Proportional), BONE2);
+}
+/// Kiln's small brick motif: a scrap of running bond (two courses, five bricks) in `rect`, for headers and empty slots.
+pub fn brick_motif(p: &Painter, rect: Rect, col: Color32) {
+    let (bw, bh) = ((rect.width() - 2.0) / 2.5, (rect.height() - 1.0) / 2.0); let clip = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    for (row, xs) in [(0.0f32, [0.0f32, 1.0, 2.0]), (1.0, [-0.5, 0.5, 1.5])] { for k in xs { let x = rect.min.x + k * (bw + 1.0); let y = rect.min.y + row * (bh + 1.0);
+        clip.rect_filled(Rect::from_min_size(pos2(x, y), vec2(bw, bh)), 1.0, if row == 0.0 { col } else { a(col, (col.a() as f32 * 0.7) as u8) }); } }
+}
+fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, screen: Rect, t: f32, strength: f32) {
+    // grid snapped to the window, so neighbouring rects sample the same points
+    let cell = 24.0f32; let x0 = ((rect.min.x - screen.min.x) / cell).floor() * cell + screen.min.x; let y0 = ((rect.min.y - screen.min.y) / cell).floor() * cell + screen.min.y;
+    let cols = ((rect.max.x - x0) / cell).ceil() as usize; let rows = ((rect.max.y - y0) / cell).ceil() as usize;
     let (tt, rise) = (t * 0.075, t * 7.0);   // slow drift; the whole field climbs ~7 px/s like warm air
-    let field = |x: f32, y: f32| { let y = y + rise; (x * 0.0105 + tt).sin() + (y * 0.0085 - tt * 0.7).sin() + ((x + y) * 0.006 + tt * 0.4).sin() + ((x - rect.width() * 0.5).hypot(y - rect.height() * 1.1) * 0.011 - tt * 0.5).sin() * 1.4 };
-    let g: Vec<f32> = (0..=rows).flat_map(|j| (0..=cols).map(move |i| (i, j))).map(|(i, j)| field(i as f32 * cell, j as f32 * cell)).collect();
+    let (sw, sh) = (screen.width(), screen.height());
+    let field = |x: f32, y: f32| { let (x, y) = (x - screen.min.x, y - screen.min.y + rise); (x * 0.0105 + tt).sin() + (y * 0.0085 - tt * 0.7).sin() + ((x + y) * 0.006 + tt * 0.4).sin() + ((x - sw * 0.5).hypot(y - sh * 1.1) * 0.011 - tt * 0.5).sin() * 1.4 };
+    let g: Vec<f32> = (0..=rows).flat_map(|j| (0..=cols).map(move |i| (i, j))).map(|(i, j)| field(x0 + i as f32 * cell, y0 + j as f32 * cell)).collect();
     let at = |i: usize, j: usize| g[j * (cols + 1) + i];
-    let h = rect.height().max(1.0);
-    // alpha by height: strong near the bottom (the hearth), fading out by two thirds up
-    let alpha = |y: f32, bright: bool| { let u = ((y - rect.min.y) / h).clamp(0.0, 1.0); let k = (u / 0.85).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 88.0 } else { 44.0 }) * (0.4 + 0.6 * k) * strength).min(255.0) as u8 };
+    let h = sh.max(1.0);
+    // alpha by height in the window: strong near the bottom (the hearth), a third of that at the top
+    let alpha = |y: f32, bright: bool| { let u = ((y - screen.min.y) / h).clamp(0.0, 1.0); let k = (u / 0.85).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 88.0 } else { 44.0 }) * (0.4 + 0.6 * k) * strength).min(255.0) as u8 };
     let mut seg = |a: Pos2, b: Pos2, bright: bool| {
         let d = b - a; let l = d.length(); if l < 0.01 { return; } let n = vec2(-d.y, d.x) / l; let w = if bright { 0.75 } else { 0.5 }; let f = w + 0.9;
         let (ca, cb) = (alpha(a.y, bright), alpha(b.y, bright)); if ca == 0 && cb == 0 { return; }
@@ -469,12 +495,22 @@ fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, t: f32, strength: f32) {
     for l in 0..levels {
         let iso = -3.2 + 6.4 * l as f32 / (levels - 1) as f32; let bright = l % 4 == 1;
         for j in 0..rows { for i in 0..cols {
-            let (x, y) = (rect.min.x + i as f32 * cell, rect.min.y + j as f32 * cell); let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            let (x, y) = (x0 + i as f32 * cell, y0 + j as f32 * cell); let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
             let idx = ((a > iso) as u8) << 3 | ((b > iso) as u8) << 2 | ((c > iso) as u8) << 1 | (d > iso) as u8; if idx == 0 || idx == 15 { continue; }
             let lerp = |x1: f32, y1: f32, x2: f32, y2: f32, v1: f32, v2: f32| { let k = (iso - v1) / if (v2 - v1).abs() < 1e-9 { 1e-9 } else { v2 - v1 }; pos2(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k) };
             let tp = lerp(x, y, x + cell, y, a, b); let rt = lerp(x + cell, y, x + cell, y + cell, b, c); let bt = lerp(x, y + cell, x + cell, y + cell, d, c); let lf = lerp(x, y, x, y + cell, a, d);
             match idx { 1 | 14 => seg(lf, bt, bright), 2 | 13 => seg(bt, rt, bright), 3 | 12 => seg(lf, rt, bright), 4 | 11 => seg(tp, rt, bright), 5 => { seg(tp, lf, bright); seg(bt, rt, bright); }
                 10 => { seg(tp, rt, bright); seg(lf, bt, bright); } 6 | 9 => seg(tp, bt, bright), _ => seg(tp, lf, bright) }
         } }
+    }
+}
+
+#[cfg(test)]
+mod heat_tests {
+    /// The heat must stay cheap: one full-HD field (the biggest case, drawn ~25 times a second) well under a millisecond or two.
+    #[test] fn heat_mesh_is_cheap() {
+        let screen = super::Rect::from_min_size(super::pos2(0.0, 0.0), super::vec2(1920.0, 1080.0)); let t0 = std::time::Instant::now(); let mut n = 0;
+        for k in 0..50 { let mut m = super::egui::Mesh::default(); super::heat_mesh(&mut m, screen, screen, k as f32 * 0.04, 1.0); n += m.vertices.len(); }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0 / 50.0; eprintln!("heat_mesh 1920x1080: {ms:.3} ms, {} vertices", n / 50); assert!(n > 0); assert!(ms < 8.0, "{ms} ms");
     }
 }

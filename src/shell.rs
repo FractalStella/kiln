@@ -151,8 +151,8 @@ struct ModDoc { path: Option<PathBuf>, baseline: Option<u64>, baseline_frame: u6
 
 pub struct Shell {
     gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, project_path: Option<PathBuf>,
-    /// the module on screen (`None`: the wall), the documents of the others, the home screen and the beam texture
-    module: Option<&'static Module>, docs: HashMap<&'static str, ModDoc>, home: home::Home, beam: hearth::BeamCache,
+    /// the module on screen (`None`: the wall), the documents of the others and the home screen
+    module: Option<&'static Module>, docs: HashMap<&'static str, ModDoc>, home: home::Home,
     /// the modules open as tabs, in tab order; `touched`: the user has clicked or typed in the module on screen since it was clean
     open: Vec<&'static Module>, touched: bool,
     /// where the module's workspace was drawn last frame, and when its preview was last captured (frame to capture at, last time)
@@ -204,7 +204,7 @@ impl Shell {
         let script = match crate::dev_env("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
         let shot_frame = crate::dev_env("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
-        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), beam: None, open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
+        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
             show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
@@ -490,7 +490,7 @@ impl Shell {
     // ------------------------------------------------------------------ windows
     fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new("Help - shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new("Help and shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
                 ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size");
@@ -508,7 +508,7 @@ impl Shell {
     fn session_windows(&mut self, ctx: &egui::Context) {
         if self.unsaved.is_none() { if let Some(a) = self.recover.first().cloned() {
             let mut choice = None;
-            egui::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("kiln_recover")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_max_width(420.0); ui.heading("Recover unsaved work?");
                 let age = mtime(&a).elapsed().ok().map_or(String::new(), |d| { let m = d.as_secs() / 60; if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) } });
                 ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
@@ -529,7 +529,7 @@ impl Shell {
         } }
         if let Some(act) = self.unsaved.clone() {
             let mut choice = None;
-            let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
+            let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_max_width(420.0); ui.heading("Save changes?");
                 let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("The untitled file".to_string(), |n| format!("\"{}\"", n.to_string_lossy()));
                 let what = match act { Act::Close => "before closing", Act::CloseTab(_) => "before closing its tab", Act::New => "before starting a new one", Act::Open(_) => "before opening another file", Act::Recover(_) => "before recovering the autosave" };
@@ -617,7 +617,7 @@ impl Shell {
         let busy = self.unsaved.is_some() || !self.recover.is_empty(); let (mut go, mut close): (Option<Option<&'static Module>>, Option<&'static str>) = (None, None);
         let ctx = ui.ctx().clone(); crate::unity::set_engine(self.prefs.engine);
         egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(ui, |ui| {
-            let full = ui.max_rect(); let p = ui.painter().clone();
+            let full = ui.max_rect(); theme::heat_lines(ui, full, 0.5); let p = ui.painter().clone();
             p.line_segment([full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)], egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)));
             let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0); let font = egui::FontId::new(13.0, theme::semibold());
             let module = self.module; let has_file = module.is_some_and(|m| !m.ext.is_empty());
@@ -702,7 +702,10 @@ impl Shell {
     fn about_window(&mut self, ctx: &egui::Context) {
         let Some(lines) = &self.about else { return }; let mut open = true;
         egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.heading(format!("Kiln {}", crate::update::VERSION)); ui.label("Game asset tools for 2D rigs, 3D models, worlds, textures, shaders, dialogue and audio.");
+            theme::window_heat(ui);
+            let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
+            ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(13.0), theme::BONE3);
+            ui.label(egui::RichText::new("Game asset tools: 2D rigs, 3D models, levels, textures, fonts, sound, writing and planning, in one window.").color(theme::BONE2));
             ui.add_space(8.0); ui.strong("Third-party software"); ui.small("Kiln is built with these open source components and fonts. Their licenses are reproduced below. Symphonia (MPL-2.0) source is available from its repository, listed below.");
             ui.add_space(4.0); let h = ui.text_style_height(&egui::TextStyle::Small);
             egui::ScrollArea::both().auto_shrink(false).show_rows(ui, h, lines.len(), |ui, rows| { for l in &lines[rows] { ui.add(egui::Label::new(egui::RichText::new(l).small().monospace()).wrap_mode(egui::TextWrapMode::Extend)); } });
@@ -711,10 +714,10 @@ impl Shell {
     }
     fn prefs_window(&mut self, ctx: &egui::Context) {
         if !self.show_prefs { return; } let mut open = true;
-        egui::Window::new("Preferences").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new("Preferences").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                 ui.label("Interface size"); let mut z = ctx.zoom_factor(); if ui.add(crate::theme::slider(&mut z, 0.7..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).changed() { ctx.set_zoom_factor(z); } ui.end_row();
-                ui.label("Kiln tab"); let mut on = !self.prefs.still; if ui.checkbox(&mut on, "Rising embers").on_hover_text("Small sparks drifting up from the fire on the Kiln tab").changed() { self.prefs.still = !on; } ui.end_row();
+                ui.label("Home"); let mut on = !self.prefs.still; if ui.checkbox(&mut on, "Rising sparks").on_hover_text("A few sparks drifting up from the bottom of the home screen").changed() { self.prefs.still = !on; } ui.end_row();
                 ui.label("Background"); let mut on = !self.prefs.no_heat; if ui.checkbox(&mut on, "Moving heat lines").on_hover_text("Faint ember lines drifting up behind the panels, like heat over a forge").changed() { self.prefs.no_heat = !on; } ui.end_row();
                 ui.label("Export for"); ui.horizontal(|ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }); ui.end_row();
             });
@@ -736,7 +739,7 @@ impl Shell {
         let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
         if down { pal.sel = (pal.sel + 1).min(list.len().saturating_sub(1)); } if up { pal.sel = pal.sel.saturating_sub(1); } pal.sel = pal.sel.min(list.len().saturating_sub(1));
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
-        let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(480.0, 360.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
+        let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(480.0, 360.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| { theme::window_heat(ui);
             let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
             ui.separator();
             egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
@@ -797,7 +800,7 @@ impl eframe::App for Shell {
         self.frame += 1;
         // a module only counts as changed once the user has clicked, typed or dropped something in it
         if self.module.is_some() && !self.touched && self.baseline.is_some() && ctx.input(|i| !i.raw.dropped_files.is_empty() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::PointerButton { pressed: true, .. }))) { self.touched = true; }
-        self.poll_fetches(ctx);
+        self.poll_fetches(ctx); theme::set_heat(!self.prefs.no_heat);
         self.tab_strip(ui);
         // ---- the wall
         let Some(_module) = self.module else {
@@ -828,7 +831,6 @@ impl eframe::App for Shell {
         let cur = self.cur; let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
-        theme::set_heat(!self.prefs.no_heat);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.6); match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
@@ -908,7 +910,7 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
 #[cfg(test)] pub fn audit_hook() { std::panic::set_hook(Box::new(|info| { if let Ok(mut g) = LAST_PANIC.lock() { *g = Some(info.to_string()); } })); }
 /// Shown instead of a workspace that crashed. Returns 1 = try again, 2 = reset the workspace.
 fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
-    let mut out = 0;
+    let mut out = 0; theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| { ui.add_space(ui.available_height() * 0.25);
         ui.label(egui::RichText::new(format!("{title} hit a problem")).size(22.0).color(theme::BONE));
         ui.add_space(6.0); ui.label(egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::BONE2));
