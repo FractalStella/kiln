@@ -6,14 +6,19 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Target layout
-Tool column left, tool options strip top, colour + layers right; canvas fills; primary Export.
+Procreate / Krita, no side panel: tool column left (colour pair at its foot), tool options strip on top of the canvas, canvas fills;
+textures in a picker at the top left with + New beside it; palette + readout in the bar under the canvas; Adjust / Animate float
+over the canvas; primary Export PNG.
 
 ## Code map
 - `paint.rs`: `Paint` (state), textures live in `cx.shared.textures`; the edited one is a `Doc` (CPU `PixBuf` + `GpuDoc`). `paint/tools.rs` tools + `Opts`, `ops.rs` filters/palettes, `anim.rs` quick texture animations, `canvas.rs`/`canvas.wgsl` GPU drawing, `buf.rs` undo.
-- `Tab::ui` panels: `paint_top` (`top_bar`), `paint_status` (`status_bar`), `paint_tools` (`tool_column`: 11 tools with own icons `tool_icon`/`tool_btn`, primary/secondary colour pair, click swaps), `paint_right` (`right_panel`), `paint_opts` (`tool_options` strip over the canvas), central `canvas_ui`; `dialogs` for New/Resize/Rename/Delete/Import.
-- Top bar: texture name (double-click renames) + size · undo/redo · Grid · Tile 3×3 · Fit · ⋯ (import image, rename, resize, duplicate, delete, open in Generate, animate in Anim nodes) · **Export PNG** (ember).
-- Tool options strip: tool name (hint in tooltip) + its options (size + square/round, filled, tolerance, dither pattern/density, spray density, gradient dither, selection actions) … Mirror X / Mirror Y / Wrap / Pressure.
-- Right panel: Colour (primary/secondary + hex, swap, recent) · Palette (swatches, +, presets, ⋯ import/export/clear/extract) · tab bar Textures / Adjust / Animate (`texture_list`, `adjust_panel`, `anim_panel`; field `dock`).
+- `Tab::ui` panels: `paint_top` (`top_bar`), `paint_status` (`palette_bar`), `paint_tools` (`tool_column`), `paint_opts` (`tool_options`), central `canvas_ui` (returns the empty state's button), then `float_card` (egui Area) and `dialogs` (New/Resize/Rename/Delete/Import).
+- Top bar: `doc_picker` (thumb + name + size; click = `gallery` popover: New / Import cards, then every texture: click opens, double-click renames, right-click Open/Rename/Duplicate/Delete) · + New · undo/redo · Grid · Tile 3×3 · Fit … Adjust · Animate toggles (field `dock` 0/1/2) · ⋯ (new, import, rename, resize, duplicate, delete, open in Generate, animate in Anim nodes) · **Export PNG** (ember).
+- Tool column: 11 tools (`tool_icon`/`tool_btn`), the colour pair (click = `colour_popover`: Primary/Secondary segmented (`edit2`), colour picker, hex, recent), Swap (X).
+- Tool options strip: tool name + its options … Mirror X / Mirror Y / Wrap / Pressure.
+- Bottom bar `palette_bar`: palette swatches (click primary, right-click secondary, Shift+click remove), +, Presets, ⋯ (import/export/clear/extract) … status, cursor x,y + hex, zoom.
+- Floating card `float_card`: `adjust_panel` or `anim_panel`, top-right of the canvas, Close button.
 
 ## Status
-- 2026-11-17: redesigned to the Krita layout. Hand-test: tool icons read well, ⋯ actions, Textures tab buttons.
+- 2026-11-17 (2): right panel removed (owner: "move away from right panel UX"). Texture list became the top-left picker + New; colour became a popover; palette moved under the canvas; Adjust / Animate became floating cards; empty state has its own New texture / Import buttons.
+- Hand-test: picker popover (open, double-click rename, right-click menu, New/Import cards), colour popover (secondary, hex), palette bar Shift+click remove, Adjust live preview + Apply in the card, Animate preview in the card, 1280x720 top bar fit.
