@@ -1,194 +1,363 @@
-//! Mind: an endless canvas of notes and shapes joined by arrows. Works as a mind map (Tab adds a child, Enter a sibling, Tidy lays the
-//! tree out), a flowchart, or a loose board of ideas. Exports SVG and a Markdown outline.
-use crate::{tabs::{fd, office::md::esc, Tab, TabCtx}, theme};
-use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Vec2};
-use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+//! Mind: an endless whiteboard like Miro / FigJam. Stickies, text, shapes, mind-map nodes, connectors that hang on anchors, pen and
+//! highlighter, pictures, frames, stamps, templates; select, move, resize, turn, group, lock, align; Tab / Enter grow mind maps.
+//! Floating tool rail on the left, a contextual bar over the selection, zoom + minimap bottom right. Export PNG / SVG / Markdown outline.
+use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
+use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Stroke, Vec2};
+use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Item { id: u32, x: f32, y: f32, w: f32, h: f32, text: String, /** 0 note, 1 box, 2 ellipse, 3 diamond, 4 text only */ kind: u8, color: u8 }
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Link { a: u32, b: u32 }
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Doc { items: Vec<Item>, links: Vec<Link>, next: u32 }
-const KINDS: [&str; 5] = ["Note", "Box", "Ellipse", "Diamond", "Text"];
-const COLORS: [[u8; 3]; 7] = [[58, 60, 66], [176, 122, 40], [168, 72, 60], [70, 128, 84], [56, 110, 168], [122, 84, 164], [150, 150, 156]];
-fn rgb(c: u8) -> Color32 { let c = COLORS[(c as usize).min(COLORS.len() - 1)]; Color32::from_rgb(c[0], c[1], c[2]) }
+#[path = "mind/model.rs"] pub mod model;
+#[path = "mind/draw.rs"] pub mod draw;
+#[path = "mind/render.rs"] pub mod render;
+#[path = "mind/templates.rs"] pub mod templates;
+use draw::View;
+use model::*;
 
-impl Doc {
-    fn at(&self, id: u32) -> Option<usize> { self.items.iter().position(|i| i.id == id) }
-    fn add(&mut self, x: f32, y: f32, kind: u8, text: &str) -> u32 { self.next += 1; let (w, h) = if kind == 3 { (170.0, 100.0) } else { (160.0, 64.0) }; self.items.push(Item { id: self.next, x, y, w, h, text: text.to_string(), kind, color: if kind == 0 { 1 } else { 0 } }); self.next }
-    fn children(&self, id: u32) -> Vec<u32> { self.links.iter().filter(|l| l.a == id).map(|l| l.b).collect() }
-    fn parent(&self, id: u32) -> Option<u32> { self.links.iter().find(|l| l.b == id).map(|l| l.a) }
-    fn roots(&self) -> Vec<u32> { self.items.iter().map(|i| i.id).filter(|id| self.parent(*id).is_none()).collect() }
-    fn remove(&mut self, id: u32) { self.items.retain(|i| i.id != id); self.links.retain(|l| l.a != id && l.b != id); }
-    /// Lay every tree out left to right: depth sets the column, leaves stack downwards, a parent sits beside the middle of its children.
-    fn tidy(&mut self) {
-        fn place(d: &mut Doc, id: u32, depth: usize, y: &mut f32, seen: &mut HashSet<u32>, x0: f32) -> f32 {
-            if !seen.insert(id) { return *y; } let kids: Vec<u32> = d.children(id).into_iter().filter(|k| !seen.contains(k)).collect(); let Some(i) = d.at(id) else { return *y }; let h = d.items[i].h;
-            let mid = if kids.is_empty() { let m = *y + h * 0.5; *y += h + 22.0; m } else { let ys: Vec<f32> = kids.iter().map(|k| place(d, *k, depth + 1, y, seen, x0)).collect(); (ys[0] + ys[ys.len() - 1]) * 0.5 };
-            d.items[i].x = x0 + depth as f32 * 230.0; d.items[i].y = mid - h * 0.5; mid
-        }
-        let (mut y, mut seen) = (self.items.iter().map(|i| i.y).fold(f32::INFINITY, f32::min), HashSet::new()); if !y.is_finite() { return; } let x0 = self.items.iter().map(|i| i.x).fold(f32::INFINITY, f32::min);
-        for r in self.roots() { place(self, r, 0, &mut y, &mut seen, x0); y += 26.0; }
-    }
-    fn outline(&self) -> String {
-        fn walk(d: &Doc, id: u32, depth: usize, seen: &mut HashSet<u32>, out: &mut String) { if !seen.insert(id) { return; } if let Some(i) = d.at(id) { out.push_str(&format!("{}- {}\n", "  ".repeat(depth), d.items[i].text.replace('\n', " "))); } let mut kids = d.children(id); kids.sort_by(|a, b| d.at(*a).map(|i| d.items[i].y).partial_cmp(&d.at(*b).map(|i| d.items[i].y)).unwrap_or(std::cmp::Ordering::Equal)); for k in kids { walk(d, k, depth + 1, seen, out); } }
-        let (mut out, mut seen) = (String::new(), HashSet::new()); for r in self.roots() { walk(self, r, 0, &mut seen, &mut out); } out
-    }
-    fn from_outline(text: &str) -> Doc {
-        let mut d = Doc::default(); let mut stack: Vec<(usize, u32)> = vec![];
-        for line in text.lines() { let t = line.trim(); if t.is_empty() { continue; } let depth = (line.len() - line.trim_start().len()) / 2; let t = t.trim_start_matches(['-', '*', '+', '#']).trim(); if t.is_empty() { continue; }
-            while stack.last().is_some_and(|s| s.0 >= depth) { stack.pop(); } let id = d.add(0.0, 0.0, if stack.is_empty() { 1 } else { 0 }, t); if let Some(p) = stack.last() { d.links.push(Link { a: p.1, b: id }); } stack.push((depth, id)); }
-        d.tidy(); d
-    }
-    fn svg(&self) -> String {
-        if self.items.is_empty() { return String::new(); }
-        let (x0, y0, x1, y1) = self.items.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |b, i| (b.0.min(i.x), b.1.min(i.y), b.2.max(i.x + i.w), b.3.max(i.y + i.h)));
-        let mut s = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" font-family=\"Helvetica,Arial,sans-serif\" font-size=\"14\">\n<rect x=\"{}\" y=\"{}\" width=\"100%\" height=\"100%\" fill=\"#18191c\"/>\n", x0 - 30.0, y0 - 30.0, x1 - x0 + 60.0, y1 - y0 + 60.0, x0 - 30.0, y0 - 30.0);
-        for l in &self.links { if let (Some(a), Some(b)) = (self.at(l.a), self.at(l.b)) { let (a, b) = (&self.items[a], &self.items[b]); s += &format!("<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"#8a8d96\" stroke-width=\"2\"/>\n", a.x + a.w * 0.5, a.y + a.h * 0.5, b.x + b.w * 0.5, b.y + b.h * 0.5); } }
-        for i in &self.items { let c = COLORS[(i.color as usize).min(COLORS.len() - 1)]; let fill = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]); let (cx, cy) = (i.x + i.w * 0.5, i.y + i.h * 0.5);
-            s += &match i.kind { 2 => format!("<ellipse cx=\"{cx}\" cy=\"{cy}\" rx=\"{}\" ry=\"{}\" fill=\"{fill}\"/>\n", i.w * 0.5, i.h * 0.5), 3 => format!("<polygon points=\"{cx},{} {},{cy} {cx},{} {},{cy}\" fill=\"{fill}\"/>\n", i.y, i.x + i.w, i.y + i.h, i.x), 4 => String::new(), k => format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{fill}\"/>\n", i.x, i.y, i.w, i.h, if k == 0 { 10 } else { 2 }) };
-            let lines: Vec<&str> = i.text.lines().collect(); for (k, t) in lines.iter().enumerate() { s += &format!("<text x=\"{cx}\" y=\"{}\" text-anchor=\"middle\" fill=\"#ecedf0\">{}</text>\n", cy + 5.0 + (k as f32 - (lines.len() as f32 - 1.0) * 0.5) * 18.0, esc(t)); } }
-        s + "</svg>\n"
-    }
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tool { Select, Hand, Sticky, Text, Shape(Form), Node, Pen, Marker, Eraser, Connect, Frame, Stamp }
+#[derive(Clone)]
+enum Drag { None, Pan, Move { last: Pos2, ids: Vec<u32> }, Resize { corner: usize, orig: Obj }, Rotate { orig: Obj }, Marquee { from: Pos2 }, Make { from: Pos2 }, Stroke(Vec<Pos2>), Link { from: u32, side: Side }, Erase }
+const STAMPS: [&str; 8] = ["👍", "❤", "⭐", "✅", "❓", "❗", "🔥", "💡"];
+
+pub struct Mind {
+    doc: Doc, seen: Doc, rev: u64, undo: Vec<Doc>, redo: Vec<Doc>, org: Pos2, zoom: f32, placed: bool, sel: Vec<u32>, sel_conn: Option<u32>, edit: Option<u32>, edit_conn: Option<u32>,
+    tool: Tool, drag: Drag, pen_col: Col, sticky_col: Col, stamp: usize, imgs: HashMap<u32, Arc<Vec<u8>>>, tex: HashMap<u32, egui::TextureHandle>, clip: Option<Doc>,
+    minimap: bool, todo: Vec<&'static str>, canvas: Rect, png_only: Option<u32>,
 }
-
-pub struct Mind { doc: Doc, seen: Doc, rev: u64, pan: Vec2, zoom: f32, sel: Option<u32>, editing: Option<u32>, linking: bool, focus: bool, todo: Vec<&'static str> }
 pub fn new() -> Box<dyn Tab> { Box::new(Mind::fresh()) }
+
 impl Mind {
-    fn fresh() -> Mind { Mind { doc: Doc::default(), seen: Doc::default(), rev: 0, pan: vec2(80.0, 80.0), zoom: 1.0, sel: None, editing: None, linking: false, focus: false, todo: vec![] } }
-    fn edit(&mut self, id: u32) { self.sel = Some(id); self.editing = Some(id); self.focus = true; }
-    /// Miro-style floating bars on the canvas: shapes on the left edge, the selected item's style just above it, zoom bottom right.
-    fn floating(&mut self, ctx: &egui::Context, canvas: Rect, sel_rect: Option<Rect>) {
-        if canvas.width() < 10.0 { return; }
-        let bar = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::INK1).stroke(egui::Stroke::new(1.0, theme::LINE)).corner_radius(10.0).inner_margin(egui::Margin::same(5)).shadow(egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(90) }).show(ui, |ui| add(ui)); };
-        // shape tools: each paints what it adds
-        egui::Area::new(egui::Id::unique("mind_tools")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_CENTER).fixed_pos(canvas.left_center() + vec2(12.0, 0.0)).show(ctx, |ui| bar(ui, &mut |ui| { ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 2.0;
-            for (k, id) in ["note", "box", "ellipse", "diamond", "text"].iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(36.0, 34.0), egui::Sense::click()); let p = ui.painter(); if resp.hovered() { p.rect_filled(r, 6.0, theme::INK3); }
-                let c = if resp.hovered() { Color32::WHITE } else { theme::BONE2 }; let ir = Rect::from_center_size(r.center(), vec2(20.0, 15.0)); let st = egui::Stroke::new(1.6, c);
-                match k { 0 => { p.rect_filled(ir, 3.0, rgb(1)); } 1 => { p.rect_stroke(ir, 1.5, st, egui::StrokeKind::Middle); } 2 => { p.add(egui::Shape::ellipse_stroke(ir.center(), ir.size() * 0.5, st)); }
-                    3 => { p.add(egui::Shape::closed_line(vec![ir.center_top() - vec2(0.0, 2.0), ir.right_center() + vec2(1.0, 0.0), ir.center_bottom() + vec2(0.0, 2.0), ir.left_center() - vec2(1.0, 0.0)], st)); }
-                    _ => { p.text(r.center(), egui::Align2::CENTER_CENTER, "T", egui::FontId::new(18.0, theme::semibold()), c); } }
-                if resp.on_hover_text(["Sticky note", "Box", "Ellipse", "Diamond (a decision)", "Text, no shape"][k]).clicked() { self.todo.push(id); }
-            }
-            ui.separator();
-            let (r, resp) = ui.allocate_exact_size(vec2(36.0, 34.0), egui::Sense::click()); let p = ui.painter(); let on = self.linking;
-            if on { p.rect_filled(r, 6.0, theme::EMBER.gamma_multiply(0.16)); p.rect_stroke(r, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside); } else if resp.hovered() { p.rect_filled(r, 6.0, theme::INK3); }
-            let c = if on { theme::EMBER_HI } else if resp.hovered() { Color32::WHITE } else { theme::BONE2 }; let (a, b) = (r.center() + vec2(-9.0, 7.0), r.center() + vec2(9.0, -7.0)); p.line_segment([a, b], egui::Stroke::new(1.6, c));
-            let d = (b - a).normalized(); let n = vec2(-d.y, d.x) * 4.0; p.add(egui::Shape::convex_polygon(vec![b, b - d * 8.0 + n, b - d * 8.0 - n], c, egui::Stroke::NONE));
-            if resp.on_hover_text(if self.sel.is_some() { "Connect: then click the item to join this one to" } else { "Connect: select an item first" }).clicked() && self.sel.is_some() { self.linking = !self.linking; }
-        }); }));
-        // the selected item's bar, above it (below it near the top edge)
-        if let (Some(r), Some(i)) = (sel_rect, self.sel.and_then(|s| self.doc.at(s))) { if self.editing.is_none() && canvas.intersects(r) {
-            let above = r.min.y - 54.0 > canvas.min.y; let at = if above { r.center_top() - vec2(0.0, 12.0) } else { r.center_bottom() + vec2(0.0, 12.0) };
-            egui::Area::new(egui::Id::unique("mind_item_bar")).order(egui::Order::Middle).pivot(if above { egui::Align2::CENTER_BOTTOM } else { egui::Align2::CENTER_TOP }).fixed_pos(at).constrain_to(canvas).show(ctx, |ui| bar(ui, &mut |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0;
-                for c in 0..COLORS.len() as u8 { let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if self.doc.items[i].color == c { ui.painter().circle_stroke(r.center(), 9.5, egui::Stroke::new(1.5, theme::BONE)); } if resp.on_hover_text("Colour").clicked() { self.doc.items[i].color = c; } }
-                ui.separator();
-                egui::ComboBox::from_id_salt("mind_kind").width(78.0).selected_text(KINDS[(self.doc.items[i].kind as usize).min(4)]).show_ui(ui, |ui| { for (k, n) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.doc.items[i].kind, k as u8, *n); } }).response.on_hover_text("Shape");
-                ui.separator();
-                if ui.add(egui::Button::new("+ Child").frame_when_inactive(false)).on_hover_text("Tab").clicked() { self.todo.push("child"); }
-                if ui.add(egui::Button::new("+ Sibling").frame_when_inactive(false)).on_hover_text("Enter").clicked() { self.todo.push("sibling"); }
-                if ui.add(egui::Button::new(egui::RichText::new("Delete").color(theme::DANGER)).frame_when_inactive(false)).on_hover_text("Delete key").clicked() { self.todo.push("delete"); }
-            }); }));
-        } }
-        // zoom, bottom right
-        let mut zoom = None;
-        egui::Area::new(egui::Id::unique("mind_zoom")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_BOTTOM).fixed_pos(canvas.right_bottom() - vec2(12.0, 12.0)).show(ctx, |ui| bar(ui, &mut |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
-            let zb = |ui: &mut egui::Ui, t: &str, tip: &str| ui.add(egui::Button::new(t).frame_when_inactive(false).min_size(vec2(26.0, 24.0))).on_hover_text(tip).clicked();
-            if zb(ui, "−", "Zoom out") { zoom = Some(self.zoom / 1.2); }
-            if zb(ui, &format!("{:.0}%", self.zoom * 100.0), "Back to 100%") { zoom = Some(1.0); }
-            if zb(ui, "+", "Zoom in") { zoom = Some(self.zoom * 1.2); }
-        }); }));
-        // zoom about the middle of the view, so what you look at stays put
-        if let Some(z) = zoom { let z = z.clamp(0.2, 3.0); let c = canvas.size() * 0.5; self.pan = c - (c - self.pan) * (z / self.zoom); self.zoom = z; }
+    fn fresh() -> Mind { Mind { doc: Doc { version: VERSION, ..Doc::default() }, seen: Doc { version: VERSION, ..Doc::default() }, rev: 0, undo: vec![], redo: vec![], org: pos2(400.0, 300.0), zoom: 1.0, placed: false, sel: vec![], sel_conn: None, edit: None, edit_conn: None,
+        tool: Tool::Select, drag: Drag::None, pen_col: [246, 160, 104, 255], sticky_col: PALETTE[3].1, stamp: 0, imgs: HashMap::new(), tex: HashMap::new(), clip: None, minimap: true, todo: vec![], canvas: Rect::NOTHING, png_only: None } }
+    fn view(&self) -> View { View { org: self.org, zoom: self.zoom } }
+    fn centre(&self) -> Pos2 { self.view().b(self.canvas.center()) }
+    fn fit(&mut self, r: Option<Rect>) { let Some(r) = r else { return }; let c = self.canvas.shrink(60.0); let z = (c.width() / r.width().max(1.0)).min(c.height() / r.height().max(1.0)).clamp(0.05, 2.0); self.zoom = z; self.org = c.center() - r.center().to_vec2() * z; }
+    fn zoom_at(&mut self, at: Pos2, f: f32) { let b = self.view().b(at); self.zoom = (self.zoom * f).clamp(0.05, 8.0); self.org = at - b.to_vec2() * self.zoom; }
+    fn add(&mut self, o: Obj) -> u32 { let id = self.doc.push(o); self.sel = vec![id]; self.sel_conn = None; id }
+    fn child(&mut self, sibling: bool) {
+        let Some(&id) = self.sel.first() else { return }; let parent = if sibling { self.doc.parent(id) } else { Some(id) }; let Some(pid) = parent else { return };
+        let Some(p) = self.doc.get(pid).cloned() else { return }; let n = self.doc.children(pid).len() as f32;
+        let col = if p.kind == Kind::Node { BRANCH[(self.doc.children(self.doc.root_of(pid)).len()) % BRANCH.len()] } else { p.fill };
+        let at = pos2(p.x + p.w + 120.0, p.y + p.h * 0.5 + n * 70.0); let o = if p.kind == Kind::Node { node(at, "", false, if pid == self.doc.root_of(pid) && !sibling { col } else { p.fill }) } else { sticky(at + vec2(80.0, 0.0), p.fill) };
+        let nid = self.add(o); self.doc.link(End::on(pid, Side::Auto), End::on(nid, Side::Auto), true); self.edit = Some(nid);
     }
-    fn run(&mut self, what: &str, centre: Pos2) {
+    fn hit(&self, b: Pos2) -> Option<u32> {
+        let tol = 4.0 / self.zoom; let v = self.view();
+        if let Some(o) = self.doc.objs.iter().rev().find(|o| o.kind != Kind::Frame && o.hit(b, tol)) { return Some(o.id); }
+        let s = v.s(b); self.doc.objs.iter().rev().find(|o| o.kind == Kind::Frame && draw::frame_title_rect(o, &v, 13.0).contains(s)).map(|o| o.id)
+    }
+    fn hit_conn(&self, b: Pos2) -> Option<u32> { let tol = 6.0 / self.zoom; self.doc.conns.iter().rev().find(|c| poly_dist(b, &self.doc.path(c)) <= tol + c.width).map(|c| c.id) }
+    fn add_picture(&mut self, bytes: Vec<u8>, at: Pos2) {
+        let Ok(img) = image::load_from_memory(&bytes) else { notify(Level::Warn, "That picture could not be read".to_string()); return };
+        let (w, h) = (img.width() as f32, img.height() as f32); let k = (480.0 / w.max(h)).min(1.0); let id = self.doc.new_id(); self.imgs.insert(id, Arc::new(bytes));
+        self.add(Obj { kind: Kind::Image, x: at.x - w * k / 2.0, y: at.y - h * k / 2.0, w: w * k, h: h * k, img: id, fill: NONE, ..Obj::default() });
+    }
+    fn textures(&mut self, ctx: &egui::Context) {
+        for o in &self.doc.objs { if o.kind != Kind::Image || self.tex.contains_key(&o.img) { continue; } if let Some(b) = self.imgs.get(&o.img) && let Ok(i) = image::load_from_memory(b) { let i = i.to_rgba8(); let (w, h) = i.dimensions();
+            self.tex.insert(o.img, ctx.load_texture(format!("mind-{}", o.img), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &i), egui::TextureOptions::LINEAR)); } }
+    }
+    fn shapes(&self, p: &egui::Painter, v: &View, only: Option<&HashSet<u32>>, hide: Option<u32>) -> Vec<egui::Shape> {
+        let keep = |id: u32| only.is_none_or(|s| s.contains(&id)); let mut out = vec![];
+        for o in self.doc.objs.iter().filter(|o| o.kind == Kind::Frame && keep(o.id)) { draw::frame(&mut out, p, o, v, 13.0, self.sel.contains(&o.id)); }
+        for c in self.doc.conns.iter().filter(|c| (c.a.obj == 0 || keep(c.a.obj)) && (c.b.obj == 0 || keep(c.b.obj))) { let pts: Vec<Pos2> = self.doc.path(c).iter().map(|q| v.s(*q)).collect(); draw::conn(&mut out, p, c, &pts, v.zoom, self.sel_conn == Some(c.id), self.edit_conn == Some(c.id)); }
+        for o in self.doc.objs.iter().filter(|o| o.kind != Kind::Frame && keep(o.id)) { draw::obj(&mut out, p, o, v, self.tex.get(&o.img).map(|t| t.id()), hide == Some(o.id)); }
+        out
+    }
+    fn delete(&mut self) { if let Some(c) = self.sel_conn.take() { self.doc.conns.retain(|x| x.id != c); } let s = std::mem::take(&mut self.sel); self.doc.remove(&s); self.edit = None; }
+    fn copy(&mut self) { if !self.sel.is_empty() { let ids = self.doc.carried(&self.sel); self.clip = Some(self.doc.extract(&ids)); } }
+    fn paste_doc(&mut self, src: &Doc, at: Option<Pos2>) { let b = src.all_bounds().map_or(Pos2::ZERO, |r| r.center()); let to = at.unwrap_or(b + vec2(30.0, 30.0)); self.sel = self.doc.paste(src, to - b); self.sel_conn = None; self.doc.reparent(&self.sel.clone()); }
+
+    fn run(&mut self, what: &str, cx: &mut TabCtx, ctx: &egui::Context) {
         match what {
-            "note" | "box" | "ellipse" | "diamond" | "text" => { let k = ["note", "box", "ellipse", "diamond", "text"].iter().position(|x| *x == what).unwrap_or(0) as u8; let id = self.doc.add(centre.x - 80.0, centre.y - 32.0, k, ""); self.edit(id); }
-            "child" | "sibling" => { let Some(s) = self.sel else { return }; let parent = if what == "child" { Some(s) } else { self.doc.parent(s) }; let Some(i) = self.doc.at(s) else { return }; let it = self.doc.items[i].clone();
-                let (x, y) = match parent { Some(p) if what == "child" => { let n = self.doc.children(p).len() as f32; (it.x + 230.0, it.y + n * (it.h + 22.0)) } _ => (it.x, it.y + it.h + 22.0) };
-                let id = self.doc.add(x, y, 0, ""); if let Some(p) = parent { self.doc.links.push(Link { a: p, b: id }); } self.edit(id); }
-            "delete" => { if let Some(s) = self.sel.take() { self.doc.remove(s); self.editing = None; } }
-            "tidy" => self.doc.tidy(),
-            "svg" => { let bytes = self.doc.svg().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export the canvas as SVG").add_filter("SVG", &["svg"]).set_file_name("mind.svg"), bytes); }
-            "md" => { let bytes = self.doc.outline().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export as a Markdown outline").add_filter("Markdown", &["md"]).set_file_name("outline.md"), bytes); }
-            "import" => fd::pick("mind_md", || rfd::FileDialog::new().set_title("Open a Markdown outline as a mind map").add_filter("Text", &["md", "markdown", "txt"])),
-            _ => {}
+            "undo" => if let Some(d) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.doc, d.clone())); self.seen = d; self.sel.clear(); self.sel_conn = None; },
+            "redo" => if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.doc, d.clone())); self.seen = d; self.sel.clear(); self.sel_conn = None; },
+            "tidy" => { let root = self.sel.first().map(|i| self.doc.root_of(*i)); self.doc.tidy(root); }
+            "fit" => { let r = self.doc.all_bounds(); self.fit(r); }
+            "fitsel" => { let r = self.doc.bounds(&self.sel); self.fit(r); }
+            "import" => fd::pick("mind_outline", || rfd::FileDialog::new().set_title("Import an outline (Markdown list or indented text)").add_filter("Text", &["md", "txt"])),
+            "picture" => fd::pick("mind_pic", || rfd::FileDialog::new().set_title("Add a picture").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
+            "md" => { let t = self.doc.outline().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export the mind map as a Markdown outline").add_filter("Markdown", &["md"]).set_file_name("mind.md"), t); }
+            "svg" | "png" | "pngframe" => {
+                let only: Option<HashSet<u32>> = match what { "pngframe" => { let f = self.sel.iter().copied().find(|i| self.doc.get(*i).is_some_and(|o| o.kind == Kind::Frame)); match f { Some(f) => { let mut s: HashSet<u32> = self.doc.members(f).into_iter().collect(); s.insert(f); Some(s) } None => { notify(Level::Info, "Select a frame first".to_string()); return; } } } _ => None };
+                let ids: Vec<u32> = only.as_ref().map_or_else(|| self.doc.objs.iter().map(|o| o.id).collect(), |s| s.iter().copied().collect());
+                let Some(area) = (if only.is_some() { self.doc.bounds(&ids) } else { self.doc.all_bounds() }).map(|r| r.expand(40.0)) else { notify(Level::Info, "The board is empty".to_string()); return };
+                let p = ctx.layer_painter(egui::LayerId::background());
+                if what == "svg" { let imgs = self.imgs.clone(); let s = draw::svg(&self.doc, &p, area, only.as_ref(), Some(FRAME_FILL), &|id| imgs.get(&id).cloned()).into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"), s); return; }
+                let max = render::max_side(cx.rs) as f32; let k = (max / area.width().max(area.height())).min(2.0); let (w, h) = ((area.width() * k).ceil() as u32, (area.height() * k).ceil() as u32);
+                let v = View { org: pos2(0.0, 0.0) - area.min.to_vec2() * k, zoom: k }; let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)]; sh.extend(self.shapes(&p, &v, only.as_ref(), None));
+                match render::rgba(ctx, cx.rs, sh, w, h, false).and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok()) { Some(b) => fd::save_bytes(|| rfd::FileDialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"), b), None => notify(Level::Error, "Could not draw the picture".to_string()) }
+            }
+            _ => { if let Some(t) = what.strip_prefix("tpl:") { let d = templates::build(t); let c = self.centre(); self.paste_doc(&d, Some(c)); } }
         }
     }
+
+    // ---------------------------------------------------------------- floating tool rail (left) and zoom/minimap (bottom right)
+    fn rail(&mut self, ui: &mut egui::Ui) {
+        let r = Rect::from_min_size(self.canvas.left_center() + vec2(12.0, -230.0), vec2(48.0, 460.0));
+        let mut tool = self.tool;
+        egui::Area::new(egui::Id::unique("mind_rail")).fixed_pos(r.min).order(egui::Order::Middle).show(ui.ctx(), |ui| theme::card().show(ui, |ui| { ui.set_width(40.0); ui.spacing_mut().item_spacing.y = 2.0;
+            fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) { if ui.add(egui::Button::new(egui::RichText::new(g).size(17.0)).selected(*cur == t).min_size(vec2(38.0, 34.0))).on_hover_text(tip).clicked() { *cur = t; } }
+            b(ui, &mut tool, Tool::Select, "➚", "Select (V)"); b(ui, &mut tool, Tool::Hand, "✋", "Move around (H, or hold Space)");
+            b(ui, &mut tool, Tool::Sticky, "▤", "Sticky note (N)"); b(ui, &mut tool, Tool::Text, "T", "Text (T)");
+            let shape_on = matches!(tool, Tool::Shape(_)); let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
+            let r = ui.add(egui::Button::new(egui::RichText::new("◆").size(17.0)).selected(shape_on).min_size(vec2(38.0, 34.0))).on_hover_text("Shapes (S)");
+            if r.clicked() { tool = Tool::Shape(f); }
+            egui::Popup::context_menu(&r).show(|ui| { for (fm, n) in FORMS { if ui.button(n).clicked() { tool = Tool::Shape(fm); ui.close(); } } });
+            if shape_on { egui::Popup::from_response(&r).open(true).align(egui::RectAlign::RIGHT_START).show(|ui| ui.horizontal_wrapped(|ui| { ui.set_max_width(230.0); for (fm, n) in FORMS { if ui.add(egui::Button::new(n).selected(f == fm)).clicked() { tool = Tool::Shape(fm); } } })); }
+            b(ui, &mut tool, Tool::Node, "◉", "Mind-map node (M); Tab adds a child, Enter a sibling"); b(ui, &mut tool, Tool::Connect, "↗", "Connector (C): drag from one thing to another");
+            b(ui, &mut tool, Tool::Pen, "✎", "Pen (P)"); b(ui, &mut tool, Tool::Marker, "▰", "Highlighter"); b(ui, &mut tool, Tool::Eraser, "⌫", "Eraser (E): rub out pen strokes");
+            b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it"); b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
+            let r = ui.add(egui::Button::new(egui::RichText::new("▣").size(17.0)).min_size(vec2(38.0, 34.0))).on_hover_text("Picture (or drop / paste one)"); if r.clicked() { self.todo.push("picture"); }
+            ui.separator();
+            let r = ui.add(egui::Button::new(egui::RichText::new("⊞").size(17.0)).min_size(vec2(38.0, 34.0))).on_hover_text("Templates");
+            egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| { ui.set_min_width(220.0); for (id, n, tip) in templates::ALL { if ui.button(n).on_hover_text(tip).clicked() { self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str())); ui.close(); } } });
+            // colours for the tool in hand
+            if matches!(tool, Tool::Sticky | Tool::Pen | Tool::Marker | Tool::Stamp) { ui.separator(); let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
+                let r = ui.add(egui::Button::new("").fill(draw::c32(col)).min_size(vec2(38.0, 22.0))).on_hover_text("Colour");
+                egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| ui.horizontal_wrapped(|ui| { ui.set_max_width(180.0); for (n, c) in PALETTE.iter().skip(1) { if ui.add(egui::Button::new("").fill(draw::c32(*c)).min_size(vec2(24.0, 24.0))).on_hover_text(*n).clicked() { if tool == Tool::Sticky { self.sticky_col = *c; } else { self.pen_col = *c; } ui.close(); } } })); }
+            if tool == Tool::Stamp { ui.horizontal_wrapped(|ui| { for (i, s) in STAMPS.iter().enumerate() { if ui.selectable_label(self.stamp == i, *s).clicked() { self.stamp = i; } } }); }
+        }));
+        self.tool = tool;
+        // zoom + minimap
+        let zr = Rect::from_min_size(self.canvas.right_bottom() - vec2(212.0, 46.0), vec2(200.0, 34.0));
+        egui::Area::new(egui::Id::unique("mind_zoom")).fixed_pos(zr.min).order(egui::Order::Middle).show(ui.ctx(), |ui| theme::bar_card().show(ui, |ui| ui.horizontal(|ui| {
+            let c = self.canvas.center(); if ui.small_button("−").on_hover_text("Zoom out").clicked() { self.zoom_at(c, 1.0 / 1.25); }
+            if ui.button(format!("{:.0}%", self.zoom * 100.0)).on_hover_text("Back to 100%").clicked() { let f = 1.0 / self.zoom; self.zoom_at(c, f); }
+            if ui.small_button("+").on_hover_text("Zoom in").clicked() { self.zoom_at(c, 1.25); }
+            if ui.small_button("⛶").on_hover_text("Fit everything (Shift+1)").clicked() { self.todo.push("fit"); }
+            if ui.add(egui::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() { self.minimap = !self.minimap; }
+            let frames: Vec<(u32, String)> = self.doc.objs.iter().filter(|o| o.kind == Kind::Frame).map(|o| (o.id, if o.text.is_empty() { "Frame".into() } else { o.text.clone() })).collect();
+            if !frames.is_empty() { ui.menu_button("☰", |ui| { for (id, n) in frames { if ui.button(n).clicked() { self.sel = vec![id]; self.todo.push("fitsel"); ui.close(); } } }).response.on_hover_text("Go to a frame"); }
+        })));
+        if self.minimap && let Some(all) = self.doc.all_bounds() {
+            let mr = Rect::from_min_size(zr.min - vec2(0.0, 132.0), vec2(200.0, 124.0)); let p = ui.painter().with_clip_rect(mr);
+            p.rect_filled(mr, 8.0, theme::INK1); p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+            let view_b = Rect::from_min_max(self.view().b(self.canvas.min), self.view().b(self.canvas.max)); let world = all.union(view_b).expand(40.0);
+            let k = ((mr.width() - 12.0) / world.width()).min((mr.height() - 12.0) / world.height()); let off = mr.center() - world.center().to_vec2() * k;
+            let m = |q: Pos2| off + q.to_vec2() * k;
+            for o in &self.doc.objs { p.rect_filled(Rect::from_min_max(m(o.aabb().min), m(o.aabb().max)), 1.0, if o.kind == Kind::Frame { theme::INK2 } else { draw::c32(o.fill).gamma_multiply(0.9) }); }
+            p.rect_stroke(Rect::from_min_max(m(view_b.min), m(view_b.max)), 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+            let resp = ui.interact(mr, egui::Id::unique("mind_minimap"), egui::Sense::click_and_drag());
+            if (resp.clicked() || resp.dragged()) && let Some(q) = resp.interact_pointer_pos() { let b = ((q - off) / k).to_pos2(); self.org = self.canvas.center() - b.to_vec2() * self.zoom; }
+        }
+    }
+
+    // ---------------------------------------------------------------- contextual bar over the selection
+    fn context_bar(&mut self, ui: &mut egui::Ui) {
+        let v = self.view();
+        let anchor = if let Some(c) = self.sel_conn.and_then(|c| self.doc.conn(c)) { let pts = self.doc.path(c); along(&pts, 0.5).0 } else if let Some(r) = self.doc.bounds(&self.sel) { pos2(r.center().x, r.min.y) } else { return };
+        let at = v.s(anchor) - vec2(0.0, 56.0); let at = pos2(at.x.clamp(self.canvas.left() + 70.0, self.canvas.right() - 200.0), at.y.max(self.canvas.top() + 6.0));
+        egui::Area::new(egui::Id::unique("mind_ctx")).fixed_pos(at).pivot(egui::Align2::CENTER_TOP).order(egui::Order::Middle).show(ui.ctx(), |ui| theme::bar_card().show(ui, |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            let swatches = |ui: &mut egui::Ui, none: bool| -> Option<Col> { let mut out = None; ui.horizontal_wrapped(|ui| { ui.set_max_width(190.0); for (n, c) in PALETTE.iter().skip(if none { 0 } else { 1 }) { if ui.add(egui::Button::new(if *c == NONE { "∅" } else { "" }).fill(draw::c32(*c)).min_size(vec2(24.0, 24.0))).on_hover_text(*n).clicked() { out = Some(*c); } } }); out };
+            if let Some(cid) = self.sel_conn { let Some(c) = self.doc.conn_mut(cid) else { return };
+                for (r, g, tip) in [(Route::Straight, "╱", "Straight"), (Route::Elbow, "⌐", "Elbow"), (Route::Curved, "∿", "Curved")] { if ui.add(egui::Button::new(g).selected(c.route == r)).on_hover_text(tip).clicked() { c.route = r; } }
+                ui.menu_button("Ends ▾", |ui| { ui.label("Start"); for (h, n) in HEADS { if ui.selectable_label(c.head_a == h, n).clicked() { c.head_a = h; } } ui.separator(); ui.label("End"); for (h, n) in HEADS { if ui.selectable_label(c.head_b == h, n).clicked() { c.head_b = h; } } });
+                let r = ui.add(egui::Button::new("").fill(draw::c32(c.color)).min_size(vec2(22.0, 22.0))).on_hover_text("Colour"); egui::Popup::menu(&r).show(|ui| if let Some(col) = swatches(ui, false) { c.color = col; });
+                ui.add(egui::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px")); ui.checkbox(&mut c.dash, "Dashed");
+                if ui.button("Label").on_hover_text("Double-click the line too").clicked() { self.edit_conn = Some(cid); }
+                if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { self.todo.push("delete"); }
+                return; }
+            let sel = self.sel.clone(); let Some(first) = sel.first().and_then(|i| self.doc.get(*i)).cloned() else { return };
+            let each = |d: &mut Doc, f: &dyn Fn(&mut Obj)| { for o in d.objs.iter_mut().filter(|o| sel.contains(&o.id)) { f(o); } };
+            if first.kind != Kind::Image { let r = ui.add(egui::Button::new("").fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill })).min_size(vec2(22.0, 22.0))).on_hover_text("Colour");
+                egui::Popup::menu(&r).show(|ui| if let Some(c) = swatches(ui, first.kind != Kind::Pen) { each(&mut self.doc, &|o| if o.kind == Kind::Pen { o.stroke = c } else { o.fill = c }); }); }
+            if first.kind == Kind::Shape { ui.menu_button("Shape ▾", |ui| { for (f, n) in FORMS { if ui.selectable_label(first.form == f, n).clicked() { each(&mut self.doc, &|o| o.form = f); } } });
+                let r = ui.add(egui::Button::new("Border")).on_hover_text("Outline colour"); egui::Popup::menu(&r).show(|ui| if let Some(c) = swatches(ui, true) { each(&mut self.doc, &|o| o.stroke = c); }); }
+            if first.has_text() {
+                if ui.small_button("A−").on_hover_text("Smaller text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } / 1.15).max(6.0)); }
+                if ui.small_button("A+").on_hover_text("Bigger text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } * 1.15).min(300.0)); }
+                if first.kind == Kind::Sticky && first.font > 0.0 && ui.small_button("Auto").on_hover_text("Fit the text to the note").clicked() { each(&mut self.doc, &|o| o.font = 0.0); }
+                if ui.add(egui::Button::new(egui::RichText::new("B").strong()).selected(first.bold)).on_hover_text("Bold (Ctrl+B)").clicked() { let b = !first.bold; each(&mut self.doc, &|o| o.bold = b); }
+                for (a, g) in [(0u8, "⬅"), (1, "↔"), (2, "➡")] { if ui.add(egui::Button::new(g).selected(first.align == a)).clicked() { each(&mut self.doc, &|o| o.align = a); } }
+            }
+            if matches!(first.kind, Kind::Sticky | Kind::Node | Kind::Shape) && ui.button("+ Child").on_hover_text("Tab").clicked() { self.child(false); }
+            ui.menu_button("⋯", |ui| { ui.set_min_width(190.0);
+                for (h, n) in [(2i8, "Bring to front"), (-2, "Send to back")] { if ui.button(n).clicked() { self.doc.reorder(&sel, h); } }
+                if sel.len() > 1 { ui.separator(); for (h, n) in ["Align left", "Align centres", "Align right", "Align tops", "Align middles", "Align bottoms"].iter().enumerate() { if ui.button(*n).clicked() { self.doc.align(&sel, h as u8); } }
+                    if sel.len() > 2 { if ui.button("Distribute across").clicked() { self.doc.distribute(&sel, false); } if ui.button("Distribute down").clicked() { self.doc.distribute(&sel, true); } } }
+                ui.separator(); if sel.len() > 1 && ui.button("Group   Ctrl+G").clicked() { self.doc.group(&sel); } if ui.button("Ungroup   Ctrl+Shift+G").clicked() { self.doc.ungroup(&sel); }
+                let locked = first.locked; if ui.button(if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() { each(&mut self.doc, &|o| o.locked = !locked); }
+                if ui.button("Duplicate   Ctrl+D").clicked() { self.todo.push("dup"); }
+                if first.kind == Kind::Frame && ui.button("Export this frame as PNG").clicked() { self.todo.push("pngframe"); }
+                if matches!(first.kind, Kind::Node) && ui.button("Tidy this map").clicked() { self.todo.push("tidy"); } });
+            if ui.button(egui::RichText::new("🗑").color(theme::DANGER)).on_hover_text("Delete").clicked() { self.todo.push("delete"); }
+        })));
+    }
+
+    // ---------------------------------------------------------------- the board
+    fn board(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone(); let rect = ui.max_rect(); self.canvas = rect;
+        if !self.placed { self.placed = true; if !self.doc.objs.is_empty() { self.todo.push("fit"); } else { self.org = rect.center(); } }
+        let resp = ui.interact(rect, egui::Id::unique("mind_board"), egui::Sense::click_and_drag());
+        let p = ui.painter_at(rect); p.rect_filled(rect, 0.0, theme::INK0); theme::heat_lines(ui, rect, 0.3);
+        let v = self.view(); let mut grid = vec![]; draw::grid(&mut grid, rect, &v); p.extend(grid);
+        // wheel zooms at the cursor (Miro); Shift / trackpad sideways pans; Ctrl+wheel and pinch zoom too
+        if resp.hovered() { let (sc, zd, shift) = ctx.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.shift)); let at = ctx.input(|i| i.pointer.hover_pos()).unwrap_or(rect.center());
+            if zd != 1.0 { self.zoom_at(at, zd); } else if shift || sc.x.abs() > sc.y.abs() { self.org += if shift && sc.x == 0.0 { vec2(sc.y, 0.0) } else { sc }; } else if sc.y != 0.0 { self.zoom_at(at, (sc.y * 0.0025).exp()); } }
+        let v = self.view(); p.extend(self.shapes(&p, &v, None, self.edit));
+        let pointer = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.hover_pos())); let b = pointer.map(|q| v.b(q)); let mods = ctx.input(|i| i.modifiers);
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && self.edit.is_none() && ctx.memory(|m| m.focused().is_none());
+        // handles of a single movable selection
+        let one = (self.sel.len() == 1).then(|| self.doc.get(self.sel[0]).cloned()).flatten().filter(|o| !o.locked && o.kind != Kind::Pen);
+        let corners: Vec<Pos2> = one.as_ref().map_or(vec![], |o| o.corners().iter().map(|c| v.s(*c)).collect());
+        let knob = one.as_ref().filter(|o| o.rotatable()).map(|o| v.s(o.world(vec2(0.0, -o.h * 0.5))) + egui::emath::Rot2::from_angle(o.rot) * vec2(0.0, -24.0));
+        let anchors: Vec<(Side, Pos2)> = one.as_ref().filter(|o| o.kind != Kind::Frame && self.tool == Tool::Select).map_or(vec![], |o| SIDES.iter().map(|s| { let (a, d) = o.anchor(*s); (*s, v.s(a) + d * 16.0) }).collect());
+        let middle = ctx.input(|i| i.pointer.middle_down());
+        // ---- press
+        if resp.drag_started() { let (Some(q), Some(bp)) = (pointer, b) else { return };
+            self.drag = if middle || space || self.tool == Tool::Hand { Drag::Pan } else { match self.tool {
+                Tool::Pen | Tool::Marker => Drag::Stroke(vec![bp]), Tool::Eraser => Drag::Erase,
+                Tool::Shape(_) | Tool::Frame => Drag::Make { from: bp },
+                Tool::Connect => match self.hit(bp) { Some(id) => Drag::Link { from: id, side: Side::Auto }, None => Drag::None },
+                _ => {
+                    if let (Some(o), Some(k)) = (&one, knob) && k.distance(q) < 10.0 { Drag::Rotate { orig: o.clone() } }
+                    else if let (Some(o), Some(c)) = (&one, corners.iter().position(|c| c.distance(q) < 9.0)) { Drag::Resize { corner: c, orig: o.clone() } }
+                    else if let (Some(o), Some((s, _))) = (&one, anchors.iter().find(|a| a.1.distance(q) < 9.0)) { Drag::Link { from: o.id, side: *s } }
+                    else if let Some(id) = self.hit(bp) { if !self.sel.contains(&id) { self.sel = if mods.shift { let mut s = self.sel.clone(); s.extend(self.doc.with_groups(&[id])); s } else { self.doc.with_groups(&[id]) }; self.sel_conn = None; }
+                        self.edit = None; Drag::Move { last: bp, ids: self.doc.carried(&self.sel) } }
+                    else { if !mods.shift { self.sel.clear(); } self.sel_conn = None; self.edit = None; Drag::Marquee { from: bp } }
+                } } };
+        }
+        // ---- drag
+        if resp.dragged() && let (Some(q), Some(bp)) = (pointer, b) {
+            match &mut self.drag {
+                Drag::Pan => self.org += resp.drag_delta(),
+                Drag::Move { last, ids } => { let d = bp - *last; *last = bp; let ids = ids.clone(); self.doc.translate(&ids, d); }
+                Drag::Resize { corner, orig } => { let opp = orig.corners()[(*corner + 2) % 4]; let l = rot(bp - opp, -orig.rot); let sgn = [vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0)][*corner];
+                    let (mut w, mut h) = ((l.x * sgn.x).max(16.0), (l.y * sgn.y).max(16.0)); if mods.shift || orig.kind == Kind::Image || orig.kind == Kind::Stamp { let k = (w / orig.w).max(h / orig.h); w = orig.w * k; h = orig.h * k; }
+                    let c = opp + rot(vec2(w * sgn.x, h * sgn.y) * 0.5, orig.rot); let id = orig.id; if let Some(o) = self.doc.get_mut(id) { o.w = w; o.h = h; o.x = c.x - w * 0.5; o.y = c.y - h * 0.5; } }
+                Drag::Rotate { orig } => { let c = orig.center(); let mut a = (bp - c).angle() + std::f32::consts::FRAC_PI_2; if mods.shift { let st = 15f32.to_radians(); a = (a / st).round() * st; } let id = orig.id; if let Some(o) = self.doc.get_mut(id) { o.rot = a; } }
+                Drag::Marquee { from } => { let r = Rect::from_two_pos(v.s(*from), q); p.rect_filled(r, 2.0, theme::EMBER.gamma_multiply(0.08)); p.rect_stroke(r, 2.0, Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                Drag::Make { from } => { let r = Rect::from_two_pos(v.s(*from), q); p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                Drag::Stroke(pts) => { if pts.last().is_none_or(|l| l.distance(bp) > 1.5 / self.zoom) { pts.push(bp); } let sp: Vec<Pos2> = pts.iter().map(|x| v.s(*x)).collect(); let w = if self.tool == Tool::Marker { 18.0 } else { 3.0 } * self.zoom; let mut c = draw::c32(self.pen_col); if self.tool == Tool::Marker { c = c.gamma_multiply(0.45); } p.add(egui::Shape::line(sp, Stroke::new(w.max(1.0), c))); }
+                Drag::Link { from, side } => { if let Some(o) = self.doc.get(*from) { let a = if *side == Side::Auto { o.anchor(o.facing(bp)).0 } else { o.anchor(*side).0 }; p.line_segment([v.s(a), q], Stroke::new(2.0, theme::EMBER_HI)); p.circle_filled(q, 4.0, theme::EMBER_HI); } }
+                Drag::Erase => { let tol = 8.0 / self.zoom; let hit: Vec<u32> = self.doc.objs.iter().filter(|o| o.kind == Kind::Pen && o.hit(bp, tol)).map(|o| o.id).collect(); if !hit.is_empty() { self.doc.remove(&hit); } p.circle_stroke(q, 8.0, Stroke::new(1.0, theme::BONE2)); }
+                Drag::None => {}
+            }
+        }
+        // ---- release
+        if resp.drag_stopped() { let bp = b.unwrap_or(Pos2::ZERO);
+            match std::mem::replace(&mut self.drag, Drag::None) {
+                Drag::Move { ids, .. } => self.doc.reparent(&ids),
+                Drag::Marquee { from } => { let r = Rect::from_two_pos(from, bp); let mut hit: Vec<u32> = self.doc.objs.iter().filter(|o| if o.kind == Kind::Frame { r.contains_rect(o.rect()) } else { r.intersects(o.aabb()) }).map(|o| o.id).collect(); hit = self.doc.with_groups(&hit); for h in hit { if !self.sel.contains(&h) { self.sel.push(h); } } }
+                Drag::Make { from } => { let r = Rect::from_two_pos(from, bp); let r = if r.width() < 8.0 && r.height() < 8.0 { Rect::from_center_size(from, if self.tool == Tool::Frame { vec2(800.0, 500.0) } else { vec2(160.0, 110.0) }) } else { r };
+                    if self.tool == Tool::Frame { let n = self.doc.objs.iter().filter(|o| o.kind == Kind::Frame).count() + 1; let id = self.add(frame(r, &format!("Frame {n}"))); self.doc.adopt(id); } else if let Tool::Shape(f) = self.tool { let id = self.add(shape(r, f)); self.edit = Some(id); } self.tool = Tool::Select; }
+                Drag::Stroke(pts) => { let marker = self.tool == Tool::Marker; let mut c = self.pen_col; if marker { c[3] = 110; } if let Some(o) = pen(&pts, c, if marker { 18.0 } else { 3.0 }, marker) { self.doc.push(o); } }
+                Drag::Link { from, side } => { let a = End::on(from, side); let e = match self.hit(bp).filter(|t| *t != from) { Some(t) => End::on(t, Side::Auto), None => End::at(bp) }; let id = self.doc.link(a, e, false); self.sel.clear(); self.sel_conn = Some(id);
+                    if e.obj == 0 && let Some(o) = self.doc.get(from).cloned() { let n = self.add(Obj { fill: o.fill, ..sticky(bp, if o.kind == Kind::Sticky { o.fill } else { self.sticky_col }) }); if let Some(c) = self.doc.conn_mut(id) { c.b = End::on(n, Side::Auto); } self.sel_conn = None; self.edit = Some(n); } }
+                _ => {}
+            } }
+        // ---- clicks
+        if resp.clicked() && let Some(bp) = b && !middle {
+            match self.tool {
+                Tool::Sticky => { let id = self.add(sticky(bp, self.sticky_col)); self.edit = Some(id); self.tool = Tool::Select; }
+                Tool::Text => { let id = self.add(text(bp, "")); self.edit = Some(id); self.tool = Tool::Select; }
+                Tool::Node => { let col = BRANCH[self.doc.roots().len() % BRANCH.len()]; let id = self.add(node(bp, "", true, col)); self.edit = Some(id); self.tool = Tool::Select; }
+                Tool::Stamp => { let s = STAMPS[self.stamp]; self.add(stamp(bp, s, self.pen_col)); }
+                Tool::Shape(f) => { let id = self.add(shape(Rect::from_center_size(bp, vec2(160.0, 110.0)), f)); self.edit = Some(id); self.tool = Tool::Select; }
+                Tool::Frame => { let n = self.doc.objs.iter().filter(|o| o.kind == Kind::Frame).count() + 1; let id = self.add(frame(Rect::from_center_size(bp, vec2(800.0, 500.0)), &format!("Frame {n}"))); self.doc.adopt(id); self.tool = Tool::Select; }
+                _ => { self.edit = None; self.edit_conn = None;
+                    if let Some(id) = self.hit(bp) { if mods.shift { let g = self.doc.with_groups(&[id]); if self.sel.contains(&id) { self.sel.retain(|x| !g.contains(x)); } else { self.sel.extend(g); } } else { self.sel = self.doc.with_groups(&[id]); } self.sel_conn = None; }
+                    else if let Some(c) = self.hit_conn(bp) { self.sel_conn = Some(c); self.sel.clear(); }
+                    else { self.sel.clear(); self.sel_conn = None; } }
+            }
+        }
+        if resp.double_clicked() && let Some(bp) = b {
+            if let Some(id) = self.hit(bp) { if self.doc.get(id).is_some_and(|o| o.has_text()) { self.sel = vec![id]; self.edit = Some(id); } }
+            else if let Some(c) = self.hit_conn(bp) { self.sel_conn = Some(c); self.edit_conn = Some(c); }
+            else if self.tool == Tool::Select { let id = self.add(sticky(bp, self.sticky_col)); self.edit = Some(id); }
+        }
+        // ---- overlays
+        let ember = theme::EMBER_HI;
+        for id in &self.sel { if let Some(o) = self.doc.get(*id) { let c: Vec<Pos2> = o.corners().iter().map(|x| v.s(*x)).collect(); p.add(egui::Shape::closed_line(c, Stroke::new(1.5, if o.locked { theme::BONE3 } else { ember }))); } }
+        if self.edit.is_none() && matches!(self.drag, Drag::None | Drag::Resize { .. } | Drag::Rotate { .. }) {
+            for c in &corners { p.rect_filled(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Color32::WHITE); p.rect_stroke(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside); }
+            if let Some(k) = knob { p.circle_filled(k, 5.0, ember); }
+            for (_, a) in &anchors { p.circle_filled(*a, 5.0, theme::INK1); p.circle_stroke(*a, 5.0, Stroke::new(1.5, ember)); }
+        }
+        let cursor = match self.tool { Tool::Hand => egui::CursorIcon::Grab, Tool::Select => egui::CursorIcon::Default, _ => egui::CursorIcon::Crosshair }; if resp.hovered() { ctx.set_cursor_icon(if matches!(self.drag, Drag::Pan) || space { egui::CursorIcon::Grabbing } else { cursor }); }
+        // ---- in-place text editing
+        if let Some(id) = self.edit && let Some(o) = self.doc.get(id).cloned() {
+            let (fs, r) = match draw::layout(&p, &o, self.zoom) { Some((_, s)) => (s, Rect::from_center_size(v.s(o.center()), vec2(o.w, o.h) * self.zoom).shrink(8.0 * self.zoom)), None => (20.0, v.r(o.rect())) };
+            let r = if o.kind == Kind::Frame { draw::frame_title_rect(&o, &v, 13.0).expand2(vec2(80.0, 0.0)) } else { r }; let fs = if o.kind == Kind::Frame { 13.0 } else { fs * self.zoom };
+            let mut t = o.text.clone();
+            let out = ui.put(r, egui::TextEdit::multiline(&mut t).id(egui::Id::unique(("mind_edit", id))).frame(egui::Frame::NONE).font(egui::FontId::new(fs.max(6.0), draw::family(o.bold))).text_color(draw::ink(&o)).desired_width(r.width())
+                .align(match o.align { 0 => egui::Align2::LEFT_CENTER, 2 => egui::Align2::RIGHT_CENTER, _ => egui::Align2::CENTER_CENTER }).lock_focus(true));
+            if !out.has_focus() && !out.lost_focus() { out.request_focus(); }
+            if out.changed() && let Some(m) = self.doc.get_mut(id) { m.text = t; if m.kind == Kind::Text || m.kind == Kind::Node { let lines = m.text.lines().count().max(1) as f32; let f = if m.font > 0.0 { m.font } else { 20.0 }; m.h = m.h.max(lines * f * 1.35 + 8.0); if m.kind == Kind::Node { let wmax = m.text.lines().map(|l| l.chars().count()).max().unwrap_or(4) as f32 * f * 0.56 + 40.0; m.w = m.w.max(wmax.min(420.0)); } } }
+            let (esc, tab, enter) = ctx.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::Tab), i.key_pressed(egui::Key::Enter) && !i.modifiers.shift && o.kind == Kind::Node));
+            if esc || out.lost_focus() && !tab && !enter { self.edit = None; }
+            if tab && matches!(o.kind, Kind::Node | Kind::Sticky) { self.edit = None; self.child(false); }
+            if enter { self.edit = None; if self.doc.parent(id).is_some() { self.child(true); } }
+        }
+        if let Some(cid) = self.edit_conn && let Some(c) = self.doc.conn(cid).cloned() {
+            let mid = v.s(along(&self.doc.path(&c), 0.5).0); let mut t = c.label.clone();
+            let out = ui.put(Rect::from_center_size(mid, vec2(180.0, 26.0)), egui::TextEdit::singleline(&mut t).id(egui::Id::unique(("mind_label", cid))).hint_text("Label").align(egui::Align2::CENTER_CENTER));
+            if !out.has_focus() && !out.lost_focus() { out.request_focus(); } if out.changed() && let Some(m) = self.doc.conn_mut(cid) { m.label = t; } if out.lost_focus() { self.edit_conn = None; }
+        }
+        // dropped pictures land where they are dropped
+        let drops: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        for d in drops { if d.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp")) && let Ok(bytes) = std::fs::read(&d) { let at = b.unwrap_or(self.centre()); self.add_picture(bytes, at); } }
+        if !matches!(self.drag, Drag::None) { ctx.request_repaint(); }
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.edit.is_some() || self.edit_conn.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
+        for e in ctx.input(|i| i.events.clone()) { match e { egui::Event::Copy => self.copy(), egui::Event::Cut => { self.copy(); self.todo.push("delete"); }
+            egui::Event::Paste(t) => { if let Some(c) = self.clip.clone() { self.paste_doc(&c, None); } else if !t.trim().is_empty() { let at = self.centre(); if t.lines().count() > 1 && t.trim_start().starts_with(['-', '*']) { self.sel = self.doc.import_outline(&t, at); } else { let id = self.add(sticky(at, self.sticky_col)); if let Some(o) = self.doc.get_mut(id) { o.text = t.trim().to_string(); } } } }
+            _ => {} } }
+        let (m, k) = ctx.input(|i| (i.modifiers, i.keys_down.clone())); let _ = k; let press = |key| ctx.input(|i| i.key_pressed(key));
+        if press(egui::Key::Delete) || press(egui::Key::Backspace) { self.todo.push("delete"); }
+        if m.command { if press(egui::Key::Z) { self.todo.push(if m.shift { "redo" } else { "undo" }); } if press(egui::Key::Y) { self.todo.push("redo"); } if press(egui::Key::D) { self.todo.push("dup"); } if press(egui::Key::A) { self.sel = self.doc.objs.iter().map(|o| o.id).collect(); }
+            if press(egui::Key::G) { let s = self.sel.clone(); if m.shift { self.doc.ungroup(&s) } else { self.doc.group(&s) } } return; }
+        if m.shift && press(egui::Key::Num1) { self.todo.push("fit"); } if m.shift && press(egui::Key::Num2) { self.todo.push("fitsel"); }
+        if press(egui::Key::Escape) { self.sel.clear(); self.sel_conn = None; self.tool = Tool::Select; }
+        if press(egui::Key::Tab) { self.child(false); } if press(egui::Key::Enter) { if let [id] = self.sel[..] { if self.doc.parent(id).is_some() && self.doc.get(id).is_some_and(|o| o.kind == Kind::Node) { self.child(true); } else if self.doc.get(id).is_some_and(|o| o.has_text()) { self.edit = Some(id); } } }
+        for (key, t) in [(egui::Key::V, Tool::Select), (egui::Key::H, Tool::Hand), (egui::Key::N, Tool::Sticky), (egui::Key::T, Tool::Text), (egui::Key::S, Tool::Shape(Form::Rect)), (egui::Key::M, Tool::Node), (egui::Key::P, Tool::Pen), (egui::Key::E, Tool::Eraser), (egui::Key::C, Tool::Connect), (egui::Key::F, Tool::Frame)] { if !m.shift && press(key) { self.tool = t; } }
+        let step = if m.shift { 10.0 } else { 1.0 }; let mut d = Vec2::ZERO; if press(egui::Key::ArrowLeft) { d.x -= step; } if press(egui::Key::ArrowRight) { d.x += step; } if press(egui::Key::ArrowUp) { d.y -= step; } if press(egui::Key::ArrowDown) { d.y += step; }
+        if d != Vec2::ZERO && !self.sel.is_empty() { let ids = self.doc.carried(&self.sel); self.doc.translate(&ids, d); }
+    }
 }
+
 impl Tab for Mind {
     fn id(&self) -> &'static str { "mind" }
-    fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        let it = |id: u32, x: f32, y: f32, t: &str, kind: u8, color: u8| Item { id, x, y, w: 170.0, h: 54.0, text: t.into(), kind, color };
-        self.doc.items = vec![it(1, 420.0, 40.0, "The storm night", 1, 0), it(2, 160.0, 170.0, "Stay at the bar", 0, 1), it(3, 680.0, 170.0, "Walk Mira home", 0, 2), it(4, 40.0, 310.0, "Talk about Hal", 0, 1), it(5, 290.0, 310.0, "Play cards", 0, 1),
-            it(6, 560.0, 310.0, "Share the umbrella", 0, 2), it(7, 800.0, 310.0, "Take the long way", 3, 2), it(8, 300.0, 450.0, "Friendship ending", 2, 3), it(9, 680.0, 450.0, "Romance ending", 2, 4)];
-        self.doc.links = [(1, 2), (1, 3), (2, 4), (2, 5), (3, 6), (3, 7), (4, 8), (5, 8), (6, 9), (7, 9)].iter().map(|(a, b)| Link { a: *a, b: *b }).collect(); self.doc.next = 10; self.sel = Some(3);
-    }
     fn title(&self) -> &'static str { "MIND" }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if let Some(p) = fd::take("mind_md") { if let Ok(t) = std::fs::read_to_string(&p) { self.doc = Doc::from_outline(&t); self.sel = None; self.editing = None; } }
-        // top bar (Miro): a short hint on the left; Tidy, ⋯ and Export (the one primary) on the right. Shapes live on the canvas itself.
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone();
+        if let Some(p) = fd::take("mind_outline") && let Ok(t) = std::fs::read_to_string(&p) { let at = self.centre(); self.sel = self.doc.import_outline(&t, at); }
+        if let Some(p) = fd::take("mind_pic") && let Ok(b) = std::fs::read(&p) { let at = self.centre(); self.add_picture(b, at); }
+        self.textures(&ctx);
+        let mut rt: Vec<&'static str> = vec![];
         theme::top_bar(ui, "mind", |ui| {
-            ui.label(egui::RichText::new(if self.linking { "Connect: click the item to join to (click a joined pair again to remove the arrow, Esc cancels)" } else { "Double-click to type · Tab adds a child · Enter a sibling · drag the background to move, scroll to zoom" }).color(if self.linking { theme::EMBER_HI } else { theme::BONE3 }));
+            if ui.add(egui::Button::new("↶").min_size(vec2(28.0, 26.0))).on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
+            if ui.add(egui::Button::new("↷").min_size(vec2(28.0, 26.0))).on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
+            ui.label(egui::RichText::new(match self.tool { Tool::Connect => "Drag from one thing to another", Tool::Pen | Tool::Marker => "Draw on the board", Tool::Eraser => "Rub over pen strokes", Tool::Hand => "Drag to move around", Tool::Select => "Double-click empty space for a sticky · Tab adds a child", _ => "Click or drag on the board" }).color(theme::BONE3));
         }, |ui| {
-            let r = theme::primary_button(ui, "export", "Export", "The canvas as an SVG picture, or the trees as a Markdown outline");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(240.0);
-                if ui.button("SVG picture (.svg)").on_hover_text("Opens in browsers, Inkscape, Figma").clicked() { self.todo.push("svg"); ui.close(); }
-                if ui.button("Markdown outline (.md)").on_hover_text("Each tree as an indented list").clicked() { self.todo.push("md"); ui.close(); } });
-            theme::more_menu(ui, "More", |ui| { if ui.button("Import a Markdown outline…").on_hover_text("An indented list becomes a mind map (replaces the canvas)").clicked() { self.todo.push("import"); ui.close(); } });
-            if theme::quiet_button(ui, "Tidy", "Lay the trees out neatly, left to right").clicked() { self.todo.push("tidy"); }
+            let r = theme::primary_button(ui, "export", "Export", "PNG picture, SVG, or the mind map as a Markdown outline");
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(240.0); for (a, l) in [("png", "Whole board as PNG"), ("pngframe", "Selected frame as PNG"), ("svg", "Whole board as SVG"), ("md", "Mind map as a Markdown outline")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } });
+            theme::more_menu(ui, "More", |ui| { if ui.button("Import an outline…").clicked() { rt.push("import"); ui.close(); } if ui.button("Tidy the mind map").clicked() { rt.push("tidy"); ui.close(); } ui.checkbox(&mut self.minimap, "Minimap"); });
         });
-        let mut centre = pos2(0.0, 0.0); let mut canvas = Rect::NOTHING; let mut sel_rect: Option<Rect> = None;
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
-            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); canvas = rect;
-            if bg.hovered() { let (scroll, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.2, 3.0); let w = (at - rect.min - self.pan) / self.zoom; self.pan = at - rect.min - w * z; self.zoom = z; } } }
-            if bg.dragged() { self.pan += bg.drag_delta(); } if bg.clicked() { self.sel = None; self.editing = None; self.linking = false; }
-            let (z, org) = (self.zoom, rect.min + self.pan); let to = |x: f32, y: f32| pos2(org.x + x * z, org.y + y * z); centre = ((rect.center() - org) / z).to_pos2();
-            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Pick a sticky note or a shape in the toolbar on the left.\nTab adds a child, Enter a sibling. Drag the background to move around, scroll to zoom.", egui::FontId::proportional(14.0), theme::BONE3); }
-            for l in &self.doc.links { if let (Some(a), Some(b)) = (self.doc.at(l.a), self.doc.at(l.b)) { let (a, b) = (&self.doc.items[a], &self.doc.items[b]); let (pa, pb) = (to(a.x + a.w * 0.5, a.y + a.h * 0.5), to(b.x + b.w * 0.5, b.y + b.h * 0.5));
-                p.line_segment([pa, pb], egui::Stroke::new(1.6, theme::BONE3)); let d = (pb - pa).normalized(); let tip = pb - d * ((b.w * d.x.abs()).min(b.h * d.y.abs().max(0.0001) * 99.0).min(b.w.max(b.h)) * 0.5 * z).min((pb - pa).length() * 0.6); let n = vec2(-d.y, d.x) * 5.0; p.add(egui::Shape::convex_polygon(vec![tip, tip - d * 11.0 + n, tip - d * 11.0 - n], theme::BONE3, egui::Stroke::NONE)); } }
-            let (mut click, mut dbl, mut moved): (Option<u32>, Option<u32>, Option<(usize, Vec2)>) = (None, None, None);
-            for (k, it) in self.doc.items.iter().enumerate() {
-                let r = Rect::from_min_size(to(it.x, it.y), vec2(it.w, it.h) * z); if !r.intersects(rect) { continue; }
-                let resp = ui.interact(r, ui.scope_id().with(("mind", it.id)), egui::Sense::click_and_drag()); let fill = rgb(it.color);
-                match it.kind { 2 => { p.add(egui::Shape::ellipse_filled(r.center(), r.size() * 0.5, fill)); } 3 => { p.add(egui::Shape::convex_polygon(vec![r.center_top(), r.right_center(), r.center_bottom(), r.left_center()], fill, egui::Stroke::NONE)); } 4 => {} k => { p.rect_filled(r, if k == 0 { 10.0 * z } else { 2.0 }, fill); } }
-                if self.sel == Some(it.id) { sel_rect = Some(r); p.rect_stroke(r.expand(3.0), 6.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
-                if self.editing != Some(it.id) { let g = p.layout(if it.text.is_empty() { "…".to_string() } else { it.text.clone() }, egui::FontId::proportional(14.0 * z), theme::BONE, (r.width() - 14.0 * z).max(20.0)); p.galley(r.center() - g.size() * 0.5, g, theme::BONE); }
-                if resp.dragged() { moved = Some((k, resp.drag_delta() / z)); } if resp.clicked() { click = Some(it.id); } if resp.double_clicked() { dbl = Some(it.id); }
-            }
-            if let Some((k, d)) = moved { self.doc.items[k].x += d.x; self.doc.items[k].y += d.y; }
-            if let Some(id) = click { match (self.linking, self.sel) { (true, Some(a)) if a != id => { let n = self.doc.links.len(); self.doc.links.retain(|l| !((l.a == a && l.b == id) || (l.a == id && l.b == a))); if self.doc.links.len() == n { self.doc.links.push(Link { a, b: id }); } self.linking = false; } _ => { if self.editing != Some(id) { self.editing = None; } self.sel = Some(id); } } }
-            if let Some(id) = dbl { self.edit(id); }
-            if let Some(i) = self.editing.and_then(|e| self.doc.at(e)) { let it = &mut self.doc.items[i]; let r = Rect::from_min_size(to(it.x, it.y), vec2(it.w, it.h) * z).shrink(5.0);
-                let e = ui.put(r, egui::TextEdit::multiline(&mut it.text).frame(egui::Frame::NONE).font(egui::FontId::proportional(14.0 * z))); if std::mem::take(&mut self.focus) { e.request_focus(); }
-                let lines = it.text.lines().count().max(1) as f32; it.h = it.h.max(28.0 + lines * 19.0); if ui.input(|i| i.key_pressed(egui::Key::Escape)) { self.editing = None; } }
-            else if ui.ctx().memory(|m| m.focused().is_none()) && self.sel.is_some() { let (tab, enter, del) = ui.input(|i| (i.key_pressed(egui::Key::Tab), i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Delete))); if tab { self.todo.push("child"); } else if enter { self.todo.push("sibling"); } else if del { self.todo.push("delete"); } }
-        });
-        if self.linking && ui.input(|i| i.key_pressed(egui::Key::Escape)) { self.linking = false; }
-        self.floating(ui.ctx(), canvas, sel_rect);
-        for t in std::mem::take(&mut self.todo) { self.run(t, centre); }
-        if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
+        self.todo.extend(rt);
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.board(ui); self.rail(ui); if self.edit.is_none() && matches!(self.drag, Drag::None) { self.context_bar(ui); } });
+        self.keys(&ctx);
+        for t in std::mem::take(&mut self.todo) { match t { "delete" => self.delete(), "dup" => { self.copy(); if let Some(c) = self.clip.clone() { self.paste_doc(&c, None); } } t => self.run(t, cx, &ctx) } }
+        if self.doc != self.seen && matches!(self.drag, Drag::None) { self.undo.push(std::mem::replace(&mut self.seen, self.doc.clone())); if self.undo.len() > 200 { self.undo.remove(0); } self.redo.clear(); self.rev += 1; }
     }
-    fn help(&self) -> &'static str { "Drag the background to move around, scroll to zoom\nDrag an item to move it; double-click to type in it; Esc finishes typing\nTab - add a child of the selected item      Enter - add a sibling      Delete - remove it\nShapes: the toolbar on the left edge of the canvas. The selected item gets a small bar above it: colour, shape, + Child, + Sibling, Delete\nConnect (arrow at the bottom of the left toolbar): select an item, press it, click another one (again to remove the arrow)\nTidy lays every tree out left to right; zoom sits bottom right\nExport (top right): SVG or a Markdown outline; ⋯ opens an outline as a mind map" }
-    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { vec![] } else { vec![("mind.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())] } }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.doc = e.get("mind.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.doc.clone(); self.rev += 1; self.sel = None; self.editing = None; }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) { self.doc = templates::build("mindmap"); let k = templates::build("kanban"); self.doc.paste(&k, vec2(0.0, 520.0)); self.seen = self.doc.clone(); self.placed = false; }
+    fn help(&self) -> &'static str { "Tools on the left: Select (V), Hand (H / Space / middle drag), Sticky (N), Text (T), Shapes (S, right-click for forms), Mind-map node (M), Connector (C), Pen (P), Highlighter, Eraser (E), Frame (F), Stamp, Picture, Templates\nWheel zooms at the cursor, Shift+wheel pans; Shift+1 fits everything, Shift+2 the selection; minimap and frame list bottom right\nClick selects, Shift adds, drag empty space to box-select; white squares resize (Shift keeps shape), the dot turns; drag a blue dot to connect or to grow a new sticky\nDouble-click edits text (empty space: new sticky); Tab adds a child, Enter a sibling; Esc stops\nThe bar over the selection: colour, shape, border, text size, bold, align, + Child, ⋯ (order, align, group, lock, duplicate); connectors: straight / elbow / curved, ends, colour, width, dash, label\nCtrl+C / X / V / D, Ctrl+G group, Ctrl+Z / Y, arrows nudge. Drop or paste pictures. Export: PNG (board or frame), SVG, Markdown outline" }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        if self.doc.objs.is_empty() && self.doc.conns.is_empty() { return vec![]; }
+        let mut v = vec![("mind.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())];
+        for o in self.doc.objs.iter().filter(|o| o.kind == Kind::Image) { if let Some(b) = self.imgs.get(&o.img) { v.push((format!("img/{}", o.img), b.to_vec())); } } v
+    }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        let rev = self.rev + 1; *self = Mind { rev, ..Mind::fresh() };
+        if let Some(d) = e.get("mind.json").and_then(|b| Doc::load(b)) { self.doc = d; }
+        for (k, b) in e { if let Some(id) = k.strip_prefix("img/").and_then(|n| n.parse::<u32>().ok()) { self.imgs.insert(id, Arc::new(b.clone())); } }
+        self.seen = self.doc.clone();
+    }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Mind { rev, ..Mind::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
-    fn commands(&self) -> Vec<(String, String)> { [("Add a note", "note"), ("Tidy the layout", "tidy"), ("Export canvas as SVG", "svg"), ("Export Markdown outline", "md"), ("Import Markdown outline", "import")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
-    fn run_command(&mut self, id: &str) { if let Some(t) = ["note", "tidy", "svg", "md", "import"].iter().find(|t| **t == id) { self.todo.push(t); } }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn outline_round_trip_and_layout() {
-        let src = "- Game\n  - Art\n    - Sprites\n  - Code\n- Later\n"; let d = Doc::from_outline(src); assert_eq!((d.items.len(), d.links.len()), (5, 3)); assert_eq!(d.outline(), src);
-        let at = |t: &str| d.items.iter().find(|i| i.text == t).unwrap(); assert!(at("Art").x > at("Game").x && at("Sprites").x > at("Art").x); assert!(at("Code").y > at("Art").y && at("Later").y > at("Code").y);
-        let mid = (at("Art").y + at("Code").y + at("Code").h) * 0.5; assert!((at("Game").y + at("Game").h * 0.5 - mid).abs() < 1.0);
-        let svg = d.svg(); assert!(svg.starts_with("<svg") && svg.matches("<line").count() == 3 && svg.contains(">Sprites</text>"));
-        let mut m = Mind::fresh(); m.run("note", pos2(0.0, 0.0)); m.run("child", pos2(0.0, 0.0)); m.run("sibling", pos2(0.0, 0.0)); assert_eq!((m.doc.items.len(), m.doc.links.len()), (3, 2)); m.run("delete", pos2(0.0, 0.0)); assert_eq!((m.doc.items.len(), m.doc.links.len()), (2, 1));
-    }
+    fn commands(&self) -> Vec<(String, String)> { [("Tidy the mind map", "tidy"), ("Fit the board in view", "fit"), ("Export board as PNG", "png"), ("Export board as SVG", "svg"), ("Export Markdown outline", "md"), ("Import an outline", "import")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if let Some(t) = ["tidy", "fit", "png", "svg", "md", "import"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
