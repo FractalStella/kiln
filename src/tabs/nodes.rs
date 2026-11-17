@@ -4,6 +4,7 @@ use super::*;
 use crate::texgen::{anim::{self, Graph, Ty, ADDABLE, OUT_ID, OUT_PORTS}, animenc::{self, Format}, ui::{self, PrevOpts, Preview, SharedGpu, FlipSettings}, Lab};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 use serde::{Deserialize, Serialize};
+use super::generate::{flip_settings, theme};
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(NodesTab::new(gpu, rs)) }
 
@@ -42,6 +43,20 @@ impl NodesTab {
     fn graph(&self) -> Option<Graph> { self.sel_tex.and_then(anim::store_get) }
     fn set_graph(&self, g: Option<Graph>) { if let Some(id) = self.sel_tex { anim::store_set(id, g); } }
 
+    fn export_menu(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, g: &Graph, id: u32) {
+        let name = cx.shared.texture(id).map(|t| t.name.clone()).unwrap_or_default(); let n = ui::slug(&name);
+        let Some(s) = self.sgpu.get(&self.lab, cx, id) else { return };
+        theme::section(ui, "Frames");
+        flip_settings(ui, &mut self.flip, &mut self.out_fps);
+        theme::section(ui, "Sprite sheet");
+        if ui.button("PNG…").on_hover_text("Every frame of one loop in a grid").clicked() { let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); ui::save_png(sh.w, sh.h, &px, &format!("{n}_sheet")); ui.close(); }
+        if ui.button("Add to the project").on_hover_text("As a new project texture (name_flipbook)").clicked() { let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); let nid = cx.shared.add_texture(&format!("{name}_flipbook"), sh.w, sh.h, px); self.status = format!("Added a {}x{} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0); ui.close(); }
+        theme::section(ui, "Animated image or video");
+        ui.horizontal_wrapped(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) { if ui.button(format!("{}…", f.label())).on_hover_text("One loop, transparent where the format allows").clicked() {
+            if let Some(m) = animenc::save_texture_anim(&self.gpu, &s, g, &n, self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = m; } ui.close(); } } });
+        theme::section(ui, "Engine");
+        if ui.button(format!("{} shader…", crate::unity::name())).on_hover_text("The animation as a shader for your game engine").clicked() { match g.godot_shader(&name) { Some(sh) => { let (ext, text) = match crate::unity::pipeline() { Some(p) => ("shader", crate::unity::shader::spatial(&sh, &n, p)), None => ("gdshader", sh) }; ui::save_text(&n, ext, &text); } None => self.status = "Graph has a cycle".into() } ui.close(); }
+    }
     fn editor(&mut self, ui: &mut egui::Ui, g: &mut Graph) -> bool {
         let mut changed = false; let t = self.t;
         let rect = if self.scene.is_positive() && self.fit_for == self.sel_tex { self.scene } else {
@@ -138,59 +153,47 @@ impl Tab for NodesTab {
         if self.sel_tex.is_none() { self.sel_tex = cx.shared.textures.first().map(|t| t.id); }
         let dt = ui.input(|i| i.stable_dt).min(0.1); if self.playing { self.t += dt * self.speed; ui.ctx().request_repaint(); }
         let mut graph = self.graph();
-        egui::Panel::left("nd_left").default_size(240.0).size_range(190.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
-            ui::section(ui, "1. Pick a texture", true, |ui| {
-                egui::ScrollArea::vertical().id_salt("nd_tex").max_height(260.0).show(ui, |ui| {
-                    for t in &cx.shared.textures { let has = anim::store_get(t.id).is_some(); if ui.selectable_label(self.sel_tex == Some(t.id), format!("{} ({}px){}", t.name, t.w, if has { "  [anim]" } else { "" })).clicked() { self.sel_tex = Some(t.id); self.sel_node = None; self.scene = Rect::ZERO; } }
-                    if cx.shared.textures.is_empty() { ui::hint(ui, "No textures yet - create one in Generate, Patterns or Paint."); }
-                });
-            });
-            ui::section(ui, "2. Start from a preset", true, |ui| {
-                egui::Grid::new("nd_presets").num_columns(2).show(ui, |ui| { for (i, (k, l)) in PRESETS.iter().enumerate() {
-                    if ui.add_enabled(self.sel_tex.is_some(), egui::Button::new(*l)).clicked() { graph = Some(Graph::preset(k)); self.set_graph(graph.clone()); self.scene = Rect::ZERO; self.sel_node = None; }
-                    if i % 2 == 1 { ui.end_row(); } } });
-                if ui.add_enabled(graph.is_some(), egui::Button::new("Remove animation")).clicked() { graph = None; self.set_graph(None); }
-            });
-            ui::hint(ui, "Wire value nodes into the Output node. Time drives everything; waves turn it into motion. Drag from an orange dot to a green dot; click a green dot to disconnect.");
-        }));
-        egui::Panel::right("nd_right").default_size(290.0).size_range(240.0..=360.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui::section(ui, "Live preview (GPU)", true, |ui| {
-                ui.horizontal_wrapped(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label("x"); ui.add(crate::theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05)); });
-                let src = self.sel_tex.and_then(|id| self.sgpu.get(&self.lab, cx, id));
-                if let Some(s) = &src { let side = ui.available_width().min(260.0); self.pv.show(ui, &self.rs, &self.lab, s, &PrevOpts { reps: 3, t: self.t, guides: false, ..Default::default() }, graph.as_ref(), side); } else { ui::hint(ui, "Pick a texture."); }
-                if let Some(g) = &graph { ui.label(egui::RichText::new("Output values").small()); let o = g.eval(self.t).as_array(); egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| { for (i, n) in OUT_PORTS.iter().enumerate() { ui.weak(*n); ui.label(format!("{:.3}", o[i])); ui.end_row(); } }); }
-            });
-            ui::section(ui, "3. Export", true, |ui| {
-                let name = self.sel_tex.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone())).unwrap_or_default();
-                ui.horizontal_wrapped(|ui| { ui.label("grid"); ui.add(crate::theme::drag_value(&mut self.flip.cols).range(1..=16)); ui.label("x"); ui.add(crate::theme::drag_value(&mut self.flip.rows).range(1..=16)); ui.label("px"); egui::ComboBox::from_id_salt("nd_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| { for n in [32, 64, 128, 256, 512] { ui.selectable_value(&mut self.flip.frame_px, n, n.to_string()); } }); });
-                ui.horizontal_wrapped(|ui| { ui.label("loop seconds"); ui.add(crate::theme::drag_value(&mut self.flip.duration).range(0.1..=30.0).speed(0.05)); });
-                if let (Some(g), Some(id)) = (&graph, self.sel_tex) {
-                    if let Some(s) = self.sgpu.get(&self.lab, cx, id) {
-                        if ui.button("Bake flipbook -> shared texture").clicked() { let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); let nid = cx.shared.add_texture(&format!("{name}_flipbook"), sh.w, sh.h, px); self.status = format!("Baked {}x{} flipbook (#{nid}) in {:.0} ms", sh.w, sh.h, t0.elapsed().as_secs_f64() * 1000.0); }
-                        if ui.button("Save sprite sheet PNG…").clicked() { let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration); let px = sh.read(&self.gpu); if let Some(p) = ui::save_png(sh.w, sh.h, &px, &format!("{}_sheet", ui::slug(&name))) { self.status = format!("Saved {p}"); } }
-                    }
-                    ui.horizontal_wrapped(|ui| { ui.label("fps"); ui.add(crate::theme::drag_value(&mut self.out_fps).range(1.0..=60.0));
-                        if let Some(s) = self.sgpu.get(&self.lab, cx, id) { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) { if ui.button(format!("Save {}…", f.label())).on_hover_text("One loop as a transparent animated image (frame px / loop seconds from above)").clicked() {
-                            if let Some(m) = animenc::save_texture_anim(&self.gpu, &s, g, &ui::slug(&name), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = m; } } } } });
-                    if ui.button(format!("Save {} shader…", crate::unity::name())).clicked() { match g.godot_shader(&name) { Some(s) => { let up = crate::unity::pipeline(); let n = ui::slug(&name); let (ext, text) = match up { Some(p) => ("shader", crate::unity::shader::spatial(&s, &n, p)), None => ("gdshader", s) }; if let Some(p) = ui::save_text(&n, ext, &text) { self.status = format!("Saved {p}"); } } None => self.status = "Graph has a cycle".into() } }
-                } else { ui::hint(ui, "Pick a preset first."); }
-                if !self.status.is_empty() { ui::hint(ui, &self.status); }
-            });
+        let mut exp = None; let mut preset: Option<&str> = None; let mut remove = false; let mut add: Option<Ty> = None; let mut pick_tex: Option<u32> = None;
+        let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, format!("{}{}", t.name, if anim::store_get(t.id).is_some() { "   · animated" } else { "" }))).collect();
+        let cur_name = self.sel_tex.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
+        let (has_tex, has_graph) = (self.sel_tex.is_some(), graph.is_some());
+        theme::top_bar(ui, "nodes", |ui| {
+            ui.label(egui::RichText::new("Animate").color(theme::BONE3));
+            egui::ComboBox::from_id_salt("nd_tex").width(180.0).selected_text(cur_name.as_deref().unwrap_or("- no texture -")).show_ui(ui, |ui| { for (id, n) in &texs { if ui.selectable_label(self.sel_tex == Some(*id), n).clicked() { pick_tex = Some(*id); } } })
+                .response.on_hover_text("The project texture this animation belongs to");
+            ui.add_space(6.0);
+            ui.add_enabled_ui(has_tex, |ui| { ui.menu_button("Presets", |ui| { ui.label(egui::RichText::new("Start from").small().color(theme::BONE3)); for (k, l) in PRESETS { if ui.button(*l).clicked() { preset = Some(k); ui.close(); } } }).response.on_hover_text("Replace the graph with a ready-made animation"); });
+            ui.add_enabled_ui(has_graph, |ui| { ui.menu_button("+ Add node", |ui| { for ty in ADDABLE { if ui.button(anim::ndef(*ty).label).clicked() { add = Some(*ty); ui.close(); } } }).response.on_hover_text("Add a node to the graph"); });
+        }, |ui| {
+            ui.add_enabled_ui(has_graph, |ui| { exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader")); });
+            theme::more_menu(ui, "Animation", |ui| { if ui.add_enabled(has_graph, egui::Button::new("Remove animation")).on_hover_text("The texture becomes static again").clicked() { remove = true; ui.close(); } });
+        });
+        if let Some(id) = pick_tex { self.sel_tex = Some(id); self.sel_node = None; self.scene = Rect::ZERO; graph = self.graph(); }
+        if let Some(k) = preset { graph = Some(Graph::preset(k)); self.set_graph(graph.clone()); self.scene = Rect::ZERO; self.sel_node = None; }
+        if remove { graph = None; self.set_graph(None); }
+        if let (Some(ty), Some(g)) = (add, graph.as_mut()) { let c = self.scene.center(); let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0); self.sel_node = Some(id); self.set_graph(Some(g.clone())); }
+        if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) { if graph.is_some() { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_menu(ui, cx, &g, id); }); } }
+        let w = ui.available_width();
+        egui::Panel::right("nd_right").default_size((w * 0.24).clamp(250.0, 320.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            theme::section(ui, "Preview");
+            let src = self.sel_tex.and_then(|id| self.sgpu.get(&self.lab, cx, id));
+            if let Some(s) = &src { let side = ui.available_width(); self.pv.show(ui, &self.rs, &self.lab, s, &PrevOpts { reps: 3, t: self.t, guides: false, ..Default::default() }, graph.as_ref(), side); } else { ui::hint(ui, "No texture yet."); }
+            ui.horizontal_wrapped(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label(egui::RichText::new("speed").color(theme::BONE3)); ui.add(theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05).suffix("×")); ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::BONE3)); });
+            if let Some(g) = &graph { ui.add_space(4.0); ui::section(ui, "Output values", false, |ui| { let o = g.eval(self.t).as_array(); egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| { for (i, n) in OUT_PORTS.iter().enumerate() { ui.weak(*n); ui.label(format!("{:.3}", o[i])); ui.end_row(); } }); }); }
+            ui.add_space(8.0); ui::hint(ui, "Wire value nodes into Output. Time drives everything; waves turn it into motion. Drag from an orange dot to a green dot; click a green dot to disconnect.");
         }); }));
-        egui::Panel::top("nd_tools").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            if let Some(g) = &mut graph { let mut add = None; ui.label(egui::RichText::new("Add").small().strong()); for ty in ADDABLE { if ui.small_button(anim::ndef(*ty).label).clicked() { add = Some(*ty); } }
-                if let Some(ty) = add { let c = self.scene.center(); let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0); self.sel_node = Some(id); self.set_graph(Some(g.clone())); }
-                if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } }
-                ui::hint(ui, "drag the header to move - Del removes - scroll/drag background to pan, ctrl+scroll zooms");
-            } else { ui::hint(ui, "Choose a texture and a preset to create an animation graph."); }
-        }); });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(crate::theme::PANEL_BG)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::PANEL_BG)).show(ui, |ui| {
+            if let Some(g) = &mut graph { if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } } }
             match graph.as_mut() {
-                Some(g) => { let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
-                None => { let r = ui.max_rect(); if self.sel_tex.is_some() { crate::theme::empty_state(ui, r, "Pick a preset", "Choose an animation on the left (Scroll, Water, Flicker...) or start Empty and wire your own.", &[]); }
-                    else { match crate::theme::empty_state(ui, r, "No texture to animate", "Make a texture first, then animate it here.", &["Generate one", "Draw a pattern", "Paint one"]) { Some(0) => crate::tabs::request_tab("generate"), Some(1) => crate::tabs::request_tab("patterns"), Some(2) => crate::tabs::request_tab("paint"), _ => {} } } }
+                Some(g) => {
+                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| ui.horizontal(|ui| { if ui.add(egui::Button::new("Fit view").min_size(vec2(0.0, 24.0))).on_hover_text("Show the whole graph").clicked() { self.scene = Rect::ZERO; }
+                        ui.label(egui::RichText::new("drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms").size(11.5).color(theme::BONE3)); }));
+                    let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
+                None => { let r = ui.max_rect(); if self.sel_tex.is_some() { match theme::empty_state(ui, r, "Animate this texture", "Start from a preset (more under Presets above) or an empty graph you wire yourself.", &["Scroll", "Water", "Empty graph"]) { Some(i) => { let k = ["scroll", "water", "empty"][i]; let g = Graph::preset(k); self.set_graph(Some(g)); self.scene = Rect::ZERO; } None => {} } }
+                    else { match theme::empty_state(ui, r, "No texture to animate", "Make a texture first, then animate it here.", &["Generate one", "Draw a pattern", "Paint one"]) { Some(0) => crate::tabs::request_tab("generate"), Some(1) => crate::tabs::request_tab("patterns"), Some(2) => crate::tabs::request_tab("paint"), _ => {} } } }
             }
         });
+        crate::tabs::flush_status(&mut self.status);
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         serde_json::to_vec_pretty(&Saved { graphs: anim::store_all(), selected: self.sel_tex, flip: Some(self.flip.clone()) }).map(|b| vec![("graphs.json".to_string(), b)]).unwrap_or_default()
