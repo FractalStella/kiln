@@ -35,6 +35,9 @@ pub struct Ext {
     #[serde(default)] pub groups: std::collections::BTreeMap<usize, crate::model::GroupProps>,
     /// Layer-to-bone attachments, global wind / gravity and cameras (see rig/scene.rs)
     #[serde(default)] pub scene: crate::rig::scene::Scene,
+    /// Live link to the .clip / .psd the rig was opened from (see sync.rs) and each imported node's path in that file
+    #[serde(default)] pub source: Option<super::sync::Source>,
+    #[serde(default)] pub src_keys: std::collections::BTreeMap<usize, String>,
     /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
     /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.

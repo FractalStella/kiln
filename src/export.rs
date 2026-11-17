@@ -646,6 +646,39 @@ func _process(_d: float) -> void:
 /// Does this .glb carry live screen effects (so the helper script is needed)?
 pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_fx") }
 /// The .glb needs the kiln_fx.gd runtime script: it carries screen effects or sounds.
+/// Post-import script for Rig 2D .glb files. Godot's glTF importer turns every blended material into "Alpha + depth pre-pass", which drops layers whose
+/// vertices move through blend shapes (mesh deform keys) and does not suit flat 2D layers: this switches them to plain Alpha and keeps Kiln's layer order with render priority.
+pub const RIG_IMPORT_SCRIPT: &str = r#"# Kiln Rig 2D: makes the layers of a Kiln .glb use plain Alpha transparency (Godot imports them as depth pre-pass, which hides deformed layers)
+# and keeps Kiln's layer order. Hooked up in <name>.glb.import (Import dock > Import Script); re-import the .glb after changing it.
+@tool
+extends EditorScenePostImport
+func _post_import(scene):
+	var meshes: Array = []
+	_collect(scene, meshes)
+	meshes.sort_custom(func(a, b): return a.mesh.get_aabb().get_center().z < b.mesh.get_aabb().get_center().z)
+	for i in meshes.size():
+		var mesh: Mesh = meshes[i].mesh
+		for s in mesh.get_surface_count():
+			var m = mesh.surface_get_material(s)
+			if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				if meshes.size() <= 256: m.render_priority = i - 128
+	return scene
+func _collect(n: Node, out: Array) -> void:
+	if n is MeshInstance3D and n.mesh: out.append(n)
+	for c in n.get_children(): _collect(c, out)
+"#;
+/// `<name>.glb.import` hooking up `script` (a res:// path): new when there is none, otherwise only an empty import script entry is filled in.
+/// None = leave the existing file alone (it already runs another script).
+pub fn rig_import_file(existing: Option<&str>, script: &str) -> Option<String> {
+    let line = format!("import_script/path=\"{script}\"");
+    match existing {
+        None => Some(format!("[remap]\n\nimporter=\"scene\"\n\n[params]\n\n{line}\n")),
+        Some(t) => { if t.contains(&line) { return None; }
+            if let Some(l) = t.lines().find(|l| l.starts_with("import_script/path=")) { return (l.trim() == "import_script/path=\"\"").then(|| t.replacen(l, &line, 1)); }
+            Some(if t.contains("[params]") { t.replacen("[params]\n", &format!("[params]\n\n{line}\n"), 1) } else { format!("{t}\n[params]\n\n{line}\n") }) }
+    }
+}
 pub fn glb_needs_script(bytes: &[u8]) -> bool { glb_has_fx(bytes) || bytes.windows(8).any(|w| w == b"kiln_sfx") }
 /// (exported clip name, sound events) of every Rig 2D clip; names match the glTF animations (the "-loop" suffix is dropped by Godot).
 fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> { doc.anims.iter().map(|a| (slug(&a.name), a.sfx.as_slice())).collect() }
@@ -670,4 +703,30 @@ pub fn res_path(dir: &std::path::Path) -> String {
     match dir.ancestors().find(|a| a.join("project.godot").exists()) {
         Some(root) => { let rel = dir.strip_prefix(root).unwrap_or(std::path::Path::new("")).to_string_lossy().replace('\\', "/"); if rel.is_empty() { "res://".into() } else { format!("res://{rel}") } }
         None => format!("res://{}", dir.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string())) }
+}
+
+#[cfg(test)]
+mod deform_godot {
+    /// Writes a tiny rig with mesh-deform (ffd) keys to $KILN_OUT/deform.glb (one free layer, one skinned layer) for the Godot check.
+    #[test] #[ignore] fn dump_deform_glb() {
+        use crate::{doc::*, gpu::*, model::Blend, rig::*};
+        let Ok(out) = std::env::var("KILN_OUT") else { return };
+        let g = crate::gpu::blend_test::test_gpu().expect("gpu");
+        let mut doc = Doc { width: 400, height: 400, nodes: vec![], roots: vec![], notes: vec![], bones: vec![], anims: vec![], next_id: 100, ext: Default::default(), fx: Default::default() };
+        doc.bones.push(Bone { id: 1, name: "b".into(), parent: None, x: -50.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, len: 100.0, phys: Default::default() });
+        for (i, name) in ["free", "skinned"].iter().enumerate() {
+            let (w, h) = (64u32, 64u32); let px = vec![200u8; (w * h * 4) as usize];
+            let mut ld = LayerData { w, h, pivot: [0.5, 0.5], src: [0.0, 0.0, w as f32, h as f32], blend: Blend::Normal, tint: [1.0; 3], color: GpuTex::rgba8(&g, w, h, &px), geo: LayerGeo::new(&g, 2, 2), masks: vec![], clip: None,
+                mesh: Mesh { cols: 2, rows: 2, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &px) };
+            ld.rebuild_geo(&g);
+            doc.nodes.push(Node { name: name.to_string(), parent: None, hidden: false, xf: Xf { x: i as f32 * 100.0 - 50.0, ..Default::default() }, kind: Kind::Layer(ld) }); doc.roots.push(i);
+        }
+        doc.auto_bind(1, &[1], 2.0);
+        let mut a = Anim::new(5, "wobble"); a.length = 1.0;
+        for id in 0..2 { let n = 9 * 2; let tr = a.nodes.entry(id).or_default();
+            tr.ffd = vec![VKey { t: 0.0, v: vec![0.0; n], e: Ease::Linear }, VKey { t: 0.5, v: (0..n).map(|k| if k == 8 { 40.0 } else { 0.0 }).collect(), e: Ease::Linear }, VKey { t: 1.0, v: vec![0.0; n], e: Ease::Linear }]; }
+        doc.anims.push(a);
+        let (_, bytes, note) = super::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("{note}");
+        std::fs::write(format!("{out}/deform.glb"), &bytes).unwrap();
+    }
 }

@@ -92,6 +92,10 @@ impl Rig2d {
                     ui.label(RichText::new("Draw").small().color(theme::BONE3));
                     ui.checkbox(&mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
                     ui.checkbox(&mut self.show_mesh, "Mesh wireframe of the selection");
+                    ui.checkbox(&mut self.qa.show_names, "Bone names");
+                    ui.separator(); ui.label(RichText::new("Posing").small().color(theme::BONE3));
+                    ui.checkbox(&mut self.qa.ik, "IK drag").on_hover_text("Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
+                    ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::BONE3));
                     if ui.checkbox(&mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
                     if ui.checkbox(&mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }

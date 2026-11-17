@@ -38,8 +38,11 @@ impl Rig2d {
     pub(super) fn mesh_drag_move(&mut self, m: &MDrag, w: V2) {
         let (dx, dy) = (w[0] - m.w0[0], w[1] - m.w0[1]); let mut v = m.base.clone();
         for (i, k) in m.wts.iter().enumerate() { if *k != 0.0 { let j = m.jinv.get(i).copied().unwrap_or([1.0, 0.0, 0.0, 1.0]); v[i * 2] += (j[0] * dx + j[2] * dy) * k; v[i * 2 + 1] += (j[1] * dx + j[3] * dy) * k; } }
-        let (time, aid) = (self.t, self.anim);
-        if let Some(doc) = self.doc.as_mut() { if m.animate { if let Some(a) = aid.and_then(|aid| doc.anims.iter_mut().find(|a| a.id == aid)) { set_vkey(&mut a.nodes.entry(m.node).or_default().ffd, time, v); } } else if let Some(l) = doc.layer_mut(m.node) { l.mesh.off = v; } }
+        let (time, aid, rest0) = (self.t, self.anim, self.qa.rest_key);
+        if let Some(doc) = self.doc.as_mut() { if m.animate { if let Some(a) = aid.and_then(|aid| doc.anims.iter_mut().find(|a| a.id == aid)) { let tr = &mut a.nodes.entry(m.node).or_default().ffd;
+            // "Rest at 0": the first deform key later than 0 s also keys the Setup shape (no offset) at 0 s
+            if rest0 && time > 1e-4 && tr.is_empty() { set_vkey(tr, 0.0, vec![0.0; v.len()]); }
+            set_vkey(tr, time, v); } } else if let Some(l) = doc.layer_mut(m.node) { l.mesh.off = v; } }
         bump_rev(); self.dirty = true;
     }
     pub(super) fn mesh_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
@@ -76,12 +79,14 @@ impl Rig2d {
         if self.tool != Tool::Weights { return; } let Sel::Node(id) = self.sel else { return };
         let Some(doc) = &self.doc else { return }; if doc.layer(id).is_none() || doc.bones.is_empty() { return; }
         let ids: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
+        let last: Vec<u32> = self.qa.last_bones.iter().copied().filter(|b| ids.contains(b)).collect();
+        if let Some(b) = last.first().filter(|b| doc.layer(id).is_some_and(|l| l.bind.is_none()) && self.wp_bone != Some(**b)) { self.wp_bone = Some(*b); }
         if self.wp_bone.map_or(true, |b| !ids.contains(&b)) {
             // start with the bone closest to the layer (not simply the first bone)
             let c = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| { let n = v.len().max(1) as f32; [v.iter().map(|p| p[0]).sum::<f32>() / n, v.iter().map(|p| p[1]).sum::<f32>() / n] });
             let near = c.and_then(|c| ids.iter().copied().filter_map(|b| self.bone_ends(b).map(|(h, t, _)| (b, ((h[0] + t[0]) / 2.0 - c[0]).hypot((h[1] + t[1]) / 2.0 - c[1])))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0));
             self.wp_bone = Some(near.unwrap_or(ids[0])); }
-        if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in tg { d.auto_bind(t, &ids, sh); } } bump_rev(); self.status = format!("Weights: skinned the layer to {} bones with automatic weights - paint to refine", ids.len()); self.commit(); }
+        if !doc.layer(id).is_some_and(|l| l.bind.is_some()) { let set = if last.is_empty() { &ids } else { &last }; let sh = self.sharp; let tg = self.bind_targets(id); if let Some(d) = self.doc.as_mut() { for t in tg { d.auto_bind(t, set, sh); } } bump_rev(); self.status = format!("Weights: skinned the layer to {} bone(s) with automatic weights - paint to refine (Ctrl = remove)", set.len()); self.commit(); }
     }
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let clip = painter.clip_rect();
@@ -98,14 +103,15 @@ impl Rig2d {
         m.indices = tris.iter().copied().collect(); painter.add(egui::Shape::mesh(m));
         let name = doc.bones.iter().find(|b| b.id == bone).map_or("?", |b| b.name.as_str());
         if let Some((h, t, _)) = self.bone_ends(bone) { let (a, b) = (self.w2s(origin, h), self.w2s(origin, t)); painter.line_segment([a, b], Stroke::new(7.0, Color32::from_rgba_unmultiplied(255, 214, 80, 200))); painter.circle_filled(a, 5.0, Color32::WHITE); }
-        hint(&format!("Weights · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", ["add", "subtract", "smooth"][self.wp_mode as usize % 3], self.wp_radius, self.wp_strength));
+        hint(&format!("Weights · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", { let m = if (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2 { 1 - self.wp_mode } else { self.wp_mode }; ["add", "subtract", "smooth"][m as usize % 3] }, self.wp_radius, self.wp_strength));
     }
     /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`); screen-space radius.
     pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
         let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
         let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()) else { return };
         let screen: Vec<Pos2> = verts.iter().map(|q| self.w2s(origin, *q)).collect();
-        let (r, strength, mode, curve, cap) = (self.wp_radius.max(2.0), self.wp_strength, self.wp_mode, self.x.soft_curve, self.qa.wp_cap.clamp(0.01, 1.0));
+        let inv = (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2;   // Ctrl: the opposite of the picked mode (add <-> remove)
+        let (r, strength, mode, curve, cap) = (self.wp_radius.max(2.0), self.wp_strength, if inv { 1 - self.wp_mode } else { self.wp_mode }, self.x.soft_curve, self.qa.wp_cap.clamp(0.01, 1.0));
         let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { return };
         let mut adj: Vec<Vec<usize>> = vec![vec![]; verts.len()];
         if mode == 2 { for t in l.tris().chunks_exact(3) { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { let (a, b) = (a as usize, b as usize); if a < adj.len() && b < adj.len() { if !adj[a].contains(&b) { adj[a].push(b); } if !adj[b].contains(&a) { adj[b].push(a); } } } } }
@@ -196,7 +202,7 @@ impl Rig2d {
             if bones.is_empty() { ui.weak("Draw bones first (B in Setup)."); return; }
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
             egui::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
-            for (m, l, tip) in [(0u8, "Add", "More influence of this bone"), (1, "Remove", "Less influence of this bone"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
+            for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
             ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
             ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
             if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");

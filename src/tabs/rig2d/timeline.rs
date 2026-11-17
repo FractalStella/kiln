@@ -68,7 +68,7 @@ impl Rig2d {
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
         let typing = ui.ctx().text_edit_focused(); self.multi.tl_hover = ui.ui_contains_pointer();
         if !typing {
-            let (ctrl_a, all, copy, paste) = ui.ctx().input(|i| (i.modifiers.command && i.key_pressed(egui::Key::A), i.modifiers.shift, i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(egui::Key::C)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || (i.modifiers.command && i.key_pressed(egui::Key::V))));
+            let (ctrl_a, all, copy, paste) = ui.ctx().input(|i| (i.modifiers.command && i.key_pressed(egui::Key::A), i.modifiers.shift, (!i.modifiers.shift && i.events.iter().any(|e| matches!(e, egui::Event::Copy))) || (i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::C)), (!i.modifiers.shift && i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) || (i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::V))));
             if ctrl_a && self.multi.tl_hover { self.select_all_keys(all); } if copy { self.copy_keys_cmd(); } if paste { self.paste_keys_cmd(); }
         }
         ui.horizontal(|ui| {
@@ -89,6 +89,8 @@ impl Rig2d {
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             if ui.button("Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
+            if ui.button("Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
+            egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
             ui.checkbox(&mut self.qa.rest_key, "Rest at 0").on_hover_text("Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
             if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }

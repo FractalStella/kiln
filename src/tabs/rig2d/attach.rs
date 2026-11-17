@@ -65,7 +65,7 @@ impl Rig2d {
             if state == 2 && pick != 2 { for l in &layers { if let Some(x) = self.doc.as_mut().and_then(|d| d.layer_mut(*l)) { x.bind = None; } } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             match pick {
                 1 => { let b = self.nearest_bone(id).unwrap_or(bones[0].0); self.attach_nodes(&[id], Some(Attach { bone: b, ..Default::default() })); }
-                2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let picked = self.sel_items().1; let set: Vec<u32> = if !picked.is_empty() { picked } else if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
+                2 => { let all: Vec<u32> = bones.iter().map(|b| b.0).collect(); let picked: Vec<u32> = { let p = self.sel_items().1; if p.is_empty() { self.qa.last_bones.iter().copied().filter(|b| all.contains(b)).collect() } else { p } }; let set: Vec<u32> = if !picked.is_empty() { picked } else if self.bind_set.is_empty() { all.clone() } else { all.iter().copied().filter(|b| self.bind_set.contains(b)).collect() }; let set = if set.is_empty() { all } else { set };
                     let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { d.auto_bind(*l, &set, sh); } } self.status = crate::pl(format!("Skinned {} layer(s) to {} bone(s) with automatic weights: refine with the Weights tool (W)", layers.len(), set.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
                 _ => {}
             }

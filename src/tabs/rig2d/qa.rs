@@ -14,8 +14,17 @@ pub struct Qa {
     /// first key of a channel at t > 0 also keys the rest value at 0 s (Moho-style frame 0)
     pub rest_key: bool,
     pub(super) nudge: Option<(String, Instant, Option<Mode>)>,
+    /// bones selected most recently: skinning a layer picked after them uses only these
+    pub last_bones: Vec<u32>,
+    /// Animate: dragging a bone bends its chain to follow the mouse (IK); `ik_full` = up to the root bone instead of bone + parent
+    pub ik: bool, pub ik_full: bool,
+    pub show_names: bool,
+    /// playback speed (1 = real time)
+    pub speed: f32,
+    pub pose_clip: super::qol::PoseClip,
+    pub(super) sync: super::sync::SyncState,
 }
-impl Default for Qa { fn default() -> Self { Self { wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None } } }
+impl Default for Qa { fn default() -> Self { Self { wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None, last_bones: vec![], sync: Default::default(), ik: false, ik_full: false, show_names: false, speed: 1.0, pose_clip: vec![] } } }
 
 impl Rig2d {
     /// A message shown big on the canvas for a few seconds (and in the status bar); `switch` adds a button that changes mode.

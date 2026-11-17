@@ -32,4 +32,4 @@ pub struct ImpDoc { pub width: u32, pub height: u32, pub nodes: Vec<ImpNode>, pu
 
 #[derive(Clone, Copy, Debug)]
 pub struct ImportOpts { pub hidden: bool, pub paper: bool, pub masks: bool, pub clip: bool }
-impl Default for ImportOpts { fn default() -> Self { Self { hidden: false, paper: false, masks: true, clip: true } } }
+impl Default for ImportOpts { fn default() -> Self { Self { hidden: true, paper: false, masks: true, clip: true } } }

@@ -6,7 +6,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mute
 use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
- mod attach; mod chain; mod qa; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
+ mod attach; mod chain; mod qa; mod sync; mod qol; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
  mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod images; mod chrome; mod multi; mod inspector; mod canvasbar;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole, Text }
@@ -15,7 +15,7 @@ use crate::theme;
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Sel { None, Node(Id), Bone(u32) }
 enum Drag {
     Pan, Move { t: Target, w0: V2, x0: f32, y0: f32, pw: Aff }, Rot { t: Target, rot0: f32, a0: f32 }, Scale { t: Target, sx0: f32, sy0: f32, d0: f32 },
-    BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneSpin { id: u32, rot0: f32, a0: f32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
+    BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneSpin { id: u32, rot0: f32, a0: f32 }, Ik { id: u32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
      Mesh(meshui::MDrag), Paint, Key, Ext, Group(selection::GroupDrag), Band, Pivot { id: Id, w: V2 },
 }
 
@@ -57,7 +57,7 @@ impl Rig2d {
         match res {
             Ok(imp) => {
                 let t1 = std::time::Instant::now();
-                let doc = Doc::from_import(&self.gpu, imp);
+                let mut doc = Doc::from_import(&self.gpu, imp); sync::link(&mut doc, &path);
                 let (mut l, mut g) = (0, 0); for n in &doc.nodes { match n.kind { Kind::Layer(_) => l += 1, Kind::Group { .. } => g += 1 } }
                 self.status = format!("{} - {}×{} px, {} layers, {} groups · imported in {:.0} ms, uploaded in {:.0} ms{}", path.file_name().unwrap_or_default().to_string_lossy(), doc.width, doc.height, l, g, (t1 - t0).as_secs_f64() * 1000.0, t1.elapsed().as_secs_f64() * 1000.0, if doc.notes.is_empty() { String::new() } else { crate::pl(format!(" · {} note(s)", doc.notes.len())) });
                 self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot());
@@ -302,13 +302,16 @@ impl Rig2d {
             for (n, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9].into_iter().enumerate() { if k(key) && self.quick_switch(n + 1) { break; } }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { if ctx.input(|i| i.modifiers.shift) { self.key_all(); } else { self.key_selected(); } }
             if k(egui::Key::Delete) || k(egui::Key::Backspace) { if self.xkey_delete() {} else { self.delete_pressed(); } }
-            if k(egui::Key::R) { self.begin_reparent(); }
+            if k(egui::Key::R) && !ctx.input(|i| i.modifiers.shift) { self.begin_reparent(); }
+            self.qol_keys(ctx);
             if k(egui::Key::Escape) { if self.qa.reparent.take().is_some() { self.status = "Re-parent cancelled".into(); } else if self.sc.cam_view { self.sc.cam_view = false; self.dirty = true; } else if self.ext_cancel() {} else if self.tool == Tool::Bone && matches!(self.sel, Sel::Bone(_)) { self.sel_only(Sel::None); self.status = "Chain ended: the next bone you draw starts a new root (Esc again leaves the Bone tool)".into(); } else if self.tool != Tool::Select { self.tool = Tool::Select } else { self.sel = Sel::None } }
         }
         self.space = ctx.input(|i| i.key_down(egui::Key::Space));
         fx_layers::tick(self, ctx);
-        { let posing = matches!(self.drag, Some(Drag::BoneHead { .. } | Drag::BoneTail { .. } | Drag::BoneSpin { .. } | Drag::Move { t: Target::Bone(_), .. } | Drag::Rot { t: Target::Bone(_), .. })); let want = self.x.phys_on && !posing; if crate::rig::phys::enabled() != want { crate::rig::phys::set_enabled(want); self.dirty = true; }
+        { let posing = matches!(self.drag, Some(Drag::BoneHead { .. } | Drag::BoneTail { .. } | Drag::BoneSpin { .. } | Drag::Ik { .. } | Drag::Move { t: Target::Bone(_), .. } | Drag::Rot { t: Target::Bone(_), .. })); let want = self.x.phys_on && !posing; if crate::rig::phys::enabled() != want { crate::rig::phys::set_enabled(want); self.dirty = true; }
           crate::rig::phys::set_pose_test(if self.pose_t() < 0.0 { self.wp_bone.map(|b| (b, self.x.wp_bend)) } else { None }); }
+        if let Some(b) = Some(self.sel_items().1).filter(|b| !b.is_empty()) { self.qa.last_bones = b; } else if self.sel == Sel::None { self.qa.last_bones.clear(); }
+        self.sync_tick(ctx);
         self.weights_prepare(); self.drive_tick();
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
 
@@ -389,7 +392,7 @@ impl Rig2d {
     }
     fn toggle_play(&mut self) { self.playing = !self.playing; if self.playing { if self.cur_anim().is_some_and(|a| self.t >= a.length - 1e-4) { self.t = 0.0; } if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, self.t - 1e-4, self.t, a.length); } } else { crate::sfx::play::stop(); } self.dirty = true; }
     fn advance(&mut self, dt: f32) {
-        let (len, looping) = self.cur_anim().map_or((0.0, true), |a| (a.length, a.looping)); let from = self.t; self.t += dt;
+        let (len, looping) = self.cur_anim().map_or((0.0, true), |a| (a.length, a.looping)); let from = self.t; self.t += dt * self.qa.speed;
         if len > 0.0 && self.t >= len { if looping { self.t %= len; } else { self.t = len; self.playing = false; } }
         if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, from, self.t, len); }
     }
@@ -470,7 +473,7 @@ impl Rig2d {
         if self.tool == Tool::Weights { if let Some(p) = resp.hover_pos().or(ptr) { painter.circle_stroke(p, self.wp_radius, Stroke::new(1.5, accent())); } }
         if let Some(Drag::BoneDraw { head, tail, parent }) = &self.drag { painter.line_segment([self.w2s(origin, *head), self.w2s(origin, *tail)], Stroke::new(2.0, accent())); self.chain_anchor_overlay(&painter, origin, *parent, Some(self.w2s(origin, *head))); }
         else if self.tool == Tool::Bone && self.drag.is_none() { if let Sel::Bone(b) = self.sel { if !self.multi.mods.alt { self.chain_anchor_overlay(&painter, origin, Some(b), resp.hover_pos()); } } }
-        fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
+        self.bone_labels(&painter, origin); fx_layers::light_overlay(self, &painter, origin); self.drive_canvas_overlay(&painter, origin); self.selection_overlay(&painter, origin);
         let _ = pose;
         self.ext_overlay(&painter, origin, resp.hover_pos()); self.x2_overlay(&painter, origin); self.camera_overlay(&painter, origin); self.text_overlay(ui, &painter, origin);
         if let Some(Drag::Pivot { w, .. }) = &self.drag { let p = self.w2s(origin, *w); painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::EMBER_HI)); painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::EMBER_HI)); painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::EMBER_HI)); }
@@ -527,6 +530,7 @@ impl Rig2d {
                     },
                     Sel::Bone(id) => if let (false, Some((h, t, _))) = (self.bone_locked(id), self.bone_ends(id)) {
                         let (hs, ts) = (self.w2s(origin, h), self.w2s(origin, t));
+                        if (p - ts).length() < 10.0 && self.qa.ik && self.mode == Mode::Animate { self.drag = Some(Drag::Ik { id }); return; }
                         if (p - ts).length() < 10.0 { self.drag = Some(Drag::BoneTail { id, rot0: self.cur_val(Target::Bone(id), Chan::Rot), a0: (w[1] - h[1]).atan2(w[0] - h[0]) }); return; }
                         if (p - hs).length() < 10.0 { self.drag = Some(Drag::BoneHead { id }); return; }
                     },
@@ -534,7 +538,7 @@ impl Rig2d {
                 }
                 // grab a bone anywhere along its body: drag rotates it around its base (Alt+drag moves it)
                 if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel_only(Sel::Bone(b));
-                    if let Some((h, _, _)) = self.bone_ends(b) { self.drag = Some(if self.multi.mods.alt { Drag::BoneHead { id: b } } else { Drag::BoneSpin { id: b, rot0: self.cur_val(Target::Bone(b), Chan::Rot), a0: (w[1] - h[1]).atan2(w[0] - h[0]) } }); }
+                    if let Some((h, _, _)) = self.bone_ends(b) { self.drag = Some(if self.multi.mods.alt { Drag::BoneHead { id: b } } else if self.qa.ik && self.mode == Mode::Animate { Drag::Ik { id: b } } else { Drag::BoneSpin { id: b, rot0: self.cur_val(Target::Bone(b), Chan::Rot), a0: (w[1] - h[1]).atan2(w[0] - h[0]) } }); }
                     return; } }
                 if let Some(cid) = self.camera_hit(origin, p) { self.sel = Sel::Node(cid); self.begin_move(Target::Node(cid), w); return; }
                 if let Some(id) = self.pick(w) {
@@ -567,6 +571,7 @@ impl Rig2d {
                     if self.mode == Mode::Setup { let len = (w[0] - h[0]).hypot(w[1] - h[1]) / wm[0].hypot(wm[1]).max(1e-6); if let Some(b) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|b| b.id == *id)) { b.len = len.max(2.0); } self.dirty = true; self.refresh_pose(); } }
             }
             Drag::BoneSpin { id, rot0, a0 } => { if let Some((h, _, _)) = self.bone_ends(*id) { let a = (w[1] - h[1]).atan2(w[0] - h[0]); self.set_chan(Target::Bone(*id), Chan::Rot, rot0 + wrap_deg((a - a0).to_degrees())); } }
+            Drag::Ik { id } => self.ik_drag(*id, w),
             Drag::BoneDraw { .. } => {}
             Drag::Mesh(m) => self.mesh_drag_move(m, w),
             Drag::Paint => self.paint_weights(origin, p),
@@ -605,7 +610,10 @@ impl Rig2d {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
-                        files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));   // the model with the helper script attached: drag it into a scene
+                        files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));
+                        // plain Alpha instead of Godot's depth pre-pass (deformed layers vanished with it): post-import script + the .glb.import entry that runs it
+                        { let res = export::res_path(&dir); let script = format!("{}/kiln_rig_import.gd", res.trim_end_matches('/')).replace("res:/kiln", "res://kiln"); files.push(("kiln_rig_import.gd".to_string(), export::RIG_IMPORT_SCRIPT.as_bytes().to_vec()));
+                          let imp = dir.join(format!("{name}.import")); let cur = std::fs::read_to_string(&imp).ok(); if let Some(t) = export::rig_import_file(cur.as_deref(), &script) { files.push((format!("{name}.import"), t.into_bytes())); } }   // the model with the helper script attached: drag it into a scene
                         let mut done = vec![]; for (n, b) in &files { if let Some(d) = dir.join(n).parent() { let _ = std::fs::create_dir_all(d); } match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
                         Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note)) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
@@ -650,7 +658,7 @@ impl RigSnap {
 impl Tab for Rig2d {
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
-    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
+    fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      IK (Overlays menu, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }

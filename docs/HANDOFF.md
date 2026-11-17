@@ -107,3 +107,13 @@ Visual identity (owner's words: chimney, red bricks, glowing embers from below, 
   short_text, start/end/voting dates, joined, ranked, no_ai, featured, hue) = one request. NSFW/theme/host/banner need each jam page:
   read on select or "Check shown" (max 40, serial via `get`'s gate), cached in `<data>/jams/browse.json` + `browse_img/ID.png`;
   list reloads when older than 3 h. NSFW before checking = guess from title/short text only.
+
+## Added 2026-11-17: Rig 2D sync + Godot deform fix + Moho/Spine QoL (0.11.0)
+- Live source sync (`rig2d/sync.rs`): `Ext.source` (path + mtime) and `Ext.src_keys` (node -> path in the file); mtime polled ~1 s,
+  re-import matched by path keys, new layers inserted above their file neighbour, resized skinned layers re-skinned automatically.
+- Hidden layers import by default; Ctrl inverts the weight brush; skinning uses the last selected bone(s) (`qa.last_bones`).
+- Godot: Rig 2D export writes `kiln_rig_import.gd` + hooks it in `<name>.glb.import` (`export::rig_import_file`): Godot imports
+  BLEND materials as Alpha + depth pre-pass, which hid layers deformed by blend shapes. Script sets plain Alpha + render priority.
+  Verified headless (blend shapes play; materials end as TRANSPARENCY_ALPHA). `dump_deform_glb` (ignored test) writes a sample.
+- Deform keys get the "Rest at 0" key too. QoL (`rig2d/qol.rs`): IK drag (Overlays > Posing), Ctrl+Shift+C/V pose, Shift+R reset to
+  Setup, arrows / Shift+arrows / Home / End, playback speed, bone names, Clean up keys. IK and shortcuts not hand tested.
