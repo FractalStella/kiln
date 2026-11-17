@@ -1,172 +1,253 @@
-//! Scribe: a document editor. The text is Markdown; the page on the right shows it laid out, with the page header and footer.
-//! Exports Markdown and a print-ready HTML page (print it to PDF from any browser; the header and footer repeat on every sheet).
-use super::md;
+//! Scribe: a word processor (Google Docs / Word). The document is edited on its pages: styles, fonts, colours, lists, tables,
+//! pictures, links, page setup, header/footer and page numbers. Saves inside the project; exports Word (.docx), a print-ready
+//! web page (print it to PDF), Markdown and plain text; opens .docx, Markdown and text files. Old Markdown documents convert on load.
+#[path = "rich/mod.rs"] pub mod rich;
+#[allow(unused_imports)] use super::md;
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
-use eframe::egui::{self, vec2, Color32};
-use serde::{Deserialize, Serialize};
+use eframe::egui::{self, vec2, Color32, RichText};
+use rich::{convert, doc::*, docx, editor::Editor};
 use std::collections::HashMap;
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-struct Doc { title: String, header: String, footer: String, text: String, page_numbers: bool }
-pub struct Scribe { doc: Doc, seen: Doc, rev: u64, /** 0 write, 1 split, 2 page */ view: u8, /** selection in characters */ sel: Option<std::ops::Range<usize>>, todo: Vec<&'static str>,
-    /** outline panel on the left */ outline: bool, /** put the cursor at this character (an outline click) */ jump: Option<usize> }
-pub fn new() -> Box<dyn Tab> { Box::new(Scribe { doc: Doc::default(), seen: Doc::default(), rev: 0, view: 1, sel: None, todo: vec![], outline: true, jump: None }) }
-/// The headings of a Markdown text as (level, text, character index of the line), skipping ``` code blocks.
-fn headings(text: &str) -> Vec<(u8, String, usize)> {
-    let (mut out, mut at, mut code) = (vec![], 0usize, false);
-    for line in text.split('\n') {
-        let t = line.trim_start(); if t.starts_with("```") { code = !code; }
-        let l = t.bytes().take_while(|b| *b == b'#').count(); if !code && (1..=6).contains(&l) && t[l..].starts_with(' ') && !t[l..].trim().is_empty() { out.push((l as u8, t[l..].trim().to_string(), at)); }
-        at += line.chars().count() + 1;
-    }
-    out
+pub struct Scribe { ed: Editor, todo: Vec<&'static str>, outline: bool, link: (String, String) }
+pub fn new() -> Box<dyn Tab> { Box::new(Scribe { ed: Editor::new(Doc::default()), todo: vec![], outline: true, link: (String::new(), String::new()) }) }
+
+const COLOURS: [[u8; 3]; 12] = [[28, 28, 28], [96, 96, 96], [160, 160, 160], [196, 64, 40], [214, 120, 30], [196, 160, 20], [60, 140, 70], [30, 130, 140], [40, 90, 190], [110, 70, 180], [180, 60, 130], [255, 255, 255]];
+const MARKS: [[u8; 3]; 6] = [[255, 240, 120], [190, 240, 160], [170, 220, 255], [255, 200, 220], [255, 210, 160], [225, 210, 255]];
+
+/// Bring an older document up to date: Scribe used to keep Markdown text.
+fn upgrade(mut d: Doc) -> Doc {
+    if !d.text.trim().is_empty() && d.blocks.iter().all(|b| matches!(b, Block::Para(p) if p.is_empty())) { d.blocks = convert::from_markdown(&std::mem::take(&mut d.text)); }
+    d.text.clear(); d.normalize(); d
 }
 
-fn byte_at(s: &str, ch: usize) -> usize { s.char_indices().nth(ch).map_or(s.len(), |(i, _)| i) }
 impl Scribe {
-    /// Put `pre` and `post` around the selection (or at the cursor).
-    fn wrap(&mut self, pre: &str, post: &str) {
-        let n = self.doc.text.chars().count(); let r = self.sel.clone().unwrap_or(n..n); let (a, b) = (byte_at(&self.doc.text, r.start), byte_at(&self.doc.text, r.end));
-        self.doc.text.insert_str(b, post); self.doc.text.insert_str(a, pre);
-    }
-    /// Start the cursor's line with `prefix`, replacing a heading mark that is already there.
-    fn line_prefix(&mut self, prefix: &str) {
-        let n = self.doc.text.chars().count(); let at = byte_at(&self.doc.text, self.sel.clone().map_or(n, |r| r.start)); let start = self.doc.text[..at].rfind('\n').map_or(0, |i| i + 1);
-        let rest = &self.doc.text[start..]; let old = if prefix.starts_with('#') { rest.bytes().take_while(|b| *b == b'#').count() } else { 0 }; let old = if old > 0 && rest[old..].starts_with(' ') { old + 1 } else { 0 };
-        self.doc.text.replace_range(start..start + old, prefix);
-    }
-    fn html(&self) -> String {
-        let d = &self.doc; let title = if d.title.trim().is_empty() { "Document" } else { d.title.trim() };
-        format!("<!doctype html><html><head><meta charset=\"utf-8\"><title>{t}</title><style>\nbody{{font:12pt/1.55 Georgia,serif;color:#1c1c1c;max-width:42em;margin:3em auto;padding:0 1.5em}}\nh1,h2,h3,h4{{font-family:Helvetica,Arial,sans-serif;line-height:1.2}}\npre,code{{background:#f0efec;font-size:.9em}}pre{{padding:.8em;overflow:auto}}blockquote{{border-left:3px solid #bbb;margin-left:0;padding-left:1em;color:#555}}\n.hd,.ft{{color:#777;font:9pt Helvetica,Arial,sans-serif}}.hd{{border-bottom:1px solid #ccc;padding-bottom:.4em;margin-bottom:2em}}.ft{{border-top:1px solid #ccc;padding-top:.4em;margin-top:2em}}\n@media print{{body{{margin:0 auto}}.hd{{position:fixed;top:0;left:0;right:0}}.ft{{position:fixed;bottom:0;left:0;right:0}}main{{margin:3em 0}}}}\n</style></head><body>\n{hd}<main>\n{body}</main>\n{ft}</body></html>\n",
-            t = md::esc(title), hd = if d.header.trim().is_empty() { String::new() } else { format!("<div class=\"hd\">{}</div>\n", md::esc(d.header.trim())) }, body = md::to_html(&md::parse(&d.text)),
-            ft = if d.footer.trim().is_empty() { String::new() } else { format!("<div class=\"ft\">{}</div>\n", md::esc(d.footer.trim())) })
-    }
-    fn file_name(&self, ext: &str) -> String { let n: String = self.doc.title.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect(); format!("{}.{ext}", if n.is_empty() { "document" } else { &n }) }
+    fn file_name(&self, ext: &str) -> String { let n: String = self.ed.doc.title.trim().chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect(); format!("{}.{ext}", if n.is_empty() { "document" } else { &n }) }
     fn run(&mut self, what: &str) {
+        let d = &self.ed.doc;
         match what {
-            "h1" => self.line_prefix("# "), "h2" => self.line_prefix("## "), "h3" => self.line_prefix("### "), "list" => self.line_prefix("- "), "num" => self.line_prefix("1. "), "quote" => self.line_prefix("> "),
-            "bold" => self.wrap("**", "**"), "italic" => self.wrap("*", "*"), "code" => self.wrap("`", "`"),
-            "md" => { let (name, bytes) = (self.file_name("md"), self.doc.text.clone().into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export Markdown").add_filter("Markdown", &["md"]).set_file_name(name), bytes); }
-            "html" => { let (name, bytes) = (self.file_name("html"), self.html().into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export HTML (print it to PDF from a browser)").add_filter("Web page", &["html"]).set_file_name(name), bytes); }
-            "import" => fd::pick("scribe_md", || rfd::FileDialog::new().set_title("Open a Markdown or text file").add_filter("Text", &["md", "markdown", "txt"])),
+            "docx" => { let (n, b) = (self.file_name("docx"), docx::write(d)); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export Word document").add_filter("Word document", &["docx"]).set_file_name(n), b); }
+            "html" => { let (n, b) = (self.file_name("html"), convert::to_html(d).into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export a web page (open it and print to PDF)").add_filter("Web page", &["html"]).set_file_name(n), b); }
+            "md" => { let (n, b) = (self.file_name("md"), convert::to_markdown(d).into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export Markdown").add_filter("Markdown", &["md"]).set_file_name(n), b); }
+            "txt" => { let (n, b) = (self.file_name("txt"), d.all_text().into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export plain text").add_filter("Text", &["txt"]).set_file_name(n), b); }
+            "open" => fd::pick("scribe_open", || rfd::FileDialog::new().set_title("Open a document").add_filter("Documents", &["docx", "md", "markdown", "txt"])),
+            "image" => fd::pick("scribe_img", || rfd::FileDialog::new().set_title("Insert a picture").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
+            "undo" => self.ed.undo(), "redo" => self.ed.redo(),
+            "find" => { self.ed.find.open = true; self.ed.find.replace = false; self.ed.find.focus = true; }
+            "replace" => { self.ed.find.open = true; self.ed.find.replace = true; self.ed.find.focus = true; }
             _ => {}
         }
     }
-    fn load_text(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read_to_string(p) { Ok(t) => { self.doc.text = t; self.doc.title = p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().to_string()); true } Err(e) => { notify(Level::Error, format!("Could not read {}: {e}", p.display())); false } }
+    fn load(&mut self, p: &std::path::Path) -> bool {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let stem = p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().to_string());
+        let doc = match ext.as_str() {
+            "docx" => std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| docx::read(&b)),
+            "md" | "markdown" => std::fs::read_to_string(p).map_err(|e| e.to_string()).map(|t| Doc { blocks: convert::from_markdown(&t), ..Doc::default() }),
+            _ => std::fs::read_to_string(p).map_err(|e| e.to_string()).map(|t| Doc { blocks: convert::from_text(&t), ..Doc::default() }),
+        };
+        match doc { Ok(mut d) => { if d.title.trim().is_empty() { d.title = stem; } d.normalize(); self.ed.set_doc(d); self.ed.rev += 1; true }
+            Err(e) => { notify(Level::Error, format!("Could not open {}: {e}", p.display())); false } }
     }
-    fn page(&self, ui: &mut egui::Ui) {
-        let (paper, ink, soft) = (Color32::from_rgb(254, 240, 226), Color32::from_rgb(33, 26, 25), Color32::from_rgb(146, 138, 130));
-        egui::ScrollArea::vertical().id_salt("scribe_page").auto_shrink([false, false]).show(ui, |ui| {
-            let w = ui.available_width().min(760.0); let side = ((ui.available_width() - w) * 0.5).max(0.0);
-            ui.horizontal_top(|ui| { ui.add_space(side); ui.vertical(|ui| { ui.set_width(w); ui.add_space(8.0);
-                egui::Frame::new().fill(paper).corner_radius(3.0).inner_margin(egui::Margin::symmetric(48, 36)).show(ui, |ui| {
-                    ui.set_width(w - 96.0); ui.set_min_height(560.0);
-                    let small = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).size(11.0).color(soft)); };
-                    if !self.doc.header.trim().is_empty() { small(ui, self.doc.header.trim()); ui.add_space(4.0); let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, Color32::from_rgb(217, 205, 193)); ui.add_space(14.0); }
-                    md::show(ui, &md::parse(&self.doc.text), &md::Look { size: 15.0, ink, soft, accent: Color32::from_rgb(196, 84, 24), panel: Color32::from_rgb(240, 226, 213) });
-                    if !self.doc.footer.trim().is_empty() || self.doc.page_numbers { ui.add_space(18.0); let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, Color32::from_rgb(217, 205, 193)); ui.add_space(4.0);
-                        ui.horizontal(|ui| { small(ui, self.doc.footer.trim()); if self.doc.page_numbers { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| small(ui, "1")); } }); }
-                });
-                ui.add_space(16.0); }); });
-        });
+
+    // ---------------------------------------------------------------- the formatting bar (Google Docs)
+    fn format_bar(&mut self, ui: &mut egui::Ui) {
+        let ed = &mut self.ed; let st = ed.cur_style(); let pa = ed.cur_para();
+        let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| ui.add(egui::Button::new(t).selected(on).frame_when_inactive(on).min_size(vec2(28.0, 26.0))).on_hover_text(tip).clicked();
+        let sep = |ui: &mut egui::Ui| { ui.add_space(4.0); ui.separator(); ui.add_space(4.0); };
+        let f = |s: f32| egui::FontId::new(s, theme::semibold());
+        ui.spacing_mut().item_spacing.x = 2.0;
+        if ib(ui, RichText::new("↶").size(16.0), false, "Undo (Ctrl+Z)") { ed.undo(); }
+        if ib(ui, RichText::new("↷").size(16.0), false, "Redo (Ctrl+Y)") { ed.redo(); }
+        ui.menu_button(format!("{:.0}%", ed.zoom * 100.0), |ui| { for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] { if ui.button(format!("{:.0}%", z * 100.0)).clicked() { ed.zoom = z; ui.close(); } } }).response.on_hover_text("Zoom (Ctrl + wheel)");
+        sep(ui);
+        // paragraph style
+        egui::ComboBox::from_id_salt("scribe_kind").width(118.0).selected_text(pa.kind.label()).show_ui(ui, |ui| {
+            for k in [Kind::Body, Kind::Title, Kind::Subtitle, Kind::H1, Kind::H2, Kind::H3, Kind::Quote, Kind::Code] {
+                let size = match k { Kind::Title => 20.0, Kind::Subtitle => 15.0, Kind::H1 => 17.0, Kind::H2 => 15.0, Kind::H3 => 14.0, _ => 13.0 };
+                let t = RichText::new(k.label()).size(size); let t = if matches!(k, Kind::Title | Kind::H1 | Kind::H2 | Kind::H3) { t.strong() } else if k == Kind::Quote { t.italics() } else if k == Kind::Code { t.monospace() } else { t };
+                if ui.selectable_label(pa.kind == k, t).clicked() { ed.set_kind(k); }
+            }
+        }).response.on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
+        // font
+        let cur = st.font.unwrap_or(Font::Sans);
+        egui::ComboBox::from_id_salt("scribe_font").width(110.0).selected_text(cur.label()).show_ui(ui, |ui| {
+            for fo in [Font::Sans, Font::Serif, Font::Display, Font::Mono] { if ui.selectable_label(cur == fo, fo.label()).clicked() { ed.style(move |s| s.font = if fo == Font::Sans { None } else { Some(fo) }); } }
+        }).response.on_hover_text("Font");
+        // size
+        if ib(ui, RichText::new("−").size(15.0), false, "Smaller text (Ctrl+[)") { ed.size_step(-1); }
+        let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
+        ui.menu_button(format!("{size:.0}"), |ui| { for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] { if ui.button(format!("{z:.0}")).clicked() { ed.style(move |s| s.size = Some(z)); ui.close(); } } }).response.on_hover_text("Text size (points)");
+        if ib(ui, RichText::new("+").size(15.0), false, "Bigger text (Ctrl+])") { ed.size_step(1); }
+        sep(ui);
+        if ib(ui, RichText::new("B").font(f(14.0)), ed.is_on(|s| s.bold), "Bold (Ctrl+B)") { ed.toggle(|s| s.bold, |s, v| s.bold = v); }
+        if ib(ui, RichText::new("I").italics().size(14.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") { ed.toggle(|s| s.italic, |s, v| s.italic = v); }
+        if ib(ui, RichText::new("U").underline().size(14.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") { ed.toggle(|s| s.underline, |s, v| s.underline = v); }
+        if ib(ui, RichText::new("S").strikethrough().size(14.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") { ed.toggle(|s| s.strike, |s, v| s.strike = v); }
+        // text colour + highlight
+        let col = st.color.map_or(theme::BONE, rich::layout::rgb);
+        let r = ui.add(egui::Button::new(RichText::new("A").font(f(14.0)).color(col).underline()).min_size(vec2(28.0, 26.0)).frame_when_inactive(false)).on_hover_text("Text colour");
+        egui::Popup::menu(&r).show(|ui| { ui.horizontal_wrapped(|ui| { ui.set_max_width(170.0);
+            if ui.button("Auto").clicked() { ed.style(|s| s.color = None); ui.close(); }
+            for c in COLOURS { if ui.add(egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() { ed.style(move |s| s.color = Some(c)); ui.close(); } } }); });
+        let r = ui.add(egui::Button::new(RichText::new("▮").size(15.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb))).min_size(vec2(28.0, 26.0)).frame_when_inactive(false)).on_hover_text("Highlight");
+        egui::Popup::menu(&r).show(|ui| { ui.horizontal_wrapped(|ui| { ui.set_max_width(170.0);
+            if ui.button("None").clicked() { ed.style(|s| s.highlight = None); ui.close(); }
+            for c in MARKS { if ui.add(egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() { ed.style(move |s| s.highlight = Some(c)); ui.close(); } } }); });
+        if ib(ui, RichText::new("🔗").size(13.0), st.link.is_some(), "Link (Ctrl+K)") { ed.want_link = true; }
+        sep(ui);
+        for (a, g, tip) in [(Align::Left, "⬅", "Align left (Ctrl+Shift+L)"), (Align::Center, "↔", "Centre (Ctrl+Shift+E)"), (Align::Right, "➡", "Align right (Ctrl+Shift+R)"), (Align::Justify, "☰", "Justify (Ctrl+Shift+J)")] {
+            if ib(ui, RichText::new(g).size(13.0), pa.align == a, tip) { ed.para(move |p| p.align = a); }
+        }
+        let r = ui.add(egui::Button::new(RichText::new("↕").size(14.0)).min_size(vec2(28.0, 26.0)).frame_when_inactive(false)).on_hover_text("Line and paragraph spacing");
+        egui::Popup::menu(&r).show(|ui| { for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] { if ui.selectable_label((pa.spacing - v).abs() < 0.01, l).clicked() { ed.para(move |p| p.spacing = v); ui.close(); } }
+            ui.separator(); if ui.button("Add space before").clicked() { ed.para(|p| p.before = Some(p.before.unwrap_or(0.0) + 12.0)); } if ui.button("Add space after").clicked() { ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0)); }
+            if ui.button("Remove custom spacing").clicked() { ed.para(|p| { p.before = None; p.after = None; p.spacing = 0.0; }); ui.close(); } });
+        sep(ui);
+        if ib(ui, RichText::new("•≡").size(13.0), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)") { ed.toggle_list(ListKind::Bullet); }
+        if ib(ui, RichText::new("1≡").size(13.0), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") { ed.toggle_list(ListKind::Number); }
+        if ib(ui, RichText::new("☑").size(14.0), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") { ed.toggle_list(ListKind::Check); }
+        if ib(ui, RichText::new("⇤").size(14.0), false, "Decrease indent (Shift+Tab)") { ed.indent(-1); }
+        if ib(ui, RichText::new("⇥").size(14.0), false, "Increase indent (Tab)") { ed.indent(1); }
+        sep(ui);
+        ui.menu_button("Insert ▾", |ui| { ui.set_min_width(200.0);
+            if ui.button("Picture…").clicked() { self.todo.push("image"); ui.close(); }
+            ui.menu_button("Table", |ui| { for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] { if ui.button(format!("{c} columns × {r} rows")).clicked() { ed.insert_table(r, c); ui.close(); } } });
+            if ui.button("Link…   Ctrl+K").clicked() { ed.want_link = true; ui.close(); }
+            if ui.button("Horizontal line").clicked() { ed.insert_block(Block::Rule); ui.close(); }
+            if ui.button("Page break   Ctrl+Enter").clicked() { ed.page_break(); ui.close(); }
+        }).response.on_hover_text("Pictures, tables, links, lines, page breaks");
+        if ib(ui, RichText::new("T̸").size(14.0), false, "Clear formatting (Ctrl+\\)") { ed.clear_format(); }
+    }
+
+    fn find_bar(&mut self, ui: &mut egui::Ui) {
+        let ed = &mut self.ed; let n = ed.matches().len();
+        egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| { ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
+            if ed.find.focus { r.request_focus(); ed.find.focus = false; }
+            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { let back = ui.input(|i| i.modifiers.shift); ed.find_next(back); r.request_focus(); }
+            ui.label(RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::BONE3));
+            if ui.small_button("▲").on_hover_text("Previous (Shift+Enter)").clicked() { ed.find_next(true); }
+            if ui.small_button("▼").on_hover_text("Next (Enter)").clicked() { ed.find_next(false); }
+            ui.checkbox(&mut ed.find.case, "Match case");
+            if ed.find.replace {
+                ui.add_space(8.0); ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
+                if ui.button("Replace").clicked() { ed.replace_one(); }
+                if ui.button("Replace all").clicked() { let k = ed.replace_all(); notify(Level::Info, format!("Replaced {k}")); }
+            } else if ui.small_button("Replace…").clicked() { ed.find.replace = true; }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Close (Esc)").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { ed.find.open = false; ed.want_focus = true; } });
+        }); });
+    }
+
+    fn page_setup(ui: &mut egui::Ui, d: &mut Doc) -> bool {
+        let before = (d.page.clone(), d.header.clone(), d.footer.clone(), d.page_numbers);
+        ui.set_min_width(280.0);
+        theme::section(ui, "Paper");
+        egui::ComboBox::from_id_salt("scribe_paper").width(240.0).selected_text(d.page.paper.label()).show_ui(ui, |ui| { for p in [Paper::A4, Paper::Letter, Paper::Legal, Paper::A5] { ui.selectable_value(&mut d.page.paper, p, p.label()); } });
+        ui.horizontal(|ui| { ui.selectable_value(&mut d.page.landscape, false, "Portrait"); ui.selectable_value(&mut d.page.landscape, true, "Landscape"); });
+        theme::section(ui, "Margins (cm)");
+        egui::Grid::new("scribe_margins").num_columns(4).show(ui, |ui| { for (i, l) in ["Top", "Right", "Bottom", "Left"].iter().enumerate() {
+            let mut cm = d.page.margins[i] / 28.3465; ui.label(*l); if ui.add(egui::DragValue::new(&mut cm).range(0.0..=8.0).speed(0.05).fixed_decimals(2)).changed() { d.page.margins[i] = cm * 28.3465; } if i % 2 == 1 { ui.end_row(); } } });
+        theme::section(ui, "Header and footer");
+        ui.add(egui::TextEdit::singleline(&mut d.header).hint_text("Header: top of every page").desired_width(f32::INFINITY));
+        ui.add(egui::TextEdit::singleline(&mut d.footer).hint_text("Footer: bottom of every page").desired_width(f32::INFINITY));
+        ui.checkbox(&mut d.page_numbers, "Page numbers");
+        (d.page.clone(), d.header.clone(), d.footer.clone(), d.page_numbers) != before
     }
 }
+
 impl Tab for Scribe {
     fn id(&self) -> &'static str { "scribe" }
     fn title(&self) -> &'static str { "SCRIBE" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if let Some(p) = fd::take("scribe_md") { self.load_text(&p); }
-        let edit_id = egui::Id::unique("scribe_text_edit");
-        // top bar (iA Writer / Google Docs): document name and Write / Split / Page on the left; Export (the one primary) on the right
+        if let Some(p) = fd::take("scribe_open") { self.load(&p); }
+        if let Some(p) = fd::take("scribe_img") { match std::fs::read(&p) { Ok(b) => { if !self.ed.insert_image(b) { notify(Level::Error, "That picture could not be read".to_string()); } } Err(e) => notify(Level::Error, format!("Could not read {}: {e}", p.display())) } }
+        // pictures dropped on the window go in at the caret
+        let drops: Vec<std::path::PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        for p in drops { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { if let Ok(b) = std::fs::read(&p) { self.ed.insert_image(b); } } }
+        let mut title = self.ed.doc.title.clone(); let mut title_changed = false; let (w, c) = self.ed.doc.word_count();
         theme::top_bar(ui, "scribe", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.doc.title).hint_text("Untitled document").desired_width(220.0).font(egui::FontId::new(15.0, theme::semibold())));
-            ui.add_space(6.0);
-            theme::segmented(ui, &mut self.view, &[(0, "Write", "Only the text, for writing"), (1, "Split", "Text on the left, the laid-out page on the right"), (2, "Page", "Only the laid-out page, as it prints")]);
+            title_changed = ui.add(egui::TextEdit::singleline(&mut title).hint_text("Untitled document").desired_width(240.0).font(egui::FontId::new(15.0, theme::semibold()))).changed();
+            ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));
         }, |ui| {
-            let r = theme::primary_button(ui, "export", "Export", "Save the document as Markdown, or as a web page that prints to PDF");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(270.0);
-                if ui.button("Markdown (.md)").on_hover_text("Plain text with marks: for GitHub, Obsidian, other writing apps").clicked() { self.todo.push("md"); ui.close(); }
-                if ui.button("Web page (.html), print it to PDF").on_hover_text("Open it in a browser and print: the header and footer repeat on every sheet").clicked() { self.todo.push("html"); ui.close(); } });
+            let r = theme::primary_button(ui, "export", "Export", "Save a copy as Word, a printable web page (PDF), Markdown or plain text");
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(280.0);
+                if ui.button("Word document (.docx)").on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages").clicked() { self.todo.push("docx"); ui.close(); }
+                if ui.button("Web page (.html), print it to PDF").on_hover_text("Open it in a browser and print to PDF: pages, header and footer are kept").clicked() { self.todo.push("html"); ui.close(); }
+                if ui.button("Markdown (.md)").clicked() { self.todo.push("md"); ui.close(); }
+                if ui.button("Plain text (.txt)").clicked() { self.todo.push("txt"); ui.close(); } });
             theme::more_menu(ui, "More", |ui| {
-                if ui.button("Import a Markdown or text file…").on_hover_text("Replaces this document's text").clicked() { self.todo.push("import"); ui.close(); }
+                if ui.button("Open a document (.docx, .md, .txt)…").on_hover_text("Replaces what is in Scribe now").clicked() { self.todo.push("open"); ui.close(); }
+                if ui.button("Find and replace   Ctrl+H").clicked() { self.todo.push("replace"); ui.close(); }
                 ui.separator(); ui.checkbox(&mut self.outline, "Show the outline");
             });
-            let r = theme::quiet_button(ui, "Page setup", "Header, footer and page numbers");
-            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(260.0);
-                theme::section(ui, "Header");
-                ui.add(egui::TextEdit::singleline(&mut self.doc.header).hint_text("Top of every page").desired_width(f32::INFINITY));
-                theme::section(ui, "Footer");
-                ui.add(egui::TextEdit::singleline(&mut self.doc.footer).hint_text("Bottom of every page").desired_width(f32::INFINITY));
-                ui.add_space(4.0); ui.checkbox(&mut self.doc.page_numbers, "Page number in the footer"); });
-            let words = self.doc.text.split_whitespace().count();
-            ui.label(egui::RichText::new(format!("{words} {}", if words == 1 { "word" } else { "words" })).color(theme::BONE3));
+            let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { if Self::page_setup(ui, &mut self.ed.doc) { self.ed.rev += 1; } });
         });
-        // formatting bar, only while the text is on screen
-        if self.view != 2 {
-            egui::Panel::top("scribe_format").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
-                let mut b = |ui: &mut egui::Ui, t: egui::RichText, id: &'static str, tip: &str| { if ui.add(egui::Button::new(t).frame_when_inactive(false).min_size(vec2(30.0, 26.0))).on_hover_text(tip).clicked() { self.todo.push(id); } };
-                let f = |s: f32| egui::FontId::new(s, theme::semibold());
-                b(ui, egui::RichText::new("H1").font(f(14.0)), "h1", "Big heading (# at the start of the line)"); b(ui, egui::RichText::new("H2").font(f(13.0)), "h2", "Heading (##)"); b(ui, egui::RichText::new("H3").font(f(12.0)), "h3", "Small heading (###)");
-                ui.add_space(6.0); ui.separator(); ui.add_space(6.0);
-                b(ui, egui::RichText::new("B").font(f(14.0)), "bold", "Bold (**text**)"); b(ui, egui::RichText::new("I").italics().size(14.0), "italic", "Italic (*text*)"); b(ui, egui::RichText::new("</>").monospace(), "code", "Code (`text`)");
-                ui.add_space(6.0); ui.separator(); ui.add_space(6.0);
-                b(ui, egui::RichText::new("• List"), "list", "Bulleted list (- at the start of the line)"); b(ui, egui::RichText::new("1. List"), "num", "Numbered list (1.)"); b(ui, egui::RichText::new("“ Quote"), "quote", "Quote (>)");
-            }); });
-        }
+        if title_changed { self.ed.doc.title = title; self.ed.rev += 1; }
+        egui::Panel::top("scribe_format").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| {
+            egui::ScrollArea::horizontal().id_salt("scribe_fmt_scroll").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui)));
+        });
+        if self.ed.find.open { egui::Panel::top("scribe_find").frame(egui::Frame::NONE).show(ui, |ui| self.find_bar(ui)); }
         if self.outline {
-            egui::Panel::left("scribe_left").default_size(200.0).size_range(150.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            egui::Panel::left("scribe_left").default_size(200.0).size_range(150.0..=300.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
                 theme::section(ui, "Outline");
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let heads = headings(&self.doc.text);
-                    if heads.is_empty() { ui.label(egui::RichText::new("Headings show up here. Start a line with # (or press H1) to make one.").small().color(theme::BONE3)); }
-                    for (l, t, at) in heads { ui.horizontal(|ui| { ui.add_space((l.saturating_sub(1)) as f32 * 12.0);
-                        let txt = egui::RichText::new(t).color(if l == 1 { theme::BONE } else { theme::BONE2 }); let txt = if l == 1 { txt.font(egui::FontId::new(13.0, theme::semibold())) } else { txt };
-                        if ui.add(egui::Button::new(txt).frame_when_inactive(false).truncate()).on_hover_text("Go to this heading").clicked() { self.jump = Some(at); } }); }
+                    let heads = self.ed.doc.headings();
+                    if heads.is_empty() { ui.label(RichText::new("Headings show up here. Pick Heading 1 in the style box to make one.").small().color(theme::BONE3)); }
+                    for (l, t, at) in heads { ui.horizontal(|ui| { ui.add_space(l.saturating_sub(1) as f32 * 12.0);
+                        let txt = RichText::new(if t.trim().is_empty() { "(empty heading)".to_string() } else { t }).color(if l <= 1 { theme::BONE } else { theme::BONE2 });
+                        if ui.add(egui::Button::new(txt).frame_when_inactive(false).truncate()).on_hover_text("Go to this heading").clicked() { self.ed.jump_to(at); } }); }
                 });
             }));
         }
+        // link dialog (Ctrl+K or the link button)
+        if self.ed.want_link {
+            self.ed.want_link = false; self.link = (if self.ed.has_sel() { let (a, b) = self.ed.sel(); self.ed.doc.plain(a, b) } else { String::new() }, self.ed.link_at_caret().unwrap_or_default());
+            ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), true));
+        }
+        if ui.ctx().memory(|m| m.data.get_temp::<bool>(egui::Id::unique("scribe_link_open")).unwrap_or(false)) {
+            let mut open = true; let mut done = false;
+            egui::Window::new("Link").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 120.0)).open(&mut open).show(ui.ctx(), |ui| {
+                if !self.ed.has_sel() { ui.add(egui::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0)); }
+                let r = ui.add(egui::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0)); r.request_focus();
+                ui.horizontal(|ui| { if theme::primary_button(ui, "link", "Apply", "Put the link on the text").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { done = true; }
+                    if ui.button("Remove link").clicked() { self.link.1.clear(); done = true; } });
+            });
+            if done { let (t, u) = self.link.clone(); self.ed.set_link(&t, &u); }
+            if done || !open { ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), false)); self.ed.want_focus = true; }
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
-            let editor = |ui: &mut egui::Ui, s: &mut Self| {
-                egui::ScrollArea::vertical().id_salt("scribe_edit").auto_shrink([false, false]).show(ui, |ui| {
-                    // a calm writing column (iA Writer): the line length stays readable however wide the window is
-                    let w = ui.available_width().min(720.0); let side = ((ui.available_width() - w) * 0.5).max(0.0);
-                    ui.horizontal_top(|ui| { ui.add_space(side); ui.vertical(|ui| { ui.set_width(w);
-                        egui::Frame::new().inner_margin(egui::Margin::symmetric(20, 16)).show(ui, |ui| {
-                            if let Some(at) = s.jump.take() { let mut st = egui::text_edit::TextEditState::load(ui.ctx(), edit_id).unwrap_or_default(); st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at)))); st.store(ui.ctx(), edit_id); ui.ctx().memory_mut(|m| m.request_focus(edit_id)); }
-                            let out = egui::TextEdit::multiline(&mut s.doc.text).id(edit_id).desired_width(f32::INFINITY).desired_rows(28).frame(egui::Frame::NONE).font(egui::FontId::monospace(14.0)).hint_text("Start writing.\n\n# Heading\n**bold**, *italic*, `code`\n- a list").show(ui);
-                            if let Some(r) = out.cursor_range { let r = r.as_sorted_char_range(); s.sel = Some(r.start.0..r.end.0); }
-                        });
-                    }); });
-                });
-            };
-            match self.view { 0 => editor(ui, self), 2 => self.page(ui), _ => { ui.columns(2, |c| { editor(&mut c[0], self); self.page(&mut c[1]); }); } }
+            theme::heat_lines(ui, ui.max_rect(), 0.35);
+            self.ed.show(ui);
         });
+        // Ctrl+H opens replace, Ctrl+O opens a file
+        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::H)) { self.todo.push("replace"); }
+        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) { self.todo.push("open"); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
-        if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        self.doc = Doc { title: "Ferry Lights - pitch".into(), header: "Ferry Lights · design pitch".into(), footer: "Draft 3".into(), page_numbers: true,
-            text: "# Ferry Lights\n\nA short visual novel about the last night ferry between two islands.\n\n## The hook\n\nEvery passenger is **leaving something behind**. You run the snack bar and hear their stories.\n\n## Core loop\n\n- Serve a drink, hear a line\n- Pick what to say\n- Gifts unlock *new routes*\n\n## Scope\n\n1. Five passengers\n2. Three endings\n3. About two hours\n\n> The sea is calm tonight. The people are not.\n".into() };
+        let md = "# Ferry Lights\n\nA short visual novel about the last night ferry between two islands.\n\n## The hook\n\nEvery passenger is **leaving something behind**. You run the snack bar and hear their stories.\n\n## Core loop\n\n- Serve a drink, hear a line\n- Pick what to say\n- Gifts unlock *new routes*\n\n## Scope\n\n1. Five passengers\n2. Three endings\n3. About two hours\n\n> The sea doesn't care where you're going.";
+        let d = Doc { title: "Ferry Lights - pitch".into(), header: "Ferry Lights · design pitch".into(), footer: "Draft 3".into(), page_numbers: true, blocks: convert::from_markdown(md), ..Doc::default() };
+        self.ed.set_doc(d); self.ed.rev += 1;
     }
-    fn help(&self) -> &'static str { "Write / Split / Page in the top bar: just the text, text beside the laid-out page, or just the page\n# Heading   ## Smaller heading   **bold**   *italic*   `code`   - list   1. numbered   > quote   --- line\nThe formatting bar adds these marks at the cursor or around the selection; click a heading in the outline to jump to it\nPage setup (top bar): header, footer and page numbers, repeated on every printed page\nExport (top right): Markdown, or a web page that prints cleanly (print it to PDF from a browser). Import is in the ⋯ menu" }
-    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "txt")) { self.load_text(p) } else { false } }
-    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { vec![] } else { vec![("doc.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())] } }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.doc = e.get("doc.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.doc.clone(); self.rev += 1; self.sel = None; }
-    fn reset(&mut self, _cx: &mut TabCtx) -> bool { self.doc = Doc::default(); self.seen = Doc::default(); self.rev += 1; self.sel = None; true }
-    fn revision(&self) -> Option<u64> { Some(self.rev) }
-    fn commands(&self) -> Vec<(String, String)> { [("Export document as Markdown", "md"), ("Export document as a web page", "html"), ("Import a Markdown or text file", "import")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
-    fn run_command(&mut self, id: &str) { if let Some(t) = ["md", "html", "import"].iter().find(|t| **t == id) { self.todo.push(t); } }
+    fn help(&self) -> &'static str { "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ⋯: open .docx / .md / .txt" }
+    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "docx" | "md" | "markdown" | "txt")) { self.load(p) } else { false } }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.ed.doc == Doc::default() { vec![] } else { vec![("doc.json".to_string(), serde_json::to_vec(&self.ed.doc).unwrap_or_default())] } }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let d = e.get("doc.json").and_then(|b| crate::project::parse::<Doc>(b)).unwrap_or_default(); self.ed.set_doc(upgrade(d)); self.ed.rev += 1; }
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool { self.ed.set_doc(Doc::default()); self.ed.rev += 1; true }
+    fn revision(&self) -> Option<u64> { Some(self.ed.rev) }
+    fn commands(&self) -> Vec<(String, String)> { [("Export document as Word (.docx)", "docx"), ("Export document as a web page", "html"), ("Export document as Markdown", "md"), ("Open a document", "open"), ("Find and replace", "replace")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if let Some(t) = ["docx", "html", "md", "txt", "open", "replace", "find"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn marks_go_where_the_cursor_is() {
-        let mut s = Scribe { doc: Doc { text: "héllo world\nsecond".into(), ..Doc::default() }, seen: Doc::default(), rev: 0, view: 1, sel: Some(6..11), todo: vec![], outline: true, jump: None };
-        s.wrap("**", "**"); assert_eq!(s.doc.text, "héllo **world**\nsecond");
-        s.sel = Some(18..18); s.line_prefix("# "); assert_eq!(s.doc.text, "héllo **world**\n# second"); s.line_prefix("## "); assert_eq!(s.doc.text, "héllo **world**\n## second");
-        assert_eq!(headings("# A\n```\n# no\n```\n## B"), vec![(1, "A".to_string(), 0), (2, "B".to_string(), 17)]);
-        s.doc.header = "Draft <1>".into(); let h = s.html(); assert!(h.contains("<h2>second</h2>") && h.contains("Draft &lt;1&gt;") && h.contains("<b>world</b>"));
+    #[test] fn old_markdown_documents_upgrade() {
+        let old: Doc = serde_json::from_str(r##"{"title":"Old","header":"","footer":"","text":"# Head\n\nSome **bold** text\n\n- a\n- b","page_numbers":false}"##).unwrap();
+        let d = upgrade(old);
+        let paras: Vec<&Para> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
+        assert_eq!(paras[0].kind, Kind::H1); assert!(paras.iter().any(|p| p.runs.iter().any(|r| r.style.bold && r.text == "bold"))); assert!(paras.iter().any(|p| p.list == Some(ListKind::Bullet)));
+        assert!(d.text.is_empty());
     }
 }

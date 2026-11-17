@@ -14,3 +14,5 @@ Focused editor + page preview; formatting bar; outline; primary Export.
 
 ## Status
 - 2026-11-17: redesigned. Header/footer moved from the left panel into a Page setup popover; Import moved to ⋯; formatting buttons got their own bar; outline is clickable.
+
+- 2026-11-17 (word processor): Markdown editor replaced by an on-page rich editor (Google Docs). Code: `office/rich/` doc.rs (model: blocks = Para/Table/Image/Rule, runs + Style), layout.rs (pagination, galleys), editor.rs (caret, selection, typing, IME, clipboard, undo, shortcuts, find), convert.rs (Markdown/HTML/text), docx.rs (Word writer + reader). scribe.rs = top bar (title, word count | Page setup, ⋯ open/replace/outline, Export: .docx / html-for-PDF / md / txt), formatting bar (undo/redo, zoom, style, font, size, B I U S, colour, highlight, link, align, spacing, lists, indent, Insert ▾, clear), find bar, outline. Old Markdown docs convert on load (`upgrade`). No native PDF yet (print the HTML). Hand-test: typing/selection/IME, tables, pictures (drop + resize), .docx round-trip in Word/LibreOffice.
