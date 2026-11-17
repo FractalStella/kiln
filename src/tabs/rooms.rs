@@ -27,8 +27,8 @@ struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32, /** raised off the
 impl Default for Item { fn default() -> Self { Item { kind: 0, x: 2.0, z: 2.0, rot: 0.0, scale: 1.0, lift: 0.0, tall: 1.0, color: [200, 200, 200], color2: [120, 90, 60], on: true, mesh: None } } }
 impl Default for Surface { fn default() -> Self { Surface { color: [180, 170, 150], pattern: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8, /** free camera: turn and tilt in degrees, distance */ orbit: [f32; 3], snap: bool, /** 0 shaded, 1 line art (white with black outlines) */ style: u8, /** perspective guides over the view; also saved as their own PNG */ guides: bool, guides_file: bool }
-impl Default for Doc { fn default() -> Self { Doc { w: 5.0, d: 4.0, h: 2.7, floor: Surface { color: [150, 108, 74], pattern: 1 }, walls: Surface { color: [214, 200, 178], pattern: 0 }, ceiling: true, items: starter(), cam: 1, fov: 60.0, light: 1, size: 1, orbit: [-30.0, 28.0, 1.25], snap: true, style: 0, guides: false, guides_file: true } } }
+struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8, /** free camera: turn and tilt in degrees, distance */ orbit: [f32; 3], /** free camera: height of the point it circles, metres above 1 m */ #[serde(default)] lift: f32, snap: bool, /** 0 shaded, 1 line art (white with black outlines) */ style: u8, /** perspective guides over the view; also saved as their own PNG */ guides: bool, guides_file: bool }
+impl Default for Doc { fn default() -> Self { Doc { w: 5.0, d: 4.0, h: 2.7, floor: Surface { color: [150, 108, 74], pattern: 1 }, walls: Surface { color: [214, 200, 178], pattern: 0 }, ceiling: true, items: starter(), cam: 1, fov: 60.0, light: 1, size: 1, orbit: [-30.0, 28.0, 1.25], lift: 0.0, snap: true, style: 0, guides: false, guides_file: true } } }
 /// A furnished bedroom to start from.
 fn starter() -> Vec<Item> {
     let it = |kind: u8, x: f32, z: f32, rot: f32| { let k = KINDS[kind as usize]; Item { kind, x, z, rot, color: k.3, color2: k.4, ..Item::default() } };
@@ -73,7 +73,7 @@ impl Cam {
         let (eye, at) = match doc.cam { 1 => (Vec3::new(w * 0.08, 1.65, d * 0.05), Vec3::new(w * 0.65, 1.0, d * 0.8)), 2 => (Vec3::new(w * 0.92, 1.65, d * 0.05), Vec3::new(w * 0.35, 1.0, d * 0.8)), 3 => (Vec3::new(w * 0.5, 0.55, -d * 0.1), Vec3::new(w * 0.5, 1.25, d)),
             4 => (Vec3::new(w * 0.5, h * 0.94, -d * 0.05), Vec3::new(w * 0.5, 0.2, d * 0.7)),
             // free: orbit round the middle of the room; walls between the camera and the room are left out, like a doll's house
-            5 => { let c = Vec3::new(w * 0.5, 1.0, d * 0.5); let (yaw, pitch) = (doc.orbit[0].to_radians(), doc.orbit[1].clamp(-5.0, 85.0).to_radians()); (c + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * doc.orbit[2].clamp(0.3, 4.0) * w.max(d), c) }
+            5 => { let c = Vec3::new(w * 0.5, (1.0 + doc.lift).clamp(-2.0, doc.h.max(1.0) * 3.0), d * 0.5); let (yaw, pitch) = (doc.orbit[0].to_radians(), doc.orbit[1].clamp(-60.0, 89.0).to_radians()); (c + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * doc.orbit[2].clamp(0.3, 4.0) * w.max(d), c) }
             _ => (Vec3::new(w * 0.5, 1.5, -d * 0.18), Vec3::new(w * 0.5, 1.15, d)) };
         // x runs from the left wall to the right one as seen from the open side, so "right" is up x forward
         let fwd = (at - eye).normalize(); let right = Vec3::Y.cross(fwd).normalize(); let up = fwd.cross(right); Cam { eye, fwd, right, up, f: 1.0 / (doc.fov.clamp(25.0, 110.0).to_radians() * 0.5).tan() }
@@ -271,7 +271,7 @@ pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: 
     px
 }
 
-pub struct Rooms { doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>, /** catalogue pictures, one per library piece */ thumbs: Vec<egui::TextureHandle> }
+pub struct Rooms { /** plan share of the split view */ split: f32, doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>, /** catalogue pictures, one per library piece */ thumbs: Vec<egui::TextureHandle> }
 /// What the pointer is holding: an item (and where on it it was grabbed), its rotate handle, or the free camera.
 #[derive(Clone, Copy, PartialEq)] enum Drag { Item(usize, f32, f32), Turn(usize), Orbit }
 pub fn new() -> Box<dyn Tab> { Box::new(Rooms::fresh()) }
@@ -284,7 +284,7 @@ fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
 }
 fn inside(pt: Vec2, poly: &[Vec2; 4]) -> bool { (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) >= 0.0 }) || (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) <= 0.0 }) }
 impl Rooms {
-    fn fresh() -> Rooms { Rooms { meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
+    fn fresh() -> Rooms { Rooms { split: 0.4, meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
     /// Keep a wall piece on the wall nearest to where it is put, facing into the room; keep floor pieces inside the room.
     fn snap(doc: &Doc, it: &mut Item) {
         if !is_wall(it) { it.x = it.x.clamp(0.1, doc.w - 0.1); it.z = it.z.clamp(0.1, doc.d - 0.1); return; }
@@ -470,7 +470,13 @@ impl Tab for Rooms {
         egui::Panel::left("rooms_lib").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.catalogue(ui, cx)); }));
         egui::Panel::right("rooms_props").default_size((w * 0.2).clamp(240.0, 300.0)).size_range(220.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            let full = ui.max_rect(); let (plan_r, view_r) = match self.view { 0 => (Some(full), None), 2 => (None, Some(full)), _ => { let x = full.left() + full.width() * 0.4; (Some(Rect::from_min_max(full.min, pos2(x - 6.0, full.max.y))), Some(Rect::from_min_max(pos2(x + 6.0, full.min.y), full.max))) } };
+            let full = ui.max_rect(); let (plan_r, view_r) = match self.view { 0 => (Some(full), None), 2 => (None, Some(full)), _ => { let tall = full.height() > full.width() * 0.75;
+                let (a, b) = if tall { (full.top(), full.height()) } else { (full.left(), full.width()) }; let at = a + b * self.split.clamp(0.15, 0.85);
+                let bar = if tall { Rect::from_min_max(pos2(full.left(), at - 5.0), pos2(full.right(), at + 5.0)) } else { Rect::from_min_max(pos2(at - 5.0, full.top()), pos2(at + 5.0, full.bottom())) };
+                let r = ui.interact(bar, egui::Id::unique("rooms_split"), egui::Sense::drag()); if r.hovered() || r.dragged() { ui.ctx().set_cursor_icon(if tall { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal }); }
+                if r.dragged() && let Some(q) = r.interact_pointer_pos() { self.split = (((if tall { q.y } else { q.x }) - a) / b).clamp(0.15, 0.85); }
+                ui.painter().rect_filled(bar.shrink(3.5), 2.0, if r.hovered() || r.dragged() { theme::EMBER } else { theme::LINE });
+                if tall { (Some(Rect::from_min_max(full.min, pos2(full.max.x, at - 6.0))), Some(Rect::from_min_max(pos2(full.min.x, at + 6.0), full.max))) } else { (Some(Rect::from_min_max(full.min, pos2(at - 6.0, full.max.y))), Some(Rect::from_min_max(pos2(at + 6.0, full.min.y), full.max))) } } };
             if let Some(r) = plan_r { self.plan(ui, r); }
             if let Some(area) = view_r {
                 let (sw, sh) = SIZES[self.doc.size as usize % 3]; let aspect = sw as f32 / sh as f32; let vw = area.width().min(area.height() * aspect); let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
@@ -487,8 +493,9 @@ impl Tab for Rooms {
                     if resp.drag_started() { self.drag = match pick(q) { Some(i) => { self.sel = Some(i); floor_at(&self.doc, q).map(|f| Drag::Item(i, self.doc.items[i].x - f.x, self.doc.items[i].z - f.z)) } None => { if self.doc.cam != 5 { self.doc.cam = 5; } Some(Drag::Orbit) } }; }
                     if resp.clicked() { self.sel = pick(q); }
                     match self.drag { Some(Drag::Item(i, ox, oz)) if resp.dragged() => { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x + ox), self.grid(f.z + oz)); let doc = self.doc.clone(); let it = &mut self.doc.items[i]; it.x = x; it.z = z; Rooms::snap(&doc, it); } }
-                        Some(Drag::Orbit) if resp.dragged() => { let d = resp.drag_delta(); self.doc.orbit[0] += d.x * 0.4; self.doc.orbit[1] = (self.doc.orbit[1] + d.y * 0.3).clamp(-5.0, 85.0); }
+                        Some(Drag::Orbit) if resp.dragged() => { let d = resp.drag_delta(); if ctx.input(|i| i.modifiers.shift || i.pointer.middle_down() || i.pointer.secondary_down()) { self.doc.lift = (self.doc.lift + d.y * 0.01).clamp(-3.0, 6.0); self.doc.orbit[0] += d.x * 0.1; } else { self.doc.orbit[0] += d.x * 0.4; self.doc.orbit[1] = (self.doc.orbit[1] + d.y * 0.3).clamp(-60.0, 89.0); } }
                         _ => {} }
+                    if resp.hovered() { let (up, dn) = ctx.input(|i| (i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp), i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown))); if (up || dn) && ctx.memory(|m| m.focused().is_none()) { if self.doc.cam != 5 { self.doc.cam = 5; } self.doc.lift = (self.doc.lift + if up { 0.03 } else { -0.03 }).clamp(-3.0, 6.0); ctx.request_repaint(); } }
                     if resp.hovered() { let sc = ctx.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { if self.doc.cam != 5 { self.doc.cam = 5; } self.doc.orbit[2] = (self.doc.orbit[2] * (1.0 - sc * 0.0015)).clamp(0.3, 4.0); } }
                     if let Some(kind) = self.carry { if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x), self.grid(f.z)); self.add_at(kind, x, z); } self.carry = None; } }
                     if let Some(m) = self.carry_mesh { if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x), self.grid(f.z)); self.add_mesh_at(m, x, z); } self.carry_mesh = None; } }
@@ -512,7 +519,7 @@ impl Tab for Rooms {
         if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    fn help(&self) -> &'static str { "The floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself" }
+    fn help(&self) -> &'static str { "3D view: drag turns and tilts, Shift / middle / right drag or Q / E raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself" }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() && self.meshes.is_empty() { vec![] } else { let mut v = vec![("room.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (i, m) in self.meshes.iter().enumerate() { v.push((format!("mesh/{i}.json"), serde_json::to_vec(&**m).unwrap_or_default())); } v } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Rooms { rev, ..Rooms::fresh() }; self.doc = e.get("room.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         let mut i = 0; while let Some(m) = e.get(&format!("mesh/{i}.json")).and_then(|b| crate::project::parse::<Mesh>(b)) { self.meshes.push(Arc::new(m)); i += 1; } self.seen = self.doc.clone(); self.last = self.doc.clone(); }

@@ -81,7 +81,7 @@ impl Pixel {
             });
         });
         ui.add_space(2.0);
-        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::both().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
             ui.horizontal(|ui| { ui.add_space(NAME_W);
                 for f in 0..n { let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, 16.0), egui::Sense::click()); let on = f == self.frame;

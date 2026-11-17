@@ -16,3 +16,4 @@ Viewport fills; scene/figure list left; pose presets; joint inspector; primary R
 
 ## Status
 - 2026-11-17: redesigned. Scenes moved from the left list to a top-bar menu; left is now the scene outliner + add catalogue; inspector split into Pose/Body/Place tabs and shows the scene only when nothing is picked; size picker moved into the Render popover; fly speed into ⋯. Hand-test: scene menu ops, preset grid, joint combo, render popover, guides file only enabled with Guides on.
+- 2026-11-17: Woman/Man (fitted bodies) weights are smoothed over the mesh (10 Laplacian passes, side-locked) after the distance weights; stylised figures (Quaternius, own rig + weights) labelled '(rigged)'. Hand-test shoulders/hips/elbows in presets.

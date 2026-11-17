@@ -152,7 +152,7 @@ fn mirror(p: &mut Prop) { p.pose.resize(17, [0.0; 3]); let o = p.pose.clone(); f
 // ---------------------------------------------------------------------------------------------------------------- human bodies
 // Blender Studio's Human Base Meshes (CC0), base level, as quantised zlib meshes (see docs/HANDOFF.md). The skeleton is fitted to
 // each mesh from its landmarks at load, posed into the mesh's A-pose ("bind"), and the skin follows the joints by distance weights.
-const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman", "Stylised man"];
+const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman (rigged)", "Stylised man (rigged)"];
 /// figure 9: one the user imported (Prop.custom names it)
 const SKIN: [u8; 3] = [226, 190, 165];
 // Woman / Man: Blender Studio's Human Base Meshes (CC0), fitted at load. Stylised: Quaternius' Universal Base Characters (CC0), with
@@ -327,6 +327,13 @@ fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String)
                 // and not the side of the ribs under the armpit (the A-pose arm hangs well out from there)
                 if x.y < sh.y - 0.06 * h && x.x.abs() < sh.x + 0.02 * h { wt *= 1e-3; } } (j as u8, wt) }).collect();
         c.sort_by(|a, b| b.1.total_cmp(&a.1)); let s: f32 = c.iter().take(3).map(|q| q.1).sum(); let g = |i: usize| c.get(i).map_or((0, 0.0), |q| (q.0, q.1 / s)); [g(0), g(1), g(2)] }).collect();
+    // smooth the weights over the surface (a few Laplacian passes), so joints bend in soft bands instead of tearing where the nearest
+    // bone flips; each side's limbs still never take the other side's skin
+    let w = { let n = v.len(); let mut dense: Vec<[f32; 17]> = w.iter().map(|q| { let mut d = [0.0f32; 17]; for (b, x) in q { d[*b as usize] += *x; } d }).collect();
+        let mut nb: Vec<Vec<u32>> = vec![vec![]; n]; for f in &t { for k in 0..3 { let (a, b) = (f[k], f[(k + 1) % 3]); if !nb[a as usize].contains(&b) { nb[a as usize].push(b); } if !nb[b as usize].contains(&a) { nb[b as usize].push(a); } } }
+        for _ in 0..10 { let prev = dense.clone(); for i in 0..n { if nb[i].is_empty() { continue; } let mut avg = [0.0f32; 17]; for j in &nb[i] { for b in 0..17 { avg[b] += prev[*j as usize][b]; } } let k = 1.0 / nb[i].len() as f32;
+            let x = v[i]; for b in 0..17 { let mut val = prev[i][b] * 0.5 + avg[b] * k * 0.5; if (x.x > 0.02 * h && right.contains(&b)) || (x.x < -0.02 * h && left.contains(&b)) { val = 0.0; } dense[i][b] = val; } } }
+        dense.iter().map(|d| { let mut c: Vec<(u8, f32)> = d.iter().enumerate().map(|(b, x)| (b as u8, *x)).collect(); c.sort_by(|a, b| b.1.total_cmp(&a.1)); let s: f32 = c.iter().take(3).map(|q| q.1).sum::<f32>().max(1e-6); let g = |i: usize| (c[i].0, c[i].1 / s); [g(0), g(1), g(2)] }).collect::<Vec<[(u8, f32); 3]>>() };
     let f3 = |q: Vec3| q.to_array(); Some(Rig { name, v: v.iter().map(|q| f3(*q)).collect(), t, cols, w, p: p.iter().map(|q| f3(*q)).collect(), ends: ends.iter().map(|q| f3(*q)).collect(), rigged: false })
 }
 /// The working figure from a rig: the skeleton posed into the skin's rest pose, normals, and where the sliders push the skin.

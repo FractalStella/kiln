@@ -73,3 +73,4 @@ Right: the launcher, a scrollable column:
 **Chrome consistency.** Header (forge bar) gets the faint heat; dialogs (About, Preferences, Help, Add a module, palette) use
 `window_heat`; About gets the kiln mark + wordmark heading; window titles in sentence case. New kit: `theme::window_heat(ui)`,
 `theme::loading(ui, rect, text)` (heat + spinner + one line, for loading/progress screens), `theme::brick_motif(painter, rect)`.
+- Scrolling (2026-11-17): themed scrollbars in theme::apply (10 px, warm handle); theme::scrollbar for painted views (arrows + track + ember handle; Rig dope sheet time + rows, zoom −/+/Fit), theme::scroll_list for layer/bone lists (always-visible bar + ⤒▲▼⤓ buttons; Rig layers + bones, Tiles layers); Pixel timeline bars always visible.

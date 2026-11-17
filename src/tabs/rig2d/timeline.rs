@@ -126,7 +126,7 @@ impl Rig2d {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let span = (rect.width() - lw - 14.0).max(20.0); let fit = (span / a.length.max(0.1)).max(10.0);
-        let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
+        let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h - 12.0) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         // wheel: zoom the time axis around the mouse (Ctrl+wheel / pinch too); Shift+wheel or sideways scrolling pans; over the row names it scrolls rows
         if resp.hovered() { let (d, z, mp) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
             if let Some(m) = mp {
@@ -140,6 +140,15 @@ impl Rig2d {
         let pps = fit * self.x.tzoom; self.x.tpan = self.x.tpan.clamp(0.0, (a.length - span / pps).max(0.0)); let tpan = self.x.tpan;
         let t2x = |t: f32| x0 + (t - tpan) * pps; let x2t = |x: f32| ((x - x0) / pps + tpan).clamp(0.0, a.length);
         self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
+        // themed scrollbars (time along the bottom, rows on the right) with arrow buttons, and zoom buttons under the row names
+        { let hb = Rect::from_min_max(pos2(x0, rect.max.y - lane_h - 11.0), pos2(rect.max.x - 14.0, rect.max.y - lane_h - 1.0));
+          let mut tp = self.x.tpan; if theme::scrollbar(ui, "rig_tl_h", hb, false, &mut tp, span / pps, a.length) { self.x.tpan = tp; }
+          if max_scroll > 0.0 { let vb = Rect::from_min_max(pos2(rect.max.x - 12.0, rect.min.y + ruler), pos2(rect.max.x - 2.0, rect.max.y - lane_h - 13.0)); let mut ts = self.x.tl_scroll; if theme::scrollbar(ui, "rig_tl_v", vb, true, &mut ts, vis as f32, rows.len() as f32) { self.x.tl_scroll = ts; } }
+          let zr = Rect::from_min_max(pos2(rect.min.x + 2.0, hb.min.y - 3.0), pos2(x0 - 4.0, hb.max.y + 1.0));
+          if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
+            let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
+            if ui.small_button("−").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if ui.small_button("+").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
+            if let Some(z) = z { self.x.tzoom = z.clamp(0.2, 80.0); let np = fit * self.x.tzoom; self.x.tpan = (mid - span / np * 0.5).max(0.0); } }); } }
         let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));   // keys, ruler and playhead never cover the row names
         let first = self.x.tl_scroll.round() as usize;
         // ruler step: the finest one whose labels still have room (about 44 px each)
@@ -151,7 +160,7 @@ impl Rig2d {
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         for (r, row) in rows.iter().enumerate().skip(first) {
-            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h + 1.0 { break; }
+            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h - 11.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
             if row.target == Target::Node(usize::MAX) {

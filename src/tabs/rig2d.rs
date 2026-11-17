@@ -409,9 +409,9 @@ impl Rig2d {
                 if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
             });
         });
-        egui::ScrollArea::vertical().id_salt("layers_scroll").max_height(ui.available_height() * 0.62).show(ui, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } }); self.apply_layer_drop();
+        let lh = ui.available_height() * 0.62; theme::scroll_list(ui, "layers_scroll", lh, |ui| { if let Some(d) = &self.doc { let roots = d.roots.clone(); self.layer_tree(ui, roots); } }); self.apply_layer_drop();
         ui.separator(); ui.horizontal(|ui| { ui.heading("Bones"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "delete", false, "Delete bones", "Del", "Delete the selected bones and their children (selected layers are kept).").clicked() { let b = self.sel_items().1; if !b.is_empty() { self.set_items(vec![], b, None); self.request_delete(); } } }); });
-        egui::ScrollArea::vertical().id_salt("bones_scroll").show(ui, |ui| {
+        let bh = ui.available_height(); theme::scroll_list(ui, "bones_scroll", bh, |ui| {
             self.bones_list(ui);
         });
     }

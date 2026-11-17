@@ -305,6 +305,7 @@ impl Tiles {
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| { ui.label(egui::RichText::new("LAYERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "plus", false, "Add a layer", "", "A new empty layer on top").clicked() { self.todo.push("layer"); } }); });
         ui.label(egui::RichText::new("Top of the list is drawn on top. Double-click to rename").small().color(theme::BONE3)); ui.add_space(4.0);
+        let lh = (ui.available_height() * 0.5).max(120.0); theme::scroll_list(ui, "tiles_layers", lh, |ui| {
         for i in (0..self.map.layers.len()).rev() { ui.horizontal(|ui| {
             let on = self.map.layers[i].visible;
             if ui.add(egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on { theme::EMBER_HI } else { theme::BONE3 })).frame(false).min_size(vec2(22.0, 26.0))).on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() { self.map.layers[i].visible = !on; }
@@ -313,6 +314,7 @@ impl Tiles {
                 if r.double_clicked() { self.layer = i; self.renaming = true; } else if r.clicked() { self.layer = i; }
                 r.context_menu(|ui| { self.layer = i; if ui.button("Rename").clicked() { self.renaming = true; ui.close(); } if ui.button("Move up").clicked() { self.todo.push("up"); ui.close(); } if ui.button("Move down").clicked() { self.todo.push("down"); ui.close(); } if ui.button("Delete").clicked() { self.todo.push("dellayer"); ui.close(); } }); }
         }); }
+        });
         ui.horizontal_wrapped(|ui| { for (l, id, tip) in [("Up", "up", "Draw it later (above)"), ("Down", "down", "Draw it earlier (below)"), ("Delete", "dellayer", "Remove the selected layer")] { if theme::quiet_button(ui, l, tip).clicked() { self.todo.push(id); } } });
         if let Some(l) = self.map.layers.get_mut(self.layer) { ui.horizontal(|ui| { ui.label(egui::RichText::new("Opacity").color(theme::BONE2)); ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).show_value(false)); }); }
         ui.add_space(6.0); ui.separator();

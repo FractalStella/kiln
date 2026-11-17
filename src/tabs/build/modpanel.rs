@@ -31,7 +31,7 @@ impl BuildTab {
         for (i, m) in mods.iter_mut().enumerate() {
             ui.add_space(4.0);
             egui::Frame::new().fill(crate::theme::INK2).corner_radius(6).inner_margin(egui::Margin::same(6)).show(ui, |ui| { ui.set_width(ui.available_width());
-                let st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), egui::Id::new(("kiln_mod", id, i, m.kind.key())), true);
+                let st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), egui::Id::unique(("kiln_mod", id, i, m.kind.key())), true);
                 st.show_header(ui, |ui| {
                     ui.label(RichText::new(m.kind.label()).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
