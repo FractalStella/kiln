@@ -40,7 +40,7 @@ pub fn medium() -> FontFamily { FontFamily::Name("medium".into()) }
 pub fn display() -> FontFamily { FontFamily::Name("display".into()) }
 /// A workspace panel: a card floating on the stage (rounded, hairline lit edge, soft shadow), so the forge's heat shows between panels.
 pub fn card() -> egui::Frame {
-    egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(3)).corner_radius(CornerRadius::same(10))
+    egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(4)).corner_radius(CornerRadius::same(12))
         .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16))).shadow(Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(70) })
 }
 /// A slimmer card for bars (toolbar, status).
@@ -71,7 +71,7 @@ pub fn apply(ctx: &egui::Context) {
         (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ].into();
     // roomier than egui's defaults: 24 px controls, clear gaps between rows, so nothing reads as a wall of tiny buttons
-    style.spacing.item_spacing = vec2(7.0, 6.0); style.spacing.button_padding = vec2(9.0, 4.0); style.spacing.interact_size = vec2(32.0, 24.0);
+    style.spacing.item_spacing = vec2(8.0, 6.0); style.spacing.button_padding = vec2(10.0, 4.0); style.spacing.interact_size = vec2(32.0, 26.0);
     style.spacing.slider_width = 120.0; style.spacing.slider_rail_height = 4.0; style.interaction.tooltip_delay = 0.35; style.spacing.indent = 16.0; style.spacing.scroll.bar_width = 8.0; style.spacing.scroll.floating = false;
     style.spacing.menu_margin = egui::Margin::same(6); style.spacing.window_margin = egui::Margin::same(12);
     style.animation_time = 0.09;
@@ -80,13 +80,13 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals; *v = egui::Visuals::dark();
     v.override_text_color = None; v.panel_fill = INK1; v.window_fill = INK2; v.extreme_bg_color = INK0; v.faint_bg_color = INK2; v.code_bg_color = INK0;
     v.window_stroke = Stroke::new(1.0, LINE); v.hyperlink_color = TEAL; v.warn_fg_color = WARN; v.error_fg_color = DANGER;
-    v.window_corner_radius = CornerRadius::same(10); v.menu_corner_radius = CornerRadius::same(8);
+    v.window_corner_radius = CornerRadius::same(14); v.menu_corner_radius = CornerRadius::same(10);
     v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(120) }; v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) };
     // selected = ember, dark enough for white text; the same pale stroke is the keyboard focus ring
     v.selection.bg_fill = Color32::from_rgb(214, 86, 24); v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(255, 240, 230));
     v.slider_trailing_fill = true; v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(BONE3); v.striped = false; v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
-    let r = CornerRadius::same(6); let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
+    let r = CornerRadius::same(8); let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
     // controls are one clear step above the panel with a hairline edge, so a button looks like a button before it is hovered

@@ -10,14 +10,17 @@ use std::{collections::{BTreeMap, HashMap}, path::{Path, PathBuf}, sync::{mpsc, 
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
 /// Height of the tab strip across the top.
-const TAB_H: f32 = 42.0;
+const TAB_H: f32 = 46.0;
 /// One tab in the strip: the open one is cut from the same surface as the bar under it, with its module's glaze along the top.
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
-    let round = egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 };
-    if on { p.rect_filled(r, round, theme::INK1); p.rect_filled(egui::Rect::from_min_max(r.min, egui::pos2(r.right(), r.top() + 2.5)), round, accent); }
-    else if hot { p.rect_filled(r.shrink2(vec2(0.0, 1.0)), round, egui::Color32::from_black_alpha(80)); }
-    else { p.rect_filled(egui::Rect::from_min_max(egui::pos2(r.right() + 0.5, r.top() + 9.0), egui::pos2(r.right() + 1.5, r.bottom() - 9.0)), 0.0, egui::Color32::from_white_alpha(18)); }
+    // rounded pills on the forge bar: the open one lifted with its glaze as a short seam underneath
+    let r = r.shrink2(vec2(0.0, 1.0));
+    if on { p.rect_filled(r, 8.0, theme::INK2); p.rect_stroke(r, 8.0, egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)), egui::StrokeKind::Inside);
+        p.rect_filled(egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)), 1.0, accent); }
+    else if hot { p.rect_filled(r, 8.0, egui::Color32::from_white_alpha(10)); }
 }
+/// The forge bar's colour (darker than the stage, so the header reads as the frame of the window).
+const HEADER: egui::Color32 = egui::Color32::from_rgb(16, 12, 11);
 const RECENT_MAX: usize = 8;
 /// How many workspaces this program holds (every module's).
 pub(crate) fn n_tabs() -> usize { crate::suite::tab_ids().len() }
@@ -607,72 +610,70 @@ impl Shell {
         if ctx.text_edit_focused() || tabs::is_keyboard_owner(id) { return; }
         if !self.focus_by_key || ctx.input(|i| i.key_pressed(egui::Key::Escape)) { ctx.memory_mut(|m| m.surrender_focus(id)); }
     }
-    /// Across the top of the window: the cedar beam holding the Wall tab and one tab per open module (each marked with its glaze),
-    /// then search and help. A module's tab stays open when you go back to the wall; its x (or Ctrl+W, or a middle click) closes it.
+    /// The one header (forge bar): Kiln and one pill per open module on the left, the open module's workspaces as a centred switch,
+    /// its file (File menu + name) with search, help and the version on the right. A module's tab stays open when you go back to the wall;
+    /// its x (or Ctrl+W, or a middle click) closes it.
     fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty(); let (mut go, mut close): (Option<Option<&'static Module>>, Option<&'static str>) = (None, None);
-        egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE).show(ui, |ui| {
-            let full = ui.max_rect(); hearth::beam(ui, &mut self.beam, full); hearth::beam_style(ui);
-            let p = ui.painter().clone(); let (top, bot) = (full.top() + 6.0, full.bottom());
-            let right_w = 260.0; let font = egui::FontId::new(13.0, theme::semibold());
+        let ctx = ui.ctx().clone(); crate::unity::set_engine(self.prefs.engine);
+        egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(ui, |ui| {
+            let full = ui.max_rect(); let p = ui.painter().clone();
+            p.line_segment([full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)], egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)));
+            let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0); let font = egui::FontId::new(13.0, theme::semibold());
+            let module = self.module; let has_file = module.is_some_and(|m| !m.ext.is_empty());
+            let right_w = if module.is_some() { 400.0f32 } else { 250.0 }.min(full.width() * 0.45);
+            // the open module's workspaces, centred (only when it has several)
+            let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
+            let titles: Vec<String> = idx.iter().map(|i| nice_title(self.tabs[*i].title())).collect();
+            let seg_w: f32 = titles.iter().map(|t| p.layout_no_wrap(t.clone(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
+            let seg = (idx.len() > 1).then(|| { let cx = full.center().x.clamp(full.left() + 360.0 + seg_w * 0.5, (full.right() - right_w - 12.0 - seg_w * 0.5).max(full.left() + 360.0 + seg_w * 0.5)); egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0)) });
+            let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
             // the Wall tab
-            let mut x = full.left() + 8.0; let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 92.0, bot)); x = wall.right() + 2.0;
-            let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()); let on = self.module.is_none();
-            tab_shape(&p, wall, on, r.hovered(), theme::EMBER); theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y + 1.0), 0.5, 0.0);
-            p.text(egui::pos2(wall.left() + 36.0, wall.center().y + 1.0), egui::Align2::LEFT_CENTER, "Kiln", font.clone(), if on { theme::BONE } else { theme::BONE2 });
+            let mut x = full.left() + 8.0; let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot)); x = wall.right() + 4.0;
+            let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()); let on = module.is_none();
+            tab_shape(&p, wall, on, r.hovered(), theme::EMBER); theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
+            p.text(egui::pos2(wall.left() + 36.0, wall.center().y), egui::Align2::LEFT_CENTER, "Kiln", font.clone(), if on { theme::BONE } else { theme::BONE2 });
             if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy { go = Some(None); }
-            // one tab per open module; they shrink when there are many
-            let n = self.open.len().max(1) as f32; let max_w = ((full.right() - right_w - x) / n - 2.0).clamp(84.0, 190.0);
+            // one pill per open module; they shrink when there are many
+            let n = self.open.len().max(1) as f32; let max_w = ((tabs_end - x) / n - 4.0).clamp(70.0, 180.0); let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
             for m in self.open.clone() {
-                let g = p.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE); let w = (g.size().x + 68.0).min(max_w); let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot)); x += w + 2.0;
-                let resp = ui.interact(r, ui.scope_id().with(("tab", m.id)), egui::Sense::click()); let on = self.module.is_some_and(|c| c.id == m.id); let glaze = hearth::glaze(m.id);
-                tab_shape(&p, r, on, resp.hovered(), glaze);
-                hearth::glazed_brick(&p, egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y + 1.0), vec2(16.0, 11.0)), glaze, 0.8);
-                p.with_clip_rect(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 26.0, r.max.y))).galley(egui::pos2(r.left() + 34.0, r.center().y + 1.0 - g.size().y * 0.5), g, if on { theme::BONE } else { theme::BONE2 });
+                let g = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE); let w = (g.size().x + 64.0).min(max_w); let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot)); x += w + 4.0;
+                if r.left() > tabs_end { break; }
+                let resp = ui.interact(r, ui.scope_id().with(("tab", m.id)), egui::Sense::click()); let on = module.is_some_and(|c| c.id == m.id); let glaze = hearth::glaze(m.id);
+                tab_shape(&clip, r, on, resp.hovered(), glaze);
+                hearth::glazed_brick(&clip, egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), vec2(15.0, 10.0)), glaze, 0.8);
+                clip.with_clip_rect(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 26.0, r.max.y)).intersect(clip.clip_rect())).galley(egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5), g, if on { theme::BONE } else { theme::BONE2 });
                 let unsaved = if on { self.dirty_shown } else { self.docs.get(m.id).is_some_and(|d| d.touched) };
-                let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y + 1.0), vec2(18.0, 18.0)); let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
-                if xb.hovered() { p.rect_filled(xr, 4.0, egui::Color32::from_white_alpha(22)); }
-                if unsaved && !xb.hovered() { p.circle_filled(xr.center(), 3.5, theme::EMBER_HI); } else { let c = xr.center(); let col = if xb.hovered() || on { theme::BONE } else { theme::BONE3 }; for d in [vec2(4.0, 4.0), vec2(4.0, -4.0)] { p.line_segment([c - d, c + d], egui::Stroke::new(1.4, col)); } }
+                let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0)); let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
+                if xb.hovered() { clip.rect_filled(xr, 5.0, egui::Color32::from_white_alpha(22)); }
+                if unsaved && !xb.hovered() { clip.circle_filled(xr.center(), 3.5, theme::EMBER_HI); } else if on || resp.hovered() || xb.hovered() { let c = xr.center(); let col = if xb.hovered() { theme::BONE } else { theme::BONE3 }; for d in [vec2(4.0, 4.0), vec2(4.0, -4.0)] { clip.line_segment([c - d, c + d], egui::Stroke::new(1.4, col)); } }
                 if xb.clicked() || resp.middle_clicked() { close = Some(m.id); } else if resp.on_hover_text(m.blurb).clicked() && !busy { go = Some(Some(m)); }
             }
-            ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(full.right() - right_w, full.top() + 7.0), egui::pos2(full.right() - 10.0, full.bottom() - 7.0))).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                if ui.add(egui::Button::new("Help").min_size(vec2(0.0, 26.0))).on_hover_text("Shortcuts and tips (F1)").clicked() { self.help = !self.help; }
-                if ui.add(egui::Button::new("Search   Ctrl K").min_size(vec2(0.0, 26.0))).on_hover_text("Jump to a module, a workspace or a command").clicked() { self.palette = Some(Palette::default()); }
+            // centred workspace switch
+            if let Some(sr) = seg { let mut cur = self.cur; let items: Vec<(usize, &str, &str)> = idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
+                ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| { if theme::segmented(ui, &mut cur, &items) { self.cur = cur; } }); }
+            // right: file, search, help, version
+            ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(full.right() - right_w, top), egui::pos2(full.right() - 10.0, bot))).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if theme::quiet_button(ui, "Help", "Shortcuts and tips (F1)").clicked() { self.help = !self.help; }
+                if ui.add(egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2)).fill(theme::INK1).corner_radius(8.0).min_size(vec2(0.0, 28.0))).on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)").clicked() { self.palette = Some(Palette::default()); }
                 update_ui(ui);
+                if module.is_some() {
+                    ui.add_space(8.0);
+                    if !has_file { ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3)).on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save"); }
+                    else {
+                        let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
+                        let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes. Click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet. Click to choose where (Ctrl+S)".to_string() };
+                        if dirty { let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover()); ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI); }
+                        let r = ui.add(egui::Button::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 })).frame(false).truncate().min_size(vec2(0.0, 28.0))).on_hover_text(tip);
+                        if r.clicked() && !busy { self.save_project(&ctx, false); }
+                        ui.add_enabled_ui(!busy, |ui| { let b = egui::containers::menu::MenuButton::from_button(egui::Button::new(egui::RichText::new("File").strong()).corner_radius(8.0).min_size(vec2(0.0, 28.0))); b.ui(ui, |ui| { self.file_menu(ui, &ctx, busy); }); }).response.on_hover_text("File: new, open, save, export target");
+                    }
+                }
             });
         });
         if let Some(id) = close { if !busy { self.request(Act::CloseTab(id), ui.ctx()); } }
         if let Some(t) = go { self.switch_to(t); }
-    }
-    /// Under a module's tab: its File menu and open file, its workspaces when it has several, and the export engine where it matters.
-    fn module_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, m: &'static Module) {
-        let busy = self.unsaved.is_some() || !self.recover.is_empty();
-        egui::Panel::top("module_bar").exact_size(40.0).resizable(false).show_separator_line(true).frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
-                if m.ext.is_empty() { ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3)).on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save"); } else {
-                ui.add_enabled_ui(!busy, |ui| { let b = egui::containers::menu::MenuButton::from_button(egui::Button::new("File").min_size(vec2(0.0, 28.0))); b.ui(ui, |ui| { self.file_menu(ui, ctx, busy); }); });
-                let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string()); let dirty = self.dirty_shown;
-                let tip = match &self.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes. Click to save (Ctrl+S)" } else { "All changes saved" }), None => "Not saved yet. Click to choose where (Ctrl+S)".to_string() };
-                let r = ui.add(egui::Button::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 })).frame(false).min_size(vec2(0.0, 28.0))).on_hover_text(tip);
-                if dirty { ui.label(egui::RichText::new("Unsaved").small().color(theme::EMBER_HI)); }
-                if r.clicked() && !busy { self.save_project(ctx, false); } }
-                let idx = self.tabs_of(m);
-                if idx.len() > 1 {
-                    ui.add_space(12.0); ui.separator(); ui.add_space(4.0);
-                    for i in idx { let on = self.cur == i; let r = ui.add(egui::Button::selectable(on, nice_title(self.tabs[i].title())).min_size(vec2(0.0, 28.0))).on_hover_text(tab_blurb(self.tabs[i].id())); if r.clicked() { self.cur = i; } }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if matches!(m.id, "rig" | "model" | "level" | "animate" | "texture" | "story" | "audio" | "assets") {
-                        let cur = crate::unity::ENGINES.iter().find(|e| e.0 == self.prefs.engine).map_or("Godot", |e| e.1);
-                        egui::ComboBox::from_id_salt("engine").width(132.0).selected_text(cur).show_ui(ui, |ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }).response.on_hover_text("The game engine exports are made for");
-                        ui.label(egui::RichText::new("Export for").small().color(theme::BONE3));
-                    }
-                    crate::unity::set_engine(self.prefs.engine);
-                });
-            });
-        });
     }
     fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0); let m = self.module;
@@ -688,6 +689,10 @@ impl Shell {
         ui.separator();
         if row(ui, "Save", "Ctrl+S") { self.save_project(ctx, false); ui.close(); }
         if row(ui, "Save as…", "Ctrl+Shift+S") { self.save_project(ctx, true); ui.close(); }
+        if m.is_some_and(|m| matches!(m.id, "rig" | "model" | "level" | "animate" | "texture" | "story" | "audio" | "assets")) {
+            ui.separator(); let cur = crate::unity::ENGINES.iter().find(|e| e.0 == self.prefs.engine).map_or("Godot", |e| e.1);
+            ui.menu_button(format!("Export for: {cur}"), |ui| { for (k, l) in crate::unity::ENGINES { if ui.selectable_value(&mut self.prefs.engine, k, l).clicked() { crate::unity::set_engine(k); ui.close(); } } });
+        }
         ui.separator(); if ui.button("Preferences").clicked() { self.show_prefs = true; ui.close(); } if ui.add(egui::Button::new("Help").shortcut_text("F1")).clicked() { self.help = true; ui.close(); } if ui.button("About Kiln").clicked() { self.open_about(); ui.close(); }
     }
     fn open_about(&mut self) {
@@ -795,7 +800,7 @@ impl eframe::App for Shell {
         self.poll_fetches(ctx);
         self.tab_strip(ui);
         // ---- the wall
-        let Some(module) = self.module else {
+        let Some(_module) = self.module else {
             let wall: Vec<&'static Module> = self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id)).collect();
             let downloading: Vec<&'static Module> = self.fetching.keys().filter_map(|id| suite::module(id)).collect(); self.home.downloading = downloading;
             // the files worked on last, across every module on the wall, newest first
@@ -815,7 +820,6 @@ impl eframe::App for Shell {
             if self.auto_shot.is_some() { ctx.request_repaint(); }
             return;
         };
-        self.module_bar(ui, ctx, module);
         if self.module.is_none() { return; }
         if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let tab = &self.tabs[i]; let Ok(list) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.assets())) else { continue }; let id = self.tabs[i].id();
             let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
@@ -825,7 +829,7 @@ impl eframe::App for Shell {
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
         theme::set_heat(!self.prefs.no_heat);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.45); match &crashed {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.6); match &crashed {
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         } });
