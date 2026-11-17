@@ -9,7 +9,10 @@
 Catalogue left (thumbnails by category), plan + 3D view, small selection inspector; primary Render. Items have height stretch + raise (0.14).
 
 ## Code map
-_(fill in: main struct, ui entry fn, panels, where export lives)_
+- `Rooms` (`fresh()`), `Tab::ui`. Doc = room + `Item`s (kind or imported `mesh`, x/z/rot/scale, `lift` = Raise, `tall` = Height stretch). `run()` does render/dup/delete/turn/undo/redo/empty.
+- Renderer: `scene()` + `render_sel()` (software raster, also the preview and picking ids); `guide_lines`/`guides_cam`/`lines_png` (shared with Pose).
+- UI: `theme::top_bar` in `ui()`: left = view segmented (Plan / Plan + 3D / 3D), Camera menu (presets + Lens), light segmented, Shaded/Line art, Guides; right = Render (primary, popover: size, "also save guides", Save PNG…), ⋯ (Empty the room), redo, undo.
+- `make_thumbs()` renders one 128x96 picture per library piece once; `catalogue()` = left panel (2-column picture tiles per shelf, click adds / drag places; Your meshes: Import…, From Model). `inspector()` = right panel: picked piece (Place / Size / Look, duplicate + delete icons) or, with nothing picked, the Room (size, surfaces, ceiling, snap). `plan()` = floor plan; the 3D view is inline in `ui()`.
 
 ## Status
-- 2026-11-17: redesign planned.
+- 2026-11-17: redesigned. Top row of radio labels (overlapped Undo/Redo at 1280) became a kit top bar; Render is the one ember button with its options in a popover; furniture list became a picture catalogue; inspector shows the piece or the room, not both. Esc deselects. Hand-test: drag a tile onto plan and 3D view, Render popover sizes, Camera menu Free + orbit, Height/Raise on a piece.
