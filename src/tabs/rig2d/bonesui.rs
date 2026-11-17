@@ -49,6 +49,22 @@ impl Rig2d {
         let root = ui.add(egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3)).sense(egui::Sense::hover()));
         if root.dnd_hover_payload::<u32>().is_some() { ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
         if let Some(p) = root.dnd_release_payload::<u32>() { drop = Some((*p, None)); }
+        // bone groups by name: "penis", "penis_2", "penis_3" (or "tail1", "tail2") share a base name and get a folder with one-click select and skin
+        { fn base(n: &str) -> String { let t = n.trim(); let t = match t.rsplit_once(['_', '.', ' ', '-']) { Some((b, d)) if !b.is_empty() && d.chars().all(|c| c.is_ascii_digit()) && !d.is_empty() => b, _ => t }; t.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches(['_', '.', ' ', '-']).to_lowercase() }
+          let mut groups: Vec<(String, Vec<(u32, String)>)> = vec![];
+          for (id, name, _, _) in &bones { let b = base(name); if b.is_empty() || b == "bone" { continue; } match groups.iter_mut().find(|g| g.0 == b) { Some(g) => g.1.push((*id, name.clone())), None => groups.push((b, vec![(*id, name.clone())])) } }
+          groups.retain(|g| g.1.len() > 1);
+          if !groups.is_empty() { theme::section(ui, "Groups");
+            for (g, members) in groups { let ids: Vec<u32> = members.iter().map(|m| m.0).collect(); let sb = self.sel_items().1; let all = ids.iter().all(|i| sb.contains(i));
+                let title = { let mut c = g.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) };
+                let id = ui.make_persistent_id(("rig_bone_group", g.as_str()));
+                egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false).show_header(ui, |ui| { ui.spacing_mut().item_spacing.x = 4.0;
+                    if ui.add(egui::Button::new(egui::RichText::new(format!("{title}  ({})", members.len())).color(if all { theme::EMBER_HI } else { theme::BONE })).selected(all).frame(all)).on_hover_text("Select every bone in this group").clicked() { self.set_items(vec![], ids.clone(), ids.first().map(|b| Sel::Bone(*b))); }
+                    let nodes = { let n = self.sel_items().0; self.layers_under(&n) };
+                    if ui.add_enabled(!nodes.is_empty(), egui::Button::new("Skin").small()).on_hover_text(if nodes.is_empty() { "Select layers first, then skin them to this whole group".to_string() } else { crate::pl(format!("Skin the {} selected layer(s) to all {} bones of this group (automatic weights)", nodes.len(), members.len())) }).clicked() { self.bind_nodes_to_bones(&nodes, ids.clone()); }
+                }).body(|ui| { for (b, n) in &members { let sel = sb.contains(b); if ui.add(egui::Button::new(egui::RichText::new(n).color(if sel { theme::EMBER_HI } else { theme::BONE2 })).selected(sel).frame(sel)).clicked() { self.set_items(vec![], vec![*b], Some(Sel::Bone(*b))); } } });
+            }
+            ui.separator(); } }
         fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
                 // filtered: matching bones only, flat; deep chains stop indenting after 6 levels (the depth is written instead)
