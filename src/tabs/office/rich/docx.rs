@@ -124,7 +124,7 @@ fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
         let tag_end = match s[a..].find('>') { Some(e) => a + e, None => break };
         if s[..tag_end].ends_with('/') { out.push(&s[a..=tag_end]); i = tag_end + 1; continue; }
         let (mut depth, mut j) = (1, tag_end + 1);
-        while depth > 0 { let no = s[j..].find(&open).map(|x| x + j); let nc = match s[j..].find(&close) { Some(x) => x + j, None => { j = s.len(); break } };
+        while depth > 0 { let no = { let mut k = j; loop { match s[k..].find(&open) { Some(x) => { let at = k + x; let c = s[at + open.len()..].chars().next().unwrap_or(' '); if c == ' ' || c == '>' || c == '/' { break Some(at); } k = at + open.len(); } None => break None } } }; let nc = match s[j..].find(&close) { Some(x) => x + j, None => { j = s.len(); break } };
             match no { Some(o) if o < nc => { depth += 1; j = o + open.len(); } _ => { depth -= 1; j = nc + close.len(); } } }
         out.push(&s[a..j.min(s.len())]); i = j;
     }

@@ -213,7 +213,7 @@ pub struct Slide {
     #[serde(skip_serializing)] pub layout: u8,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Deck { /** 0 = Markdown slides (old), 1 = object slides */ pub v: u32, pub slides: Vec<Slide>, pub theme: u8, /** master background colour (None = theme) */ pub bg: Option<Col>, /** master background picture (media key) */ pub bg_media: String, pub next_id: u64 }
+pub struct Deck { /** 0 = Markdown slides (old), 1 = object slides */ #[serde(default)] pub v: u32, pub slides: Vec<Slide>, pub theme: u8, /** master background colour (None = theme) */ pub bg: Option<Col>, /** master background picture (media key) */ pub bg_media: String, pub next_id: u64 }
 impl Default for Deck { fn default() -> Self { let mut d = Deck { v: 1, slides: vec![], theme: 0, bg: None, bg_media: String::new(), next_id: 0 }; let s = d.slide_from_layout(0); d.slides.push(s); d } }
 pub const LAYOUTS: [(&str, &str); 6] = [("Title", "Big centred title and a subtitle"), ("Title and content", "Heading with a list of points"), ("Section", "Starts a new part of the talk"),
     ("Two columns", "Heading and two lists side by side"), ("Title only", "Heading, the rest is yours"), ("Blank", "Nothing on it")];

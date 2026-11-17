@@ -427,7 +427,7 @@ mod tests {
         p.format(0, 5, &|s| s.bold = true); assert_eq!(p.runs.len(), 2); assert_eq!(p.runs[0].text, "héllo");
         p.insert(5, "!", bold()); assert_eq!(p.runs.len(), 2, "same style joins the run"); assert_eq!(p.text(), "héllo! world");
         p.insert(3, "X", Style::default()); assert_eq!(p.runs.len(), 4); assert_eq!(p.text(), "hélXlo! world");
-        p.delete(2, 9); assert_eq!(p.text(), "hérld"); assert_eq!(p.runs.len(), 2); assert!(p.runs[0].style.bold && !p.runs[1].style.bold);
+        p.delete(2, 9); assert_eq!(p.text(), "héorld"); assert_eq!(p.runs.len(), 2); assert!(p.runs[0].style.bold && !p.runs[1].style.bold);
         p.delete(0, 99); assert!(p.runs.is_empty());
         let mut q = Para::new(Kind::Body, "abc"); q.format(1, 2, &|s| s.italic = true); assert_eq!(q.slice(1, 3).len(), 2); assert!(q.style_at(2).italic && !q.style_at(1).italic && !q.style_at(0).italic);
         assert_eq!(q.all(1, 2, &|s| s.italic), Some(true)); assert_eq!(q.all(0, 2, &|s| s.italic), Some(false)); assert_eq!(q.all(1, 1, &|s| s.italic), None);

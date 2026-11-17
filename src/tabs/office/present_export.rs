@@ -380,7 +380,7 @@ mod tests {
     use super::*;
     fn deck() -> (Deck, Media) {
         let mut d = Deck::default(); d.slides[0].objs[0].text = "Hello **world**".into(); d.slides[0].objs[1].text = "Sub & <title>".into();
-        let mut s = d.slide_from_layout(1); s.objs[1].text = "One\n\tTwo".into(); s.trans = 1;
+        let mut s = d.slide_from_layout(1); s.objs[0].text = "Core loop".into(); s.objs[1].text = "One\n\tTwo".into(); s.trans = 1;
         let mut star = Obj::shape(d.fresh(), Kind::Star, [1400.0, 600.0, 300.0, 300.0]); star.rot = 20.0; star.build = 2; star.step = 1; s.objs.push(star);
         let mut a = Obj::shape(d.fresh(), Kind::Arrow, [0.0; 4]); a.set_ends([200.0, 900.0], [800.0, 700.0]); s.objs.push(a);
         let png = crate::project::png(2, 2, &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255], image::ExtendedColorType::Rgba8).unwrap();
