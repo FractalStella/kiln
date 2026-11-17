@@ -22,7 +22,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(AnimateTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![],
         cam: Cam::default(), view, picker: Picker::default(), transient: HelperGeo::default(), gizmo_mode: GizmoMode::Rotate, local: false, snap: false, gdrag: None, gizmo_hover: None,
         posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), undo: vec![], undo_idx: 0, pending_commit: false,
-        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false })
+        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false, export_msg: String::new() })
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
@@ -38,6 +38,8 @@ pub struct AnimateTab {
     tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, toast: Option<(String, Instant)>, rename: Option<String>, framed: bool, marq: Option<egui::Pos2>, anchor: Option<ObjId>,
     /// the Sounds lane under the tracks; whether playback was running last frame (sounds at the start time fire when it starts)
     sfx_lane: crate::sfx::ui::Lane, sfx_was: bool,
+    /// What the last export said (shown in the Export menu).
+    export_msg: String,
 }
 
 // ---------------------------------------------------------------- pose helpers (pure-ish, unit tested)
@@ -163,7 +165,7 @@ impl AnimateTab {
             if ctrl { match k { Key::Z => self.do_undo(s, m.shift), Key::Y => self.do_undo(s, true), Key::A => { let ids = s.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect(); self.sel.set_objs(ids, s); } Key::C if !copy => self.do_copy(s), Key::V if !paste => self.do_paste(s), _ => {} } continue; }
             match k {
                 Key::Space => { self.playing = !self.playing; if self.playing && self.anim(s).is_some_and(|a| !a.looped) && self.time >= len - 1e-4 { self.time = 0.0; } }
-                Key::ArrowRight => { self.time = (self.time + 1.0 / fps).min(len); self.playing = false; } Key::ArrowLeft => { self.time = (self.time - 1.0 / fps).max(0.0); self.playing = false; }
+                Key::ArrowRight => { self.time = if m.shift { len } else { (self.time + 1.0 / fps).min(len) }; self.playing = false; } Key::ArrowLeft => { self.time = if m.shift { 0.0 } else { (self.time - 1.0 / fps).max(0.0) }; self.playing = false; }
                 Key::Period | Key::Comma => { if let Some(a) = self.anim(s) { let ts = a.key_times(); let t = self.time; let n = if k == Key::Period { ts.iter().copied().find(|x| *x > t + 1e-4) } else { ts.iter().rev().copied().find(|x| *x < t - 1e-4) }; if let Some(n) = n { self.time = n; } } }
                 Key::I => { let ids = self.sel.objs.clone(); if ids.is_empty() { self.toast("select an object first"); } else { self.key_objects(s, &ids); } }
                 Key::Delete | Key::Backspace => self.delete_selected_keys(s),
@@ -241,99 +243,152 @@ impl AnimateTab {
         let _ = down;
     }
 
-    // ------------------------------------------------------------ side panels
-    fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        ui.horizontal(|ui| { ui.label("Objects"); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("filter").desired_width(100.0)); });
+    // ------------------------------------------------------------ side panel: outliner on top, pose properties below (Blender's animation layout)
+    fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
+        let top = ui.cursor().top();
+        ui.horizontal(|ui| { ui.label(egui::RichText::new("OUTLINER").size(10.0).extra_letter_spacing(1.4).color(crate::theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0)); }); });
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
-        if real.objects.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("Nothing to animate yet. Model something first: objects from Model appear here.").color(crate::theme::BONE2)); if ui.button("Open Model").clicked() { crate::tabs::request_tab("model"); } return; }
+        if real.objects.is_empty() { ui.add_space(12.0); ui.label(egui::RichText::new("Nothing to animate yet. Objects you make in Model appear here.").color(crate::theme::BONE2)); if ui.button("Open Model").clicked() { crate::tabs::request_tab("model"); } return; }
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
-        let rh = ui.text_style_height(&egui::TextStyle::Body) + 4.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
+        let rh = ui.text_style_height(&egui::TextStyle::Body) + 6.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
+        egui::ScrollArea::vertical().id_salt("anim_outliner").max_height((h - (ui.cursor().top() - top)).max(60.0)).auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
             for &(i, d) in &rows[range] {
-                let o = &real.objects[i]; let on = self.sel.objs.contains(&o.id); let tag = match o.kind { ObjKind::Mesh => "M", ObjKind::Light => "L", ObjKind::Spawn => "S", ObjKind::Empty => "E", ObjKind::Bone => "B", ObjKind::Camera => "C" };
-                let mut txt = egui::RichText::new(format!("{}{} {}", "  ".repeat(if filt.is_empty() { d } else { 0 }), tag, o.name)); if animated.contains(&o.id) { txt = txt.color(Color32::from_rgb(255, 140, 50)); } if o.kind == ObjKind::Bone { txt = txt.strong(); }
-                let r = ui.selectable_label(on, txt); if r.clicked() { click = Some((o.id, ui.input(|i| i.modifiers))); }
+                let o = &real.objects[i]; let on = self.sel.objs.contains(&o.id); let kind = match o.kind { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "empty", ObjKind::Bone => "bone", ObjKind::Camera => "camera" };
+                ui.horizontal(|ui| { if filt.is_empty() { ui.add_space(d as f32 * 12.0); } crate::theme::kind_icon(ui, kind, if on { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
+                    let mut txt = egui::RichText::new(o.name.as_str()); if animated.contains(&o.id) { txt = txt.color(crate::theme::GOLD); }
+                    let r = ui.selectable_label(on, txt); let r = if animated.contains(&o.id) { r.on_hover_text("Has keys in this clip") } else { r }; if r.clicked() { click = Some((o.id, ui.input(|i| i.modifiers))); } });
             }
         });
         if let Some((id, m)) = click { let order: Vec<ObjId> = rows.iter().map(|(i, _)| real.objects[*i].id).collect(); let ids = multisel::list_click(&self.sel.objs, &order, &mut self.anchor, id, m); self.sel.set_objs(ids, real); }
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        ui.heading("Pose"); ui.checkbox(&mut self.auto_key, "auto-key on transform").on_hover_text("Moving / rotating / scaling (gizmo or fields) keys the changed channels at the playhead. Off = preview only.");
-        ui.horizontal_wrapped(|ui| { for (m, l) in [(GizmoMode::Translate, "Move (W)"), (GizmoMode::Rotate, "Rotate (E)"), (GizmoMode::Scale, "Scale (R)")] { if ui.selectable_label(self.gizmo_mode == m, l).clicked() { self.gizmo_mode = m; } } });
-        ui.horizontal_wrapped(|ui| { ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false }); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
-            ui.checkbox(&mut self.local, "local axes"); ui.checkbox(&mut self.snap, "snap"); });
-        ui.separator();
-        let Some(id) = self.sel.active() else { ui.label("Select an object (viewport or list) to pose and key it."); return };
+        let Some(id) = self.sel.active() else { ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2)); ui.label(egui::RichText::new("Click an object in the view or the outliner to pose and key it.").small().color(crate::theme::BONE3)); }); return };
         let Some(po) = self.posed.as_ref().and_then(|p| p.obj(id)).cloned() else { return };
+        crate::theme::section(ui, "Pose");
         ui.label(egui::RichText::new(format!("{}  ({})", po.name, po.kind.label())).strong());
         let animated = self.anim(real).and_then(|a| a.tracks.get(&id)).cloned(); let mut edit: Option<Object> = None; let mut key: Option<Chan> = None; let mut changed = false;
         let mut o = po.clone();
         for (c, label) in [(Chan::Pos, "position"), (Chan::Rot, "rotation"), (Chan::Scl, "scale")] {
-            ui.horizontal_wrapped(|ui| {
-                let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
-                ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
+            let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
+            ui.horizontal(|ui| { ui.label(egui::RichText::new(label).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 }));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if key_dot(ui, has, &format!("Key {label} at the playhead")).clicked() { key = Some(c.clone()); } }); });
+            ui.horizontal(|ui| {
                 let (v, speed, deg) = match c { Chan::Pos => (&mut o.pos, 0.02, false), Chan::Rot => (&mut o.rot, 0.5, true), _ => (&mut o.scl, 0.01, false) };
                 for k in 0..3 { if deg { let mut d = v[k].to_degrees(); if ui.add(crate::theme::drag_value(&mut d).speed(speed).max_decimals(1).suffix("\u{b0}")).changed() { v[k] = d.to_radians(); changed = true; } }
                     else if ui.add(crate::theme::drag_value(&mut v[k]).speed(speed).max_decimals(3)).changed() { changed = true; } }
-                if ui.small_button("key").clicked() { key = Some(c.clone()); }
             });
         }
         if changed { edit = Some(o.clone()); }
         let mut morph_edit: Option<(usize, f32)> = None;
-        if !po.morphs.is_empty() { ui.separator(); ui.label("Shape keys");
-            for (i, m) in po.morphs.iter().enumerate() { let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name)); ui.horizontal_wrapped(|ui| {
-                ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(&m.name).color(if has { Color32::from_rgb(255, 140, 50) } else { Color32::GRAY })));
+        if !po.morphs.is_empty() { crate::theme::section(ui, "Shape keys");
+            for (i, m) in po.morphs.iter().enumerate() { let has = animated.as_ref().is_some_and(|t| t.morph.contains_key(&m.name)); ui.horizontal(|ui| {
+                ui.add_sized([66.0, 18.0], egui::Label::new(egui::RichText::new(&m.name).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 })).truncate());
                 let mut w = m.weight; if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() { morph_edit = Some((i, w)); }
-                if ui.small_button("key").clicked() { key = Some(Chan::Morph(m.name.clone())); } }); } }
+                if key_dot(ui, has, &format!("Key {} at the playhead", m.name)).clicked() { key = Some(Chan::Morph(m.name.clone())); } }); } }
         if let Some(e) = edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.pos = e.pos; ob.rot = e.rot; ob.scl = e.scl; } p.touch_xf(); self.commit_live(real, &[id]); if !self.auto_key { self.toast("auto-key is off: preview only"); } } }
         if let Some((i, w)) = morph_edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.morphs[i].weight = w; } p.touch_xf(); self.commit_live(real, &[id]); } }
         if let Some(c) = key { self.ensure_anim(real); let v = self.posed.as_ref().and_then(|p| p.obj(id)).map(|o| trs_of(o, &c)).unwrap_or([0.0; 3]); self.key_chan(real, id, &c, v); self.touch(real); self.commit(real); }
-        ui.separator();
-        if ui.button("Key selected (I)").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }
-        ui.small("Keys the current pose (position / rotation / scale + animated shape keys) of every selected object at the playhead.");
-        if ui.button("Clear this object's keys").clicked() { if let Some(a) = self.anim_mut(real) { a.tracks.remove(&id); } self.selkeys.retain(|k| k.obj != id); self.touch(real); self.commit(real); }
+        crate::theme::section(ui, "Keys");
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Key selected").on_hover_text("I. Keys the current pose (position / rotation / scale + animated shape keys) of every selected object at the playhead").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }
+            if ui.button("Clear this object's keys").clicked() { if let Some(a) = self.anim_mut(real) { a.tracks.remove(&id); } self.selkeys.retain(|k| k.obj != id); self.touch(real); self.commit(real); } });
     }
 
-    // ------------------------------------------------------------ timeline
-    fn toolbar(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        ui.horizontal_wrapped(|ui| {
-            let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect(); let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
-            egui::ComboBox::from_id_salt("clipsel").selected_text(curname).width(130.0).show_ui(ui, |ui| { for (id, n) in &names { if ui.selectable_label(self.cur == Some(*id), n).clicked() { self.cur = Some(*id); self.time = 0.0; self.selkeys.clear(); self.rev += 1; } } });
-            if ui.button("+").on_hover_text("new clip").clicked() { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); }
-            if let Some(r) = &mut self.rename { let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(110.0)); if r2.lost_focus() { let n = r.trim().to_string(); if !n.is_empty() { if let Some(a) = self.anim_mut(real) { a.name = n; } self.touch(real); self.commit(real); } self.rename = None; } r2.request_focus(); }
-            else if ui.button("Rename").clicked() { self.rename = self.anim(real).map(|a| a.name.clone()); }
-            if ui.button("Duplicate").clicked() { if let Some(a) = self.anim(real).cloned() { let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); let mut b = a; b.id = id; b.name = format!("{}_copy", b.name); real.anims.push(b); self.cur = Some(id); self.touch(real); self.commit(real); } }
-            if ui.button("Delete").clicked() { if let Some(c) = self.cur { real.anims.retain(|a| a.id != c); self.cur = real.anims.first().map(|a| a.id); self.selkeys.clear(); self.touch(real); self.commit(real); } }
-            ui.separator();
-            let mut ch = false;
-            if let Some(a) = self.anim_mut(real) {
-                ui.label("len"); ch |= ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix("s")).changed();
-                ui.label("fps"); ch |= ui.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed(); a.fps = a.fps.round().max(1.0);
-                ch |= ui.checkbox(&mut a.looped, "loop").on_hover_text("The clip loops in the engine").changed();
-            }
-            if ch { self.touch(real); self.pending_commit = true; }
-            ui.separator();
-            let len = self.anim(real).map(|a| a.length).unwrap_or(0.0);
-            if ui.button(if self.playing { "Stop" } else { "Play" }).clicked() { self.playing = !self.playing; if self.playing && self.time >= len - 1e-4 { self.time = 0.0; } }
-            if ui.button("Start").on_hover_text("Go to the start of the clip").clicked() { self.time = 0.0; }
-            let (mut t, fps) = (self.time, self.anim(real).map(|a| a.fps).unwrap_or(30.0)); if ui.add(crate::theme::drag_value(&mut t).speed(0.01).range(0.0..=len.max(0.0)).max_decimals(2).suffix("s")).changed() { self.time = t; self.playing = false; }
-            ui.label(format!("f{}", (self.time * fps).round() as i32));
-            ui.separator();
-            if ui.button("Key sel (I)").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }
-            if ui.button("Delete key").clicked() { self.delete_selected_keys(real); }
-            if ui.button("Copy").clicked() { self.do_copy(real); } if ui.add_enabled(!self.clipboard.is_empty(), egui::Button::new("Paste")).clicked() { self.do_paste(real); }
-            let mut e: Option<Ease> = None; egui::ComboBox::from_id_salt("easesel").selected_text("ease").width(80.0).show_ui(ui, |ui| { for x in Ease::ALL { if ui.selectable_label(false, x.label()).clicked() { e = Some(x); } } });
-            if let Some(e) = e { let sel = self.selkeys.clone(); if let Some(a) = self.anim_mut(real) { a.set_ease(&sel, e); } self.touch(real); self.commit(real); }
+    // ------------------------------------------------------------ top bar: clip, transform tools, view | Export
+    fn top_bar(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
+        let me = std::cell::RefCell::new((&mut *self, &mut *real, &mut *cx));
+        crate::theme::top_bar(ui, "animate", |ui| {
+            let mut g = me.borrow_mut(); let (this, real, _) = &mut *g;
+            let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect(); let curname = this.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
+            ui.label(egui::RichText::new("Clip").color(crate::theme::BONE3));
+            if let Some(r) = &mut this.rename { let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0)); if r2.lost_focus() { let n = r.trim().to_string(); if !n.is_empty() { if let Some(a) = this.anim_mut(real) { a.name = n; } this.touch(real); this.commit(real); } this.rename = None; } else { r2.request_focus(); } }
+            else { egui::ComboBox::from_id_salt("clipsel").selected_text(curname).width(140.0).show_ui(ui, |ui| { for (id, n) in &names { if ui.selectable_label(this.cur == Some(*id), n).clicked() { this.cur = Some(*id); this.time = 0.0; this.selkeys.clear(); this.rev += 1; } } }).response.on_hover_text("The clip you are editing. Every clip exports with the model"); }
+            if crate::theme::tool_button(ui, "plus", false, "New clip", "", "An empty clip: pose objects to key them").clicked() { let n = format!("clip{}", real.anims.len() + 1); this.new_anim(real, &n); }
+            let has = this.cur.is_some();
+            crate::theme::more_menu(ui, "Clip", |ui| {
+                if ui.add_enabled(has, egui::Button::new("Rename")).clicked() { this.rename = this.anim(real).map(|a| a.name.clone()); ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Duplicate")).clicked() { if let Some(a) = this.anim(real).cloned() { let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); let mut b = a; b.id = id; b.name = format!("{}_copy", b.name); real.anims.push(b); this.cur = Some(id); this.touch(real); this.commit(real); } ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Delete")).clicked() { if let Some(c) = this.cur { real.anims.retain(|a| a.id != c); this.cur = real.anims.first().map(|a| a.id); this.selkeys.clear(); this.touch(real); this.commit(real); } ui.close(); }
+            });
+            ui.add_space(10.0); ui.spacing_mut().item_spacing.x = 2.0;
+            for (m, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] { if crate::theme::tool_button(ui, icon, this.gizmo_mode == m, l, k, "Gizmo for the selection. With auto-key on, every change is keyed").clicked() { this.gizmo_mode = m; } }
+            ui.spacing_mut().item_spacing.x = 6.0; ui.add_space(6.0);
+            ui.menu_button(this.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut this.view, render::ViewUi { game: true, xray: false, shading: false }); ui.separator(); ui.checkbox(&mut this.local, "Local gizmo axes"); ui.checkbox(&mut this.snap, "Snap"); }); if this.view.filter_animates() { ui.ctx().request_repaint(); }
+        }, |ui| {
+            let mut g = me.borrow_mut(); let (this, real, cx) = &mut *g;
+            let r = crate::theme::primary_button(ui, "export", "Export", "Export the model with its clips: glTF for any 3D app, or a ready-to-drag engine bundle");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); this.export_menu(ui, real, cx); });
+        });
+        if let Some(d) = crate::tabs::fd::take("anim_bundle") { let msg = match write_bundle(real, cx.shared, &d) { Ok(n) => { real.godot_dir = Some(d.clone()); format!("Wrote {n} files to {}", d.display()) } Err(e) => format!("Export failed: {e}") }; self.export_msg = msg.clone(); self.toast(msg); }
+    }
+    fn export_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
+        let engine = crate::unity::name();
+        crate::theme::section(ui, "Clips in this export");
+        if real.anims.is_empty() { ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::BONE3)); }
+        for a in &real.anims { ui.label(egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" })).color(crate::theme::BONE2)); }
+        crate::theme::section(ui, "Export as");
+        if ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): the model with its bones, shape keys and every clip").clicked() {
+            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
+        ui.label(egui::RichText::new("For any 3D app: Blender, Unreal, three.js").small().color(crate::theme::BONE3)); ui.add_space(4.0);
+        if ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your project: the model, its clips (looping clips get -loop), textures and a ready-to-drag scene").clicked() {
+            crate::tabs::fd::pick_folder("anim_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
+        ui.label(egui::RichText::new(format!("Ready to drag into {engine}, with an AnimationPlayer")).small().color(crate::theme::BONE3));
+        if !self.export_msg.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::BONE2)); }
+    }
+
+    // ------------------------------------------------------------ transport row (Blender's timeline header): keying left, playback centred, clip settings right
+    fn jump_key(&mut self, s: &BuildScene, fwd: bool) { if let Some(a) = self.anim(s) { let ts = a.key_times(); let t = self.time; let n = if fwd { ts.iter().copied().find(|x| *x > t + 1e-4) } else { ts.iter().rev().copied().find(|x| *x < t - 1e-4) }; if let Some(n) = n { self.time = n; self.playing = false; } } }
+    fn transport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+        let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 30.0)); ui.advance_cursor_after_rect(row);
+        let (len, fps) = self.anim(real).map(|a| (a.length, a.fps)).unwrap_or((0.0, 30.0)); let has = self.cur.is_some() && self.anim(real).is_some();
+        // left: keying
+        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        if crate::theme::icon_text_button(&mut left, "key", "Auto-key", self.auto_key, "Auto-key: moving, rotating or scaling keys the change at the playhead. Off = preview only").clicked() { self.auto_key = !self.auto_key; }
+        if left.add(egui::Button::new("Insert key")).on_hover_text("I. Keys the current pose of every selected object at the playhead").clicked() { let ids = self.sel.objs.clone(); if ids.is_empty() { self.toast("select an object first"); } else { self.key_objects(real, &ids); } }
+        let nk = self.selkeys.len();
+        left.menu_button("Keys", |ui| { ui.set_min_width(220.0);
+            ui.label(egui::RichText::new(if nk == 0 { "Click keys on the tracks to select them".to_string() } else { crate::pl(format!("{nk} key(s) selected")) }).small().color(crate::theme::BONE3));
+            if ui.add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() { self.do_copy(real); ui.close(); }
+            if ui.add_enabled(!self.clipboard.is_empty(), egui::Button::new("Paste at playhead").shortcut_text("Ctrl+V")).clicked() { self.do_paste(real); ui.close(); }
+            if ui.add_enabled(nk > 0, egui::Button::new("Delete").shortcut_text("Del")).clicked() { self.delete_selected_keys(real); ui.close(); }
+            ui.separator(); ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::BONE3));
+            for e in Ease::ALL { if ui.add_enabled(nk > 0, egui::Button::new(e.label())).clicked() { let sel = self.selkeys.clone(); if let Some(a) = self.anim_mut(real) { a.set_ease(&sel, e); } self.touch(real); self.commit(real); ui.close(); } }
+        });
+        let left_end = left.min_rect().right();
+        // right: clip settings
+        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        let mut ch = false;
+        if let Some(a) = self.anim_mut(real) {
+            ch |= right.checkbox(&mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
+            ch |= right.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed(); a.fps = a.fps.round().max(1.0); right.label(egui::RichText::new("FPS").color(crate::theme::BONE3));
+            ch |= right.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix(" s")).changed(); right.label(egui::RichText::new("Length").color(crate::theme::BONE3));
+        }
+        if ch { self.touch(real); self.pending_commit = true; }
+        let right_start = right.min_rect().left();
+        // centre: transport + time
+        let w = 7.0 * 30.0 + 6.0 * 2.0 + 150.0; let x = (row.center().x - w / 2.0).max(left_end + 16.0).min(right_start - 16.0 - w).max(left_end + 8.0);
+        let mut mid = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x, row.min.y), vec2(w, row.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        mid.spacing_mut().item_spacing.x = 2.0; mid.add_enabled_ui(has, |ui| {
+            if transport_btn(ui, 0, false, "Jump to start  Shift+Left").clicked() { self.time = 0.0; self.playing = false; }
+            if transport_btn(ui, 1, false, "Previous key  ,").clicked() { self.jump_key(real, false); }
+            if transport_btn(ui, 2, false, "Back one frame  Left").clicked() { self.time = (self.time - 1.0 / fps).max(0.0); self.playing = false; }
+            if transport_btn(ui, if self.playing { 7 } else { 3 }, self.playing, "Play / pause  Space").clicked() { self.playing = !self.playing; if self.playing && self.time >= len - 1e-4 { self.time = 0.0; } }
+            if transport_btn(ui, 4, false, "Forward one frame  Right").clicked() { self.time = (self.time + 1.0 / fps).min(len); self.playing = false; }
+            if transport_btn(ui, 5, false, "Next key  .").clicked() { self.jump_key(real, true); }
+            if transport_btn(ui, 6, false, "Jump to end  Shift+Right").clicked() { self.time = len; self.playing = false; }
+            ui.add_space(8.0);
+            let mut f = (self.time * fps).round() as i32; let last = (len * fps).round() as i32;
+            if ui.add(crate::theme::drag_value(&mut f).range(0..=last.max(0)).prefix("frame ")).on_hover_text("The playhead's frame. Drag or type").changed() { self.time = (f as f32 / fps).clamp(0.0, len); self.playing = false; }
+            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::BONE3));
         });
     }
-
     fn timeline(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         const LW: f32 = 190.0; const RH: f32 = 20.0; const TOP: f32 = 24.0;
         let avail = ui.available_size(); let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect); let ctx = ui.ctx().clone();
         painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
-        let Some(a) = self.anim(real).cloned() else { painter.text(rect.min + vec2(20.0, 30.0), egui::Align2::LEFT_TOP, "No clip - press + to create one, then pose objects to key them.", egui::FontId::proportional(13.0), Color32::from_gray(150)); return };
+        let Some(a) = self.anim(real).cloned() else { if crate::theme::empty_state(ui, rect, "No clip yet", "A clip is one animation: walk, jump, open. Make one, then pose objects to key them.", &["New clip"]) == Some(0) { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); } return };
         // rows: animated objects + selected objects (scene order)
         let mut ids: Vec<ObjId> = a.tracks.keys().copied().chain(self.sel.objs.iter().copied()).filter(|i| real.obj(*i).is_some()).collect(); ids.sort_by_key(|i| real.idx(*i)); ids.dedup();
         let mut rows: Vec<(ObjId, Option<Chan>)> = vec![]; for id in ids { rows.push((id, None)); if let Some(t) = a.tracks.get(&id) { for c in t.chans() { rows.push((id, Some(c))); } } }
@@ -348,7 +403,7 @@ impl AnimateTab {
         painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, Color32::from_rgb(29, 23, 21));
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max), 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 18));
         let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
-        let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(41, 33, 31))); painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } t += step; }
+        let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(41, 33, 31))); if x + 36.0 < rect.right() { painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } } t += step; }
         // rows + keys
         let sel_objs: HashSet<ObjId> = self.sel.objs.iter().copied().collect(); let mut key_px: Vec<(egui::Pos2, usize, KeyId)> = vec![];
         let lane_h = crate::sfx::ui::LANE_H; let vis_rows = ((rect.height() - TOP - lane_h) / RH).ceil() as usize + 1;
@@ -403,6 +458,42 @@ impl AnimateTab {
     }
 }
 
+/// Engine bundle of the Model scene with its clips (same files as Model's Export > bundle).
+fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<usize, String> {
+    let files = build::glb::engine_bundle(scene, shared, dir).map_err(|e| e.to_string())?;
+    if crate::unity::is_unity() { let msg = crate::unity::write_export(dir, &files).map_err(|e| e.to_string())?; if crate::unity::project_root(dir).is_none() { notify(Level::Warn, msg); } return Ok(files.len()); }
+    for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa).map_err(|e| e.to_string())?; } std::fs::write(p, b).map_err(|e| e.to_string())?; } Ok(files.len())
+}
+/// Transport button of the timeline header: 0 start, 1 previous key, 2 back a frame, 3 play, 4 forward a frame, 5 next key, 6 end, 7 pause.
+fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let en = ui.is_enabled(); let hot = resp.hovered() && en;
+    if on { p.rect_filled(rect, 6.0, crate::theme::a_ember(30)); p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside); }
+    else if resp.is_pointer_button_down_on() && en { p.rect_filled(rect, 6.0, Color32::from_rgb(91, 72, 67)); } else if hot { p.rect_filled(rect, 6.0, crate::theme::INK3); }
+    let col = if !en { crate::theme::BONE3 } else if on || kind == 3 { crate::theme::EMBER_HI } else if hot { Color32::WHITE } else { crate::theme::BONE2 };
+    let c = rect.center(); let tri = |x: f32, s: f32, right: bool| { let d = if right { 1.0 } else { -1.0 }; egui::Shape::convex_polygon(vec![pos2(c.x + x - d * s * 0.5, c.y - s * 0.6), pos2(c.x + x + d * s * 0.5, c.y), pos2(c.x + x - d * s * 0.5, c.y + s * 0.6)], col, Stroke::NONE) };
+    let bar = |x: f32| p.rect_filled(Rect::from_center_size(pos2(c.x + x, c.y), vec2(2.0, 10.0)), 0.0, col);
+    let dia = |x: f32| p.add(egui::Shape::convex_polygon(vec![pos2(c.x + x, c.y - 4.5), pos2(c.x + x + 4.5, c.y), pos2(c.x + x, c.y + 4.5), pos2(c.x + x - 4.5, c.y)], col, Stroke::NONE));
+    match kind {
+        0 => { bar(-5.0); p.add(tri(1.5, 10.0, false)); }
+        1 => { p.add(tri(-4.0, 8.0, false)); dia(4.0); }
+        2 => { p.add(tri(-1.0, 8.0, false)); bar(4.5); }
+        3 => { p.add(tri(1.0, 12.0, true)); }
+        4 => { bar(-4.5); p.add(tri(1.0, 8.0, true)); }
+        5 => { dia(-4.0); p.add(tri(4.0, 8.0, true)); }
+        6 => { p.add(tri(-1.5, 10.0, true)); bar(5.0); }
+        _ => { p.rect_filled(Rect::from_center_size(pos2(c.x - 3.0, c.y), vec2(3.0, 11.0)), 0.5, col); p.rect_filled(Rect::from_center_size(pos2(c.x + 3.0, c.y), vec2(3.0, 11.0)), 0.5, col); }
+    }
+    resp.on_hover_text(tip)
+}
+/// Small keyframe diamond button: filled gold when the channel already has keys.
+fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click()); let p = ui.painter(); let c = rect.center(); let hot = resp.hovered();
+    let pts = vec![pos2(c.x, c.y - 5.5), pos2(c.x + 5.5, c.y), pos2(c.x, c.y + 5.5), pos2(c.x - 5.5, c.y)];
+    let col = if hot { Color32::WHITE } else if has { crate::theme::GOLD } else { crate::theme::BONE3 };
+    if has { p.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE)); } else { p.add(egui::Shape::closed_line(pts, Stroke::new(1.3, col))); }
+    resp.on_hover_text(tip)
+}
+
 impl Tab for AnimateTab {
     fn id(&self) -> &'static str { "animate" }
     fn help(&self) -> &'static str { "+ (timeline) - new clip      Space - play / stop      Left / Right - step a frame\nW / E / R - move / rotate / scale gizmo      I - key the selection (auto-key keys every change)\nClick keys to select, Shift-click to add, drag to move them; Ctrl+C / Ctrl+V copy and paste keys; Del deletes them\nCtrl+wheel on the timeline zooms, wheel scrolls\nSounds lane (bottom of the timeline): right-click to add a sound, drag to move; drop an audio file to place it at the playhead\nClips export with the GLB / Godot bundle (looping clips get -loop)" }
@@ -427,9 +518,12 @@ impl Tab for AnimateTab {
             let (t, keep) = a.advance(self.time, cx.dt); crate::sfx::trigger(&a.sfx, self.time, t, a.length); self.time = t; self.playing = keep && a.length > 0.0; } else { self.playing = false; } ctx.request_repaint(); }
         self.sfx_was = self.playing;
         self.apply_pose(real);
-        egui::Panel::bottom("anim_tl").resizable(true).default_size(250.0).frame(crate::theme::card()).show(ui, |ui| { self.toolbar(ui, real); ui.separator(); self.timeline(ui, real); });
-        egui::Panel::left("anim_objs").default_size(208.0).size_range(188.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.outliner(ui, real)));
-        egui::Panel::right("anim_insp").default_size(300.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui, real))));
+        // Blender's animation layout: top bar, timeline across the bottom (transport centred), outliner + pose properties right, viewport fills
+        self.top_bar(ui, real, cx);
+        egui::Panel::bottom("anim_tl").resizable(true).default_size(240.0).size_range(150.0..=520.0).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6))).show(ui, |ui| { self.transport(ui, real); ui.add_space(4.0); self.timeline(ui, real); });
+        { let w = (ui.available_width() * 0.22).clamp(240.0, 340.0); egui::Panel::right("anim_side").default_size(w).size_range(220.0..=400.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            let h = (ui.available_height() * 0.42).clamp(100.0, 320.0); ui.allocate_ui(vec2(ui.available_width(), h), |ui| { ui.set_min_height(h); self.outliner(ui, real, h); }); ui.separator();
+            egui::ScrollArea::vertical().id_salt("anim_insp").auto_shrink([false, false]).show(ui, |ui| self.inspector(ui, real)); })); }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport(ui, real, cx));
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) { self.commit(real); }
         self.sync_posed(real);

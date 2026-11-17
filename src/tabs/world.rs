@@ -40,11 +40,39 @@ fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.hori
 fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(crate::theme::drag_value(v).speed(speed).range(range).max_decimals(3)).changed() }
 
 impl WorldTab {
-    fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) -> Action {
-        let mut act = Action::None; let cams: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect(); let e = &mut scene.env; let mut ch = false;
+    /// Top bar (Godot's environment editor over a game view): preset, camera, view | Export.
+    fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) -> Action {
+        let mut act = Action::None; let cams: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect(); let engine = crate::unity::name();
+        let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut act));
+        crate::theme::top_bar(ui, "world", |ui| {
+            let mut g = me.borrow_mut(); let (this, scene, _) = &mut *g;
+            ui.label(RichText::new("Preset").color(crate::theme::BONE3));
+            egui::ComboBox::from_id_salt("world_preset").selected_text("Choose a look…").width(140.0).show_ui(ui, |ui| { for (n, p) in presets() { if ui.selectable_label(false, n).clicked() { scene.env = p; this.dirty = true; } } }).response.on_hover_text("Start from a ready-made sky, fog and light. Everything stays editable on the right");
+            ui.add_space(8.0); ui.label(RichText::new("Camera").color(crate::theme::BONE3));
+            let cur = this.through.and_then(|id| cams.iter().find(|c| c.0 == id)).map_or("Free view".to_string(), |c| c.1.clone());
+            egui::ComboBox::from_id_salt("world_cam").selected_text(cur).width(120.0).show_ui(ui, |ui| { if ui.selectable_label(this.through.is_none(), "Free view").clicked() { this.through = None; this.cam.through = None; } for (id, name) in &cams { if ui.selectable_label(this.through == Some(*id), name).clicked() { this.through = Some(*id); } } }).response.on_hover_text("Look through a camera of the level, or move freely (right-drag orbits)");
+            ui.add_space(4.0);
+            ui.menu_button(this.view.menu_label(), |ui| { ui.set_min_width(300.0); ui.label(RichText::new("The level with game lighting and fog. These settings are exported with the level.").small().color(crate::theme::BONE3)); render::view_ui(ui, "world", &mut this.view, render::ViewUi { game: false, xray: false, shading: false }); }); if this.view.filter_animates() { ui.ctx().request_repaint(); }
+        }, |ui| {
+            let mut g = me.borrow_mut(); let (this, scene, act) = &mut *g;
+            let r = crate::theme::primary_button(ui, "export", &format!("Export to {engine}"), "Export the level with this environment, or just the environment");
+            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); let unity = crate::unity::is_unity();
+                crate::theme::section(ui, "Export as");
+                if ui.add(egui::Button::new(RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text(if unity { "Pick a folder in Assets: the level as a prefab with its environment, colliders, fog walls and clips" } else { "GLB (with animations) + textures + environment + .tscn + post-import script" }).clicked() { **act = Action::Bundle; ui.close(); }
+                ui.label(RichText::new("The whole level with this sky, fog and light").small().color(crate::theme::BONE3)); ui.add_space(4.0);
+                if ui.add(egui::Button::new(RichText::new(if unity { "Environment only…" } else { "Environment only (_env.tres)…" }).strong()).min_size(vec2(ui.available_width(), 26.0))).clicked() { **act = Action::SaveTres; ui.close(); }
+                ui.label(RichText::new(if unity { "Sky, fog and light settings for your own scene" } else { "A WorldEnvironment resource for your own scene" }).small().color(crate::theme::BONE3));
+                crate::theme::section(ui, "Options");
+                ui.checkbox(&mut scene.export_env, "Include environment in the bundle").on_hover_text("Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
+                if !unity { ui.checkbox(&mut this.show_tres, "Show the .tres text"); }
+                if !this.msg.is_empty() { ui.add_space(4.0); ui.label(RichText::new(&this.msg).small().color(crate::theme::BONE2)); } });
+        });
+        act
+    }
+    /// The environment inspector (Godot's Environment resource, grouped the same way).
+    fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        let e = &mut scene.env; let mut ch = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| { ui.label("preset");
-                egui::ComboBox::from_id_salt("world_preset").selected_text("choose…").show_ui(ui, |ui| { for (n, p) in presets() { if ui.selectable_label(false, n).clicked() { *e = p; ch = true; } } }); });
             egui::CollapsingHeader::new(RichText::new("Fog").strong()).default_open(true).show(ui, |ui| {
                 ch |= ui.checkbox(&mut e.fog.on, "enabled").changed(); ch |= color_row(ui, "color", &mut e.fog.color);
                 let unity = crate::unity::is_unity();
@@ -91,12 +119,6 @@ impl WorldTab {
                 ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "intensity", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
                 ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot (Unity exports skip glow).");
             });
-            egui::CollapsingHeader::new(RichText::new("Preview").strong()).default_open(true).show(ui, |ui| {
-                ui.label("Shows the level with game lighting and fog. These settings are exported with the level.");
-                render::view_ui(ui, "world", &mut self.view, render::ViewUi { game: false, xray: false, shading: false }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
-                ui.horizontal_wrapped(|ui| { ui.label("camera"); if ui.selectable_label(self.through.is_none(), "free").clicked() { self.through = None; self.cam.through = None; }
-                    for (id, name) in &cams { if ui.selectable_label(self.through == Some(*id), name).clicked() { self.through = Some(*id); } } });
-            });
             ui.separator();
             egui::CollapsingHeader::new(RichText::new(format!("All {} settings", crate::unity::name())).strong()).show(ui, |ui| {
                 { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; let unity = crate::unity::is_unity(); ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if unity && k == 1 { continue; } if ui.selectable_label(cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); if unity && e.sky_panorama { ch |= crate::unity::links_ui(ui, &["PanoramaSkyMaterial"], &mut e.links, cx.shared, "w_pano"); } }
@@ -113,20 +135,8 @@ impl WorldTab {
                     ui.small("Exposure, brightness, contrast, saturation and background show in this preview. The others (SSAO, SSIL, SSR, SDFGI, glow detail...) only show in Godot.");
                 }
             });
-            ui.separator();
-            egui::CollapsingHeader::new(RichText::new("Export").strong()).default_open(true).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let unity = crate::unity::is_unity();
-                    if ui.button(if unity { "Save environment…" } else { "Save _env.tres…" }).clicked() { act = Action::SaveTres; }
-                    if ui.button(format!("{} bundle…", crate::unity::name())).on_hover_text(if unity { "Pick a folder in Assets: the level as a prefab with its environment, colliders, fog walls and clips" } else { "GLB (with animations) + textures + environment + .tscn + post-import script" }).clicked() { act = Action::Bundle; }
-                    if !unity { ui.checkbox(&mut self.show_tres, "show .tres"); }
-                    ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text("Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
-                });
-                if !self.msg.is_empty() { ui.small(&self.msg); }
-                if self.show_tres { let mut t = glb::env_tres(e); ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).desired_rows(12).interactive(false)); }
-            });
         });
-        let _ = cx; if ch { self.dirty = true; } act
+        let _ = cx; if ch { self.dirty = true; }
     }
 }
 
@@ -167,15 +177,17 @@ impl Tab for WorldTab {
             let moved = if redo && self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; true } else if !redo && self.undo_idx > 0 { self.undo_idx -= 1; true } else { false };
             if moved { scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
-        let mut act = Action::None;
-        egui::Panel::right("world_side").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { act = self.env_panel(ui, scene, cx); }));
+
+        let act = self.top_bar(ui, scene);
+        { let w = (ui.available_width() * 0.25).clamp(280.0, 380.0); egui::Panel::right("world_side").default_size(w).size_range(240.0..=440.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.env_panel(ui, scene, cx))); }
+        if self.show_tres && !crate::unity::is_unity() { let mut open = true; egui::Window::new("Environment .tres").open(&mut open).default_size(vec2(420.0, 360.0)).show(&ctx, |ui| { let mut t = glb::env_tres(&scene.env); egui::ScrollArea::vertical().show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).interactive(false))); }); self.show_tres = open; }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
             self.select(ui, rect, &resp, scene);
-            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Level.", &["Start a level in Build"]) == Some(0) { crate::tabs::request_tab("build"); } }
+            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Level.", &["Open Level"]) == Some(0) { crate::tabs::request_tab("level"); } }
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());

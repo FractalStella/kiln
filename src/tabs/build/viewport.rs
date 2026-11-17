@@ -254,7 +254,7 @@ impl BuildTab {
             Tool::LoopCut => ("Loop cut".into(), "Hover an edge to preview the ring. Press and drag to slide it, release to cut.".into()),
             Tool::Subdivide => ("Subdivide".into(), "Click a face to split it. Shift-click for the whole mesh. Smooth rounds the whole mesh.".into()),
             Tool::Collider => ("Collider".into(), "Pick a type above, then click meshes to apply it. Green wire shows what collides.".into()),
-            Tool::Fog => ("Fog wall".into(), "Drag the footprint, move up and click for the height. Settings are in the Edit tab.".into()),
+            Tool::Fog => ("Fog wall".into(), "Drag the footprint, move up and click for the height. Its settings are in the Object tab on the right.".into()),
             Tool::Merge => ("Merge".into(), "Drag a vertex onto another, or click one then the other. Selected vertices go together. Esc cancels.".into()),
             Tool::Separate => ("Separate".into(), "Click a connected part to make it its own object. Clicking a selected face splits off the selection.".into()),
             Tool::Mirror => ("Mirror".into(), "Pick an axis above, then click a mesh. Symmetrize keeps the side you click and copies it across.".into()),
@@ -266,10 +266,10 @@ impl BuildTab {
             Tool::Pose => ("Pose".into(), "Click a bone and rotate it (W move, E rotate). I keys the selection.".into()),
             Tool::Light => (format!("Light: {}", self.light_kind), "Click a surface to drop a light. Shift+L cycles omni / spot / sun.".into()),
             Tool::Camera => ("Camera".into(), "Click to place a camera facing where the view looks. Use 'Look through' in the inspector.".into()),
-            Tool::TexPaint => ("Texture brush".into(), "Pick a texture below, click faces to paint. Shift = whole object, Alt = pick.".into()),
-            Tool::ModelPaint => ("Paint ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Make paintable' (Look tab).".into()),
-            Tool::VPaint => ("Vertex color".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Look > Vertex color.".into()),
-            Tool::Select => if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the shelf. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the shelf.".into() }) }
+            Tool::TexPaint => ("Texture brush".into(), "Pick a texture in the Textures shelf below, click faces to paint. Shift = whole object, Alt = pick.".into()),
+            Tool::ModelPaint => ("Paint ON MODEL".into(), "Drag on the model to paint into its texture (GPU). Alt = pick color, [ ] brush size, Ctrl+Z undo. Needs 'Unwrap + create texture' (Material tab).".into()),
+            Tool::VPaint => ("Vertex color".into(), "Drag over a mesh to paint. Shift lightens, Alt resets. Color in Material > Vertex color.".into()),
+            Tool::Select => if o.is_some_and(|o| o.cutter) { ("Hole shape".into(), "Move (W), rotate (E) and scale (R) it into the mesh. Enter cuts the hole.".into()) } else if m == Mode::Object && self.sel.objs.is_empty() { ("Start".into(), if scene.objects.len() > 1 { "Click an object, or drag a shape in from the Shapes shelf below. B draws a block.".into() } else { "Press B and drag on the grid, or drag a shape in from the Shapes shelf below.".into() }) }
                 else if m == Mode::Object && o.is_some_and(|o| !o.is_mesh()) && self.sel.objs.len() == 1 { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E). Click it again to select what's behind it.".into()) }
                 else if m == Mode::Object { (o.map(|o| o.name.clone()).unwrap_or_default(), "Drag the arrows to move (W), rotate (E), scale (R). Tab edits faces and vertices.".into()) }
                 else if o.is_some_and(|o| o.valid_skin().is_some()) { (format!("{} mode: skinned mesh", m.label()), "Shown in rest pose while editing (skinning resumes in object mode). Weights follow the edit.".into()) }
