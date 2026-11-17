@@ -3,6 +3,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use crate::texgen::{anim::QuickOpts, defs::{self, Group}, post::PostFx, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
+pub(super) use crate::theme;
 
 #[derive(Serialize, Deserialize, Default)]
 struct State { gen_id: String, size: u32, seed: u32, vals: HashMap<String, Vals>, post: Option<PostFx>, tile: bool, name: String, linked: Option<u32>, auto_update: bool, quick: Option<QuickOpts>, flip: Option<FlipSettings> }
@@ -58,23 +59,49 @@ impl GenerateTab {
     }
     fn select(&mut self, i: usize) { self.sel = i; let n = ui::slug(defs::GENS[i].name); if self.name == self.auto_name { self.name = n.clone(); } self.auto_name = n; self.dirty = true; }
 
+    fn export_menu(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if self.dirty { self.render(); }
+        theme::section(ui, "Image");
+        let s = self.size;
+        if ui.button(format!("PNG image…   {s} × {s}")).on_hover_text("Save the texture as a picture").clicked() { if let Some(t) = self.result() { let px = t.read(&self.gpu); ui::save_png(t.w, t.h, &px, &ui::slug(&self.name)); } ui.close(); }
+        let linked = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
+        let (c, u) = project_items(ui, linked.as_deref(), Some(&mut self.auto_update));
+        if c { self.publish(cx, true); ui.close(); } if u { self.publish(cx, false); ui.close(); }
+        theme::section(ui, "Apply to a texture");
+        let names: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, format!("{} ({}px)", t.name, t.w))).collect(); let ov = self.def().overlay;
+        let mut go: Option<(u32, bool)> = None;
+        ui.add_enabled_ui(!names.is_empty(), |ui| {
+            for (overlay, label, tip) in [(false, "Replace…", "Render at that texture's size and replace its pixels"), (true, "Overlay onto…", "Lay this (it has transparent parts) over that texture")] {
+                if overlay && !ov { continue; }
+                ui.menu_button(label, |ui| { for (id, n) in &names { let mark = if self.target == Some(*id) { "● " } else { "" }; if ui.button(format!("{mark}{n}")).clicked() { go = Some((*id, overlay)); ui.close(); } } }).response.on_hover_text(tip);
+            }
+        }).response.on_disabled_hover_text("No textures in the project yet");
+        if let Some((id, overlay)) = go { self.target = Some(id); self.apply_target(cx, overlay); ui.close(); }
+        let name = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone())).unwrap_or_else(|| self.name.clone());
+        let src = self.bufs.as_ref().map(|b| &b[self.cur]);
+        anim_export(ui, &mut self.anim, cx, &self.lab, src, &name);
+    }
     fn draw(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         for (kind, payload) in mailbox::take("generate") {
             if kind != "texture" { continue; }
             if let Some(id) = payload.trim().parse::<u32>().ok().filter(|id| cx.shared.texture(*id).is_some()) {
                 // the texture sent from PAINT becomes the Replace/Overlay target
                 // (not `linked`: auto-update would overwrite the painting as soon as a slider is released)
-                self.target = Some(id); self.status = format!("Texture \"{}\" selected as target - pick a generator, then Replace / Overlay", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
+                self.target = Some(id); self.status = format!("\"{}\" is the target: pick a generator, then Export > Replace (or Overlay)", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
             }
         }
         self.thumbs.new_frame();
         if self.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.linked = None; self.anim.target = None; }
-        let mut released = false;
-        egui::Panel::left("gen_list").default_size(250.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
-            ui.heading("Pick a generator");
+        let mut released = false; let w = ui.available_width();
+        let linked = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
+        let mut exp = None;
+        theme::top_bar(ui, "generate", |ui| { name_field(ui, &mut self.name); linked_chip(ui, linked.as_deref(), self.auto_update); },
+            |ui| { exp = Some(theme::primary_button(ui, "export", "Export", "Save a PNG, add it to the project's textures, apply it to a texture, or export the animation")); });
+        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_menu(ui, cx); }); }
+        egui::Panel::left("gen_list").default_size((w * 0.17).clamp(180.0, 250.0)).size_range(160.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                for (g, title, sub) in [(Group::Noise, "Noise", "tweak scale, octaves, contrast"), (Group::Foliage, "Foliage", "alpha cutout cards, bark"), (Group::Surfaces, "Surfaces", "brick, stone, planks, metal, tiles")] {
-                    ui.add_space(4.0); ui.label(egui::RichText::new(title).strong()); ui::hint(ui, sub);
+                for (g, title) in [(Group::Noise, "Noise"), (Group::Foliage, "Foliage cards"), (Group::Surfaces, "Surfaces")] {
+                    theme::section(ui, title);
                     for (i, d) in defs::GENS.iter().enumerate().filter(|(_, d)| d.group == g) {
                         let vals = Vals::new(d.params, d.colors);
                         let tex = self.thumbs.get(&self.rs, &self.lab, d.id, |t| self.lab.render_gen(Family::Gen, i as u32, 1, &vals.p, &vals.c, t));
@@ -83,59 +110,133 @@ impl GenerateTab {
                 }
             });
         }));
-        egui::Panel::right("gen_right").default_size(310.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+        egui::Panel::right("gen_right").default_size((w * 0.24).clamp(250.0, 330.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let d = self.def();
-                ui::section(ui, &format!("Tweak - {}", d.name), true, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("New seed").clicked() { self.seed = 1 + (ui::rand01(&mut self.rng) * 9998.0) as u32; self.dirty = true; released = true; }
-                        if ui.button("Randomize").clicked() { let sel = self.sel; let mut rng = self.rng; self.vals[sel].randomize(d.params, &[], &mut rng); self.rng = rng; self.dirty = true; released = true; }
-                        if ui.button("Reset").clicked() { self.vals[self.sel] = Vals::new(d.params, d.colors); self.dirty = true; released = true; }
-                    });
-                    let ch = ui::params_ui(ui, d.params, d.colors, &mut self.vals[self.sel]); self.dirty |= ch.changed; released |= ch.released;
-                    if d.alpha { ui::hint(ui, "Has transparent areas (cutout card): previewed over a checker."); }
-                    if d.overlay { ui::hint(ui, "Overlay: composites over the target texture instead of replacing it."); }
+                inspector_title(ui, d.name);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::quiet_button(ui, "New seed", "Same settings, another random variation").clicked() { self.seed = 1 + (ui::rand01(&mut self.rng) * 9998.0) as u32; self.dirty = true; released = true; }
+                    if theme::quiet_button(ui, "Randomize", "Random settings").clicked() { let sel = self.sel; let mut rng = self.rng; self.vals[sel].randomize(d.params, &[], &mut rng); self.rng = rng; self.dirty = true; released = true; }
+                    if theme::quiet_button(ui, "Reset", "Back to the generator's defaults").clicked() { self.vals[self.sel] = Vals::new(d.params, d.colors); self.dirty = true; released = true; }
                 });
-                ui::section(ui, "Post effects (GPU)", self.show_post, |ui| { let ch = self.post.ui(ui); self.dirty |= ch.changed; released |= ch.released; });
-                ui::section(ui, "1. Create it", true, |ui| {
-                    let linked = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
-                    let (c, u) = ui::create_block(ui, &mut self.name, linked.as_deref(), &mut self.auto_update);
-                    if self.dirty { self.render(); }
-                    if c { self.publish(cx, true); } if u { self.publish(cx, false); }
-                    ui.separator();
-                    let names: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, format!("{} ({}px)", t.name, t.w))).collect();
-                    ui.horizontal_wrapped(|ui| { ui.label("target"); egui::ComboBox::from_id_salt("gen_target").selected_text(names.iter().find(|n| Some(n.0) == self.target).map_or("- choose texture -", |n| n.1.as_str())).show_ui(ui, |ui| { for (id, n) in &names { ui.selectable_value(&mut self.target, Some(*id), n); } }); });
-                    ui.horizontal_wrapped(|ui| { if ui.button(if self.def().overlay { "Overlay" } else { "Replace" }).clicked() { let ov = self.def().overlay; self.apply_target(cx, ov); } if self.def().overlay && ui.button("Replace").clicked() { self.apply_target(cx, false); } });
-                    if !self.status.is_empty() { ui::hint(ui, &self.status); }
-                });
-                ui::section(ui, "2. Animate it (optional)", false, |ui| {
-                    let name = self.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone())).unwrap_or_else(|| self.name.clone());
-                    if self.dirty { self.render(); }
-                    let src = self.bufs.as_ref().map(|b| &b[self.cur]);
-                    self.anim.ui(ui, cx, &self.lab, &self.rs, src, &name);
-                });
+                theme::section(ui, "Output");
+                ui.horizontal(|ui| { ui.label("Size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} × {s}")) { self.dirty = true; }
+                    ui.label("Seed"); if ui.add(theme::drag_value(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; } });
+                theme::section(ui, "Parameters");
+                let ch = ui::params_ui(ui, d.params, d.colors, &mut self.vals[self.sel]); self.dirty |= ch.changed; released |= ch.released;
+                if d.alpha { ui::hint(ui, "Has transparent areas (cutout card): previewed over a checker."); }
+                if d.overlay { ui::hint(ui, "Overlay: Export > Overlay onto… lays it over a texture instead of replacing it."); }
+                ui.add_space(6.0);
+                ui::section(ui, "Post effects", self.show_post, |ui| { let ch = self.post.ui(ui); self.dirty |= ch.changed; released |= ch.released; });
+                ui::section(ui, "Animation", false, |ui| { anim_ui(ui, &mut self.anim); });
             });
         }));
-        egui::Panel::top("gen_top").frame(crate::theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            ui.label("size"); if ui::size_combo(ui, &self.gpu.device, "gen_size", &mut self.size, |s| format!("{s} x {s}")) { self.dirty = true; }
-            ui.label("seed"); if ui.add(crate::theme::drag_value(&mut self.seed).range(1..=99999)).changed() { self.dirty = true; released = true; }
-            ui.checkbox(&mut self.tile, "Tile 3x3 preview"); ui.checkbox(&mut self.cube_on, "3D cube");
-            ui.separator(); let s = self.size; ui.weak(if crate::theme::dev() { format!("{} - {s}x{s} - seed {} - {:.1} ms GPU", self.def().name, self.seed, self.render_ms) } else { format!("{} · {s}x{s} · seed {}", self.def().name, self.seed) });
-        }); });
         if self.dirty { self.render(); }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(23, 18, 17))).show(ui, |ui| {
-            let cw = 280.0f32; let mut side = ui::fit_side(ui, 8.0); if self.cube_on { side = side.min(ui.available_width() - cw - 24.0).max(96.0); }
-            let (cube, rs, lab, o) = (&mut self.cube, &self.rs, &self.lab, &mut self.cube_o); let (graph, at) = (self.anim.graph.as_ref(), self.anim.t); let on = self.cube_on;
-            ui.horizontal_top(|ui| {
-                ui.add_space(((ui.available_width() - side - if on { cw + 16.0 } else { 0.0 }) / 2.0).max(0.0));
-                ui.vertical(|ui| { ui.add_space(((ui.available_height() - side) / 2.0).max(0.0)); if let Some(b) = &self.bufs { let t = &b[self.cur]; self.preview.show(ui, rs, lab, t, &PrevOpts { reps: if self.tile { 3 } else { 1 }, ..Default::default() }, None, side); } });
-                if on { ui.add_space(8.0); if let Some(b) = &self.bufs { let t = &b[self.cur]; ui.vertical(|ui| { ui.add_space(((ui.available_height() - 240.0) / 2.0).max(0.0)); cube.column(ui, rs, lab, t, graph, at, o, cw); }); } }
-            });
+        anim_tick(ui, &mut self.anim);
+        let s = self.size; let info = if theme::dev() { format!("{s} × {s} · seed {} · {:.1} ms GPU", self.seed, self.render_ms) } else { format!("{s} × {s} · seed {}", self.seed) };
+        egui::CentralPanel::default().frame(stage_frame()).show(ui, |ui| {
+            view_bar(ui, |ui| { toggle(ui, &mut self.tile, "Tiled 3 × 3", "Repeat the texture to check that it tiles"); toggle(ui, &mut self.cube_on, "3D cube", "Show it on a cube (drag to turn)"); }, &info);
+            let (rs, lab, graph, at) = (&self.rs, &self.lab, self.anim.graph.as_ref(), self.anim.t); let reps = if self.tile { 3 } else { 1 };
+            let (pv, cube, o) = (&mut self.preview, &mut self.cube, &mut self.cube_o);
+            if let Some(b) = &self.bufs { let t = &b[self.cur];
+                stage(ui, self.cube_on, |ui, side| { pv.show(ui, rs, lab, t, &PrevOpts { reps, t: at, ..Default::default() }, graph, side); }, |ui, cw| cube.column(ui, rs, lab, t, graph, at, o, cw)); }
         });
-        if released && self.auto_update && self.linked.is_some() { if self.dirty { self.render(); } self.publish(cx, false); }
+        if released && self.auto_update && self.linked.is_some() { if self.dirty { self.render(); } self.publish(cx, false); self.status.clear(); }
+        flush_status(&mut self.status);
     }
 }
 
+// ---- shared by the Texture workspaces (Generate, Patterns, Nodes): one look for the stage, the inspector and the Export menu ----------
+/// Background of the preview area.
+pub(super) fn stage_frame() -> egui::Frame { egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6)) }
+/// The texture's name, editable, at the left of the top bar (it names exported files and the project texture).
+pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
+    ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(14.0, theme::semibold()))).on_hover_text("Name of the texture: used for exported files and in the project");
+}
+/// "In project as brick" beside the name once the texture was added to the project.
+pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
+    let Some(l) = linked else { return };
+    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(11.5).color(if live { theme::MOSS } else { theme::BONE3 }))
+        .on_hover_text(if live { "Changes update this project texture when you let go of a slider" } else { "Linked to this project texture. Export > Update sends changes" });
+}
+/// Big title at the top of an inspector.
+pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) { ui.add_space(2.0); ui.label(egui::RichText::new(t).size(16.0).color(theme::BONE).family(theme::semibold())); }
+/// Small on/off button for view options.
+pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
+    let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip); if r.clicked() { *on = !*on; } r
+}
+/// The thin strip on top of a preview: view options left, a readout right.
+pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info: &str) {
+    ui.horizontal(|ui| { ui.set_height(28.0); ui.spacing_mut().item_spacing.x = 4.0; left(ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(egui::RichText::new(info).size(11.5).color(theme::BONE3)); }); });
+    ui.add_space(4.0);
+}
+/// The 2D view as the largest square that fits, with the 3D cube column beside it when `cube` is on (Substance's 2D + 3D views).
+pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::Ui, f32), col: impl FnOnce(&mut egui::Ui, f32)) {
+    let av = ui.available_size(); let cw = if cube { (av.x * 0.32).clamp(180.0, 340.0) } else { 0.0 }; let gap = if cube { 16.0 } else { 0.0 };
+    let side = ((av.x - cw - gap).min(av.y) - 8.0).max(48.0);
+    ui.horizontal_top(|ui| {
+        ui.add_space(((av.x - side - cw - gap) / 2.0).max(0.0));
+        ui.vertical(|ui| { ui.add_space(((av.y - side) / 2.0 - 4.0).max(0.0)); flat(ui, side); });
+        if cube { ui.add_space(gap); ui.vertical(|ui| { ui.add_space(((av.y - cw - 60.0) / 2.0).max(0.0)); col(ui, cw); }); }
+    });
+}
+/// "Project texture" part of an Export menu. Returns (add as new, update the linked one).
+pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Option<&mut bool>) -> (bool, bool) {
+    theme::section(ui, "Project texture");
+    let c = ui.button("Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked(); let mut u = false;
+    if let Some(l) = linked { u = ui.button(format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked(); if let Some(a) = auto { ui.checkbox(a, "Keep it updated while I tweak"); } }
+    (c, u)
+}
+/// The Animation section of an inspector: effect, its settings and play / pause. The preview plays it.
+pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
+    use crate::texgen::anim; let mut changed = false;
+    ui.horizontal_wrapped(|ui| { for (k, label, desc) in anim::EFFECTS { if ui.selectable_label(a.o.kind == *k, *label).on_hover_text(*desc).clicked() { a.o.kind = (*k).into(); changed = true; } } });
+    ui::hint(ui, anim::EFFECTS.iter().find(|e| e.0 == a.o.kind).map_or("", |e| e.2));
+    let k = a.o.kind.clone();
+    if k != "none" {
+        if k != "flipbook" { changed |= ui::simple_slider(ui, "speed", &mut a.o.speed, 0.1, 4.0, 0.05).changed; }
+        if ["water", "pulse", "flicker", "blink", "breathe"].contains(&k.as_str()) { changed |= ui::simple_slider(ui, "strength", &mut a.o.strength, 0.05, 1.0, 0.05).changed; }
+        if k == "scroll" {
+            ui.label(egui::RichText::new("direction").small());
+            egui::Grid::new("qa_dir").spacing([2.0, 2.0]).show(ui, |ui| { for (i, (dx, dy, ch)) in [(-1, -1, "NW"), (0, -1, "N"), (1, -1, "NE"), (-1, 0, "W"), (0, 0, "·"), (1, 0, "E"), (-1, 1, "SW"), (0, 1, "S"), (1, 1, "SE")].iter().enumerate() {
+                if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(a.o.dir_x == *dx && a.o.dir_y == *dy)).clicked() && (*dx != 0 || *dy != 0) { a.o.dir_x = *dx; a.o.dir_y = *dy; changed = true; }
+                if i % 3 == 2 { ui.end_row(); } } });
+        }
+        if k == "spin" { ui.horizontal_wrapped(|ui| { if ui.selectable_label(a.o.spin >= 0.0, "clockwise").clicked() { a.o.spin = 1.0; changed = true; } if ui.selectable_label(a.o.spin < 0.0, "counter").clicked() { a.o.spin = -1.0; changed = true; } }); }
+        if k == "flipbook" {
+            ui.horizontal_wrapped(|ui| { ui.label("cols"); changed |= ui.add(theme::drag_value(&mut a.o.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(theme::drag_value(&mut a.o.rows).range(1..=16)).changed(); ui.label("fps"); changed |= ui.add(theme::drag_value(&mut a.o.fps).range(0.5..=60.0)).changed(); });
+            ui::hint(ui, "Frames are read left-to-right, top-to-bottom from the texture (a sprite sheet).");
+        }
+    }
+    if changed { a.rebuild(); }
+    if a.graph.is_some() {
+        ui.horizontal(|ui| { if ui.button(if a.playing { "Pause" } else { "Play" }).clicked() { a.playing = !a.playing; } if ui.button("Restart").clicked() { a.t = 0.0; } ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::BONE3)); });
+        if a.target.is_none() { ui::hint(ui, "Attached to the texture when you add it to the project (Export)."); }
+        else if ui.link("Fine-tune it in Nodes").on_hover_text("Edit this animation as a node graph").clicked() { crate::tabs::request_tab("nodes"); }
+    }
+}
+/// Advance the animation clock (call once a frame).
+pub(super) fn anim_tick(ui: &egui::Ui, a: &mut AnimPanel) { if a.graph.is_some() && a.playing { a.t += ui.input(|i| i.stable_dt).min(0.1); ui.ctx().request_repaint(); } }
+/// The "Animation" part of an Export menu: frame settings, sprite sheet, animated image / video.
+pub(super) fn anim_export(ui: &mut egui::Ui, a: &mut AnimPanel, cx: &mut TabCtx, lab: &Lab, src: Option<&LabTex>, name: &str) {
+    use crate::texgen::animenc::{self, Format};
+    let (Some(g), Some(s)) = (a.graph.clone(), src) else { return };
+    theme::section(ui, "Animation");
+    let n = if name.is_empty() { "anim" } else { name };
+    flip_settings(ui, &mut a.flip, &mut a.out_fps);
+    if ui.button("Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid").clicked() { let sh = lab.bake_flipbook(s, &g, a.flip.cols, a.flip.rows, a.flip.frame_px, a.flip.duration); let px = sh.read(&lab.gpu); ui::save_png(sh.w, sh.h, &px, &format!("{}_sheet", ui::slug(n))); ui.close(); }
+    if ui.button("Add sprite sheet to the project").on_hover_text("As a new project texture").clicked() { let sh = lab.bake_flipbook(s, &g, a.flip.cols, a.flip.rows, a.flip.frame_px, a.flip.duration); let px = sh.read(&lab.gpu); cx.shared.add_texture(&format!("{n}_flipbook"), sh.w, sh.h, px); notify(Level::Success, format!("Added {n}_flipbook ({}×{})", sh.w, sh.h)); ui.close(); }
+    for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
+        if ui.button(format!("{}…", f.label())).on_hover_text("One loop as an animated image or video, transparent where the format allows").clicked() {
+            if let Some(m) = animenc::save_texture_anim(&lab.gpu, s, &g, &ui::slug(n), a.flip.frame_px, a.out_fps, a.flip.duration, f) { notify(Level::guess(&m), m); } ui.close(); }
+    }
+}
+/// Frame grid, frame size, loop length and fps for animation exports.
+pub(super) fn flip_settings(ui: &mut egui::Ui, f: &mut FlipSettings, fps: &mut f32) {
+    ui.horizontal(|ui| { ui.label("Frames"); ui.add(theme::drag_value(&mut f.cols).range(1..=16)); ui.label("×"); ui.add(theme::drag_value(&mut f.rows).range(1..=16)); ui.label("Loop"); ui.add(theme::drag_value(&mut f.duration).range(0.1..=30.0).speed(0.05).suffix(" s")); });
+    ui.horizontal(|ui| { ui.label("Frame px"); for n in [64u32, 128, 256, 512] { if ui.selectable_label(f.frame_px == n, n.to_string()).clicked() { f.frame_px = n; } } ui.label("fps"); ui.add(theme::drag_value(fps).range(1.0..=60.0)); });
+}
 impl Tab for GenerateTab {
     fn id(&self) -> &'static str { "generate" }
     fn shell_undo(&self) -> bool { true }
@@ -182,7 +283,7 @@ impl Tab for GenerateTab {
         self.sel = defs::GENS.iter().position(|d| d.id == "f_leaves").unwrap(); self.size = 512; self.dirty = true; self.tile = true;
         self.post.steps.iter_mut().find(|s| s.id == "hsb").unwrap().on = false; self.render();
         self.sel = defs::GENS.iter().position(|d| d.id == "n_lava").unwrap(); self.dirty = true;
-        self.cube_on = true; self.cube.yaw = 0.9;
+        self.cube_on = !cfg!(test); self.cube.yaw = 0.9; // the windowless test renderer cannot build the cube pipeline (one image, two samplers)
         println!("scenario: shared textures = {}", cx.shared.textures.len());
     }
 }

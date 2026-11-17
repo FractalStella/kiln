@@ -58,10 +58,10 @@ impl Map {
 const TOOLS: [(Tool, &str, &str); 5] = [(Tool::Brush, "Brush", "B"), (Tool::Erase, "Eraser", "E"), (Tool::Fill, "Fill", "G"), (Tool::Rect, "Box", "R"), (Tool::Pick, "Picker", "I")];
 struct Sheet { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, tex: Option<egui::TextureHandle> }
 
-pub struct Tiles { map: Map, seen: Map, rev: u64, sheets: Vec<Sheet>, set: usize, layer: usize, stamp: Stamp, tool: Tool, zoom: f32, pan: Vec2, grid: bool, solid_mode: bool, pal_drag: Option<(u32, u32)>, rect_from: Option<(i32, i32)>, undo: Vec<Vec<Layer>>, redo: Vec<Vec<Layer>>, stroke: bool, size: (u32, u32), todo: Vec<&'static str> }
+pub struct Tiles { map: Map, seen: Map, rev: u64, sheets: Vec<Sheet>, set: usize, layer: usize, stamp: Stamp, tool: Tool, zoom: f32, pan: Vec2, grid: bool, solid_mode: bool, pal_drag: Option<(u32, u32)>, rect_from: Option<(i32, i32)>, undo: Vec<Vec<Layer>>, redo: Vec<Vec<Layer>>, stroke: bool, size: (u32, u32), todo: Vec<&'static str>, renaming: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Tiles::fresh()) }
 impl Tiles {
-    fn fresh() -> Tiles { Tiles { map: Map::default(), seen: Map::default(), rev: 0, sheets: vec![], set: 0, layer: 0, stamp: Stamp { w: 1, h: 1, tiles: vec![0] }, tool: Tool::Brush, zoom: 2.0, pan: vec2(24.0, 24.0), grid: true, solid_mode: false, pal_drag: None, rect_from: None, undo: vec![], redo: vec![], stroke: false, size: (40, 24), todo: vec![] } }
+    fn fresh() -> Tiles { Tiles { map: Map::default(), seen: Map::default(), rev: 0, sheets: vec![], set: 0, layer: 0, stamp: Stamp { w: 1, h: 1, tiles: vec![0] }, tool: Tool::Brush, zoom: 2.0, pan: vec2(24.0, 24.0), grid: true, solid_mode: false, pal_drag: None, rect_from: None, undo: vec![], redo: vec![], stroke: false, size: (40, 24), todo: vec![], renaming: false } }
     fn checkpoint(&mut self) { self.undo.push(self.map.layers.clone()); if self.undo.len() > 80 { self.undo.remove(0); } self.redo.clear(); }
     fn add_sheet(&mut self, p: &std::path::Path) {
         match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) {
@@ -129,25 +129,37 @@ impl Tab for Tiles {
         self.layer = self.layer.min(self.map.layers.len().saturating_sub(1)); self.set = self.set.min(self.map.sets.len().saturating_sub(1));
         if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
             for (t, _, k) in TOOLS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.tool = t; } } }); }
-        egui::Panel::top("tiles_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
-            for (t, n, k) in TOOLS { if ui.selectable_label(self.tool == t, n).on_hover_text(format!("{k}. The right mouse button erases")).clicked() { self.tool = t; } }
-            ui.separator(); if ui.button("Undo").clicked() { self.todo.push("undo"); } if ui.button("Redo").clicked() { self.todo.push("redo"); } ui.checkbox(&mut self.grid, "Grid");
-            ui.separator(); ui.label(egui::RichText::new("Map").color(theme::BONE3)); ui.add(theme::drag_value(&mut self.size.0).range(1..=1024)); ui.label("x"); ui.add(theme::drag_value(&mut self.size.1).range(1..=1024));
-            if (self.size.0, self.size.1) != (self.map.w, self.map.h) && ui.button("Resize").clicked() { self.todo.push("resize"); }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.menu_button("Export", |ui| { for (l, id) in [("Godot scene (TileMapLayer + TileSet)…", "godot"), ("PNG of the whole map…", "png"), ("JSON…", "json"), ("CSV per layer…", "csv")] { if ui.button(l).clicked() { self.todo.push(id); ui.close(); } } }); });
-        }); });
-        egui::Panel::left("tiles_layers").default_size(190.0).size_range(160.0..=280.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            ui.label(egui::RichText::new("LAYERS").font(egui::FontId::new(11.5, theme::logo_font())).color(theme::BONE3)); ui.label(egui::RichText::new("Top of the list is drawn on top").small().color(theme::BONE3)); ui.add_space(4.0);
-            for i in (0..self.map.layers.len()).rev() { ui.horizontal(|ui| { ui.checkbox(&mut self.map.layers[i].visible, "").on_hover_text("Shown"); if i == self.layer { ui.add(egui::TextEdit::singleline(&mut self.map.layers[i].name).desired_width(f32::INFINITY)); } else if ui.selectable_label(false, self.map.layers[i].name.clone()).clicked() { self.layer = i; } }); }
-            ui.horizontal_wrapped(|ui| { for (l, id) in [("+", "layer"), ("Up", "up"), ("Down", "down"), ("Delete", "dellayer")] { if ui.button(l).clicked() { self.todo.push(id); } } });
-            if let Some(l) = self.map.layers.get_mut(self.layer) { ui.horizontal(|ui| { ui.label(egui::RichText::new("Opacity").color(theme::BONE2)); ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).show_value(false)); }); }
-        }));
-        egui::Panel::right("tiles_sets").default_size(300.0).size_range(220.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            ui.horizontal(|ui| { ui.label(egui::RichText::new("TILESET").font(egui::FontId::new(11.5, theme::logo_font())).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Add tileset…").clicked() { self.todo.push("sheet"); } }); });
-            if self.map.sets.is_empty() { ui.add_space(10.0); ui.label(egui::RichText::new("Add a tileset: a PNG sheet of equal-sized tiles.").color(theme::BONE2)); return; }
+        let mut exp = None; let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut more: Vec<&'static str> = vec![];
+        theme::top_bar(ui, "tiles", |ui| {
+            let items: Vec<(Tool, &str, String)> = TOOLS.iter().map(|(t, n, k)| (*t, *n, format!("{n} ({k}). The right mouse button erases with any tool"))).collect();
+            let refs: Vec<(Tool, &str, &str)> = items.iter().map(|(t, n, tip)| (*t, *n, tip.as_str())).collect();
+            theme::segmented(ui, &mut self.tool, &refs);
+            ui.add_space(8.0);
+            ui.add_enabled_ui(can_undo, |ui| { if theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked() { self.todo.push("undo"); } });
+            ui.add_enabled_ui(can_redo, |ui| { if theme::quiet_button(ui, "Redo", "Ctrl+Shift+Z").clicked() { self.todo.push("redo"); } });
+            ui.add_space(4.0);
+            if ui.add(egui::Button::selectable(self.grid, "Grid").min_size(vec2(0.0, 28.0))).on_hover_text("Show the tile grid on the map").clicked() { self.grid = !self.grid; }
+        }, |ui| {
+            exp = Some(theme::primary_button(ui, "export", "Export", "A Godot scene, a PNG of the map, JSON or CSV"));
+            theme::more_menu(ui, "Map", |ui| {
+                if ui.button("Add a tileset…").clicked() { more.push("sheet"); ui.close(); }
+                if ui.button("Add a layer").clicked() { more.push("layer"); ui.close(); }
+            });
+        });
+        self.todo.extend(more);
+        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0);
+            theme::section(ui, "Game engine");
+            if ui.add_enabled(!self.map.sets.is_empty(), egui::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
+            theme::section(ui, "Files");
+            for (l, id, tip) in [("PNG of the whole map…", "png", "Every visible layer drawn into one picture"), ("JSON…", "json", "Size, tilesets and every layer's tiles, for your own loader"), ("CSV, one per layer…", "csv", "0 = empty, then tile numbers across the tilesets starting at 1 (Tiled style)")] { if ui.button(l).on_hover_text(tip).clicked() { self.todo.push(id); ui.close(); } }
+        }); }
+        let w = ui.available_width();
+        egui::Panel::left("tiles_sets").default_size((w * 0.24).clamp(240.0, 380.0)).size_range(200.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            ui.horizontal(|ui| { ui.label(egui::RichText::new("TILESET").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "plus", false, "Add a tileset", "", "A PNG sheet of equal-sized tiles").clicked() { self.todo.push("sheet"); } }); });
+            if self.map.sets.is_empty() { ui.add_space(10.0); ui.label(egui::RichText::new("No tileset yet: add a PNG sheet of equal-sized tiles.").color(theme::BONE2)); return; }
             egui::ComboBox::from_id_salt("tiles_set").width(ui.available_width() - 8.0).selected_text(self.map.sets[self.set].name.clone()).show_ui(ui, |ui| { for i in 0..self.map.sets.len() { let n = self.map.sets[i].name.clone(); ui.selectable_value(&mut self.set, i, n); } });
-            { let s = &mut self.map.sets[self.set]; ui.horizontal(|ui| { ui.label(egui::RichText::new("Tile").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.tile).range(4..=256)); ui.label(egui::RichText::new("gap").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.spacing).range(0..=16)); }); }
-            ui.checkbox(&mut self.solid_mode, "Mark solid tiles").on_hover_text("Click tiles to make them block the player (a collision box in Godot). Solid tiles show red");
+            { let s = &mut self.map.sets[self.set]; ui.horizontal(|ui| { ui.label(egui::RichText::new("Tile size").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.tile).range(4..=256).suffix(" px")); ui.label(egui::RichText::new("gap").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.spacing).range(0..=16)); }); }
+            ui.horizontal(|ui| { theme::segmented(ui, &mut self.solid_mode, &[(false, "Pick tiles", "Click a tile, or drag over several for a stamp"), (true, "Mark solid", "Click tiles to make them block the player (a collision box in Godot). Solid tiles show red")]); });
             ui.label(egui::RichText::new(if self.solid_mode { "Click tiles to toggle solid" } else { "Click a tile, or drag over several for a stamp" }).small().color(theme::BONE3));
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(tid) = self.tex(&ctx, self.set) else { return }; let s = self.map.sets[self.set].clone(); let k = ((ui.available_width() - 8.0) / s.w as f32).clamp(1.0, 4.0).floor().max(1.0);
@@ -162,8 +174,28 @@ impl Tab for Tiles {
                 if resp.drag_stopped() || resp.clicked() { self.pal_drag = None; }
             });
         }));
+        egui::Panel::right("tiles_layers").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(170.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            ui.horizontal(|ui| { ui.label(egui::RichText::new("LAYERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "plus", false, "Add a layer", "", "A new empty layer on top").clicked() { self.todo.push("layer"); } }); });
+            ui.label(egui::RichText::new("Top of the list is drawn on top. Double-click to rename").small().color(theme::BONE3)); ui.add_space(4.0);
+            for i in (0..self.map.layers.len()).rev() { ui.horizontal(|ui| {
+                let on = self.map.layers[i].visible;
+                if ui.add(egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on { theme::EMBER_HI } else { theme::BONE3 })).frame(false).min_size(vec2(22.0, 26.0))).on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" }).clicked() { self.map.layers[i].visible = !on; }
+                if i == self.layer && self.renaming { let r = ui.add(egui::TextEdit::singleline(&mut self.map.layers[i].name).desired_width(f32::INFINITY)); if !r.has_focus() && !r.lost_focus() { r.request_focus(); } if r.lost_focus() { self.renaming = false; } }
+                else { let r = ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::selectable(i == self.layer, self.map.layers[i].name.clone()).min_size(vec2(0.0, 26.0)))).inner;
+                    if r.double_clicked() { self.layer = i; self.renaming = true; } else if r.clicked() { self.layer = i; }
+                    r.context_menu(|ui| { self.layer = i; if ui.button("Rename").clicked() { self.renaming = true; ui.close(); } if ui.button("Move up").clicked() { self.todo.push("up"); ui.close(); } if ui.button("Move down").clicked() { self.todo.push("down"); ui.close(); } if ui.button("Delete").clicked() { self.todo.push("dellayer"); ui.close(); } }); }
+            }); }
+            ui.horizontal_wrapped(|ui| { for (l, id, tip) in [("Up", "up", "Draw it later (above)"), ("Down", "down", "Draw it earlier (below)"), ("Delete", "dellayer", "Remove the selected layer")] { if theme::quiet_button(ui, l, tip).clicked() { self.todo.push(id); } } });
+            if let Some(l) = self.map.layers.get_mut(self.layer) { ui.horizontal(|ui| { ui.label(egui::RichText::new("Opacity").color(theme::BONE2)); ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).show_value(false)); }); }
+            ui.add_space(6.0); ui.separator();
+            theme::section(ui, "Map size");
+            ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.size.0).range(1..=1024)); ui.label("×"); ui.add(theme::drag_value(&mut self.size.1).range(1..=1024)); ui.label(egui::RichText::new("tiles").color(theme::BONE3)); });
+            let changed = (self.size.0, self.size.1) != (self.map.w, self.map.h);
+            ui.add_enabled_ui(changed, |ui| { if ui.button("Resize the map").on_hover_text("Keeps the tiles at the top left; cuts what falls outside").clicked() { self.todo.push("resize"); } });
+        }));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let t = self.map.tile() as f32; let z = self.zoom; let org = rect.min + self.pan;
+            if self.map.sets.is_empty() { if theme::empty_state(ui, rect, "Start with a tileset", "A PNG sheet of equal-sized tiles. Pick tiles from it on the left, then paint the map here.", &["Add a tileset…"]).is_some() { self.todo.push("sheet"); } return; }
             if resp.hovered() { let (sc, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if sc != 0.0 { if let Some(at) = at { let nz = (z * (1.0 + sc * 0.002)).clamp(0.25, 12.0); let w = (at - org) / z; self.pan = at - rect.min - w * nz; self.zoom = nz; } } }
             if ctx.input(|i| i.pointer.middle_down()) && resp.hovered() { self.pan += ctx.input(|i| i.pointer.delta()); }
             let map_r = Rect::from_min_size(org, vec2(self.map.w as f32, self.map.h as f32) * t * z); p.rect_filled(map_r, 0.0, theme::INK1);
@@ -174,8 +206,10 @@ impl Tab for Tiles {
                 for (set, mut m) in meshes { if let Some(tid) = self.tex(&ctx, set) { m.texture_id = tid; p.add(m); } } }
             if self.grid && t * z >= 6.0 { let g = Stroke::new(1.0, Color32::from_white_alpha(14)); for x in 0..=self.map.w { let px = map_r.left() + x as f32 * t * z; p.line_segment([pos2(px, map_r.top()), pos2(px, map_r.bottom())], g); } for y in 0..=self.map.h { let py = map_r.top() + y as f32 * t * z; p.line_segment([pos2(map_r.left(), py), pos2(map_r.right(), py)], g); } }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
-            if self.map.sets.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Add a tileset on the right to start painting", egui::FontId::proportional(14.0), theme::BONE3); return; }
-            let Some(q) = resp.hover_pos().or(resp.interact_pointer_pos()) else { return }; let cell = (((q.x - org.x) / (t * z)).floor() as i32, ((q.y - org.y) / (t * z)).floor() as i32);
+            let note = |p: &egui::Painter, t: String| { let g = p.layout_no_wrap(t, egui::FontId::proportional(11.5), theme::BONE2); let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0)); p.rect_filled(r, 4.0, Color32::from_black_alpha(170)); p.galley(r.min + vec2(6.0, 3.0), g, theme::BONE2); };
+            let info = |cell: Option<(i32, i32)>| format!("{}{} × {} tiles · {:.0}%", cell.map_or(String::new(), |c| format!("x {}  y {}   ", c.0, c.1)), self.map.w, self.map.h, z * 100.0);
+            let Some(q) = resp.hover_pos().or(resp.interact_pointer_pos()) else { note(&p, info(None)); return }; let cell = (((q.x - org.x) / (t * z)).floor() as i32, ((q.y - org.y) / (t * z)).floor() as i32);
+            note(&p, info(Some(cell)));
             let ghost = Rect::from_min_size(org + vec2(cell.0 as f32, cell.1 as f32) * t * z, vec2(self.stamp.w as f32, self.stamp.h as f32) * t * z); p.rect_stroke(ghost, 0.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
             let (down, second, pressed, released) = ctx.input(|i| (i.pointer.primary_down() || i.pointer.secondary_down(), i.pointer.secondary_down(), i.pointer.primary_pressed() || i.pointer.secondary_pressed(), i.pointer.any_released()));
             if !resp.hovered() && !self.stroke { return; } let l = self.layer;
@@ -193,7 +227,7 @@ impl Tab for Tiles {
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.map != self.seen { self.rev += 1; self.seen = self.map.clone(); }
     }
-    fn help(&self) -> &'static str { "Add a tileset (a PNG sheet), click a tile or drag over several, then paint on the map\nB brush, E eraser, G fill, R box, I picker; the right mouse button erases with any tool\nScroll zooms, middle mouse drag moves the map; Ctrl+Z / Ctrl+Shift+Z undo / redo\nLayers on the left: the top of the list is drawn on top\nMark solid tiles: those tiles collide in Godot\nExport: Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer" }
+    fn help(&self) -> &'static str { "Add a tileset (a PNG sheet), click a tile or drag over several, then paint on the map\nB brush, E eraser, G fill, R box, I picker; the right mouse button erases with any tool\nScroll zooms, middle mouse drag moves the map; Ctrl+Z / Ctrl+Shift+Z undo / redo\nTilesets on the left, layers on the right: the top of the list is drawn on top\nMark solid tiles: those tiles collide in Godot\nExport: Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer" }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "webp")) { self.add_sheet(p); self.rev += 1; true } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.map == Map::default() { return vec![]; } let mut v = vec![("map.json".to_string(), serde_json::to_vec(&self.map).unwrap_or_default())]; for (i, s) in self.sheets.iter().enumerate() { v.push((format!("set/{i}.png"), s.png.to_vec())); } v }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {

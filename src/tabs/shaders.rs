@@ -25,6 +25,7 @@ pub use godot::{generate_godot_shader, godot_uniforms, GodotValue};
 
 use def::{hex_rgb, rgb_hex, When};
 use egui::{vec2, Color32, RichText};
+use crate::theme;
 
 const SHAPES: [&str; 4] = ["sphere", "cube", "plane", "torus"];
 const ENTRY: &str = "shaders.json";
@@ -48,14 +49,14 @@ pub struct ShadersTab {
     gpu: Gpu, preview: preview::Preview, shaders: Vec<ShaderDef>, cur: Option<usize>,
     editing: bool, edit_buf: String, rename: Option<(usize, String)>,
     shape: usize, spin: bool, fog: bool, vcdemo: bool, tex: Option<u32>, yaw: f32, pitch: f32, dist: f32, angle: f32, time: f32,
-    status: String, drawn: bool,
+    status: String, drawn: bool, show_code: bool,
     fx: crate::screenfx::ui::FxLab, fx_mode: bool,
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     let first = ShaderDef::new("PSX Unlit", "psx"); publish_shaders(std::slice::from_ref(&first));
     Box::new(ShadersTab { gpu: gpu.clone(), preview: preview::Preview::new(gpu, rs), shaders: vec![first], cur: Some(0), editing: false, edit_buf: String::new(), rename: None,
-        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false, fx: crate::screenfx::ui::FxLab::new(gpu, rs), fx_mode: crate::dev_env("KILN_FX_MODE").is_ok() })
+        shape: 0, spin: true, fog: false, vcdemo: true, tex: None, yaw: 0.6, pitch: 0.35, dist: 3.2, angle: 0.0, time: 0.0, status: String::new(), drawn: false, show_code: false, fx: crate::screenfx::ui::FxLab::new(gpu, rs), fx_mode: crate::dev_env("KILN_FX_MODE").is_ok() })
 }
 
 fn safe_name(n: &str) -> String {
@@ -92,17 +93,12 @@ impl ShadersTab {
 
     // ------------------------------------------------------------ panels
     fn list_panel(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0); ui.label(RichText::new("Shaders").strong());
-        let mut new: Option<(&str, &str)> = None; let (mut dup, mut del, mut all) = (false, false, false);
-        ui.horizontal_wrapped(|ui| {
-            ui.menu_button("+ New", |ui| { for (k, l) in PRESETS { if ui.button(*l).clicked() { new = Some((k, l)); ui.close(); } } });
-            if ui.button("Duplicate").clicked() { dup = true; }
-            if ui.button("Delete").clicked() { del = true; }
-        });
-        if ui.button(if crate::unity::is_unity() { "Export all .shader…" } else { "Export all .gdshader…" }).clicked() { all = true; }
-        ui.separator();
+        let mut new: Option<(&str, &str)> = None; let mut act: Option<(usize, &str)> = None;
+        ui.horizontal(|ui| { ui.label(RichText::new("SHADERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.menu_button("+ New", |ui| { ui.label(RichText::new("Start from").small().color(theme::BONE3)); for (k, l) in PRESETS { if ui.button(*l).clicked() { new = Some((k, l)); ui.close(); } } }).response.on_hover_text("A new shader from a preset"); }); });
+        ui.add_space(4.0);
         let mut pick = None; let mut start_rename = None; let mut commit: Option<(usize, String)> = None;
-        egui::ScrollArea::vertical().show(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for i in 0..self.shaders.len() {
                 if let Some((ri, buf)) = self.rename.as_mut().filter(|(ri, _)| *ri == i) {
                     let r = ui.add(egui::TextEdit::singleline(buf).desired_width(f32::INFINITY)); r.request_focus();
@@ -110,17 +106,18 @@ impl ShadersTab {
                     continue;
                 }
                 let s = &self.shaders[i];
-                let r = ui.horizontal_wrapped(|ui| { let r = ui.selectable_label(self.cur == Some(i), &s.name); if s.custom.is_some() { ui.small(RichText::new("code").color(Color32::from_rgb(0xff, 0x6a, 0x3d))); } r }).inner;
+                let r = ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::selectable(self.cur == Some(i), RichText::new(if s.custom.is_some() { format!("{}   · code", s.name) } else { s.name.clone() })).min_size(vec2(0.0, 26.0)))).inner
+                    .on_hover_text("Double-click to rename, right-click for more");
                 if r.double_clicked() { start_rename = Some((i, s.name.clone())); } else if r.clicked() { pick = Some(i); }
+                r.context_menu(|ui| { for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] { if ui.button(l).clicked() { act = Some((i, a)); ui.close(); } } });
             }
-            if self.shaders.is_empty() { ui.weak("No shaders yet."); }
+            if self.shaders.is_empty() { ui.label(RichText::new("No shaders yet: + New starts one from a preset.").small().color(theme::BONE3)); }
         });
-        ui.separator(); ui.weak("Double-click to rename.");
         if let Some((i, n)) = commit { if !n.trim().is_empty() { self.shaders[i].name = n.trim().to_string(); } self.rename = None; }
         if let Some(r) = start_rename { self.rename = Some(r); }
         if let Some(i) = pick { self.select(Some(i)); }
         if let Some((k, l)) = new { self.create(k, l); }
-        if dup { self.duplicate(); } if del { self.delete(); } if all { self.export_all(); }
+        if let Some((i, a)) = act { self.select(Some(i)); match a { "rename" => self.rename = Some((i, self.shaders[i].name.clone())), "dup" => self.duplicate(), _ => self.delete() } }
     }
 
     fn fx_panel(&mut self, ui: &mut egui::Ui) {
@@ -139,16 +136,17 @@ impl ShadersTab {
         let Some(ci) = self.cur else { return };
         let is_custom = self.shaders[ci].custom.is_some();
         let code = self.code();
-        let (mut copy, mut dl, mut toggle, mut reset) = (false, false, false, false);
+        let (mut copy, mut toggle, mut reset) = (false, false, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(if crate::unity::is_unity() { "Source (Godot shader language). Exports are translated for Unity" } else { "Godot 4 shader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
-            if ui.small_button("Copy").clicked() { copy = true; }
-            if ui.small_button(if crate::unity::is_unity() { "Save .shader..." } else { "Save .gdshader..." }).clicked() { dl = true; }
-            if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
-            if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).clicked() { reset = true; }
-            if !self.status.is_empty() { ui.weak(&self.status); }
+            ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (GODOT SHADER LANGUAGE, TRANSLATED FOR UNITY ON EXPORT)" } else { "GODOT 4 SHADER" }).size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() { self.show_code = false; self.editing = false; }
+                if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).on_hover_text("Drop your edits and use the code the effects make").clicked() { reset = true; }
+                if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
+                if ui.small_button("Copy").clicked() { copy = true; }
+            });
         });
-        if is_custom { ui.label(RichText::new("Custom code: preview uses the last generated effects, not your edits. Effect cards no longer change the exported code.").color(Color32::BLACK).background_color(Color32::from_rgb(0xe8, 0x7a, 0x1c))); }
+        if is_custom { ui.label(RichText::new("Custom code: the preview shows the effects, not your edits, and the effect cards no longer change the exported code.").color(Color32::BLACK).background_color(Color32::from_rgb(0xe8, 0x7a, 0x1c))); }
         ui.separator();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             if self.editing {
@@ -159,16 +157,30 @@ impl ShadersTab {
                 ui.add(egui::Label::new(highlight::layout_job(&code)).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
             }
         });
-        if copy { ui.ctx().copy_text(code.clone()); self.status = "Shader copied".into(); }
-        if dl { self.download(); }
+        if copy { ui.ctx().copy_text(code.clone()); self.status = "Shader code copied".into(); }
         if toggle { self.editing = !self.editing; if self.editing { self.edit_buf = code; } }
         if reset { self.shaders[ci].custom = None; self.editing = false; }
     }
 
     fn preview_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        ui.horizontal(|ui| { ui.set_height(28.0); ui.spacing_mut().item_spacing.x = 4.0;
+            theme::segmented(ui, &mut self.shape, &[(0, "Sphere", ""), (1, "Cube", ""), (2, "Plane", ""), (3, "Torus", "")]);
+            ui.add_space(8.0); ui.label(RichText::new("Texture").color(theme::BONE3));
+            let cur = self.tex.and_then(|id| cx.shared.texture(id)).map_or("checker".to_string(), |t| t.name.clone());
+            egui::ComboBox::from_id_salt("sl_tex").selected_text(cur).width(120.0).show_ui(ui, |ui| {
+                if ui.selectable_label(self.tex.is_none(), "checker").clicked() { self.tex = None; }
+                for t in &cx.shared.textures { if ui.selectable_label(self.tex == Some(t.id), &t.name).clicked() { self.tex = Some(t.id); } }
+            }).response.on_hover_text("The albedo texture in the preview (a project texture)");
+            ui.add_space(8.0);
+            for (v, l, tip) in [(&mut self.fog, "Fog", "Distance fog in the preview"), (&mut self.vcdemo, "Vertex colors", "Demo vertex colors on the shape"), (&mut self.spin, "Spin", "Turn the shape")] { if ui.add(egui::Button::selectable(*v, l).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() { *v = !*v; } }
+        });
+        ui.add_space(4.0);
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        let Some(ci) = self.cur else { ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(0x14, 0x11, 0x0e)); ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No shader selected", egui::FontId::proportional(14.0), Color32::GRAY); return };
+        let Some(ci) = self.cur else {
+            ui.painter().rect_filled(rect, 0.0, theme::INK0);
+            if theme::empty_state(ui, rect, "No shader yet", "Start from a preset: PSX, water, lava, toon...", &["New shader"]).is_some() { self.create("psx", "PSX Unlit"); }
+            return };
         if resp.dragged() { let dl = resp.drag_delta(); self.yaw -= dl.x * 0.01; self.pitch = (self.pitch + dl.y * 0.01).clamp(-1.4, 1.4); }
         if resp.hovered() { let s = ui.input(|i| i.smooth_scroll_delta.y); if s != 0.0 { self.dist = (self.dist * (-s * 0.003).exp()).clamp(1.5, 14.0); } }
         if self.spin { self.angle += cx.dt * 0.6; } self.time += cx.dt;
@@ -179,22 +191,15 @@ impl ShadersTab {
         let id = self.preview.render(&self.shaders[ci], &view, tex);
         self.drawn = true;
         ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
-        // floating controls
-        egui::Area::new(ui.scope_id().with("sl_bar")).order(egui::Order::Foreground).fixed_pos(rect.min + vec2(10.0, 10.0)).show(ui.ctx(), |ui| {
-            egui::Frame::window(ui.style()).inner_margin(6.0).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (i, s) in SHAPES.iter().enumerate() { if ui.selectable_label(self.shape == i, *s).clicked() { self.shape = i; } }
-                    ui.separator(); ui.label("Tex");
-                    let cur = self.tex.and_then(|id| cx.shared.texture(id)).map_or("checker".to_string(), |t| t.name.clone());
-                    egui::ComboBox::from_id_salt("sl_tex").selected_text(cur).width(110.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(self.tex.is_none(), "checker").clicked() { self.tex = None; }
-                        for t in &cx.shared.textures { if ui.selectable_label(self.tex == Some(t.id), &t.name).clicked() { self.tex = Some(t.id); } }
-                    });
-                    ui.checkbox(&mut self.fog, "Fog"); ui.checkbox(&mut self.vcdemo, "V-color demo"); ui.checkbox(&mut self.spin, "Spin");
-                });
-            });
-        });
         ui.ctx().request_repaint();
+    }
+    fn export_menu(&mut self, ui: &mut egui::Ui) {
+        let unity = crate::unity::is_unity(); let ext = if unity { "shader" } else { "gdshader" };
+        theme::section(ui, if unity { "Unity" } else { "Godot" });
+        if let Some(i) = self.cur { if ui.button(format!("{}.{ext}…", safe_name(&self.shaders[i].name))).on_hover_text("Save this shader into your game project").clicked() { self.download(); ui.close(); }
+            if ui.button("Copy code").clicked() { ui.ctx().copy_text(self.code()); self.status = "Shader code copied".into(); ui.close(); } }
+        ui.add_enabled_ui(!self.shaders.is_empty(), |ui| { if ui.button(format!("All {} shaders into a folder…", self.shaders.len())).on_hover_text(format!("One .{ext} file per shader")).clicked() { self.export_all(); ui.close(); } });
+        ui.label(RichText::new("The engine is set by \"Export for\" above").small().color(theme::BONE3));
     }
 }
 
@@ -209,10 +214,11 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
         ui.label(RichText::new(ef.label).strong());
     }).body(|ui| {
         if !ef.desc.is_empty() { ui.weak(ef.desc); }
+        let lw = 92.0; ui.spacing_mut().slider_width = (ui.available_width() - lw - 72.0).clamp(50.0, 180.0);
         for q in &ef.params {
             if !o.shows(q.when) { continue; }
             ui.horizontal_wrapped(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new(q.label).truncate());
+                ui.add_sized([lw, 18.0], egui::Label::new(q.label).truncate());
                 let v = &o.v[q.key];
                 match q.kind {
                     Kind::Float { min, max, step } => { let mut x = v.as_f64().unwrap_or(0.0); if ui.add(crate::theme::slider(&mut x, min..=max).step_by(step).max_decimals(3)).changed() { d.set(ef.key, q.key, json!(x)); } }
@@ -247,12 +253,33 @@ impl Tab for ShadersTab {
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         publish_shaders(&self.shaders);
-        egui::Panel::top("sl_mode").frame(crate::theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| { ui.selectable_value(&mut self.fx_mode, false, "3D shader stack"); ui.selectable_value(&mut self.fx_mode, true, "Screen FX (god rays, rain, bloom...)"); }));
+        let mut fx = self.fx_mode; let fx0 = fx; let mut exp = None; let mut act: Option<&str> = None; let mut new: Option<(&str, &str)> = None; let mut code = self.show_code;
+        let cur = self.cur.and_then(|i| self.shaders.get(i)).map(|s| (s.name.clone(), s.custom.is_some()));
+        theme::top_bar(ui, "shaders", |ui| {
+            theme::segmented(ui, &mut fx, &[(false, "Material", "A shader for 3D objects: stack effects, see them on a shape, export a .gdshader"), (true, "Screen effects", "Full-screen post effects: god rays, rain, bloom, CRT...")]);
+            if !fx { if let Some((n, custom)) = &cur { ui.add_space(8.0); ui.label(RichText::new(n).size(14.0).family(theme::semibold()).color(theme::BONE)); if *custom { ui.label(RichText::new("custom code").size(11.5).color(theme::EMBER_HI)); } } }
+        }, |ui| {
+            if fx0 { return; }
+            exp = Some(theme::primary_button(ui, "export", "Export", "Save the shader for your engine, or copy its code"));
+            theme::more_menu(ui, "Shader", |ui| {
+                ui.menu_button("New from preset", |ui| { for (k, l) in PRESETS { if ui.button(*l).clicked() { new = Some((k, l)); ui.close(); } } });
+                ui.add_enabled_ui(cur.is_some(), |ui| { for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] { if ui.button(l).clicked() { act = Some(a); ui.close(); } } });
+                ui.separator();
+                ui.add_enabled_ui(cur.as_ref().is_some_and(|c| c.1), |ui| { if ui.button("Reset to generated code").clicked() { act = Some("reset"); ui.close(); } });
+            });
+            if ui.add(egui::Button::selectable(code, "Code").min_size(vec2(0.0, 28.0))).on_hover_text("Show the shader code under the preview (read it, copy it, or edit it by hand)").clicked() { code = !code; }
+        });
+        self.fx_mode = fx; self.show_code = code;
+        if let Some((k, l)) = new { self.create(k, l); }
+        match act { Some("rename") => if let Some(i) = self.cur { self.rename = Some((i, self.shaders[i].name.clone())); }, Some("dup") => self.duplicate(), Some("del") => self.delete(), Some("reset") => if let Some(i) = self.cur { self.shaders[i].custom = None; self.editing = false; }, _ => {} }
+        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(250.0); self.export_menu(ui); }); }
         if self.fx_mode { self.fx.ui(ui, cx); return; }
-        egui::Panel::left("sl_list").default_size(210.0).size_range(180.0..=320.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.list_panel(ui)));
-        egui::Panel::right("sl_fx").default_size(320.0).size_range(230.0..=380.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.fx_panel(ui)));
-        egui::Panel::bottom("sl_code").default_size(300.0).resizable(true).frame(crate::theme::card()).show(ui, |ui| self.code_panel(ui));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.preview_panel(ui, cx));
+        let w = ui.available_width();
+        egui::Panel::left("sl_list").default_size((w * 0.15).clamp(170.0, 230.0)).size_range(150.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.list_panel(ui)));
+        egui::Panel::right("sl_fx").default_size((w * 0.25).clamp(260.0, 360.0)).size_range(230.0..=420.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.fx_panel(ui)));
+        if self.show_code && self.cur.is_some() { let h = ui.available_height(); egui::Panel::bottom("sl_code").default_size((h * 0.4).clamp(140.0, 360.0)).size_range(100.0..=(h * 0.75).max(120.0)).resizable(true).frame(theme::card()).show(ui, |ui| self.code_panel(ui)); }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6))).show(ui, |ui| self.preview_panel(ui, cx));
+        crate::tabs::flush_status(&mut self.status);
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         if p.extension().is_none_or(|e| e != "gdshader") { return false; }
