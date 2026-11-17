@@ -252,7 +252,13 @@ impl Rig2d {
         let pw = parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |b| b.world); let iv = inv(&pw);
         let lh = apply(&iv, head[0], head[1]); let dir = [tail[0] - head[0], tail[1] - head[1]]; let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
         let id = doc.new_id(); let n = doc.bones.len() + 1; if !self.bind_set.is_empty() { self.bind_set.insert(id); }   // ticked bone sets keep up with new bones
-        doc.bones.push(Bone { id, name: format!("bone{n}"), parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
+        // a child is named after its parent's chain: "arm" -> "arm_2" -> "arm_3"; a root bone is "boneN"
+        let name = { let taken = |s: &str| doc.bones.iter().any(|b| b.name == s);
+            match parent.and_then(|p| doc.bones.iter().find(|b| b.id == p)).map(|b| b.name.clone()) {
+                Some(pn) => { let (base, k) = match pn.rsplit_once('_') { Some((b, d)) if !b.is_empty() && d.parse::<u32>().is_ok() => (b.to_string(), d.parse::<u32>().unwrap_or(1)), _ => (pn.clone(), 1) };
+                    let mut k = k + 1; while taken(&format!("{base}_{k}")) { k += 1; } format!("{base}_{k}") }
+                None => { let mut k = n; while taken(&format!("bone{k}")) { k += 1; } format!("bone{k}") } } };
+        doc.bones.push(Bone { id, name, parent, x: lh[0], y: lh[1], rot: ld[1].atan2(ld[0]).to_degrees(), sx: 1.0, sy: 1.0, len: dir[0].hypot(dir[1]) / pw[0].hypot(pw[1]).max(1e-6), phys: Default::default() });
         self.sel = Sel::Bone(id); bump_rev(); self.refresh_pose();
         let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = crate::pl(format!("New bone joined {g} deform group(s): re-skinned")); self.refresh_pose(); }
         self.commit();

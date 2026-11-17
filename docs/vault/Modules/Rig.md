@@ -15,3 +15,4 @@ Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (
 
 ## Status
 - 2026-11-17: light pass. Export became the ember primary, pinned right of the scrolling toolbar so it never scrolls away; the Import options button is icon-only to make room; cluster renamed "File"; labelled/compact switch at 1255 px. Hand-test: toolbar at 1280 and narrower, Export enabled after opening a file.
+- 2026-11-17: new bones are named after their parent's chain (arm -> arm_2 -> arm_3); root bones boneN (create_bone).
