@@ -183,6 +183,16 @@ pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
 pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to: u32) -> R {
     with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); compact(m); s.clear_sub(); })
 }
+/// Blender's Merge > At Center (`islands` false) or Collapse (each connected group of selected vertices to its own centre).
+pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
+    let vs = { let o = active_mesh(scene, sel).ok_or("Select a mesh")?; sel.sel_verts(&o.mesh) }; if vs.len() < 2 { return Err("Select two or more vertices".into()); }
+    with_mesh(scene, sel, if islands { "collapse" } else { "merge at center" }, |o, s| { let m = o.mesh_mut();
+        let groups: Vec<Vec<u32>> = if !islands { vec![vs.iter().copied().collect()] } else {
+            let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for f in &m.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (f.v[i], f.v[(i + 1) % l]); if vs.contains(&a) && vs.contains(&b) { adj.entry(a).or_default().push(b); adj.entry(b).or_default().push(a); } } }
+            let mut seen: HashSet<u32> = HashSet::new(); let mut out = vec![]; for &v in &vs { if !seen.insert(v) { continue; } let mut g = vec![v]; let mut k = 0; while k < g.len() { for &n in adj.get(&g[k]).map(|x| x.as_slice()).unwrap_or(&[]) { if seen.insert(n) { g.push(n); } } k += 1; } out.push(g); } out };
+        for g in groups { let c = m.centroid(g.iter()); for v in g { m.verts[v as usize] = c.to_array(); } }
+        merge_verts(m, 1e-6, Some(&vs)); s.clear_sub(); })
+}
 pub fn symmetrize_axis(scene: &mut BuildScene, sel: &mut Sel, axis: usize, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, axis); s.clear_sub(); }) }
 /// A plane showing an image, standing behind where a model goes. `axis`: 0 front, 1 side, 2 top.
 pub fn add_reference(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, name: &str, w: u32, h: u32, mut rgba: Vec<u8>, axis: u8, opacity: f32) -> ObjId {

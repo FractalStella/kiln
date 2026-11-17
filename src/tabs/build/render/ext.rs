@@ -154,7 +154,7 @@ impl Renderer {
         if sel.mode != Mode::Object || sel.objs.is_empty() { self.x.ol = None; return; }
         let active = sel.active().and_then(|i| scene.idx(i)).unwrap_or(usize::MAX);
         let idxs: Vec<usize> = sel.objs.iter().filter_map(|id| scene.idx(*id)).filter(|&i| scene.objects[i].is_mesh() && !scene.objects[i].mesh.faces.is_empty() && self.vis.get(i).copied().unwrap_or(false)).collect();
-        let chunks: Vec<Vec<[f32; 4]>> = idxs.par_iter().map(|&i| { let m = &*scene.objects[i].mesh; let et = EdgeTable::build(m); let mut v = Vec::with_capacity(et.edges.len() * 2);
+        let chunks: Vec<Vec<[f32; 4]>> = idxs.par_iter().map(|&i| { let d = crate::tabs::build::modifiers::shown(&scene.objects[i], false, false); let m = &*d.mesh; let et = EdgeTable::build(m); let mut v = Vec::with_capacity(et.edges.len() * 2);
             for e in &et.edges { let (a, b) = (m.verts[e.0 as usize], m.verts[e.1 as usize]); v.push([a[0], a[1], a[2], f32::from_bits(i as u32)]); v.push([b[0], b[1], b[2], 0.0]); } v }).collect();
         let mut all: Vec<[f32; 4]> = Vec::with_capacity(chunks.iter().map(|c| c.len()).sum()); for c in chunks { all.extend(c); }
         let n = (all.len() / 2).min(4_000_000); all.truncate(n * 2); if n == 0 { self.x.ol = None; return; }

@@ -55,12 +55,12 @@ const BLIT_WGSL: &str = "@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkinV { j: [u32; 4], w: [f32; 4] }
 #[derive(PartialEq, Clone, Copy)]
-struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64 }
+struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64, mods: u64 }
 struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
 struct MatGpu { ubuf: wgpu::Buffer, bg: wgpu::BindGroup, alpha: AlphaMode, double: bool, custom: Option<ext::Custom>, dynu: Option<ext::DynU> }
 
 struct Overlay {
-    rev: u64, nv: u32, ne: u32, nt: u32, vpos: wgpu::Buffer, edges: wgpu::Buffer, tris: wgpu::Buffer, vflag: wgpu::Buffer, eflag: wgpu::Buffer, fflag: wgpu::Buffer,
+    rev: u64, topo: u64, nv: u32, ne: u32, nt: u32, vpos: wgpu::Buffer, edges: wgpu::Buffer, tris: wgpu::Buffer, vflag: wgpu::Buffer, eflag: wgpu::Buffer, fflag: wgpu::Buffer,
     ubuf: wgpu::Buffer, bg: wgpu::BindGroup, edge_list: Vec<Edge2>, edge_index: Option<HashMap<Edge2, u32>>, flag_key: (u64, u8, u8),
 }
 type Edge2 = (u32, u32);
@@ -140,6 +140,8 @@ pub struct Renderer {
     post: Option<Post>, bgl_blit: wgpu::BindGroupLayout, blit: [wgpu::RenderPipeline; 2],
     /// skinning: (scene xgen, sgen, mesh epoch) the joint matrices were last checked for; meshes already warned about
     skin_key: (u64, u64, u32), skin_warned: HashSet<ObjId>,
+    /// What each view slot last drew: an unchanged frame (idle repaints, hovering the UI) reuses the picture instead of re-rendering.
+    frame_keys: Vec<u64>,
 }
 #[derive(Default, Clone, Copy)]
 pub struct Stats { pub mesh_rebuilds: u32, pub bundle_rebuilds: u32, pub draw_groups: u32, pub tris: u64 }
@@ -225,7 +227,7 @@ impl Renderer {
         let mut r = Renderer { g: g.clone(), rs: rs.clone(), bgl0, bgl_mat, bgl_ov, bgl_cs, bgl_skin, cs_skin, pipes, id_pt, id_ln, id_depth, cs_box, globals, inst, inst_cap: 1, inst_epoch: 0, samp_mip, samp_near, g0: None,
             pano_mat: None, dummy_tex, textures: HashMap::new(), mats: HashMap::new(), default_mat: None, mats_valid: false, mat_sig: 0, tex_sig: 0, meshes: HashMap::new(), mesh_epoch: 0, overlays: HashMap::new(), bundle: None, bundle_key: (0, 0, 0, 0, 0, false, 0), inst_key: (0, 0), pl_scene: pl_scene.clone(), x,
             world: vec![], vis: vec![], lights: vec![], slot: 0, slots: vec![], help_key: (0, 0, 0, false), hb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], tb: [HBuf::new(), HBuf::new(), HBuf::new(), HBuf::new()], target: None, tex_id: None, tex_filter: wgpu::FilterMode::Linear,
-            stats: Stats::default(), id_tex: None, post: None, bgl_blit, blit, skin_key: (0, 0, 0), skin_warned: HashSet::new() };
+            frame_keys: vec![], stats: Stats::default(), id_tex: None, post: None, bgl_blit, blit, skin_key: (0, 0, 0), skin_warned: HashSet::new() };
         r.default_mat = Some(r.make_mat(&Material::new(0, "default", None), None, [0.82, 0.8, 0.76]));
         r
     }
@@ -282,25 +284,30 @@ impl Renderer {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
         // the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
-        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1) };
+        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1), mods: super::modifiers::sig(o, false, Some(o.id) == rest) };
         let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(o)).unwrap_or(true)).map(|(i, _)| i).collect();
         if !dirty.is_empty() {
-            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o = &scene.objects[i]; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
+            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o0 = &scene.objects[i]; let key = key_of(o0); let d = super::modifiers::shown(o0, false, Some(o0.id) == rest); let o = &*d; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
                 let sk = o.valid_skin().filter(|_| Some(o.id) != rest).map(|s| corner_sources(o).into_iter().map(|vi| { let (j, w) = (s.j[vi as usize], s.w[vi as usize]); SkinV { j: j.map(|x| x as u32), w } }).collect());
-                (o.id, key_of(o), v, g, sk) }).collect();
+                (o.id, key, v, g, sk) }).collect();
             let lim = self.g.device.limits(); let (max_bind, max_buf) = (lim.max_storage_buffer_binding_size as u64, lim.max_buffer_size);
+            let mut replaced = false;
             for (id, key, v, groups, sk) in built {
+                // same size, unskinned: rewrite the buffer in place (a vertex drag then never re-records the scene bundle)
+                if sk.is_none() { if let Some(gm) = self.meshes.get_mut(&id) { if gm.skin.is_none() && gm.vb.as_ref().is_some_and(|b| b.size() == (v.len() * std::mem::size_of::<Vertex>()) as u64) && gm.groups.len() == groups.len() && gm.groups.iter().zip(&groups).all(|(a, b)| a.mat == b.mat && a.start == b.start && a.count == b.count) {
+                    self.g.queue.write_buffer(gm.vb.as_ref().unwrap(), 0, bytemuck::cast_slice(&v)); gm.key = key; continue; } } }
+                replaced = true;
                 // GPU skinning binds the vertex buffer as storage: skip it (rest pose + one warning) when the mesh exceeds the device limits
                 let fits = |n: usize| { let (vb, sv) = (n as u64 * std::mem::size_of::<Vertex>() as u64, n as u64 * std::mem::size_of::<SkinV>() as u64); vb.max(sv) <= max_bind.min(max_buf) && (key.skin >> 1) * 64 <= max_bind.min(max_buf) };
                 let mut skinned = sk.as_ref().is_some_and(|s| s.len() == v.len());
                 if skinned && !fits(v.len()) { skinned = false; if self.skin_warned.insert(id) { let name = scene.obj(id).map(|o| o.name.clone()).unwrap_or_default();
                     if let Ok(mut w) = WARNINGS.lock() { w.push(format!("\"{name}\" is too large for GPU skinning on this graphics card ({} vertices): shown in rest pose", v.len())); } } }
-                let usage = if skinned { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::VERTEX };
+                let usage = if skinned { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST };
                 let vb = if v.is_empty() { None } else { Some(self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("mesh"), contents: bytemuck::cast_slice(&v), usage })) };
                 let skin = match (skinned, &vb, sk) { (true, Some(vb), Some(sk)) => Some(self.make_skin(vb, &v, &sk, (key.skin >> 1).max(1) as usize)), _ => None };
                 self.meshes.insert(id, GpuMesh { key, vb, groups, skin });
             }
-            self.mesh_epoch += 1; self.stats.mesh_rebuilds += dirty.len() as u32;
+            if replaced { self.mesh_epoch += 1; } self.stats.mesh_rebuilds += dirty.len() as u32;
         }
         if self.meshes.len() > scene.objects.len() || !dirty.is_empty() {
             let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).map(|o| o.id).collect();
@@ -337,7 +344,10 @@ impl Renderer {
     // ------------------------------------------------------------------ overlay data
     fn ensure_overlay(&mut self, o: &Object) {
         if self.overlays.get(&o.id).is_some_and(|ov| ov.rev == o.rev) { return; }
-        let d = &self.g.device; let m = &*o.mesh;
+        let m = &*o.mesh; let topo = { let mut h = m.verts.len() as u64; for f in &m.faces { hash64(&mut h, f.v.len() as u64); for &v in &f.v { hash64(&mut h, v as u64); } } h };
+        // a vertex move keeps the topology: only the positions go up again
+        if let Some(ov) = self.overlays.get_mut(&o.id) { if ov.topo == topo && ov.nv as usize == m.verts.len() { let vpos: Vec<[f32; 4]> = m.verts.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect(); if !vpos.is_empty() { self.g.queue.write_buffer(&ov.vpos, 0, bytemuck::cast_slice(&vpos)); } ov.rev = o.rev; return; } }
+        let d = &self.g.device;
         let vpos: Vec<[f32; 4]> = m.verts.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect();
         let et = super::emesh::EdgeTable::build(m);
         let edges: Vec<[u32; 2]> = et.edges.iter().map(|e| [e.0, e.1]).collect();
@@ -351,7 +361,7 @@ impl Renderer {
         let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ovbg"), layout: &self.bgl_ov, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: vb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: vf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 3, resource: eb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 4, resource: ef.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: tb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 6, resource: ff.as_entire_binding() }] });
-        self.overlays.insert(o.id, Overlay { rev: o.rev, nv, ne, nt, vpos: vb, edges: eb, tris: tb, vflag: vf, eflag: ef, fflag: ff, ubuf, bg, edge_list: et.edges, edge_index: None, flag_key: (0, 255, 255) });
+        self.overlays.insert(o.id, Overlay { rev: o.rev, topo, nv, ne, nt, vpos: vb, edges: eb, tris: tb, vflag: vf, eflag: ef, fflag: ff, ubuf, bg, edge_list: et.edges, edge_index: None, flag_key: (0, 255, 255) });
     }
     /// purpose: 0 = edit flags from the selection, 1 = outline (active), 2 = outline (dim)
     fn fill_flags(&mut self, o: &Object, sel: &Sel, purpose: u8) {
@@ -403,6 +413,16 @@ impl Renderer {
         self.ensure_target(tw, th, msaa, if view.psx { wgpu::FilterMode::Nearest } else { wgpu::FilterMode::Linear });
         let edit_obj = if fp.sel.mode != Mode::Object { fp.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()) } else { None };
         self.sync_materials(scene, fp.shared); self.sync_meshes(scene, fp.shared, view, edit_obj.map(|o| o.id));
+        let fk = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new();
+            (scene.sgen, scene.xgen, self.mat_sig, self.mesh_epoch, tw, th, fp.sel.rev, fp.sel.mode as u8, fp.work_y.to_bits()).hash(&mut h);
+            for f in fp.cam.view_proj(tw as f32 / th as f32).to_cols_array().iter().chain(fp.cam.eye().to_array().iter()) { f.to_bits().hash(&mut h); }
+            (view.shading, view.psx, view.psx_res, view.grid, view.wire, view.game, view.colors_on, view.xray, view.helpers, view.colliders).hash(&mut h);
+            (fp.hover.vert, fp.hover.edge, fp.hover.face).hash(&mut h);
+            let t = fp.transient; for v in [&t.lines, &t.tris, &t.lines_top, &t.tris_top] { v.len().hash(&mut h); bytemuck::cast_slice::<HVert, u8>(v).hash(&mut h); }
+            format!("{:?}", scene.env).hash(&mut h); h.finish() };
+        while self.frame_keys.len() <= self.slot { self.frame_keys.push(0); }
+        if self.frame_keys[self.slot] == fk && !self.x.animating && view.active_filter().is_none() && self.tex_id.is_some() { return self.tex_id; }
+        self.frame_keys[self.slot] = fk;
         // instance matrices / visibility / lights (only when something changed)
         let changed_struct = self.inst_key.0 != scene.sgen; let changed_xf = self.inst_key.1 != scene.xgen;
         if changed_struct || changed_xf || self.world.len() != scene.objects.len() {
@@ -658,7 +678,7 @@ fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32
     let mut groups: Vec<Group> = vec![]; let mut at = 0usize;
     for (k, &f) in order.iter().enumerate() { let mt = m.faces[f as usize].m; if groups.last().map(|g| g.mat != mt).unwrap_or(true) { groups.push(Group { mat: mt, start: at as u32, count: 0 }); } groups.last_mut().unwrap().count += counts[k] as u32; at += counts[k]; }
     let disp = morphed(o); let mut verts: Vec<Vertex> = vec![bytemuck::Zeroable::zeroed(); total];
-    let sm = if o.smooth { Some(super::emesh::SmoothNormals::new(disp.as_deref().unwrap_or(&m.verts), m)) } else { None };
+    let sm = if o.smooth { Some(super::emesh::SmoothNormals::with_cos(disp.as_deref().unwrap_or(&m.verts), m, o.smooth_cos)) } else { None };
     let mut slices: Vec<&mut [Vertex]> = Vec::with_capacity(order.len()); let mut rest: &mut [Vertex] = &mut verts;
     for &c in &counts { let (a, b) = rest.split_at_mut(c); slices.push(a); rest = b; }
     slices.par_iter_mut().zip(order.par_iter()).for_each(|(out, &fi)| {

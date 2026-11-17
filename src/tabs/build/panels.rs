@@ -151,7 +151,7 @@ impl BuildTab {
             if ui.add(egui::Button::new("Block brush").shortcut_text("B")).on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
             if ui.add(egui::Button::new("Room").shortcut_text("N")).on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
             if ui.add(egui::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
-        } else if ui.button("New low-poly character").on_hover_text("A cube with mirror editing on, a fine grid and Extrude ready: pull the body out of it, then use Loop cut, Bevel and Merge").clicked() { self.new_character(scene); ui.close(); }
+        } else if ui.button("New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         ui.menu_button("Shape", |ui| { for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) { if ui.button(p.short).clicked() { self.add_prim(scene, cx, p.key); ui.close(); } } });
         ui.menu_button("Foliage", |ui| { for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") { if ui.button(p.short).clicked() { self.add_prim(scene, cx, p.key); ui.close(); } } });
         ui.menu_button("Character part", |ui| { for p in emesh::PRIMS.iter().filter(|p| p.group == "character") { if ui.button(p.short).clicked() { self.add_prim(scene, cx, p.key); ui.close(); } } });
@@ -166,7 +166,10 @@ impl BuildTab {
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() { self.commit(scene, "add shape"); } }
     fn new_character(&mut self, scene: &mut BuildScene) {
-        let id = scene.add_mesh_object("Character", { let mut m = emesh::make_box(1.0, 1.0, 1.0); for f in m.faces.iter_mut() { f.m = self.active_mat; } m }); if let Some(o) = scene.obj_mut(id) { o.sym_x = true; o.pos = [0.0, 0.5, 0.0]; }
+        // Blender's low-poly start: half a cube with a Mirror modifier (clipping on), so only the right side is modelled
+        let id = scene.add_mesh_object("Character", { let mut m = emesh::make_box(1.0, 1.0, 1.0); for f in m.faces.iter_mut() { f.m = self.active_mat; } for p in m.verts.iter_mut() { p[0] = p[0].max(0.0); }
+            let mid: HashSet<usize> = (0..m.faces.len()).filter(|&i| m.face_center(&m.faces[i]).x.abs() < 1e-4).collect(); emesh::delete_faces(&mut m, &mid); m });
+        if let Some(o) = scene.obj_mut(id) { o.pos = [0.0, 0.5, 0.0]; o.mods.push(modifiers::Modifier::new(modifiers::ModKind::new("mirror").unwrap())); }
         scene.grid = 0.125; scene.touch(); self.sel.set_objs(vec![id], scene); self.sel.mode = Mode::Face; self.set_tool(Tool::Extrude); self.side = SideTab::Edit; self.commit(scene, "new character"); self.focus(scene);
     }
     /// Object menu items (header menu in object mode and the outliner's right-click).
@@ -187,6 +190,9 @@ impl BuildTab {
         row(ui, meshes > 0, "Shade smooth", "", "Normals averaged across faces less than 60 degrees apart (hard edges stay hard)", "Select a mesh", ObjOp::Smooth);
         row(ui, meshes > 0, "Shade flat", "", "Hard faceted look", "Select a mesh", ObjOp::Flat);
         row(ui, meshes > 0, "Apply scale", "", "Bake the scale into the mesh: scale becomes 1", "Select a mesh", ObjOp::ApplyScale);
+        row(ui, meshes > 0, "Modifiers…", "", "Mirror, Subdivision Surface, Solidify, Bevel, Array, Decimate…: the Modifiers tab on the right", "Select a mesh", ObjOp::Modifiers);
+        let with_mods = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| !o.mods.is_empty()));
+        row(ui, with_mods, "Apply modifiers", "", "Bake the modifiers shown in the view into the mesh (Convert to mesh)", "The selection has no modifiers", ObjOp::ApplyMods);
         row(ui, meshes > 0, "Origin to centre", "", "", "Select a mesh", ObjOp::Origin);
         ui.separator();
         row(ui, meshes > 1, "Merge shapes", "", "Fuses them into one shell, removing what ends up inside. The last clicked acts on the others, then gets hidden", "Select two or more meshes", ObjOp::Union);
@@ -202,6 +208,8 @@ impl BuildTab {
             ObjOp::Flat | ObjOp::Smooth => { let on = op == ObjOp::Smooth; for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) { o.smooth = on; o.rev = super::model::next_gen(); } } scene.touch(); self.commit(scene, if on { "shade smooth" } else { "shade flat" }); }
             ObjOp::ApplyScale => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } ObjOp::Origin => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
             ObjOp::Union => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Union)), ObjOp::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Intersect)),
+            ObjOp::Modifiers => { self.side = SideTab::Mods; self.hide_side = false; }
+            ObjOp::ApplyMods => { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) { let _ = modifiers::apply(o, None); } } scene.touch(); self.sel.clear_sub(); self.sel.touch(); self.commit(scene, "apply modifiers"); }
             ObjOp::Hide => { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.visible = false; } } scene.touch(); self.commit(scene, "hide"); } ObjOp::Isolate => self.toggle_isolate(scene),
         }
     }
@@ -213,6 +221,11 @@ impl BuildTab {
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| { let r = ui.add_enabled(on, egui::Button::new(l).shortcut_text(k)); let r = if tip.is_empty() { r } else { r.on_hover_text(tip) }; if r.on_disabled_hover_text(off).clicked() { out = Some(op); ui.close(); } };
         row(ui, vs >= 3, "Fill", "F", "Make a face through the selected vertices or edges", "Select at least 3 vertices or 2 connected edges", MeshOp::Fill);
         row(ui, edge && ec >= 2, "Bridge edge loops", "", "Join two edge loops with faces. Alt+click selects a loop, Shift+Alt+click adds another", "In edge mode, select two edge loops", MeshOp::Bridge);
+        ui.menu_button("Merge", |ui| { ui.set_min_width(170.0);
+            row(ui, vs >= 2, "At center", "", "All selected vertices become one, in their middle", "Select two or more vertices", MeshOp::MergeCenter);
+            row(ui, vs >= 2, "Collapse", "", "Each connected group of selected vertices becomes one", "Select two or more vertices", MeshOp::Collapse);
+            row(ui, o.is_some(), "By distance", "", "Weld vertices that sit on top of each other (the Merge tool sets the distance)", "Select a mesh", MeshOp::ByDistance);
+            row(ui, o.is_some(), "Drag one onto another", "M", "The Merge tool", "Select a mesh", MeshOp::MergeTool); });
         row(ui, n > 0, "Dissolve", "", "Remove the selection but keep the surface: faces merge instead of leaving a hole", some, MeshOp::Dissolve);
         row(ui, n > 0, "Delete", "X", "Leaves a hole. Dissolve keeps the surface", some, MeshOp::Delete);
         ui.separator();
@@ -231,6 +244,7 @@ impl BuildTab {
     }
     pub(super) fn mesh_op(&mut self, scene: &mut BuildScene, op: MeshOp) {
         match op {
+            MeshOp::MergeCenter => self.run(scene, |s, sel| ops::merge_center(s, sel, false)), MeshOp::Collapse => self.run(scene, |s, sel| ops::merge_center(s, sel, true)), MeshOp::ByDistance => { let e = self.merge_eps; self.run(scene, |s, sel| ops::weld(s, sel, e)); } MeshOp::MergeTool => self.set_tool(Tool::Merge),
             MeshOp::Fill => { let m = self.active_mat; self.run(scene, |s, sel| ops::fill_selection(s, sel, m)); } MeshOp::Bridge => self.run(scene, |s, sel| ops::bridge_selection(s, sel)),
             MeshOp::Dissolve => self.run(scene, |s, sel| ops::dissolve_selection(s, sel)), MeshOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)), MeshOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
             MeshOp::Smooth => self.run(scene, |s, sel| { let id = sel.active().ok_or("Select a mesh")?; let o = s.obj_mut(id).ok_or("Select a mesh")?; let vs = sel.sel_verts(&o.mesh); meshtools::smooth(o.mesh_mut(), Some(&vs), 0.5); s.touch(); Ok("smooth") }),
@@ -391,9 +405,10 @@ impl BuildTab {
         let h = (ui.available_height() * 0.38).clamp(110.0, 340.0);
         ui.allocate_ui(vec2(ui.available_width(), h), |ui| { ui.set_min_height(h); self.scene_list(ui, scene, h); });
         ui.add_space(4.0);
-        { let tabs = [(SideTab::Edit, "Object"), (SideTab::Look, if level { "Texture" } else { "Material" }), (SideTab::Scene, "Scene")]; let cur = tabs.iter().position(|t| t.0 == self.side).unwrap_or(0); if let Some(i) = crate::theme::tab_bar(ui, &tabs.map(|t| t.1), cur) { self.side = tabs[i].0; } }
+        { let tabs = [(SideTab::Edit, "Object"), (SideTab::Mods, "Modifiers"), (SideTab::Look, if level { "Texture" } else { "Material" }), (SideTab::Scene, "Scene")]; let cur = tabs.iter().position(|t| t.0 == self.side).unwrap_or(0); if let Some(i) = crate::theme::tab_bar(ui, &tabs.map(|t| t.1), cur) { self.side = tabs[i].0; } }
         ui.add_space(2.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.side {
+            SideTab::Mods => self.modifiers_panel(ui, scene),
             SideTab::Edit => { self.inspector(ui, scene, cx); self.fog_panel(ui, scene); self.mesh_panel(ui, scene); self.shape_keys(ui, scene); }
             SideTab::Look => { self.material_panel(ui, scene, cx); self.uv_section(ui, scene, cx); if !level { self.paint_panel(ui, scene, cx); self.vcolor_panel(ui, scene); } }
             SideTab::Scene => { self.env_panel(ui, scene); self.references_ui(ui, scene, cx); }
@@ -474,7 +489,7 @@ impl BuildTab {
 
     fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else { ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2)); ui.label(egui::RichText::new("Click an object in the view or the outliner to see its properties here.").small().color(crate::theme::BONE3)); }); return };
-        crate::theme::section(ui, "Object"); let Some(mut o) = scene.obj(id).cloned() else { return };
+        crate::theme::section(ui, "Object"); let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return }; // no per-vertex data copied every frame
         let (mut changed, mut done, mut structural) = (false, false, false);
         ui.horizontal_wrapped(|ui| { ui.label("name"); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) { o.name = scene.unique_name(&n, Some(id)); scene.reindex(); structural = true; done = true; changed = true; } });
         let (c1, d1) = Self::f3(ui, "pos", &mut o.pos, 0.05, false); let (c2, d2) = Self::f3(ui, "rot", &mut o.rot, 1.0, true); let (c3, d3) = Self::f3(ui, "scale", &mut o.scl, 0.02, false); changed |= c1 | c2 | c3; done |= d1 | d2 | d3;
@@ -490,7 +505,7 @@ impl BuildTab {
             for k in keys { ui.horizontal_wrapped(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
             ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
-        if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; } if structural { scene.touch(); } else { scene.touch_xf(); } }
+        if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); let skin = t.skin.take(); let mods = std::mem::take(&mut t.mods); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; t.skin = skin; t.mods = mods; } if structural { scene.touch(); } else { scene.touch_xf(); } }
         if done && changed { self.commit(scene, "inspector"); }
     }
 
@@ -589,9 +604,9 @@ impl BuildTab {
 
 enum DropMat { Existing(MatId), Texture(u32, String) }
 /// One-shot operations of the Object menu (header in object mode, outliner right-click).
-#[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Origin, Union, Intersect, Hide, Isolate }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Modifiers, ApplyMods, Origin, Union, Intersect, Hide, Isolate }
 /// One-shot operations of the Mesh menu (header in edit mode).
-#[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { MergeCenter, Collapse, ByDistance, MergeTool, Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
 impl Tab for BuildTab {
     fn id(&self) -> &'static str { match self.kind { Kind::Model => "model", Kind::Level => "level" } }
     fn title(&self) -> &'static str { match self.kind { Kind::Model => "MODEL", Kind::Level => "LEVEL" } }
