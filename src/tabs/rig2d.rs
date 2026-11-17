@@ -7,7 +7,7 @@ use super::library;
 use crate::theme;
   pub mod bend; mod x2; mod x2ui; pub mod liquid2; mod liquid2ui; pub mod ext; pub mod liquid; pub mod masks; mod assets; mod tools; pub mod fx_layers; mod fx_tracks;
  mod attach; mod chain; mod qa; mod sync; mod qol; mod opacity; pub mod scene_ui; mod camera; mod scene_tracks;
- mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod images; mod chrome; mod multi; mod inspector; mod canvasbar;
+ mod smartsel; mod minipv; pub mod text; mod keyops; mod timeline; mod curves; mod meshui; mod bonesui; mod switch; mod drive_ui; mod visib; mod selection; mod lists; mod images; mod chrome; mod multi; mod inspector; mod canvasbar; mod exportui;
 
 #[derive(Clone, Copy, PartialEq)] enum Tool { Select, Bone, Mesh, Weights, Pivot, Liquid, Mask, Hole, Text }
 #[derive(Clone, Copy, PartialEq)] enum Mode { Setup, Animate }
@@ -27,7 +27,7 @@ pub struct Rig2d {
     undo: Vec<String>, redo: Vec<String>, ppu: f32, cutout: bool, sheet_scale: f32, last_frame: std::time::Instant, space: bool,
     onion: bool, onion_n: u32, onion_a: f32, wp_bone: Option<u32>, wp_mode: u8, wp_radius: f32, wp_strength: f32,
     snap_cache: std::cell::RefCell<Option<(u64, Arc<RigSnap>)>>, ext_ui: tools::ExtUi, multi: selection::Multi,
-    dr: drive_ui::DriveUi, sc: scene_ui::State, qa: qa::Qa,
+    dr: drive_ui::DriveUi, sc: scene_ui::State, qa: qa::Qa, ex: exportui::ExportUi,
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
@@ -41,7 +41,7 @@ impl Rig2d {
         let comp = Compositor::new(&gpu); procs::init(&gpu);
         Self { gpu, rs, comp, tex_id: None, clean: false, mini: Default::default(), pick_rx: None, export_rx: None, ectx: None, text_edit: None, text_drag: false, text_focus: false, text_preset: "Speech".into(), font_query: String::new(), doc: None, dirty: false, zoom: 0.25, pan: vec2(0.0, 0.0), fit_next: false, sel: Sel::None, tool: Tool::Select, mode: Mode::Setup, anim: None, t: 0.0, playing: false,
             fx_on: true, show_bones: true, show_mesh: true, opts: ImportOpts::default(), status: "Open a .clip, .psd or image (Ctrl+O) or drop it on the window".into(), loading: None,
-            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default(), qa: Default::default() }
+            drag: None, pose: None, layer_world: vec![], x: Default::default(), soft: 90.0, bind_set: HashSet::new(), sharp: 2.0, undo: vec![], redo: vec![], ppu: 100.0, cutout: false, sheet_scale: 1.0, last_frame: std::time::Instant::now(), space: false, onion: false, onion_n: 1, onion_a: 0.35, wp_bone: None, wp_mode: 0, wp_radius: 40.0, wp_strength: 0.35, snap_cache: Default::default(), ext_ui: Default::default(), multi: Default::default(), dr: Default::default(), sc: Default::default(), qa: Default::default(), ex: Default::default() }
     }
     fn start_open(&mut self, path: PathBuf) {
         let (tx, rx) = mpsc::channel(); let p = path.clone(); let o = self.opts;
@@ -327,7 +327,7 @@ impl Rig2d {
         egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
-        self.assets_window(ctx); self.confirm_dialog(ctx); self.open_ask_dialog(ctx); self.drive_window(ctx);
+        self.assets_window(ctx); self.confirm_dialog(ctx); self.open_ask_dialog(ctx); self.drive_window(ctx); self.export_window(ctx);
         // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
         if self.dirty { ctx.request_repaint(); }
     }
@@ -598,6 +598,7 @@ impl Rig2d {
 
     // ------------------------------------------------------------ inspector
     fn run_export(&mut self, kind: u8) {
+        if (1..=7).contains(&kind) { return self.start_export(kind); }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only

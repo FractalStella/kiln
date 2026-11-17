@@ -28,15 +28,17 @@ pub struct Qa {
 }
 impl Default for Qa { fn default() -> Self { Self { simple: load_simple(), wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None, last_bones: vec![], sync: Default::default(), ik: false, ik_full: false, show_names: false, speed: 1.0, pose_clip: vec![] } } }
 
-fn simple_path() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("rig2d.json")) }
-fn load_simple() -> bool { simple_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v.get("simple").and_then(|x| x.as_bool())).unwrap_or(false) }
+pub(super) fn prefs_path() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("rig2d.json")) }
+/// Rig 2D's own settings file (Simple mode, export settings).
+pub(super) fn prefs_json() -> Option<serde_json::Value> { prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()) }
+fn load_simple() -> bool { prefs_json().and_then(|v| v.get("simple").and_then(|x| x.as_bool())).unwrap_or(false) }
 
 impl Rig2d {
     /// Switch Simple mode: tools and panels it hides are left (tool back to Select, dope sheet instead of curves) and the choice is saved.
     pub(super) fn set_simple(&mut self, on: bool) {
         self.qa.simple = on;
         if on { if !matches!(self.tool, Tool::Select | Tool::Bone | Tool::Mesh | Tool::Pivot) { self.tool = Tool::Select; } self.x.curves = false; self.dr.open = false; self.ext_ui.assets_open = false; self.sc.cam_view = false; self.dirty = true; }
-        if let Some(p) = simple_path() { let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p)); let _ = std::fs::write(p, serde_json::json!({ "simple": on }).to_string()); }
+        self.save_prefs();
         self.status = if on { "Simple mode: bones, mesh bend, swap sets and opacity. Click Simple again for every tool".into() } else { "Full mode: every tool and panel".into() };
     }
     /// A message shown big on the canvas for a few seconds (and in the status bar); `switch` adds a button that changes mode.

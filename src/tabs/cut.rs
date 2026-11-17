@@ -3,7 +3,7 @@
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, process::Command, sync::mpsc};
+use std::{collections::HashMap, sync::mpsc};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct Media { path: String, dur: f32, video: bool, audio: bool, still: bool }
@@ -51,7 +51,7 @@ impl Doc {
 fn probe(path: &std::path::Path) -> Result<Media, String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); let p = path.display().to_string();
     if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp") { return Ok(Media { path: p, dur: 5.0, video: true, audio: false, still: true }); }
-    let o = Command::new("ffprobe").args(["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "default=nw=1"]).arg(path).output().map_err(|_| "ffprobe was not found. Install ffmpeg to bring in video and audio".to_string())?;
+    let o = crate::ffmpeg::command("ffprobe").args(["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "default=nw=1"]).arg(path).output().map_err(|_| "ffprobe was not found. Install ffmpeg to bring in video and audio".to_string())?;
     let s = String::from_utf8_lossy(&o.stdout); let dur = s.lines().find_map(|l| l.strip_prefix("duration=")).and_then(|d| d.trim().parse::<f32>().ok()).unwrap_or(0.0);
     let m = Media { path: p, dur, video: s.contains("codec_type=video"), audio: s.contains("codec_type=audio"), still: false }; if dur <= 0.0 || !(m.video || m.audio) { Err(format!("{} is not a video or audio file ffmpeg can read", path.display())) } else { Ok(m) }
 }
@@ -74,7 +74,7 @@ impl Cut {
             "title" => { self.doc.titles.push(Title { text: "Title".into(), start: self.head, len: 3.0, size: 72.0, y: 0.82 }); self.sel = Sel::Title(self.doc.titles.len() - 1); }
             "pack" => { let order = self.doc.video_order(); let mut t = 0.0; for (i, _) in order { self.doc.clips[i].start = t; t += self.doc.clips[i].len; } }
             "export" => { let doc = self.doc.clone(); fd::save(|| rfd::FileDialog::new().set_title("Export video").add_filter("MP4 video", &["mp4"]).set_file_name("video.mp4"), move |path| {
-                let args = doc.ffmpeg_args(&path.display().to_string())?; let o = Command::new("ffmpeg").args(&args).output().map_err(|_| "ffmpeg was not found. Install it to export video".to_string())?;
+                let args = doc.ffmpeg_args(&path.display().to_string())?; let o = crate::ffmpeg::command("ffmpeg").args(&args).output().map_err(|_| "ffmpeg was not found. Install it to export video".to_string())?;
                 if o.status.success() { Ok(format!("Exported {}", path.display())) } else { let e = String::from_utf8_lossy(&o.stderr); Err(format!("ffmpeg could not make the video: {}", e.lines().rev().take(3).collect::<Vec<_>>().join(" | "))) } }); notify(Level::Info, "Exporting runs in the background once you pick a file; a message appears when it is done"); }
             _ => {}
         }
@@ -85,7 +85,7 @@ impl Cut {
         let Some((i, start)) = self.doc.video_order().into_iter().find(|(i, s)| self.head >= *s && self.head < *s + self.doc.clips[*i].len) else { if self.frame_for.is_some() { self.frame = None; self.frame_for = None; } return };
         let c = &self.doc.clips[i]; let Some(m) = self.doc.media.get(c.media).cloned() else { return }; let src = if m.still { 0.0 } else { c.off + self.head - start }; let key = (c.media, (src * 10.0) as i32); if self.frame_for == Some(key) { return; }
         let (tx, rx) = mpsc::channel(); let ctx2 = ctx.clone(); self.job = Some((rx, key));
-        std::thread::spawn(move || { let o = Command::new("ffmpeg").args(["-v", "error", "-ss", &format!("{src:.3}"), "-i", &m.path, "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe", "-vcodec", "png", "-"]).output().ok().filter(|o| o.status.success()).map(|o| o.stdout); let _ = tx.send(o); ctx2.request_repaint(); });
+        std::thread::spawn(move || { let o = crate::ffmpeg::command("ffmpeg").args(["-v", "error", "-ss", &format!("{src:.3}"), "-i", &m.path, "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe", "-vcodec", "png", "-"]).output().ok().filter(|o| o.status.success()).map(|o| o.stdout); let _ = tx.send(o); ctx2.request_repaint(); });
     }
 }
 impl Tab for Cut {

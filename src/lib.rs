@@ -23,6 +23,7 @@ pub mod sfx;
 pub mod unity;
 pub mod update;
 pub mod plugins;
+pub mod ffmpeg;
 use eframe::wgpu;
 
 /// Headless render of a document to a PNG — used for testing (`--shot in.clip out.png`).

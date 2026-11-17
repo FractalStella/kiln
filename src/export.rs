@@ -22,7 +22,7 @@ impl Bin {
     }
     fn f32s(&mut self, v: &[f32], ty: &str, count: usize, minmax: Option<([f32; 3], [f32; 3])>) -> usize { self.acc(bytemuck::cast_slice(v), None, 5126, count, ty, minmax, false) }
 }
-fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect(); if r.is_empty() { "unnamed".into() } else { r } }
+pub fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect(); if r.is_empty() { "unnamed".into() } else { r } }
 
 /// rest transform of an attached node relative to its bone node (translation, rotation, scale) + that bone's glTF node index
 type AttMap = std::collections::HashMap<Id, (usize, [f32; 5])>;
@@ -260,37 +260,59 @@ pub fn fit_scale(doc: &Doc, a: &Anim, want: f32, frames: usize, max_sheet: f32) 
 }
 /// The one frame renderer behind every Rig 2D animation export (sprite sheet, PNG frames, GIF, APNG): composites frame after frame on the GPU and hands each
 /// straight-alpha RGBA frame (`fw x fh`) to `sink` (frame index, pixels). `frames` limits how many frames are rendered (looping clips drop the duplicate end frame for GIF/APNG).
-pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
+pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> { render_frames_at(c, doc, a, scale, frames, a.fps, None, sink) }
+/// Progress of a running export (frames rendered of total), and a cancel switch checked between frames.
+#[derive(Default)]
+pub struct Progress { pub done: std::sync::atomic::AtomicUsize, pub total: std::sync::atomic::AtomicUsize, pub cancel: std::sync::atomic::AtomicBool, pub encoding: std::sync::atomic::AtomicBool }
+/// Render `frames` frames sampled at `fps` (may differ from the clip's own rate).
+pub fn render_frames_at(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, fps: f32, prog: Option<&Progress>, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
+    use std::sync::atomic::Ordering::Relaxed;
     let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32); let cam = export_camera(doc);
-    c.resize(fw, fh);
+    c.resize(fw, fh); if let Some(p) = prog { p.total.store(frames, Relaxed); p.done.store(0, Relaxed); }
     for f in 0..frames {
+        if prog.is_some_and(|p| p.cancel.load(Relaxed)) { c.size = (0, 0); bail!("cancelled"); }
         // through the camera at this frame's time (pan / zoom / rotate / shake / follow), or the fixed auto-bounds window
-        let t = f as f32 / a.fps; let cv = cam.and_then(|c| doc.camera_view(c, Some(a), t)); let ow = fw as f32;
+        let t = f as f32 / fps.max(0.1); let cv = cam.and_then(|c| doc.camera_view(c, Some(a), t)); let ow = fw as f32;
         let (list, _) = doc.draw_list(Some(a), t, true, &|p| match &cv { Some(v) => v.to_px(p, ow), None => [(p[0] - x0) * scale, (y1 - p[1]) * scale] });
         c.compose(&list, [0.0; 3], true); let mut px = c.read_display();
         px.par_chunks_mut(4).for_each(|p| { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } });   // premultiplied -> straight
-        sink(f, px)?;
+        sink(f, px)?; if let Some(p) = prog { p.done.store(f + 1, Relaxed); }
     }
     c.size = (0, 0); Ok((fw, fh))
 }
+/// Export-window settings for animated output: frame rate (None = the clip's), GIF and video options.
+#[derive(Clone, Copy, Default)]
+pub struct AnimOpts { pub fps: Option<f32>, pub gif: crate::texgen::animenc::GifOpts, pub vid: crate::texgen::animenc::VideoOpts }
+/// Highest GIF frame rate: GIF delays are whole hundredths and viewers slow anything under 2 down to 10.
+pub const GIF_MAX_FPS: f32 = 50.0;
+/// Frame rate and frame count an animated export will use.
+pub fn anim_rate(a: &Anim, fmt: crate::texgen::animenc::Format, o: &AnimOpts) -> (f32, usize) {
+    let mut fps = o.fps.unwrap_or(a.fps).clamp(1.0, a.fps.max(1.0)); if fmt == crate::texgen::animenc::Format::Gif { fps = fps.min(GIF_MAX_FPS); }
+    let nf = ((a.length * fps).round() as usize + 1).max(1); (fps, if a.looping && nf > 1 { nf - 1 } else { nf })
+}
 /// Animated GIF / APNG of the clip (transparent background, frame delays from the clip fps).
-pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, fmt: crate::texgen::animenc::Format) -> Result<(String, Vec<u8>, String)> {
-    let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames(); let nf = if a.looping && nf > 1 { nf - 1 } else { nf };
-    let mut frames = Vec::with_capacity(nf); let (fw, fh) = render_frames(c, doc, a, scale, nf, |_, px| { frames.push(px); Ok(()) })?;
+pub fn anim_image(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, fmt: crate::texgen::animenc::Format) -> Result<(String, Vec<u8>, String)> { anim_image_with(c, doc, anim, scale, fmt, &AnimOpts::default(), None) }
+pub fn anim_image_with(c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, fmt: crate::texgen::animenc::Format, o: &AnimOpts, prog: Option<&Progress>) -> Result<(String, Vec<u8>, String)> {
+    let Some(a) = anim else { bail!("create an animation first") }; let (fps, nf) = anim_rate(a, fmt, o);
+    let mut frames = Vec::with_capacity(nf); let (fw, fh) = render_frames_at(c, doc, a, scale, nf, fps, prog, |_, px| { frames.push(px); Ok(()) })?;
     if fmt == crate::texgen::animenc::Format::Gif && (fw > 65535 || fh > 65535) { bail!("frame too large for GIF"); }
-    let t0 = std::time::Instant::now(); let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, a.fps); let bytes = crate::texgen::animenc::encode(fmt, &clip)?;
-    let base = slug(&a.name); let mut note = format!("{nf} frames of {fw}x{fh}px at {} fps, encoded in {:.0} ms ({} KB)", a.fps, t0.elapsed().as_secs_f64() * 1000.0, bytes.len() / 1024);
+    if let Some(p) = prog { p.encoding.store(true, std::sync::atomic::Ordering::Relaxed); }
+    let t0 = std::time::Instant::now(); let clip = crate::texgen::animenc::Clip::fixed_fps(fw, fh, frames, fps); let bytes = crate::texgen::animenc::encode_with(fmt, &clip, &o.gif, &o.vid)?;
+    let base = slug(&a.name); let kb = bytes.len() / 1024; let size = if kb >= 1024 { format!("{:.1} MB", kb as f32 / 1024.0) } else { format!("{kb} KB") };
+    let mut note = format!("{nf} frames of {fw}x{fh}px at {fps:.0} fps, {size}, encoded in {:.1} s", t0.elapsed().as_secs_f64());
     if let Some(n) = filter_note(doc, false) { note.push_str(" · "); note.push_str(&n); }
     Ok((format!("{base}.{}", if fmt == crate::texgen::animenc::Format::Apng { "apng" } else { fmt.ext() }), bytes, note))
 }
 
-pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> {
-    let (base, files, note) = sheet_files(g, c, doc, anim, scale, frames_only)?;
+pub fn sheet(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<u8>, String)> { sheet_p(g, c, doc, anim, scale, frames_only, None) }
+pub fn sheet_p(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool, prog: Option<&Progress>) -> Result<(String, Vec<u8>, String)> {
+    let (base, files, note) = sheet_files_p(g, c, doc, anim, scale, frames_only, prog)?;
     Ok((format!("{base}_{}.zip", if frames_only { "frames" } else { "sheet" }), zip(&files), note))
 }
 /// Sprite sheet (png + json + Godot SpriteFrames .tres) or PNG frame sequence as separate files: (base name, files, note).
-pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<(String, Vec<u8>)>, String)> {
+pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool) -> Result<(String, Vec<(String, Vec<u8>)>, String)> { sheet_files_p(g, c, doc, anim, scale, frames_only, None) }
+pub fn sheet_files_p(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, scale: f32, frames_only: bool, prog: Option<&Progress>) -> Result<(String, Vec<(String, Vec<u8>)>, String)> {
     let Some(a) = anim else { bail!("create an animation first") }; let nf = a.frames(); let _ = g;
     let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32);
@@ -299,7 +321,7 @@ pub fn sheet_files(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>, 
     let mut sheet_px = vec![0u8; if frames_only { 0 } else { cols * fw as usize * rows * fh as usize * 4 }]; let mut files: Vec<(String, Vec<u8>)> = vec![]; let base = slug(&a.name);
     let mut pending: Vec<(usize, Vec<u8>)> = vec![];
     let flush = |pending: &mut Vec<(usize, Vec<u8>)>, files: &mut Vec<(String, Vec<u8>)>| { let done: Vec<(String, Vec<u8>)> = std::mem::take(pending).into_par_iter().map(|(f, px)| (format!("{base}_{f:04}.png"), png(fw, fh, &px).unwrap_or_default())).collect(); files.extend(done); };
-    render_frames(c, doc, a, scale, nf, |f, px| {
+    render_frames_at(c, doc, a, scale, nf, a.fps, prog, |f, px| {
         if frames_only { pending.push((f, px)); if pending.len() >= 16 { flush(&mut pending, &mut files); } }   // PNG-encode in parallel batches while the GPU keeps going
         else { let (cx, cy) = ((f % cols) * fw as usize, (f / cols) * fh as usize); for y in 0..fh as usize { let d = ((cy + y) * cols * fw as usize + cx) * 4; sheet_px[d..d + fw as usize * 4].copy_from_slice(&px[y * fw as usize * 4..(y + 1) * fw as usize * 4]); } }
         Ok(())

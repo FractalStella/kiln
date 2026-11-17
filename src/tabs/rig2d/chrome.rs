@@ -135,28 +135,9 @@ impl Rig2d {
                     ui.checkbox(&mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
                     ui.separator(); self.source_ui(ui);
                 }); }
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "export", "Export", false, "Export the rig: Godot .glb model, sprite sheet, PNG frames, GIF, APNG or video."));
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_ui(ui); });
+                if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "export", "Export", self.ex.open, "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings.")).clicked() { self.open_export(); }
             });
         }));
-    }
-
-    /// Export settings and buttons (the toolbar Export menu).
-    pub(super) fn export_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Model").small().color(theme::BONE3));
-        ui.horizontal(|ui| { ui.label("Scale (pixels per unit)").on_hover_text("How many image pixels make one engine unit in the .glb"); ui.add(crate::theme::drag_value(&mut self.ppu).range(1.0..=10000.0)).on_hover_text("Pixels per unit: 100 means a 1000 px tall character is 10 units tall"); });
-        ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Cutout: alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)");
-        let unity = crate::unity::is_unity();
-        if chrome_item(ui, "export", if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }, if unity { "Pick a folder in Assets: the .glb, a prefab with its clips and sounds, and Kiln's editor scripts. Needs the glTFast package. Live screen effects stay in Godot: bake them to a sprite sheet for Unity" } else { "Pick a folder: the .glb is saved into it. Screen effects travel inside the .glb as a live Godot shader; a ready-to-drag <name>.tscn (and kiln_fx.gd when there are effects) is saved next to it" }).clicked() { self.run_export(0); }
-        if let Some(k) = fx_layers::glb_warning(self, ui) { self.run_export(k); }
-        if chrome_item(ui, "export", "glTF model (.glb) - any 3D app", "A standard .glb for Blender, Unity, Unreal, three.js...: meshes, skin, cameras and clips. No Godot extras (screen effects and sounds stay out; bake effects to a sheet / GIF if you need them).").clicked() { self.run_export(8); }
-        ui.separator(); ui.label(RichText::new("Animation").small().color(theme::BONE3));
-        ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.sheet_scale).range(0.1..=4.0).speed(0.05).prefix("x ")).on_hover_text("Render size of sprite sheets, frames and videos (1 = document size)"); ui.label(RichText::new("render scale").small().color(theme::BONE3)); });
-        if chrome_item(ui, "dope", if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }, if unity { "A zip to extract under Assets: the sheet, sliced into sprites with an AnimationClip, Animator and prefab" } else { "One sheet image plus a Godot SpriteFrames resource" }).clicked() { self.run_export(1); }
-        if chrome_item(ui, "layers", "PNG frames", "One PNG per frame").clicked() { self.run_export(2); }
-        if chrome_item(ui, "play", "Animated GIF", "Transparent, palette quantised in parallel").clicked() { self.run_export(3); }
-        if chrome_item(ui, "play", "Animated APNG", "Lossless, full alpha").clicked() { self.run_export(4); }
-        for (k, f, tip) in [(5u8, Format::Mp4, "H.264 (NVENC on the GPU when available), opaque over black"), (6, Format::Webm, "VP9 with alpha"), (7, Format::Mov, "ProRes 4444 with alpha, for video editors")] { if Format::video_available_ui(f) && chrome_item(ui, "play", &format!("Video {}", f.label()), tip).clicked() { self.run_export(k); } }
     }
 
     /// One line telling what the active tool does and what to do next.
@@ -222,5 +203,4 @@ impl Rig2d {
         });
     }
 }
-fn chrome_item(ui: &mut egui::Ui, g: &str, t: &str, tip: &str) -> egui::Response { menu_item(ui, g, t, tip) }
 fn chrome_glyph(ui: &mut egui::Ui, g: &str) { inline_glyph(ui, g, theme::EMBER_HI); }

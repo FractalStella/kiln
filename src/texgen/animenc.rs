@@ -24,35 +24,49 @@ impl Clip {
     pub fn fixed_fps(w: u32, h: u32, frames: Vec<Vec<u8>>, fps: f32) -> Clip { let n = frames.len(); Clip { w, h, frames, delays_ms: vec![1000.0 / fps.max(0.1); n] } }
 }
 pub fn encode(f: Format, c: &Clip) -> Result<Vec<u8>> { match f { Format::Gif => gif(c), Format::Apng => apng(c), Format::Mp4 | Format::Webm | Format::Mov => video(c, f) } }
+/// `encode` with the export window's GIF and video settings.
+pub fn encode_with(f: Format, c: &Clip, go: &GifOpts, vo: &VideoOpts) -> Result<Vec<u8>> { match f { Format::Gif => gif_with(c, go), Format::Apng => apng(c), _ => video_opts(c, f, vo) } }
 
 // ---------------------------------------------------------------------------------------------------- video (ffmpeg)
-fn ffmpeg_encoders() -> &'static HashSet<String> {
-    static E: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
-    E.get_or_init(|| std::process::Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().nth(1).map(|s| s.to_string())).collect()).unwrap_or_default())
+static ENCODERS: std::sync::Mutex<Option<std::sync::Arc<HashSet<String>>>> = std::sync::Mutex::new(None);
+fn ffmpeg_encoders() -> std::sync::Arc<HashSet<String>> {
+    let mut g = ENCODERS.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(|| std::sync::Arc::new(crate::ffmpeg::command("ffmpeg").args(["-hide_banner", "-encoders"]).output().ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().nth(1).map(|s| s.to_string())).collect()).unwrap_or_default())).clone()
 }
+/// Look for ffmpeg again (after installing or downloading it).
+pub fn refresh_ffmpeg() { *ENCODERS.lock().unwrap_or_else(|e| e.into_inner()) = None; }
+/// Is any ffmpeg there at all?
+pub fn ffmpeg_found() -> bool { !ffmpeg_encoders().is_empty() }
 /// True when `ffmpeg` is installed and has an encoder for this format.
 pub fn video_available(f: Format) -> bool {
     let e = ffmpeg_encoders();
     match f { Format::Mp4 => e.contains("h264_nvenc") || e.contains("libx264"), Format::Webm => e.contains("libvpx-vp9"), Format::Mov => e.contains("prores_ks"), _ => true }
 }
 /// Encode straight-alpha RGBA frames to MP4 (opaque, over black), WebM VP9 (alpha) or MOV ProRes 4444 (alpha) with the system ffmpeg.
-pub fn video(c: &Clip, f: Format) -> Result<Vec<u8>> {
+pub fn video(c: &Clip, f: Format) -> Result<Vec<u8>> { video_opts(c, f, &VideoOpts::default()) }
+/// Video settings: quality 0 = smallest file, 1 = balanced, 2 = best; `bg` is what MP4 (no alpha) shows behind transparent parts.
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct VideoOpts { pub quality: u8, pub bg: [u8; 3] }
+impl Default for VideoOpts { fn default() -> Self { VideoOpts { quality: 2, bg: [0, 0, 0] } } }
+pub fn video_opts(c: &Clip, f: Format, vo: &VideoOpts) -> Result<Vec<u8>> {
     use std::io::Write;
     if c.frames.is_empty() { bail!("no frames"); }
-    if !video_available(f) { bail!("ffmpeg with a {} encoder was not found (install ffmpeg, e.g. `sudo pacman -S ffmpeg`)", f.label()); }
+    if !video_available(f) { bail!("ffmpeg with a {} encoder was not found. {}", f.label(), crate::ffmpeg::install_hint()); }
     let total_ms: f32 = c.delays_ms.iter().sum(); let fps = (c.frames.len() as f32 * 1000.0 / total_ms.max(1.0)).clamp(1.0, 240.0);
     let (w, h) = (c.w as usize, c.h as usize); let (ew, eh) = (w & !1, h & !1);
     if ew == 0 || eh == 0 { bail!("frame too small"); }
     let out = std::env::temp_dir().join(format!("kiln-video-{}-{}.{}", std::process::id(), c.frames.len(), f.ext()));
     let e = ffmpeg_encoders();
     let (vf, codec): (String, Vec<String>) = match f {
-        Format::Mp4 => (format!("[0:v]crop={ew}:{eh}:0:0[c];color=c=black:s={ew}x{eh}:r={fps}[bg];[bg][c]overlay=shortest=1:format=auto,format=yuv420p"),
-            if e.contains("h264_nvenc") { vec!["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "17", "-b:v", "0", "-movflags", "+faststart"] } else { vec!["-c:v", "libx264", "-preset", "medium", "-crf", "16", "-movflags", "+faststart"] }.into_iter().map(String::from).collect()),
-        Format::Webm => (format!("[0:v]crop={ew}:{eh}:0:0,format=yuva420p"), ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "28", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-auto-alt-ref", "0"].iter().map(|s| s.to_string()).collect()),
+        Format::Mp4 => { let q = vo.quality.min(2) as usize; let bg = format!("0x{:02x}{:02x}{:02x}", vo.bg[0], vo.bg[1], vo.bg[2]);
+            (format!("[0:v]crop={ew}:{eh}:0:0[c];color=c={bg}:s={ew}x{eh}:r={fps}[bg];[bg][c]overlay=shortest=1:format=auto,format=yuv420p"),
+            if e.contains("h264_nvenc") { vec!["-c:v".into(), "h264_nvenc".into(), "-preset".into(), "p5".into(), "-rc".into(), "vbr".into(), "-cq".into(), ["28", "22", "17"][q].into(), "-b:v".into(), "0".into(), "-movflags".into(), "+faststart".into()] } else { vec!["-c:v".into(), "libx264".into(), "-preset".into(), "medium".into(), "-crf".into(), ["26", "20", "16"][q].into(), "-movflags".into(), "+faststart".into()] }) }
+        Format::Webm => (format!("[0:v]crop={ew}:{eh}:0:0,format=yuva420p"), ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", ["38", "32", "26"][vo.quality.min(2) as usize], "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-auto-alt-ref", "0"].iter().map(|s| s.to_string()).collect()),
         _ => (format!("[0:v]crop={ew}:{eh}:0:0,format=yuva444p10le"), ["-c:v", "prores_ks", "-profile:v", "4444", "-vendor", "apl0"].iter().map(|s| s.to_string()).collect()),
     };
-    let mut cmd = std::process::Command::new("ffmpeg");
+    let mut cmd = crate::ffmpeg::command("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{w}x{h}"), "-r", &format!("{fps}"), "-i", "-", "-filter_complex", &vf]).args(&codec).arg(&out)
         .stdin(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
     let mut child = cmd.spawn()?; let mut stdin = child.stdin.take().unwrap();
@@ -78,9 +92,11 @@ const BAYER4: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15
 
 /// One global palette for the whole clip (stable colours between frames): exact when the clip has <= 255/256 colours, otherwise NeuQuant trained on an
 /// even subsample of opaque pixels, then every frame is mapped in parallel through a 6-bit-per-channel LUT with an (animation-stable) ordered dither.
-pub fn quantize(c: &Clip, dither: bool) -> Quantized {
+pub fn quantize(c: &Clip, dither: bool) -> Quantized { quantize_n(c, dither, 256, false) }
+/// `max` colours at most (transparency included); `reserve` keeps index 255 free even without transparency (for delta frames).
+pub fn quantize_n(c: &Clip, dither: bool, max: usize, reserve: bool) -> Quantized {
     let has_alpha = c.frames.par_iter().any(|f| f.chunks_exact(4).any(|p| p[3] < 128));
-    let ncol = if has_alpha { 255 } else { 256 };
+    let ncol = (max.clamp(8, 256) - (has_alpha || reserve) as usize).min(255 + !(has_alpha || reserve) as usize);
     let key = |p: &[u8]| (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32;
     // exact palette?
     let sets: Vec<Option<HashSet<u32>>> = c.frames.par_iter().map(|f| { let mut s = HashSet::new(); for p in f.chunks_exact(4) { if p[3] >= 128 { s.insert(key(p)); if s.len() > ncol { return None; } } } Some(s) }).collect();
@@ -98,7 +114,7 @@ pub fn quantize(c: &Clip, dither: bool) -> Quantized {
         let lut: Vec<u8> = (0..64u32 * 64 * 64).into_par_iter().map(|i| { let (r, g, b) = ((i >> 12) as u8, ((i >> 6) & 63) as u8, (i & 63) as u8); nq.index_of(&[r << 2 | r >> 4, g << 2 | g >> 4, b << 2 | b >> 4, 255]) as u8 }).collect();
         (pal, lut, None)
     };
-    let transparent = if has_alpha { palette.resize(255, [0, 0, 0]); palette.push([0, 0, 0]); Some(255u8) } else { None };
+    let transparent = if has_alpha || reserve { palette.resize(255, [0, 0, 0]); palette.push([0, 0, 0]); Some(255u8) } else { None };
     let w = c.w as usize;
     let frames: Vec<Vec<u8>> = c.frames.par_iter().map(|f| {
         let mut out = vec![0u8; f.len() / 4];
@@ -120,24 +136,74 @@ fn lzw(indices: &[u8]) -> Result<Vec<u8>> {
     enc.encode(indices).map_err(|e| anyhow::anyhow!("lzw: {e}"))
 }
 pub fn gif(c: &Clip) -> Result<Vec<u8>> { gif_opts(c, true) }
-pub fn gif_opts(c: &Clip, dither: bool) -> Result<Vec<u8>> {
+pub fn gif_opts(c: &Clip, dither: bool) -> Result<Vec<u8>> { gif_with(c, &GifOpts { dither, ..GifOpts::legacy() }) }
+
+/// How semi-transparent edge pixels become GIF's on / off transparency.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Edge { /** cut at a threshold: crisp, jaggy */ Hard, /** ordered dither of the alpha: soft-looking, grainy edges */ Dither, /** blend edges onto a colour, then cut: smooth on that background */ Matte, /** no transparency: everything over a colour (smallest files) */ Solid }
+/// GIF settings from the export window.
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct GifOpts { pub edge: Edge, /** alpha cut 1..255 (Hard / Matte) */ pub cut: u8, /** Matte and Solid colour */ pub matte: [u8; 3], /** palette size 4..256 */ pub colours: u16, /** ordered colour dither (smoother gradients, bigger files) */ pub dither: bool, /** 0 = loop forever, 1 = play once */ pub once: bool }
+impl Default for GifOpts { fn default() -> Self { GifOpts { edge: Edge::Hard, cut: 128, matte: [255, 255, 255], colours: 256, dither: false, once: false } } }
+impl GifOpts { fn legacy() -> Self { GifOpts { dither: true, ..Default::default() } } }
+
+/// Edge handling: turn straight-alpha frames into fully opaque / fully transparent ones (Bayer thresholds keep dithered edges still between frames).
+fn prep_edges(c: &Clip, o: &GifOpts) -> Clip {
+    let w = c.w as usize; let cut = o.cut.max(1); let m = o.matte;
+    let frames = c.frames.par_iter().map(|f| { let mut f = f.clone();
+        for (i, p) in f.chunks_exact_mut(4).enumerate() { let a = p[3];
+            let blend = |p: &mut [u8]| { let af = a as u32; for k in 0..3 { p[k] = ((p[k] as u32 * af + m[k] as u32 * (255 - af) + 127) / 255) as u8; } };
+            let on = match o.edge {
+                Edge::Hard => a >= cut,
+                Edge::Dither => { let th = (BAYER4[(i / w) & 3][(i % w) & 3] as u32 * 16 + 8) as u8; a > th }
+                Edge::Matte => { if a >= cut { blend(p); true } else { false } }
+                Edge::Solid => { blend(p); true }
+            };
+            p[3] = if on { 255 } else { 0 };
+        }
+        f }).collect();
+    Clip { w: c.w, h: c.h, frames, delays_ms: c.delays_ms.clone() }
+}
+/// Bounding box (x0, y0, x1, y1 exclusive) of the indices for which `keep` is true; None when there are none.
+fn bbox(w: usize, h: usize, keep: impl Fn(usize) -> bool) -> Option<(usize, usize, usize, usize)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h { for x in 0..w { if keep(y * w + x) { x0 = x0.min(x); y0 = y0.min(y); x1 = x1.max(x + 1); y1 = y1.max(y + 1); } } }
+    (x1 > x0).then_some((x0, y0, x1, y1))
+}
+/// GIF89a with the given edge mode, palette size and dither. Files stay small: transparent GIFs store each frame cropped to what is visible in it
+/// (and clear it before the next one); solid GIFs store only the rectangle that changed, unchanged pixels inside it left transparent.
+pub fn gif_with(c: &Clip, o: &GifOpts) -> Result<Vec<u8>> {
     if c.frames.is_empty() { bail!("no frames"); }
     if c.w == 0 || c.h == 0 || c.w > 65535 || c.h > 65535 { bail!("GIF size {}x{} not supported", c.w, c.h); }
-    let q = quantize(c, dither); let delays = gif_delays_cs(&c.delays_ms);
-    let lz: Vec<Result<Vec<u8>>> = q.frames.par_iter().map(|f| lzw(f)).collect();
-    let mut o = Vec::with_capacity(lz.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() + 1024);
-    o.extend_from_slice(b"GIF89a"); o.extend_from_slice(&(c.w as u16).to_le_bytes()); o.extend_from_slice(&(c.h as u16).to_le_bytes());
-    o.extend_from_slice(&[0xF7, q.transparent.unwrap_or(0), 0]);                                             // global table, 256 entries, 8-bit
-    for i in 0..256 { o.extend_from_slice(&q.palette.get(i).copied().unwrap_or([0, 0, 0])); }
-    o.extend_from_slice(&[0x21, 0xFF, 0x0B]); o.extend_from_slice(b"NETSCAPE2.0"); o.extend_from_slice(&[3, 1, 0, 0, 0]);   // loop forever
+    let solid = o.edge == Edge::Solid;
+    let pc = prep_edges(c, o);
+    let q = quantize_n(&pc, o.dither, o.colours as usize, solid && pc.frames.len() > 1); let delays = gif_delays_cs(&pc.delays_ms);
+    let (w, h) = (c.w as usize, c.h as usize); let tr = q.transparent.unwrap_or(0);
+    // per frame: rectangle, indices inside it, disposal
+    let crop = q.transparent.is_some() && !solid; let delta = q.transparent.is_some() && solid;
+    let rects: Vec<(usize, usize, usize, usize, Vec<u8>, u8)> = (0..q.frames.len()).into_par_iter().map(|i| {
+        let f = &q.frames[i];
+        let r = if crop { bbox(w, h, |k| f[k] != tr) } else if delta && i > 0 { let prev = &q.frames[i - 1]; bbox(w, h, |k| f[k] != prev[k]) } else { Some((0, 0, w, h)) };
+        let (x0, y0, x1, y1) = r.unwrap_or((0, 0, 1, 1));
+        let mut px = Vec::with_capacity((x1 - x0) * (y1 - y0));
+        for y in y0..y1 { for x in x0..x1 { let k = y * w + x; px.push(if r.is_none() || (delta && i > 0 && f[k] == q.frames[i - 1][k]) { tr } else { f[k] }); } }
+        (x0, y0, x1, y1, px, if crop { 2 } else { 1 })
+    }).collect();
+    let lz: Vec<Result<Vec<u8>>> = rects.par_iter().map(|r| lzw(&r.4)).collect();
+    let mut o_ = Vec::with_capacity(lz.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() + 1024); let o2 = &mut o_;
+    o2.extend_from_slice(b"GIF89a"); o2.extend_from_slice(&(c.w as u16).to_le_bytes()); o2.extend_from_slice(&(c.h as u16).to_le_bytes());
+    o2.extend_from_slice(&[0xF7, tr, 0]);                                             // global table, 256 entries, 8-bit
+    for i in 0..256 { o2.extend_from_slice(&q.palette.get(i).copied().unwrap_or([0, 0, 0])); }
+    if !o.once { o2.extend_from_slice(&[0x21, 0xFF, 0x0B]); o2.extend_from_slice(b"NETSCAPE2.0"); o2.extend_from_slice(&[3, 1, 0, 0, 0]); }   // loop forever
     for (i, data) in lz.into_iter().enumerate() {
-        let data = data?;
-        let packed = (if q.transparent.is_some() { 2 << 2 } else { 1 << 2 }) | q.transparent.is_some() as u8;      // dispose: restore to background (transparent) / leave
-        o.extend_from_slice(&[0x21, 0xF9, 4, packed]); o.extend_from_slice(&delays[i].to_le_bytes()); o.extend_from_slice(&[q.transparent.unwrap_or(0), 0]);
-        o.push(0x2C); o.extend_from_slice(&[0, 0, 0, 0]); o.extend_from_slice(&(c.w as u16).to_le_bytes()); o.extend_from_slice(&(c.h as u16).to_le_bytes()); o.push(0);
-        o.push(8); for chunk in data.chunks(255) { o.push(chunk.len() as u8); o.extend_from_slice(chunk); } o.push(0);
+        let data = data?; let (x0, y0, x1, y1, _, disp) = &rects[i];
+        let packed = (disp << 2) | q.transparent.is_some() as u8;      // dispose: restore to background (transparent) / leave in place (solid deltas)
+        o2.extend_from_slice(&[0x21, 0xF9, 4, packed]); o2.extend_from_slice(&delays[i].to_le_bytes()); o2.extend_from_slice(&[tr, 0]);
+        o2.push(0x2C); for v in [*x0, *y0, x1 - x0, y1 - y0] { o2.extend_from_slice(&(v as u16).to_le_bytes()); } o2.push(0);
+        o2.push(8); for chunk in data.chunks(255) { o2.push(chunk.len() as u8); o2.extend_from_slice(chunk); } o2.push(0);
     }
-    o.push(0x3B); Ok(o)
+    o2.push(0x3B); Ok(o_)
 }
 
 // ---------------------------------------------------------------------------------------------------- APNG

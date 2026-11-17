@@ -6,7 +6,7 @@ use crate::theme;
 #[derive(Clone, Debug)]
 pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: bool, base: Vec<KSel> } }
 pub struct Ext {
-    pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32,
+    pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32, /** dope sheet zoom (1 = whole clip fits) and the time at its left edge */ pub tzoom: f32, pub tpan: f32,
     pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
     /// clip waiting for the delete confirmation
     pub del_clip: Option<u32>,
@@ -14,7 +14,7 @@ pub struct Ext {
     pub sfx_lane: crate::sfx::ui::Lane,
 }
 impl Default for Ext {
-    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None } }
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, tzoom: 1.0, tpan: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None } }
 }
 
 impl Rig2d {
@@ -125,16 +125,28 @@ impl Rig2d {
         rows.extend(fxr.into_iter().map(|r| Row { label: r.label, target: Target::Node(usize::MAX), ch: None, head: r.name.is_none(), fx: r.name }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
-        let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let pps = ((rect.width() - lw - 14.0) / a.length.max(0.1)).max(10.0);
-        let t2x = |t: f32| x0 + t * pps; let x2t = |x: f32| ((x - x0) / pps).clamp(0.0, a.length);
+        let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let span = (rect.width() - lw - 14.0).max(20.0); let fit = (span / a.length.max(0.1)).max(10.0);
         let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
-        if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - sc / row_h / 2.0).clamp(0.0, max_scroll); } } self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
+        // wheel: zoom the time axis around the mouse (Ctrl+wheel / pinch too); Shift+wheel or sideways scrolling pans; over the row names it scrolls rows
+        if resp.hovered() { let (d, z, mp) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
+            if let Some(m) = mp {
+                if m.x < x0 { if d.y != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - d.y / row_h / 2.0).clamp(0.0, max_scroll); } }
+                else {
+                    let f = if d.x == 0.0 && d.y != 0.0 { (d.y * 0.004).exp() } else { 1.0 } * z;
+                    if (f - 1.0).abs() > 1e-4 { let pps0 = fit * self.x.tzoom; let tm = self.x.tpan + (m.x - x0) / pps0; self.x.tzoom = (self.x.tzoom * f).clamp(0.2, 80.0); self.x.tpan = tm - (m.x - x0) / (fit * self.x.tzoom); }
+                    if d.x != 0.0 { self.x.tpan -= d.x / (fit * self.x.tzoom); }
+                } } }
+        if resp.double_clicked() && resp.interact_pointer_pos().is_some_and(|p| p.y < rect.min.y + ruler) { self.x.tzoom = 1.0; self.x.tpan = 0.0; }
+        let pps = fit * self.x.tzoom; self.x.tpan = self.x.tpan.clamp(0.0, (a.length - span / pps).max(0.0)); let tpan = self.x.tpan;
+        let t2x = |t: f32| x0 + (t - tpan) * pps; let x2t = |x: f32| ((x - x0) / pps + tpan).clamp(0.0, a.length);
+        self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
+        let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));   // keys, ruler and playhead never cover the row names
         let first = self.x.tl_scroll.round() as usize;
         // ruler step: the finest one whose labels still have room (about 44 px each)
         let step = [0.1f32, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 44.0).unwrap_or(120.0);
-        let mut t = 0.0; while t <= a.length + 1e-4 { let x = t2x(t); painter.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); painter.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") }, egui::FontId::proportional(10.0), theme::BONE3); t += step; }
+        let mut t = (tpan / step).floor() * step; while t <= a.length + 1e-4 { let x = t2x(t); if x > rect.max.x { break; } kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); kp.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") }, egui::FontId::proportional(10.0), theme::BONE3); t += step; }
         // frame ticks when zoomed in
-        if pps / a.fps > 5.0 { for f in 0..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); painter.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
+        if pps / a.fps > 5.0 { for f in (tpan * a.fps) as usize..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); if x > rect.max.x { break; } kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
@@ -143,16 +155,17 @@ impl Rig2d {
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
             if row.target == Target::Node(usize::MAX) {
-                if r >= nreal && r < nreal + xr.len() { visib::draw_row(&painter, &xr[r - nreal], y, row_h, &t2x, &self.dr.xsel, &mut xkeys_px); }
-                else if row.head { fx_header = Some(Rect::from_min_size(pos2(rect.min.x, y), vec2(lw, row_h))); } else if let Some(n) = &row.fx { fx_tracks::draw_row(self, &painter, y + row_h / 2.0, n, &t2x, &mut fx_px); }
+                if r >= nreal && r < nreal + xr.len() { visib::draw_row(&kp, &xr[r - nreal], y, row_h, &t2x, &self.dr.xsel, &mut xkeys_px); }
+                else if row.head { fx_header = Some(Rect::from_min_size(pos2(rect.min.x, y), vec2(lw, row_h))); } else if let Some(n) = &row.fx { fx_tracks::draw_row(self, &kp, y + row_h / 2.0, n, &t2x, &mut fx_px); }
                 continue; }
             if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { continue };
             let mut add = |t: f32, ffd: bool, e: Ease| { let p = pos2(t2x(t), y + row_h / 2.0); let ks = KSel { target: row.target, ch: row.ch, t: tq(t) }; let on = sel_set.contains(&ks);
                 let col = if on { theme::EMBER_HI } else if ffd { Color32::from_rgb(229, 140, 255) } else if e == Ease::Bezier { theme::MOSS } else { theme::TEAL };
-                painter.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
+                kp.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
             match row.ch { Some(c) => for k in tr.chan(c) { add(k.t, false, k.e); }, None => for k in &tr.ffd { add(k.t, true, k.e); } }
         }
-        let px = t2x(self.t); painter.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
+        let px = t2x(self.t); kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
+        if (self.x.tzoom - 1.0).abs() > 1e-3 { painter.text(rect.right_bottom() + vec2(-8.0, -lane_h - 6.0), egui::Align2::RIGHT_BOTTOM, format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0), egui::FontId::proportional(9.0), theme::BONE3); }
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);
         let snap = |t: f32| (t * a.fps).round() / a.fps;
