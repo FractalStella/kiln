@@ -20,3 +20,4 @@ Media bin top-left, viewer top-right, timeline bottom; primary Export MP4. Uses 
 ## Status
 - 2026-11-17: redesigned (iMovie layout, inspector only on selection, format moved into the Export sheet). Hand-test with real
   media + ffmpeg: preview frames, MP4 export.
+- 2026-11-17 (effects): cut.rs split into cut/model.rs (Clip: fx, xf + keys, Keyer, masks, transition, speed/reverse/opacity/layer; FX/TRANSITIONS/ANIMS catalogues), cut/render.rs (one ffmpeg graph for export and viewer: fx → key → mask PNGs → crop → opacity → fades → transform; xfade runs; overlay V1..Vn), cut/panels.rs (timeline with V layers + keyframe diamonds + drop targets; bin tabs Media/Effects/Transitions/Animate with drag-onto-clip; inspector tabs Clip/Effects/Motion/Key/Masks; viewer tools Move/Crop/Mask/Zoom in on…/Pick key colour). K = keyframe. Hand-test with real media: each effect in preview + export, chroma key over V1, mask draw/edit/keys, Ken Burns, transitions.
