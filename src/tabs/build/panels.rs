@@ -50,7 +50,7 @@ impl BuildTab {
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
         crate::theme::top_bar(ui, if level { "level" } else { "model" }, |ui| {
             let mut g = me.borrow_mut(); let (this, scene, cx) = &mut *g;
-            if this.kind == Kind::Level { let mut q = this.quad; if crate::theme::segmented(ui, &mut q, &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")]) && q != this.quad { this.toggle_quad(); } ui.separator(); }
+            if this.kind == Kind::Level { let mut q = this.quad; if crate::theme::segmented(ui, &mut q, &[(false, "1 view", "One big view (Alt+Q)"), (true, "4 views", "Top, front, side and 3D at once (Alt+Q)")]) && q != this.quad { this.toggle_quad(); } if ui.add(egui::Button::new("✨ Generate…").selected(this.lgen.open)).on_hover_text("Dungeons, caves, mazes and arenas from a seed: preview the map, reroll, build").clicked() { this.lgen.open = !this.lgen.open; } ui.separator(); }
             // Object / Edit, then vertex / edge / face while editing
             let mut edit = this.sel.mode != Mode::Object;
             if crate::theme::segmented(ui, &mut edit, &[(false, "Object", "Work on whole objects (Tab)"), (true, "Edit", "Work on the faces, edges and vertices of the selected mesh (Tab)")]) {
@@ -622,7 +622,7 @@ impl Tab for BuildTab {
         self.ensure_defaults(scene, cx);
         if (scene.sgen, scene.xgen) != self.key && self.gdrag.is_none() && !self.painting { self.push_snap(scene, "external edit"); self.sel.validate(scene); }
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
-        self.uv_window(&ui.ctx().clone(), scene, cx); self.history_window(&ui.ctx().clone(), scene); self.rename_popup_pub(&ui.ctx().clone(), scene); if let Some(c) = self.pending.take() { self.run_named(&c, scene); }
+        self.uv_window(&ui.ctx().clone(), scene, cx); self.history_window(&ui.ctx().clone(), scene); self.generator_window(&ui.ctx().clone(), scene); self.rename_popup_pub(&ui.ctx().clone(), scene); if let Some(c) = self.pending.take() { self.run_named(&c, scene); }
         // Blender layout: header across the top, tool column left, outliner + properties right, asset shelf under the view
         self.top_bar(ui, scene, cx);
         if !self.hide_tools { egui::Panel::left("build_tools").exact_size(80.0).frame(crate::theme::card().inner_margin(egui::Margin::same(8))).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene))); }
