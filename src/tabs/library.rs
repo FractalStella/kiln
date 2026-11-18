@@ -202,7 +202,9 @@ impl Library {
         if let Some(dir) = super::fd::take("lib_export") { if let Some((s, o)) = self.pending_exp.take() { self.export_into(s, o, dir, cx); } }
         if let Some(ps) = super::fd::take_many("lib_import") { self.import_paths(ps, cx); }
     }
-    fn export_into(&mut self, scope: Scope, opts: ExportOpts, dir: std::path::PathBuf, cx: &TabCtx) {
+    fn export_into(&mut self, scope: Scope, mut opts: ExportOpts, dir: std::path::PathBuf, cx: &TabCtx) {
+        if opts.res.trim().is_empty() { opts.res = crate::export::res_path(&dir); }   // the chosen folder's own res:// path
+        { let r = opts.res.trim().trim_end_matches('/').to_string(); opts.res = if r == "res:" { "res:/".into() } else { r }; }   // joined as res + "/textures/..."
         let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
         if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
         let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
@@ -432,7 +434,7 @@ impl Library {
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
                 ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
-            if !unity { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.text_edit_singleline(&mut o.res); }); }
+            if !unity { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
             crate::theme::section(ui, "Where");
             ui.label(RichText::new(if unity { "Into the folder you choose (pick one inside Assets): textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" } else { "Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" }).small().color(Color32::GRAY));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));

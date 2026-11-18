@@ -4,7 +4,7 @@ use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense};
 use std::{sync::{atomic::{AtomicU32, Ordering}, mpsc, Arc}, time::{Duration, Instant}};
 
-mod arrange; pub(crate) mod compile; mod dsp; mod engine; mod export; mod model; mod roll; mod sf2; mod sfx; mod tracker; mod webfmt;
+mod arrange; pub(crate) mod compile; mod dsp; mod engine; pub(crate) mod export; mod model; mod roll; mod sf2; mod sfx; mod tracker; mod webfmt;
 use compile::*; use dsp::*; use engine::*; use export::*; use model::*; use sfx::SfxParams;
 
 pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(MusicTab { flavor: Flavor::Tracker, core: core() }) }
@@ -738,7 +738,7 @@ impl Tab for Music {
             let sn = snap.clone();
             out.push(library::Provided { source: if s.mode == Mode::Tracker { "tracker".into() } else { "daw".into() }, kind: library::AssetKind::Audio, name: s.name.clone(), detail: format!("{} song, {:.0} bpm (WAV + MIDI)", if s.mode == Mode::Tracker { "tracker" } else { "piano roll" }, s.bpm),
                 files: Arc::new(move || { let (d, bytes) = &*sn; let Some(song) = d.songs.get(i) else { return vec![] }; let mut lib = Library::default(); lib.bytes = bytes.clone(); let rt = lib.runtimes(&d.instruments, &d.sfx, 44100);
-                    let r = render_song(song, &d.instruments, &rt, &RenderOpts::default(), None); let n = slug(&song.name); vec![(format!("{n}.wav"), encode_wav(&r.channels, r.sr, r.loop_, 16)), (format!("{n}.mid"), encode_midi(song, &d.instruments))] }) });
+                    let r = render_song(song, &d.instruments, &rt, &RenderOpts::default(), None); let n = slug(&song.name); let lp = song_loop(&r, song, &d.instruments, &rt); vec![(format!("{n}.wav"), encode_wav(&r.channels, r.sr, lp, 16)), (format!("{n}.mid"), encode_midi(song, &d.instruments))] }) });
         }
         for (i, x) in self.d.sfx.iter().enumerate() {
             let sn = snap.clone();
@@ -830,17 +830,20 @@ impl Music {
 }
 
 fn write_song_wav(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>], o: &RenderOpts, mark: bool, path: &std::path::Path, pr: Option<&AtomicU32>) -> Result<(f64, String), String> {
-    let r = render_song(song, insts, rt, o, pr); let mut loop_ = r.loop_;
-    if loop_.is_none() && mark { let comp = compile_song(song, insts, rt); if let Some((a, b)) = comp.loop_ { loop_ = Some(((a * r.sr as f64).round() as u32, (b * r.sr as f64).round() as u32 - 1)); } }
+    let r = render_song(song, insts, rt, o, pr); let loop_ = if mark { song_loop(&r, song, insts, rt) } else { r.loop_ };
     std::fs::write(path, encode_wav(&r.channels, r.sr, if mark { loop_ } else { None }, 16)).map_err(|e| e.to_string())?;
     Ok((r.seconds, loop_.filter(|_| mark).map_or(String::new(), |(a, b)| format!(" - loop {:.2}-{:.2} s", a as f64 / r.sr as f64, b as f64 / r.sr as f64))))
+}
+/// Loop points (first, last sample) for a rendered song: the trimmed loop, else the song's loop region in the full render.
+fn song_loop(r: &Rendered, song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>]) -> Option<(u32, u32)> {
+    r.loop_.or_else(|| compile_song(song, insts, rt).loop_.filter(|(a, b)| b > a).map(|(a, b)| ((a * r.sr as f64).round() as u32, ((b * r.sr as f64).round() as u32).saturating_sub(1))))
 }
 /// Songs render in parallel (each song also parallel across tracks); returns the number of files written.
 fn export_everything(songs: &[Song], insts: &[Instrument], rt: &[Arc<InstRt>], sfxl: &[SfxEntry], o: &RenderOpts, mark: bool, target: &std::path::Path, zip: bool, pr: &AtomicU32) -> Result<usize, String> {
     use rayon::prelude::*; use std::io::Write;
     let done = AtomicU32::new(0); let total = (songs.len() + sfxl.len()).max(1) as u32;
     let mut files: Vec<(String, Vec<u8>)> = songs.par_iter().map(|s| -> Result<Vec<(String, Vec<u8>)>, String> {
-        let r = render_song(s, insts, rt, o, None); let mut loop_ = r.loop_; if loop_.is_none() { if let Some((a, b)) = compile_song(s, insts, rt).loop_ { loop_ = Some(((a * r.sr as f64).round() as u32, (b * r.sr as f64).round() as u32 - 1)); } }
+        let r = render_song(s, insts, rt, o, None); let loop_ = song_loop(&r, s, insts, rt);
         let n = slug(&s.name); let v = vec![(format!("audio/music/{n}.wav"), encode_wav(&r.channels, r.sr, if mark { loop_ } else { None }, 16)), (format!("audio/music/{n}.mid"), encode_midi(s, insts))];
         pr.store(done.fetch_add(1, Ordering::Relaxed) * 1000 / total, Ordering::Relaxed); Ok(v) }).collect::<Result<Vec<_>, _>>()?.into_iter().flatten().collect();
     files.extend(sfxl.par_iter().map(|x| { let v = (format!("audio/sfx/{}.wav", slug(&x.name)), sfx_wav(&x.params)); pr.store(done.fetch_add(1, Ordering::Relaxed) * 1000 / total, Ordering::Relaxed); v }).collect::<Vec<_>>());

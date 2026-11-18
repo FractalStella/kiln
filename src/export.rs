@@ -23,6 +23,25 @@ impl Bin {
     fn f32s(&mut self, v: &[f32], ty: &str, count: usize, minmax: Option<([f32; 3], [f32; 3])>) -> usize { self.acc(bytemuck::cast_slice(v), None, 5126, count, ty, minmax, false) }
 }
 pub fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect(); if r.is_empty() { "unnamed".into() } else { r } }
+/// Layer effects that only change colour / opacity (no shape): baked into the material colour track, not into morph targets.
+fn color_fx(ty: &str) -> bool { matches!(ty, "flicker" | "tint") }
+/// sRGB -> linear (glTF colour factors are linear; Godot converts them back to its sRGB albedo_color).
+fn lin(c: f32) -> f32 { let c = c.clamp(0.0, 1.0); if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) } }
+/// Would Godot's importer loop (and maybe rename) a clip of this name? (GLTFDocument: starts / ends with loop / cycle; the scene importer: "_loop" / "-cycle"... suffixes)
+fn godot_loops_name(n: &str) -> bool {
+    let l = n.to_lowercase(); let t = l.trim_end_matches(|c: char| c.is_ascii_digit() || c <= ' ' || c == '_');
+    ["loop", "cycle"].iter().any(|w| l.starts_with(w) || l.ends_with(w) || t.ends_with(w) || l.contains(&format!("${w}")))
+}
+/// The clip names as they end up in Godot / Unity: slugs made unique ("a_b", "a_b_2"), in clip order.
+pub fn clip_names(doc: &Doc) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    doc.anims.iter().map(|a| { let b = slug(&a.name); let mut n = b.clone(); let mut i = 2; while !seen.insert(n.clone()) { n = format!("{b}_{i}"); i += 1; } n }).collect()
+}
+/// The glTF animation name of a clip: Godot's importer turns a "-loop" suffix into looping (and strips it); a non-looping clip whose name Godot would loop gets
+/// "-once", which kiln_rig_import.gd strips again (and sets no loop).
+fn clip_gltf_name(name: &str, looping: bool, godot: bool) -> String { if !godot { name.into() } else if looping { format!("{name}-loop") } else if godot_loops_name(name) { format!("{name}-once") } else { name.into() } }
+/// Godot material blend mode for a Kiln layer blend (encoded in the material name, applied by kiln_rig_import.gd); None = no Godot equivalent.
+fn godot_blend_suffix(b: crate::model::Blend) -> Option<&'static str> { use crate::model::Blend as B; match b { B::Normal => Some(""), B::Multiply => Some("__kiln_mul"), B::LinearDodge => Some("__kiln_add"), B::Subtract => Some("__kiln_sub"), _ => None } }
 
 /// rest transform of an attached node relative to its bone node (translation, rotation, scale) + that bone's glTF node index
 type AttMap = std::collections::HashMap<Id, (usize, [f32; 5])>;
@@ -45,9 +64,21 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     let mut anim_poses: Vec<Vec<Pose>> = doc.anims.iter().map(|a| { let nf = a.frames(); (0..nf).into_par_iter().map(|f| doc.eval_pose(Some(a), f as f32 / a.fps)).collect() }).collect();
     // opacity: glTF has no node opacity, so a layer at (near) 0 opacity is exported as hidden (works everywhere, e.g. layers swapped with opacity keys),
     // and fades in between animate the material's baseColorFactor alpha through KHR_animation_pointer (Godot 4.5+)
-    const A0: f32 = 0.004;
-    let base_alpha: Vec<f32> = (0..doc.nodes.len()).map(|i| { let r = rest.nodes[i].eff_alpha.clamp(0.0, 1.0); if r > A0 { r } else { anim_poses.iter().flatten().map(|p| p.nodes[i].eff_alpha).filter(|a| *a > A0).fold(0.0f32, f32::max).max(A0).min(1.0) } }).collect();
-    let alpha_ptr: Vec<bool> = (0..doc.nodes.len()).map(|i| anim_poses.iter().flatten().any(|p| { let a = p.nodes[i].eff_alpha.clamp(0.0, 1.0); a > A0 && (a - base_alpha[i]).abs() > 1e-3 })).collect();
+    // The same material factor carries the layer's tint and its colour effects (flicker / tint): an sRGB [r, g, b, a] per node and frame.
+    // Multiply layers have their tint baked into the texture (Godot's multiply blend ignores alpha, see `pngs`), so their factor stays white.
+    const A0: f32 = 0.004; let nn = doc.nodes.len();
+    let mul_layer = |i: usize| doc.layer(i).is_some_and(|l| l.blend == crate::model::Blend::Multiply);
+    let fac = |i: usize, p: &Pose, a: Option<&Anim>, t: f32| -> [f32; 4] {
+        let Some(l) = doc.layer(i) else { return [1.0, 1.0, 1.0, p.nodes[i].eff_alpha.clamp(0.0, 1.0)] };
+        let (al, c) = if l.fx.iter().any(|f| f.on && color_fx(&f.ty)) { let (_, al, tn) = doc.deform_local(i, a, t, true); let mut c = [1.0f32; 3]; if let Some((col, amt)) = tn { for k in 0..3 { c[k] = 1.0 + (col[k] - 1.0) * amt; } } (al, c) } else { (1.0, [1.0; 3]) };
+        let tn = if godot && mul_layer(i) { [1.0; 3] } else { l.tint };
+        [tn[0] * c[0], tn[1] * c[1], tn[2] * c[2], (p.nodes[i].eff_alpha * al).clamp(0.0, 1.0)] };
+    let fac_rest: Vec<[f32; 4]> = (0..nn).map(|i| fac(i, &rest, None, 0.0)).collect();
+    let fac_anim: Vec<Vec<Vec<[f32; 4]>>> = doc.anims.iter().zip(&anim_poses).map(|(a, ps)| ps.par_iter().enumerate().map(|(f, p)| (0..nn).map(|i| fac(i, p, Some(a), f as f32 / a.fps)).collect()).collect()).collect();
+    // the material's own factor: the rest colour (a layer that starts hidden gets its brightest visible opacity)
+    let base_fac: Vec<[f32; 4]> = (0..nn).map(|i| { let mut b = fac_rest[i]; if rest.nodes[i].eff_alpha <= A0 {
+        b[3] = anim_poses.iter().zip(&fac_anim).flat_map(|(ps, fs)| ps.iter().zip(fs)).filter(|(p, _)| p.nodes[i].eff_alpha > A0).map(|(_, f)| f[i][3]).fold(0.0f32, f32::max).max(A0).min(1.0); } b }).collect();
+    let alpha_ptr: Vec<bool> = (0..nn).map(|i| anim_poses.iter().zip(&fac_anim).flat_map(|(ps, fs)| ps.iter().zip(fs)).any(|(p, f)| p.nodes[i].eff_alpha > A0 && (0..4).any(|c| (f[i][c] - base_fac[i][c]).abs() > 1e-3))).collect();
     for n in rest.nodes.iter_mut().chain(anim_poses.iter_mut().flatten().flat_map(|p| p.nodes.iter_mut())) { if n.eff_alpha <= A0 { n.hidden = true; } }
     let hid_rest: Vec<bool> = rest.nodes.iter().map(|n| n.hidden).collect();
     let ever: Vec<bool> = (0..doc.nodes.len()).map(|i| !hid_rest[i] || anim_poses.iter().any(|ps| ps.iter().any(|p| !p.nodes[i].hidden))).collect();
@@ -79,15 +110,30 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     // layers
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
     struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize>, mat: usize }
-    let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let mut order = 0f32;
+    let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let (mut blend_lost, mut mul_fade, mut shade_lost): (Vec<String>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]); let mut order = 0f32;
     fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => if !doc.fx.is_effect(i) { out.push(i) } } } }
-    let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids);
+    let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids); let cnames = clip_names(doc);
     // encode all layer textures in parallel
     doc.bake_liquids_static(); let mut bake_notes: Vec<String> = vec![];
     let pngs: Vec<Option<Vec<u8>>> = layer_ids.iter().map(|&i| { let l = doc.layer(i).unwrap(); let mut px = g.read_tex(&l.color, 4);
         if let Some(animated) = doc.bake_masks(g, i, &mut px) { if animated { bake_notes.push(format!("'{}': animated mask exported as its rest-pose shape (use sprite sheet / GIF / video for the animated cut)", doc.nodes[i].name)); } }
         if doc.ext.liquids.contains_key(&i) { bake_notes.push(format!("'{}': liquid exported as one developed still (glTF cannot play procedural drips; use sprite sheet / GIF / video)", doc.nodes[i].name)); }
-        (i, px, l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(_, px, w, h)| if rest.nodes[0].hidden && false { None } else { png(w, h, &px).ok() }).collect();
+        // painted layer masks and the clipping base: both are looked up in document px through the layer's original rect (layer.wgsl `mask_at` / clip), so they never move against the layer
+        if ever[i] && (!l.masks.is_empty() || l.clip.is_some()) && px.len() >= (l.w * l.h * 4) as usize {
+            let (sx, sy) = (l.src[2] / l.w.max(1) as f32, l.src[3] / l.h.max(1) as f32); let lw = l.w as usize;
+            let at = |x: usize, y: usize| [l.src[0] + (x as f32 + 0.5) * sx, l.src[1] + (y as f32 + 0.5) * sy];
+            let mut cover = vec![1.0f32; lw * l.h as usize];
+            for m in &l.masks { let mt = g.read_tex(&m.tex, 1); let (mw, mh) = (m.tex.w as i64, m.tex.h as i64); if mt.len() < (mw * mh) as usize { continue; }
+                for (j, c) in cover.iter_mut().enumerate() { let d = at(j % lw, j / lw); let (qx, qy) = ((d[0] - m.x as f32).floor() as i64, (d[1] - m.y as f32).floor() as i64);
+                    *c *= if qx < 0 || qy < 0 || qx >= mw || qy >= mh { m.init } else { mt[(qy * mw + qx) as usize] as f32 / 255.0 }; } }
+            if let Some(b) = l.clip.and_then(|c| doc.layer(c)) { let bt = g.read_tex(&b.color, 4); let (bw, bh) = (b.w as i64, b.h as i64);
+                if bt.len() >= (bw * bh * 4) as usize { for (j, c) in cover.iter_mut().enumerate() { let d = at(j % lw, j / lw); let (qx, qy) = ((d[0] - b.src[0]).floor() as i64, (d[1] - b.src[1]).floor() as i64);
+                    *c *= if qx < 0 || qy < 0 || qx >= bw || qy >= bh { 0.0 } else { bt[((qy * bw + qx) * 4 + 3) as usize] as f32 / 255.0 }; } } }
+            for (p, c) in px.chunks_mut(4).zip(&cover) { p[3] = (p[3] as f32 * c.clamp(0.0, 1.0)).round() as u8; } }
+        // multiply: Godot's BLEND_MODE_MUL ignores alpha, so transparent texels must be white (no change) and the tint is baked in
+        if godot && ever[i] && l.blend == crate::model::Blend::Multiply { for p in px.chunks_mut(4) { let a = p[3] as f32 / 255.0 * base_fac[i][3]; for c in 0..3 { p[c] = (255.0 - (255.0 - p[c] as f32 * l.tint[c]) * a).round().clamp(0.0, 255.0) as u8; } } }
+        if ever[i] && (l.w > 16384 || l.h > 16384) { bake_notes.push(format!("'{}': texture {}x{} px is over Godot's 16384 px limit (Godot will fail to import it; scale the layer down)", doc.nodes[i].name, l.w, l.h)); }
+        (ever[i], px, l.w, l.h) }).collect::<Vec<_>>().into_par_iter().map(|(on, px, w, h)| if !on { None } else { png(w, h, &px).ok() }).collect();
     warnings.extend(bake_notes); if let Some(n) = filter_note(doc, true) { warnings.push(n); }
     for (li, &id) in layer_ids.iter().enumerate() {
         if !ever[id] { continue; } let l = doc.layer(id).unwrap(); let z = order * 0.002; order += 1.0;
@@ -105,18 +151,18 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             let ibma = bin.f32s(&ibm, "MAT4", bd.bones.len(), None);
             skins.push(json!({"inverseBindMatrices": ibma, "joints": bd.bones.iter().map(|b| bone_node[b]).collect::<Vec<_>>(), "skeleton": skel})); skin_ix = Some(skins.len() - 1); }
         // baked deformation: one relative morph target per frame of every clip
-        let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty())) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
+        let deforms = l.fx.iter().any(|f| f.on && !color_fx(&f.ty)) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty())) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
         let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
         if deforms {
             // only clips where this layer can change shape are baked (mesh-deform keys in that clip, or effects / drives / bends that act in every clip)
-            let always = l.fx.iter().any(|f| f.on) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
+            let always = l.fx.iter().any(|f| f.on && !color_fx(&f.ty)) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
             let used = |a: &Anim| always || a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty());
             let total: usize = doc.anims.iter().filter(|a| used(a)).map(|a| a.frames()).sum();
             if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
                 for (ai, a) in doc.anims.iter().enumerate() { if !used(a) { ranges.push((a.id, tnames.len(), 0)); continue; } ranges.push((a.id, tnames.len(), a.frames()));
                     let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (mut dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true); doc.ext.bend_local(doc, id, Some(a), f as f32 / a.fps, anim_poses[ai].get(f), Some(&rest), &mut dv);
                         dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
-                    for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
+                    for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", cnames[ai])); } } } }
         // a skinned layer ignores its node's scale: its visibility is baked into a far-away morph target instead
         let mut hide_ix: Option<usize> = None;
         if bound && (hid_rest[id] || anim_poses.iter().any(|ps| ps.iter().any(|p| p.nodes[id].hidden))) { let off: Vec<f32> = (0..n).flat_map(|_| [1.0e5f32, 1.0e5, 0.0]).collect(); hide_ix = Some(tnames.len()); targets.push(json!({"POSITION": bin.f32s(&off, "VEC3", n, None)})); tnames.push("hide".to_string()); }
@@ -124,9 +170,14 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let mut mesh = json!({"primitives": [prim]}); if !tnames.is_empty() { let mut w0 = vec![0.0; tnames.len()]; if let (Some(h), true) = (hide_ix, hid_rest[id]) { w0[h] = 1.0; } mesh["weights"] = json!(w0); mesh["extras"] = json!({"targetNames": tnames}); }
         let Some(pngb) = &pngs[li] else { continue };
         let bv = bin.view(pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-        let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if cutout { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
-        if cutout { mat["alphaCutoff"] = json!(0.5); }
-        { let al = base_alpha[id]; if al < 0.999 { mat["pbrMetallicRoughness"]["baseColorFactor"] = json!([1.0, 1.0, 1.0, al]); } }   // the layer's opacity (rest, or its visible opacity when it starts hidden); fades: see alpha_ptr
+        // blend mode: encoded in the material name, kiln_rig_import.gd sets Godot's blend mode and strips it; Hard edges (cutout) only where the layer is fully opaque all the time
+        let suffix = if godot { godot_blend_suffix(l.blend) } else { (l.blend == crate::model::Blend::Normal).then_some("") };
+        if suffix.is_none() { blend_lost.push(format!("{} ({})", doc.nodes[id].name, l.blend.label())); } else if godot && l.blend == crate::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) { mul_fade.push(doc.nodes[id].name.clone()); }
+        let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::model::Blend::Normal;
+        let mut mat = json!({"name": format!("{}{}", slug(&doc.nodes[id].name), suffix.unwrap_or("")), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
+        if hard { mat["alphaCutoff"] = json!(0.5); }
+        { let f = base_fac[id]; if f.iter().any(|c| *c < 0.999) { mat["pbrMetallicRoughness"]["baseColorFactor"] = json!([lin(f[0]), lin(f[1]), lin(f[2]), f[3]]); } }   // tint + opacity (rest, or the visible opacity when it starts hidden); changes: see alpha_ptr
+        if l.mesh.shade.on && l.mesh.shade.strength > 0.0 { shade_lost.push(doc.nodes[id].name.clone()); }
         materials.push(mat);
         meshes.push(mesh);
         let nm = uniq(&doc.nodes[id].name); let me = nodes.len(); let mut node = json!({"name": nm, "mesh": meshes.len() - 1, "children": []});
@@ -136,6 +187,15 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         match if bound { None } else { att.get(&id).map(|a| a.0).or_else(|| doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied())) } { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
         node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix, mat: materials.len() - 1 });
     }
+    if !blend_lost.is_empty() { warnings.push(format!("blend mode exported as Normal (no {} equivalent): {}", if godot { "Godot" } else { "glTF" }, blend_lost.join(", "))); }
+    if !mul_fade.is_empty() { warnings.push(format!("Multiply layers keep their rest opacity in Godot (its multiply blend has no opacity, fades do not play): {}", mul_fade.join(", "))); }
+    if !shade_lost.is_empty() { warnings.push(format!("mesh shading is not exported: {}", shade_lost.join(", "))); }
+    { let lost: Vec<String> = doc.ext.groups.iter().filter(|(id, _)| **id < doc.nodes.len() && ever[**id]).filter_map(|(&id, gp)| {
+        let fades = rest.nodes[id].eff_alpha < 0.999 || anim_poses.iter().flatten().any(|p| p.nodes[id].eff_alpha < 0.999);
+        let multi = matches!(&doc.nodes[id].kind, Kind::Group { children } if children.len() > 1);
+        (gp.blend() != crate::model::Blend::Normal || (gp.isolated && fades && multi)).then(|| doc.nodes[id].name.clone()) }).collect();
+      if !lost.is_empty() { warnings.push(format!("group blend mode / isolated group opacity not exported (opacity goes on each layer, overlaps show through): {}", lost.join(", "))); } }
+    if godot && infos.len() > 256 { warnings.push(format!("{} layers: Godot's render priority covers 256, the rest are ordered by depth only (merge layers if the order looks wrong)", infos.len())); }
     // cameras: orthographic glTF cameras looking down -Z at the XY plane (the layers sit at small +z), active camera first
     let mut cams_json: Vec<Value> = vec![]; let mut cam_nodes: Vec<(Id, usize, usize)> = vec![]; let mut uses_pointer = false;
     { let mut cids: Vec<Id> = doc.ext.scene.cameras.keys().copied().filter(|i| doc.is_live(*i)).collect(); if let Some(ac) = doc.active_camera() { cids.sort_by_key(|i| if *i == ac { 0 } else { 1 }); }
@@ -186,6 +246,8 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             meshes.push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
             let me = nodes.len(); nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": extras})); scene_roots.push(me);
             note.push_str(&crate::pl(format!(" · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}", n_items, if mask_layers.is_empty() { String::new() } else { format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len()) }))); if dropped_masks > 0 { note.push_str(&crate::pl(format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)"))); } }
+        if n_items > 0 && (doc.anims.iter().any(|a| !a.params.is_empty()) || group_ids.iter().any(|&id| anim_poses.iter().flatten().any(|p| (p.nodes[id].eff_alpha - rest.nodes[id].eff_alpha).abs() > 1e-3))) {
+            note.push_str(" · animated screen-effect settings and effect-layer opacity play at their rest values in Godot (bake to a sheet / GIF / video for those)"); }
         if layer_shaders > 0 { note.push_str(&crate::pl(format!(" · {layer_shaders} per-layer shader(s) cannot be exported")));} note
     };
     // animations (everything baked at the clip fps)
@@ -194,28 +256,37 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let nf = a.frames(); let times: Vec<f32> = (0..nf).map(|f| f as f32 / a.fps).collect(); let poses: &Vec<Pose> = &anim_poses[ai];
         let t_acc = bin.f32s(&times, "SCALAR", nf, Some(([0.0; 3], [a.length, 0.0, 0.0])));
         let (mut samplers, mut channels): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
-        let mut trs_channels = |bin: &mut Bin, node: usize, get: &dyn Fn(&Pose) -> (f32, f32, f32, f32, f32)| {
-            let (mut p, mut r, mut s) = (vec![], vec![], vec![]);
-            for pose in poses { let (x, y, rot, sx, sy) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); }
-            for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4"), ("scale", s, "VEC3")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": path}})); } };
-        for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) || b.phys.active() || doc.ext.rigx.touches_bone(b.id) { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy) }); } }
-        for (&nid, &gn) in node_of.iter() { let vis_chg = poses.iter().any(|p| p.nodes[nid].hidden != hid_rest[nid]); let att_moves = att.contains_key(&nid) && { let r0 = att_local(doc, &rest, nid); poses.iter().any(|p| differs(&att_local(doc, p, nid), &r0)) }; let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()) || doc.ext.rigx.touches_node(nid) || vis_chg || att_moves; let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; let h = p.nodes[nid].hidden; let (px, py, pr, psx, psy) = match att_local(doc, p, nid) { Some(v) => (v[0], v[1], v[2], v[3], v[4]), None => (x.x, x.y, x.rot, x.sx, x.sy) }; (px, py, pr, if h { 0.0 } else { psx }, if h { 0.0 } else { psy }) }); } }
+        // `get` -> (x, y, rot, sx, sy, hidden); a hidden node has scale 0
+        let mut trs_channels = |bin: &mut Bin, node: usize, get: &dyn Fn(&Pose) -> (f32, f32, f32, f32, f32, bool)| {
+            let (mut p, mut r, mut s, mut hid) = (vec![], vec![], vec![], vec![]);
+            for pose in poses { let (x, y, rot, sx, sy, h) = get(pose); p.extend_from_slice(&[x * k, y * k, 0.0]); let h2 = rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h2.sin(), h2.cos()]); s.extend_from_slice(&[sx, sy, 1.0]); hid.push(h); }
+            for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": path}})); }
+            // scale: a visibility switch holds the previous value until just before its frame, so the layer pops instead of shrinking over one frame
+            let input = if hid.windows(2).all(|w| w[0] == w[1]) { t_acc } else {
+                let (mut st, mut sv) = (vec![], vec![]); for f in 0..nf { if f > 0 && hid[f] != hid[f - 1] { st.push(times[f] - (times[f] - times[f - 1]).min(1.0) * 0.01); sv.extend_from_slice(&s[(f - 1) * 3..f * 3]); } st.push(times[f]); sv.extend_from_slice(&s[f * 3..f * 3 + 3]); }
+                s = sv; let n = st.len(); bin.f32s(&st, "SCALAR", n, Some(([st[0], 0.0, 0.0], [st[n - 1], 0.0, 0.0]))) };
+            let cnt = s.len() / 3; let o = bin.f32s(&s, "VEC3", cnt, None); samplers.push(json!({"input": input, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": node, "path": "scale"}})); };
+        for b in &doc.bones { if a.bones.get(&b.id).is_some_and(|t| t.animates_trs()) || b.phys.active() || doc.ext.rigx.touches_bone(b.id) { let id = b.id; trs_channels(&mut bin, bone_node[&id], &|p: &Pose| { let b = &p.bones[&id]; (b.x, b.y, b.rot, b.sx, b.sy, false) }); } }
+        for (&nid, &gn) in node_of.iter() { let vis_chg = poses.iter().any(|p| p.nodes[nid].hidden != hid_rest[nid]); let att_moves = att.contains_key(&nid) && { let r0 = att_local(doc, &rest, nid); poses.iter().any(|p| differs(&att_local(doc, p, nid), &r0)) }; let animated = a.nodes.get(&nid).is_some_and(|t| t.animates_trs()) || doc.ext.rigx.touches_node(nid) || vis_chg || att_moves; let is_bound_mesh = infos.iter().any(|m| m.id == nid && m.bound); if animated && !is_bound_mesh { trs_channels(&mut bin, gn, &|p: &Pose| { let x = &p.nodes[nid].xf; let h = p.nodes[nid].hidden; let (px, py, pr, psx, psy) = match att_local(doc, p, nid) { Some(v) => (v[0], v[1], v[2], v[3], v[4]), None => (x.x, x.y, x.rot, x.sx, x.sy) }; (px, py, pr, if h { 0.0 } else { psx }, if h { 0.0 } else { psy }, h) }); } }
         for m in &infos { if m.tnames.is_empty() { continue; } let (at, cnt) = m.ranges.iter().find(|r| r.0 == a.id).map_or((0, 0), |r| (r.1, r.2)); let tn = m.tnames.len();
             let mut w = vec![0f32; nf * tn]; for f in 0..cnt.min(nf) { w[f * tn + at + f] = 1.0; }
             if let Some(h) = m.hide { for f in 0..nf { if poses[f].nodes[m.id].hidden { w[f * tn + h] = 1.0; } } }
             let o = bin.f32s(&w, "SCALAR", nf * tn, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}})); }
         for m in &infos { if !alpha_ptr[m.id] { continue; } uses_pointer = true;
-            let data: Vec<f32> = poses.iter().flat_map(|p| [1.0, 1.0, 1.0, p.nodes[m.id].eff_alpha.clamp(0.0, 1.0)]).collect(); let o = bin.f32s(&data, "VEC4", nf, None);
+            // glTF wants linear colour here, but Godot (4.7) copies pointer values into albedo_color as they are (sRGB), unlike the material's own factor
+            let cv = |c: f32| if godot { c.clamp(0.0, 1.0) } else { lin(c) };
+            let data: Vec<f32> = fac_anim[ai].iter().flat_map(|f| { let c = f[m.id]; [cv(c[0]), cv(c[1]), cv(c[2]), c[3]] }).collect(); let o = bin.f32s(&data, "VEC4", nf, None);
             samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/materials/{}/pbrMetallicRoughness/baseColorFactor", m.mat)}}}})); }
         for &(cid, cn, ci) in &cam_nodes { let cam = &doc.ext.scene.cameras[&cid]; let views: Vec<CamView> = (0..nf).map(|f| doc.camera_view_in(&poses[f], cid, cam, Some(a), f as f32 / a.fps)).collect(); let r0 = &views[0];
             let moves = views.iter().any(|v| (v.world[4] - r0.world[4]).abs() > 1e-3 || (v.world[5] - r0.world[5]).abs() > 1e-3 || (v.world[0] - r0.world[0]).abs() > 1e-5 || (v.world[1] - r0.world[1]).abs() > 1e-5);
             if moves { let (mut p, mut r) = (vec![], vec![]); for v in &views { let d = decompose(&v.world); p.extend_from_slice(&[d.x * k, d.y * k, 10.0]); let h = d.rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); }
                 for (path, data, ty) in [("translation", p, "VEC3"), ("rotation", r, "VEC4")] { let o = bin.f32s(&data, ty, nf, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": cn, "path": path}})); } }
             if views.iter().any(|v| (v.w - r0.w).abs() > 1e-3) { uses_pointer = true;   // zoom: the orthographic size is animated through KHR_animation_pointer (viewers without it just see the rest zoom)
-                for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)] { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
+                // Godot maps both xmag and ymag onto Camera3D.size (they would add up): its flavour gets ymag only, which kiln_rig_import.gd turns into the size (x2)
+                for (axis, get) in [("xmag", (|v: &CamView| v.w) as fn(&CamView) -> f32), ("ymag", |v: &CamView| v.h)].into_iter().filter(|(ax, _)| !godot || *ax == "ymag") { let data: Vec<f32> = views.iter().map(|v| get(v) * k / 2.0).collect(); let o = bin.f32s(&data, "SCALAR", nf, None);
                     samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/cameras/{ci}/orthographic/{axis}")}}}})); } } }
         let _ = gname.len(); let _ = &names;
-        if !channels.is_empty() { anims.push(json!({"name": format!("{}{}", slug(&a.name), if a.looping && godot { "-loop" } else { "" }), "samplers": samplers, "channels": channels})); }
+        if !channels.is_empty() { anims.push(json!({"name": clip_gltf_name(&cnames[ai], a.looping, godot), "samplers": samplers, "channels": channels})); }
     }
     for n in nodes.iter_mut() { if n["children"].as_array().is_some_and(|c| c.is_empty()) { n.as_object_mut().unwrap().remove("children"); } }
     // sounds: a marker node whose extras hold the event table (kiln_fx.gd plays it); `sfx_files` writes the audio next to the .glb
@@ -358,7 +429,7 @@ pub fn sheet_files_p(g: &Gpu, c: &mut Compositor, doc: &Doc, anim: Option<&Anim>
 pub fn sprite_frames_tres(base: &str, nf: usize, cols: usize, fw: u32, fh: u32, fps: f32, looping: bool) -> String {
     let sub: String = (0..nf).map(|f| format!("[sub_resource type=\"AtlasTexture\" id=\"f{f}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, {}, {fw}, {fh})\n\n", (f % cols) as u32 * fw, (f / cols) as u32 * fh)).collect();
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
-    format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {:.1}\n}}]\n", nf + 2, list.join(", "), looping, fps)
+    format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {}\n}}]\n", nf + 2, list.join(", "), looping, { let v = format!("{:.4}", fps); let v = v.trim_end_matches('0'); if v.ends_with('.') { format!("{v}0") } else { v.to_string() } })
 }
 /// The helper script that turns the `Kiln_FX` quad of an exported .glb into live screen effects (written next to the .glb, set as its Root Script once).
 pub const KILN_FX_SCRIPT: &str = r#"@tool
@@ -629,7 +700,7 @@ func _sfx_tick() -> void:
 	if a != _sfx_anim:   # a clip that just started also fires its sounds at time 0
 		_sfx_anim = a
 		_sfx_pos = pos - 0.0001 if pos < 0.1 else pos
-	var list = _sfx.get(a, _sfx.get(a.trim_suffix("-loop").trim_suffix("_loop"), null))
+	var list = _sfx.get(a, _sfx.get(a.trim_suffix("-once").trim_suffix("-loop").trim_suffix("_loop"), null))   # "-once": clips kiln_rig_import.gd did not rename
 	if list != null and pos != _sfx_pos:
 		for e in list:
 			var t: float = e[0]
@@ -683,8 +754,9 @@ pub fn glb_has_fx(bytes: &[u8]) -> bool { bytes.windows(7).any(|w| w == b"kiln_f
 /// The .glb needs the kiln_fx.gd runtime script: it carries screen effects or sounds.
 /// Post-import script for Rig 2D .glb files. Godot's glTF importer turns every blended material into "Alpha + depth pre-pass", which drops layers whose
 /// vertices move through blend shapes (mesh deform keys) and does not suit flat 2D layers: this switches them to plain Alpha and keeps Kiln's layer order with render priority.
-pub const RIG_IMPORT_SCRIPT: &str = r#"# Kiln Rig 2D: makes the layers of a Kiln .glb use plain Alpha transparency (Godot imports them as depth pre-pass, which hides deformed layers)
-# and keeps Kiln's layer order. Hooked up in <name>.glb.import (Import dock > Import Script); re-import the .glb after changing it.
+pub const RIG_IMPORT_SCRIPT: &str = r#"# Kiln Rig 2D: makes the layers of a Kiln .glb use plain Alpha transparency (Godot imports them as depth pre-pass, which hides deformed layers),
+# keeps Kiln's layer order, applies the layer blend modes, and repairs the clips (track paths, camera zoom, non-looping "-once" clips).
+# Hooked up in <name>.glb.import (Import dock > Import Script); re-import the .glb after changing it.
 @tool
 extends EditorScenePostImport
 func _post_import(scene):
@@ -695,29 +767,61 @@ func _post_import(scene):
 		var mesh: Mesh = meshes[i].mesh
 		for s in mesh.get_surface_count():
 			var m = mesh.surface_get_material(s)
-			if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+			if not (m is BaseMaterial3D): continue
+			if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				if meshes.size() <= 256: m.render_priority = i - 128
+			_blend(m)
 	_fix_tracks(scene)
 	return scene
+# Kiln layer blend modes travel in the material name ("<layer>__kiln_mul")
+func _blend(m: BaseMaterial3D) -> void:
+	var n: String = m.resource_name
+	for pair in [["__kiln_mul", BaseMaterial3D.BLEND_MODE_MUL], ["__kiln_add", BaseMaterial3D.BLEND_MODE_ADD], ["__kiln_sub", BaseMaterial3D.BLEND_MODE_SUB]]:
+		if n.ends_with(pair[0]):
+			m.blend_mode = pair[1]
+			m.resource_name = n.trim_suffix(pair[0])
 # Godot names opacity (albedo_color) tracks from KHR_animation_pointer by the node's name only, which breaks for layers
-# under the skeleton ("couldn't resolve track"): point them at the real node.
+# under the skeleton ("couldn't resolve track"): point them at the real node. The camera zoom (glTF ymag) arrives as Camera3D.size
+# unscaled: size is the full height, so x2. Clips Kiln exports as "<name>-once" do not loop (Godot would loop them by their name).
 func _fix_tracks(scene: Node) -> void:
 	for ap in scene.find_children("*", "AnimationPlayer", true, false):
 		var base: Node = ap.get_node_or_null(ap.root_node)
 		if base == null: continue
 		for lib_name in ap.get_animation_library_list():
 			var lib = ap.get_animation_library(lib_name)
+			var once: Array = []
 			for an in lib.get_animation_list():
 				var a: Animation = lib.get_animation(an)
+				if str(an).ends_with("-once"): once.append(an)
 				for t in a.get_track_count():
 					var np: NodePath = a.track_get_path(t)
 					var node_part := NodePath(str(np).get_slice(":", 0))
-					if base.has_node(node_part): continue
-					var found = base.find_child(str(node_part).get_file(), true, false)
-					if found == null: continue
-					var sub := str(np).substr(str(node_part).length())
-					a.track_set_path(t, NodePath(str(base.get_path_to(found)) + sub))
+					if not base.has_node(node_part):
+						var found = base.find_child(str(node_part).get_file(), true, false)
+						if found == null: continue
+						a.track_set_path(t, NodePath(str(base.get_path_to(found)) + str(np).substr(str(node_part).length())))
+						np = a.track_get_path(t)
+					if a.track_get_type(t) == Animation.TYPE_SCALE_3D: _hold_switches(a, t)
+					var nd = base.get_node_or_null(NodePath(str(np).get_slice(":", 0)))
+					if nd is Camera3D and str(np).ends_with(":size") and a.track_get_type(t) == Animation.TYPE_VALUE:
+						for k in a.track_get_key_count(t): a.track_set_key_value(t, k, float(a.track_get_key_value(t, k)) * 2.0)
+			for an in once:
+				var a: Animation = lib.get_animation(an)
+				a.loop_mode = Animation.LOOP_NONE
+				var plain := str(an).trim_suffix("-once")
+				if not lib.has_animation(plain): lib.rename_animation(an, plain)
+# Kiln's visibility switches are scale-0 keys; Godot resamples clips at its import fps, which turns a switch into a shrink over one sample:
+# hold the old scale until just before the switch
+func _hold_switches(a: Animation, t: int) -> void:
+	var adds: Array = []
+	for k in range(1, a.track_get_key_count(t)):
+		var p: Vector3 = a.track_get_key_value(t, k - 1)
+		var q: Vector3 = a.track_get_key_value(t, k)
+		if (Vector2(p.x, p.y).length() < 1e-6) != (Vector2(q.x, q.y).length() < 1e-6):
+			var tk: float = a.track_get_key_time(t, k)
+			adds.append([maxf(tk - 0.0005, (a.track_get_key_time(t, k - 1) + tk) * 0.5), p])
+	for e in adds: a.scale_track_insert_key(t, e[0], e[1])
 func _collect(n: Node, out: Array) -> void:
 	if n is MeshInstance3D and n.mesh: out.append(n)
 	for c in n.get_children(): _collect(c, out)
@@ -735,13 +839,13 @@ pub fn rig_import_file(existing: Option<&str>, script: &str) -> Option<String> {
 }
 pub fn glb_needs_script(bytes: &[u8]) -> bool { glb_has_fx(bytes) || bytes.windows(8).any(|w| w == b"kiln_sfx") }
 /// (exported clip name, sound events) of every Rig 2D clip; names match the glTF animations (the "-loop" suffix is dropped by Godot).
-fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> { doc.anims.iter().map(|a| (slug(&a.name), a.sfx.as_slice())).collect() }
+fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> { clip_names(doc).into_iter().zip(&doc.anims).map(|(n, a)| (n, a.sfx.as_slice())).collect() }
 /// The audio files of the Rig 2D sound events (paths relative to the export folder, e.g. "rig2d_sfx/step_3.wav").
 pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> { crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default() }
 
 /// Unity data file of a Rig 2D model: Kiln's editor scripts build `<stem>.prefab` from it, with the clips' sounds and looping.
 pub fn unity_model_doc(doc: &Doc, glb_name: &str, p: crate::unity::Pipeline) -> Vec<u8> {
-    let table = crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx"); let clips: Vec<(String, bool)> = doc.anims.iter().map(|a| (slug(&a.name), a.looping)).collect();
+    let table = crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx"); let clips: Vec<(String, bool)> = clip_names(doc).into_iter().zip(&doc.anims).map(|(n, a)| (n, a.looping)).collect();
     serde_json::to_vec_pretty(&json!({"kind": "model", "name": glb_name.trim_end_matches(".glb"), "pipeline": p.key(), "glb": glb_name, "sfxFolder": "rig2d_sfx", "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips)})).unwrap_or_default()
 }
 /// `<name>.tscn`: the model with the helper script already attached, ready to drag into a scene. `res_dir` = the folder as a `res://` path.
@@ -760,7 +864,41 @@ pub fn res_path(dir: &std::path::Path) -> String {
 }
 
 #[cfg(test)]
-mod deform_godot {
+pub(crate) mod deform_godot {
+    /// A small Rig 2D document exercising what the Godot export must carry over (checked by tests/godot_export/check.gd, folder rig2d/):
+    /// layers "mul" (Multiply), "tinted" (tint 1, 0.5, 0.25, fading to 50%), "flick" (flicker effect), "clipped" (clipped to "base", whose right half is empty),
+    /// "masked" (painted mask hiding its left half), "fade" (50% opacity), "solid", "swap" (hidden from frame 3 by a stepped visibility key),
+    /// a camera zooming out 2x over each clip, and clips "Walk Cycle" (no loop), "a b" / "a_b" (loop), "jump" (no loop). 64x64 px layers, 10 fps, 1 s.
+    pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::doc::Doc {
+        use crate::{doc::*, gpu::*, model::Blend, rig::*, rig::scene::Cam};
+        let mut doc = Doc { width: 400, height: 400, nodes: vec![], roots: vec![], notes: vec![], bones: vec![], anims: vec![], next_id: 100, ext: Default::default(), fx: Default::default() };
+        let (w, h) = (64u32, 64u32);
+        let add = |doc: &mut Doc, name: &str, px: Vec<u8>, f: &dyn Fn(&mut LayerData)| { let id = doc.nodes.len();
+            let mut ld = LayerData { w, h, pivot: [0.5, 0.5], src: [0.0, 0.0, w as f32, h as f32], blend: Blend::Normal, tint: [1.0; 3], color: GpuTex::rgba8(g, w, h, &px), geo: LayerGeo::new(g, 2, 2), masks: vec![], clip: None,
+                mesh: Mesh { cols: 2, rows: 2, ..Default::default() }, bind: None, fx: vec![], pick: PickMask::from_rgba(w, h, &px) };
+            f(&mut ld); ld.rebuild_geo(g);
+            doc.nodes.push(Node { name: name.into(), parent: None, hidden: false, xf: Xf { x: (id as f32 - 4.0) * 40.0, ..Default::default() }, kind: Kind::Layer(ld) }); doc.roots.push(id); id };
+        let full = [180u8, 120, 60, 255].repeat((w * h) as usize);
+        let half: Vec<u8> = (0..w * h).flat_map(|i| if i % w < w / 2 { [180u8, 120, 60, 255] } else { [0, 0, 0, 0] }).collect();
+        add(&mut doc, "mul", full.clone(), &|l| l.blend = Blend::Multiply);
+        let tinted = add(&mut doc, "tinted", [255u8; 4].repeat((w * h) as usize), &|l| l.tint = [1.0, 0.5, 0.25]);
+        add(&mut doc, "flick", full.clone(), &|l| { let mut f = Fx::new(1, "flicker"); f.fade = 0.0; f.p.insert("amp".into(), 0.9); l.fx.push(f); });
+        let base = add(&mut doc, "base", half, &|_| {});
+        add(&mut doc, "clipped", full.clone(), &|l| l.clip = Some(base));
+        add(&mut doc, "masked", full.clone(), &|l| l.masks.push(std::sync::Arc::new(GpuMask { tex: GpuTex::r8(g, w / 2, h, &vec![0u8; (w / 2 * h) as usize]), x: 0, y: 0, init: 1.0 })));
+        let fade = add(&mut doc, "fade", full.clone(), &|_| {}); doc.nodes[fade].xf.alpha = 0.5;
+        add(&mut doc, "solid", full.clone(), &|_| {});
+        let swap = add(&mut doc, "swap", full, &|_| {});
+        let cam = doc.nodes.len(); doc.nodes.push(Node { name: "Cam".into(), parent: None, hidden: false, xf: Xf::default(), kind: Kind::Group { children: vec![] } }); doc.roots.push(cam);
+        doc.ext.scene.cameras.insert(cam, Cam { w: 400, h: 400, ..Default::default() }); doc.ext.scene.active_cam = Some(cam);
+        for (i, (name, looping)) in [("Walk Cycle", false), ("a b", true), ("a_b", true), ("jump", false)].into_iter().enumerate() {
+            let mut a = Anim::new(i as u32 + 1, name); a.length = 1.0; a.fps = 10.0; a.looping = looping;
+            let ct = a.nodes.entry(cam).or_default(); ct.sx = vec![Key::new(0.0, 1.0, Ease::Linear), Key::new(1.0, 2.0, Ease::Linear)]; ct.sy = ct.sx.clone();
+            a.nodes.entry(tinted).or_default().alpha = vec![Key::new(0.0, 1.0, Ease::Linear), Key::new(1.0, 0.5, Ease::Linear)];
+            a.nodes.entry(swap).or_default().vis = vec![Key::new(0.0, 1.0, Ease::Step), Key::new(0.3, 0.0, Ease::Step)];
+            doc.anims.push(a); }
+        doc
+    }
     /// Writes a tiny rig with mesh-deform (ffd) keys to $KILN_OUT/deform.glb (one free layer, one skinned layer) for the Godot check.
     #[test] #[ignore] fn dump_deform_glb() {
         use crate::{doc::*, gpu::*, model::Blend, rig::*};

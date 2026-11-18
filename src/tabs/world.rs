@@ -242,8 +242,8 @@ impl WorldTab {
                 let res = crate::export::res_path(&dir);
                 if crate::unity::is_unity() { self.msg = match glb::engine_bundle(scene, cx.shared, &dir) { Ok(files) => crate::unity::write_export(&dir, &files).unwrap_or_else(|e| format!("Export failed: {e}")), Err(e) => format!("Export failed: {e}") }; return; }
                 self.msg = match glb::godot_bundle(scene, cx.shared, &res) {
-                    Ok(files) => { let n = files.len(); let r: std::io::Result<()> = files.into_iter().try_for_each(|(name, bytes)| { let p = dir.join(&name); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) });
-                        match r { Ok(_) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }
+                    Ok(files) => { let r = glb::write_files(&dir, &files);   // keeps the user's own .import settings
+                        match r { Ok(n) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }
                     Err(e) => format!("Export failed: {e}") }; } }
     }
 }

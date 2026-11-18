@@ -9,11 +9,51 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 pub fn slug(s: &str) -> String { let r: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect(); let t = r.trim_matches('_'); if t.is_empty() { "unnamed".into() } else { t.to_string() } }
-/// Unique glTF node names per object (collision suffix appended to meshes).
+/// Unique glTF node names per object (collision suffix appended to meshes). Names are unique without the suffix too,
+/// because Godot drops the suffix on import ("Door-col" and "Door" would clash).
 pub fn export_names(scene: &BuildScene) -> HashMap<ObjId, String> {
-    let mut used = HashSet::new(); let mut m = HashMap::new();
-    for o in &scene.objects { let base = slug(&o.name) + if o.is_mesh() { o.collision.suffix() } else { "" }; let mut n = base.clone(); let mut i = 1; while !used.insert(n.clone()) { i += 1; n = format!("{base}_{i}"); } m.insert(o.id, n); }
+    let mut used: HashSet<String> = ["Skeleton3D", "AnimationPlayer"].map(String::from).into(); let mut m = HashMap::new();
+    for o in &scene.objects { let base = slug(&o.name); let mut n = base.clone(); let mut i = 1; while !used.insert(n.clone()) { i += 1; n = format!("{base}_{i}"); } m.insert(o.id, n + if o.is_mesh() { o.collision.suffix() } else { "" }); }
     m
+}
+/// A glTF node name without its Godot collision suffix: the name the node has after Godot's import.
+pub fn godot_name(n: &str) -> &str { ["-convcolonly", "-colonly", "-convcol", "-col"].iter().find_map(|s| n.strip_suffix(s)).unwrap_or(n) }
+/// Collision meshes with children get a plain parent node holding the transform: Godot renames "-col" nodes on import but
+/// does not fix the animation tracks of their children, and replaces "-colonly" nodes with a body.
+fn wrapped(scene: &BuildScene, o: &Object) -> bool { o.is_mesh() && !o.mesh.faces.is_empty() && o.collision != Collision::None && scene.objects.iter().any(|c| c.parent == Some(o.id)) }
+/// Shape key name as exported (Godot keeps it as the blend shape name; ':' and '/' would break animation track paths).
+pub fn morph_name(n: &str) -> String { let t = n.trim().replace([':', '/', '\\', '"'], "_"); if t.is_empty() { "key".into() } else { t } }
+/// Joints of the exported skins, expanded like Godot does (nodes between joints become bones too).
+fn skin_joints(scene: &BuildScene) -> HashSet<ObjId> {
+    let mut j: HashSet<ObjId> = scene.objects.iter().filter_map(|o| o.valid_skin().filter(|_| !o.mesh.faces.is_empty())).filter(|s| s.joints.iter().all(|x| scene.obj(*x).is_some())).flat_map(|s| s.joints.iter().copied()).collect();
+    loop { let mut add = vec![];
+        for &x in &j { let mut chain = vec![]; let mut p = scene.obj(x).and_then(|o| o.parent); let mut g = 0; while let Some(q) = p { if g > 256 { break; } g += 1; if j.contains(&q) { add.extend(chain.iter().copied()); break; } chain.push(q); p = scene.obj(q).and_then(|o| o.parent); } }
+        let n = j.len(); j.extend(add); if j.len() == n { return j; } }
+}
+/// Where each object ends up in Godot's imported scene, as a path below the .glb root (meshes: the MeshInstance3D). Bones have none.
+/// Godot turns joints into a Skeleton3D placed under the root bone's parent, moves skinned meshes under it, and puts non-bone children
+/// of bones under a BoneAttachment3D.
+pub fn godot_paths(scene: &BuildScene) -> HashMap<ObjId, String> {
+    let names = export_names(scene); let joints = skin_joints(scene); let parent = |id: ObjId| scene.obj(id).and_then(|o| o.parent).filter(|p| scene.obj(*p).is_some());
+    let root_of = |mut id: ObjId| { let mut g = 0; while let Some(p) = parent(id).filter(|p| joints.contains(p)) { id = p; g += 1; if g > 256 { break; } } id };
+    // each skeleton is a "Skeleton3D" under its root bone's parent; one BoneAttachment3D per bone (named after it) holds the bone's other children
+    let skel_name: HashMap<ObjId, String> = scene.objects.iter().filter(|o| joints.contains(&o.id) && !parent(o.id).is_some_and(|p| joints.contains(&p))).map(|o| (o.id, "Skeleton3D".to_string())).collect();
+    let mut node: HashMap<ObjId, String> = HashMap::new(); // path of each object's transform node
+    fn join(a: &str, b: &str) -> String { if a.is_empty() { b.to_string() } else { format!("{a}/{b}") } }
+    let mut out = HashMap::new();
+    for _ in 0..64 { let mut changed = false;
+        for o in &scene.objects { if node.contains_key(&o.id) && (joints.contains(&o.id) || out.contains_key(&o.id)) { continue; }
+            let own = godot_name(&names[&o.id]).to_string();
+            let skel_path = |b: ObjId| -> Option<String> { let r = root_of(b); let base = match parent(r) { Some(p) => node.get(&p)?.clone(), None => String::new() }; Some(join(&base, &skel_name[&r])) };
+            if joints.contains(&o.id) { if let Some(sp) = skel_path(o.id) { node.insert(o.id, sp); changed = true; } continue; }
+            let skinned = o.valid_skin().filter(|s| !o.mesh.faces.is_empty() && s.joints.iter().all(|x| scene.obj(*x).is_some())).and_then(|s| s.joints.first().copied());
+            let base = if let Some(j0) = skinned { match skel_path(j0) { Some(p) => p, None => continue } } else { match parent(o.id) {
+                None => String::new(), Some(p) if joints.contains(&p) => match skel_path(p) { Some(sp) => join(&sp, godot_name(&names[&p])), None => continue },
+                Some(p) => match node.get(&p) { Some(x) => x.clone(), None => continue } } };
+            let me = join(&base, &own); let mesh = if wrapped(scene, o) { join(&me, &own) } else { me.clone() };
+            node.insert(o.id, me); out.insert(o.id, mesh); changed = true; }
+        if !changed { break; } }
+    out
 }
 fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> { use image::ImageEncoder; let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(px, w, h, image::ExtendedColorType::Rgba8)?; Ok(o) }
 
@@ -46,14 +86,16 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
     let pngs: Vec<Vec<u8>> = used_tex.par_iter().map(|t| { let s = shared.texture(*t).unwrap(); png(s.w, s.h, &s.rgba).unwrap_or_default() }).collect();
     let mut tex_index: HashMap<u32, usize> = HashMap::new();
     for (k, t) in used_tex.iter().enumerate() { let bv = bin.view(&pngs[k]); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&shared.texture(*t).unwrap().name)})); textures.push(json!({"source": k, "sampler": 0})); tex_index.insert(*t, k); }
-    let mut mat_index: HashMap<MatId, usize> = HashMap::new(); let mut unlit = false;
+    let mut mat_index: HashMap<MatId, usize> = HashMap::new(); let (mut unlit, mut strength) = (false, false);
     for m in &scene.materials {
         let c = lin3(m.color); let mut pbr = json!({"baseColorFactor": [c[0], c[1], c[2], 1.0], "metallicFactor": m.metallic, "roughnessFactor": m.roughness});
         if let Some(i) = m.tex.and_then(|t| tex_index.get(&t)) { pbr["baseColorTexture"] = json!({"index": i}); }
         let mut j = json!({"name": slug(&m.name), "pbrMetallicRoughness": pbr, "doubleSided": m.double_sided, "alphaMode": match m.alpha { AlphaMode::Opaque => "OPAQUE", AlphaMode::Cutout => "MASK", AlphaMode::Blend => "BLEND" }});
         if m.alpha == AlphaMode::Cutout { j["alphaCutoff"] = json!(m.cutoff); }
-        let e = lin3(m.emissive); if e.iter().any(|v| *v > 0.0) { j["emissiveFactor"] = json!([(e[0] * m.emissive_strength).min(1.0), (e[1] * m.emissive_strength).min(1.0), (e[2] * m.emissive_strength).min(1.0)]); }
-        if m.unlit { j["extensions"] = json!({"KHR_materials_unlit": {}}); unlit = true; }
+        let e = lin3(m.emissive); let mut ext = serde_json::Map::new();
+        if e.iter().any(|v| *v > 0.0) && m.emissive_strength > 0.0 { j["emissiveFactor"] = json!(e.map(|v| v.min(1.0))); if (m.emissive_strength - 1.0).abs() > 1e-4 { ext.insert("KHR_materials_emissive_strength".into(), json!({"emissiveStrength": m.emissive_strength})); strength = true; } }
+        if m.unlit { ext.insert("KHR_materials_unlit".into(), json!({})); unlit = true; }
+        if !ext.is_empty() { j["extensions"] = Value::Object(ext); }
         mat_index.insert(m.id, materials.len()); materials.push(j);
     }
     let default_mat = materials.len(); materials.push(json!({"name": "default", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}}));
@@ -81,6 +123,10 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
             _ => {}
         }
         if !extras.is_empty() { n["extras"] = Value::Object(extras); }
+        if godot && wrapped(scene, o) { // the transform on a plain parent named without the suffix, the collision mesh under it
+            let mut w = json!({"name": godot_name(&names[&o.id])}); for k in ["translation", "rotation", "scale"] { if let Some(v) = n.as_object_mut().and_then(|m| m.remove(k)) { w[k] = v; } }
+            let wi = nodes.len(); w["children"] = json!([wi + 1]); if let Some(sk) = skinned.last_mut().filter(|s| s.1 == o.id) { sk.0 = wi + 1; }
+            node_of.insert(o.id, wi); nodes.push(w); nodes.push(n); continue; }
         node_of.insert(o.id, nodes.len()); nodes.push(n);
     }
     let mut roots = vec![];
@@ -114,7 +160,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
             anims.push(json!({"name": if godot { c.name.clone() } else { c.name.trim_end_matches("-loop").to_string() }, "samplers": samplers, "channels": chans})); }
         root["animations"] = json!(anims); root["accessors"] = json!(bin.accs); root["bufferViews"] = json!(bin.views); root["buffers"] = json!([{"byteLength": bin.data.len()}]); // refresh: animation data was appended after `root` was built
     }
-    let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); }
+    let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); } if strength { used.push("KHR_materials_emissive_strength"); }
     if !used.is_empty() { root["extensionsUsed"] = json!(used); }
     let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } let mut b = bin.data; while b.len() % 4 != 0 { b.push(0); }
     let total = 12 + 8 + js.len() + 8 + b.len(); let mut out = Vec::with_capacity(total);
@@ -149,7 +195,7 @@ fn build_mesh_json(o: &Object, bin: &mut Bin, mat_index: &HashMap<MatId, usize>,
         prims.push(prim); i = j;
     }
     let mut mesh = json!({"name": slug(&o.name), "primitives": prims}); if !morphs.is_empty() { mesh["weights"] = json!(morphs.iter().map(|m| m.weight).collect::<Vec<_>>()); }
-    (mesh, morphs.iter().map(|m| slug(&m.name)).collect())
+    (mesh, morphs.iter().map(|m| morph_name(&m.name)).collect())
 }
 
 fn num(v: f32) -> String { format!("{}", (v * 100000.0).round() / 100000.0) }
@@ -187,24 +233,48 @@ pub fn custom_kind(m: &Material, shaders: &[crate::tabs::shaders::ShaderDef]) ->
 fn gd_value(v: &crate::tabs::shaders::GodotValue) -> String {
     use crate::tabs::shaders::GodotValue as V; match v { V::Float(f) => num(*f as f32), V::Int(i) => i.to_string(), V::Vec2(a) => format!("Vector2({}, {})", num(a[0] as f32), num(a[1] as f32)), V::Color(c) => format!("Color({}, {}, {}, {})", num(c[0] as f32), num(c[1] as f32), num(c[2] as f32), num(c[3] as f32)) }
 }
-/// Godot files for ONE material (port of the web exporter's `materialFiles`): its texture PNG plus, for shader / animated-texture materials,
-/// `shaders/<name>.gdshader` and the `ShaderMaterial` `materials/<name>.tres`. Paths are relative to the bundle folder.
-pub fn material_files(m: &Material, shared: &Shared, shaders: &[crate::tabs::shaders::ShaderDef], res: &str) -> Result<Vec<(String, Vec<u8>)>> {
+/// Unique file stems for the exported materials and textures (two materials called "Glass" must not share one .tres).
+pub fn mat_stems(scene: &BuildScene) -> HashMap<MatId, String> { let mut used = HashSet::new(); scene.materials.iter().map(|m| { let b = slug(&m.name); let mut n = b.clone(); let mut i = 1; while !used.insert(n.to_lowercase()) { i += 1; n = format!("{b}_{i}"); } (m.id, n) }).collect() }
+pub fn tex_stems(scene: &BuildScene, shared: &Shared) -> HashMap<u32, String> {
+    let mut ids: Vec<u32> = scene.materials.iter().filter_map(|m| m.tex).filter(|t| shared.texture(*t).is_some()).collect(); ids.sort_unstable(); ids.dedup(); let mut used = HashSet::new();
+    ids.into_iter().map(|t| { let b = slug(&shared.texture(t).unwrap().name); let mut n = b.clone(); let mut i = 1; while !used.insert(n.to_lowercase()) { i += 1; n = format!("{b}_{i}"); } (t, n) }).collect()
+}
+/// Godot `.tres` text of ONE material plus the extra files it needs (shader, linked resources), paths relative to the bundle folder `res`:
+/// a ShaderMaterial for SHADERS-tab shaders and animated textures (honouring the material's cull / unshaded / cutout / blend / emission),
+/// otherwise a StandardMaterial3D with the engine settings and links. `tex` = the texture's path (relative), `stem` = unique file stem.
+/// `anim` = the texture's animation when the caller has it (else the global store is asked).
+pub fn material_godot(m: &Material, shared: &Shared, shaders: &[crate::tabs::shaders::ShaderDef], res: &str, tex: Option<&str>, stem: &str, anim: Option<&crate::texgen::anim::Graph>) -> (String, Vec<(String, Vec<u8>)>) {
     use crate::tabs::shaders::{generate_godot_shader, godot_uniforms};
-    let mut files = vec![]; let t = m.tex.and_then(|t| shared.texture(t));
-    if let Some(t) = t { files.push((format!("textures/{}.png", slug(&t.name)), png(t.w, t.h, &t.rgba)?)); }
-    let Some(kind) = custom_kind(m, shaders) else { return Ok(files) };
+    let mut files = vec![];
+    let kind = match (m.shader_id.as_ref().and_then(|id| shaders.iter().find(|s| &s.id == id)), anim.filter(|g| g.godot_shader("x").is_some())) { (Some(sd), _) => Some(CustomKind::Shader(sd.clone())), (None, Some(g)) => Some(CustomKind::Anim(g.clone())), _ => custom_kind(m, shaders) };
+    let Some(kind) = kind else {
+        let mut lext = vec![]; let lk = crate::unity::godot_links(&["BaseMaterial3D"], &m.links, shared, res, &mut files, &mut lext);
+        let body = format!("{}{}{lk}", crate::tabs::library::export::material_tres(m, res, tex, None), crate::unity::godot_lines(&["BaseMaterial3D"], &m.engine));
+        return (crate::unity::with_ext(body, &lext), files);
+    };
     let (shader_path, uniforms) = match &kind {
         CustomKind::Shader(sd) => { let p = format!("shaders/{}.gdshader", slug(&sd.name)); files.push((p.clone(), generate_godot_shader(sd).into_bytes())); (p, godot_uniforms(sd).iter().map(|(n, v)| format!("shader_parameter/{n} = {}\n", gd_value(v))).collect::<String>()) }
-        CustomKind::Anim(g) => { let p = format!("shaders/{}_anim.gdshader", slug(&m.name)); files.push((p.clone(), g.godot_shader(&m.name).unwrap_or_default().into_bytes()));
-            let gl = [g.glow[0] as f32 / 255.0, g.glow[1] as f32 / 255.0, g.glow[2] as f32 / 255.0]; (p, format!("shader_parameter/glow_color = {}\nshader_parameter/flip_cols = {}\nshader_parameter/flip_rows = {}\n", col(gl), num(g.cols.max(1) as f32), num(g.rows.max(1) as f32))) } };
+        CustomKind::Anim(g) => { let p = format!("shaders/{stem}_anim.gdshader"); let look = crate::texgen::anim::GodotLook { cull_off: m.double_sided, unshaded: m.unlit, alpha: match m.alpha { AlphaMode::Opaque => 0, AlphaMode::Cutout => 1, AlphaMode::Blend => 2 } };
+            files.push((p.clone(), g.godot_shader_look(&m.name, Some(&look)).unwrap_or_default().into_bytes()));
+            let gl = [g.glow[0] as f32 / 255.0, g.glow[1] as f32 / 255.0, g.glow[2] as f32 / 255.0];
+            (p, format!("shader_parameter/glow_color = {}\nshader_parameter/flip_cols = {}\nshader_parameter/flip_rows = {}\nshader_parameter/alpha_cutoff = {}\nshader_parameter/emission_color = {}\nshader_parameter/emission_energy = {}\nshader_parameter/roughness = {}\nshader_parameter/metallic = {}\n",
+                col(gl), num(g.cols.max(1) as f32), num(g.rows.max(1) as f32), num(m.cutoff), col(m.emissive), num(m.emissive_strength), num(m.roughness), num(m.metallic))) } };
     let mut ext = vec![format!("[ext_resource type=\"Shader\" path=\"{res}/{shader_path}\" id=\"1\"]")];
     let mut body = format!("resource_name = \"{}\"\nshader = ExtResource(\"1\")\n", slug(&m.name));
-    if let Some(t) = t { ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{res}/textures/{}.png\" id=\"2\"]", slug(&t.name))); body += "shader_parameter/albedo_tex = ExtResource(\"2\")\n"; }
+    if let Some(t) = tex { ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{res}/{t}\" id=\"2\"]")); body += "shader_parameter/albedo_tex = ExtResource(\"2\")\n"; }
     body += &format!("shader_parameter/albedo = {}\n", col(m.color)); body += &uniforms;
-    files.push((format!("materials/{}.tres", slug(&m.name)), format!("[gd_resource type=\"ShaderMaterial\" load_steps={} format=3]\n\n{}\n\n[resource]\n{}", ext.len() + 1, ext.join("\n"), body).into_bytes()));
-    Ok(files)
+    (format!("[gd_resource type=\"ShaderMaterial\" load_steps={} format=3]\n\n{}\n\n[resource]\n{}", ext.len() + 1, ext.join("\n"), body), files)
 }
+/// Godot import settings written beside a new bundle (never over the user's own): the post-import script, textures embedded
+/// uncompressed (no blurry VRAM compression of pixel textures, no extracted copies), and lossless pixel textures for the .tres files.
+fn glb_import(res: &str, base: &str) -> String { format!("[remap]\n\nimporter=\"scene\"\nimporter_version=1\ntype=\"PackedScene\"\n\n[deps]\n\nsource_file=\"{res}/{base}.glb\"\n\n[params]\n\nimport_script/path=\"{res}/kiln_post_import.gd\"\ngltf/embedded_image_handling=3\n") }
+fn png_import(res: &str, rel: &str) -> String { format!("[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\n\n[deps]\n\nsource_file=\"{res}/{rel}\"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=false\ndetect_3d/compress_to=0\n") }
+/// Write bundle files into `dir`. `.import` files are only written when missing, so the user's own import settings stay.
+pub fn write_files(dir: &std::path::Path, files: &[(String, Vec<u8>)]) -> std::io::Result<usize> {
+    let mut n = 0; for (name, b) in files { let p = dir.join(name); if name.ends_with(".import") && p.exists() { continue; } if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, b)?; n += 1; } Ok(n)
+}
+/// Shape keys that an export loses (objects whose modifiers change the topology per key); empty when none. For the export message.
+pub fn export_note(scene: &BuildScene) -> String { let l = scene.morphs_lost(true); if l.is_empty() { String::new() } else { format!(" - shape keys baked (modifiers change their shape): {}", l.join(", ")) } }
 /// Surface index (glTF primitive order of `build_mesh_json`) of each material used by a mesh.
 pub fn surface_of(m: &EMesh) -> HashMap<MatId, usize> { let mut ids: Vec<i64> = m.faces.iter().map(|f| f.m.map(|x| x as i64).unwrap_or(-1)).collect(); ids.sort_unstable(); ids.dedup(); ids.iter().enumerate().filter(|(_, i)| **i >= 0).map(|(k, i)| (*i as MatId, k)).collect() }
 
@@ -302,28 +372,32 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     // the project root is "res://": joined as "res:/" + "/name" (a plain trim would give "res:///name")
     let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/" } else { r } };
     let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
-    let (_, shaders) = crate::tabs::shaders::published_shaders(); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
-    for m in &scene.materials { for (n, b) in material_files(m, shared, &shaders, res)? { if seen_file.insert(n.clone()) { files.push((n, b)); } } if custom_kind(m, &shaders).is_some() { custom_mats.push(m); } else if !m.engine.is_empty() || !m.links.is_empty() { let t = m.tex.and_then(|t| shared.texture(t)).map(|t| format!("textures/{}.png", slug(&t.name))); let mut lext = vec![]; let lk = crate::unity::godot_links(&["BaseMaterial3D"], &m.links, shared, res, &mut files, &mut lext); let body = format!("{}{}{lk}", crate::tabs::library::export::material_tres(m, res, t.as_deref(), None), crate::unity::godot_lines(&["BaseMaterial3D"], &m.engine)); files.push((format!("materials/{}.tres", slug(&m.name)), crate::unity::with_ext(body, &lext).into_bytes())); custom_mats.push(m); } }
+    let (_, shaders) = crate::tabs::shaders::published_shaders(); let (mstem, tstem) = (mat_stems(scene), tex_stems(scene, shared)); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
+    // materials on painted faces need a .tres too: Godot's glTF import never uses vertex colours as albedo
+    let painted: HashSet<MatId> = scene.objects.iter().filter(|o| o.is_mesh()).flat_map(|o| o.mesh.faces.iter().filter(|f| f.c.as_ref().is_some_and(|c| c.iter().any(|v| v.iter().any(|x| (*x - 1.0).abs() > 1e-3)))).filter_map(|f| f.m)).collect();
+    for m in &scene.materials { if custom_kind(m, &shaders).is_none() && m.engine.is_empty() && m.links.is_empty() && !painted.contains(&m.id) { continue; }
+        let t = m.tex.and_then(|t| shared.texture(t).map(|x| (t, x))).map(|(id, x)| { let rel = format!("textures/{}.png", tstem[&id]); if seen_file.insert(rel.clone()) { files.push((rel.clone(), png(x.w, x.h, &x.rgba).unwrap_or_default())); files.push((format!("{rel}.import"), png_import(res, &rel).into_bytes())); } rel });
+        let (tres, extra) = material_godot(m, shared, &shaders, res, t.as_deref(), &mstem[&m.id], None); for (n, b) in extra { if seen_file.insert(n.clone()) { files.push((n, b)); } }
+        files.push((format!("materials/{}.tres", mstem[&m.id]), tres.into_bytes())); custom_mats.push(m); }
     // volumes only: global density 0 keeps the rest of the level clear
     let vol = if fog_n > 0 && !scene.env.vol.on { "\nvolumetric_fog_enabled = true\nvolumetric_fog_density = 0.0\n" } else { "" }; if scene.export_env { let t = env_tres_files(&scene.env, shared, res, &mut files); files.push((format!("{base}_env.tres"), format!("{t}{vol}").into_bytes())); } files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
     // clip sounds: the audio files plus the runtime script on the scene root (it finds the Kiln_SFX table and the AnimationPlayer)
     let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
     if let Some(sf) = &sfx { files.extend(sf.iter().cloned()); files.push(("kiln_fx.gd".into(), crate::export::KILN_FX_SCRIPT.as_bytes().to_vec())); }
     let mut ext = vec![format!("[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]")]; if scene.export_env { ext.push(format!("[ext_resource type=\"Environment\" path=\"{res}/{base}_env.tres\" id=\"2\"]")); }
-    let mut mat_ids: HashMap<MatId, String> = HashMap::new(); for (i, m) in custom_mats.iter().enumerate() { mat_ids.insert(m.id, format!("m{i}")); ext.push(format!("[ext_resource type=\"Material\" path=\"{res}/materials/{}.tres\" id=\"m{i}\"]", slug(&m.name))); }
+    let mut mat_ids: HashMap<MatId, String> = HashMap::new(); for (i, m) in custom_mats.iter().enumerate() { mat_ids.insert(m.id, format!("m{i}")); ext.push(format!("[ext_resource type=\"Material\" path=\"{res}/materials/{}.tres\" id=\"m{i}\"]", mstem[&m.id])); }
     if sfx.is_some() { ext.push(format!("[ext_resource type=\"Script\" path=\"{res}/kiln_fx.gd\" id=\"s\"]")); }
     let e = &scene.env; let mut nodes = format!("[node name=\"{base}\" type=\"Node3D\"]\n{}\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n", if sfx.is_some() { "script = ExtResource(\"s\")\n" } else { "" });
     let (mut overridden, mut editable) = (false, "");
-    let names = export_names(scene); let strip = |id: ObjId| -> String { let n = &names[&id]; n.strip_suffix("-convcol").or_else(|| n.strip_suffix("-col")).unwrap_or(n).to_string() };
+    let gpaths = godot_paths(scene);
     for o in &scene.objects { if o.is_mesh() && (o.mesh.faces.is_empty() || o.collision == Collision::ColOnly || o.collision == Collision::ConvColOnly) { continue; }
         let props = crate::unity::godot_lines(match (&o.light, &o.cam) { (Some(l), _) => match l.kind { LightKind::Omni => &["Light3D", "OmniLight3D"][..], LightKind::Spot => &["Light3D", "SpotLight3D"][..], _ => &["Light3D", "DirectionalLight3D"][..] }, (_, Some(_)) => &["Camera3D"][..], _ => &["GeometryInstance3D"][..] }, &o.engine);
         let surf = surface_of(&o.mesh); let mut ov: Vec<String> = { let mut v: Vec<(usize, &String)> = surf.iter().filter_map(|(m, k)| mat_ids.get(m).map(|id| (*k, id))).collect(); v.sort(); v.into_iter().map(|(k, id)| format!("surface_material_override/{k} = ExtResource(\"{id}\")")).collect() };
         if !props.is_empty() { ov.push(props.trim_end().to_string()); }
         { let c: &[&str] = if o.light.is_some() { &["Light3D"] } else if o.cam.is_some() { &["Camera3D"] } else { &["GeometryInstance3D"] }; let l = crate::unity::godot_links(c, &o.links, shared, res, &mut files, &mut ext); if !l.is_empty() { ov.push(l.trim_end().to_string()); } }
         if ov.is_empty() { continue; }
-        let mut chain = vec![]; let (mut p, mut g) = (o.parent.and_then(|p| scene.obj(p)), 0); while let Some(q) = p { if g > 64 { break; } chain.insert(0, strip(q.id)); g += 1; p = q.parent.and_then(|p| scene.obj(p)); }
-        let mut path = vec!["Level".to_string()]; path.extend(chain);
-        nodes += &format!("\n[node name=\"{}\" parent=\"{}\"]\n{}\n", strip(o.id), path.join("/"), ov.join("\n")); overridden = true; }
+        let Some(gp) = gpaths.get(&o.id) else { continue }; let (dir, leaf) = match gp.rsplit_once('/') { Some((d, l)) => (format!("Level/{d}"), l.to_string()), None => ("Level".to_string(), gp.clone()) };
+        nodes += &format!("\n[node name=\"{leaf}\" parent=\"{dir}\"]\n{}\n", ov.join("\n")); overridden = true; }
     if overridden { editable = "\n[editable path=\"Level\"]\n"; }
     let cam_attr = crate::unity::godot_lines(&["CameraAttributesPractical"], &e.extra); let cam_sub = if scene.export_env && !cam_attr.is_empty() { format!("[sub_resource type=\"CameraAttributesPractical\" id=\"cam_attr\"]\n{cam_attr}\n") } else { String::new() };
     if scene.export_env { nodes += &format!("\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n{}", if cam_sub.is_empty() { "" } else { "camera_attributes = SubResource(\"cam_attr\")\n" }); nodes += &crate::unity::godot_links(&["WorldEnvironment"], &e.links, shared, res, &mut files, &mut ext); }
@@ -331,6 +405,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         nodes += &format!("\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D({}, 0, 10, 0)\nlight_color = {}\nlight_energy = {}\nshadow_enabled = true\n{}", [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", "), col(e.sun.color), num(e.sun.energy), format!("{}{}", crate::unity::godot_lines(&["Light3D", "DirectionalLight3D"], &e.extra), crate::unity::godot_links(&["Light3D"], &e.links, shared, res, &mut files, &mut ext))); }
     nodes += &fog_tscn;
     nodes += editable;   // a scene that changes nodes inside an instance marks that instance's children editable
+    files.push((format!("{base}.glb.import"), glb_import(res, &base).into_bytes()));
     files.push((format!("{base}.tscn"), format!("[gd_scene load_steps={} format=3]\n\n{}\n\n{fog_subs}{cam_sub}{nodes}", ext.len() + fog_n + 1 + !cam_sub.is_empty() as usize, ext.join("\n")).into_bytes()));
     Ok(files)
 }
@@ -358,7 +433,7 @@ mod tests {
         let l = s.add_object("Lamp", ObjKind::Light); s.obj_mut(l).unwrap().light = Some(Light::default()); s.set_parent(l, Some(id));
         let c = s.add_object("Cam", ObjKind::Camera); s.obj_mut(c).unwrap().cam = Some(CameraData::default());
         let glb = export_glb(&s, &sh).unwrap(); assert_eq!(&glb[0..4], b"glTF"); let jl = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize; let j: Value = serde_json::from_slice(&glb[20..20 + jl]).unwrap();
-        assert_eq!(j["nodes"][0]["name"], "Floor-col"); assert_eq!(j["meshes"][0]["primitives"].as_array().unwrap().len(), 1); assert_eq!(j["accessors"][0]["count"], 36); assert!(j["cameras"].is_array() && j["extensions"]["KHR_lights_punctual"]["lights"].is_array());
-        assert_eq!(j["nodes"][0]["children"][0], 1);
+        assert_eq!(j["nodes"][0]["name"], "Floor"); assert_eq!(j["nodes"][1]["name"], "Floor-col"); assert!(j["nodes"][1]["translation"].is_null(), "a collision mesh with children: the transform sits on a plain parent"); assert_eq!(j["meshes"][0]["primitives"].as_array().unwrap().len(), 1); assert_eq!(j["accessors"][0]["count"], 36); assert!(j["cameras"].is_array() && j["extensions"]["KHR_lights_punctual"]["lights"].is_array());
+        assert_eq!(j["nodes"][0]["children"], json!([1, 2]));
     }
 }

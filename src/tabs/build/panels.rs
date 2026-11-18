@@ -105,7 +105,7 @@ impl BuildTab {
         let gltf = |ui: &mut egui::Ui| { let r = ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
             ui.label(egui::RichText::new("For any 3D app: Blender, Unreal, three.js").small().color(crate::theme::BONE3)); r.clicked() };
         let (b, g) = if level { let b = bundle(ui); ui.add_space(4.0); (b, gltf(ui)) } else { let g = gltf(ui); ui.add_space(4.0); (bundle(ui), g) };
-        if g { match glb::export_glb_plain(scene, cx.shared) { Ok(bytes) => { let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), bytes); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
+        if g { match glb::export_glb_plain(scene, cx.shared) { Ok(bytes) => { let note = glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), bytes); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
         if b { crate::tabs::fd::pick_folder("build_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
         crate::theme::section(ui, "Bundle options");
         ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) && !crate::unity::is_unity() { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
@@ -266,7 +266,7 @@ impl BuildTab {
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
         let files = glb::engine_bundle(scene, shared, dir)?;
         if crate::unity::is_unity() { let msg = crate::unity::write_export(dir, &files)?; if crate::unity::project_root(dir).is_none() { notify(Level::Warn, msg); } return Ok(files.len()); }
-        for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa)?; } std::fs::write(p, b)?; } Ok(files.len())
+        let n = glb::write_files(dir, &files)?; let note = glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } Ok(n)
     }
 
     // ------------------------------------------------------------ toolbox

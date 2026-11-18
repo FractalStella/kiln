@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 pub(crate) mod addon;
 mod canvas;
-mod expr;
+pub(crate) mod expr;
 mod ink;
 pub(crate) mod model;
 mod runner;
@@ -397,8 +397,8 @@ impl DialogueTab {
         }
     }
 
-    fn expr_field(ui: &mut egui::Ui, text: &mut String, names: &[String], hint: &str) -> bool {
-        let msg = expr::check(text, names); let bad = !text.trim().is_empty() && !msg.is_empty();
+    fn expr_field(ui: &mut egui::Ui, text: &mut String, vars: &expr::Vars, hint: &str) -> bool {
+        let msg = expr::check_typed(text, vars); let bad = !text.trim().is_empty() && !msg.is_empty();
         let r = ui.add(egui::TextEdit::singleline(text).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).hint_text(hint).text_color(if bad { RED } else { ui.visuals().text_color() }));
         if bad { ui.label(RichText::new(format!("x {msg}")).small().color(RED)); }
         r.changed()
@@ -408,7 +408,7 @@ impl DialogueTab {
         let Some(gi) = self.gi() else { ui.label(RichText::new("Create a conversation to start.").color(DIM)); return };
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
             ui.label(RichText::new("Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note.").small().color(DIM)); return };
-        let names = self.d.var_names(); let chars: Vec<(String, String)> = self.d.characters.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
+        let names = self.d.var_names(); let tv = expr::Vars(self.d.variables.iter().map(|v| (v.name.clone(), v.default_value())).collect()); let chars: Vec<(String, String)> = self.d.characters.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         let graphs: Vec<(String, String)> = self.d.graphs.iter().map(|g| (g.id.clone(), g.name.clone())).collect(); let funcs = self.d.functions.clone();
         let speaker_ch = { let n = &self.d.graphs[gi].nodes[ni]; self.d.character(&n.speaker).cloned() };
         let jump_nodes: Vec<(String, String)> = { let n = &self.d.graphs[gi].nodes[ni]; self.d.graphs.iter().find(|g| g.id == n.graph).map(|g| g.nodes.iter().filter(|x| x.ty == Ty::Line || x.ty == Ty::Choice).map(|x| (x.id.clone(), format!("{}: {}", x.ty.label(), x.text.chars().chain(x.options.first().map(|o| o.text.as_str()).unwrap_or("").chars()).take(24).collect::<String>()))).collect()).unwrap_or_default() };
@@ -442,17 +442,17 @@ impl DialogueTab {
                 let mut del = None;
                 for (i, o) in n.options.iter_mut().enumerate() { ui.group(|ui| {
                     ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } });
-                    ch |= Self::expr_field(ui, &mut o.cond, &names, "show only if... (optional)");
+                    ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)");
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
                 if ui.small_button("+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
             }
-            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &names, "expression"); ui.label(RichText::new("Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name.").small().color(DIM)); }
+            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); ui.label(RichText::new("Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name.").small().color(DIM)); }
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
                 if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if ui.small_button(v).clicked() { n.variable = v.clone(); ch = true; } } }); }
                 ui.horizontal_wrapped(|ui| { ui.label("operator"); egui::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| { for o in ["=", "+=", "-="] { if ui.selectable_value(&mut n.op, o.to_string(), o).changed() { ch = true; } } }); });
-                ui.label("value"); ch |= Self::expr_field(ui, &mut n.value, &names, "expression");
+                ui.label("value"); ch |= Self::expr_field(ui, &mut n.value, &tv, "expression");
                 if !n.variable.is_empty() && !names.contains(&n.variable) { ui.label(RichText::new("! not declared in Variables (it will still be created at runtime).").small().color(RED)); }
             }
             Ty::Call => {
@@ -461,7 +461,7 @@ impl DialogueTab {
                     for f in &funcs { if ui.selectable_label(n.func == f.name, format!("{}({})", f.name, f.args.join(", "))).clicked() { n.func = f.name.clone(); let old = n.args.clone(); n.args = (0..f.args.len()).map(|i| old.get(i).cloned().filter(|s| !s.is_empty()).unwrap_or_else(|| "\"\"".into())).collect(); ch = true; } } }); });
                 let labels: Vec<String> = match funcs.iter().find(|f| f.name == n.func) { Some(f) if !f.args.is_empty() => f.args.clone(), _ => (0..n.args.len()).map(|i| format!("arg{i}")).collect() };
                 if n.args.len() < labels.len() { n.args.resize(labels.len(), String::new()); }
-                for (i, l) in labels.iter().enumerate() { ui.label(l); ch |= Self::expr_field(ui, &mut n.args[i], &names, "e.g. \"sword\" or gold"); }
+                for (i, l) in labels.iter().enumerate() { ui.label(l); ch |= Self::expr_field(ui, &mut n.args[i], &tv, "e.g. \"sword\" or gold"); }
                 ui.label(RichText::new("Declare functions in the left panel. Register them in your game: dlg.register_function(name, callable) in Godot, d.RegisterFunction(name, fn) in Unity.").small().color(DIM));
             }
             Ty::Jump => {

@@ -312,11 +312,14 @@ func _apply_set(n: Dictionary) -> void:
 	var vname := str(n.get("variable", ""))
 	var value: Variant = evaluate(str(n.get("value", "")))
 	var current: Variant = variables.get(vname, 0)
-	match str(n.get("op", "=")):
-		"+=":
-			value = current + value
-		"-=":
-			value = current - value
+	var op := str(n.get("op", "="))
+	if op == "+=" or op == "-=":
+		var nums := (typeof(current) == TYPE_INT or typeof(current) == TYPE_FLOAT) and (typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT)
+		var texts := op == "+=" and typeof(current) == TYPE_STRING and typeof(value) == TYPE_STRING
+		if not nums and not texts:
+			push_warning("KilnDialogue: cannot do %s %s %s (%s and %s), skipped" % [vname, op, str(value), type_string(typeof(current)), type_string(typeof(value))])
+			return
+		value = current + value if op == "+=" else current - value
 	set_variable(vname, value)
 
 

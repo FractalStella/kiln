@@ -330,7 +330,7 @@ impl AnimateTab {
         for a in &real.anims { ui.label(egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" })).color(crate::theme::BONE2)); }
         crate::theme::section(ui, "Export as");
         if ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): the model with its bones, shape keys and every clip").clicked() {
-            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
+            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let note = build::glb::export_note(real); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
         ui.label(egui::RichText::new("For any 3D app: Blender, Unreal, three.js").small().color(crate::theme::BONE3)); ui.add_space(4.0);
         if ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your project: the model, its clips (looping clips get -loop), textures and a ready-to-drag scene").clicked() {
             crate::tabs::fd::pick_folder("anim_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
@@ -462,7 +462,7 @@ impl AnimateTab {
 fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<usize, String> {
     let files = build::glb::engine_bundle(scene, shared, dir).map_err(|e| e.to_string())?;
     if crate::unity::is_unity() { let msg = crate::unity::write_export(dir, &files).map_err(|e| e.to_string())?; if crate::unity::project_root(dir).is_none() { notify(Level::Warn, msg); } return Ok(files.len()); }
-    for (n, b) in &files { let p = dir.join(n); if let Some(pa) = p.parent() { std::fs::create_dir_all(pa).map_err(|e| e.to_string())?; } std::fs::write(p, b).map_err(|e| e.to_string())?; } Ok(files.len())
+    let n = build::glb::write_files(dir, &files).map_err(|e| e.to_string())?; let note = build::glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } Ok(n)
 }
 /// Transport button of the timeline header: 0 start, 1 previous key, 2 back a frame, 3 play, 4 forward a frame, 5 next key, 6 end, 7 pause.
 fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {

@@ -65,6 +65,8 @@ pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
         files.push((format!("{name}.tres"), format!("[gd_resource type=\"ShaderMaterial\" load_steps=2 format=3]\n\n[ext_resource type=\"Shader\" path=\"res://{dir}/{name}.gdshader\" id=\"1\"]\n\n[resource]\nshader = ExtResource(\"1\")\n{params}").into_bytes()));
         ext.push_str(&format!("[ext_resource type=\"Shader\" path=\"res://{dir}/{name}.gdshader\" id=\"s{n}\"]\n"));
         subs.push_str(&format!("[sub_resource type=\"ShaderMaterial\" id=\"m{n}\"]\nshader = ExtResource(\"s{n}\")\n{params}\n"));
+        // Godot copies the screen once per canvas layer: re-copy it so this effect reads the previous one's result
+        if n > 0 { nodes.push_str(&format!("[node name=\"Copy{:02}\" type=\"BackBufferCopy\" parent=\".\"]\ncopy_mode = 2\n\n", n + 1)); }
         nodes.push_str(&format!("[node name=\"{name}\" type=\"ColorRect\" parent=\".\"]\nmaterial = SubResource(\"m{n}\")\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nmouse_filter = 2\n\n"));
     }
     let tscn = format!("[gd_scene load_steps={} format=3]\n\n{ext}\n{subs}[node name=\"{}\" type=\"CanvasLayer\"]\nlayer = 10\n\n{nodes}", act.len() * 2 + 1, base);

@@ -65,7 +65,10 @@ func _init() -> void:
 	if not mat is ShaderMaterial or (mat as ShaderMaterial).shader == null:
 		fail("library animated material has no shader")
 	await run_live()
+	check_misc()
 	check_settings()
+	check_3d_extras()
+	check_rig2d()
 	print("CHECKED ", checked)
 	print("FAILS ", fails)
 	quit(1 if fails > 0 else 0)
@@ -192,6 +195,79 @@ func run_live() -> void:
 	imported.free()
 	await play_dialogue()
 
+# Particles, Screen FX stack, Tiles, WAV loop points, dialogue expressions and Set +=.
+func check_misc() -> void:
+	var fire: Resource = load("res://kfire.tscn")
+	if not fire is PackedScene:
+		fail("particle scene with two emitters does not load")
+	else:
+		var n: Node = (fire as PackedScene).instantiate()
+		if n.get_child_count() != 2 or (n.get_child(0) as CPUParticles2D).texture == null or (n.get_child(1) as CPUParticles2D).texture == null:
+			fail("particle emitters or their textures missing")
+		n.free()
+	for f in DirAccess.get_files_at("res://fxstack"):
+		if f.ends_with(".tscn"):
+			var st: Node = (load("res://fxstack/" + f) as PackedScene).instantiate()
+			var rects := 0
+			var copies := 0
+			for c in st.get_children():
+				if c is ColorRect:
+					rects += 1
+					if rects > 1 and (c.get_index() == 0 or not st.get_child(c.get_index() - 1) is BackBufferCopy):
+						fail("Screen FX effect %s reads the screen without a BackBufferCopy before it" % c.name)
+				if c is BackBufferCopy:
+					copies += 1
+			if rects < 2 or copies != rects - 1:
+				fail("Screen FX stack: %d effects, %d back buffer copies" % [rects, copies])
+			st.free()
+	var map: Resource = load("res://kmap.tscn")
+	if not map is PackedScene:
+		fail("tile map does not load")
+	else:
+		var m: Node = (map as PackedScene).instantiate()
+		var a := m.get_child(0) as TileMapLayer
+		var b := m.get_child(1) as TileMapLayer
+		if a.name == b.name or a.texture_filter != CanvasItem.TEXTURE_FILTER_NEAREST or not is_equal_approx(b.modulate.a, 0.5) or not is_equal_approx(a.modulate.a, 1.0):
+			fail("tile layers: names %s/%s filter %d alpha %.2f" % [a.name, b.name, a.texture_filter, b.modulate.a])
+		if a.get_cell_source_id(Vector2i(1, 1)) != 1 or a.get_cell_atlas_coords(Vector2i(1, 1)) != Vector2i(1, 0):
+			fail("tile map cell lost its tile")
+		var src := a.tile_set.get_source(1) as TileSetAtlasSource
+		var img := Image.load_from_file(ProjectSettings.globalize_path("res://kmap_1.png"))
+		var reg := src.get_tile_texture_region(Vector2i(1, 0))
+		var mid := img.get_pixelv(reg.position + reg.size / 2)
+		if reg.size != Vector2i(16, 16) or mid.r < 0.9 or mid.g > 0.1 or img.get_pixel(8, 8).g < 0.9:
+			fail("tileset of another tile size: region %s colour %s" % [reg, mid])
+		if (a.tile_set.get_source(0) as TileSetAtlasSource).get_tile_data(Vector2i(0, 0), 0).get_collision_polygons_count(0) != 1:
+			fail("solid tile lost its collision")
+		m.free()
+	var w: Resource = load("res://audio/loop.wav")
+	if not w is AudioStreamWAV or (w as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_FORWARD or (w as AudioStreamWAV).loop_begin != 10 or (w as AudioStreamWAV).loop_end != 150:
+		fail("WAV loop points: %s" % [[w.loop_mode, w.loop_begin, w.loop_end] if w is AudioStreamWAV else w])
+	var cases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://dialogue/expr_cases.json"))
+	var names := PackedStringArray()
+	var vals := []
+	for k in cases["vars"]:
+		names.append(k)
+		vals.append(int(cases["vars"][k]) if k == "gold" else cases["vars"][k])
+	for c in cases["cases"]:
+		var e := Expression.new()
+		var ok: bool = e.parse(c["expr"], names) == OK
+		if ok:
+			e.execute(vals, null, false)
+			ok = not e.has_execute_failed()
+		if ok != bool(c["ok"]):
+			fail("dialogue expression '%s': Kiln says %s, Godot %s" % [c["expr"], "ok" if c["ok"] else "error", "ok" if ok else "error"])
+	var script: GDScript = load("res://addons/kiln_dialogue/kiln_dialogue_runner.gd")
+	var d: Node = script.new()
+	root.add_child(d)
+	var said := [""]
+	d.line_shown.connect(func(_s, t, _e, _p, _tags): said[0] = t)
+	d.load_dialogue("res://dialogue/mix.kdlg")
+	d.start("Mix")
+	if said[0] != "Hi Bob" or d.get_variable("who") != "Bob":
+		fail("dialogue Set text += number: line '%s', who=%s" % [said[0], d.get_variable("who")])
+	d.queue_free()
+
 func play_dialogue() -> void:
 	var script: GDScript = load("res://addons/kiln_dialogue/kiln_dialogue_runner.gd")
 	var d: Node = script.new()
@@ -297,3 +373,120 @@ func compare(tag: String, obj: Object, fresh: Object, names: Array) -> void:
 	print("SETTINGS ", tag, " ", ok, "/", names.size())
 	if fresh is Node:
 		(fresh as Node).free()
+
+# Rig 2D export (rig_fixture in src/export.rs), imported with kiln_rig_import.gd
+func check_rig2d() -> void:
+	var sf = load("res://sheet/walk_film.tres")
+	if sf == null or absf(sf.get_animation_speed(&"walk") - 23.976) > 0.001: fail("rig2d: sprite sheet .tres fps not kept (23.976)")
+	var ps = load("res://rig2d/r.glb")
+	if ps == null:
+		fail("rig2d: r.glb did not import")
+		return
+	var sc: Node = ps.instantiate()
+	root.add_child(sc)
+	var ap: AnimationPlayer = sc.find_children("*", "AnimationPlayer", true, false)[0]
+	var want := {"Walk_Cycle": Animation.LOOP_NONE, "a_b": Animation.LOOP_LINEAR, "a_b_2": Animation.LOOP_LINEAR, "jump": Animation.LOOP_NONE}
+	for n in want:
+		if not ap.has_animation(n): fail("rig2d: clip %s missing (have %s)" % [n, ap.get_animation_list()])
+		elif ap.get_animation(n).loop_mode != want[n]: fail("rig2d: clip %s loop mode %d" % [n, ap.get_animation(n).loop_mode])
+	var base: Node = ap.get_node(ap.root_node)
+	for n in ap.get_animation_list():
+		var a: Animation = ap.get_animation(n)
+		for t in a.get_track_count():
+			if not base.has_node(NodePath(str(a.track_get_path(t)).get_slice(":", 0))): fail("rig2d: %s: unresolved track %s" % [n, a.track_get_path(t)])
+	var mats := {}
+	for m in sc.find_children("*", "MeshInstance3D", true, false): mats[str(m.name)] = m
+	var mat = func(n: String) -> BaseMaterial3D: return mats[n].mesh.surface_get_material(0) if mats.has(n) else null
+	if mat.call("mul") == null or mat.call("mul").blend_mode != BaseMaterial3D.BLEND_MODE_MUL or str(mat.call("mul").resource_name).contains("__kiln"): fail("rig2d: multiply layer not BLEND_MODE_MUL / name not cleaned")
+	var tc: Color = mat.call("tinted").albedo_color if mat.call("tinted") else Color.BLACK
+	if absf(tc.r - 1.0) > 0.02 or absf(tc.g - 0.5) > 0.02 or absf(tc.b - 0.25) > 0.02: fail("rig2d: tint albedo %s, want (1, 0.5, 0.25)" % tc)
+	if mats.has("flick") and mats["flick"].mesh.get_blend_shape_count() > 0: fail("rig2d: flicker layer got morph targets")
+	var flick_track := false
+	var tint_track := false
+	var jump: Animation = ap.get_animation("jump") if ap.has_animation("jump") else Animation.new()
+	for t in jump.get_track_count():
+		var tp := str(jump.track_get_path(t))
+		if tp.contains("flick") and tp.contains("albedo_color"): flick_track = jump.track_get_key_count(t) > 1
+		if tp.contains("tinted") and tp.contains("albedo_color"):
+			var k0: Color = jump.track_get_key_value(t, 0)
+			tint_track = true
+			if absf(k0.g - tc.g) > 0.02 or absf(k0.b - tc.b) > 0.02: fail("rig2d: tint in the opacity track %s differs from the material's %s (sRGB / linear)" % [k0, tc])
+	if not flick_track: fail("rig2d: flicker layer has no albedo_color track")
+	if not tint_track: fail("rig2d: fading tinted layer has no albedo_color track")
+	for pair in [["clipped", 48, 16], ["masked", 16, 48]]:
+		var m = mat.call(pair[0])
+		var img: Image = m.albedo_texture.get_image() if m and m.albedo_texture else null
+		if img == null:
+			fail("rig2d: %s has no texture" % pair[0])
+			continue
+		if img.is_compressed(): img.decompress()
+		if img.get_pixel(pair[1], 32).a > 0.05 or img.get_pixel(pair[2], 32).a < 0.95: fail("rig2d: %s mask / clip not baked (hidden a=%.2f, shown a=%.2f)" % [pair[0], img.get_pixel(pair[1], 32).a, img.get_pixel(pair[2], 32).a])
+	if mat.call("fade") == null or mat.call("fade").transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR: fail("rig2d: 50% opacity layer exported as a hard-edge cutout")
+	if mat.call("solid") == null or mat.call("solid").transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR: fail("rig2d: opaque layer in cutout mode is not alpha scissor")
+	var cam: Camera3D = sc.find_children("*", "Camera3D", true, false)[0]
+	var swap: Node3D = sc.find_child("swap", true, false)
+	var rest_size := cam.size
+	ap.play("jump")
+	ap.seek(0.0, true)
+	if absf(cam.size - rest_size) > 0.01: fail("rig2d: camera size %.3f at clip start, rest %.3f" % [cam.size, rest_size])
+	ap.seek(1.0, true)
+	if absf(cam.size - rest_size * 2.0) > 0.02: fail("rig2d: camera size %.3f at clip end, want %.3f" % [cam.size, rest_size * 2.0])
+	ap.seek(0.295, true)
+	if swap.scale.x < 0.99: fail("rig2d: stepped hide shrinks the layer early (scale %.2f just before the key)" % swap.scale.x)
+	ap.seek(0.31, true)
+	if swap.scale.x > 0.01: fail("rig2d: layer not hidden after its visibility key (scale %.2f)" % swap.scale.x)
+	sc.queue_free()
+
+# 3D regressions: see the "extras" scene in dump_godot_exports
+func check_3d_extras() -> void:
+	var ps: PackedScene = load("res://levels/extras/extras.tscn")
+	if ps == null:
+		fail("extras: cannot load")
+		return
+	var sc: Node = ps.instantiate()
+	root.add_child(sc)
+	var lv: Node = sc.get_node("Level")
+	var mat := func(path: String) -> Material:
+		var n := lv.get_node_or_null(path) as MeshInstance3D
+		if n == null:
+			fail("extras: no mesh at Level/" + path)
+			return null
+		return n.get_active_material(0)
+	var blue = mat.call("Blue")
+	var red = mat.call("Red")
+	if blue == null or red == null or blue == red or (blue as BaseMaterial3D).albedo_color.b < 0.9 or (red as BaseMaterial3D).albedo_color.r < 0.9:
+		fail("extras: two materials named Dup share one .tres")
+	elif (blue as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+		fail("extras: blend material should use depth pre-pass like the glTF import")
+	var painted = mat.call("Painted")
+	if painted == null or not (painted as BaseMaterial3D).vertex_color_use_as_albedo:
+		fail("extras: painted vertex colours are not used as albedo")
+	var glow = mat.call("Glow")
+	if glow == null or absf((glow as BaseMaterial3D).emission_energy_multiplier - 4.0) > 0.01 or (glow as BaseMaterial3D).emission.g > 0.6:
+		fail("extras: emission strength did not reach Godot: " + str(glow.emission if glow else null) + " " + str(glow.emission_energy_multiplier if glow else null))
+	var cut = mat.call("AnimCut")
+	if not cut is ShaderMaterial or not (cut as ShaderMaterial).shader.code.contains("cull_disabled") or not (cut as ShaderMaterial).shader.code.contains("ALPHA_SCISSOR_THRESHOLD"):
+		fail("extras: animated-texture material lost cutout / double-sided")
+	for p in ["Skeleton3D/Body", "Skeleton3D/Arm/Sword", "Skeleton3D/Arm/Shield", "WallCol/Lamp", "Door/Knob"]:
+		var m = mat.call(p)
+		if m == null or not (m as BaseMaterial3D).rim_enabled:
+			fail("extras: material override did not land on " + p)
+	var mir := lv.get_node_or_null("Mirrored") as MeshInstance3D
+	if mir == null or mir.find_blend_shape_by_name("Blink Left") < 0:
+		fail("extras: shape key lost through the Mirror modifier")
+	var ap := lv.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if ap == null or not ap.has_animation("Move"):
+		fail("extras: no Move clip")
+	else:
+		var a := ap.get_animation("Move")
+		var base: Node = ap.get_node(ap.root_node)
+		if a.get_track_count() < 5:
+			fail("extras: Move has %d tracks, expected 5" % a.get_track_count())
+		for t in a.get_track_count():
+			var tp := a.track_get_path(t)
+			var target := base.get_node_or_null(NodePath(str(tp).get_slice(":", 0)))
+			if target == null:
+				fail("extras: track path does not resolve: " + str(tp))
+			elif a.track_get_type(t) == Animation.TYPE_BLEND_SHAPE and (target as MeshInstance3D).find_blend_shape_by_name(tp.get_concatenated_subnames()) < 0:
+				fail("extras: blend shape track does not resolve: " + str(tp))
+	sc.queue_free()

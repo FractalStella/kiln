@@ -111,23 +111,28 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     let joints: std::collections::HashSet<usize> = doc.skins().flat_map(|s| s.joints().map(|j| j.index()).collect::<Vec<_>>()).collect();
     let mut node_obj: HashMap<usize, ObjId> = HashMap::new(); let mut roots = vec![];
     fn make(n: gltf::Node, parent: Option<ObjId>, scene: &mut BuildScene, meshes: &[Built], joints: &std::collections::HashSet<usize>, node_obj: &mut HashMap<usize, ObjId>, rep: &mut Report) -> ObjId {
-        let raw = n.name().map(|s| s.to_string()).unwrap_or_else(|| format!("Node{}", n.index())); let props = extras_props(n.extras());
+        let raw0 = n.name().map(|s| s.to_string()).unwrap_or_else(|| format!("Node{}", n.index()));
+        // Kiln's Godot export puts a collision mesh that has children under a plain parent "<name>" -> "<name>-col": one object again
+        let inner = if n.mesh().is_none() && n.camera().is_none() && n.light().is_none() { n.children().find(|c| c.mesh().is_some() && c.skin().is_none() && c.children().count() == 0 && c.transform().decomposed() == ([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3])
+            && Collision::ALL.iter().any(|k| !k.suffix().is_empty() && c.name() == Some(format!("{raw0}{}", k.suffix()).as_str()))) } else { None };
+        let mn = inner.clone().unwrap_or_else(|| n.clone());
+        let raw = mn.name().map(|s| s.to_string()).unwrap_or(raw0); let props = extras_props(mn.extras());
         let (mut name, mut col) = (raw.clone(), Collision::None);
-        for c in Collision::ALL { let s = c.suffix(); if !s.is_empty() && raw.ends_with(s) && n.mesh().is_some() { name = raw[..raw.len() - s.len()].to_string(); col = c; } }
-        let kind = if n.mesh().is_some() { ObjKind::Mesh } else if n.camera().is_some() { ObjKind::Camera } else if n.light().is_some() { ObjKind::Light } else if joints.contains(&n.index()) || props.get("kiln_class").is_some_and(|c| c == "bone") { ObjKind::Bone }
+        for c in Collision::ALL { let s = c.suffix(); if !s.is_empty() && raw.ends_with(s) && mn.mesh().is_some() { name = raw[..raw.len() - s.len()].to_string(); col = c; } }
+        let kind = if mn.mesh().is_some() { ObjKind::Mesh } else if n.camera().is_some() { ObjKind::Camera } else if n.light().is_some() { ObjKind::Light } else if joints.contains(&n.index()) || props.get("kiln_class").is_some_and(|c| c == "bone") { ObjKind::Bone }
             else if props.get("kiln_class").is_some_and(|c| c == "spawn") { ObjKind::Spawn } else { ObjKind::Empty };
         let id = scene.add_object(&name, kind); let (t, r, s) = n.transform().decomposed(); let q = Quat::from_xyzw(r[0], r[1], r[2], r[3]).normalize(); let e = q.to_euler(glam::EulerRot::XYZ);
         { let o = scene.obj_mut(id).unwrap(); o.pos = t; o.rot = [e.0, e.1, e.2]; o.scl = s; o.parent = parent; o.collision = col;
             o.props = props.into_iter().filter(|(k, _)| !k.starts_with("kiln_")).collect(); }
-        if let Some(m) = n.mesh() { let b = &meshes[m.index()]; rep.tris += b.mesh.tri_count(); rep.meshes += 1; let o = scene.obj_mut(id).unwrap(); o.mesh = b.mesh.clone(); o.smooth = b.smooth;
+        if let Some(m) = mn.mesh() { let b = &meshes[m.index()]; rep.tris += b.mesh.tri_count(); rep.meshes += 1; let o = scene.obj_mut(id).unwrap(); o.mesh = b.mesh.clone(); o.smooth = b.smooth;
             o.morphs = b.morphs.iter().enumerate().map(|(i, (nm, v))| Morph { name: nm.clone(), weight: b.weights.get(i).copied().unwrap_or(0.0), verts: v.clone() }).collect(); rep.morphs += o.morphs.len(); }
         if let Some(c) = n.camera() { if let gltf::camera::Projection::Perspective(p) = c.projection() { scene.obj_mut(id).unwrap().cam = Some(CameraData { fov: p.yfov().to_degrees(), near: p.znear(), far: p.zfar().unwrap_or(100.0) }); }
             else { scene.obj_mut(id).unwrap().cam = Some(CameraData::default()); } rep.cameras += 1; }
         if let Some(l) = n.light() { use gltf::khr_lights_punctual::Kind; let (kind, angle) = match l.kind() { Kind::Directional => (LightKind::Dir, 40.0), Kind::Point => (LightKind::Omni, 40.0), Kind::Spot { outer_cone_angle, .. } => (LightKind::Spot, outer_cone_angle.to_degrees()) };
             scene.obj_mut(id).unwrap().light = Some(Light { kind, color: enc3(l.color()), energy: l.intensity(), range: l.range().unwrap_or(8.0), angle }); rep.lights += 1; }
         if kind == ObjKind::Bone { rep.bones += 1; let len = n.children().filter(|c| joints.contains(&c.index())).map(|c| Vec3::from(c.transform().decomposed().0).length() * Vec3::from(s).max_element().max(1e-4)).next().unwrap_or(0.2); scene.obj_mut(id).unwrap().length = len.max(0.02); }
-        node_obj.insert(n.index(), id); rep.objects += 1;
-        for c in n.children() { make(c, Some(id), scene, meshes, joints, node_obj, rep); }
+        node_obj.insert(n.index(), id); node_obj.insert(mn.index(), id); rep.objects += 1;
+        for c in n.children() { if c.index() == mn.index() { continue; } make(c, Some(id), scene, meshes, joints, node_obj, rep); }
         id
     }
     let root_nodes: Vec<gltf::Node> = match doc.default_scene().or_else(|| doc.scenes().next()) { Some(s) => s.nodes().collect(), None => { let kids: std::collections::HashSet<usize> = doc.nodes().flat_map(|n| n.children().map(|c| c.index()).collect::<Vec<_>>()).collect(); doc.nodes().filter(|n| !kids.contains(&n.index())).collect() } };

@@ -44,8 +44,10 @@ impl Map {
         let mut s = format!("[gd_resource type=\"TileSet\" load_steps={} format=3]\n\n", self.sets.len() * 2 + 1); let t = self.tile(); let half = t as f32 / 2.0;
         for (i, _) in self.sets.iter().enumerate() { s += &format!("[ext_resource type=\"Texture2D\" path=\"res://{name}_{i}.png\" id=\"{}\"]\n", i + 1); }
         // tilesets drawn from a terrain template get a Godot terrain set each, so autotiling works straight away
+        // a set whose tile size differs from the map's is exported rescaled to the map's tiles (see `godot_sheet`), packed with no spacing
+        let sep = |set: &Tileset| if set.tile == t { set.spacing } else { 0 };
         let tsets: Vec<usize> = self.sets.iter().enumerate().filter(|(_, x)| x.template > 0).map(|(i, _)| i).collect();
-        for (i, set) in self.sets.iter().enumerate() { s += &format!("\n[sub_resource type=\"TileSetAtlasSource\" id=\"atlas_{i}\"]\ntexture = ExtResource(\"{}\")\ntexture_region_size = Vector2i({t}, {t})\nseparation = Vector2i({}, {})\n", i + 1, set.spacing, set.spacing);
+        for (i, set) in self.sets.iter().enumerate() { s += &format!("\n[sub_resource type=\"TileSetAtlasSource\" id=\"atlas_{i}\"]\ntexture = ExtResource(\"{}\")\ntexture_region_size = Vector2i({t}, {t})\nseparation = Vector2i({}, {})\n", i + 1, sep(set), sep(set));
             let tn = tsets.iter().position(|x| *x == i);
             for k in 0..set.cols() * set.rows() { let (cx, cy) = (k % set.cols(), k / set.cols()); s += &format!("{cx}:{cy}/0 = 0\n"); if set.solid.contains(&k) { s += &format!("{cx}:{cy}/0/physics_layer_0/polygon_0/points = PackedVector2Array({0}, {0}, {1}, {0}, {1}, {1}, {0}, {1})\n", -half, half); }
                 if let (Some(n), Some(bits)) = (tn, peering(set.template, k)) { s += &format!("{cx}:{cy}/0/terrain_set = {n}\n"); if set.template == 2 || !bits.is_empty() { s += &format!("{cx}:{cy}/0/terrain = 0\n"); } for b in bits { s += &format!("{cx}:{cy}/0/terrains_peering_bit/{b} = 0\n"); } } } }
@@ -53,10 +55,25 @@ impl Map {
         for (n, i) in tsets.iter().enumerate() { s += &format!("terrain_set_{n}/mode = {}\nterrain_set_{n}/terrain_0/name = \"{}\"\nterrain_set_{n}/terrain_0/color = Color(1, 0.48, 0.18, 1)\n", if self.sets[*i].template == 2 { 0 } else { 1 }, self.sets[*i].name.replace('"', "")); }
         for i in 0..self.sets.len() { s += &format!("sources/{i} = SubResource(\"atlas_{i}\")\n"); } s
     }
+    /// The PNG Godot gets for set `i`: the sheet as is, or (tile size differs from the map's) every tile resampled to the map's tile
+    /// size like Kiln draws it on the map, packed with no spacing.
+    fn godot_sheet(&self, i: usize, png: &[u8], rgba: &[u8]) -> Vec<u8> {
+        let (t, Some(ts)) = (self.tile(), self.sets.get(i)) else { return png.to_vec() }; if ts.tile == t || ts.tile == 0 { return png.to_vec(); }
+        let (c, r) = (ts.cols(), ts.rows()); let (w, h) = (c * t, r * t); let mut o = vec![0u8; (w * h * 4) as usize];
+        for k in 0..c * r { let (sx, sy) = ts.src(k); let (dx, dy) = ((k % c) * t, (k / c) * t);
+            for y in 0..t { for x in 0..t { let (px, py) = (sx + x * ts.tile / t, sy + y * ts.tile / t); if px >= ts.w || py >= ts.h { continue; }
+                let si = ((py * ts.w + px) * 4) as usize; let di = (((dy + y) * w + dx + x) * 4) as usize; if si + 4 <= rgba.len() { o[di..di + 4].copy_from_slice(&rgba[si..si + 4]); } } } }
+        crate::project::png(w, h, &o, image::ExtendedColorType::Rgba8).unwrap_or_else(|_| png.to_vec())
+    }
     fn godot_scene(&self, name: &str) -> String {
         let mut s = format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"TileSet\" path=\"res://{name}.tres\" id=\"1\"]\n\n[node name=\"{}\" type=\"Node2D\"]\n", if name.is_empty() { "Map" } else { name });
+        let mut used: Vec<String> = vec![];
         for (i, l) in self.layers.iter().enumerate() { let data: Vec<String> = self.godot_cells(i).iter().map(|b| b.to_string()).collect();
-            s += &format!("\n[node name=\"{}\" type=\"TileMapLayer\" parent=\".\"]\n{}tile_map_data = PackedByteArray({})\ntile_set = ExtResource(\"1\")\n", l.name.replace('"', ""), if l.visible { "" } else { "visible = false\n" }, data.join(", ")); }
+            // Godot node names: no . : @ / % " and unique among siblings
+            let base: String = l.name.chars().filter(|c| !matches!(c, '.' | ':' | '@' | '/' | '%' | '"')).collect::<String>().trim().to_string(); let base = if base.is_empty() { format!("Layer{}", i + 1) } else { base };
+            let mut nm = base.clone(); let mut k = 2; while used.contains(&nm) { nm = format!("{base}{k}"); k += 1; } used.push(nm.clone());
+            let op = if l.opacity < 0.999 { format!("modulate = Color(1, 1, 1, {:.3})\n", l.opacity.clamp(0.0, 1.0)) } else { String::new() };
+            s += &format!("\n[node name=\"{nm}\" type=\"TileMapLayer\" parent=\".\"]\n{}{op}texture_filter = 1\ntile_map_data = PackedByteArray({})\ntile_set = ExtResource(\"1\")\n", if l.visible { "" } else { "visible = false\n" }, data.join(", ")); }
         s
     }
 }
@@ -91,6 +108,21 @@ fn template_inside(template: u8, idx: u32, fx: f32, fy: f32) -> Option<bool> {
         2 => { let m = *blob_masks().get(idx as usize)? as u32; let bit = match (q(fx), q(fy)) { (1, 1) => return Some(true), (1, 0) => 1, (2, 0) => 2, (2, 1) => 4, (2, 2) => 8, (1, 2) => 16, (0, 2) => 32, (0, 1) => 64, _ => 128 }; Some(m & bit != 0) }
         _ => None,
     }
+}
+/// Godot export of a small map for the Godot export check: a 16 px terrain set, a 32 px set (exported rescaled), two layers with the same name, one half transparent.
+/// Files are relative to the project root (the export writes res://<name>...). Tile (1, 0) of the 32 px set is solid red, everything else green.
+#[cfg(test)] pub fn godot_sample_files(name: &str) -> Vec<(String, Vec<u8>)> {
+    let a = Tileset { name: "Ground".into(), w: 64, h: 64, tile: 16, solid: vec![0], template: 1, ..Tileset::default() };
+    let b = Tileset { name: "Big".into(), w: 66, h: 32, tile: 32, spacing: 2, ..Tileset::default() };
+    let mut m = Map { w: 4, h: 4, sets: vec![a, b], ..Map::default() };
+    let mut l0 = Layer { name: "Ground".into(), cells: vec![-1; 16], ..Layer::default() }; l0.cells[0] = 1; l0.cells[5] = 1 << 16 | 1;
+    let l1 = Layer { name: "Ground".into(), opacity: 0.5, cells: { let mut c = vec![-1; 16]; c[3] = 0; c }, ..Layer::default() };
+    m.layers = vec![l0, l1];
+    let px_a = vec![0u8, 255, 0, 255].repeat(64 * 64); let mut px_b = vec![0u8, 255, 0, 255].repeat(66 * 32);
+    for y in 0..32 { for x in 34..66 { let k = (y * 66 + x) * 4; px_b[k..k + 4].copy_from_slice(&[255, 0, 0, 255]); } }
+    let enc = |w, h, px: &[u8]| crate::project::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap();
+    let (pa, pb) = (enc(64, 64, &px_a), enc(66, 32, &px_b));
+    vec![(format!("{name}.tres"), m.godot_tileset(name).into_bytes()), (format!("{name}.tscn"), m.godot_scene(name).into_bytes()), (format!("{name}_0.png"), m.godot_sheet(0, &pa, &px_a)), (format!("{name}_1.png"), m.godot_sheet(1, &pb, &px_b))]
 }
 /// Godot terrain peering bits of tile `idx` in a template layout.
 fn peering(template: u8, idx: u32) -> Option<Vec<&'static str>> {
@@ -392,7 +424,7 @@ impl Tiles {
             "csv" => { let files: Vec<(String, String)> = self.map.layers.iter().map(|l| { let firsts: Vec<i32> = self.map.sets.iter().scan(1i32, |acc, s| { let f = *acc; *acc += (s.cols() * s.rows()) as i32; Some(f) }).collect();
                     (format!("{}.csv", l.name.replace(['/', '\\'], "_")), l.cells.chunks(self.map.w as usize).map(|row| row.iter().map(|c| if *c < 0 { "0".to_string() } else { (firsts.get((*c >> 16) as usize).copied().unwrap_or(1) + (*c & 0xffff)).to_string() }).collect::<Vec<_>>().join(",")).collect::<Vec<_>>().join("\n") + "\n") }).collect();
                 fd::save_into(|| rfd::FileDialog::new().set_title("Folder for one CSV per layer"), move |dir| { for (n, t) in &files { std::fs::write(dir.join(n), t).map_err(|e| e.to_string())?; } Ok(format!("Saved {} layers as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)", files.len())) }); }
-            "godot" => { if self.map.sets.is_empty() { notify(Level::Warn, "Add a tileset first"); return; } let (tres, tscn) = (self.map.godot_tileset(&name), self.map.godot_scene(&name)); let pngs: Vec<Vec<u8>> = self.sheets.iter().map(|s| s.png.to_vec()).collect();
+            "godot" => { if self.map.sets.is_empty() { notify(Level::Warn, "Add a tileset first"); return; } let (tres, tscn) = (self.map.godot_tileset(&name), self.map.godot_scene(&name)); let pngs: Vec<Vec<u8>> = self.sheets.iter().enumerate().map(|(i, s)| self.map.godot_sheet(i, &s.png, &s.rgba)).collect();
                 fd::save_into(|| rfd::FileDialog::new().set_title("Folder in your Godot project for the map"), move |dir| { std::fs::write(dir.join(format!("{name}.tres")), &tres).map_err(|e| e.to_string())?; std::fs::write(dir.join(format!("{name}.tscn")), &tscn).map_err(|e| e.to_string())?; for (i, b) in pngs.iter().enumerate() { std::fs::write(dir.join(format!("{name}_{i}.png")), b).map_err(|e| e.to_string())?; } Ok(format!("Saved {name}.tscn, {name}.tres and the tileset pictures. If the folder is not the project root, fix the res:// paths")) }); }
             _ => {}
         }

@@ -106,65 +106,81 @@ pub fn parse(src: &str) -> Result<Ex, String> {
     if let Some(t) = p.peek() { return Err(match t { Tok::Id(s) => format!("unexpected '{s}'"), Tok::Op(o) => format!("unexpected '{o}'"), Tok::Num(_) => "unexpected number".into(), Tok::Str(_) => "unexpected string".into() }); }
     Ok(e)
 }
-const FUNCS: &[&str] = &["abs", "min", "max", "clamp", "floor", "ceil", "round", "int", "float", "str", "len"];
+const FUNCS: &[&str] = &["abs", "min", "max", "clamp", "floor", "ceil", "round", "int", "float", "str"];
 fn walk(e: &Ex, names: &[String], bad: &mut Option<String>) {
     match e {
         Ex::Lit(_) => {}
         Ex::Var(n) => if !names.iter().any(|x| x == n) && bad.is_none() { *bad = Some(format!("unknown variable '{n}'")); },
         Ex::Neg(a) | Ex::Not(a) => walk(a, names, bad),
         Ex::Bin(_, a, b) => { walk(a, names, bad); walk(b, names, bad); }
-        Ex::Call(f, a) => { if !FUNCS.contains(&f.as_str()) && bad.is_none() { *bad = Some(format!("unknown function '{f}'")); } for x in a { walk(x, names, bad); } }
+        Ex::Call(f, a) => { if !FUNCS.contains(&f.as_str()) && bad.is_none() { *bad = Some(if f == "len" { NO_LEN.to_string() } else { format!("unknown function '{f}'") }); } for x in a { walk(x, names, bad); } }
     }
 }
 /// "" when fine, otherwise the problem (empty text, syntax error, unknown variable or function).
 pub fn check(src: &str, names: &[String]) -> String {
     match parse(src) { Err(e) => e, Ok(ex) => { let mut bad = None; walk(&ex, names, &mut bad); bad.unwrap_or_default() } }
 }
+/// `check`, plus the type mistakes Godot's `Expression` fails on (text + number, bool vs number...), found by evaluating with the
+/// variables' current values (their types are fixed by their declarations). Errors that depend on the values (division by zero) are not reported.
+pub fn check_typed(src: &str, vars: &Vars) -> String {
+    let names: Vec<String> = vars.0.iter().map(|v| v.0.clone()).collect(); let m = check(src, &names); if !m.is_empty() { return m; }
+    match eval(src, vars) { Err(e) if e.contains(GODOT) => e, _ => String::new() }
+}
+/// Marks the errors that are Godot type rules (always wrong, whatever the values).
+const GODOT: &str = "in Godot";
+const NO_LEN: &str = "len() does not work in Godot's expressions";
+fn kind(v: &V) -> &'static str { match v { V::Null => "null", V::Bool(_) => "a bool", V::Int(_) | V::Float(_) => "a number", V::Str(_) => "text" } }
 
 pub fn add(a: &V, b: &V) -> Result<V, String> {
     Ok(match (a, b) {
-        (V::Str(_), _) | (_, V::Str(_)) => { let mut s = a.display(); let _ = write!(s, "{}", b.display()); V::Str(s) }
+        (V::Str(x), V::Str(y)) => { let mut s = x.clone(); let _ = write!(s, "{y}"); V::Str(s) }
+        (V::Str(_), _) | (_, V::Str(_)) => return Err(format!("cannot add {} and {} {GODOT}: wrap the other one in str(), e.g. \"Gold: \" + str(gold)", kind(a), kind(b))),
         (V::Int(x), V::Int(y)) => V::Int(x.checked_add(*y).ok_or("integer overflow")?),
         _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() + b.num().unwrap()),
-        _ => return Err(format!("cannot add {} and {}", a.json(), b.json())),
+        _ => return Err(format!("cannot add {} and {} {GODOT}: use int() to turn a bool into a number", kind(a), kind(b))),
     })
 }
 pub fn sub(a: &V, b: &V) -> Result<V, String> {
     Ok(match (a, b) {
         (V::Int(x), V::Int(y)) => V::Int(x.checked_sub(*y).ok_or("integer overflow")?),
         _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() - b.num().unwrap()),
-        _ => return Err(format!("cannot subtract {} and {}", a.json(), b.json())),
+        _ => return Err(format!("cannot subtract {} and {} {GODOT}", kind(a), kind(b))),
     })
+}
+/// Godot refuses == / != between text and numbers or bools, and between bools and numbers (null compares with anything).
+fn eq_ok(a: &V, b: &V) -> Result<(), String> {
+    if matches!(a, V::Null) || matches!(b, V::Null) || kind(a) == kind(b) { return Ok(()); }
+    Err(format!("cannot compare {} with {} {GODOT}: convert one side first, e.g. str(x), int(x) or x == true", kind(a), kind(b)))
 }
 fn eq(a: &V, b: &V) -> bool {
     match (a, b) { (V::Str(x), V::Str(y)) => x == y, (V::Null, V::Null) => true, (V::Bool(x), V::Bool(y)) => x == y, _ => match (a.num(), b.num()) { (Some(x), Some(y)) => x == y, _ => false } }
 }
 fn bin(op: &str, a: V, b: V) -> Result<V, String> {
-    let nums = |a: &V, b: &V| -> Result<(f64, f64), String> { if a.is_num() && b.is_num() { Ok((a.num().unwrap(), b.num().unwrap())) } else { Err(format!("'{op}' needs numbers, got {} and {}", a.json(), b.json())) } };
+    let nums = |a: &V, b: &V| -> Result<(f64, f64), String> { if a.is_num() && b.is_num() { Ok((a.num().unwrap(), b.num().unwrap())) } else { Err(format!("'{op}' needs numbers, got {} and {} {GODOT}", kind(a), kind(b))) } };
     Ok(match op {
         "+" => add(&a, &b)?, "-" => sub(&a, &b)?,
         "*" => match (&a, &b) { (V::Int(x), V::Int(y)) => V::Int(x.checked_mul(*y).ok_or("integer overflow")?), _ => { let (x, y) = nums(&a, &b)?; V::Float(x * y) } },
         "/" => match (&a, &b) { (V::Int(_), V::Int(0)) => return Err("division by zero".into()), (V::Int(x), V::Int(y)) => V::Int(x / y), _ => { let (x, y) = nums(&a, &b)?; V::Float(x / y) } },
-        "%" => match (&a, &b) { (V::Int(_), V::Int(0)) => return Err("division by zero".into()), (V::Int(x), V::Int(y)) => V::Int(x % y), _ => { let (x, y) = nums(&a, &b)?; V::Float(x % y) } },
-        "==" => V::Bool(eq(&a, &b)), "!=" => V::Bool(!eq(&a, &b)),
+        "%" => match (&a, &b) { (V::Int(_), V::Int(0)) => return Err("division by zero".into()), (V::Int(x), V::Int(y)) => V::Int(x % y), _ => return Err(format!("'%' needs two whole numbers {GODOT}: use int() on both sides")) },
+        "==" => { eq_ok(&a, &b)?; V::Bool(eq(&a, &b)) } "!=" => { eq_ok(&a, &b)?; V::Bool(!eq(&a, &b)) }
         "<" | ">" | "<=" | ">=" => {
-            let ord = match (&a, &b) { (V::Str(x), V::Str(y)) => x.cmp(y) as i32 as f64, _ => { let (x, y) = nums(&a, &b)?; if x < y { -1.0 } else if x > y { 1.0 } else { 0.0 } } };
+            let ord = match (&a, &b) { (V::Str(x), V::Str(y)) => x.cmp(y) as i32 as f64, (V::Bool(x), V::Bool(y)) => x.cmp(y) as i32 as f64, _ => { let (x, y) = nums(&a, &b)?; if x < y { -1.0 } else if x > y { 1.0 } else { 0.0 } } };
             V::Bool(match op { "<" => ord < 0.0, ">" => ord > 0.0, "<=" => ord <= 0.0, _ => ord >= 0.0 })
         }
         _ => return Err(format!("bad operator {op}")),
     })
 }
 fn call(f: &str, a: &[V]) -> Result<V, String> {
-    let n = |i: usize| -> Result<f64, String> { a.get(i).and_then(|v| v.num()).ok_or_else(|| format!("{f}() needs a number argument")) };
+    let n = |i: usize| -> Result<f64, String> { a.get(i).filter(|v| v.is_num()).and_then(|v| v.num()).ok_or_else(|| format!("{f}() needs a number argument {GODOT}")) };
     let keep_int = a.iter().all(|v| matches!(v, V::Int(_)));
     let wrap = |x: f64| if keep_int { V::Int(x as i64) } else { V::Float(x) };
     Ok(match f {
         "abs" => wrap(n(0)?.abs()), "min" => wrap(n(0)?.min(n(1)?)), "max" => wrap(n(0)?.max(n(1)?)), "clamp" => wrap(n(0)?.clamp(n(1)?, n(2)?.max(n(1)?))),
         "floor" => V::Int(n(0)?.floor() as i64), "ceil" => V::Int(n(0)?.ceil() as i64), "round" => V::Int(n(0)?.round() as i64),
-        "int" => match a.first() { Some(V::Str(s)) => V::Int(s.trim().parse::<f64>().unwrap_or(0.0) as i64), _ => V::Int(n(0)? as i64) },
-        "float" => match a.first() { Some(V::Str(s)) => V::Float(s.trim().parse().unwrap_or(0.0)), _ => V::Float(n(0)?) },
+        "int" => match a.first() { Some(V::Str(s)) => V::Int(s.trim().parse::<f64>().unwrap_or(0.0) as i64), Some(V::Bool(b)) => V::Int(*b as i64), _ => V::Int(n(0)? as i64) },
+        "float" => match a.first() { Some(V::Str(s)) => V::Float(s.trim().parse().unwrap_or(0.0)), Some(V::Bool(b)) => V::Float(*b as u8 as f64), _ => V::Float(n(0)?) },
         "str" => V::Str(a.first().map(|v| v.display()).unwrap_or_default()),
-        "len" => match a.first() { Some(V::Str(s)) => V::Int(s.chars().count() as i64), _ => return Err("len() needs a string".into()) },
+        "len" => return Err(NO_LEN.into()),
         _ => return Err(format!("unknown function '{f}'")),
     })
 }
@@ -172,10 +188,11 @@ pub fn eval_ex(e: &Ex, vars: &Vars) -> Result<V, String> {
     Ok(match e {
         Ex::Lit(v) => v.clone(),
         Ex::Var(n) => vars.get(n).cloned().ok_or_else(|| format!("unknown variable '{n}'"))?,
-        Ex::Neg(a) => match eval_ex(a, vars)? { V::Int(i) => V::Int(-i), V::Float(f) => V::Float(-f), o => return Err(format!("cannot negate {}", o.json())) },
+        Ex::Neg(a) => match eval_ex(a, vars)? { V::Int(i) => V::Int(-i), V::Float(f) => V::Float(-f), o => return Err(format!("cannot negate {} {GODOT}", kind(&o))) },
         Ex::Not(a) => V::Bool(!eval_ex(a, vars)?.truthy()),
-        Ex::Bin("&&", a, b) => V::Bool(eval_ex(a, vars)?.truthy() && eval_ex(b, vars)?.truthy()),
-        Ex::Bin("||", a, b) => V::Bool(eval_ex(a, vars)?.truthy() || eval_ex(b, vars)?.truthy()),
+        // Godot's Expression evaluates both sides of and / or (an error on either side fails the whole expression)
+        Ex::Bin("&&", a, b) => { let (x, y) = (eval_ex(a, vars)?, eval_ex(b, vars)?); V::Bool(x.truthy() && y.truthy()) }
+        Ex::Bin("||", a, b) => { let (x, y) = (eval_ex(a, vars)?, eval_ex(b, vars)?); V::Bool(x.truthy() || y.truthy()) }
         Ex::Bin(op, a, b) => bin(op, eval_ex(a, vars)?, eval_ex(b, vars)?)?,
         Ex::Call(f, a) => { let args: Result<Vec<V>, String> = a.iter().map(|x| eval_ex(x, vars)).collect(); call(f, &args?)? }
     })
@@ -188,8 +205,14 @@ mod tests {
     fn vars() -> Vars { Vars(vec![("gold".into(), V::Int(10)), ("has_pass".into(), V::Bool(false)), ("name".into(), V::Str("Brom".into())), ("x".into(), V::Float(1.5))]) }
     fn ev(s: &str) -> V { eval(s, &vars()).unwrap() }
     #[test] fn arithmetic_and_precedence() { assert_eq!(ev("1 + 2 * 3"), V::Int(7)); assert_eq!(ev("(1 + 2) * 3"), V::Int(9)); assert_eq!(ev("7 / 2"), V::Int(3)); assert_eq!(ev("7 / 2.0"), V::Float(3.5)); assert_eq!(ev("-gold + 4"), V::Int(-6)); assert_eq!(ev("7 % 4"), V::Int(3)); }
-    #[test] fn logic() { assert_eq!(ev("gold >= 5 and not has_pass"), V::Bool(true)); assert_eq!(ev("gold < 5 or has_pass"), V::Bool(false)); assert_eq!(ev("gold >= 5 && !has_pass"), V::Bool(true)); assert_eq!(ev("true or 1/0"), V::Bool(true)); }
-    #[test] fn strings() { assert_eq!(ev("name + '!'"), V::Str("Brom!".into())); assert_eq!(ev("name == \"Brom\""), V::Bool(true)); assert_eq!(ev("\"a\\\"b\""), V::Str("a\"b".into())); assert_eq!(ev("'x' + gold"), V::Str("x10".into())); assert_eq!(ev("len(name)"), V::Int(4)); }
+    #[test] fn logic() { assert_eq!(ev("gold >= 5 and not has_pass"), V::Bool(true)); assert_eq!(ev("gold < 5 or has_pass"), V::Bool(false)); assert_eq!(ev("gold >= 5 && !has_pass"), V::Bool(true)); assert!(eval("true or 1/0", &vars()).is_err()); assert!(eval("gold == 0 or 10 / (gold - 10) > 2", &vars()).is_err()); }
+    #[test] fn strings() { assert_eq!(ev("name + '!'"), V::Str("Brom!".into())); assert_eq!(ev("name == \"Brom\""), V::Bool(true)); assert_eq!(ev("\"a\\\"b\""), V::Str("a\"b".into())); assert_eq!(ev("'x' + str(gold)"), V::Str("x10".into())); }
+    /// What Godot's Expression rejects (checked in Godot 4.7) is an error here too, and `check_typed` reports it.
+    #[test] fn godot_type_rules() {
+        for e in ["'x' + gold", "name + 1", "has_pass == 1", "has_pass > 0", "1 + has_pass", "name == 1", "name != 1", "-has_pass", "gold % 2.0", "x % 2", "len(name)", "abs(has_pass)", "min(name, 1)"] {
+            assert!(eval(e, &vars()).is_err(), "{e}"); assert!(!check_typed(e, &vars()).is_empty(), "{e}"); }
+        for e in ["has_pass == true", "true < false", "gold == 10.0", "name + '!'", "str(x) + name", "int(has_pass) + 1", "not name", "gold / 0"] { assert_eq!(check_typed(e, &vars()), "", "{e}"); }
+    }
     #[test] fn functions() { assert_eq!(ev("max(gold, 20)"), V::Int(20)); assert_eq!(ev("clamp(gold, 0, 5)"), V::Int(5)); assert_eq!(ev("round(x)"), V::Int(2)); assert_eq!(ev("int(\"42\")"), V::Int(42)); }
     #[test] fn errors() { assert!(eval("1 +", &vars()).is_err()); assert!(eval("1/0", &vars()).is_err()); assert!(eval("nope", &vars()).is_err()); assert!(eval("foo(1)", &vars()).is_err()); assert!(eval("1 2", &vars()).is_err()); }
     #[test] fn checking() { let n = vec!["gold".to_string()]; assert_eq!(check("gold > 1", &n), ""); assert_eq!(check("", &n), "empty"); assert!(check("zzz > 1", &n).contains("unknown variable")); assert!(!check("gold >", &n).is_empty()); assert_eq!(check("\"coins\"", &n), ""); }

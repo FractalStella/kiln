@@ -202,8 +202,25 @@ impl BuildScene {
     /// A copy with every modifier applied (for exports), or None when no object has one that applies.
     pub fn with_modifiers(&self, render: bool) -> Option<BuildScene> {
         if !self.objects.iter().any(|o| sig(o, render, false) != 0) { return None; }
-        let mut s = self.clone(); for o in s.objects.iter_mut() { if sig(o, render, false) != 0 { let d = shown(o, render, false).into_owned(); *o = d; } } Some(s)
+        let mut s = self.clone(); for o in s.objects.iter_mut() { if sig(o, render, false) != 0 { let d = with_morphs(o, render).0; *o = d; } } Some(s)
     }
+    /// Names of objects whose shape keys cannot go through their modifier stack (they export baked at their current weights).
+    pub fn morphs_lost(&self, render: bool) -> Vec<String> { self.objects.iter().filter(|o| sig(o, render, false) != 0 && o.morphs.iter().any(|k| k.verts.len() == o.mesh.verts.len())).filter(|o| !with_morphs(o, render).1).map(|o| o.name.clone()).collect() }
+}
+/// `o` with its modifiers applied for export, keeping shape keys: each key's shape goes through the same stack. When a key's result
+/// has a different topology (position-dependent modifiers such as Weld or Decimate), all keys are baked at their weights instead; `.1` = keys kept.
+pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
+    let keys: Vec<&Morph> = o.morphs.iter().filter(|k| k.verts.len() == o.mesh.verts.len()).collect();
+    if keys.is_empty() { return (shown(o, render, false).into_owned(), true); }
+    let mods = active(o, render, false); let (m, smooth) = evaluate(&o.mesh, &mods, render);
+    let mut out = vec![];
+    for k in &keys { let mut b = (*o.mesh).clone(); b.verts = k.verts.clone(); let (km, _) = evaluate(&b, &mods, render);
+        if km.verts.len() != m.verts.len() || km.faces.len() != m.faces.len() || km.faces.iter().zip(&m.faces).any(|(a, b)| a.v != b.v) { return (shown(o, render, false).into_owned(), false); }
+        out.push(Morph { name: k.name.clone(), weight: k.weight, verts: km.verts }); }
+    let skin = o.valid_skin().map(|s| { let (j, w) = transfer_weights_ex(&o.mesh.verts, &s.j, &s.w, &m.verts, false); Skin { joints: s.joints.clone(), ibm: s.ibm.clone(), j, w } });
+    let mut d = o.clone_light(); d.mesh = Arc::new(m); d.skin = skin; d.morphs = out; d.mods.clear();
+    if let Some(a) = smooth { d.smooth = true; d.smooth_cos = Some(a.clamp(0.0, 180.0).to_radians().cos()); }
+    (d, true)
 }
 /// Bake one modifier (`idx`) into the base mesh and remove it (Blender's Apply). `None` = the whole viewport stack.
 pub fn apply(o: &mut Object, idx: Option<usize>) -> Result<(), String> {
@@ -232,6 +249,8 @@ mod tests {
         let j = serde_json::to_string(&s.objects[0]).unwrap(); let o: Object = serde_json::from_str(&j).unwrap(); assert_eq!(o.mods, s.objects[0].mods);
         let old: Object = serde_json::from_str(&j.replace(",\"mods\":", ",\"x_mods\":")).unwrap(); assert!(old.mods.is_empty(), "older files load");
         let e = s.with_modifiers(true).unwrap(); assert_eq!(e.objects[0].mesh.verts.len(), 12); assert!(e.objects[0].mods.is_empty());
+        { let mut t = s.clone(); let v: Vec<P3> = t.objects[0].mesh.verts.iter().map(|p| [p[0], p[1] * 2.0, p[2]]).collect(); t.objects[0].morphs.push(Morph { name: "Tall".into(), weight: 0.0, verts: v });
+          let e = t.with_modifiers(true).unwrap(); let o = &e.objects[0]; assert_eq!(o.morphs.len(), 1, "shape key kept through Mirror"); assert_eq!(o.morphs[0].verts.len(), o.mesh.verts.len()); assert!(t.morphs_lost(true).is_empty()); }
         let o = s.obj_mut(id).unwrap(); apply(o, Some(0)).unwrap(); assert!(o.mods.is_empty()); assert_eq!(o.mesh.verts.len(), 12);
     }
 }

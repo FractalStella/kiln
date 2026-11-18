@@ -90,10 +90,13 @@ fn raster(fx: &Effect, sim: &Sim, looks: &[Vec<u8>], custom: Option<&(u32, u32, 
     acc.chunks_exact(4).flat_map(|c| { let a = c[3].clamp(0.0, 1.0); let k = if a > 0.0 { 1.0 / a } else { 0.0 }; [((c[0] * k).min(1.0) * 255.0) as u8, ((c[1] * k).min(1.0) * 255.0) as u8, ((c[2] * k).min(1.0) * 255.0) as u8, (a * 255.0) as u8] }).collect()
 }
 
+/// The full Fire preset (two emitters) for the Godot export check.
+#[cfg(test)] pub fn sample_effect() -> Effect { Effect { name: "Fire".into(), emitters: preset("Fire"), duration: 2.0, bg: 0 } }
 /// The Godot scene: one `CPUParticles2D` per emitter under a `Node2D`, with a texture each.
 pub fn godot_scene(fx: &Effect, name: &str) -> String {
     let live: Vec<(usize, &Emitter)> = fx.emitters.iter().enumerate().filter(|(_, e)| e.on).collect();
-    let mut s = format!("[gd_scene load_steps={} format=3]\n\n", live.len() * 4 + 1); let mut nodes = format!("[node name=\"{}\" type=\"Node2D\"]\n\n", if name.is_empty() { "Effect" } else { name });
+    // Godot wants every ext_resource before the first sub_resource
+    let mut s = format!("[gd_scene load_steps={} format=3]\n\n", live.len() * 4 + 1); let mut subs = String::new(); let mut nodes = format!("[node name=\"{}\" type=\"Node2D\"]\n\n", if name.is_empty() { "Effect" } else { name });
     for (k, (i, e)) in live.iter().enumerate() {
         s += &format!("[ext_resource type=\"Texture2D\" path=\"res://{name}_{i}.png\" id=\"t{k}\"]\n");
         let c: Vec<String> = e.colors.iter().flat_map(|c| c.iter().map(|v| format!("{:.3}", *v as f32 / 255.0))).collect(); let big = e.size[0].max(e.size[1]).max(0.01);
@@ -103,11 +106,11 @@ pub fn godot_scene(fx: &Effect, name: &str) -> String {
         let dir = e.angle.to_radians();
         nodes += &format!("position = Vector2({:.1}, {:.1})\namount = {}\nlifetime = {:.3}\n{}texture = ExtResource(\"t{k}\")\n{}direction = Vector2({:.3}, {:.3})\nspread = {:.1}\ngravity = Vector2({:.1}, {:.1})\ninitial_velocity_min = {:.1}\ninitial_velocity_max = {:.1}\ndamping_min = {:.1}\ndamping_max = {:.1}\nangular_velocity_min = {:.1}\nangular_velocity_max = {:.1}\nangle_min = -180.0\nangle_max = 180.0\nscale_amount_min = {:.3}\nscale_amount_max = {:.3}\nscale_amount_curve = SubResource(\"c{k}\")\ncolor_ramp = SubResource(\"g{k}\")\n\n",
             e.offset[0], e.offset[1], ((e.rate * life).ceil() as u32 + e.burst).max(1), life, if e.rate <= 0.0 && e.burst > 0 { "explosiveness = 1.0\n" } else { "" }, shape, dir.cos(), -dir.sin(), e.spread * 0.5, e.gravity[0], e.gravity[1], e.speed[0], e.speed[1], e.drag * (e.speed[0] + e.speed[1]) * 0.5, e.drag * (e.speed[0] + e.speed[1]) * 0.5, e.spin[0], e.spin[1], big * 2.0 / TEX as f32, big * 2.0 / TEX as f32);
-        s += &format!("\n[sub_resource type=\"Gradient\" id=\"g{k}\"]\noffsets = PackedFloat32Array(0, 0.5, 1)\ncolors = PackedColorArray({})\n", c.join(", "));
-        s += &format!("\n[sub_resource type=\"Curve\" id=\"c{k}\"]\n_data = [Vector2(0, {:.3}), 0.0, 0.0, 0, 0, Vector2(1, {:.3}), 0.0, 0.0, 0, 0]\npoint_count = 2\n", e.size[0] / big, e.size[1] / big);
-        if e.additive { s += &format!("\n[sub_resource type=\"CanvasItemMaterial\" id=\"m{k}\"]\nblend_mode = 1\n"); }
+        subs += &format!("\n[sub_resource type=\"Gradient\" id=\"g{k}\"]\noffsets = PackedFloat32Array(0, 0.5, 1)\ncolors = PackedColorArray({})\n", c.join(", "));
+        subs += &format!("\n[sub_resource type=\"Curve\" id=\"c{k}\"]\n_data = [Vector2(0, {:.3}), 0.0, 0.0, 0, 0, Vector2(1, {:.3}), 0.0, 0.0, 0, 0]\npoint_count = 2\n", e.size[0] / big, e.size[1] / big);
+        if e.additive { subs += &format!("\n[sub_resource type=\"CanvasItemMaterial\" id=\"m{k}\"]\nblend_mode = 1\n"); }
     }
-    s + "\n" + &nodes
+    s + &subs + "\n" + &nodes
 }
 
 pub struct Particles { fx: Effect, seen: Effect, rev: u64, sim: Sim, cur: usize, playing: bool, speed: f32, zoom: f32, looks: Vec<Vec<u8>>, texs: HashMap<u8, egui::TextureHandle>, custom: Option<(u32, u32, Vec<u8>)>, custom_png: Vec<u8>, frames: u32, todo: Vec<&'static str>, /** preset gallery pictures */ thumbs: Vec<egui::TextureHandle> }

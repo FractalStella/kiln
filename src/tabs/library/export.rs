@@ -10,9 +10,9 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{atomic:
 pub struct ExportOpts {
     pub png: bool, pub sheet: bool, pub frames: bool, pub gif: bool, pub apng: bool, pub mp4: bool, pub webm: bool, pub fps: f32, pub anim_shader: bool, pub materials: bool, pub level: bool,
     /// Sprite sheet is `grid x grid` frames of `frame_px` pixels covering `seconds` of the loop.
-    pub grid: u32, pub frame_px: u32, pub seconds: f32, pub res: String,
+    pub grid: u32, pub frame_px: u32, pub seconds: f32, /** Godot path of the export folder; empty = worked out from the folder (`export::res_path`) */ pub res: String,
 }
-impl Default for ExportOpts { fn default() -> Self { ExportOpts { png: true, sheet: true, frames: false, gif: false, apng: false, mp4: false, webm: false, fps: 12.0, anim_shader: true, materials: true, level: true, grid: 4, frame_px: 128, seconds: 2.0, res: "res://assets".into() } } }
+impl Default for ExportOpts { fn default() -> Self { ExportOpts { png: true, sheet: true, frames: false, gif: false, apng: false, mp4: false, webm: false, fps: 12.0, anim_shader: true, materials: true, level: true, grid: 4, frame_px: 128, seconds: 2.0, res: String::new() } } }
 impl ExportOpts {
     /// Only PNGs.
     pub fn png_only() -> Self { ExportOpts { sheet: false, frames: false, anim_shader: false, materials: false, level: false, ..Default::default() } }
@@ -58,8 +58,9 @@ pub fn material_tres(m: &Material, res: &str, tex: Option<&str>, shader: Option<
     s += "[resource]\n"; s += &format!("resource_name = \"{}\"\nalbedo_color = {}\n", m.name.replace('"', "'"), f3(m.color));
     if tex.is_some() { s += "albedo_texture = ExtResource(\"1\")\ntexture_filter = 0\n"; }
     s += &format!("roughness = {:.3}\nmetallic = {:.3}\n", m.roughness, m.metallic);
-    match m.alpha { AlphaMode::Opaque => {} AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff), AlphaMode::Blend => s += "transparency = 1\n" }
+    match m.alpha { AlphaMode::Opaque => {} AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff), AlphaMode::Blend => s += "transparency = 4\n" }   // ALPHA_DEPTH_PRE_PASS, as Godot's glTF import does
     if m.double_sided { s += "cull_mode = 2\n"; } if m.unlit { s += "shading_mode = 0\n"; }
+    s += "vertex_color_use_as_albedo = true\n";   // Kiln meshes always carry vertex colours (white when unpainted)
     if m.emissive.iter().any(|v| *v > 0.0) { s += &format!("emission_enabled = true\nemission = {}\nemission_energy_multiplier = {:.3}\n", f3(m.emissive), m.emissive_strength); }
     s
 }
@@ -88,14 +89,17 @@ impl Plan {
     fn ensure_material(&mut self, mid: MatId) -> Option<String> {
         if !self.mat_done.insert(mid) { return None; }
         let m = self.scene.mat(mid)?.clone(); let tex = m.tex.and_then(|t| self.ensure_tex(t));
-        let sh = m.tex.and_then(|t| self.ensure_shader(t));
-        if let Some(pl) = crate::unity::pipeline() {   // a data file: Kiln's editor scripts turn it into a .mat beside it
+        if let Some(pl) = crate::unity::pipeline() { let sh = m.tex.and_then(|t| self.ensure_shader(t));   // a data file: Kiln's editor scripts turn it into a .mat beside it
             let props = m.tex.and_then(|t| self.anims.get(&t)).map_or(vec![], |g| glb::anim_props(g)); let (t, s) = (tex.as_ref().map(|p| format!("../{p}")), sh.as_ref().map(|(p, _, _)| format!("../{p}")));
             let d = serde_json::json!({"kind": "material", "name": slug(&m.name), "pipeline": pl.key(), "materials": [glb::unity_material(&m, t.as_deref(), s.as_deref(), props)]});
             return Some(self.push(format!("materials/{}.kiln.json", slug(&m.name)), Gen::Text(serde_json::to_string_pretty(&d).unwrap_or_default())));
         }
-        let txt = material_tres(&m, &self.o.res, tex.as_deref(), sh.as_ref().map(|(p, c, r)| (p.as_str(), *c, *r)));
-        Some(self.push(format!("materials/{}.tres", slug(&m.name)), Gen::Text(txt)))
+        // the same writer as the 3D bundle: SHADERS-tab shaders, animated textures with the material's look, engine settings and links
+        let (_, shaders) = crate::tabs::shaders::published_shaders(); let stem = self.uniq(format!("materials/{}.tres", slug(&m.name)));
+        let shared = Shared { textures: self.textures.to_vec(), next_id: 0 }; let s = stem.trim_start_matches("materials/").trim_end_matches(".tres").to_string();
+        let (txt, extra) = glb::material_godot(&m, &shared, &shaders, &self.o.res, tex.as_deref(), &s, m.tex.and_then(|t| self.anims.get(&t)).map(|g| &**g));
+        for (n, b) in extra { if self.used.contains(&n) { continue; } self.push(n, Gen::Bytes(Arc::new(b))); }
+        self.entries.push(Entry { path: stem.clone(), src: Gen::Text(txt) }); Some(stem)
     }
     /// Add one library item (honouring the option toggles for the extras that ride along).
     pub fn add_item(&mut self, it: &Item, files: &[FileAsset]) {
@@ -179,7 +183,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
     })
 }
 
-fn write(root: &Path, rel: &str, bytes: &[u8]) -> std::io::Result<()> { let p = root.join(rel); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) }
+fn write(root: &Path, rel: &str, bytes: &[u8]) -> std::io::Result<()> { let p = root.join(rel); if rel.ends_with(".import") && p.exists() { return Ok(()); } if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) }
 
 pub struct Report { pub files: usize, pub errors: Vec<String>, pub dir: PathBuf }
 
@@ -227,12 +231,12 @@ mod tests {
         assert!(paths.iter().any(|p| p.starts_with("levels/")));
     }
     #[test] fn run_writes_files_and_index() {
-        let (s, sc, an, items) = setup(); let mut o = ExportOpts::default(); o.sheet = false; o.frames = false;
+        let (s, sc, an, items) = setup(); let mut o = ExportOpts::default(); o.sheet = false; o.frames = false; o.res = "res://assets".into();
         let mut p = Plan::new(&s, &sc, &an, o); for it in &items { p.add_item(it, &[]); } p.add_level();
         let dir = std::env::temp_dir().join(format!("kiln_lib_test_{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir);
         for e in &p.entries { if e.src.needs_gpu() { continue; } let g = generate(&e.src, None, &p.scene, &p.textures).unwrap(); assert!(!g.is_empty(), "{}", e.path); for (suffix, b) in g { assert!(!b.is_empty()); let rel = if suffix.is_empty() { e.path.clone() } else { format!("{}/{}", e.path, suffix) }; write(&dir, &rel, &b).unwrap(); } }
         assert!(dir.join("models/Crate.glb").exists() && dir.join("materials/wall_mat.tres").exists() && dir.join("textures/Brick_wall.png").exists());
-        let tres = std::fs::read_to_string(dir.join("materials/wall_mat.tres")).unwrap(); assert!(tres.contains("ShaderMaterial") && tres.contains("res://assets/shaders/Brick_wall_anim.gdshader"), "{tres}");
+        let tres = std::fs::read_to_string(dir.join("materials/wall_mat.tres")).unwrap(); assert!(tres.contains("ShaderMaterial") && tres.contains("res://assets/shaders/wall_mat_anim.gdshader") && tres.contains("alpha_cutoff"), "{tres}");
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test] fn tres_variants() {

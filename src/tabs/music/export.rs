@@ -41,6 +41,9 @@ pub fn encode_wav(channels: &[Vec<f32>], sr: u32, loop_: Option<(u32, u32)>, bit
     if data_len & 1 == 1 { o.push(0); }
     if let Some((s, e)) = loop_ {
         o.extend(b"smpl"); o.extend(60u32.to_le_bytes());
+        // `e` is the last sample of the loop (inclusive, as the smpl spec has it), but Godot's importer takes the stored end as the
+        // first sample after the loop and would drop one: store one past it (verified in Godot 4.7: AudioStreamWAV.loop_end = stored value)
+        let e = (e + 1).min(n as u32);
         for v in [0u32, 0, (1e9 / sr as f64).round() as u32, 60, 0, 0, 0, 1, 0, 0, 0, s, e, 0, 0] { o.extend(v.to_le_bytes()); }
     }
     o
@@ -136,7 +139,7 @@ mod tests {
         assert_eq!(u16::from_le_bytes(w[22..24].try_into().unwrap()), 2); assert_eq!(u32::from_le_bytes(w[24..28].try_into().unwrap()), 48000); assert_eq!(u32::from_le_bytes(w[40..44].try_into().unwrap()), 400);
         assert_eq!(i16::from_le_bytes(w[44..46].try_into().unwrap()), 16384); assert_eq!(i16::from_le_bytes(w[46..48].try_into().unwrap()), -16384);
         let sm = 44 + 400; assert_eq!(&w[sm..sm + 4], b"smpl"); assert_eq!(u32::from_le_bytes(w[sm + 4..sm + 8].try_into().unwrap()), 60);
-        assert_eq!(u32::from_le_bytes(w[sm + 8 + 44..sm + 8 + 48].try_into().unwrap()), 10); assert_eq!(u32::from_le_bytes(w[sm + 8 + 48..sm + 8 + 52].try_into().unwrap()), 99);
+        assert_eq!(u32::from_le_bytes(w[sm + 8 + 44..sm + 8 + 48].try_into().unwrap()), 10); assert_eq!(u32::from_le_bytes(w[sm + 8 + 48..sm + 8 + 52].try_into().unwrap()), 100);
     }
 
     // minimal SMF reader for round-trip checks
