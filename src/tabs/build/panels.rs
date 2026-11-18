@@ -650,5 +650,17 @@ impl Tab for BuildTab {
         for (l, id) in [("Four views", "quad"), ("Frame selection", "frame"), ("History", "history"), ("UV editor", "uv"), ("Isolate selection", "isolate"), ("Undo", "undo"), ("Redo", "redo"), ("Rename", "rename"), ("Toggle wireframe", "wire"), ("Toggle snap", "snap"), ("Recalculate normals", "recalc"), ("Fill", "fill"), ("Bridge edge loops", "bridge"), ("Dissolve", "dissolve")] { v.push((l.to_string(), id.to_string())); } v
     }
     fn run_command(&mut self, id: &str) { self.pending = Some(id.to_string()); }
-    fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
+    fn test_scenario(&mut self, cx: &mut TabCtx) {
+        // demo stages for videos (dev only): KILN_SHOT_STEP = gen (generator window) | built (a generated dungeon) | door (dungeon + door tool)
+        if self.kind == Kind::Level && let Ok(step) = crate::dev_env("KILN_SHOT_STEP") {
+            let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g; self.ensure_defaults(scene, cx);
+            self.lgen.seed = 11; self.lgen.w = 30; self.lgen.h = 30; self.lgen.rooms = 7; self.lgen.ceiling = false;
+            if step == "gen" { self.lgen.open = true; return; }
+            self.build_generated(scene); self.sel.set_objs(vec![], scene);
+            if step == "built1" { if self.quad { self.toggle_quad(); } self.cam.yaw = 0.6; self.cam.pitch = 0.75; self.cam.dist *= 0.62; }
+            if step == "door" { self.set_tool(Tool::Opening); } else if step == "path" { self.set_tool(Tool::Path); }
+            return;
+        }
+        self.scenario(cx);
+    }
 }

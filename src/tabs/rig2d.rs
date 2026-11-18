@@ -714,6 +714,29 @@ impl Tab for Rig2d {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         if crate::dev_env("KILN_EXT").is_ok() { let px: Vec<u8> = (0..64 * 64).flat_map(|i| { let on = ((i % 64) / 16 + (i / 64) / 16) % 2 == 0; if on { [230, 80, 60, 255] } else { [250, 220, 90, 255] } }).collect(); cx.shared.add_texture("scenario_checker", 64, 64, px); self.ext_ui.shared = cx.shared.textures.clone(); }
+        if let Ok(f) = crate::dev_env("KILN_SHOT_FILE") { self.shot_steps(std::path::Path::new(&f)); return; }
         self.scenario();
+    }
+}
+impl Rig2d {
+    /// Screenshot stages for demos (dev only): KILN_SHOT_FILE = a layered file, KILN_SHOT_STEP = open | bones | anim | export.
+    fn shot_steps(&mut self, f: &std::path::Path) {
+        let Ok(imp) = import::open(f, &self.opts) else { return }; let doc = Doc::from_import(&self.gpu, imp); self.undo.clear(); self.undo.push(doc.snapshot());
+        self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; bump_rev(); self.refresh_pose();
+        let step = crate::dev_env("KILN_SHOT_STEP").unwrap_or_default(); if step == "open" { return; }
+        let id = |s: &Self, n: &str| s.doc.as_ref().and_then(|d| d.nodes.iter().position(|x| x.name == n));
+        let (w, h) = self.doc.as_ref().map_or((900.0, 1300.0), |d| (d.width as f32, d.height as f32)); let p = |x: f32, y: f32| [x - w * 0.5, y - h * 0.5];
+        self.create_bone(p(450.0, 900.0), p(450.0, 560.0), None); let Sel::Bone(body) = self.sel else { return };
+        self.create_bone(p(450.0, 560.0), p(450.0, 170.0), Some(body)); let Sel::Bone(head) = self.sel else { return };
+        self.create_bone(p(215.0, 580.0), p(215.0, 850.0), Some(body)); let Sel::Bone(al) = self.sel else { return };
+        self.create_bone(p(685.0, 580.0), p(685.0, 850.0), Some(body)); let Sel::Bone(ar) = self.sel else { return };
+        for (n, b) in [("head", head), ("arm left", al), ("arm right", ar), ("body", body), ("leg left", body), ("leg right", body)] { if let Some(i) = id(self, n) && let Some(d) = self.doc.as_mut() { d.auto_bind(i, &[b], 2.0); } }
+        self.refresh_pose(); self.sel = Sel::Bone(head);
+        if step == "bones" { self.commit(); return; }
+        self.set_mode(Mode::Animate);
+        for (t, hr, a) in [(0.0, 0.0, 0.0), (0.5, 12.0, -35.0), (1.0, -10.0, 25.0), (1.5, 0.0, 0.0)] { self.t = t; self.refresh_pose(); self.set_chan(Target::Bone(head), Chan::Rot, hr); self.set_chan(Target::Bone(al), Chan::Rot, a); self.set_chan(Target::Bone(ar), Chan::Rot, -a); }
+        self.t = 0.5; self.sel = Sel::Bone(head); self.commit(); self.dirty = true; self.refresh_pose();
+        if let Some(t) = crate::dev_env("KILN_SHOT_T").ok().and_then(|v| v.parse::<f32>().ok()) { self.t = t; self.refresh_pose(); }
+        if step == "export" { self.ex.open = true; }
     }
 }

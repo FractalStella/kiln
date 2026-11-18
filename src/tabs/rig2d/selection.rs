@@ -257,8 +257,8 @@ impl Rig2d {
     /// Delete key (canvas, trees, lists): keys win while the timeline is hovered (or the pointer is off the scene); otherwise the whole selection.
     pub(super) fn delete_pressed(&mut self) {
         // over the timeline Del only ever deletes keys (effect keys are handled by fx_tracks in the same frame): never the selected layers
-        if self.multi.tl_hover { if !self.x.ksel.is_empty() { self.delete_key(); } return; }
-        if !self.x.ksel.is_empty() && !self.multi.scene_hover { self.delete_key(); return; }
+        if self.multi.tl_hover { if !self.x.ksel.is_empty() || !self.x.frames.is_empty() { self.delete_key(); } return; }
+        if (!self.x.ksel.is_empty() || !self.x.frames.is_empty()) && !self.multi.scene_hover { self.delete_key(); return; }
         self.request_delete();
     }
     pub(super) fn request_delete(&mut self) {

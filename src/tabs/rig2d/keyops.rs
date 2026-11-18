@@ -20,6 +20,28 @@ pub fn select_all(a: &Anim, targets: &[Target]) -> Vec<KSel> {
     for &tg in targets { let Some(tr) = track_of(a, tg) else { continue }; for ch in CH { match ch { Some(c) => out.extend(tr.chan(c).iter().map(|k| KSel { target: tg, ch, t: tq(k.t) })), None => out.extend(tr.ffd.iter().map(|k| KSel { target: tg, ch: None, t: tq(k.t) })) } } }
     out
 }
+/// Keys grouped by time (the dope sheet's summary diamonds): one entry per distinct time, in order.
+pub fn key_groups(v: Vec<KSel>, extra: &[i64]) -> Vec<(i64, Vec<KSel>)> { let mut m: std::collections::BTreeMap<i64, Vec<KSel>> = Default::default(); for k in v { m.entry(k.t).or_default().push(k); } for t in extra { m.entry(*t).or_default(); } m.into_iter().collect() }
+
+// ---- "extra" key lists (visibility, switch, drive and effect params) that whole-frame selections from the All keys row carry along
+#[derive(Clone, Debug, PartialEq)] pub enum XRef { Vis(usize), Sw(usize), Param(String) }
+fn extra_lists(a: &mut Anim) -> Vec<(XRef, &mut Vec<Key>)> { let mut v = vec![]; for (i, t) in a.nodes.iter_mut() { let Track { vis, sw, .. } = t; v.push((XRef::Vis(*i), vis)); v.push((XRef::Sw(*i), sw)); } for (n, k) in a.params.iter_mut() { v.push((XRef::Param(n.clone()), k)); } v }
+fn extra_lists_ref(a: &Anim) -> Vec<(XRef, &Vec<Key>)> { let mut v = vec![]; for (i, t) in &a.nodes { v.push((XRef::Vis(*i), &t.vis)); v.push((XRef::Sw(*i), &t.sw)); } for (n, k) in &a.params { v.push((XRef::Param(n.clone()), k)); } v }
+fn extra_entry<'a>(a: &'a mut Anim, r: &XRef) -> &'a mut Vec<Key> { match r { XRef::Vis(i) => &mut a.nodes.entry(*i).or_default().vis, XRef::Sw(i) => &mut a.nodes.entry(*i).or_default().sw, XRef::Param(n) => a.params.entry(n.clone()).or_default() } }
+/// times of every extra key
+pub fn extra_times(a: &Anim) -> Vec<i64> { let mut v: Vec<i64> = extra_lists_ref(a).into_iter().flat_map(|(_, k)| k.iter().map(|k| tq(k.t))).collect(); v.sort(); v.dedup(); v }
+pub fn shift_extras(a: &mut Anim, frames: &[i64], dq: i64) { if dq == 0 { return; } for (_, k) in extra_lists(a) { shift(k, frames, dq, |k| k.t, |k, t| k.t = t); } }
+pub fn delete_extras(a: &mut Anim, frames: &[i64]) -> usize { let mut n = 0; for (_, k) in extra_lists(a) { let b = k.len(); k.retain(|k| !frames.contains(&tq(k.t))); n += b - k.len(); } n }
+pub fn copy_extras(a: &Anim, frames: &[i64], t0: i64) -> Vec<(XRef, f32, Key)> { let mut out = vec![]; for (r, k) in extra_lists_ref(a) { for k in k { if frames.contains(&tq(k.t)) { out.push((r.clone(), (tq(k.t) - t0) as f32 / 10000.0, k.clone())); } } } out }
+/// paste extra keys at `at`; returns the times they landed on
+pub fn paste_extras(a: &mut Anim, clip: &[(XRef, f32, Key)], at: f32) -> Vec<i64> { let mut out = vec![];
+    for (r, dt, k) in clip { let t = at + dt; let keys = extra_entry(a, r); keys.retain(|x| (x.t - t).abs() > 1e-4); let mut nk = k.clone(); nk.t = t; keys.push(nk); keys.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); out.push(tq(t)); }
+    let mx = out.iter().copied().max().unwrap_or(0) as f32 / 10000.0; if mx > a.length { a.length = mx; } out.sort(); out.dedup(); out }
+/// loop every extra key list (ping-pong, or the first key copied to `at`)
+pub fn loop_extras(a: &mut Anim, pingpong: bool, at: f32) -> usize { let mut added = 0; let mut maxt = a.length;
+    for (_, k) in extra_lists(a) { if pingpong { added += pingpong_keys(k); if let Some(l) = k.last() { maxt = maxt.max(l.t); } }
+        else if let Some(f) = k.first().cloned() { if at > f.t + 1e-4 { let mut nk = f; nk.t = at; k.retain(|x| (x.t - at).abs() > 1e-4); k.push(nk); k.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); added += 1; maxt = maxt.max(at); } } }
+    if maxt > a.length { a.length = maxt; } added }
 #[cfg(test)] pub fn has_key(a: &Anim, s: &KSel) -> bool { track_of(a, s.target).is_some_and(|tr| match s.ch { Some(c) => tr.chan(c).iter().any(|k| tq(k.t) == s.t), None => tr.ffd.iter().any(|k| tq(k.t) == s.t) }) }
 #[cfg(test)] pub fn count_keys(a: &Anim) -> usize { a.bones.values().chain(a.nodes.values()).map(|t| Chan::ALL.iter().map(|c| t.chan(*c).len()).sum::<usize>() + t.ffd.len()).sum() }
 

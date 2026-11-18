@@ -117,7 +117,7 @@ impl BuildTab {
         self.lgen.open = open;
         if build { self.build_generated(scene); }
     }
-    fn build_generated(&mut self, scene: &mut BuildScene) {
+    pub(super) fn build_generated(&mut self, scene: &mut BuildScene) {
         let g = self.lgen.clone(); let plan = self.lgen.plan().clone(); let unit = { let mut m = emesh::make_box(1.0, 1.0, 1.0); let b = m.bounds(); let c = (b.min + b.max) * 0.5; let s = (b.max - b.min).max(Vec3::splat(1e-4)); for p in m.verts.iter_mut() { *p = ((emesh::v3(*p) - c) / s).to_array(); } m };
         let base = Vec3::new(self.cam.target.x, self.work_y, self.cam.target.z); let gs = scene.grid.max(0.01); let base = Vec3::new((base.x / gs).round() * gs, base.y, (base.z / gs).round() * gs);
         let name = match g.kind { GenKind::Dungeon => "Dungeon", GenKind::Cave => "Cave", GenKind::Maze => "Maze", GenKind::Arena => "Arena" };

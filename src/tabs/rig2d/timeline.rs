@@ -10,11 +10,15 @@ pub struct Ext {
     pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
     /// clip waiting for the delete confirmation
     pub del_clip: Option<u32>,
+    /// whole frames picked in the All keys row (every key at these times moves / copies / deletes together, incl. visibility, switch, drive and effect keys)
+    pub frames: Vec<i64>,
+    /// extra keys copied with whole frames, and whether the clipboard came from frames (then it pastes onto the same targets)
+    pub xclip: Vec<(XRef, f32, Key)>, pub clip_frames: bool,
     /// the Sounds lane under the dope sheet
     pub sfx_lane: crate::sfx::ui::Lane,
 }
 impl Default for Ext {
-    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, tzoom: 1.0, tpan: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None } }
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, tzoom: 1.0, tpan: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None, frames: vec![], xclip: vec![], clip_frames: false } }
 }
 
 impl Rig2d {
@@ -27,13 +31,21 @@ impl Rig2d {
         let mut sel = std::mem::take(&mut self.x.ksel); let ok = self.anim_mut().map_or(false, |a| f(a, &mut sel)); self.x.ksel = sel;
         if ok { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); }
     }
-    pub(super) fn delete_key(&mut self) { self.edit_keys(|a, sel| { let n = delete_keys(a, sel); sel.clear(); n > 0 }); }
-    pub(super) fn select_all_keys(&mut self, all: bool) { let t = if all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.tl_targets() }; let s = self.cur_anim().map(|a| select_all(a, &t)).unwrap_or_default(); self.status = format!("{} keys selected", s.len()); self.x.ksel = s; }
-    fn paste_keys_cmd(&mut self) { if self.x.clip.is_empty() { return; } let (clip, at, onto) = (self.x.clip.clone(), self.t, self.sel_target()); let mut ns = vec![]; self.edit_keys(|a, sel| { ns = paste_keys(a, &clip, onto, at); *sel = ns.clone(); true }); self.status = format!("pasted {} keys at {:.2}s", ns.len(), at); }
-    fn copy_keys_cmd(&mut self) { if let Some(a) = self.cur_anim() { let c = copy_keys(a, &self.x.ksel); self.status = format!("copied {} keys", c.len()); if !c.is_empty() { self.x.clip = c; } } }
+    pub(super) fn delete_key(&mut self) { let fr = std::mem::take(&mut self.x.frames); self.edit_keys(|a, sel| { let n = delete_keys(a, sel) + delete_extras(a, &fr); sel.clear(); n > 0 }); }
+    pub(super) fn select_all_keys(&mut self, all: bool) { let t = if all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.tl_targets() }; let s = self.cur_anim().map(|a| select_all(a, &t)).unwrap_or_default(); self.status = format!("{} keys selected", s.len());
+        self.x.frames = if all { self.cur_anim().map(|a| key_groups(s.clone(), &extra_times(a)).into_iter().map(|(t, _)| t).collect()).unwrap_or_default() } else { vec![] }; self.x.ksel = s; }
+    fn paste_keys_cmd(&mut self) { if self.x.clip.is_empty() && self.x.xclip.is_empty() { return; }
+        let (clip, xclip, at, onto) = (self.x.clip.clone(), self.x.xclip.clone(), self.t, if self.x.clip_frames { None } else { self.sel_target() }); let (mut ns, mut xt) = (vec![], vec![]);
+        self.edit_keys(|a, sel| { ns = paste_keys(a, &clip, onto, at); xt = paste_extras(a, &xclip, at); *sel = ns.clone(); true });
+        self.x.frames = if self.x.clip_frames { let mut f: Vec<i64> = ns.iter().map(|k| k.t).chain(xt.iter().copied()).collect(); f.sort(); f.dedup(); f } else { vec![] };
+        self.status = format!("pasted {} keys at {:.2}s", ns.len() + xclip.len(), at); }
+    fn copy_keys_cmd(&mut self) { if let Some(a) = self.cur_anim() {
+        let mut c = copy_keys(a, &self.x.ksel); let fr = &self.x.frames; let mut xc = vec![];
+        if !fr.is_empty() { let kmin = self.x.ksel.iter().map(|k| k.t).min(); let t0 = fr.iter().copied().chain(kmin).min().unwrap_or(0); if let Some(km) = kmin { for k in &mut c { k.dt += (km - t0) as f32 / 10000.0; } } xc = copy_extras(a, fr, t0); }
+        self.status = format!("copied {} keys", c.len() + xc.len()); if !c.is_empty() || !xc.is_empty() { self.x.clip_frames = !fr.is_empty(); self.x.clip = c; self.x.xclip = xc; } } }
     fn loop_cmd(&mut self, pingpong: bool) {
-        let targets = self.tl_targets(); let (at_play, t, fps) = (self.x.loop_at_playhead, self.t, self.cur_anim().map_or(30.0, |a| a.fps)); let mut n = 0;
-        self.edit_keys(|a, _| { n = if pingpong { loop_pingpong(a, &targets) } else { let at = if at_play { (t * fps).round() / fps } else { a.length }; loop_first(a, &targets, at) }; n > 0 });
+        let mut targets: Vec<Target> = self.x.ksel.iter().map(|k| k.target).collect(); targets.dedup(); if targets.is_empty() { targets = self.tl_targets(); } let mut extras = !self.x.frames.is_empty(); if targets.is_empty() { extras = true; targets = self.cur_anim().map(all_targets).unwrap_or_default(); } targets.sort_by_key(|g| format!("{g:?}")); targets.dedup(); let (at_play, t, fps) = (self.x.loop_at_playhead, self.t, self.cur_anim().map_or(30.0, |a| a.fps)); let mut n = 0;
+        self.edit_keys(|a, _| { let at = if at_play { (t * fps).round() / fps } else { a.length }; n = if pingpong { loop_pingpong(a, &targets) } else { loop_first(a, &targets, at) }; if extras { n += loop_extras(a, pingpong, at); } n > 0 });
         self.status = if n > 0 { format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }) } else { "nothing to loop: select a target with keys (or tick All targets)".into() };
     }
 
@@ -50,13 +62,16 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len(); ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::BONE3));
         if ui.button("Select all  (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); ui.close(); }
-        if ui.add_enabled(n > 0, egui::Button::new("Select none")).clicked() { self.x.ksel.clear(); ui.close(); }
+        let any = n > 0 || !self.x.frames.is_empty();
+        if ui.add_enabled(any, egui::Button::new("Select none")).clicked() { self.x.ksel.clear(); self.x.frames.clear(); ui.close(); }
+        if ui.button("Select frame at playhead").on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)").clicked() { self.select_frame(); ui.close(); }
         ui.separator();
         if n > 0 { let first = self.cur_anim().and_then(|a| self.x.ksel.first().and_then(|s| { let tr = track_of(a, s.target)?; s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e) }));
             ui.menu_button(format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| { for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] { if ui.selectable_label(first == Some(x), format!("{x:?}")).clicked() { self.edit_keys(|a, sel| { set_ease(a, sel, x); true }); ui.close(); } } }); }
-        if ui.add_enabled(n > 0, egui::Button::new("Copy  (Ctrl+C)")).clicked() { self.copy_keys_cmd(); ui.close(); }
-        if ui.add_enabled(!self.x.clip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
-        if ui.add_enabled(n > 0, egui::Button::new("Delete  (Del)")).clicked() { self.delete_key(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Copy  (Ctrl+C)")).clicked() { self.copy_keys_cmd(); ui.close(); }
+        if ui.add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Duplicate at playhead")).on_hover_text("Copy the selected keys and paste them at the playhead in one go").clicked() { self.copy_keys_cmd(); self.paste_keys_cmd(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Delete  (Del)")).clicked() { self.delete_key(); ui.close(); }
         ui.separator();
         ui.add_enabled_ui(n > 0, |ui| ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x ")); if ui.button("Scale timing").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
             let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }));
@@ -65,6 +80,10 @@ impl Rig2d {
         if ui.button("Loop: repeat the first key").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); ui.close(); }
         ui.checkbox(&mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
     }
+    /// Every key (all bones and layers) at the playhead's frame.
+    pub(super) fn select_frame(&mut self) { let Some(a) = self.cur_anim() else { return }; let t = tq((self.t * a.fps).round() / a.fps);
+        let g = key_groups(select_all(a, &all_targets(a)), &extra_times(a)).into_iter().find(|(x, _)| (*x - t).abs() < 5);
+        let Some((ft, g)) = g else { self.status = "No keys at the playhead".into(); return }; self.status = format!("{} keys selected at {:.2} s", g.len(), self.t); self.x.ksel = g; self.x.frames = vec![ft]; }
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
         let typing = ui.ctx().text_edit_focused(); self.multi.tl_hover = ui.ui_contains_pointer();
         if !typing {
@@ -74,7 +93,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
             let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
-            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.dirty = true; self.refresh_pose(); } } }).response.on_hover_text("The animation clip being edited");
+            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.x.frames.clear(); self.dirty = true; self.refresh_pose(); } } }).response.on_hover_text("The animation clip being edited");
             ui.menu_button("Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
@@ -89,6 +108,10 @@ impl Rig2d {
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             if ui.button("Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
+            ui.menu_button("Reset", |ui| {
+                if ui.button("Bones to Setup pose + key  (Shift+R)").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
+                if ui.button("Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
+            }).response.on_hover_text("Put bones or mesh deforms back to the Setup pose and key it at the playhead");
             if !self.qa.simple {
             if ui.button("Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
             egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
@@ -126,7 +149,7 @@ impl Rig2d {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let span = (rect.width() - lw - 14.0).max(20.0); let fit = (span / a.length.max(0.1)).max(10.0);
-        let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - lane_h - 12.0) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
+        let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - row_h - lane_h - 12.0) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
         // wheel: zoom the time axis around the mouse (Ctrl+wheel / pinch too); Shift+wheel or sideways scrolling pans; over the row names it scrolls rows
         if resp.hovered() { let (d, z, mp) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
             if let Some(m) = mp {
@@ -143,7 +166,7 @@ impl Rig2d {
         // themed scrollbars (time along the bottom, rows on the right) with arrow buttons, and zoom buttons under the row names
         { let hb = Rect::from_min_max(pos2(x0, rect.max.y - lane_h - 11.0), pos2(rect.max.x - 14.0, rect.max.y - lane_h - 1.0));
           let mut tp = self.x.tpan; if theme::scrollbar(ui, "rig_tl_h", hb, false, &mut tp, span / pps, a.length) { self.x.tpan = tp; }
-          if max_scroll > 0.0 { let vb = Rect::from_min_max(pos2(rect.max.x - 12.0, rect.min.y + ruler), pos2(rect.max.x - 2.0, rect.max.y - lane_h - 13.0)); let mut ts = self.x.tl_scroll; if theme::scrollbar(ui, "rig_tl_v", vb, true, &mut ts, vis as f32, rows.len() as f32) { self.x.tl_scroll = ts; } }
+          if max_scroll > 0.0 { let vb = Rect::from_min_max(pos2(rect.max.x - 12.0, rect.min.y + ruler + row_h), pos2(rect.max.x - 2.0, rect.max.y - lane_h - 13.0)); let mut ts = self.x.tl_scroll; if theme::scrollbar(ui, "rig_tl_v", vb, true, &mut ts, vis as f32, rows.len() as f32) { self.x.tl_scroll = ts; } }
           let zr = Rect::from_min_max(pos2(rect.min.x + 2.0, hb.min.y - 3.0), pos2(x0 - 4.0, hb.max.y + 1.0));
           if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
             let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
@@ -159,15 +182,25 @@ impl Rig2d {
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
+        // summary diamonds: one per time, standing for every key at that time (pinned "All keys" row; target header rows with All targets)
+        let mut grp_px: Vec<(Pos2, i64, Vec<KSel>, bool)> = vec![];
+        let frames = self.x.frames.clone();
+        let draw_grp = |y: f32, g: Vec<(i64, Vec<KSel>)>, master: bool, out: &mut Vec<(Pos2, i64, Vec<KSel>, bool)>| { for (t, ks) in g { let p = pos2(t2x(t as f32 / 1e4), y + row_h / 2.0); let on = ks.iter().filter(|k| sel_set.contains(k)).count();
+            let full = (master && frames.contains(&t)) || (!ks.is_empty() && on == ks.len()); let col = if full { theme::EMBER_HI } else { theme::BONE2 }; let st = if !full && on > 0 { Stroke::new(1.5, theme::EMBER_HI) } else { Stroke::new(1.0, Color32::BLACK) };
+            kp.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -6.0), p + vec2(6.0, 0.0), p + vec2(0.0, 6.0), p + vec2(-6.0, 0.0)], col, st)); out.push((p, t, ks, master)); } };
+        { let y = rect.min.y + ruler; painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, theme::INK3);
+          painter.line_segment([pos2(rect.min.x, y + row_h), pos2(t2x(a.length), y + row_h)], Stroke::new(1.0, theme::LINE));
+          painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, "All keys", egui::FontId::proportional(10.0), theme::EMBER_HI);
+          draw_grp(y, key_groups(select_all(&a, &all_targets(&a)), &extra_times(&a)), true, &mut grp_px); }
         for (r, row) in rows.iter().enumerate().skip(first) {
-            let y = rect.min.y + ruler + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h - 11.0 { break; }
+            let y = rect.min.y + ruler + row_h + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h - 11.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
             painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
             if row.target == Target::Node(usize::MAX) {
                 if r >= nreal && r < nreal + xr.len() { visib::draw_row(&kp, &xr[r - nreal], y, row_h, &t2x, &self.dr.xsel, &mut xkeys_px); }
                 else if row.head { fx_header = Some(Rect::from_min_size(pos2(rect.min.x, y), vec2(lw, row_h))); } else if let Some(n) = &row.fx { fx_tracks::draw_row(self, &kp, y + row_h / 2.0, n, &t2x, &mut fx_px); }
                 continue; }
-            if row.head { continue; } let Some(tr) = track_of(&a, row.target) else { continue };
+            if row.head { draw_grp(y, key_groups(select_all(&a, &[row.target]), &[]), false, &mut grp_px); continue; } let Some(tr) = track_of(&a, row.target) else { continue };
             let mut add = |t: f32, ffd: bool, e: Ease| { let p = pos2(t2x(t), y + row_h / 2.0); let ks = KSel { target: row.target, ch: row.ch, t: tq(t) }; let on = sel_set.contains(&ks);
                 let col = if on { theme::EMBER_HI } else if ffd { Color32::from_rgb(229, 140, 255) } else if e == Ease::Bezier { theme::MOSS } else { theme::TEAL };
                 kp.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
@@ -177,27 +210,40 @@ impl Rig2d {
         if (self.x.tzoom - 1.0).abs() > 1e-3 { painter.text(rect.right_bottom() + vec2(-8.0, -lane_h - 6.0), egui::Align2::RIGHT_BOTTOM, format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0), egui::FontId::proportional(9.0), theme::BONE3); }
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);
+        let hit_grp = |p: Pos2| grp_px.iter().filter(|(k, ..)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, t, g, m)| (*t, g.clone(), *m));
         let snap = |t: f32| (t * a.fps).round() / a.fps;
         if fx_tracks::dope_interact(self, ui, &resp, &fx_px, fx_header, &x2t, a.fps, shift) { return; }
         if resp.drag_started() { if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
             if p.y < rect.min.y + ruler { self.x.tl_drag = TlDrag::Scrub; self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
             else if let Some(xs) = self.xkey_hit(p, &xkeys_px, row_h) { self.xkey_start(xs, shift); }
-            else if let Some(ks) = hit_at(p) { if !sel_set.contains(&ks) { if shift { self.x.ksel.push(ks); } else { self.x.ksel = vec![ks]; } } self.x.tl_drag = TlDrag::Move { anchor: ks.t as f32 / 1e4 }; }
-            else { self.x.tl_drag = TlDrag::Marquee { from: p, add: shift, base: if shift { self.x.ksel.clone() } else { vec![] } }; }
+            else if let Some((t, g, master)) = hit_grp(p) { let picked = if master { self.x.frames.contains(&t) } else { !g.is_empty() && g.iter().all(|k| sel_set.contains(k)) };
+                if !picked { if !shift { self.x.ksel.clear(); self.x.frames.clear(); } for k in &g { if !self.x.ksel.contains(k) { self.x.ksel.push(*k); } } if master { self.x.frames.push(t); } }
+                self.x.tl_drag = TlDrag::Move { anchor: t as f32 / 1e4 }; }
+            else if let Some(ks) = hit_at(p) { if !sel_set.contains(&ks) { if shift { self.x.ksel.push(ks); } else { self.x.ksel = vec![ks]; self.x.frames.clear(); } } self.x.tl_drag = TlDrag::Move { anchor: ks.t as f32 / 1e4 }; }
+            else { if !shift { self.x.frames.clear(); } self.x.tl_drag = TlDrag::Marquee { from: p, add: shift, base: if shift { self.x.ksel.clone() } else { vec![] } }; }
         } }
         if resp.dragged() { if let Some(p) = resp.interact_pointer_pos() { match self.x.tl_drag.clone() {
             TlDrag::Scrub => { self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
-            TlDrag::Move { anchor } => { let want = snap(x2t(p.x)); let dt = want - anchor; if dt.abs() > 1e-5 { let mut applied = 0.0; self.edit_keys_quiet(|a, sel| { applied = move_keys(a, sel, dt); }); self.x.tl_drag = TlDrag::Move { anchor: anchor + applied }; self.t = (anchor + applied).max(0.0); self.dirty = true; self.refresh_pose(); } }
+            TlDrag::Move { anchor } => { let want = snap(x2t(p.x)); let dt = want - anchor; if dt.abs() > 1e-5 { let mut applied = 0.0; let mut fr = std::mem::take(&mut self.x.frames);
+                self.edit_keys_quiet(|a, sel| { if fr.is_empty() { applied = move_keys(a, sel, dt); } else {
+                    // whole frames: clamp once over frames + keys so every list shifts by the same amount
+                    let mn = fr.iter().chain(sel.iter().map(|k| &k.t)).copied().min().unwrap_or(0); let mx = fr.iter().chain(sel.iter().map(|k| &k.t)).copied().max().unwrap_or(0);
+                    let dq = tq(dt).max(-mn).min(tq(a.length) - mx); if dq != 0 { move_keys(a, sel, dq as f32 / 10000.0); shift_extras(a, &fr, dq); for f in &mut fr { *f += dq; } } applied = dq as f32 / 10000.0; } });
+                self.x.frames = fr; self.x.tl_drag = TlDrag::Move { anchor: anchor + applied }; self.t = (anchor + applied).max(0.0); self.dirty = true; self.refresh_pose(); } }
             TlDrag::Marquee { from, .. } => { painter.rect(Rect::from_two_pos(from, p), 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 28), Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
             TlDrag::None => { self.xkey_drag(x2t(p.x), a.fps); } } } }
         if resp.drag_stopped() { self.xkey_end(); match std::mem::replace(&mut self.x.tl_drag, TlDrag::None) {
             TlDrag::Move { .. } => { bump_rev(); self.commit(); }
-            TlDrag::Marquee { from, add, base } => { if let Some(p) = resp.interact_pointer_pos().or(ui.input(|i| i.pointer.latest_pos())) { let r = Rect::from_two_pos(from, p); let mut s = if add { base } else { vec![] }; for (k, ks) in &keys_px { if r.contains(*k) && !s.contains(ks) { s.push(*ks); } } self.status = format!("{} keys selected", s.len()); self.x.ksel = s; } }
+            TlDrag::Marquee { from, add, base } => { if let Some(p) = resp.interact_pointer_pos().or(ui.input(|i| i.pointer.latest_pos())) { let r = Rect::from_two_pos(from, p); let mut s = if add { base } else { vec![] }; for (k, ks) in &keys_px { if r.contains(*k) && !s.contains(ks) { s.push(*ks); } } for (k, t, g, m) in &grp_px { if r.contains(*k) { for ks in g { if !s.contains(ks) { s.push(*ks); } } if *m && !self.x.frames.contains(t) { self.x.frames.push(*t); } } } self.status = format!("{} keys selected", s.len()); self.x.ksel = s; } }
             _ => {} } }
         else if resp.clicked() { if let Some(p) = resp.interact_pointer_pos() {
             if self.xkey_click(p, &xkeys_px, row_h, shift) {}
-            else if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; } self.t = ks.t as f32 / 1e4; }
-            else { if !shift { self.x.ksel.clear(); } self.t = snap(x2t(p.x)); }
+            else if let Some((t, g, master)) = hit_grp(p) { let picked = if master { self.x.frames.contains(&t) } else { !g.is_empty() && g.iter().all(|k| self.x.ksel.contains(k)) };
+                if shift && picked { self.x.ksel.retain(|k| !g.contains(k)); self.x.frames.retain(|f| *f != t); }
+                else { if !shift { self.x.ksel.clear(); self.x.frames.clear(); } for k in &g { if !self.x.ksel.contains(k) { self.x.ksel.push(*k); } } if master && !self.x.frames.contains(&t) { self.x.frames.push(t); } }
+                self.t = t as f32 / 1e4; self.status = if self.x.frames.is_empty() { format!("{} keys selected", self.x.ksel.len()) } else { crate::pl(format!("{} frame(s) selected", self.x.frames.len())) }; }
+            else if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; self.x.frames.clear(); } self.t = ks.t as f32 / 1e4; }
+            else { if !shift { self.x.ksel.clear(); self.x.frames.clear(); } self.t = snap(x2t(p.x)); }
             self.dirty = true; self.refresh_pose(); } }
         if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }
         // Sounds lane along the bottom (same time axis)

@@ -51,9 +51,20 @@ impl Rig2d {
         if self.mode != Mode::Animate { self.nudge("Reset to Setup pose keys the rest pose at the playhead: use it in Animate", Some(Mode::Animate)); return; }
         let bones = self.chosen_bones(); let mut n = 0;
         for b in bones { if self.bone_locked(b) { continue; } let mut ch = false;
-            for c in BONE_CH { if let Some(r) = self.rest_val(Target::Bone(b), c) { if (self.cur_val(Target::Bone(b), c) - r).abs() > 1e-5 { self.set_chan_one(Target::Bone(b), c, r); ch = true; } } } n += ch as usize; }
+            for c in BONE_CH { if let Some(r) = self.rest_val(Target::Bone(b), c) { ch |= self.set_chan_one(Target::Bone(b), c, r); } } n += ch as usize; }   // always keyed, even when already at rest
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
         self.status = crate::pl(format!("{n} bone(s) back to the Setup pose at {:.2} s", self.t));
+    }
+    /// The selected layers' mesh deform (every layer with deform keys when none is selected) back to the Setup shape, keyed at the playhead.
+    pub(super) fn reset_deform(&mut self) {
+        if self.mode != Mode::Animate { self.nudge("Reset deform keys the Setup shape at the playhead: use it in Animate", Some(Mode::Animate)); return; }
+        let mut nodes = self.sel_items().0; if nodes.is_empty() { nodes = self.cur_anim().map(|a| a.nodes.iter().filter(|(_, t)| !t.ffd.is_empty()).map(|(i, _)| *i).collect()).unwrap_or_default(); }
+        let lens: Vec<(Id, usize)> = nodes.iter().filter_map(|i| self.layer_world.iter().find(|(j, _)| j == i).map(|(_, v)| (*i, v.len() * 2))).collect();
+        if lens.is_empty() { self.status = "No mesh layer to reset: select a layer with a mesh".into(); return; }
+        let Some(aid) = self.ensure_anim() else { return }; let t = self.t; let mut n = 0;
+        if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { for (i, len) in lens { set_vkey(&mut a.nodes.entry(i).or_default().ffd, t, vec![0.0; len]); n += 1; } }
+        bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
+        self.status = crate::pl(format!("{n} layer(s) back to the Setup shape at {t:.2} s"));
     }
     fn fps(&self) -> f32 { self.cur_anim().map_or(30.0, |a| a.fps.max(1.0)) }
     fn goto(&mut self, t: f32) { let len = self.cur_anim().map_or(0.0, |a| a.length); self.t = t.clamp(0.0, len.max(0.0)); self.playing = false; self.dirty = true; }
