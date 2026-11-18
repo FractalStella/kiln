@@ -40,9 +40,15 @@ pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8
 pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> { glb_for(g, doc, ppu, cutout, false) }
 pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Result<(String, Vec<u8>, String)> {
     let k = 1.0 / ppu.max(1.0); let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
-    let rest = doc.eval_pose(None, 0.0);
+    let mut rest = doc.eval_pose(None, 0.0);
     // every clip's poses (also tell which nodes are ever visible: switch options / visibility keys are baked, see below)
-    let anim_poses: Vec<Vec<Pose>> = doc.anims.iter().map(|a| { let nf = a.frames(); (0..nf).into_par_iter().map(|f| doc.eval_pose(Some(a), f as f32 / a.fps)).collect() }).collect();
+    let mut anim_poses: Vec<Vec<Pose>> = doc.anims.iter().map(|a| { let nf = a.frames(); (0..nf).into_par_iter().map(|f| doc.eval_pose(Some(a), f as f32 / a.fps)).collect() }).collect();
+    // opacity: glTF has no node opacity, so a layer at (near) 0 opacity is exported as hidden (works everywhere, e.g. layers swapped with opacity keys),
+    // and fades in between animate the material's baseColorFactor alpha through KHR_animation_pointer (Godot 4.5+)
+    const A0: f32 = 0.004;
+    let base_alpha: Vec<f32> = (0..doc.nodes.len()).map(|i| { let r = rest.nodes[i].eff_alpha.clamp(0.0, 1.0); if r > A0 { r } else { anim_poses.iter().flatten().map(|p| p.nodes[i].eff_alpha).filter(|a| *a > A0).fold(0.0f32, f32::max).max(A0).min(1.0) } }).collect();
+    let alpha_ptr: Vec<bool> = (0..doc.nodes.len()).map(|i| anim_poses.iter().flatten().any(|p| { let a = p.nodes[i].eff_alpha.clamp(0.0, 1.0); a > A0 && (a - base_alpha[i]).abs() > 1e-3 })).collect();
+    for n in rest.nodes.iter_mut().chain(anim_poses.iter_mut().flatten().flat_map(|p| p.nodes.iter_mut())) { if n.eff_alpha <= A0 { n.hidden = true; } }
     let hid_rest: Vec<bool> = rest.nodes.iter().map(|n| n.hidden).collect();
     let ever: Vec<bool> = (0..doc.nodes.len()).map(|i| !hid_rest[i] || anim_poses.iter().any(|ps| ps.iter().any(|p| !p.nodes[i].hidden))).collect();
     let vis_baked = (0..doc.nodes.len()).filter(|i| ever[*i] && (hid_rest[*i] || anim_poses.iter().any(|ps| ps.iter().any(|p| p.nodes[*i].hidden)))).count();
@@ -72,7 +78,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &ever, &hid_rest, &att);
     // layers
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
-    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize> }
+    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize>, mat: usize }
     let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let mut order = 0f32;
     fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => if !doc.fx.is_effect(i) { out.push(i) } } } }
     let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids);
@@ -101,9 +107,13 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         // baked deformation: one relative morph target per frame of every clip
         let deforms = !l.fx.is_empty() && l.fx.iter().any(|f| f.on) || doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty())) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
         let (mut targets, mut tnames, mut ranges) = (vec![], vec![], vec![]);
-        if deforms { let total: usize = doc.anims.iter().map(|a| a.frames()).sum();
+        if deforms {
+            // only clips where this layer can change shape are baked (mesh-deform keys in that clip, or effects / drives / bends that act in every clip)
+            let always = l.fx.iter().any(|f| f.on) || doc.ext.rigx.touches_deform(id) || doc.ext.bends_touch(doc, id);
+            let used = |a: &Anim| always || a.nodes.get(&id).is_some_and(|t| !t.ffd.is_empty());
+            let total: usize = doc.anims.iter().filter(|a| used(a)).map(|a| a.frames()).sum();
             if total > 480 { warnings.push(format!("'{}': effects not baked ({total} frames over the 480 limit)", doc.nodes[id].name)); } else {
-                for (ai, a) in doc.anims.iter().enumerate() { ranges.push((a.id, tnames.len(), a.frames()));
+                for (ai, a) in doc.anims.iter().enumerate() { if !used(a) { ranges.push((a.id, tnames.len(), 0)); continue; } ranges.push((a.id, tnames.len(), a.frames()));
                     let fr: Vec<Vec<f32>> = (0..a.frames()).into_par_iter().map(|f| { let (mut dv, _, _) = doc.deform_local(id, Some(a), f as f32 / a.fps, true); doc.ext.bend_local(doc, id, Some(a), f as f32 / a.fps, anim_poses[ai].get(f), Some(&rest), &mut dv);
                         dv.iter().zip(&v).flat_map(|(p, q)| { let (mut dx, mut dy) = (p[0] - q[0], p[1] - q[1]); if bound { let t = dx; dx = m0[0] * dx + m0[2] * dy; dy = m0[1] * t + m0[3] * dy; } [dx * k, dy * k, 0.0] }).collect() }).collect();
                     for (f, d) in fr.iter().enumerate() { targets.push(json!({"POSITION": bin.f32s(d, "VEC3", n, None)})); tnames.push(format!("{}_{f}", slug(&a.name))); } } } }
@@ -116,7 +126,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let bv = bin.view(pngb, None); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
         let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if cutout { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
         if cutout { mat["alphaCutoff"] = json!(0.5); }
-        { let al = rest.nodes[id].eff_alpha.clamp(0.0, 1.0); if al < 0.999 { mat["pbrMetallicRoughness"]["baseColorFactor"] = json!([1.0, 1.0, 1.0, al]); } }   // the layer's (rest) opacity; glTF cannot animate it
+        { let al = base_alpha[id]; if al < 0.999 { mat["pbrMetallicRoughness"]["baseColorFactor"] = json!([1.0, 1.0, 1.0, al]); } }   // the layer's opacity (rest, or its visible opacity when it starts hidden); fades: see alpha_ptr
         materials.push(mat);
         meshes.push(mesh);
         let nm = uniq(&doc.nodes[id].name); let me = nodes.len(); let mut node = json!({"name": nm, "mesh": meshes.len() - 1, "children": []});
@@ -124,7 +134,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         if !bound { let x = att_xf(&att, id, doc.nodes[id].xf); let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = if hid_rest[id] { json!([0.0, 0.0, 0.0]) } else { json!([x.sx, x.sy, 1.0]) }; }
         nodes.push(node);
         match if bound { None } else { att.get(&id).map(|a| a.0).or_else(|| doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied())) } { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
-        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix });
+        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix, mat: materials.len() - 1 });
     }
     // cameras: orthographic glTF cameras looking down -Z at the XY plane (the layers sit at small +z), active camera first
     let mut cams_json: Vec<Value> = vec![]; let mut cam_nodes: Vec<(Id, usize, usize)> = vec![]; let mut uses_pointer = false;
@@ -194,6 +204,9 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             let mut w = vec![0f32; nf * tn]; for f in 0..cnt.min(nf) { w[f * tn + at + f] = 1.0; }
             if let Some(h) = m.hide { for f in 0..nf { if poses[f].nodes[m.id].hidden { w[f * tn + h] = 1.0; } } }
             let o = bin.f32s(&w, "SCALAR", nf * tn, None); samplers.push(json!({"input": t_acc, "output": o, "interpolation": "STEP"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": m.node, "path": "weights"}})); }
+        for m in &infos { if !alpha_ptr[m.id] { continue; } uses_pointer = true;
+            let data: Vec<f32> = poses.iter().flat_map(|p| [1.0, 1.0, 1.0, p.nodes[m.id].eff_alpha.clamp(0.0, 1.0)]).collect(); let o = bin.f32s(&data, "VEC4", nf, None);
+            samplers.push(json!({"input": t_acc, "output": o, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": format!("/materials/{}/pbrMetallicRoughness/baseColorFactor", m.mat)}}}})); }
         for &(cid, cn, ci) in &cam_nodes { let cam = &doc.ext.scene.cameras[&cid]; let views: Vec<CamView> = (0..nf).map(|f| doc.camera_view_in(&poses[f], cid, cam, Some(a), f as f32 / a.fps)).collect(); let r0 = &views[0];
             let moves = views.iter().any(|v| (v.world[4] - r0.world[4]).abs() > 1e-3 || (v.world[5] - r0.world[5]).abs() > 1e-3 || (v.world[0] - r0.world[0]).abs() > 1e-5 || (v.world[1] - r0.world[1]).abs() > 1e-5);
             if moves { let (mut p, mut r) = (vec![], vec![]); for v in &views { let d = decompose(&v.world); p.extend_from_slice(&[d.x * k, d.y * k, 10.0]); let h = d.rot.to_radians() / 2.0; r.extend_from_slice(&[0.0, 0.0, h.sin(), h.cos()]); }

@@ -1672,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "kiln-rs"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "ab_glyph",
  "anyhow",
