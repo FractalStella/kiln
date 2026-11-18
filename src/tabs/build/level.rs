@@ -96,3 +96,92 @@ impl BuildTab {
     }
 }
 fn ui_cursor(p: &egui::Painter, axis: usize) { p.ctx().set_cursor_icon(if axis == 1 { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal }); }
+
+// ---------------------------------------------------------------- path tools: corridors, walls and stairs drawn as a line of clicks
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PathKind { Corridor, Wall, Stairs }
+#[derive(Clone, Debug)]
+pub struct PathTool { pub kind: PathKind, pub pts: Vec<Vec3>, pub w: f32, pub h: f32, pub t: f32, pub ceiling: bool, pub rise: f32, pub step: f32, pub free: bool }
+impl Default for PathTool { fn default() -> Self { PathTool { kind: PathKind::Corridor, pts: vec![], w: 2.0, h: 3.0, t: 0.2, ceiling: true, rise: 3.0, step: 0.2, free: false } } }
+
+/// Boxes (unit box -> world) that make up the path. `pts` are on the floor.
+pub fn path_pieces(p: &PathTool, pts: &[Vec3]) -> Vec<Mat4> {
+    let mut out = vec![]; if pts.len() < 2 { return out; }
+    let bx = |a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32| -> Option<Mat4> { let d = Vec3::new(b.x - a.x, 0.0, b.z - a.z); let l = d.length(); if l < 1e-4 { return None; } let d = d / l; let s = Vec3::Y.cross(d); let c = (a + b) * 0.5;
+        Some(Mat4::from_cols((d * l).extend(0.0), (Vec3::Y * (y1 - y0)).extend(0.0), (s * width).extend(0.0), Vec3::new(c.x, (y0 + y1) * 0.5, c.z).extend(1.0))) };
+    let n = pts.len(); let y0 = pts[0].y;
+    let dir = |i: usize| { let d = pts[i + 1] - pts[i]; Vec3::new(d.x, 0.0, d.z).normalize_or_zero() };
+    // a polyline offset sideways by `off`, with mitred corners
+    let offset = |off: f32| -> Vec<Vec3> { (0..n).map(|i| { let (a, b) = (if i > 0 { dir(i - 1) } else { dir(0) }, if i + 1 < n { dir(i) } else { dir(n - 2) });
+        let na = Vec3::Y.cross(a); let nb = Vec3::Y.cross(b); let m = (na + nb).normalize_or_zero(); let k = m.dot(nb).max(0.3); pts[i] + m * (off / k) }).collect() };
+    let ext = |a: Vec3, b: Vec3, s0: f32, s1: f32| { let d = (b - a).normalize_or_zero(); (a - d * s0, b + d * s1) };
+    match p.kind {
+        PathKind::Stairs => { let (a, b) = (pts[0], pts[n - 1]); let steps = ((p.rise / p.step.max(0.05)).round() as usize).clamp(1, 200); let run = b - a; let run = Vec3::new(run.x, 0.0, run.z);
+            for i in 0..steps { let f0 = a + run * (i as f32 / steps as f32); let f1 = a + run * ((i + 1) as f32 / steps as f32); if let Some(m) = bx(f0, f1, p.w, y0, y0 + p.rise * (i + 1) as f32 / steps as f32) { out.push(m); } } }
+        PathKind::Wall => { for i in 0..n - 1 { let (a, b) = ext(pts[i], pts[i + 1], if i > 0 { p.t * 0.5 } else { 0.0 }, if i + 2 < n { p.t * 0.5 } else { 0.0 }); if let Some(m) = bx(a, b, p.t, y0, y0 + p.h) { out.push(m); } } }
+        PathKind::Corridor => { let off = p.w * 0.5 + p.t * 0.5;
+            for side in [off, -off] { let o = offset(side); for i in 0..n - 1 { let (a, b) = ext(o[i], o[i + 1], if i > 0 { p.t * 0.5 } else { 0.0 }, if i + 2 < n { p.t * 0.5 } else { 0.0 }); if let Some(m) = bx(a, b, p.t, y0, y0 + p.h) { out.push(m); } } }
+            for i in 0..n - 1 { let e = p.w * 0.5 + p.t; let (a, b) = ext(pts[i], pts[i + 1], if i > 0 { e } else { 0.0 }, if i + 2 < n { e } else { 0.0 });
+                if let Some(m) = bx(a, b, p.w + 2.0 * p.t, y0 - p.t, y0) { out.push(m); } if p.ceiling { if let Some(m) = bx(a, b, p.w + 2.0 * p.t, y0 + p.h, y0 + p.h + p.t) { out.push(m); } } } }
+    }
+    out
+}
+
+impl BuildTab {
+    fn path_point(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, lock: bool) -> Option<Vec3> {
+        let ray = self.ray(rect, p); let y = match self.path.pts.first() { Some(f) => f.y, None => if self.cam.view == ViewName::Persp { self.pick_obj(scene, ray).filter(|h| h.normal.y > 0.7).map_or(self.work_y, |h| h.point.y) } else { self.work_y } };
+        let den = ray.1.y; let q = if den.abs() < 1e-6 { if self.cam.is_ortho() { Vec3::new(ray.0.x, y, ray.0.z) } else { return None } } else { let t = (y - ray.0.y) / den; if t < 0.0 && !self.cam.is_ortho() { return None; } ray.0 + ray.1 * t };
+        let g = scene.grid.max(0.01); let s = |v: f32| if self.snap { (v / g).round() * g } else { v }; let mut q = Vec3::new(s(q.x), y, s(q.z));
+        if lock && let Some(l) = self.path.pts.last() { if (q.x - l.x).abs() > (q.z - l.z).abs() { q.z = l.z; } else { q.x = l.x; } }
+        Some(q)
+    }
+    /// Corridor / wall / stairs: click points on the floor (straight by default, Alt for any angle), Enter or click the last point to build.
+    pub(super) fn path_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, keys: (bool, bool, bool)) {
+        self.want_mode(scene, Mode::Object); let (enter, esc, back) = keys;
+        if esc { self.path.pts.clear(); } if back { self.path.pts.pop(); }
+        let lock = !self.path.free && !self.vp_alt;
+        let cur = ptr.and_then(|p| self.path_point(scene, rect, p, lock));
+        let mut pts = self.path.pts.clone(); if let Some(c) = cur { if pts.last() != Some(&c) { pts.push(c); } }
+        if self.path.kind == PathKind::Stairs && pts.len() > 2 { pts.truncate(2); }
+        for w in pts.windows(2) { helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.75, 0.3, 1.0]); }
+        for m in path_pieces(&self.path, &pts) { box_lines(&mut self.transient.lines_top, m, [1.0, 0.45, 0.2, 0.8]); }
+        let len: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+        self.hud = format!("{} · {} point(s) · {:.1} m  —  click to add, Enter (or click the last point) builds, Backspace undoes a point, Alt = any angle", match self.path.kind { PathKind::Corridor => "Corridor", PathKind::Wall => "Wall", PathKind::Stairs => "Stairs" }, self.path.pts.len(), len);
+        let finish_click = pressed && hovered && cur.is_some() && self.path.pts.last().is_some_and(|l| Some(*l) == cur) && self.path.pts.len() >= 2;
+        let stairs_done = self.path.kind == PathKind::Stairs && self.path.pts.len() >= 2;
+        if pressed && hovered && !finish_click { if let Some(c) = cur { self.path.pts.push(c); } }
+        if (enter || finish_click || stairs_done) && self.path.pts.len() >= 2 {
+            let pieces = path_pieces(&self.path, &self.path.pts); let unit = unit_box(); let mut mesh = emesh::EMesh::default();
+            for m in &pieces { emesh::append_mesh(&mut mesh, &unit, &|v: emesh::P3| m.transform_point3(Vec3::from(v)).to_array(), false); }
+            let name = match self.path.kind { PathKind::Corridor => "Corridor", PathKind::Wall => "Wall", PathKind::Stairs => "Stairs" };
+            let id = scene.add_mesh_object(name, mesh); self.sel.set_objs(vec![id], scene); scene.touch(); self.picker.invalidate(); self.commit(scene, &format!("add {}", name.to_lowercase())); self.path.pts.clear();
+        }
+    }
+    pub(super) fn path_options(&mut self, ui: &mut egui::Ui) {
+        let p = &mut self.path;
+        ui.horizontal_wrapped(|ui| {
+            for (k, l, tip) in [(PathKind::Corridor, "Corridor", "Floor, two walls and a ceiling along the line; open ends join rooms"), (PathKind::Wall, "Wall", "A wall along the line (split rooms, fences, mazes)"), (PathKind::Stairs, "Stairs", "Two clicks: bottom, then where it ends; climbs the rise below")] { if ui.selectable_label(p.kind == k, l).on_hover_text(tip).clicked() { p.kind = k; p.pts.clear(); } }
+            ui.separator(); let dv = |ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32| { ui.label(l); ui.add(crate::theme::drag_value(v).speed(0.01).range(lo..=hi).suffix(" m")); };
+            match p.kind { PathKind::Corridor => { dv(ui, "Width", &mut p.w, 0.3, 50.0); dv(ui, "Height", &mut p.h, 0.5, 50.0); dv(ui, "Walls", &mut p.t, 0.02, 5.0); ui.checkbox(&mut p.ceiling, "Ceiling"); }
+                PathKind::Wall => { dv(ui, "Height", &mut p.h, 0.1, 50.0); dv(ui, "Thickness", &mut p.t, 0.02, 5.0); }
+                PathKind::Stairs => { dv(ui, "Width", &mut p.w, 0.3, 50.0); dv(ui, "Rise", &mut p.rise, 0.1, 50.0); dv(ui, "Step", &mut p.step, 0.05, 2.0); ui.label(format!("{} steps", ((p.rise / p.step.max(0.05)).round() as usize).clamp(1, 200))); } }
+            ui.separator(); ui.checkbox(&mut p.free, "Any angle").on_hover_text("Off: segments go straight along the grid (hold Alt to bend freely)");
+            if p.pts.len() >= 2 && ui.button("Build").clicked() { self.path_go = true; }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn corridor_wall_stairs_pieces() {
+        let pts = [Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 8.0)];
+        let mut p = PathTool::default(); assert_eq!(path_pieces(&p, &pts).len(), 8);
+        p.ceiling = false; assert_eq!(path_pieces(&p, &pts).len(), 6);
+        p.kind = PathKind::Wall; assert_eq!(path_pieces(&p, &pts).len(), 2);
+        p.kind = PathKind::Stairs; p.rise = 3.0; p.step = 0.2; let s = path_pieces(&p, &pts[..2]); assert_eq!(s.len(), 15);
+        let top = s.last().unwrap().transform_point3(Vec3::new(0.0, 0.5, 0.0)).y; assert!((top - 3.0).abs() < 1e-4);
+        // the corridor's two walls sit outside the walkway
+        p.kind = PathKind::Corridor; p.ceiling = true; let w = path_pieces(&p, &pts[..2]); let z: Vec<f32> = w[..2].iter().map(|m| m.w_axis.z).collect(); assert!(z.iter().all(|z| z.abs() > p.w * 0.5));
+    }
+}

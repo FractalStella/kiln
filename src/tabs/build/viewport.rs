@@ -76,6 +76,7 @@ impl BuildTab {
         if self.shelf_drag.is_none() && self.mat_drag.is_none() { match self.tool {
             Tool::Select | Tool::Pose => { let pt = ui.painter_at(rect); if !self.brush_handles(scene, rect, in_rect(ptr), hovered, pressed, down, &pt) { self.select_input(scene, rect, ppp, ptr, hovered, pressed, down, released, mods); } }
             Tool::Opening => self.opening_input(scene, rect, in_rect(ptr), hovered, pressed),
+            Tool::Path => { self.vp_alt = mods.alt; let go = std::mem::take(&mut self.path_go); let k = ctx.input(|i| (i.key_pressed(Key::Enter) || go, i.key_pressed(Key::Escape), i.key_pressed(Key::Backspace))); self.path_input(scene, rect, in_rect(ptr), hovered, pressed, k); }
             Tool::Block | Tool::Room | Tool::Fog => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::Bone => self.bone_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::ModelPaint => self.mpaint_input(scene, cx, rect, ptr, hovered, pressed, down, released, mods),
@@ -248,6 +249,7 @@ impl BuildTab {
     fn coach(&self, scene: &BuildScene) -> (String, String) {
         let m = self.sel.mode; let n = self.sel.sub_count(); let o = self.sel.active().and_then(|i| scene.obj(i));
         match self.tool {
+            Tool::Path => ("Corridor / wall / stairs".into(), "Click points on the floor; Enter or a click on the last point builds it. Backspace removes a point, Alt bends freely.".into()),
             Tool::Opening => ("Door / window".into(), "Pick door, window or opening above, then click a wall. It cuts through and adds the door or glass.".into()),
             Tool::Hole => ("HOLE".into(), "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.".into()),
             Tool::Extrude => ("EXTRUDE".into(), "Press a face and drag to pull it out or push it in. Shift-select several faces first to move them together.".into()),
@@ -550,6 +552,7 @@ impl BuildTab {
                 Key::E => { if face_sel && self.tool == Tool::Select && m.shift { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude(s, sel, d)); } else { self.set_tool(Tool::Select); self.gizmo_mode = GizmoMode::Rotate; } }
                 Key::R => { self.set_tool(Tool::Select); self.gizmo_mode = GizmoMode::Scale; }
                 Key::D if self.kind == Kind::Level => self.set_tool(Tool::Opening),
+                Key::C if self.kind == Kind::Level && !m.shift && !m.ctrl => self.set_tool(Tool::Path),
                 Key::V => self.set_tool(Tool::Knife), Key::O => self.set_tool(Tool::Hole), Key::I => self.set_tool(Tool::Inset), Key::U => self.set_tool(Tool::Subdivide), Key::Enter => if self.tool == Tool::Knife { self.knife_finish(scene); } else if self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cut_hole(scene); }, Key::B => self.set_tool(Tool::Block), Key::N => self.set_tool(Tool::Room), Key::J => self.set_tool(Tool::Bone), Key::T => self.set_tool(Tool::TexPaint), Key::C => self.set_tool(Tool::VPaint), Key::Q => self.set_tool(Tool::Select),
                 Key::P => if face_sel { self.run(scene, |s, sel| ops::separate(s, sel)) } else { self.set_tool(Tool::Pose) },
                 Key::A => ops::select_all(scene, &mut self.sel), Key::F | Key::Period => self.focus(scene),
