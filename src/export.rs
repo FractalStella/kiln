@@ -698,7 +698,26 @@ func _post_import(scene):
 			if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				if meshes.size() <= 256: m.render_priority = i - 128
+	_fix_tracks(scene)
 	return scene
+# Godot names opacity (albedo_color) tracks from KHR_animation_pointer by the node's name only, which breaks for layers
+# under the skeleton ("couldn't resolve track"): point them at the real node.
+func _fix_tracks(scene: Node) -> void:
+	for ap in scene.find_children("*", "AnimationPlayer", true, false):
+		var base: Node = ap.get_node_or_null(ap.root_node)
+		if base == null: continue
+		for lib_name in ap.get_animation_library_list():
+			var lib = ap.get_animation_library(lib_name)
+			for an in lib.get_animation_list():
+				var a: Animation = lib.get_animation(an)
+				for t in a.get_track_count():
+					var np: NodePath = a.track_get_path(t)
+					var node_part := NodePath(str(np).get_slice(":", 0))
+					if base.has_node(node_part): continue
+					var found = base.find_child(str(node_part).get_file(), true, false)
+					if found == null: continue
+					var sub := str(np).substr(str(node_part).length())
+					a.track_set_path(t, NodePath(str(base.get_path_to(found)) + sub))
 func _collect(n: Node, out: Array) -> void:
 	if n is MeshInstance3D and n.mesh: out.append(n)
 	for c in n.get_children(): _collect(c, out)
