@@ -19,14 +19,14 @@ fn load() -> Saved { qa::prefs_json().and_then(|v| v.get("export").cloned()).and
 // kind ids (shared with run_export): 0 engine model, 8 glTF, 1 sheet, 2 PNG frames, 3 GIF, 4 APNG, 5 MP4, 6 WebM, 7 MOV
 const LIST: [(&str, &[(u8, &str)]); 4] = [
     ("GAME ENGINE", &[(0, "export"), (8, "export")]),
-    ("IMAGES", &[(1, "dope"), (2, "layers")]),
+    ("IMAGES", &[(1, "dope"), (2, "layers"), (9, "layers")]),
     ("ANIMATED", &[(3, "play"), (4, "play")]),
     ("VIDEO", &[(5, "play"), (6, "play"), (7, "play")]),
 ];
 fn fmt_of(k: u8) -> Option<Format> { match k { 3 => Some(Format::Gif), 4 => Some(Format::Apng), 5 => Some(Format::Mp4), 6 => Some(Format::Webm), 7 => Some(Format::Mov), _ => None } }
 fn name(k: u8) -> String {
     let unity = crate::unity::is_unity();
-    match k { 0 => if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }.into(), 8 => "glTF model (.glb)".into(), 1 => if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }.into(), 2 => "PNG frames".into(),
+    match k { 0 => if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }.into(), 8 => "glTF model (.glb)".into(), 1 => if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }.into(), 2 => "PNG frames".into(), 9 => "Layered PSD".into(),
         3 => "GIF".into(), 4 => "APNG".into(), 5 => "MP4 video".into(), 6 => "WebM video".into(), _ => "MOV video (ProRes)".into() }
 }
 fn about(k: u8) -> &'static str {
@@ -35,6 +35,7 @@ fn about(k: u8) -> &'static str {
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
         1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres, or a Unity prefab).",
         2 => "One PNG per frame in a zip, full transparency.",
+        9 => "The source layers and folders as a PSD (opens in Clip Studio, Photoshop, Krita) to repaint them; live source sync brings the changes back.",
         3 => "Plays everywhere (chats, forums, browsers). Only 256 colours and on / off transparency: pick how the edges look below.",
         4 => "Like a GIF with full colour and soft transparency. Plays in browsers; most chat apps show only the first frame.",
         5 => "H.264: plays everywhere, no transparency (a background colour fills it).",
@@ -195,6 +196,15 @@ impl Rig2d {
     pub(super) fn start_export(&mut self, kind: u8) {
         if self.ex.job.is_some() { self.status = "An export is already running".into(); self.ex.open = true; return; }
         let Some(doc) = &self.doc else { return };
+        if kind == 9 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let file = format!("{}.psd", export::slug(doc.ext.source.as_ref().and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from)).as_deref().unwrap_or("rig")));
+            let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel(); let (pk2, ctx) = (picking.clone(), self.ectx.clone());
+            self.ex.job = Some(Job { label: name(kind), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }
+            std::thread::spawn(move || { let r = (|| -> Result<String, String> {
+                let Some(path) = rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file() else { return Err(String::new()) };
+                pk2.store(false, Relaxed); if let Some(c) = &ctx { c.request_repaint(); }
+                let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d)).map_err(|e| e.to_string())?;
+                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?; Ok(format!("Exported {}{}", path.display(), if note.is_empty() { String::new() } else { format!(" - {note}") })) })();
+                let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); } }); return; }
         let Some(a) = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned()) else { self.status = "Create an animation first (Animate mode, then move something)".into(); return };
         let base = export::slug(&a.name);
         let (file, ext) = match kind { 1 => (format!("{base}_sheet.zip"), "zip"), 2 => (format!("{base}_frames.zip"), "zip"), 4 => (format!("{base}.apng"), "apng"), k => { let f = fmt_of(k).unwrap_or(Format::Gif); (format!("{base}.{}", f.ext()), f.ext()) } };

@@ -13,6 +13,7 @@ pub mod tabs;
 pub mod theme;
 pub mod texgen;
 pub mod export;
+pub mod psd;
 pub mod gpu;
 pub mod import;
 pub mod model;

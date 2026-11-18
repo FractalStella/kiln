@@ -54,6 +54,20 @@ fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool { match (a, b) { 
 /// stored as a transparent overlay, so a plane in front of the plain model reproduces the final picture: `plane over model = model * (1 - a) + c * a` is solved
 /// per pixel and channel (premultiplied). That also recreates effects that only alter the picture (grade, vignette, bloom, CRT), not just the ones that draw light / particles.
 /// The Godot flavour: live screen effects (Kiln_FX), clip sounds (Kiln_SFX) and "-loop" clip names, read by kiln_fx.gd / Godot's importer.
+/// The rig's source layers as a layered PSD (folders, names, opacity, visibility, blend modes) at their canvas positions: round-trips
+/// into Clip Studio / Photoshop and back through live source sync. Effect layers are skipped (they have no pixels).
+pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
+    fn walk(g: &Gpu, doc: &Doc, ids: &[Id], skipped: &mut usize) -> Vec<crate::psd::Node> {
+        ids.iter().rev().filter_map(|&id| { let n = &doc.nodes[id]; match &n.kind {
+            Kind::Group { children } => Some(crate::psd::Node::Group { name: n.name.clone(), children: walk(g, doc, children, skipped), open: true, hidden: n.hidden, opacity: n.xf.alpha, blend: None }),
+            Kind::Layer(l) => { if doc.fx.is_effect(id) { *skipped += 1; return None; }
+                let px = g.read_tex(&l.color, 4);
+                Some(crate::psd::Node::Layer { name: n.name.clone(), x: l.src[0].round() as i32, y: l.src[1].round() as i32, w: l.color.w, h: l.color.h, rgba: px, opacity: n.xf.alpha, hidden: n.hidden, blend: l.blend }) } } }).collect()
+    }
+    let mut skipped = 0; let items = walk(g, doc, &doc.roots, &mut skipped);
+    let bytes = crate::psd::write(doc.width.max(1), doc.height.max(1), &items, None);
+    Ok((bytes, if skipped > 0 { crate::pl(format!("{skipped} effect layer(s) left out (no pixels)")) } else { String::new() }))
+}
 pub fn glb(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> { glb_for(g, doc, ppu, cutout, true) }
 /// A plain glTF binary for any 3D app (Blender, Unity, Unreal, three.js...): meshes, skin, cameras and clips only, no Kiln marker nodes.
 pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, Vec<u8>, String)> { glb_for(g, doc, ppu, cutout, false) }

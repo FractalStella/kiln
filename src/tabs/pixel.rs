@@ -53,6 +53,8 @@ impl Pixel {
             "raise" if self.layer + 1 < self.meta.layers.len() => { self.meta.layers.swap(self.layer, self.layer + 1); for f in &mut self.cels { f.swap(self.layer, self.layer + 1); } self.layer += 1; self.undo.clear(); self.redo.clear(); self.touch(); }
             "lower" if self.layer > 0 => { self.meta.layers.swap(self.layer, self.layer - 1); for f in &mut self.cels { f.swap(self.layer, self.layer - 1); } self.layer -= 1; self.undo.clear(); self.redo.clear(); self.touch(); }
             "new" => { let (w, h) = (self.new_size.0.clamp(1, 1024), self.new_size.1.clamp(1, 1024)); self.resize_doc(w, h, vec![vec![blank(w, h)]]); self.meta.layers = vec![("Layer 1".into(), true)]; }
+            "psd" => { let s = self.scale.max(1); let items: Vec<crate::psd::Node> = self.meta.layers.iter().enumerate().rev().map(|(i, (n, vis))| crate::psd::Node::Layer { name: n.clone(), x: 0, y: 0, w: w * s, h: h * s, rgba: upscale(&self.cels[self.frame][i], w, h, s), opacity: 1.0, hidden: !vis, blend: crate::model::Blend::Normal }).collect();
+                let b = crate::psd::write(w * s, h * s, &items, Some(&upscale(&self.compose(self.frame), w, h, s))); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export this frame with layers").add_filter("PSD", &["psd"]).set_file_name("sprite.psd"), b); }
             "png" => { let s = self.scale.max(1); match crate::project::png(w * s, h * s, &upscale(&self.compose(self.frame), w, h, s), image::ExtendedColorType::Rgba8) { Ok(b) => fd::save_bytes(|| rfd::FileDialog::new().set_title("Export this frame").add_filter("PNG", &["png"]).set_file_name("sprite.png"), b), Err(e) => notify(Level::Error, e.to_string()) } }
             "sheet" => { let (sw, sh, px, json) = self.sheet(); fd::save_into(|| rfd::FileDialog::new().set_title("Folder for the sprite sheet (sheet.png + sheet.json)"), move |dir| { let b = crate::project::png(sw, sh, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?; std::fs::write(dir.join("sheet.png"), b).map_err(|e| e.to_string())?; std::fs::write(dir.join("sheet.json"), json).map_err(|e| e.to_string())?; Ok(format!("Saved sheet.png and sheet.json to {}", dir.display())) }); }
             "gif" => { let s = self.scale.max(1); let clip = animenc::Clip { w: w * s, h: h * s, frames: (0..self.cels.len()).map(|f| upscale(&self.compose(f), w, h, s)).collect(), delays_ms: (0..self.cels.len()).map(|f| self.meta.ms.get(f).copied().unwrap_or(100) as f32).collect() }; match animenc::gif_opts(&clip, false) { Ok(b) => fd::save_bytes(|| rfd::FileDialog::new().set_title("Export the animation").add_filter("GIF", &["gif"]).set_file_name("sprite.gif"), b), Err(e) => notify(Level::Error, e.to_string()) } }
@@ -162,7 +164,7 @@ impl Tab for Pixel {
                     let s = self.scale.max(1); ui.label(egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s)).small().color(theme::BONE3));
                     theme::section(ui, "Save as");
                     let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], egui::Button::new(t));
-                    if big(ui, "This frame (PNG)…").clicked() { want = Some("png"); ui.close(); }
+                    if big(ui, "This frame (PNG)…").clicked() { want = Some("png"); ui.close(); } if big(ui, "This frame with layers (PSD)…").clicked() { want = Some("psd"); ui.close(); }
                     if big(ui, &format!("Sprite sheet, {n} {} (PNG + JSON)…", if n == 1 { "frame" } else { "frames" })).on_hover_text("All frames side by side, with a JSON of where each one is and how long it shows").clicked() { want = Some("sheet"); ui.close(); }
                     if big(ui, "Animation (GIF)…").clicked() { want = Some("gif"); ui.close(); }
                 });
@@ -247,7 +249,7 @@ impl Tab for Pixel {
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Pixel { rev, ..Pixel::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
-    fn commands(&self) -> Vec<(String, String)> { [("Export frame as PNG", "png"), ("Export sprite sheet", "sheet"), ("Export animation as GIF", "gif"), ("New frame (copy)", "frame"), ("New layer", "layer")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn commands(&self) -> Vec<(String, String)> { [("Export frame as PNG", "png"), ("Export frame as layered PSD", "psd"), ("Export sprite sheet", "sheet"), ("Export animation as GIF", "gif"), ("New frame (copy)", "frame"), ("New layer", "layer")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { if let Some(t) = ["png", "sheet", "gif", "frame", "layer"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
 

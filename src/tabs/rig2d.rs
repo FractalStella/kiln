@@ -604,7 +604,7 @@ impl Rig2d {
 
     // ------------------------------------------------------------ inspector
     fn run_export(&mut self, kind: u8) {
-        if (1..=7).contains(&kind) { return self.start_export(kind); }
+        if (1..=7).contains(&kind) || kind == 9 { return self.start_export(kind); }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only
