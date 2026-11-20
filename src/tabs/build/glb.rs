@@ -285,7 +285,7 @@ fn sfx_folder(scene: &BuildScene) -> String { format!("{}_sfx", slug(&scene.name
 /// `materials/*.tres` for shader / animated-texture materials (applied to the right surfaces in the `.tscn`). `res` = "res://levels/foo".
 /// The scene minus fog walls and uncut hole shapes (children keep their world transform), or None if it has neither.
 fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
-    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some() || o.cutter || o.reference).map(|o| o.id).collect(); if ids.is_empty() { return None; }
+    let ids: HashSet<ObjId> = scene.objects.iter().filter(|o| o.fog.is_some() || o.cutter || o.reference || o.sprite.is_some()).map(|o| o.id).collect(); if ids.is_empty() { return None; }
     let mut c = scene.clone(); c.delete_objects(&ids); Some(c)
 }
 /// Fog walls as .tscn text: (sub resources, nodes, number of sub resources). Hidden ones are left out.
@@ -368,9 +368,10 @@ pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path)
 }
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
     if let Some(s) = scene.with_modifiers(true) { return godot_bundle(&s, shared, res); }
-    let (fog_subs, fog_tscn, fog_n) = fog_nodes(scene); let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene);
+    let (fog_subs, fog_tscn, fog_n) = fog_nodes(scene); let full = scene; let stripped = without_fog(scene); let scene = stripped.as_ref().unwrap_or(scene);
     // the project root is "res://": joined as "res:/" + "/name" (a plain trim would give "res:///name")
     let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/" } else { r } };
+    let (mut sprite_files, mut sprite_ext) = (vec![], vec![]); let sprite_tscn = super::sprite::godot_nodes(full, shared, res, &mut sprite_files, &mut sprite_ext);
     let base = slug(&scene.name); let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
     let (_, shaders) = crate::tabs::shaders::published_shaders(); let (mstem, tstem) = (mat_stems(scene), tex_stems(scene, shared)); let mut seen_file = HashSet::new(); let mut custom_mats: Vec<&Material> = vec![];
     // materials on painted faces need a .tres too: Godot's glTF import never uses vertex colours as albedo
@@ -404,6 +405,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     if scene.export_env && e.sun.on { let d = e.sun_dir(); let z = -d.normalize(); let x = Vec3::Y.cross(z).normalize_or_zero(); let y = z.cross(x);
         nodes += &format!("\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D({}, 0, 10, 0)\nlight_color = {}\nlight_energy = {}\nshadow_enabled = true\n{}", [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z].map(num).join(", "), col(e.sun.color), num(e.sun.energy), format!("{}{}", crate::unity::godot_lines(&["Light3D", "DirectionalLight3D"], &e.extra), crate::unity::godot_links(&["Light3D"], &e.links, shared, res, &mut files, &mut ext))); }
     nodes += &fog_tscn;
+    nodes += &sprite_tscn; files.extend(sprite_files); ext.extend(sprite_ext);
     nodes += editable;   // a scene that changes nodes inside an instance marks that instance's children editable
     files.push((format!("{base}.glb.import"), glb_import(res, &base).into_bytes()));
     files.push((format!("{base}.tscn"), format!("[gd_scene load_steps={} format=3]\n\n{}\n\n{fog_subs}{cam_sub}{nodes}", ext.len() + fog_n + 1 + !cam_sub.is_empty() as usize, ext.join("\n")).into_bytes()));

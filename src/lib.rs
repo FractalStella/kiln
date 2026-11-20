@@ -14,6 +14,7 @@ pub mod theme;
 pub mod texgen;
 pub mod export;
 pub mod psd;
+pub mod rigasset;
 pub mod gpu;
 pub mod import;
 pub mod model;

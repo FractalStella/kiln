@@ -152,6 +152,7 @@ impl BuildTab {
             if ui.add(egui::Button::new("Block brush").shortcut_text("B")).on_hover_text("Drag on the grid or a surface to draw a box").clicked() { self.set_tool(Tool::Block); ui.close(); }
             if ui.add(egui::Button::new("Room").shortcut_text("N")).on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
             if ui.add(egui::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
+            self.sprite_menu(ui, scene, cx);
         } else if ui.button("New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
         ui.menu_button("Shape", |ui| { for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) { if ui.button(p.short).clicked() { self.add_prim(scene, cx, p.key); ui.close(); } } });
         ui.menu_button("Foliage", |ui| { for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") { if ui.button(p.short).clicked() { self.add_prim(scene, cx, p.key); ui.close(); } } });
@@ -335,6 +336,7 @@ impl BuildTab {
     }
     /// Reference image files picked in an earlier frame (the file dialog runs off the UI thread).
     fn poll_refs(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
+        self.poll_sprites(scene, cx);
         for (k, key) in [(0u8, "ref_0"), (1, "ref_1"), (2, "ref_2")] { if let Some(p) = crate::tabs::fd::take(key) { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { let n = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().to_string()); ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity); self.commit(scene, "add reference"); } None => self.toast("That file is not an image Kiln can read") } } }
     }
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
@@ -412,7 +414,7 @@ impl BuildTab {
         ui.add_space(2.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.side {
             SideTab::Mods => self.modifiers_panel(ui, scene),
-            SideTab::Edit => { self.inspector(ui, scene, cx); self.fog_panel(ui, scene); self.mesh_panel(ui, scene); self.shape_keys(ui, scene); }
+            SideTab::Edit => { self.inspector(ui, scene, cx); self.fog_panel(ui, scene); self.sprite_panel(ui, scene, cx); self.mesh_panel(ui, scene); self.shape_keys(ui, scene); }
             SideTab::Look => { self.material_panel(ui, scene, cx); self.uv_section(ui, scene, cx); if !level { self.paint_panel(ui, scene, cx); self.vcolor_panel(ui, scene); } }
             SideTab::Scene => { self.env_panel(ui, scene); self.references_ui(ui, scene, cx); }
         });

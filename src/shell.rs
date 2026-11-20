@@ -36,7 +36,7 @@ fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "uidesign" => uidesign::new(), "scenes" => scenes::new(),
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),
@@ -176,7 +176,7 @@ macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, s
 
 /// One line per workspace, shown when hovering its name in the bar.
 fn tab_blurb(id: &str) -> &'static str { match id {
-    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "particles" => "2D particle effects", "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
+    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "particles" => "2D particle effects", "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "uidesign" => "Game menus and HUDs, exported as Godot Control scenes", "scenes" => "Click-through scene viewers: menu, Rig characters, clips, dialogue, sounds", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
     "world" => "3D world / terrain layout", "animate" => "Animate 3D models (keyframes on 3D bones). 2D characters are animated in Rig 2D",
     "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
     "paint" => "Paint textures", "generate" => "Generate textures procedurally", "patterns" => "Tileable patterns", "shaders" => "Shaders and screen effects", "nodes" => "Animation node graphs",

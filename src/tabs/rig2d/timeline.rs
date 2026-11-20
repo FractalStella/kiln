@@ -98,7 +98,9 @@ impl Rig2d {
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
-            if ui.add(crate::theme::drag_value(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
+            let setup = self.mode == Mode::Setup;
+            if setup { ui.label(egui::RichText::new("SETUP · locked").strong().color(theme::TEAL)).on_hover_text("Setup edits the rest pose; the playhead does not move. Tab or Play switches to Animate"); }
+            else if ui.add(crate::theme::drag_value(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
             if let Some(aid) = self.anim { let (mut changed, mut done) = (false, false);
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                     let r = ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
@@ -131,7 +133,7 @@ impl Rig2d {
                     ui.label(format!("Delete the animation clip '{name}' and all its keys?")); ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::BONE3));
                     ui.horizontal(|ui| { if ui.button("Delete").clicked() { act = Some(true); } if ui.button("Cancel").clicked() { act = Some(false); } }); });
                 match act { Some(true) => { if let Some(d) = self.doc.as_mut() { d.anims.retain(|a| a.id != cid); self.anim = d.anims.first().map(|a| a.id); } self.playing = false; self.x.ksel.clear(); self.x.del_clip = None; self.dirty = true; self.commit(); } Some(false) => self.x.del_clip = None, None => {} } } } }
-        if self.x.curves { self.curves_view(ui); } else { self.dope(ui); }
+        if self.x.curves && self.mode == Mode::Animate { self.curves_view(ui); } else { self.dope(ui); }
     }
 
     fn dope(&mut self, ui: &mut egui::Ui) {
@@ -206,7 +208,15 @@ impl Rig2d {
                 kp.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }))); keys_px.push((p, ks)); };
             match row.ch { Some(c) => for k in tr.chan(c) { add(k.t, false, k.e); }, None => for k in &tr.ffd { add(k.t, true, k.e); } }
         }
-        let px = t2x(self.t); kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
+        let px = t2x(self.t);
+        if self.mode == Mode::Setup {
+            // Setup: the timeline is read-only and teal-washed; any click explains why and offers Animate
+            painter.rect_filled(rect, 0.0, theme::TEAL.gamma_multiply(0.08)); kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::BONE3.gamma_multiply(0.5)));
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate", egui::FontId::proportional(13.0), theme::TEAL);
+            if resp.clicked() || resp.drag_started() { self.playhead_locked(); }
+            return;
+        }
+        kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
         if (self.x.tzoom - 1.0).abs() > 1e-3 { painter.text(rect.right_bottom() + vec2(-8.0, -lane_h - 6.0), egui::Align2::RIGHT_BOTTOM, format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0), egui::FontId::proportional(9.0), theme::BONE3); }
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);

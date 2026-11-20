@@ -7,7 +7,7 @@ use std::path::Path;
 pub struct Module { pub id: &'static str, /** which shelf of the wall it sits on (see `GROUPS`) */ pub group: &'static str, pub title: &'static str, /** a few words for the brick: what you do with it */ pub tagline: &'static str, pub blurb: &'static str, /** workspace ids, first is the one it opens on */ pub tabs: &'static [&'static str], /** save file extension */ pub ext: &'static str }
 
 /// The shelves of the wall, in order: id and the label painted beside them.
-pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("writing", "WRITING"), ("planning", "PLANNING")];
+pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("game", "GAME"), ("writing", "WRITING"), ("planning", "PLANNING")];
 pub const MODULES: &[Module] = &[
     Module { id: "rig", group: "art", title: "Rig", tagline: "Rig and animate 2D", blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game", tabs: &["rig2d"], ext: "krig" },
     Module { id: "model", group: "3d", title: "Model", tagline: "Model, UV, rig, paint", blurb: "A 3D modeller: shape meshes in vertex, edge and face modes, lay out UVs, add bones, paint; export glTF", tabs: &["model"], ext: "kmodel" },
@@ -35,16 +35,18 @@ pub const MODULES: &[Module] = &[
     Module { id: "foley", group: "sound", title: "Foley", tagline: "Sound effect library", blurb: "Collect short sounds: import or record, tag, trim, rate, then export or send them to the sound bank", tabs: &["foley"], ext: "kfoley" },
     Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
     Module { id: "jams", group: "planning", title: "Jams", tagline: "Game jam tracker", blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first", tabs: &["jams"], ext: "" },
+    Module { id: "ui", group: "game", title: "UI", tagline: "Menus for Godot", blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes", tabs: &["uidesign"], ext: "kui" },
+    Module { id: "scenes", group: "game", title: "Scenes", tagline: "Click-through scenes", blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project", tabs: &["scenes"], ext: "kscenes" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
 /// Every workspace in rail order (the full build shows them all).
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "library"];
+pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "uidesign", "scenes", "library"];
 
 /// Can this module run here: compiled in (and not a separate file in this build), or loaded from its module file?
 pub fn built(id: &str) -> bool { (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }

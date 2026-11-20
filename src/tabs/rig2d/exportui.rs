@@ -12,13 +12,14 @@ pub struct Saved { pub kind: u8, pub gif: GifOpts, pub vid: VideoOpts, /** 0 = t
 impl Default for Saved { fn default() -> Self { Saved { kind: 3, gif: GifOpts::default(), vid: VideoOpts::default(), fps: 0.0 } } }
 
 pub struct Job { label: String, prog: Arc<export::Progress>, picking: Arc<AtomicBool>, rx: mpsc::Receiver<Result<String, String>> }
-pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job> }
-impl Default for ExportUi { fn default() -> Self { let s = load(); ExportUi { open: false, s, saved: s, job: None } } }
+pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job>, /** name of the Kiln asset (kind 10) */ pub asset: String }
+impl Default for ExportUi { fn default() -> Self { let s = load(); ExportUi { open: false, s, saved: s, job: None, asset: String::new() } } }
 fn load() -> Saved { qa::prefs_json().and_then(|v| v.get("export").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default() }
 
 // kind ids (shared with run_export): 0 engine model, 8 glTF, 1 sheet, 2 PNG frames, 3 GIF, 4 APNG, 5 MP4, 6 WebM, 7 MOV
-const LIST: [(&str, &[(u8, &str)]); 4] = [
+const LIST: [(&str, &[(u8, &str)]); 5] = [
     ("GAME ENGINE", &[(0, "export"), (8, "export")]),
+    ("KILN", &[(10, "assets")]),
     ("IMAGES", &[(1, "dope"), (2, "layers"), (9, "layers")]),
     ("ANIMATED", &[(3, "play"), (4, "play")]),
     ("VIDEO", &[(5, "play"), (6, "play"), (7, "play")]),
@@ -26,7 +27,7 @@ const LIST: [(&str, &[(u8, &str)]); 4] = [
 fn fmt_of(k: u8) -> Option<Format> { match k { 3 => Some(Format::Gif), 4 => Some(Format::Apng), 5 => Some(Format::Mp4), 6 => Some(Format::Webm), 7 => Some(Format::Mov), _ => None } }
 fn name(k: u8) -> String {
     let unity = crate::unity::is_unity();
-    match k { 0 => if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }.into(), 8 => "glTF model (.glb)".into(), 1 => if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }.into(), 2 => "PNG frames".into(), 9 => "Layered PSD".into(),
+    match k { 0 => if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }.into(), 8 => "glTF model (.glb)".into(), 1 => if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }.into(), 2 => "PNG frames".into(), 9 => "Layered PSD".into(), 10 => "Kiln asset (Level, Scenes)".into(),
         3 => "GIF".into(), 4 => "APNG".into(), 5 => "MP4 video".into(), 6 => "WebM video".into(), _ => "MOV video (ProRes)".into() }
 }
 fn about(k: u8) -> &'static str {
@@ -35,6 +36,7 @@ fn about(k: u8) -> &'static str {
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
         1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres, or a Unity prefab).",
         2 => "One PNG per frame in a zip, full transparency.",
+        10 => "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs) or use it as a character in Scenes. Saving again with the same name updates it.",
         9 => "The source layers and folders as a PSD (opens in Clip Studio, Photoshop, Krita) to repaint them; live source sync brings the changes back.",
         3 => "Plays everywhere (chats, forums, browsers). Only 256 colours and on / off transparency: pick how the edges look below.",
         4 => "Like a GIF with full colour and soft transparency. Plays in browsers; most chat apps show only the first frame.",
@@ -124,6 +126,11 @@ impl Rig2d {
                 ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)");
                 if k == 0 { if let Some(r) = fx_layers::glb_warning(self, ui) { self.ex.s.kind = r; } }
             }
+            10 => { head(ui, "ASSET");
+                let nclips = self.doc.as_ref().map_or(0, |d| d.anims.len());
+                if self.ex.asset.is_empty() { self.ex.asset = self.doc.as_ref().and_then(|d| d.ext.source.as_ref()).and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from)).unwrap_or_else(|| "rig".into()); }
+                ui.horizontal(|ui| { ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0)); });
+                let n = crate::rigasset::list().len(); tip(ui, &format!("Every clip is saved ({nclips} clips), at the size above. {n} rig asset(s) saved so far.")); }
             1 => tip(ui, if crate::unity::is_unity() { "A zip to extract under Assets: the sheet is sliced into sprites with an AnimationClip, Animator and prefab." } else { "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres." }),
             3 => self.gif_options(ui),
             5..=7 => self.video_options(ui, fmt.unwrap()),
@@ -196,6 +203,11 @@ impl Rig2d {
     pub(super) fn start_export(&mut self, kind: u8) {
         if self.ex.job.is_some() { self.status = "An export is already running".into(); self.ex.open = true; return; }
         let Some(doc) = &self.doc else { return };
+        if kind == 10 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let (name, scale) = (if self.ex.asset.trim().is_empty() { "rig".to_string() } else { self.ex.asset.trim().to_string() }, self.sheet_scale);
+            let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(false)); let (tx, rx) = mpsc::channel(); let (p2, ctx) = (prog.clone(), self.ectx.clone());
+            self.ex.job = Some(Job { label: name.clone(), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }
+            std::thread::spawn(move || { let r = snap.with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2))).map(|a| format!("Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes", a.name, a.clips.len(), a.fw, a.fh)).map_err(|e| e.to_string());
+                let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); } }); return; }
         if kind == 9 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let file = format!("{}.psd", export::slug(doc.ext.source.as_ref().and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from)).as_deref().unwrap_or("rig")));
             let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel(); let (pk2, ctx) = (picking.clone(), self.ectx.clone());
             self.ex.job = Some(Job { label: name(kind), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }

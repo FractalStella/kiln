@@ -11,6 +11,7 @@ Keep notes short and current: when you change a module, update its note in the s
 - Art: [[Rig]] · [[Paint]] · [[Pixel]] · [[Texture]] · [[Fonts]] · [[Particles]] · [[Brushes]] · [[Ref]]
 - 3D: [[Model]] · [[Animate]] · [[Rooms]] · [[Pose]] · [[Assets]]
 - Levels: [[Level]] · [[Tiles]]
+- Game: [[UI]] · [[Scenes]]
 - Sound: [[Audio]] · [[Foley]] · [[Cut]]
 - Writing: [[Story]] · [[Scribe]] · [[Present]]
 - Planning: [[Board]] · [[Notes]] · [[Mind]] · [[Playtest]] · [[Jams]] · [[Database]]

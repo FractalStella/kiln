@@ -6,7 +6,7 @@ use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 // Office and desk keep their shared helpers (Markdown, CSV, dates) here; their workspaces, Pixel, Cut and Fonts are separate module
 // files when the engine is built with the `plugins` feature (see `plugins.rs`). Fonts is loaded by path so that its sub-files resolve
 // the same way here and in its module crate.
-pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams;
+pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod uidesign; pub mod scenes;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
@@ -328,4 +328,4 @@ mod godot_export_check {
     }
 }
 /// Workspace id as shown to people ("rig2d" -> "Rig 2D").
-pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "jams" => "Jams", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }
+pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "jams" => "Jams", "uidesign" => "UI", "scenes" => "Scenes", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }

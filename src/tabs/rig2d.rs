@@ -324,14 +324,16 @@ impl Rig2d {
         self.multi.tl_hover = false; self.multi.scene_hover = false;
         // Forge 2: the stage (darkest) fills the workspace; toolbar, lists, inspector and timeline float on it as cards
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::INK0);
-        egui::Panel::top("top").frame(theme::bar_card()).show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("top").frame(theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))).show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() { egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui)); }
         self.status_bar(ui);
         // the canvas keeps at least half the window: side panels and the timeline are capped relative to the window and resizable within that
         let (w, h) = (ui.available_width(), ui.available_height());
-        egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).frame(theme::card().inner_margin(egui::Margin::same(6))).show(ui, |ui| { self.timeline(ui); });
-        egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
-        egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
+        // mode colour coding: every card edge takes the mode's colour (Setup teal, Animate red) so the mode reads from anywhere on screen
+        let mc = self.mode_col(); let mcard = || theme::card().stroke(egui::Stroke::new(1.5, mc.gamma_multiply(0.75)));
+        egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).frame(mcard().inner_margin(egui::Margin::same(6))).show(ui, |ui| { self.timeline(ui); });
+        egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
+        egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx); self.confirm_dialog(ctx); self.open_ask_dialog(ctx); self.drive_window(ctx); self.export_window(ctx);
         // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
@@ -396,7 +398,12 @@ impl Rig2d {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
         self.x.ksel.clear(); self.dirty = true; self.refresh_pose();
     }
-    fn toggle_play(&mut self) { self.playing = !self.playing; if self.playing { if self.cur_anim().is_some_and(|a| self.t >= a.length - 1e-4) { self.t = 0.0; } if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, self.t - 1e-4, self.t, a.length); } } else { crate::sfx::play::stop(); } self.dirty = true; }
+    /// Setup = teal, Animate = red: the colour of everything that says which mode is on.
+    pub(super) fn mode_col(&self) -> egui::Color32 { if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::TEAL } }
+    /// Setup edits the rest pose, so the playhead stays put there: anything that would move it asks to switch to Animate instead.
+    pub(super) fn playhead_locked(&mut self) -> bool { if self.mode == Mode::Setup { self.nudge("Setup edits the rest pose, so the playhead is locked. Switch to Animate (Tab) to scrub and key", Some(Mode::Animate)); true } else { false } }
+    fn toggle_play(&mut self) { if !self.playing && self.mode == Mode::Setup { self.set_mode(Mode::Animate); self.nudge("Playing switched to Animate (Tab goes back to Setup)", Some(Mode::Setup)); }
+        self.playing = !self.playing; if self.playing { if self.cur_anim().is_some_and(|a| self.t >= a.length - 1e-4) { self.t = 0.0; } if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, self.t - 1e-4, self.t, a.length); } } else { crate::sfx::play::stop(); } self.dirty = true; }
     fn advance(&mut self, dt: f32) {
         let (len, looping) = self.cur_anim().map_or((0.0, true), |a| (a.length, a.looping)); let from = self.t; self.t += dt * self.qa.speed;
         if len > 0.0 && self.t >= len { if looping { self.t %= len; } else { self.t = len; self.playing = false; } }
@@ -604,7 +611,7 @@ impl Rig2d {
 
     // ------------------------------------------------------------ inspector
     fn run_export(&mut self, kind: u8) {
-        if (1..=7).contains(&kind) || kind == 9 { return self.start_export(kind); }
+        if (1..=7).contains(&kind) || kind == 9 || kind == 10 { return self.start_export(kind); }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only

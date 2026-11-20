@@ -363,9 +363,14 @@ pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames
 #[derive(Default)]
 pub struct Progress { pub done: std::sync::atomic::AtomicUsize, pub total: std::sync::atomic::AtomicUsize, pub cancel: std::sync::atomic::AtomicBool, pub encoding: std::sync::atomic::AtomicBool }
 /// Render `frames` frames sampled at `fps` (may differ from the clip's own rate).
-pub fn render_frames_at(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, fps: f32, prog: Option<&Progress>, mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
+pub fn render_frames_at(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, fps: f32, prog: Option<&Progress>, sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
+    let Some(b) = anim_bounds(doc, a) else { bail!("nothing to render") }; render_frames_in(c, doc, a, scale, frames, fps, prog, b, sink)
+}
+/// Like `render_frames_at`, inside a fixed rectangle in rig coordinates (x0, y0, x1, y1): several clips rendered into one frame size line up.
+#[allow(clippy::too_many_arguments)]
+pub fn render_frames_in(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, fps: f32, prog: Option<&Progress>, bounds: (f32, f32, f32, f32), mut sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
     use std::sync::atomic::Ordering::Relaxed;
-    let Some((x0, y0, x1, y1)) = anim_bounds(doc, a) else { bail!("nothing to render") };
+    let (x0, y0, x1, y1) = bounds;
     let (fw, fh) = (((x1 - x0) * scale).round().max(1.0) as u32, ((y1 - y0) * scale).round().max(1.0) as u32); let cam = export_camera(doc);
     c.resize(fw, fh); if let Some(p) = prog { p.total.store(frames, Relaxed); p.done.store(0, Relaxed); }
     for f in 0..frames {

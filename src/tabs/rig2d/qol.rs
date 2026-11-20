@@ -67,7 +67,7 @@ impl Rig2d {
         self.status = crate::pl(format!("{n} layer(s) back to the Setup shape at {t:.2} s"));
     }
     fn fps(&self) -> f32 { self.cur_anim().map_or(30.0, |a| a.fps.max(1.0)) }
-    fn goto(&mut self, t: f32) { let len = self.cur_anim().map_or(0.0, |a| a.length); self.t = t.clamp(0.0, len.max(0.0)); self.playing = false; self.dirty = true; }
+    fn goto(&mut self, t: f32) { if self.playhead_locked() { return; } let len = self.cur_anim().map_or(0.0, |a| a.length); self.t = t.clamp(0.0, len.max(0.0)); self.playing = false; self.dirty = true; }
     /// ← / →: one frame back / forward (snapped to the frame grid).
     pub(super) fn step_frame(&mut self, dir: f32) { let f = self.fps(); let fr = (self.t * f + 1e-3 * dir.signum()).round() + dir; let len = self.cur_anim().map_or(0.0, |a| a.length);
         let t = fr / f; self.goto(if t > len + 1e-4 { 0.0 } else if t < -1e-4 { len } else { t }); }
