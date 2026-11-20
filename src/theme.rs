@@ -53,15 +53,22 @@ pub fn apply(ctx: &egui::Context) {
     // Forge 2: Inter (highly legible at 12-13 px) for body text, labels and fields; Chakra Petch stays the display face (headings, `semibold()`)
     fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into());
     fonts.font_data.insert("inter-med".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf")).into());
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "inter".into());
-    fonts.families.entry(FontFamily::Proportional).or_default().insert(1, "jbmono".into()); // symbols Inter lacks (the x on small buttons)
-    fonts.families.insert(FontFamily::Name("medium".into()), vec!["inter-med".into(), "inter".into()]);
+    // Every icon and symbol (arrows, shapes, dingbats, emoji, maths) comes from one font, Kiln Icons (Noto Emoji + Noto Sans Symbols
+    // 1/2 + Noto Sans Math merged, see tools/build_icon_font.py), placed FIRST in every family so icons never mix designs; it has no
+    // letters, digits or punctuation, so text still comes from Inter / Chakra Petch. JetBrains Mono and egui's fonts stay as the last fallback.
+    fonts.font_data.insert("icons".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/KilnIcons.ttf")).into());
+    let egui_fb: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let mut fb: Vec<String> = vec!["jbmono".into()]; fb.extend(egui_fb.iter().cloned());
+    let with_fb = |first: &[&str]| -> Vec<String> { let mut v: Vec<String> = vec!["icons".to_string()]; v.extend(first.iter().map(|s| s.to_string())); for f in &fb { if !v.contains(f) { v.push(f.clone()); } } v };
+    fonts.families.insert(FontFamily::Proportional, with_fb(&["inter"]));
+    fonts.families.insert(FontFamily::Name("medium".into()), with_fb(&["inter-med", "inter"]));
     fonts.font_data.insert("petch".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf")).into());
     fonts.font_data.insert("petch-semi".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/ChakraPetch-SemiBold.ttf")).into());
-    fonts.families.insert(FontFamily::Name("display".into()), vec!["petch".into(), "inter".into()]);
+    fonts.families.insert(FontFamily::Name("display".into()), with_fb(&["petch", "inter"]));
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "jbmono".into());
-    fonts.families.insert(semibold(), vec!["inter-med".into(), "inter".into()]);
-    fonts.families.insert(FontFamily::Name("logo".into()), vec!["petch-semi".into(), "petch".into()]);
+    fonts.families.insert(semibold(), with_fb(&["inter-med", "inter"]));
+    fonts.families.insert(FontFamily::Name("logo".into()), with_fb(&["petch-semi", "petch"]));
+    { let mono = fonts.families.entry(FontFamily::Monospace).or_default(); mono.retain(|x| x != "icons"); mono.insert(0, "icons".into()); }
     ctx.set_fonts(fonts);
 
     // ---- text
@@ -311,6 +318,15 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "physics" => { p.add(Shape::line((0..=14).map(|i| { let t = i as f32 / 14.0; pt(-7.0 + 14.0 * t, (t * 3.0 * PI).sin() * 4.5 * (1.0 - t * 0.5)) }).collect(), st)); }
         "grid" => { for k in [-4.0f32, 0.0, 4.0] { l((k, -7.0), (k, 7.0), thin); l((-7.0, k), (7.0, k), thin); } }
         "plus" => { l((0.0, -6.0), (0.0, 6.0), st); l((-6.0, 0.0), (6.0, 0.0), st); }
+        // Level tools: clip (a brush sliced by a dashed plane), measure (tape), poly shape (outline with points), sculpt (hill and brush ring), scatter (dots), entity (diamond), trigger (dashed box)
+        "clip" => { p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin)); for k in 0..4 { let t = k as f32 / 4.0; let (x0, y0) = (-9.0 + 18.0 * t, 9.0 - 18.0 * t); l((x0, y0), (x0 + 2.6, y0 - 2.6), st); } }
+        "measure" => { p.rect_stroke(Rect::from_min_size(pt(-8.0, -3.0), vec2(16.0, 6.0)), 1.0, st, StrokeKind::Inside); for k in 0..5 { let x = -6.0 + k as f32 * 3.0; l((x, -3.0), (x, if k % 2 == 0 { 0.5 } else { -0.8 }), thin); } }
+        "poly" => { let q = [pt(-7.0, 5.0), pt(-5.0, -6.0), pt(3.0, -4.0), pt(7.0, 2.0), pt(1.0, 6.5)]; p.add(Shape::closed_line(q.to_vec(), st)); for v in q { p.circle_filled(v, 1.7, col); } }
+        "sculpt" => { p.add(Shape::line((0..=14).map(|i| { let t = i as f32 / 14.0; pt(-8.0 + 16.0 * t, 5.0 - (t * PI).sin().powf(1.6) * 9.0) }).collect(), st)); l((-8.0, 6.0), (8.0, 6.0), thin); }
+        "scatter" => { for (x, y, r) in [(-5.0f32, -4.0f32, 1.8f32), (3.0, -6.0, 1.4), (6.0, 1.0, 1.8), (-1.0, 2.0, 2.2), (-6.5, 5.0, 1.3), (3.5, 6.0, 1.3)] { p.circle_filled(pt(x, y), r, col); } }
+        "entity" => { p.add(Shape::convex_polygon(vec![pt(0.0, -7.5), pt(7.0, 0.0), pt(0.0, 7.5), pt(-7.0, 0.0)], soft, st)); p.circle_filled(c, 1.8, col); }
+        "trigger" => { for (a0, b0) in [((-7.0, -7.0), (-2.0, -7.0)), ((2.0, -7.0), (7.0, -7.0)), ((7.0, -7.0), (7.0, -2.0)), ((7.0, 2.0), (7.0, 7.0)), ((7.0, 7.0), (2.0, 7.0)), ((-2.0, 7.0), (-7.0, 7.0)), ((-7.0, 7.0), (-7.0, 2.0)), ((-7.0, -2.0), (-7.0, -7.0))] { l(a0, b0, st); } p.circle_filled(c, 2.0, col); }
+        "decal" => { p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 1.0, thin, StrokeKind::Inside); p.circle_filled(pt(-1.0, 1.0), 4.0, soft); p.circle_stroke(pt(-1.0, 1.0), 4.0, st); p.circle_filled(pt(4.0, -4.0), 1.4, col); }
         "menu" => { for y in [-4.5f32, 0.0, 4.5] { l((-6.5, y), (6.5, y), st); } }
         "wind" => { for (y, len) in [(-4.5f32, 12.0f32), (0.0, 15.0), (4.5, 10.0)] { p.add(Shape::line((0..=10).map(|i| { let t = i as f32 / 10.0; pt(-7.5 + len * t, y - (t * 5.0).sin() * 1.4) }).collect(), st)); } p.circle_filled(pt(6.0, -4.5), 1.1, col); }
         "camera" => { p.rect_stroke(Rect::from_center_size(pt(-1.5, 0.0), vec2(11.0, 9.0)), 1.5, st, StrokeKind::Inside); p.add(Shape::convex_polygon(vec![pt(4.5, -1.5), pt(8.5, -4.0), pt(8.5, 4.0), pt(4.5, 1.5)], soft, thin)); p.circle_filled(pt(-1.5, 0.0), 1.7, col); }
@@ -559,9 +575,31 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
     if maxo > 1.0 { let page = out.inner_rect.height() * 0.8; let mut want = None;
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
             let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| ui.add_enabled(en, egui::Button::new(egui::RichText::new(t).size(11.0)).min_size(vec2(26.0, 18.0))).on_hover_text(tip).clicked();
-            if b(ui, "⤒", "To the top", off > 0.5) { want = Some(0.0); } if b(ui, "▲", "Scroll up", off > 0.5) { want = Some((off - page).max(0.0)); }
+            if b(ui, "⇑", "To the top", off > 0.5) { want = Some(0.0); } if b(ui, "▲", "Scroll up", off > 0.5) { want = Some((off - page).max(0.0)); }
             if b(ui, "▼", "Scroll down", off < maxo - 0.5) { want = Some((off + page).min(maxo)); } if b(ui, "⤓", "To the end", off < maxo - 0.5) { want = Some(maxo); }
             ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(10.5).color(BONE3)); });
         if let Some(w) = want { ui.data_mut(|d| d.insert_temp(key, w)); ui.ctx().request_repaint(); } }
     out.inner
+}
+
+#[cfg(test)]
+mod glyph_tests {
+    /// Every character inside a string literal anywhere in the source has a glyph in the fonts the UI draws with
+    /// (Kiln Icons, Inter, Inter Medium, Chakra Petch, JetBrains Mono, egui's built-in fallbacks): no empty boxes.
+    #[test] fn every_ui_character_has_a_glyph() {
+        use ab_glyph::Font;
+        let defs = egui::FontDefinitions::default();
+        let mut fonts: Vec<Vec<u8>> = [&include_bytes!("../assets/fonts/KilnIcons.ttf")[..], include_bytes!("../assets/fonts/Inter-Regular.ttf"), include_bytes!("../assets/fonts/Inter-Medium.ttf"), include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf"), include_bytes!("../assets/fonts/JetBrainsMono.ttf")].iter().map(|b| b.to_vec()).collect();
+        for d in defs.font_data.values() { fonts.push((*d.font).as_ref().to_vec()); }
+        let parsed: Vec<ab_glyph::FontRef> = fonts.iter().filter_map(|b| ab_glyph::FontRef::try_from_slice(b).ok()).collect();
+        let has = |c: char| parsed.iter().any(|f| f.glyph_id(c).0 != 0);
+        let mut missing: std::collections::BTreeMap<char, String> = Default::default();
+        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "rs") { out.push(p); } } }
+        let mut files = vec![]; walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        for p in files { let Ok(t) = std::fs::read_to_string(&p) else { continue };
+            for (ln, line) in t.lines().enumerate() { let mut inside = false; let mut esc = false;
+                for c in line.chars() { if inside { if esc { esc = false; } else if c == '\\' { esc = true; } else if c == '"' { inside = false; } else if (c as u32) > 127 && !c.is_control() && c != '\u{fe0f}' && c != '\u{200d}' && !has(c) { missing.entry(c).or_insert_with(|| format!("{}:{}", p.display(), ln + 1)); } }
+                    else if c == '"' { inside = true; } else if c == '/' && line.contains("//") && !inside { break; } } } }
+        assert!(missing.is_empty(), "characters with no glyph (they draw as empty boxes): {:?}", missing);
+    }
 }

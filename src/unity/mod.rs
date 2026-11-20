@@ -112,7 +112,7 @@ pub fn name() -> &'static str { if is_unity() { "Unity" } else { "Godot" } }
 pub const PACKAGE: &[(&str, &str)] = &[
     ("Editor/KilnBuilder.cs", include_str!("pkg/KilnBuilder.cs")),
     ("Runtime/KilnClipSounds.cs", include_str!("pkg/KilnClipSounds.cs")), ("Runtime/KilnEnvironment.cs", include_str!("pkg/KilnEnvironment.cs")), ("Runtime/KilnFogVolume.cs", include_str!("pkg/KilnFogVolume.cs")), ("Runtime/KilnScreenFx.cs", include_str!("pkg/KilnScreenFx.cs")),
-    ("Runtime/KilnDialogue.cs", include_str!("pkg/KilnDialogue.cs")), ("Runtime/KilnDialogueBox.cs", include_str!("pkg/KilnDialogueBox.cs")),
+    ("Runtime/KilnDialogue.cs", include_str!("pkg/KilnDialogue.cs")), ("Runtime/KilnEntity.cs", include_str!("pkg/KilnEntity.cs")), ("Runtime/KilnDialogueBox.cs", include_str!("pkg/KilnDialogueBox.cs")),
     ("Shaders/KilnSky.shader", include_str!("pkg/KilnSky.shader")), ("Shaders/KilnFogVolume.shader", include_str!("pkg/KilnFogVolume.shader")),
 ];
 /// The folder above `dir` that is a Unity project.

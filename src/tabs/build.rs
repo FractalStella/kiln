@@ -7,7 +7,7 @@ use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};
 
-pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; pub mod modifiers; mod modpanel; mod level; mod levelgen; pub mod sprite; mod panels; mod viewport; mod scenario; mod mpaint;
+pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; pub mod modifiers; mod modpanel; mod level; mod levelgen; mod texlevel; mod play; mod checker; mod cliptool; mod shapes; mod terrain; pub mod entities; pub mod sprite; mod panels; mod viewport; mod scenario; mod mpaint;
 use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
@@ -21,7 +21,7 @@ impl Kind {
     /// The tools each one offers: Level draws with brushes and dresses them for the game; Model shapes, rigs and paints meshes.
     pub fn allows(self, t: Tool) -> bool { match self {
         Kind::Level => !matches!(t, Tool::Bone | Tool::Pose | Tool::VPaint | Tool::ModelPaint),
-        Kind::Model => !matches!(t, Tool::Room | Tool::Collider | Tool::Fog | Tool::Opening | Tool::Path) } }
+        Kind::Model => !matches!(t, Tool::Room | Tool::Collider | Tool::Fog | Tool::Opening | Tool::Path | Tool::Clip | Tool::Measure | Tool::Poly | Tool::Sculpt | Tool::Scatter) } }
 }
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 /// The shared Build scene. Lock for reading from any tab; if you mutate, call `touch()` / `touch_xf()` on it.
@@ -58,6 +58,8 @@ pub struct BuildTab {
     edge_cache: Option<(ObjId, u64, Arc<Vec<emesh::Edge>>)>,
     /// Snap moves to the vertex under the pointer instead of the grid; menu opened by a key at the pointer (0 merge, 1 extrude).
     snap_vert: bool, popup: Option<(u8, egui::Pos2)>,
+    /// Level-only state: texturing, play mode, problem list, clip / measure / shape / terrain tools.
+    lv: texlevel::LevelExt,
 }
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { new_model(gpu, rs) }
@@ -67,7 +69,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
     BuildTab { kind: Kind::Model, modal_kind: GizmoMode::Translate, modal_num: String::new(), modal_axis: None, modal_lock: None, modal_confirm: false, modal_m0: Vec2::ZERO, box_next: false, hide_side: false, hide_tools: false, add_menu: None, no_menu: false, gpu: gpu.clone(), r: render::Renderer::new(gpu, rs), handle, sel: Sel::default(), list_anchor: None, cam: Cam::default(), picker: picker::Picker::default(), tool: Tool::Select, gizmo_mode: GizmoMode::Translate, local_space: false, snap: true,
         view: render::ViewOpts::default(), active_mat: None, work_y: 0.0, undo: vec![], undo_idx: 0, key: (0, 0), initialized: false, hover: Default::default(), last_hover_pos: None, gdrag: None, gizmo_hover: None, box_start: None, block: None, bone: None, painting: false,
         side: SideTab::Edit, toast: None, hud: String::new(), vp_rect: Rect::NOTHING, block_depth: 0.0, paint_color: [1.0, 0.9, 0.7], paint_radius: 1.2, paint_strength: 1.0, cut_n: 1, extrude_dist: 0.5, inset_t: 0.25, light_kind: "omni", clip: vec![],
-        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), lgen: Default::default(), path: Default::default(), path_go: false, vp_alt: false, opening: Default::default(), bdrag: None, shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false, shelf: 0, edge_cache: None, snap_vert: false, popup: None }
+        order: (0, vec![]), transient: Default::default(), thumbs: HashMap::new(), lgen: Default::default(), path: Default::default(), path_go: false, vp_alt: false, opening: Default::default(), bdrag: None, shelf_drag: None, mp: Default::default(), bevel_w: 0.1, selftest: 0, ghost: None, last_edit_mode: Mode::Face, new_prop: Default::default(), rendered: false, auto_view_set: false, export_msg: String::new(), knife: vec![], knife_hover: None, quad: false, pane: 0, panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()], iso: None, rename: None, history: false, list_q: String::new(), ctrl_held: false, pending: None, uv: Default::default(), ref_opacity: 0.5, grab_axis: None, last_op: None, soft_on: false, soft_radius: 1.0, vp_ppp: 1.0, tweak: None, grab: false, grab_req: false, knife_press: None, mat_drag: None, vp_shift: false, modal: None, hole: Default::default(), hole_return: false, loop_prev: None, subdiv_smooth: false, col_pick: (1, false), merge_from: None, merge_eps: 0.02, mirror_axis: 0, mirror_sym: false, shelf: 0, edge_cache: None, snap_vert: false, popup: None, lv: Default::default() }
 }
 
 impl BuildTab {
@@ -77,6 +79,7 @@ impl BuildTab {
         self.undo_idx = self.undo.len() - 1; self.key = (scene.sgen, scene.xgen);
     }
     fn commit(&mut self, scene: &mut BuildScene, label: &str) {
+        if self.kind == Kind::Level { self.texture_lock(scene); }
         if self.undo.get(self.undo_idx).is_some_and(|p| scene.fix_skins(&p.scene)) { self.toast("Skin updated: weights / joints adjusted to the edit"); }
         self.sel.validate(scene); self.push_snap(scene, label);
     }

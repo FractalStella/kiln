@@ -275,8 +275,8 @@ pub fn edit_tx(scene: &mut BuildScene, sel: &Sel, label: &'static str, f: impl F
     let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?; let o = scene.obj_mut(id).unwrap(); let m = o.mesh_mut(); for fi in fs { if let Some(face) = m.faces.get_mut(fi) { f(face); } } scene.touch(); Ok(label)
 }
 pub fn fit_uv(scene: &mut BuildScene, sel: &Sel, size_of: &dyn Fn(Option<u32>) -> (u32, u32)) -> R {
-    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?; let texel = scene.texel; let o = scene.obj_mut(id).unwrap(); let scl = o.scl; let m = o.mesh_mut();
-    for fi in fs { let mut f = m.faces[fi].clone(); f.tx = Tx::default(); let (w, h) = size_of(f.m); let uv = project_face(m, &f, scl, w, h, texel);
+    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?; let texel = scene.texel; let wmx = scene.world_of(id); let o = scene.obj_mut(id).unwrap(); let scl = o.scl; let m = o.mesh_mut();
+    for fi in fs { let mut f = m.faces[fi].clone(); f.tx = Tx { world: f.tx.world, ..Tx::default() }; let (w, h) = size_of(f.m); let uv = super::emesh::project_face_w(m, &f, scl, Some(&wmx), w, h, texel);
         let (us, vs): (Vec<f32>, Vec<f32>) = (uv.iter().map(|u| u[0]).collect(), uv.iter().map(|u| u[1]).collect()); let fold = |v: &[f32], g: fn(f32, f32) -> f32, i: f32| v.iter().copied().fold(i, g);
         let du = (fold(&us, f32::max, f32::MIN) - fold(&us, f32::min, f32::MAX)).max(1e-6); let dv = (fold(&vs, f32::max, f32::MIN) - fold(&vs, f32::min, f32::MAX)).max(1e-6);
         f.tx.sx = du; f.tx.sy = dv; f.tx.ox = -fold(&us, f32::min, f32::MAX) * w as f32 / du; f.tx.oy = -fold(&vs, f32::min, f32::MAX) * h as f32 / dv; f.tx.auto = true; m.faces[fi] = f; }

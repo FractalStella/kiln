@@ -187,7 +187,7 @@ impl BuildTab {
         let Some((_, u)) = &self.hole.unit else { return }; let c = [1.0, 0.28, 0.22, 1.0];
         for f in &u.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(u.verts[f.v[i] as usize]), emesh::v3(u.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, m.transform_point3(a), m.transform_point3(b), c); } }
     }
-    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Path | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror) }
+    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Path | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror | Tool::Clip | Tool::Poly | Tool::Sculpt | Tool::Scatter) }
     /// Choices of the current tool, in a strip above the viewport. Nothing shows for tools that have none.
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
@@ -205,6 +205,11 @@ impl BuildTab {
         match self.tool {
             Tool::Opening => self.opening_options(ui),
             Tool::Path => self.path_options(ui),
+            Tool::Clip => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Clip").strong()); for (k, l) in [(0u8, "Keep front"), (1, "Keep back"), (2, "Keep both")] { if ui.selectable_label(self.lv.clip.keep == k, l).on_hover_text("Tab cycles").clicked() { self.lv.clip.keep = k; } }
+                ui.separator(); ui.label("Hollow walls"); ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.01..=10.0).suffix(" m")); if ui.button("Hollow selection").clicked() { self.hollow(scene); } }); }
+            Tool::Poly => self.poly_options(ui, scene),
+            Tool::Sculpt => self.sculpt_options(ui, scene),
+            Tool::Scatter => self.scatter_options(ui, scene),
             Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
                 for (k, l) in HOLE_SHAPES { if ui.selectable_label(self.hole.shape == k, l).clicked() { self.hole.shape = k; } } ui.separator();
                 for (k, l, tip) in [(true, "Through", "Goes all the way through the mesh you drew on"), (false, "Pocket", "Stops at this depth and leaves a floor")] { if ui.selectable_label(self.hole.through == k, l).on_hover_text(tip).clicked() { self.hole.through = k; } }

@@ -34,6 +34,8 @@ fn main() -> anyhow::Result<()> {
     // window geometry comes only from our prefs (eframe's own window persistence is off so the two never fight)
     let (size, pos) = shell::restore_geometry(&prefs);
     let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(size).with_title("Kiln").with_maximized(prefs.maximized);
+    // the Kiln logo on the taskbar / title bar (Windows and X11 take it from the window; the .exe also carries it, see build.rs)
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/kiln-256.png")) { vp = vp.with_icon(std::sync::Arc::new(icon)); }
     if let Some(p) = pos { vp = vp.with_position(p); }
     options.viewport = vp; options.persist_window = false;
     options.renderer = eframe::Renderer::Wgpu;

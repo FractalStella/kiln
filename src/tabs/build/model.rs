@@ -107,6 +107,12 @@ pub struct Object {
     #[serde(default)] pub smooth_cos: Option<f32>,
     /// A flat picture in the level: shown as a textured quad, exported as Sprite3D (image) or AnimatedSprite3D (Rig asset).
     #[serde(default)] pub sprite: Option<Sprite>,
+    /// Level layer (0 = Default, k = `BuildScene::layers[k - 1]`).
+    #[serde(default)] pub layer: u16,
+    /// Library shape settings (Level), editable until Finish.
+    #[serde(default)] pub shape: Option<super::shapes::ShapeParams>,
+    /// Terrain grid (Level): the mesh is (n+1)^2 vertices over size x size metres, sculpted by the Terrain tool.
+    #[serde(default)] pub terrain: Option<super::terrain::TerrainInfo>,
 }
 /// Sprite settings (Godot's SpriteBase3D). The quad mesh is the sprite's size at `pixel_size`, centred like Godot's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,14 +123,14 @@ impl Default for Sprite { fn default() -> Self { Sprite { rig: None, clip: Strin
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
         Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, reference: false, engine: Default::default(), links: Default::default(), props: Default::default(),
-            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen(), mods: vec![], smooth_cos: None, sprite: None }
+            mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen(), mods: vec![], smooth_cos: None, sprite: None, layer: 0, shape: None, terrain: None }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
     /// A copy without the per-vertex data (shape keys, skin weights) or modifiers: for inspectors and display copies.
     pub fn clone_light(&self) -> Object {
         Object { id: self.id, name: self.name.clone(), kind: self.kind, pos: self.pos, rot: self.rot, scl: self.scl, parent: self.parent, visible: self.visible, locked: self.locked, collision: self.collision, props: self.props.clone(), mesh: self.mesh.clone(),
             light: self.light.clone(), cam: self.cam.clone(), length: self.length, sym_x: self.sym_x, smooth: self.smooth, morphs: vec![], skin: None, fog: self.fog.clone(), cutter: self.cutter, cutter_target: self.cutter_target, reference: self.reference,
-            engine: self.engine.clone(), links: self.links.clone(), rev: self.rev, mods: vec![], smooth_cos: self.smooth_cos, sprite: self.sprite.clone() }
+            engine: self.engine.clone(), links: self.links.clone(), rev: self.rev, mods: vec![], smooth_cos: self.smooth_cos, sprite: self.sprite.clone(), layer: self.layer, shape: self.shape.clone(), terrain: self.terrain.clone() }
     }
     pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }
     pub fn local_matrix(&self) -> Mat4 { Mat4::from_scale_rotation_translation(Vec3::from(self.scl), self.quat(), Vec3::from(self.pos)) }
@@ -155,10 +161,12 @@ pub struct Material {
     #[serde(default)] pub shader_id: Option<String>,
     #[serde(default)] pub engine: crate::unity::Opts,
     #[serde(default)] pub links: crate::unity::Links,
+    /// Starred in the Level texture browser.
+    #[serde(default)] pub fav: bool,
 }
 impl Material {
     pub fn new(id: MatId, name: &str, tex: Option<u32>) -> Self {
-        Material { engine: Default::default(), links: Default::default(), id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
+        Material { fav: false, engine: Default::default(), links: Default::default(), id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
     }
 }
 
@@ -219,6 +227,14 @@ pub struct BuildScene {
     #[serde(default)] pub godot_sync: bool,
     /// Whether bundles carry the sky, fog, ambient light and sun.
     #[serde(default = "yes")] pub export_env: bool,
+    /// Level texture lock: moving a brush carries its world-aligned textures along (off: object-aligned textures stay put in the world).
+    #[serde(default = "yes")] pub tex_lock: bool,
+    /// Level layer names (layer 0 is "Default" and has no entry).
+    #[serde(default)] pub layers: Vec<String>,
+    /// Level navigation mesh for AI (Godot NavigationRegion3D baked when the level starts).
+    #[serde(default)] pub nav: Option<super::terrain::NavOpts>,
+    /// Baked lighting: Godot LightmapGI + lightmap UVs on import; Unity marks the level static for its lightmapper.
+    #[serde(default)] pub bake_gi: bool,
     pub next_obj: ObjId, pub next_mat: MatId,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
     #[serde(skip, default = "next_gen")] pub xgen: u64,
@@ -228,7 +244,7 @@ pub struct BuildScene {
 }
 fn yes() -> bool { true }
 impl Default for BuildScene {
-    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, export_env: true, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, export_env: true, tex_lock: true, layers: vec![], nav: None, bake_gi: false, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
 }
 
 impl BuildScene {
@@ -446,7 +462,7 @@ pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
     for p in &m.verts { put_f32s(&mut raw, p); }
     for f in &m.faces {
         put_u32(&mut raw, f.v.len() as u32); for &i in &f.v { put_u32(&mut raw, i); }
-        put_u32(&mut raw, f.m.map(|x| x + 1).unwrap_or(0)); raw.push(f.tag); raw.push(f.c.is_some() as u8 | (f.tx.auto as u8) << 1); raw.extend_from_slice(&[0, 0]);
+        put_u32(&mut raw, f.m.map(|x| x + 1).unwrap_or(0)); raw.push(f.tag); raw.push(f.c.is_some() as u8 | (f.tx.auto as u8) << 1 | (f.tx.world as u8) << 2); raw.extend_from_slice(&[0, 0]);
         put_f32s(&mut raw, &[f.tx.ox, f.tx.oy, f.tx.sx, f.tx.sy, f.tx.rot]);
         for u in &f.uv { put_f32s(&mut raw, u); }
         if let Some(c) = &f.c { for k in c { put_f32s(&mut raw, k); } }
@@ -467,7 +483,7 @@ pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
     for _ in 0..nf {
         let n = u32r(&mut pos)? as usize; let mut v = Vec::with_capacity(n); for _ in 0..n { v.push(u32r(&mut pos)?); }
         let mt = u32r(&mut pos)?; let tag = *raw.get(pos)?; let fl = *raw.get(pos + 1)?; pos += 4;
-        let tx = Tx { ox: f32r(&raw, &mut pos)?, oy: f32r(&raw, &mut pos)?, sx: f32r(&raw, &mut pos)?, sy: f32r(&raw, &mut pos)?, rot: f32r(&raw, &mut pos)?, auto: fl & 2 != 0 };
+        let tx = Tx { ox: f32r(&raw, &mut pos)?, oy: f32r(&raw, &mut pos)?, sx: f32r(&raw, &mut pos)?, sy: f32r(&raw, &mut pos)?, rot: f32r(&raw, &mut pos)?, auto: fl & 2 != 0, world: fl & 4 != 0 };
         let mut uv = Vec::with_capacity(n); for _ in 0..n { uv.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); }
         let c = if fl & 1 != 0 { let mut c = Vec::with_capacity(n); for _ in 0..n { c.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); } Some(c) } else { None };
         m.faces.push(Face { v, m: if mt == 0 { None } else { Some(mt - 1) }, uv, c, tx, tag });

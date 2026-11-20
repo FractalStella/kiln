@@ -274,6 +274,12 @@ impl Scenes {
 fn cover(p: &egui::Painter, t: &egui::TextureHandle, r: Rect) { let s = t.size_vec2(); let k = (r.width() / s.x).max(r.height() / s.y); let shown = vec2(r.width() / (s.x * k), r.height() / (s.y * k)); let uv = Rect::from_center_size(pos2(0.5, 0.5), shown); p.image(t.id(), r, uv, Color32::WHITE); }
 
 impl Tab for Scenes {
+    /// Screenshot / demo content: a menu with two scenes and some dialogue.
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        for (name, lines, col) in [("Meeting Ember", [("Ember", "Welcome to the forge! Everything you make here ends up in your game."), ("You", "Even the menus?")], [0.16, 0.08, 0.05]), ("The workshop", [("Ember", "Rig a character, give it clips, and string them into scenes."), ("Ember", "Then export a Godot project and press Play.")], [0.05, 0.08, 0.12])] {
+            self.add_scene(); if let Some(s) = self.g.scenes.last_mut() { s.name = name.into(); s.bg_col = col; s.steps = lines.iter().map(|(who, t)| Step { speaker: (*who).into(), text: (*t).into(), ..Default::default() }).collect(); } }
+        self.sel = Sel::Step(0, 0);
+    }
     fn id(&self) -> &'static str { "scenes" }
     fn title(&self) -> &'static str { "SCENES" }
     fn help(&self) -> &'static str { "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable Godot 4 project (menu.tscn is the main scene); a folder that already has project.godot gets a kiln_scenes subfolder." }

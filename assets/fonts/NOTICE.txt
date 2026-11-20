@@ -1,0 +1,5 @@
+Fonts shipped in Kiln
+- Inter (Regular, Medium): SIL Open Font License 1.1, see Inter-LICENSE.txt
+- Chakra Petch (Regular, SemiBold), JetBrains Mono: SIL Open Font License 1.1, see OFL.txt
+- Kiln Icons (KilnIcons.ttf): every icon and symbol in the app, merged by tools/build_icon_font.py from
+  Noto Emoji (monochrome), Noto Sans Symbols, Noto Sans Symbols 2 and Noto Sans Math (Google, SIL Open Font License 1.1, see KilnIcons-OFL.txt).

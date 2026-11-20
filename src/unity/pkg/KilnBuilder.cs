@@ -16,6 +16,7 @@ namespace KilnTools
     [Serializable] public class KMat { public string name; public string shader; public string tex; public float[] color; public bool unlit; public string alpha; public float cutoff; public bool doubleSided; public float[] emissive; public float roughness; public float metallic; public KProp[] props; }
     [Serializable] public class KCollider { public string node; public bool convex; public bool only; }
     [Serializable] public class KOverride { public string node; public int slot; public string material; }
+    [Serializable] public class KEnt { public string cls; public string name; public int kind; public string node; public string[] targets; public float[] pos; public float[] rot; public float[] size; public float[] move; public string[] keys; public string[] values; public string sound; }
     [Serializable] public class KFog { public string name; public float[] pos; public float[] rot; public float[] size; public float[] color; public float density; public float edge; public int shape; public float[] emission; public float falloff; public bool blocks; }
     [Serializable] public class KEnv { public float[] skyTop; public float[] skyHorizon; public float[] skyGround; public float[] ambient; public float ambientEnergy; public bool fog; public int fogMode; public float[] fogColor; public float fogNear; public float fogFar; public float fogDensity; public bool sun; public float[] sunColor; public float sunEnergy; public float[] sunDir; }
     [Serializable] public class KEvent { public float t; public string file; public float vol; public float pitch; public float rand; }
@@ -23,7 +24,7 @@ namespace KilnTools
     [Serializable] public class KSheet { public string image; public int frames; public int cols; public int rows; public int w; public int h; public float fps; public bool loop; }
     [Serializable] public class KPass { public string shader; public string name; public KProp[] props; }
     [Serializable] public class KSetting { public string node; public string target; public string name; public string type; public float[] v; public string path; }
-    [Serializable] public class KDoc { public string kind; public string name; public string pipeline; public string glb; public string sfxFolder; public bool hasEnv; public KEnv env; public KCollider[] colliders; public KMat[] materials; public KOverride[] overrides; public KFog[] fogs; public KClip[] clips; public KSheet sheet; public KPass[] passes; public KSetting[] settings; public KSetting[] volume; public KSetting[] nodeProps; public string panorama; }
+    [Serializable] public class KDoc { public string kind; public string name; public string pipeline; public string glb; public string sfxFolder; public bool hasEnv; public KEnv env; public KCollider[] colliders; public KMat[] materials; public KOverride[] overrides; public KFog[] fogs; public KEnt[] entities; public bool bakeGI; public KClip[] clips; public KSheet sheet; public KPass[] passes; public KSetting[] settings; public KSetting[] volume; public KSetting[] nodeProps; public string panorama; }
 
     class KilnWatcher : AssetPostprocessor
     {
@@ -230,6 +231,8 @@ namespace KilnTools
                     foreach (var r in RenderersOf(n)) { var a = r.sharedMaterials; if (o.slot < a.Length) { a[o.slot] = m; r.sharedMaterials = a; } }
                 }
                 if (d.fogs != null) foreach (var f in d.fogs) AddFog(root.transform, f, dir);
+                if (d.entities != null) foreach (var e in d.entities) AddEntity(root.transform, e, nodes, dir);
+                if (d.bakeGI) foreach (var r in inst.GetComponentsInChildren<MeshRenderer>(true)) GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.ContributeGI | StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                 if (d.nodeProps != null) foreach (var p in d.nodeProps)
                 {
                     Transform n; if (!nodes.TryGetValue(p.node, out n)) continue;
@@ -263,6 +266,22 @@ namespace KilnTools
                 k.events = ev.ToArray(); list.Add(k);
             }
             s.clips = list.ToArray();
+        }
+        static void AddEntity(Transform parent, KEnt e, Dictionary<string, Transform> nodes, string dir)
+        {
+            GameObject go;
+            if (e.kind == 2) { Transform n; if (string.IsNullOrEmpty(e.node) || !nodes.TryGetValue(e.node, out n)) { Debug.LogWarning("Kiln: no node " + e.node + " for entity " + e.name); return; } go = n.gameObject; }
+            else
+            {
+                go = new GameObject(e.name); go.transform.SetParent(parent, false); go.transform.localPosition = V3(e.pos); go.transform.localRotation = new Quaternion(e.rot[0], e.rot[1], e.rot[2], e.rot[3]);
+                if (e.kind == 1) { var b = go.AddComponent<BoxCollider>(); b.isTrigger = true; b.size = V3(e.size); }
+                else if (e.cls == "Pickup" || e.cls == "Checkpoint") { var sc = go.AddComponent<SphereCollider>(); sc.isTrigger = true; float r = 2f; for (int i = 0; e.keys != null && i < e.keys.Length; i++) if (e.keys[i] == "radius") float.TryParse(e.values[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r); sc.radius = e.cls == "Pickup" ? 0.6f : r; }
+                if (e.kind == 1 || e.cls == "Pickup" || e.cls == "Checkpoint") { var rb = go.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false; }
+                if (e.cls == "Pickup") { var vis = GameObject.CreatePrimitive(PrimitiveType.Sphere); UnityEngine.Object.DestroyImmediate(vis.GetComponent<Collider>()); vis.name = "Look"; vis.transform.SetParent(go.transform, false); vis.transform.localScale = Vector3.one * 0.5f; }
+            }
+            var k = go.AddComponent<KilnEntity>(); k.cls = e.cls; k.entityName = e.name; k.targets = e.targets ?? new string[0]; k.keys = e.keys ?? new string[0]; k.values = e.values ?? new string[0];
+            k.move = e.move != null && e.move.Length == 3 ? V3(e.move) : Vector3.zero; k.size = e.size != null && e.size.Length == 3 ? V3(e.size) : Vector3.zero;
+            if (!string.IsNullOrEmpty(e.sound)) k.clip = AssetDatabase.LoadAssetAtPath<AudioClip>(dir + "/" + e.sound);
         }
         static void AddFog(Transform parent, KFog f, string dir)
         {

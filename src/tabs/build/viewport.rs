@@ -8,6 +8,7 @@ fn axis_of(n: Vec3) -> usize { let a = n.abs(); if a.x >= a.y && a.x >= a.z { 0 
 impl BuildTab {
     /// The working area: one view or four, with the status bar under them.
     pub(super) fn viewport(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        if self.lv.play.is_some() { self.r.select_slot(0); self.play_frame(ui, scene, cx); return; }
         let ctx = ui.ctx().clone(); let full = ui.available_rect_before_wrap(); ui.advance_cursor_after_rect(full); #[cfg(test)] if !self.quad && crate::dev_env("KILN_SHOT_QUAD").is_ok() { self.toggle_quad(); }
         let bar = Rect::from_min_max(pos2(full.min.x, full.max.y - 24.0), full.max); let area = Rect::from_min_max(full.min, pos2(full.max.x, bar.min.y));
         if !self.quad { self.r.select_slot(0); ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx)); }
@@ -76,6 +77,11 @@ impl BuildTab {
         if self.shelf_drag.is_none() && self.mat_drag.is_none() { match self.tool {
             Tool::Select | Tool::Pose => { let pt = ui.painter_at(rect); if !self.brush_handles(scene, rect, in_rect(ptr), hovered, pressed, down, &pt) { self.select_input(scene, rect, ppp, ptr, hovered, pressed, down, released, mods); } }
             Tool::Opening => self.opening_input(scene, rect, in_rect(ptr), hovered, pressed),
+            Tool::Clip => { let enter = ctx.input(|i| i.key_pressed(Key::Enter)); self.clip_input(scene, rect, in_rect(ptr), hovered, pressed, (enter, false, false, false)); }
+            Tool::Measure => { let pt = ui.painter_at(rect); self.measure_input(scene, rect, in_rect(ptr), hovered, pressed, &pt); }
+            Tool::Poly => { let k = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Backspace))); self.poly_input(scene, rect, in_rect(ptr), hovered, pressed, k); }
+            Tool::Sculpt => self.sculpt_input(scene, cx, rect, in_rect(ptr), hovered, pressed, down, released, mods),
+            Tool::Scatter => self.scatter_input(scene, rect, in_rect(ptr), hovered, pressed, down, released, mods),
             Tool::Path => { self.vp_alt = mods.alt; let go = std::mem::take(&mut self.path_go); let k = ctx.input(|i| (i.key_pressed(Key::Enter) || go, i.key_pressed(Key::Escape), i.key_pressed(Key::Backspace))); self.path_input(scene, rect, in_rect(ptr), hovered, pressed, k); }
             Tool::Block | Tool::Room | Tool::Fog => self.block_input(scene, rect, ptr, hovered, pressed, down, released),
             Tool::Bone => self.bone_input(scene, rect, ptr, hovered, pressed, down, released),
@@ -95,8 +101,9 @@ impl BuildTab {
             Tool::Light => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let k = self.light_kind; let pl = self.place(pt, 0.0); ops::add_entity(scene, &mut self.sel, k, &pl); self.commit(scene, "add light"); } } },
             Tool::Camera => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(pt) = self.point_under(scene, self.ray(rect, p)) { let q = Quat::from_mat4(&self.cam.view_matrix().inverse()); let e = q.to_euler(glam::EulerRot::XYZ); ops::add_camera(scene, &mut self.sel, pt, Vec3::new(e.0, e.1, e.2)); self.commit(scene, "add camera"); } } },
             Tool::TexPaint => if pressed && hovered { if let Some(p) = in_rect(ptr) { if let Some(hit) = self.pick_obj(scene, self.ray(rect, p)) { if let Some(fi) = hit.face {
-                let mat = self.active_mat; if let Some(o) = scene.obj_mut(hit.id) { if o.is_mesh() { if mods.alt { if let Some(m) = o.mesh.faces[fi as usize].m { self.active_mat = Some(m); } } else {
-                    let m = o.mesh_mut(); if mods.shift { for f in m.faces.iter_mut() { f.m = mat; } } else { m.faces[fi as usize].m = mat; } scene.touch(); self.commit(scene, "paint texture"); } } } } } } },
+                let mat = self.active_mat; let clip = self.lv.tx_clip; if let Some(o) = scene.obj_mut(hit.id) { if o.is_mesh() { if mods.alt { let f = &o.mesh.faces[fi as usize]; if let Some(m) = f.m { self.active_mat = Some(m); } self.lv.tx_clip = Some((f.m, f.tx)); self.toast("Picked texture and mapping (Ctrl+click stamps both)"); } else {
+                    let stamp = (mods.ctrl || mods.command).then_some(clip).flatten(); let m = o.mesh_mut(); let put = |f: &mut emesh::Face| { match stamp { Some((cm, tx)) => { f.m = cm.or(mat); f.tx = emesh::Tx { auto: true, ..tx }; } None => f.m = mat } };
+                    if mods.shift { for f in m.faces.iter_mut() { put(f); } } else { put(&mut m.faces[fi as usize]); } scene.touch(); self.commit(scene, "paint texture"); } } } } } } },
             Tool::VPaint => {
                 if (pressed && hovered) || (self.painting && down) { if let Some(p) = in_rect(ptr) { if pressed { self.painting = true; } if let Some(hit) = self.pick_obj(scene, self.ray(rect, p)) { if scene.obj(hit.id).is_some_and(|o| o.is_mesh()) {
                     let target = if mods.alt { [1.0; 3] } else { render::lin3(self.paint_color) }; let st = self.paint_strength * if mods.shift { -1.0 } else { 1.0 }; let tgt = if mods.shift { [1.0; 3] } else { target };
@@ -106,6 +113,8 @@ impl BuildTab {
         } }
         // ---- previews
         self.block_preview(scene);
+        if self.kind == Kind::Level { self.draw_links(scene); self.draw_walkable(scene); }
+        if !self.lv.check.leak.is_empty() { let l = self.lv.check.leak.clone(); for w in l.windows(2) { helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.2, 0.15, 1.0]); } }
         if let Some(b) = &self.bone { helpers::line(&mut self.transient.lines_top, b.head, b.tail, [1.0, 0.54, 0.16, 1.0]); self.hud = format!("bone {:.2}", b.head.distance(b.tail)); }
         // ---- render
         let px = ((w * ppp) as u32, (h * ppp) as u32);
@@ -249,6 +258,11 @@ impl BuildTab {
     fn coach(&self, scene: &BuildScene) -> (String, String) {
         let m = self.sel.mode; let n = self.sel.sub_count(); let o = self.sel.active().and_then(|i| scene.obj(i));
         match self.tool {
+            Tool::Clip => ("Clip".into(), "Select brushes, then click 2 points in a flat view (or 3 on surfaces). Tab: which side stays. Enter cuts, Backspace removes a point.".into()),
+            Tool::Measure => ("Measure".into(), "Click two points: the distance and its x / y / z parts show in the view.".into()),
+            Tool::Poly => ("Poly shape".into(), "Click the outline on the floor (any shape), Enter or a click on the first point raises it to the height above.".into()),
+            Tool::Sculpt => ("Terrain".into(), "Make a terrain above, then drag over it: Raise, Lower, Smooth, Flatten or Paint. Shift lowers, [ ] brush size.".into()),
+            Tool::Scatter => ("Scatter".into(), "Pick what to scatter above (the selected object), then drag over surfaces. Shift erases.".into()),
             Tool::Path => ("Corridor / wall / stairs".into(), "Click points on the floor; Enter or a click on the last point builds it. Backspace removes a point, Alt bends freely.".into()),
             Tool::Opening => ("Door / window".into(), "Pick door, window or opening above, then click a wall. It cuts through and adds the door or glass.".into()),
             Tool::Hole => ("HOLE".into(), "Pick a shape above. Drag on a surface to size the hole, or click to reuse the last size. Enter cuts.".into()),
@@ -287,7 +301,9 @@ impl BuildTab {
         let (pt, y) = match self.pick_obj(scene, ray) { Some(h) => (h.point, if h.normal.y > 0.5 { h.point.y } else { ops::snap(h.point.y, g, self.snap) }), None => { if d.y.abs() < 1e-6 { return; } let t = (self.work_y - o.y) / d.y; if t <= 0.0 { return; } (o + d * t, self.work_y) } };
         let pl = ops::Place { x: pt.x, y, z: pt.z, rot_y: 0.0, snap: self.snap };
         self.tool = Tool::Select;
-        if let Some(e) = key.strip_prefix("ent:") { ops::add_entity(scene, &mut self.sel, e, &pl); self.commit(scene, "add entity"); }
+        self.lv.drop_normal = self.pick_obj(scene, ray).map(|h| h.normal);
+        if self.kind == Kind::Level && self.level_drop(scene, cx, key, &pl) {}
+        else if let Some(e) = key.strip_prefix("ent:") { ops::add_entity(scene, &mut self.sel, e, &pl); self.commit(scene, "add entity"); }
         else { let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() { self.commit(scene, "add shape"); } }
     }
 
@@ -500,6 +516,7 @@ impl BuildTab {
     // ------------------------------------------------------------ keyboard
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         if ctx.text_edit_focused() { return; }
+        if self.lv.play.is_some() { return; }
         // Tab (focus navigation) would otherwise park focus on the first button and kill every shortcut: drop non-text focus
         if let Some(id) = ctx.memory(|m| m.focused()) { ctx.memory_mut(|m| m.surrender_focus(id)); }
         // RMB held = fly mode: W/A/S/D/Q/E move the camera, they must not switch tools / select all
@@ -515,6 +532,9 @@ impl BuildTab {
                 if k != Key::Escape { continue; } }
             else if self.gdrag.is_some() && k != Key::Escape { continue; }
             if self.kind == Kind::Model && self.blender_key(k, m, scene) { continue; }
+            if ctrl && m.shift && self.kind == Kind::Level && matches!(k, Key::C | Key::V) && self.sel.mode != Mode::Object { if k == Key::C { if let Some((id, fs)) = ops::target_faces(scene, &self.sel) { if let Some(f) = fs.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f))) { self.lv.tx_clip = Some((f.m, f.tx)); self.toast("Texture copied"); } } } else { self.paste_mapping(scene, true); } continue; }
+            if m.alt && k == Key::T && self.kind == Kind::Level { scene.tex_lock = !scene.tex_lock; let on = scene.tex_lock; self.commit(scene, "texture lock"); self.toast(if on { "Texture lock on" } else { "Texture lock off" }); continue; }
+            if ctrl && m.shift && k == Key::H && self.kind == Kind::Level { self.hollow(scene); continue; }
             if ctrl { match k {
                 Key::Z => { if self.tool == Tool::ModelPaint && !m.shift && self.paint_undo(cx) { continue; } if m.shift { self.do_redo(scene) } else { self.do_undo(scene) } }
                 Key::B => { let w = self.bevel_w; self.run(scene, |s, sel| ops::bevel(s, sel, w)); } Key::Y => self.do_redo(scene),
@@ -531,6 +551,15 @@ impl BuildTab {
             if m.shift && k == Key::E { self.set_tool(Tool::Extrude); continue; }
             if m.alt && k == Key::Q { self.toggle_quad(); continue; }
             if k == Key::F2 { self.begin_rename(scene); continue; }
+            if self.kind == Kind::Level && !ctrl && !m.alt {
+                let t = match (k, m.shift) { (Key::S, false) => Some(Tool::Clip), (Key::R, true) => Some(Tool::Measure), (Key::N, true) => Some(Tool::Poly), (Key::T, true) => Some(Tool::Sculpt), (Key::S, true) => Some(Tool::Scatter), _ => None };
+                if let Some(t) = t { self.set_tool(t); continue; }
+                if self.tool == Tool::Clip && matches!(k, Key::Tab | Key::Backspace) { if k == Key::Tab { self.lv.clip.keep = (self.lv.clip.keep + 1) % 3; } else { self.lv.clip.pts.pop(); } continue; }
+                if self.tool == Tool::Poly && k == Key::Backspace { continue; }
+                if k == Key::Escape && (!self.lv.clip.pts.is_empty() || !self.lv.measure.is_empty() || !self.lv.poly.pts.is_empty()) { self.lv.clip.pts.clear(); self.lv.measure.clear(); self.lv.poly.pts.clear(); continue; }
+            }
+            if k == Key::F5 && self.kind == Kind::Level { if m.ctrl || m.command { self.run_in_godot(scene, cx); } else { self.start_play(scene, ctx, m.shift); } continue; }
+            if k == Key::F7 && self.kind == Kind::Level { self.lv.check.open = true; self.run_checks(scene, cx.shared); continue; }
             if !ctrl && !m.alt && k == Key::Slash { self.toggle_isolate(scene); continue; }
             if !ctrl && !m.alt && k == Key::Home { let keep = std::mem::take(&mut self.sel.objs); self.focus(scene); self.sel.objs = keep; continue; }
             if !ctrl && !m.alt && !m.shift && k == Key::Z && !self.grab { self.view.wire = !self.view.wire; continue; }

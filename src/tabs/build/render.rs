@@ -55,7 +55,7 @@ const BLIT_WGSL: &str = "@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkinV { j: [u32; 4], w: [f32; 4] }
 #[derive(PartialEq, Clone, Copy)]
-struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64, mods: u64 }
+struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64, mods: u64, /** world matrix, for meshes with world-aligned faces (their UVs follow the transform) */ wxf: u64 }
 struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
 struct MatGpu { ubuf: wgpu::Buffer, bg: wgpu::BindGroup, alpha: AlphaMode, double: bool, custom: Option<ext::Custom>, dynu: Option<ext::DynU> }
 
@@ -284,10 +284,11 @@ impl Renderer {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
         // the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
-        let key_of = |o: &Object| MeshKey { rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1), mods: super::modifiers::sig(o, false, Some(o.id) == rest) };
-        let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(_, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(o)).unwrap_or(true)).map(|(i, _)| i).collect();
+        let wm = scene.world_matrices(); let wsig = |i: usize, o: &Object| if o.mesh.faces.iter().any(|f| f.tx.world && f.tx.auto) { let mut h = 0xcbf29ce484222325u64; for x in wm[i].to_cols_array() { hash64(&mut h, x.to_bits() as u64); } h } else { 0 };
+        let key_of = |i: usize, o: &Object| MeshKey { wxf: wsig(i, o), rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1), mods: super::modifiers::sig(o, false, Some(o.id) == rest) };
+        let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(i, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(*i, o)).unwrap_or(true)).map(|(i, _)| i).collect();
         if !dirty.is_empty() {
-            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o0 = &scene.objects[i]; let key = key_of(o0); let d = super::modifiers::shown(o0, false, Some(o0.id) == rest); let o = &*d; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on);
+            let built: Vec<(ObjId, MeshKey, Vec<Vertex>, Vec<Group>, Option<Vec<SkinV>>)> = dirty.par_iter().map(|&i| { let o0 = &scene.objects[i]; let key = key_of(i, o0); let d = super::modifiers::shown(o0, false, Some(o0.id) == rest); let o = &*d; let (v, g) = build_vertices(o, scene.texel, &size_fn, view.colors_on, &wm[i]);
                 let sk = o.valid_skin().filter(|_| Some(o.id) != rest).map(|s| corner_sources(o).into_iter().map(|vi| { let (j, w) = (s.j[vi as usize], s.w[vi as usize]); SkinV { j: j.map(|x| x as u32), w } }).collect());
                 (o.id, key, v, g, sk) }).collect();
             let lim = self.g.device.limits(); let (max_bind, max_buf) = (lim.max_storage_buffer_binding_size as u64, lim.max_buffer_size);
@@ -670,7 +671,7 @@ fn newell(verts: &[[f32; 3]], f: &super::emesh::Face) -> [f32; 3] {
     for i in 0..l { let (a, b) = (Vec3::from(verts[f.v[i] as usize]), Vec3::from(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n.try_normalize().unwrap_or(Vec3::Y).to_array()
 }
-fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool) -> (Vec<Vertex>, Vec<Group>) {
+fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), colors: bool, world: &Mat4) -> (Vec<Vertex>, Vec<Group>) {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect();
     order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
     let counts: Vec<usize> = order.iter().map(|&f| m.faces[f as usize].v.len().saturating_sub(2) * 3).collect();
@@ -683,7 +684,7 @@ fn build_vertices(o: &Object, texel: f32, size_fn: &(dyn Fn(Option<u32>) -> (u32
     for &c in &counts { let (a, b) = rest.split_at_mut(c); slices.push(a); rest = b; }
     slices.par_iter_mut().zip(order.par_iter()).for_each(|(out, &fi)| {
         if out.is_empty() { return; }
-        let f = &m.faces[fi as usize]; let n = match &disp { Some(d) => newell(d, f), None => f.normal_for(m) }; let uv = if f.tx.auto { let (w, h) = size_fn(f.m); super::emesh::project_face(m, f, o.scl, w, h, texel) } else { f.uv.clone() };
+        let f = &m.faces[fi as usize]; let n = match &disp { Some(d) => newell(d, f), None => f.normal_for(m) }; let uv = if f.tx.auto { let (w, h) = size_fn(f.m); super::emesh::project_face_w(m, f, o.scl, Some(world), w, h, texel) } else { f.uv.clone() };
         let corner = |c: usize| { let p = match &disp { Some(d) => d[f.v[c] as usize], None => m.verts[f.v[c] as usize] };
             let n = match &sm { Some(sn) => sn.corner(fi as usize, f.v[c], n), None => n }; let col = if colors { f.c.as_ref().map(|c2| c2[c]).unwrap_or([1.0; 3]) } else { [1.0; 3] }; Vertex { pos: p, nrm: n, uv: { let u = uv.get(c).copied().unwrap_or([0.0; 2]); [u[0], 1.0 - u[1]] }, col } };
         for i in 1..f.v.len() - 1 { let k = (i - 1) * 3; out[k] = corner(0); out[k + 1] = corner(i); out[k + 2] = corner(i + 1); }

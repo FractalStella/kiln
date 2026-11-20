@@ -15,8 +15,11 @@ pub fn v3(p: P3) -> Vec3 { Vec3::from_array(p) }
 
 /// Texture projection parameters of a face (Trenchbroom style, in texels). `auto` = re-project from geometry every rebuild.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Tx { pub ox: f32, pub oy: f32, pub sx: f32, pub sy: f32, pub rot: f32, pub auto: bool }
-impl Default for Tx { fn default() -> Self { Tx { ox: 0.0, oy: 0.0, sx: 1.0, sy: 1.0, rot: 0.0, auto: true } } }
+pub struct Tx { pub ox: f32, pub oy: f32, pub sx: f32, pub sy: f32, pub rot: f32, pub auto: bool,
+    /// World-aligned: projected from world positions, so touching brushes line up without seams (TrenchBroom's default).
+    /// Off = object-aligned: the texture rides along with the object.
+    #[serde(default)] pub world: bool }
+impl Default for Tx { fn default() -> Self { Tx { ox: 0.0, oy: 0.0, sx: 1.0, sy: 1.0, rot: 0.0, auto: true, world: false } } }
 
 /// Foliage / surface tags (carried by faces so the shell can give them the right generated texture).
 pub mod tag {
@@ -109,22 +112,30 @@ impl SmoothNormals {
 }
 
 // ---------------------------------------------------------------- UV projection
-pub fn project_face(m: &EMesh, f: &Face, scl: P3, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> {
+pub fn project_face(m: &EMesh, f: &Face, scl: P3, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> { project_face_w(m, f, scl, None, tw, th, texel) }
+/// Box projection of one face. `world` = the object's world matrix: world-aligned faces (`tx.world`) project from world positions
+/// with it; without it (or for object-aligned faces) the projection uses mesh-local positions times `scl`.
+pub fn project_face_w(m: &EMesh, f: &Face, scl: P3, world: Option<&glam::Mat4>, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> {
     let n = m.face_normal(f);
-    let s = |i: usize| if scl[i] == 0.0 { 1.0 } else { scl[i] };
-    let ns = Vec3::new(n.x / s(0), n.y / s(1), n.z / s(2)).try_normalize().unwrap_or(Vec3::Y);
-    let an = ns.abs(); let tx = f.tx;
-    let (cs, sn) = (tx.rot.to_radians().cos(), tx.rot.to_radians().sin());
-    let (sx, sy) = (if tx.sx == 0.0 { 1.0 } else { tx.sx }, if tx.sy == 0.0 { 1.0 } else { tx.sy });
-    f.v.iter().map(|&i| {
-        let p = m.verts[i as usize]; let (x, y, z) = (p[0] * scl[0], p[1] * scl[1], p[2] * scl[2]);
-        let (mut u, mut v) = if an.y >= an.x && an.y >= an.z { (x, if ns.y > 0.0 { -z } else { z }) }
-            else if an.x >= an.z { (if ns.x > 0.0 { -z } else { z }, y) } else { (if ns.z > 0.0 { x } else { -x }, y) };
-        u = u * texel / sx; v = v * texel / sy;
-        let (ru, rv) = (u * cs - v * sn, u * sn + v * cs);
-        [(ru + tx.ox) / tw as f32, (rv + tx.oy) / th as f32]
-    }).collect()
+    let (ns, xf): (Vec3, Box<dyn Fn(P3) -> Vec3>) = match world.filter(|_| f.tx.world) {
+        Some(w) => { let w = *w; (w.inverse().transpose().transform_vector3(n).try_normalize().unwrap_or(Vec3::Y), Box::new(move |p: P3| w.transform_point3(Vec3::from(p)))) }
+        None => { let s = |i: usize| if scl[i] == 0.0 { 1.0 } else { scl[i] }; (Vec3::new(n.x / s(0), n.y / s(1), n.z / s(2)).try_normalize().unwrap_or(Vec3::Y), Box::new(move |p: P3| Vec3::new(p[0] * scl[0], p[1] * scl[1], p[2] * scl[2]))) }
+    };
+    f.v.iter().map(|&i| { let (u, v) = plane_uv(ns, &f.tx, xf(m.verts[i as usize]), texel); [(u + f.tx.ox) / tw as f32, (v + f.tx.oy) / th as f32] }).collect()
 }
+/// Texel coordinates of point `p` on a face with (projection-space) normal `ns` before the offset: picks the box side, scales, rotates.
+pub fn plane_uv(ns: Vec3, tx: &Tx, p: Vec3, texel: f32) -> (f32, f32) {
+    let an = ns.abs(); let (cs, sn) = (tx.rot.to_radians().cos(), tx.rot.to_radians().sin());
+    let (sx, sy) = (if tx.sx == 0.0 { 1.0 } else { tx.sx }, if tx.sy == 0.0 { 1.0 } else { tx.sy });
+    let (x, y, z) = (p.x, p.y, p.z);
+    let (mut u, mut v) = if an.y >= an.x && an.y >= an.z { (x, if ns.y > 0.0 { -z } else { z }) }
+        else if an.x >= an.z { (if ns.x > 0.0 { -z } else { z }, y) } else { (if ns.z > 0.0 { x } else { -x }, y) };
+    u = u * texel / sx; v = v * texel / sy;
+    (u * cs - v * sn, u * sn + v * cs)
+}
+/// How far (in texels) a face's texture moves when its projection-space points move by `d`: subtract it from the offset to keep the
+/// texture where it was (texture lock).
+pub fn tx_shift(ns: Vec3, tx: &Tx, d: Vec3, texel: f32) -> (f32, f32) { let (a, b) = plane_uv(ns, tx, d, texel); let (c, e) = plane_uv(ns, tx, Vec3::ZERO, texel); (a - c, b - e) }
 /// Re-project every `auto` face (parallel). `tex_size` maps a material id to its texture size.
 #[cfg(test)] pub fn project_all(m: &mut EMesh, scl: P3, tex_size: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), texel: f32) {
     let uvs: Vec<Option<Vec<[f32; 2]>>> = m.faces.par_iter().map(|f| if f.tx.auto { let (w, h) = tex_size(f.m); Some(project_face(m, f, scl, w, h, texel)) } else { None }).collect();

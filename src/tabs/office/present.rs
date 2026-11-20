@@ -207,7 +207,7 @@ impl Present {
             let r = ui.add(egui::Button::new(egui::RichText::new("A").strong().color(c32(o.color.rgba(th))))).on_hover_text("Text colour");
             egui::Popup::menu(&r).show(|ui| if let Some(c) = Self::col_menu(ui, th, o.color, false) { self.each_sel(|q| q.color = c); });
             for (a, g, tip) in [(0u8, "⬅", "Align left"), (1, "↔", "Centre"), (2, "➡", "Align right")] { if ui.add(egui::Button::new(g).selected(o.align == a)).on_hover_text(tip).clicked() { self.each_sel(|q| q.align = a); } }
-            for (a, g, tip) in [(0u8, "⤒", "Top"), (1, "↕", "Middle"), (2, "⤓", "Bottom")] { if ui.add(egui::Button::new(g).selected(o.valign == a)).on_hover_text(tip).clicked() { self.each_sel(|q| q.valign = a); } }
+            for (a, g, tip) in [(0u8, "⇑", "Top"), (1, "↕", "Middle"), (2, "⤓", "Bottom")] { if ui.add(egui::Button::new(g).selected(o.valign == a)).on_hover_text(tip).clicked() { self.each_sel(|q| q.valign = a); } }
             for (a, g, tip) in [(1u8, "•≡", "Bullets"), (2, "1≡", "Numbers")] { if ui.add(egui::Button::new(g).selected(o.list == a)).on_hover_text(format!("{tip} (Tab / Shift+Tab indents while typing)")).clicked() { let v = if o.list == a { 0 } else { a }; self.each_sel(|q| q.list = v); } }
         }
         ui.separator();
