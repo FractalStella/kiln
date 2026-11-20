@@ -69,9 +69,11 @@ impl Home {
             let o = pos2((outer.left() + (outer.width() - block_w) * 0.5).max(outer.left()).round(), outer.top() + pad); let q = ui.painter().clone();
             // header: a scrap of brickwork and the count
             let tiles_x = o.x + lab; theme::brick_motif(&q, Rect::from_min_size(pos2(tiles_x, o.y + 10.0), vec2(22.0, 11.0)), hearth::BRICK);
-            q.text(pos2(tiles_x + 32.0, o.y + 16.0), egui::Align2::LEFT_CENTER, if wall.is_empty() { "YOUR MODULES".to_string() } else { format!("YOUR MODULES  ·  {}", wall.len()) }, egui::FontId::new(12.5, theme::logo_font()), theme::BONE2);
+            let title_r = q.text(pos2(tiles_x + 32.0, o.y + 16.0), egui::Align2::LEFT_CENTER, if wall.is_empty() { "YOUR MODULES".to_string() } else { format!("YOUR MODULES  ·  {}", wall.len()) }, egui::FontId::new(12.5, theme::logo_font()), theme::BONE2);
             let right = courses.iter().enumerate().map(|(row, c)| tiles_x + if row % 2 == 1 { half } else { 0.0 } + c.1.len() as f32 * pitch - gap).fold(tiles_x + tw, f32::max);
-            q.text(pos2(right, o.y + 16.0), egui::Align2::RIGHT_CENTER, "Right-click a module for more", egui::FontId::proportional(11.5), theme::BONE3);
+            // the hint only when there are modules to right-click and it clears the title (a one-tile wall is narrower than both)
+            let hint = q.layout_no_wrap("Right-click a module for more".into(), egui::FontId::proportional(11.5), theme::BONE3);
+            if !wall.is_empty() && right - hint.size().x > title_r.right() + 16.0 { q.galley(pos2(right - hint.size().x, o.y + 16.0 - hint.size().y * 0.5), hint, theme::BONE3); }
             for (row, (label, items)) in courses.iter().enumerate() {
                 let y = o.y + head + row as f32 * (th + gap); let x = tiles_x + if row % 2 == 1 { half } else { 0.0 };
                 if let Some(l) = label { q.text(pos2(o.x, y + th * 0.5), egui::Align2::LEFT_CENTER, *l, egui::FontId::new(11.5, theme::logo_font()), theme::BONE3); }

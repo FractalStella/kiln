@@ -1,7 +1,9 @@
 //! UI: design game menus (title screen, pause, options, HUD) and export them as Godot Control scenes. Layout after Figma / Godot's 2D
 //! editor: screens and the node tree left, the screen on the canvas, the selected control's properties right, Export to Godot top right.
 //! A project holds several screens; buttons can switch screen, open a scene, quit, or emit a signal, and the export writes one `.tscn`
-//! plus a small `.gd` per screen that wires those buttons, so a menu works the moment it is run.
+//! plus a small `.gd` per screen that wires those buttons, so a menu works the moment it is run. With the engine set to Unity the same
+//! button exports UI Toolkit files instead (see `unity.rs`). "Sizes" shows the screen at other window sizes under the canvas.
+mod unity;
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Sense, Stroke};
 use serde::{Deserialize, Serialize};
@@ -17,6 +19,7 @@ impl K {
     fn container(self) -> bool { matches!(self, K::VBox | K::HBox | K::Center) }
     fn holds(self) -> bool { matches!(self, K::VBox | K::HBox | K::Center | K::Panel | K::Color | K::Image) }
     fn has_text(self) -> bool { matches!(self, K::Label | K::Button | K::Check) }
+    fn unity(self) -> &'static str { match self { K::Label => "Label", K::Button => "Button", K::Check => "Toggle", K::Slider => "Slider", K::Progress => "ProgressBar", K::VBox => "VisualElement (column)", K::HBox => "VisualElement (row)", K::Center => "VisualElement (centred)", _ => "VisualElement" } }
 }
 /// What a button does when pressed.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -25,7 +28,8 @@ pub enum Action { #[default] None, Screen(u32), Scene(String), Quit, Signal(Stri
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Node { pub id: u32, pub parent: Option<u32>, pub kind: K, pub name: String, /** px from the parent's top-left (ignored inside Column / Row / Centre) */ pub pos: [f32; 2], pub size: [f32; 2],
-    /** 0..8 = top-left, top, top-right, left, centre, right, bottom-left, bottom, bottom-right; 9 = fill the parent */ pub anchor: u8,
+    /** 0..8 = top-left, top, top-right, left, centre, right, bottom-left, bottom, bottom-right; 9 = fill the parent;
+        10..12 = full width at the top / middle / bottom; 13..15 = full height at the left / centre / right */ pub anchor: u8,
     pub text: String, pub font: f32, pub fg: [f32; 4], pub bg: [f32; 4], pub hover: [f32; 4], pub radius: f32, pub border: f32, pub border_col: [f32; 4],
     pub image: Option<u32>, /** text / children alignment: 0 start, 1 centre, 2 end */ pub align: u8, pub sep: f32, pub action: Action, pub value: f32, pub visible: bool }
 impl Default for Node { fn default() -> Self { Node { id: 0, parent: None, kind: K::Panel, name: String::new(), pos: [0.0; 2], size: [200.0, 60.0], anchor: 0, text: String::new(), font: 24.0, fg: [1.0; 4], bg: [0.15, 0.13, 0.12, 0.9], hover: [0.85, 0.42, 0.18, 1.0], radius: 8.0, border: 0.0, border_col: [1.0, 1.0, 1.0, 0.3], image: None, align: 1, sep: 12.0, action: Action::None, value: 50.0, visible: true } } }
@@ -34,21 +38,49 @@ impl Default for Node { fn default() -> Self { Node { id: 0, parent: None, kind:
 pub struct Screen { pub id: u32, pub name: String, pub nodes: Vec<Node> }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Doc { pub screens: Vec<Screen>, pub w: f32, pub h: f32, pub next: u32, /** export folder inside the Godot project, as res:// (remembered) */ pub out: String }
-impl Default for Doc { fn default() -> Self { Doc { screens: vec![], w: 1920.0, h: 1080.0, next: 1, out: String::new() } } }
+pub struct Doc { pub screens: Vec<Screen>, pub w: f32, pub h: f32, pub next: u32, /** export folder inside the Godot project, as res:// (remembered) */ pub out: String,
+    /** window sizes shown side by side when "Sizes" is on */ pub sizes: Vec<[f32; 2]> }
+impl Default for Doc { fn default() -> Self { Doc { screens: vec![], w: 1920.0, h: 1080.0, next: 1, out: String::new(), sizes: vec![[1440.0, 1080.0], [2560.0, 1080.0], [1080.0, 1920.0]] } } }
+/// Window sizes offered under "Sizes" (name, w, h).
+const SIZE_PRESETS: [(&str, f32, f32); 6] = [("4:3", 1440.0, 1080.0), ("16:10", 1920.0, 1200.0), ("21:9", 2560.0, 1080.0), ("Phone", 1080.0, 1920.0), ("16:9", 1920.0, 1080.0), ("720p", 1280.0, 720.0)];
+fn size_label(sz: [f32; 2]) -> String { match SIZE_PRESETS.iter().find(|p| p.1 == sz[0] && p.2 == sz[1]) { Some(p) => format!("{} · {}x{}", p.0, sz[0], sz[1]), None => format!("{}x{}", sz[0], sz[1]) } }
 impl Doc { fn id(&mut self) -> u32 { self.next += 1; self.next } }
 
 struct Img { png: Vec<u8>, w: u32, h: u32, rgba: Vec<u8>, tex: Option<egui::TextureHandle> }
-pub struct UiDesign { doc: Doc, imgs: HashMap<u32, Img>, scr: usize, sel: Option<u32>, drag: Option<(u32, u8, [f32; 2], [f32; 2], Pos2)>, preview: bool, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, rev: u64, snap: bool, img_for: Option<u32> }
+pub struct UiDesign { doc: Doc, imgs: HashMap<u32, Img>, scr: usize, sel: Option<u32>, drag: Option<(u32, u8, [f32; 2], [f32; 2], Pos2)>, preview: bool, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, rev: u64, snap: bool, img_for: Option<u32>, show_sizes: bool, custom: [f32; 2] }
 pub fn new() -> Box<dyn Tab> { Box::new(UiDesign::fresh()) }
 
 fn c32(c: [f32; 4]) -> Color32 { let t = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; Color32::from_rgba_unmultiplied(t(c[0]), t(c[1]), t(c[2]), t(c[3])) }
-fn anchor_frac(a: u8) -> (f32, f32) { ((a % 3) as f32 * 0.5, (a / 3).min(2) as f32 * 0.5) }
-const ANCHORS: [&str; 10] = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right", "Fill parent"];
+/// Anchors per axis as (begin, end) fractions of the parent, like Godot's anchor_left/right and anchor_top/bottom.
+pub fn anchor_pairs(a: u8) -> ([f32; 2], [f32; 2]) {
+    match a {
+        0..=8 => { let (x, y) = ((a % 3) as f32 * 0.5, (a / 3) as f32 * 0.5); ([x, x], [y, y]) }
+        10 => ([0.0, 1.0], [0.0, 0.0]), 11 => ([0.0, 1.0], [0.5, 0.5]), 12 => ([0.0, 1.0], [1.0, 1.0]),
+        13 => ([0.0, 0.0], [0.0, 1.0]), 14 => ([0.5, 0.5], [0.0, 1.0]), 15 => ([1.0, 1.0], [0.0, 1.0]),
+        _ => ([0.0, 1.0], [0.0, 1.0]),
+    }
+}
+/// Godot's LayoutPreset for an anchor (top wide 10, hcenter wide 14 = full-width band through the middle, bottom wide 12, left wide 9,
+/// vcenter wide 13 = full-height band through the centre, right wide 11, full rect 15).
+pub fn godot_preset(a: u8) -> u8 { match a { 0..=8 => [0, 5, 1, 4, 8, 6, 2, 7, 3][a as usize], 10 => 10, 11 => 14, 12 => 12, 13 => 9, 14 => 13, 15 => 11, _ => 15 } }
+const ANCHORS: [&str; 16] = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right", "Fill parent",
+    "Full width, top", "Full width, middle", "Full width, bottom", "Full height, left", "Full height, centre", "Full height, right"];
+/// Where a free (not in a container) control lands in parent rect `pt`, given its parent's rect at design size `pd`: Godot's anchors + offsets.
+fn place(n: &Node, pd: Rect, pt: Rect) -> Rect {
+    if n.anchor == 9 { return pt; }
+    let (ax, ay) = anchor_pairs(n.anchor);
+    let axis = |a: [f32; 2], pos: f32, size: f32, dlen: f32, t0: f32, tlen: f32| { let (o0, o1) = (pos - a[0] * dlen, pos + size - a[1] * dlen); let lo = t0 + a[0] * tlen + o0; (lo, (t0 + a[1] * tlen + o1).max(lo)) };
+    let (x0, x1) = axis(ax, n.pos[0], n.size[0], pd.width(), pt.min.x, pt.width()); let (y0, y1) = axis(ay, n.pos[1], n.size[1], pd.height(), pt.min.y, pt.height());
+    Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
+}
 
 /// Where every node sits on the screen (design pixels), the way Godot lays it out: containers stack or centre their visible children.
-pub fn layout(s: &Screen, w: f32, h: f32) -> HashMap<u32, Rect> {
-    fn go(s: &Screen, parent: Option<u32>, pr: Rect, pn: Option<&Node>, out: &mut HashMap<u32, Rect>) {
+pub fn layout(s: &Screen, w: f32, h: f32) -> HashMap<u32, Rect> { layout_in(s, None, w, h) }
+/// The screen designed at `design` (w, h) shown in a w x h window: anchors keep their offsets, stretched sides follow the window.
+pub fn layout_at(s: &Screen, design: [f32; 2], w: f32, h: f32) -> HashMap<u32, Rect> { let d = layout(s, design[0], design[1]); layout_in(s, Some((&d, design)), w, h) }
+fn layout_in(s: &Screen, design: Option<(&HashMap<u32, Rect>, [f32; 2])>, w: f32, h: f32) -> HashMap<u32, Rect> {
+    fn go(s: &Screen, parent: Option<u32>, pr: Rect, pn: Option<&Node>, design: Option<(&HashMap<u32, Rect>, [f32; 2])>, out: &mut HashMap<u32, Rect>) {
+        let pd = match design { None => pr, Some((d, sz)) => parent.and_then(|p| d.get(&p)).copied().unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(sz[0], sz[1]))) };
         let kids: Vec<&Node> = s.nodes.iter().filter(|n| n.parent == parent).collect(); let pk = pn.map(|n| n.kind);
         let shown: Vec<&&Node> = kids.iter().filter(|n| n.visible).collect(); let (sep, al) = pn.map_or((0.0, 0), |n| (n.sep, n.align));
         let total_v: f32 = shown.iter().map(|n| n.size[1]).sum::<f32>() + sep * shown.len().saturating_sub(1) as f32; let total_h: f32 = shown.iter().map(|n| n.size[0]).sum::<f32>() + sep * shown.len().saturating_sub(1) as f32;
@@ -59,12 +91,12 @@ pub fn layout(s: &Screen, w: f32, h: f32) -> HashMap<u32, Rect> {
                 Some(K::HBox) if k.visible => { let r = Rect::from_min_size(pos2(cur, pr.min.y), vec2(k.size[0], pr.height())); cur += k.size[0] + sep; r }
                 Some(K::Center) => Rect::from_center_size(pr.center(), vec2(k.size[0], k.size[1])),
                 Some(K::VBox | K::HBox) => Rect::from_min_size(pr.min, vec2(k.size[0], k.size[1])),
-                _ => if k.anchor == 9 { pr } else { Rect::from_min_size(pr.min + vec2(k.pos[0], k.pos[1]), vec2(k.size[0], k.size[1])) },
+                _ => place(k, pd, pr),
             };
-            out.insert(k.id, r); go(s, Some(k.id), r, Some(k), out);
+            out.insert(k.id, r); go(s, Some(k.id), r, Some(k), design, out);
         }
     }
-    let mut out = HashMap::new(); go(s, None, Rect::from_min_size(Pos2::ZERO, vec2(w, h)), None, &mut out); out
+    let mut out = HashMap::new(); go(s, None, Rect::from_min_size(Pos2::ZERO, vec2(w, h)), None, design, &mut out); out
 }
 /// Nodes in draw order (parents before children) with their depth.
 fn order(s: &Screen) -> Vec<(usize, usize)> {
@@ -74,7 +106,7 @@ fn order(s: &Screen) -> Vec<(usize, usize)> {
 
 impl UiDesign {
     #[cfg(test)] pub fn test_new() -> UiDesign { UiDesign::fresh() }
-    fn fresh() -> UiDesign { UiDesign { doc: Doc::default(), imgs: HashMap::new(), scr: 0, sel: None, drag: None, preview: false, undo: vec![], redo: vec![], last: Doc::default(), rev: 0, snap: true, img_for: None } }
+    fn fresh() -> UiDesign { UiDesign { doc: Doc::default(), imgs: HashMap::new(), scr: 0, sel: None, drag: None, preview: false, undo: vec![], redo: vec![], last: Doc::default(), rev: 0, snap: true, img_for: None, show_sizes: false, custom: [1366.0, 768.0] } }
     fn screen(&mut self) -> Option<&mut Screen> { let i = self.scr.min(self.doc.screens.len().saturating_sub(1)); self.doc.screens.get_mut(i) }
     fn node(&mut self, id: u32) -> Option<&mut Node> { self.screen()?.nodes.iter_mut().find(|n| n.id == id) }
     fn cur(&self) -> Option<&Node> { let id = self.sel?; self.doc.screens.get(self.scr)?.nodes.iter().find(|n| n.id == id) }
@@ -153,9 +185,10 @@ impl UiDesign {
                 if !n.visible { body += "visible = false\n"; }
                 if in_box { body += &format!("custom_minimum_size = Vector2({}, {})\nlayout_mode = 2\n", f(n.size[0]), f(n.size[1])); }
                 else if n.anchor == 9 { body += "layout_mode = 1\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\n"; }
-                else { let (ax, ay) = anchor_frac(n.anchor); let pr = n.parent.and_then(|p| rects.get(&p)).copied().unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(w, h))); let (ol, ot) = (n.pos[0] - ax * pr.width(), n.pos[1] - ay * pr.height());
-                    let preset = [0, 5, 1, 4, 8, 6, 2, 7, 3][n.anchor as usize];
-                    body += &format!("layout_mode = 1\nanchors_preset = {preset}\nanchor_left = {ax}\nanchor_top = {ay}\nanchor_right = {ax}\nanchor_bottom = {ay}\noffset_left = {}\noffset_top = {}\noffset_right = {}\noffset_bottom = {}\ngrow_horizontal = {}\ngrow_vertical = {}\n", f(ol), f(ot), f(ol + n.size[0]), f(ot + n.size[1]), [1, 2, 0][(n.anchor % 3) as usize], [1, 2, 0][(n.anchor / 3) as usize]); }
+                else { let (ax, ay) = anchor_pairs(n.anchor); let pr = n.parent.and_then(|p| rects.get(&p)).copied().unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(w, h)));
+                    let (ol, or) = (n.pos[0] - ax[0] * pr.width(), n.pos[0] + n.size[0] - ax[1] * pr.width()); let (ot, ob) = (n.pos[1] - ay[0] * pr.height(), n.pos[1] + n.size[1] - ay[1] * pr.height());
+                    let grow = |a: [f32; 2]| if a[0] != a[1] { 2 } else { [1, 2, 0][(a[0] * 2.0).round() as usize] };
+                    body += &format!("layout_mode = 1\nanchors_preset = {}\nanchor_left = {}\nanchor_top = {}\nanchor_right = {}\nanchor_bottom = {}\noffset_left = {}\noffset_top = {}\noffset_right = {}\noffset_bottom = {}\ngrow_horizontal = {}\ngrow_vertical = {}\n", godot_preset(n.anchor), f(ax[0]), f(ay[0]), f(ax[1]), f(ay[1]), f(ol), f(ot), f(or), f(ob), grow(ax), grow(ay)); }
                 let sb = |id: &str, c: [f32; 4], subs: &mut String| { *subs += &format!("[sub_resource type=\"StyleBoxFlat\" id=\"{id}\"]\nbg_color = {}\ncorner_radius_top_left = {r}\ncorner_radius_top_right = {r}\ncorner_radius_bottom_right = {r}\ncorner_radius_bottom_left = {r}\nborder_width_left = {b}\nborder_width_top = {b}\nborder_width_right = {b}\nborder_width_bottom = {b}\nborder_color = {}\ncontent_margin_left = 12.0\ncontent_margin_right = 12.0\n\n", col(c), col(n.border_col), r = n.radius.round() as i32, b = n.border.round() as i32); };
                 if n.kind.has_text() { body += &format!("text = \"{}\"\ntheme_override_font_sizes/font_size = {}\ntheme_override_colors/font_color = {}\n", esc(&n.text), n.font.round() as i32, col(n.fg)); }
                 match n.kind {
@@ -181,7 +214,15 @@ impl UiDesign {
         }
         files
     }
+    /// Files for Unity (relative to the export folder): UXML per screen, shared USS, theme, pictures, KilnUI.cs, README.txt.
+    pub fn unity_files(&self) -> Vec<(String, Vec<u8>)> { unity::files(self) }
     fn export_to(&mut self, dir: &std::path::Path) {
+        if crate::unity::is_unity() {
+            let files = self.unity_files(); let mut n = 0;
+            for (rel, b) in &files { let p = dir.join(rel); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(&p, b).is_ok() { n += 1; } }
+            let note = match crate::unity::project_root(dir) { Some(r) if dir.starts_with(r.join("Assets")) => "add the KilnUI component to an empty GameObject (see README.txt)", Some(_) => "export into the project's Assets folder so Unity imports it", None => "copy this folder into your Unity project's Assets, then add the KilnUI component to an empty GameObject" };
+            let lvl = if note.starts_with("add") { Level::Success } else { Level::Warn }; notify(lvl, format!("Wrote {n} files to {}: {note}", dir.display())); return;
+        }
         let res = crate::export::res_path(dir); let files = self.godot_files(&res); let mut n = 0;
         for (rel, b) in &files { let p = dir.join(rel); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(&p, b).is_ok() { n += 1; } }
         self.doc.out = res.clone(); notify(Level::Success, format!("Wrote {n} files to {} (open a screen's .tscn in Godot, or set it as the main scene)", dir.display()));
@@ -192,8 +233,11 @@ impl UiDesign {
         theme::section(ui, "Screens");
         let mut go = None; let mut del = None;
         for (i, s) in self.doc.screens.iter_mut().enumerate() { ui.horizontal(|ui| {
-            if ui.selectable_label(i == self.scr, &s.name).clicked() { go = Some(i); }
-            ui.menu_button("⋯", |ui| { ui.label("Name"); ui.text_edit_singleline(&mut s.name); if ui.button("Delete screen").clicked() { del = Some(i); ui.close(); } });
+            let menu = |ui: &mut egui::Ui, s: &mut Screen, del: &mut Option<usize>| { ui.label("Name"); ui.text_edit_singleline(&mut s.name); if ui.button("Delete screen").clicked() { *del = Some(i); ui.close(); } };
+            let r = ui.selectable_label(i == self.scr, &s.name).on_hover_text("Right-click: rename or delete");
+            if r.clicked() { go = Some(i); }
+            r.context_menu(|ui| menu(ui, s, &mut del));
+            theme::more_menu(ui, "Rename or delete this screen", |ui| menu(ui, s, &mut del));
         }); }
         if let Some(i) = go { self.scr = i; self.sel = None; } if let Some(i) = del { self.doc.screens.remove(i); self.scr = self.scr.min(self.doc.screens.len().saturating_sub(1)); self.sel = None; }
         ui.horizontal_wrapped(|ui| { if ui.button("+ Screen").clicked() { self.add_screen("Screen"); } ui.menu_button("+ From template", |ui| { for (k, l) in [("title", "Title menu"), ("pause", "Pause menu"), ("options", "Options")] { if ui.button(l).clicked() { self.template(k); ui.close(); } } }); });
@@ -216,14 +260,17 @@ impl UiDesign {
         let screens: Vec<(u32, String)> = self.doc.screens.iter().map(|s| (s.id, s.name.clone())).collect();
         let parents: Vec<(u32, String)> = self.doc.screens.get(self.scr).map(|s| s.nodes.iter().filter(|n| n.kind.holds() && n.id != id).map(|n| (n.id, n.name.clone())).collect()).unwrap_or_default();
         let in_box = { let s = &self.doc.screens[self.scr]; s.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent).and_then(|p| s.nodes.iter().find(|m| m.id == p)).is_some_and(|p| p.kind.container()) };
+        let psize = { let s = &self.doc.screens[self.scr]; let r = layout(s, self.doc.w, self.doc.h); s.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent).and_then(|p| r.get(&p)).map_or([self.doc.w, self.doc.h], |r| [r.width(), r.height()]) };
+        let unity = crate::unity::is_unity();
         let mut act = None; let mut pick_img = false; let imgs: Vec<u32> = { let mut v: Vec<u32> = self.imgs.keys().copied().collect(); v.sort(); v };
         let Some(n) = self.node(id) else { return };
-        ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::BONE3));
+        ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(if unity { format!("Unity {}", n.kind.unity()) } else { format!("Godot {}", n.kind.godot()) }).small().color(theme::BONE3));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Name"); ui.text_edit_singleline(&mut n.name); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
             if !in_box {
-                ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (Godot anchors)"); egui::ComboBox::from_id_salt("ui_anchor").width(150.0).selected_text(ANCHORS[n.anchor.min(9) as usize]).show_ui(ui, |ui| { for (i, a) in ANCHORS.iter().enumerate() { ui.selectable_value(&mut n.anchor, i as u8, *a); } }); ui.end_row();
+                ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (anchors). A dot = keep the distance to that point of the parent; a band = stretch along the parent. Turn on Sizes to see it");
+                ui.vertical(|ui| { let old = n.anchor; if anchor_picker(ui, &mut n.anchor) { retarget(n, old, psize); } }); ui.end_row();
                 if n.anchor != 9 { ui.label("Position"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.pos[0]).speed(1.0)); ui.add(theme::drag_value(&mut n.pos[1]).speed(1.0)); }); ui.end_row(); }
             }
             if n.anchor != 9 || in_box { ui.label(if in_box { "Min size" } else { "Size" }); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.size[0]).speed(1.0).range(1.0..=8000.0)); ui.add(theme::drag_value(&mut n.size[1]).speed(1.0).range(1.0..=8000.0)); }); ui.end_row(); }
@@ -241,12 +288,12 @@ impl UiDesign {
                 egui::ComboBox::from_id_salt("ui_act").width(150.0).selected_text(cur).show_ui(ui, |ui| {
                     if ui.selectable_label(matches!(n.action, Action::None), "Nothing").clicked() { n.action = Action::None; }
                     if ui.selectable_label(matches!(n.action, Action::Screen(_)), "Go to screen").clicked() { n.action = Action::Screen(screens.first().map_or(0, |s| s.0)); }
-                    if ui.selectable_label(matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text("Any Godot scene, e.g. your game or a Kiln Scenes export").clicked() { n.action = Action::Scene("res://main.tscn".into()); }
+                    if ui.selectable_label(matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text(if unity { "Any Unity scene in Build Settings, by name" } else { "Any Godot scene, e.g. your game or a Kiln Scenes export" }).clicked() { n.action = Action::Scene(if unity { "Main".into() } else { "res://main.tscn".into() }); }
                     if ui.selectable_label(matches!(n.action, Action::Quit), "Quit the game").clicked() { n.action = Action::Quit; }
-                    if ui.selectable_label(matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text("The screen's script emits ui_action(name): connect it in your own code").clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
+                    if ui.selectable_label(matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text(if unity { "KilnUI raises its UiAction(name) event: subscribe in your own code" } else { "The screen's script emits ui_action(name): connect it in your own code" }).clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
                 }); ui.end_row();
                 match &mut n.action { Action::Screen(t) => { ui.label("Screen"); egui::ComboBox::from_id_salt("ui_to").width(150.0).selected_text(screens.iter().find(|s| s.0 == *t).map_or("?", |s| s.1.as_str())).show_ui(ui, |ui| { for (sid, sn) in &screens { ui.selectable_value(t, *sid, sn); } }); ui.end_row(); }
-                    Action::Scene(p) => { ui.label("Scene"); ui.text_edit_singleline(p).on_hover_text("res:// path of the scene"); ui.end_row(); }
+                    Action::Scene(p) => { ui.label("Scene"); ui.text_edit_singleline(p).on_hover_text(if unity { "Scene name (it must be in Build Settings); a res:// path becomes its file name" } else { "res:// path of the scene" }); ui.end_row(); }
                     Action::Signal(sg) => { ui.label("Signal name"); ui.text_edit_singleline(sg); ui.end_row(); } _ => {} }
             }
         });
@@ -259,58 +306,162 @@ impl UiDesign {
         let sib: Vec<usize> = (0..s.nodes.len()).filter(|k| s.nodes[*k].parent == p).collect(); let Some(at) = sib.iter().position(|k| *k == i) else { return };
         let other = if up { at.checked_sub(1) } else { (at + 1 < sib.len()).then_some(at + 1) }; if let Some(o) = other { s.nodes.swap(i, sib[o]); } }
 
-    fn canvas(&mut self, ui: &mut egui::Ui) {
-        let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag()); let area = resp.rect;
-        painter.rect_filled(area, 0.0, theme::INK0);
-        let Some(s) = self.doc.screens.get(self.scr).cloned() else {
-            if let Some(b) = theme::empty_state(ui, area, "Design a game menu", "Start from a template (title, pause, options) or add an empty screen. Export writes Godot Control scenes with working buttons.", &["Title menu", "Empty screen"]) { if b == 0 { self.template("title"); } else { self.add_screen("Main menu"); } }
-            return };
-        let (w, h) = (self.doc.w, self.doc.h); let z = ((area.width() - 40.0) / w).min((area.height() - 40.0) / h).max(0.05);
-        let origin = area.center() - vec2(w, h) * z / 2.0; let to = |p: Pos2| origin + p.to_vec2() * z; let tr = |r: Rect| Rect::from_min_max(to(r.min), to(r.max));
-        let screen = Rect::from_min_size(origin, vec2(w, h) * z);
-        painter.rect_filled(screen, 0.0, Color32::from_rgb(24, 22, 26)); painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
-        let rects = layout(&s, w, h); let ptr = resp.hover_pos(); let p = painter.with_clip_rect(screen);
+    /// Draw a screen's controls: `rects` in design px, mapped to `origin + p * z`. With `live` (Preview) buttons light up under `ptr`;
+    /// returns the button under it.
+    #[allow(clippy::too_many_arguments)]
+    fn paint(&mut self, ctx: &egui::Context, p: &egui::Painter, s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, ptr: Option<Pos2>, live: bool) -> Option<u32> {
+        let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
         let mut hovered_btn = None;
-        for (i, _) in order(&s) {
+        for (i, _) in order(s) {
             let n = &s.nodes[i]; if !n.visible { continue; } let hidden_parent = { let mut q = n.parent; let mut h = false; while let Some(pid) = q { let Some(m) = s.nodes.iter().find(|m| m.id == pid) else { break }; if !m.visible { h = true; break; } q = m.parent; } h }; if hidden_parent { continue; }
-            let r = tr(rects[&n.id]); let hot = ptr.is_some_and(|q| r.contains(q)); let rad = n.radius * z;
+            let Some(r) = rects.get(&n.id).map(|r| tr(*r)) else { continue }; let hot = live && ptr.is_some_and(|q| r.contains(q)); let rad = n.radius * z;
             match n.kind {
                 K::Color => { p.rect_filled(r, 0.0, c32(n.bg)); }
                 K::Panel => { p.rect_filled(r, rad, c32(n.bg)); if n.border > 0.0 { p.rect_stroke(r, rad, Stroke::new(n.border * z, c32(n.border_col)), egui::StrokeKind::Inside); } }
-                K::Button => { if self.preview && hot { hovered_btn = Some(n.id); } let fill = if self.preview && hot { n.hover } else { n.bg }; p.rect_filled(r, rad, c32(fill)); if n.border > 0.0 { p.rect_stroke(r, rad, Stroke::new(n.border * z, c32(n.border_col)), egui::StrokeKind::Inside); }
+                K::Button => { if hot { hovered_btn = Some(n.id); } let fill = if hot { n.hover } else { n.bg }; p.rect_filled(r, rad, c32(fill)); if n.border > 0.0 { p.rect_stroke(r, rad, Stroke::new(n.border * z, c32(n.border_col)), egui::StrokeKind::Inside); }
                     let a = [egui::Align2::LEFT_CENTER, egui::Align2::CENTER_CENTER, egui::Align2::RIGHT_CENTER][n.align.min(2) as usize]; let x = [r.min.x + 12.0 * z, r.center().x, r.max.x - 12.0 * z][n.align.min(2) as usize];
                     p.text(pos2(x, r.center().y), a, &n.text, egui::FontId::proportional((n.font * z).max(4.0)), c32(n.fg)); }
                 K::Label => { if n.bg[3] > 0.0 { p.rect_filled(r, rad, c32(n.bg)); } let a = [egui::Align2::LEFT_CENTER, egui::Align2::CENTER_CENTER, egui::Align2::RIGHT_CENTER][n.align.min(2) as usize]; let x = [r.min.x, r.center().x, r.max.x][n.align.min(2) as usize]; p.text(pos2(x, r.center().y), a, &n.text, egui::FontId::proportional((n.font * z).max(4.0)), c32(n.fg)); }
                 K::Check => { let b = Rect::from_min_size(pos2(r.min.x, r.center().y - 10.0 * z), vec2(20.0, 20.0) * z); p.rect_stroke(b, 3.0 * z, Stroke::new(1.5, c32(n.fg)), egui::StrokeKind::Inside); if n.value > 0.5 { p.rect_filled(b.shrink(4.0 * z), 2.0 * z, c32(n.fg)); } p.text(pos2(b.max.x + 8.0 * z, r.center().y), egui::Align2::LEFT_CENTER, &n.text, egui::FontId::proportional((n.font * z).max(4.0)), c32(n.fg)); }
                 K::Slider => { let y = r.center().y; p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, Color32::from_gray(90))); let x = r.min.x + r.width() * n.value / 100.0; p.line_segment([pos2(r.min.x, y), pos2(x, y)], Stroke::new(4.0 * z, c32(n.fg))); p.circle_filled(pos2(x, y), 9.0 * z, Color32::WHITE); }
                 K::Progress => { p.rect_filled(r, 4.0 * z, Color32::from_gray(50)); p.rect_filled(Rect::from_min_size(r.min, vec2(r.width() * n.value / 100.0, r.height())), 4.0 * z, c32(n.fg)); }
-                K::Image => { match n.image.and_then(|im| self.tex(ui.ctx(), im)) { Some(t) => { let sz = t.size_vec2(); let k = (r.width() / sz.x).min(r.height() / sz.y); p.image(t.id(), Rect::from_center_size(r.center(), sz * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } None => { p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Inside); p.text(r.center(), egui::Align2::CENTER_CENTER, "Image", egui::FontId::proportional(12.0), theme::BONE3); } } }
+                K::Image => { match n.image.and_then(|im| self.tex(ctx, im)) { Some(t) => { let sz = t.size_vec2(); let k = (r.width() / sz.x).min(r.height() / sz.y); p.image(t.id(), Rect::from_center_size(r.center(), sz * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } None => { p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Inside); if z > 0.2 { p.text(r.center(), egui::Align2::CENTER_CENTER, "Image", egui::FontId::proportional(12.0), theme::BONE3); } } } }
                 K::VBox | K::HBox | K::Center => { if !self.preview { p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 200, 255, 40)), egui::StrokeKind::Inside); } }
             }
         }
-        // selection, handle and interaction
+        hovered_btn
+    }
+    fn sizes_menu(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(220.0); ui.label(egui::RichText::new("Show the screen at").color(theme::BONE3));
+        for (name, w, h) in SIZE_PRESETS { let mut on = self.doc.sizes.contains(&[w, h]); if ui.checkbox(&mut on, format!("{name}  {w}x{h}")).changed() { if on { self.doc.sizes.push([w, h]); } else { self.doc.sizes.retain(|s| *s != [w, h]); } } }
+        let custom: Vec<[f32; 2]> = self.doc.sizes.iter().copied().filter(|s| !SIZE_PRESETS.iter().any(|p| p.1 == s[0] && p.2 == s[1])).collect();
+        if !custom.is_empty() { ui.separator(); for c in custom { ui.horizontal(|ui| { ui.label(format!("{}x{}", c[0], c[1])); if ui.small_button("✕").on_hover_text("Remove").clicked() { self.doc.sizes.retain(|s| *s != c); } }); } }
+        ui.separator();
+        ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.custom[0]).range(160.0..=7680.0)); ui.label("x"); ui.add(theme::drag_value(&mut self.custom[1]).range(160.0..=7680.0));
+            if ui.button("Add").on_hover_text("Add this window size").clicked() { let c = [self.custom[0].round(), self.custom[1].round()]; if !self.doc.sizes.contains(&c) { self.doc.sizes.push(c); } } });
+    }
+    /// The strip of other window sizes under the canvas: same screen, laid out per size, one common scale so sizes compare. Click selects.
+    fn size_strip(&mut self, ui: &mut egui::Ui, s: &Screen, area: Rect, sizes: &[[f32; 2]]) {
+        let p = ui.painter_at(area); p.rect_filled(area, 0.0, theme::INK1); p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::LINE));
+        let (pad, label_h, gap) = (10.0, 16.0, 14.0); let n = sizes.len() as f32;
+        let tall = sizes.iter().map(|s| s[1]).fold(1.0, f32::max); let wide: f32 = sizes.iter().map(|s| s[0]).sum::<f32>().max(1.0);
+        let k = ((area.height() - pad * 2.0 - label_h) / tall).min((area.width() - pad * 2.0 - gap * (n - 1.0)) / wide).max(0.005);
+        let mut x = area.center().x - (wide * k + gap * (n - 1.0)) / 2.0; let design = [self.doc.w, self.doc.h];
+        for (i, sz) in sizes.iter().enumerate() {
+            let cell = Rect::from_min_size(pos2(x, area.min.y + pad + label_h), vec2(sz[0], sz[1]) * k); x += sz[0] * k + gap;
+            p.text(pos2(cell.min.x, cell.min.y - 3.0), egui::Align2::LEFT_BOTTOM, size_label(*sz), egui::FontId::proportional(11.0), theme::BONE3);
+            p.rect_filled(cell, 0.0, Color32::from_rgb(24, 22, 26));
+            let rects = layout_at(s, design, sz[0], sz[1]); let cp = p.with_clip_rect(cell.intersect(area));
+            self.paint(ui.ctx(), &cp, s, &rects, cell.min, k, None, false);
+            if let Some(r) = self.sel.and_then(|i| rects.get(&i)) { cp.rect_stroke(Rect::from_min_max(cell.min + r.min.to_vec2() * k, cell.min + r.max.to_vec2() * k), 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Inside); }
+            p.rect_stroke(cell, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            let resp = ui.interact(cell, ui.scope_id().with(("ui_size", i)), Sense::click()).on_hover_text(format!("{}: click a control to select it", size_label(*sz)));
+            if resp.clicked() { if let Some(q) = resp.interact_pointer_pos() { self.sel = hit(s, &rects, cell.min, k, q); } }
+        }
+    }
+
+    fn canvas(&mut self, ui: &mut egui::Ui) {
+        let full = ui.available_rect_before_wrap();
+        let Some(s) = self.doc.screens.get(self.scr).cloned() else {
+            let _ = ui.allocate_rect(full, Sense::hover()); ui.painter().rect_filled(full, 0.0, theme::INK0);
+            if let Some(b) = theme::empty_state(ui, full, "Design a game menu", "Start from a template (title, pause, options) or add an empty screen. Export writes Godot Control scenes (or Unity UI Toolkit files) with working buttons.", &["Title menu", "Empty screen"]) { if b == 0 { self.template("title"); } else { self.add_screen("Main menu"); } }
+            return };
+        let sizes: Vec<[f32; 2]> = if self.show_sizes { self.doc.sizes.clone() } else { vec![] };
+        let (area, strip) = if sizes.is_empty() { (full, None) } else { let sh = (full.height() * 0.36).clamp(130.0, 420.0); (Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - sh)), Some(Rect::from_min_max(pos2(full.min.x, full.max.y - sh), full.max))) };
+        let resp = ui.allocate_rect(area, Sense::click_and_drag()); let painter = ui.painter_at(area);
+        painter.rect_filled(area, 0.0, theme::INK0);
+        if let Some(st) = strip { self.size_strip(ui, &s, st, &sizes); }
+        let (w, h) = (self.doc.w, self.doc.h); let z = ((area.width() - 40.0) / w).min((area.height() - 40.0) / h).max(0.02);
+        let origin = area.center() - vec2(w, h) * z / 2.0; let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
+        let screen = Rect::from_min_size(origin, vec2(w, h) * z);
+        painter.rect_filled(screen, 0.0, Color32::from_rgb(24, 22, 26)); painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+        let rects = layout(&s, w, h); let ptr = resp.hover_pos(); let p = painter.with_clip_rect(screen.intersect(area));
+        let hovered_btn = self.paint(ui.ctx(), &p, &s, &rects, origin, z, ptr, self.preview);
+        // selection, anchor guides, handle and interaction
         let handle = |r: Rect| Rect::from_center_size(r.max, vec2(10.0, 10.0));
-        if !self.preview { if let Some(r) = self.sel.and_then(|i| rects.get(&i)).map(|r| tr(*r)) { painter.rect_stroke(r, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside); painter.rect_filled(handle(r), 2.0, theme::EMBER); } }
-        let hit = |q: Pos2| order(&s).into_iter().rev().map(|(i, _)| &s.nodes[i]).find(|n| n.visible && rects.get(&n.id).is_some_and(|r| tr(*r).contains(q))).map(|n| n.id);
+        if !self.preview { if let Some(n) = self.sel.and_then(|i| s.nodes.iter().find(|n| n.id == i)) { if let Some(r) = rects.get(&n.id).map(|r| tr(*r)) {
+            let parent = n.parent.and_then(|pp| s.nodes.iter().find(|m| m.id == pp)); let pr = n.parent.and_then(|pp| rects.get(&pp)).map_or(screen, |r| tr(*r));
+            if parent.is_some_and(|pp| pp.kind.container()) { painter.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Outside); } else { anchor_guides(&painter, ui.visuals(), n.anchor, r, pr, z); }
+            painter.rect_stroke(r, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside); painter.rect_filled(handle(r), 2.0, theme::EMBER); } } }
         if self.preview {
             if resp.clicked() { if let Some(b) = hovered_btn.and_then(|i| s.nodes.iter().find(|n| n.id == i)) { match &b.action {
                 Action::Screen(t) => { if let Some(k) = self.doc.screens.iter().position(|x| x.id == *t) { self.scr = k; } }
-                Action::Scene(sc) => notify(Level::Info, format!("In the game this opens {sc}")), Action::Quit => notify(Level::Info, "In the game this quits"), Action::Signal(sg) => notify(Level::Info, format!("In the game this emits ui_action(\"{sg}\")")), Action::None => {} } } }
+                Action::Scene(sc) => notify(Level::Info, format!("In the game this opens {sc}")), Action::Quit => notify(Level::Info, "In the game this quits"), Action::Signal(sg) => notify(Level::Info, if crate::unity::is_unity() { format!("In the game this raises KilnUI.UiAction(\"{sg}\")") } else { format!("In the game this emits ui_action(\"{sg}\")") }), Action::None => {} } } }
             if hovered_btn.is_some() { ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand); }
             return;
         }
         if resp.drag_started() { if let Some(q) = resp.interact_pointer_pos() {
             let on_handle = self.sel.and_then(|i| rects.get(&i)).is_some_and(|r| handle(tr(*r)).expand(3.0).contains(q));
-            let target = if on_handle { self.sel } else { hit(q) };
+            let target = if on_handle { self.sel } else { hit(&s, &rects, origin, z, q) };
             if let Some(id) = target { self.sel = Some(id); if let Some(n) = s.nodes.iter().find(|n| n.id == id) { self.drag = Some((id, on_handle as u8, n.pos, n.size, q)); } } } }
         if let (Some((id, mode, p0, s0, q0)), Some(q)) = (self.drag, resp.interact_pointer_pos()) { if resp.dragged() {
             let d = (q - q0) / z; let on = self.snap && !ui.input(|i| i.modifiers.alt); let snap = |v: f32| if on { (v / 8.0).round() * 8.0 } else { v.round() };
             let in_box = s.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent).and_then(|pp| s.nodes.iter().find(|m| m.id == pp)).is_some_and(|pp| pp.kind.container());
             if let Some(n) = self.node(id) { if mode == 1 { n.size = [snap(s0[0] + d.x).max(4.0), snap(s0[1] + d.y).max(4.0)]; if n.anchor == 9 { n.anchor = 0; n.pos = [0.0, 0.0]; } } else if !in_box && n.anchor != 9 { n.pos = [snap(p0[0] + d.x), snap(p0[1] + d.y)]; } } } }
         if resp.drag_stopped() { self.drag = None; }
-        if resp.clicked() { self.sel = resp.interact_pointer_pos().and_then(hit); }
+        if resp.clicked() { self.sel = resp.interact_pointer_pos().and_then(|q| hit(&s, &rects, origin, z, q)); }
         painter.text(screen.left_bottom() + vec2(0.0, 6.0), egui::Align2::LEFT_TOP, format!("{} x {}  ·  drag to move, corner to resize, Alt = no snap", w, h), egui::FontId::proportional(11.0), theme::BONE3);
     }
+}
+/// Top-most visible control under `q` (screen px) with `rects` mapped by origin + p * z.
+fn hit(s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, q: Pos2) -> Option<u32> {
+    order(s).into_iter().rev().map(|(i, _)| &s.nodes[i]).find(|n| n.visible && rects.get(&n.id).is_some_and(|r| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z).contains(q))).map(|n| n.id)
+}
+/// Anchor guides for the selected control (`r`, screen px) in its parent `pr`: the parent outlined, a dot at each anchor point on the
+/// parent, a dashed line to the control's matching point, and the offset in design px (Godot's offset_*). Dark under-strokes keep it
+/// readable over any screen colour.
+fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr: Rect, z: f32) {
+    let shadow = Color32::from_black_alpha(150);
+    p.rect_stroke(pr, 0.0, Stroke::new(3.0, shadow), egui::StrokeKind::Middle); p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE2), egui::StrokeKind::Middle);
+    let (ax, ay) = anchor_pairs(anchor);
+    let pts = |a: [f32; 2], p0: f32, plen: f32, i0: f32, i1: f32| -> Vec<(f32, f32)> { if a[0] == a[1] { vec![(p0 + a[0] * plen, i0 + a[0] * (i1 - i0))] } else { vec![(p0 + a[0] * plen, i0), (p0 + a[1] * plen, i1)] } };
+    let font = egui::FontId::proportional(11.0);
+    for (px, ix) in pts(ax, pr.min.x, pr.width(), r.min.x, r.max.x) { for (py, iy) in pts(ay, pr.min.y, pr.height(), r.min.y, r.max.y) {
+        let (a, b) = (pos2(px, py), pos2(ix, iy));
+        if a.distance(b) > 3.0 { p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(3.0, shadow), 5.0, 4.0)); p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, theme::EMBER), 5.0, 4.0)); }
+        p.circle_stroke(b, 3.0, Stroke::new(3.0, shadow)); p.circle_stroke(b, 3.0, Stroke::new(1.5, theme::EMBER));
+        p.circle_filled(a, 5.0, shadow); p.circle_filled(a, 3.5, theme::EMBER);
+        let (dx, dy) = (((ix - px) / z).round() as i32, ((iy - py) / z).round() as i32);
+        let num = |v: i32| if v < 0 { format!("−{}", -v) } else { v.to_string() };
+        let txt = [(dx != 0).then(|| format!("x {}", num(dx))), (dy != 0).then(|| format!("y {}", num(dy)))].into_iter().flatten().collect::<Vec<_>>().join("  ");
+        if txt.is_empty() { continue; }
+        let g = p.layout_no_wrap(txt, font.clone(), vis.strong_text_color()); let m = if a.distance(b) > 40.0 { a.lerp(b, 0.5) } else { b + vec2(0.0, 14.0) };
+        let pill = Rect::from_center_size(m, g.size() + vec2(10.0, 4.0)); p.rect_filled(pill, 4.0, vis.extreme_bg_color.gamma_multiply(0.94)); p.rect_stroke(pill, 4.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside);
+        p.galley(pill.min + vec2(5.0, 2.0), g, vis.strong_text_color());
+    } }
+}
+/// Anchor picker: a 3x3 grid of points on a little parent box, then Fill and the six stretch bands. Returns true when it changed.
+fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
+    let mut changed = false; let vis = ui.visuals().clone();
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(62.0, 62.0), Sense::hover()); let p = ui.painter().clone();
+        p.rect_filled(rect, 4.0, theme::INK0); p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+        let inner = rect.shrink(10.0);
+        for k in 0..9u8 { let c = pos2(inner.min.x + (k % 3) as f32 * inner.width() / 2.0, inner.min.y + (k / 3) as f32 * inner.height() / 2.0);
+            let hr = Rect::from_center_size(c, vec2(18.0, 18.0)); let resp = ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()).on_hover_text(ANCHORS[k as usize]);
+            let on = *a == k; if resp.hovered() && !on { p.circle_filled(c, 6.0, theme::INK3); }
+            if on { p.circle_filled(c, 5.0, theme::EMBER); } else { p.circle_filled(c, 3.0, if resp.hovered() { vis.strong_text_color() } else { theme::BONE3 }); }
+            if resp.clicked() && !on { *a = k; changed = true; } }
+        ui.vertical(|ui| { ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+            for row in [[9u8, 10, 11, 12], [13, 14, 15, 255]] { ui.horizontal(|ui| { for k in row { if k == 255 { continue; }
+                let (r, resp) = ui.allocate_exact_size(vec2(27.0, 27.0), Sense::click()); let resp = resp.on_hover_text(ANCHORS[k as usize]); let on = *a == k; let p = ui.painter();
+                p.rect_filled(r, 4.0, if on { theme::INK3 } else if resp.hovered() { theme::INK2 } else { theme::INK0 }); p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { theme::EMBER } else { theme::LINE }), egui::StrokeKind::Inside);
+                let b = r.shrink(6.0); let col = if on { theme::EMBER } else if resp.hovered() { vis.strong_text_color() } else { theme::BONE3 };
+                p.rect_stroke(b, 1.0, Stroke::new(1.0, theme::BONE3.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                let (ax, ay) = anchor_pairs(k); let t = 4.0;
+                let band = |a: [f32; 2], lo: f32, len: f32| if a[0] == a[1] { let c = (lo + a[0] * len).clamp(lo + t / 2.0, lo + len - t / 2.0); (c - t / 2.0, c + t / 2.0) } else { (lo, lo + len) };
+                let (x0, x1) = band(ax, b.min.x, b.width()); let (y0, y1) = band(ay, b.min.y, b.height());
+                p.rect_filled(Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)), 1.0, col);
+                if resp.clicked() && !on { *a = k; changed = true; } } }); }
+        });
+    });
+    ui.label(egui::RichText::new(ANCHORS[(*a).min(15) as usize]).small().color(theme::BONE3));
+    changed
+}
+/// After the anchor changed from `old`: leaving Fill starts from the whole parent; a stretch band spans the parent along that axis.
+fn retarget(n: &mut Node, old: u8, ps: [f32; 2]) {
+    if n.anchor == 9 { return; } if old == 9 { n.pos = [0.0, 0.0]; n.size = ps; }
+    let (ax, ay) = anchor_pairs(n.anchor); if ax[0] != ax[1] { n.pos[0] = 0.0; n.size[0] = ps[0]; } if ay[0] != ay[1] { n.pos[1] = 0.0; n.size[1] = ps[1]; }
 }
 fn f(v: f32) -> String { crate::rigasset::num(v) }
 fn col(c: [f32; 4]) -> String { format!("Color({}, {}, {}, {})", f(c[0]), f(c[1]), f(c[2]), f(c[3])) }
@@ -319,7 +470,7 @@ fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace('"', "\\\"").replace
 impl Tab for UiDesign {
     fn id(&self) -> &'static str { "uidesign" }
     fn title(&self) -> &'static str { "UI" }
-    fn help(&self) -> &'static str { "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport to Godot writes one .tscn + .gd per screen (and the pictures) into a folder of your project." }
+    fn help(&self) -> &'static str { "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nStick to (right): click a dot of the little grid to keep the control at that point of its parent, or a band to stretch it (Fill, full width top / middle / bottom, full height left / centre / right). On the canvas the selected control shows its parent outlined, the anchor dot, a dashed line and the offset in px.\nSizes (top bar): shows the screen at other window sizes under the canvas (pick them with Which); click a control there to select it.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport (follows the engine in the header): Godot = one .tscn + .gd per screen (and the pictures) into a folder of your project; Unity = UI Toolkit .uxml per screen + .uss + a KilnUI component (add it to an empty GameObject, see README.txt)." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("ui_img") { if let Some(img) = self.add_image_file(&p) { if let Some(id) = self.img_for.take() { if let Some(n) = self.node(id) { n.image = Some(img); } } } else { notify(Level::Warn, "That file is not an image Kiln can read"); } }
         if let Some(d) = fd::take("ui_export") { self.export_to(&d); }
@@ -330,12 +481,17 @@ impl Tab for UiDesign {
             if undo { if let Some(d) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); self.sel = None; } }
             if redo { if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); self.sel = None; } }
             if let Some(id) = self.sel { if dup { self.duplicate(id); } if del { self.delete(id); } if arrows != (0.0, 0.0) { if let Some(n) = self.node(id) { n.pos[0] += arrows.0; n.pos[1] += arrows.1; } } } }
+        let no_screens = self.doc.screens.is_empty();
         theme::top_bar(ui, "uidesign", |ui| {
             let name = self.doc.screens.get(self.scr).map_or("No screen".to_string(), |s| s.name.clone()); ui.label(egui::RichText::new(name).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
             ui.add_space(8.0); theme::segmented(ui, &mut self.preview, &[(false, "Design", "Select, move and resize controls"), (true, "Preview", "Hover and click buttons as the player would")]);
             ui.checkbox(&mut self.snap, "Snap").on_hover_text("Moves and sizes snap to 8 px (hold Alt to place freely)");
+            ui.add_space(4.0); ui.toggle_value(&mut self.show_sizes, "Sizes").on_hover_text("Also show this screen at other window sizes, under the canvas: see how anchors and containers react");
+            if self.show_sizes { ui.menu_button("Which ▾", |ui| self.sizes_menu(ui)).response.on_hover_text("Pick the window sizes to show"); }
         }, |ui| {
-            if theme::primary_button(ui, "export", "Export to Godot", "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons").clicked() { if self.doc.screens.is_empty() { notify(Level::Info, "Add a screen first"); } else { fd::pick_folder("ui_export", || rfd::FileDialog::new().set_title("Export the menus into this folder of your Godot project")); } }
+            let unity = crate::unity::is_unity(); let engine = crate::unity::name();
+            let tip = if unity { "Pick a folder inside your Unity project's Assets: UI Toolkit screens (.uxml + .uss) and a KilnUI component that shows them and wires the buttons" } else { "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons" };
+            if theme::primary_button(ui, "export", &format!("Export to {engine}"), tip).clicked() { if no_screens { notify(Level::Info, "Add a screen first"); } else { fd::pick_folder("ui_export", move || rfd::FileDialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))); } }
         });
         egui::Panel::left("ui_left").default_size(250.0).min_size(210.0).max_size(340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.left(ui)));
         egui::Panel::right("ui_right").default_size(290.0).min_size(240.0).max_size(360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
@@ -366,5 +522,44 @@ mod tests {
         let gd = String::from_utf8(files.iter().find(|f| f.0 == "main_menu.gd").unwrap().1.clone()).unwrap();
         assert!(gd.contains("get_tree().quit()") && gd.contains("res://ui/options.tscn"), "{gd}");
         let r = layout(&u.doc.screens[0], 1920.0, 1080.0); assert!(r.values().all(|r| r.width() > 0.0));
+    }
+    /// A bar stuck to the top at full width, a full-height band in the centre and a bottom-right badge: Godot anchors + offsets,
+    /// and the same rules in layout_at (what the Sizes strip shows).
+    #[test] fn stretch_anchors_export_and_layout() {
+        let mut u = UiDesign::fresh(); u.add_screen("HUD");
+        let top = u.add(K::Panel); if let Some(n) = u.node(top) { n.name = "TopBar".into(); n.anchor = 10; n.pos = [0.0, 0.0]; n.size = [1920.0, 100.0]; }
+        u.sel = None; let mid = u.add(K::Panel); if let Some(n) = u.node(mid) { n.name = "Band".into(); n.anchor = 14; n.pos = [860.0, 40.0]; n.size = [200.0, 1000.0]; }
+        u.sel = None; let br = u.add(K::Panel); if let Some(n) = u.node(br) { n.name = "Badge".into(); n.anchor = 8; n.pos = [1800.0, 1000.0]; n.size = [100.0, 60.0]; }
+        let files = u.godot_files("res://ui"); let t = String::from_utf8(files.iter().find(|f| f.0 == "hud.tscn").unwrap().1.clone()).unwrap();
+        let block = |name: &str| { let i = t.find(&format!("[node name=\"{name}\"")).unwrap(); let rest = &t[i + 1..]; rest[..rest.find("\n[").unwrap_or(rest.len())].to_string() };
+        let tb = block("TopBar"); for want in ["anchors_preset = 10", "anchor_left = 0.0", "anchor_right = 1.0", "anchor_top = 0.0", "anchor_bottom = 0.0", "offset_right = 0.0", "offset_bottom = 100.0", "grow_horizontal = 2"] { assert!(tb.contains(want), "{want} in {tb}"); }
+        let bd = block("Band"); for want in ["anchors_preset = 13", "anchor_left = 0.5", "anchor_right = 0.5", "anchor_bottom = 1.0", "offset_left = -100.0", "offset_right = 100.0", "offset_top = 40.0", "offset_bottom = -40.0"] { assert!(bd.contains(want), "{want} in {bd}"); }
+        let bb = block("Badge"); for want in ["anchors_preset = 3", "anchor_left = 1.0", "offset_left = -120.0", "offset_bottom = -20.0", "grow_horizontal = 0"] { assert!(bb.contains(want), "{want} in {bb}"); }
+        assert_eq!([godot_preset(11), godot_preset(12), godot_preset(13), godot_preset(15), godot_preset(9)], [14, 12, 9, 11, 15]);
+        // old files: 0..9 mean what they always meant
+        assert_eq!(anchor_pairs(4), ([0.5, 0.5], [0.5, 0.5])); assert_eq!(anchor_pairs(9), ([0.0, 1.0], [0.0, 1.0]));
+        let s = &u.doc.screens[0]; let r = layout_at(s, [1920.0, 1080.0], 2560.0, 1080.0);
+        assert_eq!((r[&top].min.x, r[&top].max.x), (0.0, 2560.0)); assert_eq!((r[&mid].min.x, r[&mid].max.x), (1180.0, 1380.0)); assert_eq!((r[&br].min.x, r[&br].max.x), (2440.0, 2540.0));
+        let d = layout(s, 1920.0, 1080.0); let same = layout_at(s, [1920.0, 1080.0], 1920.0, 1080.0); for (k, v) in &d { assert_eq!(*v, same[k]); }
+        let phone = layout_at(s, [1920.0, 1080.0], 1080.0, 1920.0); assert_eq!((phone[&mid].min.y, phone[&mid].max.y), (40.0, 1880.0));
+    }
+    #[test] fn unity_export_files_and_wiring() {
+        let mut u = UiDesign::fresh(); u.template("title"); u.template("options"); u.template("pause");
+        let png = crate::project::png(2, 2, &[255u8; 16], image::ExtendedColorType::Rgba8).unwrap(); u.imgs.insert(900, Img { png, w: 2, h: 2, rgba: vec![255; 16], tex: None });
+        u.scr = 0; u.sel = None; let im = u.add(K::Image); if let Some(n) = u.node(im) { n.image = Some(900); n.anchor = 2; }
+        let files = u.unity_files(); let get = |p: &str| String::from_utf8(files.iter().find(|f| f.0 == p).unwrap_or_else(|| panic!("no {p}: {:?}", files.iter().map(|f| &f.0).collect::<Vec<_>>())).1.clone()).unwrap();
+        for p in ["Resources/KilnUI/main_menu.uxml", "Resources/KilnUI/options.uxml", "Resources/KilnUI/pause.uxml", "Resources/KilnUI/KilnTheme.tss", "README.txt"] { get(p); }
+        assert!(files.iter().any(|f| f.0 == "Resources/KilnUI/Images/900.png"));
+        let ux = get("Resources/KilnUI/main_menu.uxml"); assert!(ux.contains("<Style src=\"KilnUI.uss\" />") && ux.contains("<ui:Button name=\"Quit\"") && ux.contains("text=\"My Game\""), "{ux}");
+        assert_eq!(ux.matches("<ui:").count(), ux.matches("</ui:").count() + ux.matches("/>").count() - 1, "balanced tags in {ux}");
+        let uss = get("Resources/KilnUI/KilnUI.uss"); assert_eq!(uss.matches('{').count(), uss.matches('}').count());
+        assert!(uss.contains("flex-direction: column") && uss.contains(":hover") && uss.contains("url(\"Images/900.png\")") && uss.contains("translate: -50% -50%") && uss.contains("right: "), "{uss}");
+        let opts = get("Resources/KilnUI/options.uxml"); assert!(opts.contains("<ui:Slider") && opts.contains("<ui:Toggle") && opts.contains("high-value=\"100\""));
+        let cs = get("KilnUI.cs");
+        for want in ["public class KilnUI : MonoBehaviour", "ScriptableObject.CreateInstance<PanelSettings>()", "PanelScaleMode.ScaleWithScreenSize", "new Vector2Int(1920, 1080)", "\"main_menu\", \"options\", \"pause\"",
+            "case \"main_menu\":", "Click(root, \"Quit\", () => Quit());", "Click(root, \"Play\", () => SceneManager.LoadScene(\"main\"));", "Click(root, \"Options\", () => Show(\"options\"));", "UiAction?.Invoke(\"resume\")", "Click(root, \"Back\", () => Show(\"main_menu\"));", "Application.Quit()", "RegisterValueChangedCallback"] { assert!(cs.contains(want), "{want} missing in KilnUI.cs"); }
+        assert_eq!(cs.matches('{').count(), cs.matches('}').count()); assert!(!cs.contains('%'), "unfilled placeholder");
+        assert_eq!(unity::scene_name("res://levels/one.tscn"), "one"); assert_eq!(unity::scene_name("Assets/Scenes/A.unity"), "Assets/Scenes/A.unity");
+        if let Ok(dir) = std::env::var("KILN_UI_UNITY_DUMP") { for (p, b) in &files { let f = std::path::Path::new(&dir).join(p); std::fs::create_dir_all(f.parent().unwrap()).unwrap(); std::fs::write(f, b).unwrap(); } }
     }
 }

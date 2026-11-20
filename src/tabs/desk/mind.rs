@@ -171,7 +171,7 @@ impl Mind {
                 for (a, g) in [(0u8, "⬅"), (1, "↔"), (2, "➡")] { if ui.add(egui::Button::new(g).selected(first.align == a)).clicked() { each(&mut self.doc, &|o| o.align = a); } }
             }
             if matches!(first.kind, Kind::Sticky | Kind::Node | Kind::Shape) && ui.button("+ Child").on_hover_text("Tab").clicked() { self.child(false); }
-            ui.menu_button("⋯", |ui| { ui.set_min_width(190.0);
+            theme::more_menu(ui, "Arrange, align, group, lock", |ui| {
                 for (h, n) in [(2i8, "Bring to front"), (-2, "Send to back")] { if ui.button(n).clicked() { self.doc.reorder(&sel, h); } }
                 if sel.len() > 1 { ui.separator(); for (h, n) in ["Align left", "Align centres", "Align right", "Align tops", "Align middles", "Align bottoms"].iter().enumerate() { if ui.button(*n).clicked() { self.doc.align(&sel, h as u8); } }
                     if sel.len() > 2 { if ui.button("Distribute across").clicked() { self.doc.distribute(&sel, false); } if ui.button("Distribute down").clicked() { self.doc.distribute(&sel, true); } } }

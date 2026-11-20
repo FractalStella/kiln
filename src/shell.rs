@@ -57,7 +57,8 @@ impl Tab for Unbuilt { fn id(&self) -> &'static str { self.0 } fn title(&self) -
 /// Remembered between runs (`prefs.json` in the data dir). Window geometry is ours alone (eframe's window persistence is off).
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
 pub struct Prefs { /** module tabs left open last time */ pub open_tabs: Vec<String>, /** no rising embers on the Kiln tab */ pub still: bool, /** no moving heat lines behind the panels */ pub no_heat: bool, pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>, /** 0 Godot, 1 Unity (URP), 2 Unity (Built-in): what exports target */ pub engine: u8, /** interface size, 1 = normal */ pub ui_scale: f32, pub rail_small: bool,
-    /** the modules on the wall, in order */ pub wall: Vec<String>, /** per module: recent files, newest first */ pub recent_by: BTreeMap<String, Vec<String>>, /** per module: the file open when it was last left */ pub last_by: BTreeMap<String, String> }
+    /** the modules on the wall, in order */ pub wall: Vec<String>, /** per module: recent files, newest first */ pub recent_by: BTreeMap<String, Vec<String>>, /** per module: the file open when it was last left */ pub last_by: BTreeMap<String, String>,
+    /** modules popped out into their own window (reopened popped) */ pub popped: Vec<String>, /** per module: its popped window's size */ pub popped_size: BTreeMap<String, [f32; 2]> }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> { project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?) }
@@ -99,7 +100,7 @@ fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
 #[derive(Clone, Debug)]
 enum Act { New, Open(PathBuf), Recover(PathBuf), Close, /** close one module tab (by id) */ CloseTab(&'static str) }
 /// A native file dialog running on its own thread: open a file, or choose where to save (then continue with `Act`).
-enum Dlg { Open, SaveAs(Option<Act>) }
+enum Dlg { Open, /** then continue with `Act`; the module whose file it is (a popped window's may not be the one on screen) */ SaveAs(Option<Act>, Option<&'static Module>) }
 
 struct Toast { level: Level, msg: String, until: Instant }
 struct AutosaveJob { rx: mpsc::Receiver<Result<(), String>>, handle: Option<std::thread::JoinHandle<()>> }
@@ -146,6 +147,10 @@ fn mtime(p: &Path) -> std::time::SystemTime { std::fs::metadata(p).and_then(|m| 
 fn lock_held(p: &Path) -> bool { match std::fs::OpenOptions::new().write(true).open(p) { Ok(f) => matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)), Err(_) => false } }
 
 /// What a module had open when the user went back to the wall.
+/// A module popped out into its own OS window. Its document lives in `docs` like any module not on screen (or in the shell's fields while
+/// the main window has its pill selected); `Shell::with_module` swaps it in while its window is drawn.
+struct Popped { m: &'static Module, crashed: Option<String>, dirty_shown: bool, dirty_at: Instant, last_focus: Option<egui::Id>, focus_by_key: bool, size: [f32; 2] }
+fn pop_vid(id: &str) -> egui::ViewportId { egui::ViewportId::from_hash_of(("kiln_pop", id)) }
 #[derive(Default)]
 struct ModDoc { path: Option<PathBuf>, baseline: Option<u64>, baseline_frame: u64, cur: usize, /** the user clicked or typed in it since it was last clean */ touched: bool }
 
@@ -165,6 +170,8 @@ pub struct Shell {
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     /// a workspace whose ui() panicked: (tab index, crash details); it shows a recovery card until "Try again"
     crashed: Option<(usize, String)>,
+    /// modules in their own window, in the order they were popped out
+    popped: Vec<Popped>,
     /// generic undo for tabs that opt in (`Tab::shell_undo`): per tab (current snapshot + hash, undo stack, redo stack)
     sundo: HashMap<usize, ShellUndo>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
@@ -207,13 +214,14 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, sundo: HashMap::new() };
+            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
         // start on the wall, in the module asked for (`--module`, `--tab`, tests), or in the one that owns the file given
         let start = module.as_deref().and_then(suite::module).or_else(|| tab.as_deref().and_then(|t| suite::MODULES.iter().find(|m| m.tabs.contains(&t)))).or_else(|| crate::dev_env("KILN_MODULE").ok().and_then(|m| suite::module(&m)));
         if let Some(m) = start { s.switch_to(Some(m)); if let Some(i) = tab.and_then(|t| s.tabs.iter().position(|x| x.id() == t)) { s.cur = i; } }
         if let Some(p) = open { s.open_file(p, &cc.egui_ctx); }
+        for id in s.prefs.popped.clone() { if let Some(m) = s.open.iter().copied().find(|m| m.id == id) { s.pop_out(m, &cc.egui_ctx); } }
         s
     }
 
@@ -238,6 +246,46 @@ impl Shell {
             None => { self.project_path = None; self.cur = self.tabs_of(m).first().copied().unwrap_or(0); self.mark_clean_soon();
                 if let Some(p) = self.prefs.last_by.get(m.id).map(PathBuf::from).filter(|p| p.exists() && self.data_dir.is_some()) { self.open_project(&p, false); } }
         }
+    }
+    /// The on-screen document fields, taken out (`unstash` puts one back).
+    fn stash(&mut self) -> ModDoc { ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched } }
+    fn unstash(&mut self, d: ModDoc) { self.project_path = d.path; self.baseline = d.baseline; self.baseline_frame = d.baseline_frame; self.cur = d.cur; self.touched = d.touched; }
+    /// Run `f` with `m` as the current module (its document in the shell's fields, everything else in `docs`), then put everything back.
+    /// Unlike `switch_to` it has no side effects (no first-visit open, no wall/tab bookkeeping): popped windows use it every frame, so their
+    /// save, dirty check, undo and shortcuts all run the ordinary single-module code.
+    fn with_module<R>(&mut self, m: &'static Module, f: impl FnOnce(&mut Self) -> R) -> R {
+        if self.module.is_some_and(|x| x.id == m.id) { return f(self); }
+        let (back, thumb) = (self.module, self.thumb_at); let mine = self.stash();
+        let wall = match back { Some(b) => { self.docs.insert(b.id, mine); None } None => Some(mine) };
+        let d = self.docs.remove(m.id).unwrap_or_else(|| ModDoc { cur: self.tabs_of(m).first().copied().unwrap_or(0), baseline_frame: self.frame + 30, ..Default::default() });
+        self.unstash(d); self.module = Some(m); suite::set_current(Some(m));
+        let r = f(self);
+        let d = self.stash(); self.docs.insert(m.id, d);
+        self.module = back; suite::set_current(back); self.thumb_at = thumb;
+        let d = match (back, wall) { (Some(b), _) => self.docs.remove(b.id).unwrap_or_default(), (None, w) => w.unwrap_or_default() }; self.unstash(d);
+        r
+    }
+    fn is_popped(&self, id: &str) -> bool { self.popped.iter().any(|p| p.m.id == id) }
+    /// Move an open module into its own window (or bring its window forward if it already has one). The main window moves on to the
+    /// nearest module that is still docked, or home.
+    fn pop_out(&mut self, m: &'static Module, ctx: &egui::Context) {
+        if self.is_popped(m.id) { ctx.send_viewport_cmd_to(pop_vid(m.id), egui::ViewportCommand::Focus); return; }
+        if !self.open.iter().any(|o| o.id == m.id) || m.tabs.is_empty() { return; }
+        // a tab restored from last time that was never visited: give it its document (reopens its last file) first
+        if !self.docs.contains_key(m.id) && self.module.map(|x| x.id) != Some(m.id) { let back = self.module; self.switch_to(Some(m)); self.switch_to(back); }
+        self.ensure_built(m);
+        let size = self.prefs.popped_size.get(m.id).copied().filter(|s| s[0] >= 320.0 && s[1] >= 240.0).unwrap_or([1200.0, 800.0]);
+        self.popped.push(Popped { m, crashed: None, dirty_shown: false, dirty_at: Instant::now(), last_focus: None, focus_by_key: false, size });
+        if self.module.is_some_and(|x| x.id == m.id) {
+            let k = self.open.iter().position(|o| o.id == m.id).unwrap_or(0);
+            let next = self.open.iter().enumerate().filter(|(_, o)| !self.is_popped(o.id)).min_by_key(|(i, _)| i.abs_diff(k)).map(|(_, o)| *o);
+            self.switch_to(next);
+        }
+    }
+    /// Close a module's window; its work stays (it is in `docs`). `show`: the main window switches to it.
+    fn dock(&mut self, id: &str, show: bool) {
+        self.popped.retain(|p| p.m.id != id);
+        if show && self.unsaved.is_none() { if let Some(m) = suite::module(id) { self.switch_to(Some(m)); } }
     }
     /// Open a file from anywhere (dialog, drop, recent list, command line): a save file goes to the module it belongs to, anything
     /// else to whichever workspace can take it.
@@ -367,7 +415,7 @@ impl Shell {
                 // the tab next to it takes its place on screen; its work is dropped (it was saved or the user chose not to)
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) { let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied(); self.switch_to(next); }
-                self.open.retain(|o| o.id != id); self.docs.remove(id);
+                self.open.retain(|o| o.id != id); self.docs.remove(id); self.popped.retain(|p| p.m.id != id);
                 if let Some(m) = suite::module(id) { let idx = self.tabs_of(m); self.reset_tabs(&idx); }
             }
         }
@@ -421,7 +469,7 @@ impl Shell {
         if self.dlg.is_some() { return; } let start = self.dialog_dir();
         let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or(format!("untitled.{}", crate::suite::ext()), |n| n.to_string_lossy().to_string());
         let rx = crate::tabs::dialog_thread(ctx, move || { let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()]).set_file_name(name); if let Some(dir) = start { d = d.set_directory(dir); } d.save_file() });
-        self.dlg = Some((Dlg::SaveAs(after), rx));
+        self.dlg = Some((Dlg::SaveAs(after, self.module), rx));
     }
     /// Collect the result of a dialog that finished since the last frame.
     fn poll_dialog(&mut self, ctx: &egui::Context) {
@@ -431,7 +479,10 @@ impl Shell {
         let Some(p) = res else { return };
         match kind {
             Dlg::Open => self.open_file(p, ctx),
-            Dlg::SaveAs(after) => { let p = if crate::suite::is_project(&p) { p } else { p.with_extension(crate::suite::ext()) }; if self.save_to(p) { if let Some(a) = after { self.perform(a, ctx); } } }
+            Dlg::SaveAs(after, target) => { let p = if crate::suite::is_project(&p) { p } else { p.with_extension(crate::suite::ext()) };
+                let ok = match target { Some(m) => self.with_module(m, |s| s.save_to(p)), None => self.save_to(p) };
+                // closing / recovering: ask again if other modules still have unsaved work
+                if ok { match after { Some(a @ (Act::Close | Act::Recover(_))) => self.request(a, ctx), Some(a) => self.perform(a, ctx), None => {} } } }
         }
     }
     /// Save to the known path now, or ask where first (the dialog is asynchronous: returns false until the file is written).
@@ -494,8 +545,9 @@ impl Shell {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
                 ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size");
-                ui.monospace("Ctrl+N - new file in this module    Ctrl+O - open a file\nCtrl+S - save                      Ctrl+Shift+S - save as\nAlt+Left - the Kiln tab             F1 - this help\nEsc - release keyboard focus from a button / field\nDrop files onto the window - a Kiln file opens in its module, anything else in the module that can use it");
+                ui.monospace("Ctrl+N - new file in this module    Ctrl+O - open a file\nCtrl+S - save                      Ctrl+Shift+S - save as\nAlt+Left - the Kiln tab             F1 - this help\nCtrl+Shift+P - pop the module out into its own window (again: dock it back)\nEsc - release keyboard focus from a button / field\nDrop files onto the window - a Kiln file opens in its module, anything else in the module that can use it");
                 ui.label("Undo / redo belong to each workspace: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, in the tab you are looking at. Opening or creating a project clears undo history.");
+                ui.label("Pop out: right-click a module's tab (or its small window button) to move it into its own window, e.g. onto a second screen. Shortcuts typed there act on that module; Dock back or closing that window puts it back. Its file, Save and unsaved changes stay its own.");
                 ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
                 let order: Vec<usize> = if self.module.is_some() { std::iter::once(self.cur).chain(self.scope().into_iter().filter(|i| *i != self.cur)).collect() } else { vec![] };
                 if self.module.is_none() { ui.separator(); ui.label("On the Kiln tab: click a module's brick to open it as a tab, right-click it for its recent files; the empty cell adds a module; recent files are on the left. Alt+Left comes back to the Kiln tab and leaves the module's work open."); }
@@ -586,6 +638,7 @@ impl Shell {
             if let Some(m) = v.monitor_size { self.prefs.monitor = Some([m.x, m.y]); } });
         if self.module.is_some() { self.prefs.tab = Some(self.tabs[self.cur].id().to_string()); }
         self.prefs.open_tabs = self.open.iter().map(|m| m.id.to_string()).collect();
+        self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
             match self.prefs.save(&dir) { Ok(_) => self.prefs_saved = self.prefs.clone(), Err(e) => if !self.prefs_warned { self.prefs_warned = true; notify(Level::Warn, format!("Could not save preferences: {e}")); } }
             self.prefs_at = Instant::now();
@@ -600,21 +653,13 @@ impl Shell {
     /// A click leaves keyboard focus on the clicked button, which makes `egui_wants_keyboard_input()` true and silences every tab's hotkeys
     /// (Space would also re-press the button). Drop such focus, but keep it for text fields, for widgets that edit with the keyboard
     /// ([`tabs::keyboard_owner`]: tracker, piano roll) and when it arrived by keyboard navigation (Tab / arrows). Esc releases any non-text focus.
-    fn manage_focus(&mut self, ctx: &egui::Context) {
-        let focused = ctx.memory(|m| m.focused());
-        if focused != self.last_focus {
-            self.focus_by_key = ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab | egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight, pressed: true, .. })));
-            self.last_focus = focused;
-        }
-        let Some(id) = focused else { return };
-        if ctx.text_edit_focused() || tabs::is_keyboard_owner(id) { return; }
-        if !self.focus_by_key || ctx.input(|i| i.key_pressed(egui::Key::Escape)) { ctx.memory_mut(|m| m.surrender_focus(id)); }
-    }
+    fn manage_focus(&mut self, ctx: &egui::Context) { release_focus(ctx, &mut self.last_focus, &mut self.focus_by_key); }
     /// The one header (forge bar): Kiln and one pill per open module on the left, the open module's workspaces as a centred switch,
     /// its file (File menu + name) with search, help and the version on the right. A module's tab stays open when you go back to the wall;
     /// its x (or Ctrl+W, or a middle click) closes it.
     fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty(); let (mut go, mut close): (Option<Option<&'static Module>>, Option<&'static str>) = (None, None);
+        let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
         let ctx = ui.ctx().clone(); crate::unity::set_engine(self.prefs.engine);
         egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(ui, |ui| {
             let full = ui.max_rect(); theme::heat_lines(ui, full, 0.5); let p = ui.painter().clone();
@@ -637,17 +682,28 @@ impl Shell {
             // one pill per open module; they shrink when there are many
             let n = self.open.len().max(1) as f32; let max_w = ((tabs_end - x) / n - 4.0).clamp(70.0, 180.0); let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
             for m in self.open.clone() {
-                let g = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE); let w = (g.size().x + 64.0).min(max_w); let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot)); x += w + 4.0;
+                let g = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE); let w = (g.size().x + 84.0).min(max_w); let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot)); x += w + 4.0;
                 if r.left() > tabs_end { break; }
                 let resp = ui.interact(r, ui.scope_id().with(("tab", m.id)), egui::Sense::click()); let on = module.is_some_and(|c| c.id == m.id); let glaze = hearth::glaze(m.id);
                 tab_shape(&clip, r, on, resp.hovered(), glaze);
                 hearth::glazed_brick(&clip, egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), vec2(15.0, 10.0)), glaze, 0.8);
-                clip.with_clip_rect(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 26.0, r.max.y)).intersect(clip.clip_rect())).galley(egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5), g, if on { theme::BONE } else { theme::BONE2 });
-                let unsaved = if on { self.dirty_shown } else { self.docs.get(m.id).is_some_and(|d| d.touched) };
+                clip.with_clip_rect(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 46.0, r.max.y)).intersect(clip.clip_rect())).galley(egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5), g, if on { theme::BONE } else { theme::BONE2 });
+                let popped = self.popped.iter().find(|p| p.m.id == m.id).map(|p| p.dirty_shown);
+                let unsaved = if let Some(d) = popped { d } else if on { self.dirty_shown } else { self.docs.get(m.id).is_some_and(|d| d.touched) };
+                // pop-out button; on a popped module it stays lit as the marker and brings its window forward
+                let pr = egui::Rect::from_center_size(egui::pos2(r.right() - 34.0, r.center().y), vec2(18.0, 18.0));
+                let pb = ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()).on_hover_text(if popped.is_some() { "In its own window: click to bring it forward" } else { "Pop out to its own window (Ctrl+Shift+P)" });
+                if pb.hovered() { clip.rect_filled(pr, 5.0, egui::Color32::from_white_alpha(22)); }
+                if popped.is_some() || pb.hovered() || resp.hovered() { pop_glyph(&clip, pr.center(), if popped.is_some() { glaze } else if pb.hovered() { theme::BONE } else { theme::BONE3 }); }
+                if pb.clicked() && !busy { pop = Some(m); }
                 let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0)); let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
                 if xb.hovered() { clip.rect_filled(xr, 5.0, egui::Color32::from_white_alpha(22)); }
                 if unsaved && !xb.hovered() { clip.circle_filled(xr.center(), 3.5, theme::EMBER_HI); } else if on || resp.hovered() || xb.hovered() { let c = xr.center(); let col = if xb.hovered() { theme::BONE } else { theme::BONE3 }; for d in [vec2(4.0, 4.0), vec2(4.0, -4.0)] { clip.line_segment([c - d, c + d], egui::Stroke::new(1.4, col)); } }
-                if xb.clicked() || resp.middle_clicked() { close = Some(m.id); } else if resp.on_hover_text(m.blurb).clicked() && !busy { go = Some(Some(m)); }
+                let resp = resp.on_hover_text(m.blurb);
+                resp.context_menu(|ui| { if popped.is_some() { if ui.button("Focus window").clicked() { pop = Some(m); ui.close(); } if ui.button("Dock back").clicked() { dock = Some(m.id); ui.close(); } }
+                    else if ui.add(egui::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() { pop = Some(m); ui.close(); }
+                    ui.separator(); if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() { close = Some(m.id); ui.close(); } });
+                if xb.clicked() || resp.middle_clicked() { close = Some(m.id); } else if resp.clicked() && !busy { go = Some(Some(m)); }
             }
             // centred workspace switch
             if let Some(sr) = seg { let mut cur = self.cur; let items: Vec<(usize, &str, &str)> = idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
@@ -674,6 +730,8 @@ impl Shell {
         });
         if let Some(id) = close { if !busy { self.request(Act::CloseTab(id), ui.ctx()); } }
         if let Some(t) = go { self.switch_to(t); }
+        if let Some(m) = pop { if !busy { self.pop_out(m, &ctx); } }
+        if let Some(id) = dock { self.dock(id, !busy); }
     }
     fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0); let m = self.module;
@@ -787,6 +845,7 @@ impl eframe::App for Shell {
             if self.module.is_some() && files { if kn { self.request(Act::New, ctx); } if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); } }
             if self.module.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowLeft)) { self.switch_to(None); }
             if let Some(m) = self.module { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) { self.request(Act::CloseTab(m.id), ctx); } }
+            if let Some(m) = self.module { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P)) { self.pop_out(m, ctx); } }
             // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab, the wall counting as the first
             let (next, prev) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Tab), i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Tab)));
             if next || prev { let mut ring: Vec<Option<&'static Module>> = vec![None]; ring.extend(self.open.iter().map(|m| Some(*m))); let k = ring.iter().position(|t| t.map(|m| m.id) == self.module.map(|m| m.id)).unwrap_or(0); let n = ring.len(); let to = if next { (k + 1) % n } else { (k + n - 1) % n }; self.switch_to(ring[to]); }
@@ -818,8 +877,9 @@ impl eframe::App for Shell {
                 home::Act::Remove(m) => { self.prefs.wall.retain(|w| w != m.id); }
                 home::Act::OpenDialog => self.open_dialog(ctx),
             } }
+            self.popped_windows(ctx, dt);
             self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
-            self.poll_autosave(false); self.poll_dialog(ctx); if self.data_dir.is_some() { self.update_title(ctx); }
+            self.autosave_tick(); self.poll_dialog(ctx); if self.data_dir.is_some() { self.update_title(ctx); }
             if self.auto_shot.is_some() { ctx.request_repaint(); }
             return;
         };
@@ -828,16 +888,19 @@ impl eframe::App for Shell {
             let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
             if self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } } }
         self.shared.sync_events();
-        let cur = self.cur; let mut cx = cx!(self, dt);
+        let cur = self.cur; let away = self.is_popped(_module.id); let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
         // Forge 2 stage: the darkest surface behind every workspace; workspace panels float on it as cards
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.6); match &crashed {
+            _ if away => card = popped_card(ui, _module.title),
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
         } });
-        if self.crashed.is_none() { self.shell_undo_tick(ctx); }
+        // the module is in its own window: its card here can bring that window forward or dock it back
+        if away { match card { 1 => ctx.send_viewport_cmd_to(pop_vid(_module.id), egui::ViewportCommand::Focus), 2 => self.dock(_module.id, false), _ => {} } card = 0; }
+        if self.crashed.is_none() && !away { self.shell_undo_tick(ctx); }
         // the preview in Recent files: right after a save or an open, then once a minute while the file is on screen
-        if self.project_path.is_some() && (self.frame >= self.thumb_at || self.thumb_last.elapsed() > Duration::from_secs(60)) { self.thumb_at = u64::MAX; self.capture_thumb(ctx); }
+        if !away && self.project_path.is_some() && (self.frame >= self.thumb_at || self.thumb_last.elapsed() > Duration::from_secs(60)) { self.thumb_at = u64::MAX; self.capture_thumb(ctx); }
         if crash_now { let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into()); self.crashed = Some((cur, msg)); self.autosave_now(true);
             notify(Level::Error, format!("{} hit a problem. Your project was saved for recovery; the other workspaces keep working.", self.tabs[cur].title())); }
         if self.crashed.is_some() && self.auto_shot.is_some() { ctx.request_repaint(); }   // scripted screenshots count frames
@@ -846,11 +909,11 @@ impl eframe::App for Shell {
         // a workspace asked for from another one (Library's "Open in Model", Animate's "Open Model"): open its module, then the workspace
         if let Some(t) = tabs::take_tab_request() { let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) { self.module } else { suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str())) };
             if let Some(m) = owner { self.switch_to(Some(m)); if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } } }
+        self.popped_windows(ctx, dt);
         self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         // ---- project baseline + autosave (off the UI thread)
-        if self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
-        self.poll_autosave(false);
-        if self.session.is_some() && self.baseline.is_some() && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
+        if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
+        self.autosave_tick();
         self.poll_dialog(ctx);
         if self.data_dir.is_some() { self.update_title(ctx); }
         // ---- headless testing
@@ -871,6 +934,25 @@ impl eframe::App for Shell {
             ctx.request_repaint();
         }
     }
+}
+
+/// See `Shell::manage_focus`; per window (a popped module keeps its own).
+fn release_focus(ctx: &egui::Context, last: &mut Option<egui::Id>, by_key: &mut bool) {
+    let focused = ctx.memory(|m| m.focused());
+    if focused != *last {
+        *by_key = ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab | egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight, pressed: true, .. })));
+        *last = focused;
+    }
+    let Some(id) = focused else { return };
+    if ctx.text_edit_focused() || tabs::is_keyboard_owner(id) { return; }
+    if !*by_key || ctx.input(|i| i.key_pressed(egui::Key::Escape)) { ctx.memory_mut(|m| m.surrender_focus(id)); }
+}
+/// The small "pop out" mark (a window with an arrow leaving it), drawn on module pills.
+fn pop_glyph(p: &egui::Painter, c: egui::Pos2, col: egui::Color32) {
+    let st = egui::Stroke::new(1.3, col);
+    p.rect_stroke(egui::Rect::from_min_max(c + vec2(-5.5, -3.5), c + vec2(3.5, 5.5)), 1.5, st, egui::StrokeKind::Middle);
+    p.line_segment([c + vec2(-1.0, 1.0), c + vec2(5.5, -5.5)], st);
+    p.line_segment([c + vec2(1.5, -5.5), c + vec2(5.5, -5.5)], st); p.line_segment([c + vec2(5.5, -5.5), c + vec2(5.5, -1.5)], st);
 }
 
 /// Saves the next rendered frame to `path`, optionally exiting the process afterwards (headless runs).
@@ -945,6 +1027,98 @@ impl Shell {
         st.cur = Some((canon_fingerprint(&next), next.clone()));
         let map: HashMap<String, Vec<u8>> = next.into_iter().collect(); let mut cx = cx!(self, 0.0); self.tabs[i].load_entries(&map, &mut cx);
     }
+}
+
+// ------------------------------------------------------------------ popped-out modules
+impl Shell {
+    /// Every 2 minutes while some module (on screen, in its own window or left on the wall) has unsaved work.
+    fn autosave_tick(&mut self) {
+        self.poll_autosave(false);
+        if self.session.is_some() && (self.baseline.is_some() || !self.popped.is_empty()) && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
+    }
+    /// Draw each popped module in its own OS window (immediate viewports, so they share the shell's state and GPU). Closing one docks it.
+    fn popped_windows(&mut self, ctx: &egui::Context, dt: f32) {
+        let list: Vec<(&'static Module, [f32; 2])> = self.popped.iter().map(|p| (p.m, p.size)).collect();
+        for (m, size) in list {
+            let b = egui::ViewportBuilder::default().with_title(format!("{} \u{2014} Kiln", m.title)).with_inner_size(size).with_min_inner_size([480.0, 320.0]);
+            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| self.popped_ui(ui, m, dt));
+            if dock { self.dock(m.id, true); }
+        }
+    }
+    /// One popped window: a small header (workspace switch, file, Save, Dock back) over the module's workspace. Returns true to dock it.
+    fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
+        let ctx = ui.ctx().clone(); let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
+        if ctx.input(|i| i.viewport().close_requested()) { return true; }
+        if let Some(r) = ctx.input(|i| i.viewport().inner_rect) { if r.width() >= 320.0 && r.height() >= 240.0 { self.prefs.popped_size.insert(m.id.to_string(), [r.width().round(), r.height().round()]); } }
+        { let p = &mut self.popped[k]; release_focus(&ctx, &mut p.last_focus, &mut p.focus_by_key); }
+        let busy = self.unsaved.is_some() || !self.recover.is_empty();
+        let mut dock = false;
+        self.with_module(m, |s| {
+            // a module only counts as changed once the user has clicked, typed or dropped something in it
+            if !s.touched && s.baseline.is_some() && ctx.input(|i| !i.raw.dropped_files.is_empty() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::PointerButton { pressed: true, .. }))) { s.touched = true; }
+            // shortcuts typed here act on this module (the main window never sees this window's keys)
+            let has_file = !m.ext.is_empty();
+            let (kss, ks, kf1) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(egui::Modifiers::COMMAND, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)));
+            if !busy && has_file { if kss { s.save_project(&ctx, true); } else if ks { s.save_project(&ctx, false); } }
+            if kf1 { s.help = !s.help; }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P)) { dock = true; }
+            let dirty = s.popped[k].dirty_shown;
+            egui::Panel::top("pop_head").exact_size(40.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
+                let full = ui.max_rect(); theme::heat_lines(ui, full, 0.5);
+                ui.painter().line_segment([full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)], egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)));
+                ui.horizontal_centered(|ui| {
+                    let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover()); hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
+                    ui.label(egui::RichText::new(m.title).strong().color(theme::BONE));
+                    let idx = s.tabs_of(m);
+                    if idx.len() > 1 { ui.add_space(10.0); let titles: Vec<String> = idx.iter().map(|i| nice_title(s.tabs[*i].title())).collect(); let items: Vec<(usize, &str, &str)> = idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
+                        let mut cur = s.cur; if theme::segmented(ui, &mut cur, &items) { s.cur = cur; } }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 4.0;
+                        if theme::quiet_button(ui, "Dock back", "Put this module back into the main window (closing this window does the same)").clicked() { dock = true; }
+                        if has_file {
+                            ui.add_space(6.0);
+                            if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new("Save").strong()).corner_radius(8.0).min_size(vec2(0.0, 28.0))).on_hover_text("Save this module's file (Ctrl+S here)").clicked() { s.save_project(&ctx, false); }
+                            let name = s.project_path.as_ref().and_then(|p| p.file_name()).map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
+                            let tip = match &s.project_path { Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes" } else { "All changes saved" }), None => "Not saved yet".to_string() };
+                            ui.add(egui::Label::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 })).truncate()).on_hover_text(tip);
+                            if dirty { let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover()); ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI); }
+                        } else { ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3)); }
+                    });
+                });
+            });
+            // the workspace, with the same crash containment as the main window
+            s.shared.sync_events();
+            let cur = s.cur; let crashed = s.popped[k].crashed.clone(); let (mut crash_now, mut card) = (false, 0u8);
+            { let mut cx = cx!(s, dt); let all = &mut s.tabs;
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { theme::heat_lines(ui, ui.max_rect(), 0.6); match &crashed {
+                    Some(msg) => card = crash_card(ui, all[cur].title(), msg),
+                    None => { let tab = &mut all[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
+                } }); }
+            if crashed.is_none() && !crash_now { s.shell_undo_tick(&ctx); }
+            if crash_now { let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into()); s.popped[k].crashed = Some(msg); s.autosave_now(true);
+                notify(Level::Error, format!("{} hit a problem. Your project was saved for recovery; the other workspaces keep working.", s.tabs[cur].title())); }
+            match card { 1 => s.popped[k].crashed = None, 2 => { s.tabs[cur] = make_tab(cur, &s.gpu, &s.rs); s.popped[k].crashed = None; } _ => {} }
+            s.shared.sync_events(); tabs::set_current_tab("");
+            // baseline (after an open or save) and the unsaved dot
+            if s.baseline.is_none() && s.frame >= s.baseline_frame { s.baseline = Some(s.current_fp(true)); }
+            if s.popped[k].dirty_at.elapsed() > Duration::from_millis(700) { s.popped[k].dirty_at = Instant::now(); s.popped[k].dirty_shown = s.dirty(false); }
+        });
+        self.toasts(&ctx);
+        dock
+    }
+}
+/// Shown in the main window for a module that is in its own window. Returns 1 = bring the window forward, 2 = dock it back.
+fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
+    let mut out = 0;
+    ui.vertical_centered(|ui| { ui.add_space(ui.available_height() * 0.32);
+        let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover()); pop_glyph(ui.painter(), r.center(), theme::BONE2);
+        ui.add_space(6.0); ui.label(egui::RichText::new(format!("{title} is in its own window")).size(22.0).color(theme::BONE));
+        ui.add_space(6.0); ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::BONE2));
+        ui.add_space(14.0);
+        ui.horizontal(|ui| { ui.add_space((ui.available_width() - 250.0).max(0.0) / 2.0);
+            if ui.add(egui::Button::new(egui::RichText::new("Focus window").strong()).fill(theme::ACTION_FILL).min_size(vec2(120.0, 30.0))).clicked() { out = 1; }
+            if ui.add(egui::Button::new("Dock back").min_size(vec2(120.0, 30.0))).on_hover_text("Show it in this window again").clicked() { out = 2; } });
+    });
+    out
 }
 
 /// Like `fingerprint`, but JSON entries are compared by content with object keys sorted: tabs serialise HashMaps, whose key order changes
