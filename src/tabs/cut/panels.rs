@@ -138,7 +138,7 @@ impl Cut {
                                 let mut del = None; let mut up = None;
                                 for (k, f) in c.fx.iter_mut().enumerate() { let Some(d) = fx_def(&f.kind) else { continue };
                                     ui.horizontal(|ui| { ui.checkbox(&mut f.on, egui::RichText::new(d.name).strong()).on_hover_text("On / off");
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Remove").clicked() { del = Some(k); } if k > 0 && ui.small_button("↑").on_hover_text("Apply earlier").clicked() { up = Some(k); } }); });
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() { del = Some(k); } if k > 0 && crate::theme::icon_btn(ui, "up", "").on_hover_text("Apply earlier").clicked() { up = Some(k); } }); });
                                     if f.v.len() < d.params.len() { f.v = (0..d.params.len()).map(|j| f.val(j)).collect(); }
                                     for (j, (pn, lo, hi, _)) in d.params.iter().enumerate() { num(ui, pn, &mut f.v[j], *lo, *hi, (hi - lo) / 200.0, ""); }
                                     ui.separator(); }
@@ -159,7 +159,7 @@ impl Cut {
                                 let mut del = None;
                                 for (k, kf) in c.keys.iter_mut().enumerate() { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("◆ {}", clock(kf.t))).color(theme::GOLD));
                                     egui::ComboBox::from_id_salt(("cut_ease", k)).width(110.0).selected_text(EASES[kf.ease as usize % 4]).show_ui(ui, |ui| { for (e, n) in EASES.iter().enumerate() { ui.selectable_value(&mut kf.ease, e as u8, *n); } });
-                                    if ui.small_button("✕").clicked() { del = Some(k); } }); }
+                                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(k); } }); }
                                 if let Some(k) = del { c.keys.remove(k); }
                                 ui.add_space(4.0); if ui.button("Zoom in on… (draw on the viewer)").on_hover_text("Draw the starting frame, then the ending frame (Ken Burns)").clicked() { self.tool = Tool::Zoom; self.kb_start = None; }
                             }
@@ -174,7 +174,7 @@ impl Cut {
                                 ui.horizontal(|ui| { for (k, s) in SHAPES.iter().enumerate() { if ui.button(format!("+ {s}")).on_hover_text("Draw it on the viewer").clicked() { self.tool = Tool::Mask; self.new_mask = Some(k as u8); self.draft.clear(); } } });
                                 let mut del = None;
                                 for (k, mk) in c.masks.iter_mut().enumerate() { let on = self.mask_sel == Some(k);
-                                    ui.horizontal(|ui| { if ui.selectable_label(on, format!("{} mask {}", SHAPES[mk.shape as usize % 3], k + 1)).clicked() { self.mask_sel = Some(k); self.tool = Tool::Mask; } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| if ui.small_button("✕").clicked() { del = Some(k); }); });
+                                    ui.horizontal(|ui| { if ui.selectable_label(on, format!("{} mask {}", SHAPES[mk.shape as usize % 3], k + 1)).clicked() { self.mask_sel = Some(k); self.tool = Tool::Mask; } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(k); }); });
                                     if on { num(ui, "Feather", &mut mk.feather, 0.0, 0.3, 0.001, ""); ui.checkbox(&mut mk.invert, "Invert (hide the inside)");
                                         ui.horizontal(|ui| { if ui.button("◆ Key shape here").on_hover_text("Animate the mask: keep its shape at the playhead").clicked() { let pts = mk.pts_at(local); if mk.keys.is_empty() { mk.keys.push(MaskKey { t: 0.0, pts: pts.clone() }); } if !mk.keys.iter().any(|q| (q.t - local).abs() <= snap) { mk.keys.push(MaskKey { t: local.max(0.0), pts }); mk.keys.sort_by(|a, b| a.t.total_cmp(&b.t)); } }
                                             if !mk.keys.is_empty() && ui.button("Clear keys").clicked() { mk.pts = mk.pts_at(local); mk.keys.clear(); } });

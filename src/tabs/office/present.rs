@@ -199,9 +199,9 @@ impl Present {
         if o.kind.holds_text() {
             ui.separator();
             ui.menu_button(FONTS[o.font as usize % 4], |ui| { for (i, f) in FONTS.iter().enumerate() { if ui.selectable_label(o.font as usize == i, *f).clicked() { self.each_sel(|q| q.font = i as u8); ui.close(); } } }).response.on_hover_text("Font");
-            if ui.small_button("−").on_hover_text("Smaller").clicked() { self.each_sel(|q| q.size = (q.size / 1.12).max(8.0)); }
+            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Smaller").clicked() { self.each_sel(|q| q.size = (q.size / 1.12).max(8.0)); }
             ui.menu_button(format!("{:.0}", o.size), |ui| { for z in [20.0, 28.0, 36.0, 44.0, 56.0, 72.0, 96.0, 128.0, 180.0] { if ui.button(format!("{z:.0}")).clicked() { self.each_sel(|q| q.size = z); ui.close(); } } });
-            if ui.small_button("+").on_hover_text("Bigger").clicked() { self.each_sel(|q| q.size = (q.size * 1.12).min(400.0)); }
+            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Bigger").clicked() { self.each_sel(|q| q.size = (q.size * 1.12).min(400.0)); }
             if ui.add(egui::Button::new(egui::RichText::new("B").strong()).selected(o.bold)).on_hover_text("Bold (Ctrl+B)").clicked() { let b = !o.bold; self.each_sel(|q| q.bold = b); }
             if ui.add(egui::Button::new(egui::RichText::new("I").italics()).selected(o.italic)).on_hover_text("Italic (Ctrl+I)").clicked() { let b = !o.italic; self.each_sel(|q| q.italic = b); }
             let r = ui.add(egui::Button::new(egui::RichText::new("A").strong().color(c32(o.color.rgba(th))))).on_hover_text("Text colour");
@@ -388,8 +388,8 @@ impl Tab for Present {
         if self.play { self.player(&ctx); for t in std::mem::take(&mut self.todo) { self.run(t, &ctx); } return; }
         let mut rt: Vec<&'static str> = vec![]; let mut notes = self.notes;
         theme::top_bar(ui, "present", |ui| {
-            if ui.add(egui::Button::new("↶").min_size(vec2(28.0, 26.0))).on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
-            if ui.add(egui::Button::new("↷").min_size(vec2(28.0, 26.0))).on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
+            if crate::theme::icon_btn(ui, "undo", "").on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
+            if crate::theme::icon_btn(ui, "redo", "").on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
             ui.separator();
             ui.menu_button("+ Slide ▾", |ui| { for (i, (n, tip)) in LAYOUTS.iter().enumerate() { if ui.button(*n).on_hover_text(*tip).clicked() { let s = self.deck.slide_from_layout(i); self.cur = (self.cur + 1).min(self.deck.slides.len()); self.deck.slides.insert(self.cur, s); self.sel.clear(); ui.close(); } } }).response.on_hover_text("New slide after this one");
             ui.separator();

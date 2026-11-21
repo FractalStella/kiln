@@ -172,7 +172,7 @@ impl Rig2d {
           let zr = Rect::from_min_max(pos2(rect.min.x + 2.0, hb.min.y - 3.0), pos2(x0 - 4.0, hb.max.y + 1.0));
           if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
             let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
-            if ui.small_button("−").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if ui.small_button("+").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
+            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
             if let Some(z) = z { self.x.tzoom = z.clamp(0.2, 80.0); let np = fit * self.x.tzoom; self.x.tpan = (mid - span / np * 0.5).max(0.0); } }); } }
         let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));   // keys, ruler and playhead never cover the row names
         let first = self.x.tl_scroll.round() as usize;
@@ -197,7 +197,10 @@ impl Rig2d {
         for (r, row) in rows.iter().enumerate().skip(first) {
             let y = rect.min.y + ruler + row_h + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h - 11.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
-            painter.text(pos2(rect.min.x + 6.0, y + row_h / 2.0), egui::Align2::LEFT_CENTER, &row.label, egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
+            // a folding header starts with \u{2} (open) or \u{3} (closed): drawn as the shared chevron
+            let fold = row.label.chars().next().filter(|c| *c == '\u{2}' || *c == '\u{3}');
+            if let Some(c) = fold { theme::glyph(&painter, if c == '\u{2}' { "down" } else { "right" }, pos2(rect.min.x + 12.0, y + row_h / 2.0), theme::EMBER_HI); }
+            painter.text(pos2(rect.min.x + if fold.is_some() { 22.0 } else { 6.0 }, y + row_h / 2.0), egui::Align2::LEFT_CENTER, row.label.trim_start_matches(['\u{2}', '\u{3}']), egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
             if row.target == Target::Node(usize::MAX) {
                 if r >= nreal && r < nreal + xr.len() { visib::draw_row(&kp, &xr[r - nreal], y, row_h, &t2x, &self.dr.xsel, &mut xkeys_px); }
                 else if row.head { fx_header = Some(Rect::from_min_size(pos2(rect.min.x, y), vec2(lw, row_h))); } else if let Some(n) = &row.fx { fx_tracks::draw_row(self, &kp, y + row_h / 2.0, n, &t2x, &mut fx_px); }

@@ -128,7 +128,7 @@ impl Editor {
             if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { bank().remove(id); self.sel = None; return; }
             ui.separator(); ui.toggle_value(&mut self.split, "Split into sounds…").on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });
-        if self.split { egui::Frame::group(ui.style()).show(ui, |ui| {
+        if self.split { crate::theme::group().show(ui, |ui| {
             ui.horizontal(|ui| { ui.selectable_value(&mut self.use_slices, false, "At silences"); ui.selectable_value(&mut self.use_slices, true, "Equal slices"); });
             if self.use_slices { ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("slices")); }
             else { ui.add(crate::theme::slider(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("silence below peak")); ui.add(crate::theme::slider(&mut self.gap, 0.02..=2.0).suffix(" s").text("min. gap"));

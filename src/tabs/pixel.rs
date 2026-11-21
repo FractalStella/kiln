@@ -190,7 +190,7 @@ impl Tab for Pixel {
             });
             theme::section(ui, "Palette");
             let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
-                if ui.small_button("+").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
+                if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
             if let Some(k) = drop { self.meta.palette.remove(k); self.touch(); }
             ui.add_space(4.0);
             egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); } } });

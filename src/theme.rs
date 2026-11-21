@@ -318,6 +318,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "physics" => { p.add(Shape::line((0..=14).map(|i| { let t = i as f32 / 14.0; pt(-7.0 + 14.0 * t, (t * 3.0 * PI).sin() * 4.5 * (1.0 - t * 0.5)) }).collect(), st)); }
         "grid" => { for k in [-4.0f32, 0.0, 4.0] { l((k, -7.0), (k, 7.0), thin); l((-7.0, k), (7.0, k), thin); } }
         "plus" => { l((0.0, -6.0), (0.0, 6.0), st); l((-6.0, 0.0), (6.0, 0.0), st); }
+        // small-button marks: chevrons, close, minus (one stroke weight, so every panel's arrows match)
+        "up" | "down" | "left" | "right" => { let k = |x: f32, y: f32| match id { "up" => (x, -y), "left" => (-y, x), "right" => (y, x), _ => (x, y) }; p.add(Shape::line(vec![pt(k(-4.5, -2.2).0, k(-4.5, -2.2).1), pt(k(0.0, 2.6).0, k(0.0, 2.6).1), pt(k(4.5, -2.2).0, k(4.5, -2.2).1)], Stroke::new(1.7, col))); }
+        "close" => { l((-4.2, -4.2), (4.2, 4.2), Stroke::new(1.7, col)); l((4.2, -4.2), (-4.2, 4.2), Stroke::new(1.7, col)); }
+        "minus" => { l((-6.0, 0.0), (6.0, 0.0), st); }
         // Level tools: clip (a brush sliced by a dashed plane), measure (tape), poly shape (outline with points), sculpt (hill and brush ring), scatter (dots), entity (diamond), trigger (dashed box)
         "clip" => { p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin)); for k in 0..4 { let t = k as f32 / 4.0; let (x0, y0) = (-9.0 + 18.0 * t, 9.0 - 18.0 * t); l((x0, y0), (x0 + 2.6, y0 - 2.6), st); } }
         "measure" => { p.rect_stroke(Rect::from_min_size(pt(-8.0, -3.0), vec2(16.0, 6.0)), 1.0, st, StrokeKind::Inside); for k in 0..5 { let x = -6.0 + k as f32 * 3.0; l((x, -3.0), (x, if k % 2 == 0 { 0.5 } else { -0.8 }), thin); } }
@@ -444,6 +448,29 @@ pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) 
     let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
     egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0); add(ui); });
 }
+/// A small square button showing one of Kiln's vector marks (see [`glyph`]): up, down, left, right, close, plus, minus, undo, redo,
+/// play, delete... Use it instead of typing "^", "v", "x", "▲" or "✕" into a button, so every panel's small buttons look the same.
+pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click()); let on = ui.is_enabled(); let hot = resp.hovered() && on;
+    if ui.is_rect_visible(rect) { let p = ui.painter();
+        if resp.is_pointer_button_down_on() && on { p.rect_filled(rect, 5.0, INK2); } else if hot { p.rect_filled(rect, 5.0, INK3); }
+        glyph(p, id, rect.center(), if !on { a(BONE3, 90) } else if hot { BONE } else { BONE2 }); }
+    let resp = if hot { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+/// [`icon_btn`] that is greyed out and inert unless `enabled`.
+pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response { ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner }
+/// A drop-down opened from an [`icon_btn`] (in place of `menu_button("▾")` or `menu_button("+")`).
+pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::InnerResponse<()> {
+    let r = icon_btn(ui, id, tip); egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(160.0); add(ui); }); egui::InnerResponse::new((), r)
+}
+/// A clickable heading with a chevron that shows whether its contents are open (right = closed, down = open).
+pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
+    ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click()); let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+        let hot = a0.hovered() || b.hovered(); glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 }); a0.union(b) }).inner
+}
+/// A panel inside a panel (an effect, a mask, a keyform...): a tone step with room round the text, no outline.
+pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
 /// Small caps section label inside a panel.
 pub fn section(ui: &mut egui::Ui, title: &str) { ui.add_space(8.0); ui.label(egui::RichText::new(title.to_uppercase()).size(10.0).extra_letter_spacing(1.4).color(BONE3)); ui.add_space(2.0); }
 /// A module's top bar: `left` (mode switch, document name, tools) and `right` (laid out right-to-left: put the primary button FIRST so it is right-most).

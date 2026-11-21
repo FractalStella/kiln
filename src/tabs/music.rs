@@ -385,7 +385,7 @@ impl Music {
             Some("del") => { if let Some(id) = &self.inst_id { self.confirm = Some(Confirm::Inst(id.clone())); } } _ => {} }
         ui.add_space(6.0); crate::theme::section(ui, "Sound files");
         let mut rm = None; egui::ScrollArea::vertical().id_salt("assets").max_height(90.0).show(ui, |ui| {
-            for a in &self.d.assets { ui.horizontal(|ui| { ui.label(egui::RichText::new(a.kind.clone()).small().weak()); ui.add(egui::Label::new(&a.name).truncate()).on_hover_text(&a.name); ui.weak(if a.size > 1 << 20 { format!("{:.1} MB", a.size as f32 / 1048576.0) } else { format!("{} KB", a.size / 1024) }); if ui.small_button("x").on_hover_text("remove").clicked() { rm = Some(a.hash.clone()); } }); }
+            for a in &self.d.assets { ui.horizontal(|ui| { ui.label(egui::RichText::new(a.kind.clone()).small().weak()); ui.add(egui::Label::new(&a.name).truncate()).on_hover_text(&a.name); ui.weak(if a.size > 1 << 20 { format!("{:.1} MB", a.size as f32 / 1048576.0) } else { format!("{} KB", a.size / 1024) }); if crate::theme::icon_btn(ui, "close", "").on_hover_text("remove").clicked() { rm = Some(a.hash.clone()); } }); }
             if self.d.assets.is_empty() { ui.label(egui::RichText::new("SoundFonts and samples you add are kept inside the project file.").small().weak()); }
         });
         if let Some(h) = rm { self.confirm = Some(Confirm::Asset(h)); }
@@ -416,7 +416,7 @@ impl Music {
                 for (i, t) in r.tracks.iter_mut().enumerate() {
                     let g = ui.group(|ui| {
                         ui.horizontal_wrapped(|ui| { let (rc, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover()); ui.painter().rect_filled(rc, 2.0, roll::TRACK_COLORS[i % 8]); let te = ui.add(egui::TextEdit::singleline(&mut t.name).desired_width(80.0)); if te.lost_focus() && te.changed() { commit = true; }
-                            mute_solo(ui, &mut t.mix, &mut commit); if n > 1 && ui.small_button("x").on_hover_text("delete track").clicked() { del_track = Some(i); } });
+                            mute_solo(ui, &mut t.mix, &mut commit); if n > 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("delete track").clicked() { del_track = Some(i); } });
                         let cur = insts.iter().find(|x| x.0 == t.inst).map_or("?".to_string(), |x| x.1.clone());
                         egui::ComboBox::from_id_salt(("tinst", i)).width(180.0).selected_text(cur).show_ui(ui, |ui| { for (id, nm) in &insts { if ui.selectable_label(&t.inst == id, nm).clicked() { t.inst = id.clone(); commit = true; } } });
                         mix_sliders(ui, &mut t.mix, &mut commit);

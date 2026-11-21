@@ -39,7 +39,7 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
                     T::Color => { crate::theme::color_rgba(ui, &mut v); }
                     T::Vec3 => { for x in v.iter_mut().take(3) { ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3)); } }
                 }
-                if o.contains_key(&k) && ui.small_button("x").on_hover_text("Back to the default").clicked() { v = p.def; } });
+                if o.contains_key(&k) && crate::theme::icon_btn(ui, "close", "").on_hover_text("Back to the default").clicked() { v = p.def; } });
             if v != was { ch = true; if v == p.def { o.remove(&k); } else { o.insert(k, v); } } } }); }
     ch
 }

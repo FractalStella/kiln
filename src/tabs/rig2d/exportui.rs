@@ -12,8 +12,9 @@ pub struct Saved { pub kind: u8, pub gif: GifOpts, pub vid: VideoOpts, /** 0 = t
 impl Default for Saved { fn default() -> Self { Saved { kind: 3, gif: GifOpts::default(), vid: VideoOpts::default(), fps: 0.0 } } }
 
 pub struct Job { label: String, prog: Arc<export::Progress>, picking: Arc<AtomicBool>, rx: mpsc::Receiver<Result<String, String>> }
-pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job>, /** name of the Kiln asset (kind 10) */ pub asset: String }
-impl Default for ExportUi { fn default() -> Self { let s = load(); ExportUi { open: false, s, saved: s, job: None, asset: String::new() } } }
+pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job>, /** name of the Kiln asset (kind 10) */ pub asset: String,
+    /** destination for the next export instead of asking (re-export after save) */ pub forced: Option<std::path::PathBuf>, /** what the last finished export wrote to: (kind, path) */ pub rec: Arc<std::sync::Mutex<Option<(u8, std::path::PathBuf)>>> }
+impl Default for ExportUi { fn default() -> Self { let s = load(); ExportUi { open: false, s, saved: s, job: None, asset: String::new(), forced: None, rec: Default::default() } } }
 fn load() -> Saved { qa::prefs_json().and_then(|v| v.get("export").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default() }
 
 // kind ids (shared with run_export): 0 engine model, 8 glTF, 1 sheet, 2 PNG frames, 3 GIF, 4 APNG, 5 MP4, 6 WebM, 7 MOV
@@ -196,6 +197,10 @@ impl Rig2d {
             return;
         }
         let k = self.ex.s.kind; let ok = self.doc.is_some() && (!matches!(k, 5..=7) || fmt_of(k).is_some_and(Format::video_available_ui));
+        if let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()) { ui.horizontal_wrapped(|ui| { let mut on = t.on_save;
+            let dest = if t.kind == 10 { "the Kiln asset".to_string() } else { std::path::Path::new(&t.dest).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| t.dest.clone()) };
+            if ui.checkbox(&mut on, format!("Export {} to {dest} again after each save", name(t.kind))).on_hover_text(&t.dest).changed() { if let Some(d) = self.doc.as_mut() { if let Some(x) = d.ext.export_to.as_mut() { x.on_save = on; } } self.commit(); }
+            if theme::icon_btn(ui, "close", "Forget this export").clicked() { if let Some(d) = self.doc.as_mut() { d.ext.export_to = None; } self.commit(); } }); }
         if ui.add_enabled(ok, egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(200.0, 30.0))).clicked() { self.run_export(k); }
     }
 
@@ -203,39 +208,53 @@ impl Rig2d {
     pub(super) fn start_export(&mut self, kind: u8) {
         if self.ex.job.is_some() { self.status = "An export is already running".into(); self.ex.open = true; return; }
         let Some(doc) = &self.doc else { return };
-        if kind == 10 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let (name, scale) = (if self.ex.asset.trim().is_empty() { "rig".to_string() } else { self.ex.asset.trim().to_string() }, self.sheet_scale);
+        if kind == 10 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let rec = self.ex.rec.clone(); let (name, scale) = (if self.ex.asset.trim().is_empty() { "rig".to_string() } else { self.ex.asset.trim().to_string() }, self.sheet_scale);
             let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(false)); let (tx, rx) = mpsc::channel(); let (p2, ctx) = (prog.clone(), self.ectx.clone());
             self.ex.job = Some(Job { label: name.clone(), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }
-            std::thread::spawn(move || { let r = snap.with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2))).map(|a| format!("Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes", a.name, a.clips.len(), a.fw, a.fh)).map_err(|e| e.to_string());
+            std::thread::spawn(move || { let r = snap.with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2))).map(|a| { if let Ok(mut r) = rec.lock() { *r = Some((10, std::path::PathBuf::new())); } format!("Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes", a.name, a.clips.len(), a.fw, a.fh) }).map_err(|e| e.to_string());
                 let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); } }); return; }
         if kind == 9 { let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let file = format!("{}.psd", export::slug(doc.ext.source.as_ref().and_then(|p| std::path::Path::new(&p.path).file_stem().and_then(|s| s.to_str()).map(String::from)).as_deref().unwrap_or("rig")));
-            let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel(); let (pk2, ctx) = (picking.clone(), self.ectx.clone());
+            let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel(); let (pk2, ctx) = (picking.clone(), self.ectx.clone());
             self.ex.job = Some(Job { label: name(kind), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }
             std::thread::spawn(move || { let r = (|| -> Result<String, String> {
-                let Some(path) = rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file() else { return Err(String::new()) };
+                let Some(path) = forced.or_else(|| rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()) else { return Err(String::new()) };
                 pk2.store(false, Relaxed); if let Some(c) = &ctx { c.request_repaint(); }
                 let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d)).map_err(|e| e.to_string())?;
-                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?; Ok(format!("Exported {}{}", path.display(), if note.is_empty() { String::new() } else { format!(" - {note}") })) })();
+                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?; if let Ok(mut r) = rec.lock() { *r = Some((9, path.clone())); } Ok(format!("Exported {}{}", path.display(), if note.is_empty() { String::new() } else { format!(" - {note}") })) })();
                 let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); } }); return; }
         let Some(a) = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned()) else { self.status = "Create an animation first (Animate mode, then move something)".into(); return };
         let base = export::slug(&a.name);
         let (file, ext) = match kind { 1 => (format!("{base}_sheet.zip"), "zip"), 2 => (format!("{base}_frames.zip"), "zip"), 4 => (format!("{base}.apng"), "apng"), k => { let f = fmt_of(k).unwrap_or(Format::Gif); (format!("{base}.{}", f.ext()), f.ext()) } };
         let snap = Arc::new(RigSnap::new(&self.gpu, doc)); let (scale, o, aid) = (self.sheet_scale, self.anim_opts(), a.id);
         let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel();
-        let (p2, pk2, ctx) = (prog.clone(), picking.clone(), self.ectx.clone());
+        let (p2, pk2, ctx) = (prog.clone(), picking.clone(), self.ectx.clone()); let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
         self.ex.job = Some(Job { label: name(kind), prog, picking, rx }); self.ex.open = true;
         if cfg!(test) { self.ex.job = None; return; }
         std::thread::spawn(move || {
             let r = (|| -> Result<String, String> {
-                let Some(path) = rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter(ext.to_uppercase(), &[ext]).save_file() else { return Err(String::new()) };
+                let Some(path) = forced.or_else(|| rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter(ext.to_uppercase(), &[ext]).save_file()) else { return Err(String::new()) };
                 pk2.store(false, Relaxed); if let Some(c) = &ctx { c.request_repaint(); }
                 let (_, bytes, note) = snap.with(|g, d, c| { let an = d.anims.iter().find(|x| x.id == aid).cloned();
                     match kind { 1 | 2 => export::sheet_p(g, c, d, an.as_ref(), scale, kind == 2, Some(&p2)), k => export::anim_image_with(c, d, an.as_ref(), scale, fmt_of(k).unwrap_or(Format::Gif), &o, Some(&p2)) } }).map_err(|e| e.to_string())?;
-                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?;
+                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?; if let Ok(mut r) = rec.lock() { *r = Some((kind, path.clone())); }
                 Ok(format!("Exported {} - {note}", path.display()))
             })();
             let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); }
         });
+    }
+    /// After an export finished: remember it on the rig so saving repeats it (changes the doc only when it differs).
+    pub(super) fn record_export(&mut self) {
+        let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return }; let Some(d) = self.doc.as_mut() else { return };
+        let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save); let t = super::ext::ExportTo { kind, dest: p.display().to_string(), unity: crate::unity::is_unity(), on_save: on };
+        if d.ext.export_to.as_ref() != Some(&t) { d.ext.export_to = Some(t); self.commit(); }
+    }
+    /// Saving the rig: do its last export again, to the same place, without asking.
+    pub(super) fn reexport_after_save(&mut self) {
+        let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
+        if self.ex.job.is_some() || self.export_rx.is_some() { return; }
+        if matches!(t.kind, 0 | 8) && t.unity != crate::unity::is_unity() { crate::tabs::notify(crate::tabs::Level::Warn, format!("Not re-exported: the last export was for {}, Settings now say {}", if t.unity { "Unity" } else { "Godot" }, crate::unity::name())); return; }
+        if t.kind != 10 { let p = std::path::PathBuf::from(&t.dest); if !(if t.kind == 0 { p.is_dir() } else { p.parent().is_some_and(|d| d.is_dir()) }) { crate::tabs::notify(crate::tabs::Level::Warn, format!("Not re-exported: {} no longer exists", t.dest)); return; } self.ex.forced = Some(p); }
+        self.run_export(t.kind); self.ex.forced = None;
     }
     fn poll_export(&mut self) {
         let Some(j) = &self.ex.job else { return };

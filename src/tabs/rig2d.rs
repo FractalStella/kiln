@@ -49,6 +49,7 @@ impl Rig2d {
         self.status = format!("Loading {}…", path.display()); self.loading = Some((path, rx, std::time::Instant::now()));
     }
     fn poll_loading(&mut self) {
+        self.record_export();
         if let Some(rx) = &self.export_rx { match rx.try_recv() { Ok(m) => { self.export_rx = None; if let Some(m) = m { self.status = m; } } Err(mpsc::TryRecvError::Disconnected) => self.export_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         if let Some(rx) = &self.pick_rx { match rx.try_recv() { Ok(Some(p)) => { self.pick_rx = None; if self.doc.is_some() { self.ask_open(p); } else { self.start_open(p); } } Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let Some((path, rx, t0)) = &self.loading else { return };
@@ -616,14 +617,14 @@ impl Rig2d {
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only
             match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let stem = name.trim_end_matches(".glb").to_string(); let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))]; files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Unity export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                        let dir = rfd::FileDialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").pick_folder()?;
+                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Unity export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                        let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         Some(match crate::unity::write_export(&dir, &files) { Ok(m) => format!("{m} - {note}"), Err(e) => format!("Export failed: {e}") }) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                        let dir = rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()?;
+                    if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                        let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));
                         // plain Alpha instead of Godot's depth pre-pass (deformed layers vanished with it): post-import script + the .glb.import entry that runs it
                         { let res = export::res_path(&dir); let script = format!("{}/kiln_rig_import.gd", res.trim_end_matches('/')).replace("res:/kiln", "res://kiln"); files.push(("kiln_rig_import.gd".to_string(), export::RIG_IMPORT_SCRIPT.as_bytes().to_vec()));
@@ -635,7 +636,9 @@ impl Rig2d {
         match res { Ok((name, bytes, note)) => {
             // the save dialog and the write run on a worker (a blocking dialog freezes the window); the result arrives as a notification
             let ext = name.rsplit('.').next().unwrap_or("").to_string();
-            super::fd::save(move || rfd::FileDialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]), move |p| std::fs::write(p, &bytes).map(|_| format!("Exported {} - {note}", p.display())).map_err(|e| format!("Write failed: {e}"))); }
+            let rec = self.ex.rec.clone();
+            if let Some(p) = self.ex.forced.take() { match std::fs::write(&p, &bytes) { Ok(_) => { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.clone())); } crate::tabs::notify(crate::tabs::Level::Success, format!("Exported {} - {note}", p.display())); } Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("Write failed: {e}")) } }
+            else { super::fd::save(move || rfd::FileDialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]), move |p| std::fs::write(p, &bytes).map(|_| { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.to_path_buf())); } format!("Exported {} - {note}", p.display()) }).map_err(|e| format!("Write failed: {e}"))); } }
             Err(e) => self.status = format!("Export failed: {e}") }
         self.dirty = true;
     }
@@ -691,6 +694,8 @@ impl Tab for Rig2d {
         if ok && self.doc.is_some() { self.ask_open(p.to_path_buf()); return true; }
         if ok { self.start_open(p.to_path_buf()); } ok
     }
+    /// Saving repeats the rig's last export (same format, same place) so the game always has the current version.
+    fn after_save(&mut self, _cx: &mut TabCtx) { self.reexport_after_save(); }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         if !e.contains_key("doc.json") { return; }

@@ -120,7 +120,7 @@ impl Scenes {
         let mut mv = None; let mut go = None;
         for (i, s) in self.g.scenes.iter().enumerate() { ui.horizontal(|ui| {
             if ui.selectable_label(self.scene_i() == Some(i), format!("{}  ·  {} steps", s.name, s.steps.len())).clicked() { go = Some(i); }
-            if ui.small_button("▲").on_hover_text("Earlier in the menu").clicked() && i > 0 { mv = Some((i, i - 1)); } if ui.small_button("▼").clicked() && i + 1 < self.g.scenes.len() { mv = Some((i, i + 1)); } }); }
+            if crate::theme::icon_btn(ui, "up", "").on_hover_text("Earlier in the menu").clicked() && i > 0 { mv = Some((i, i - 1)); } if crate::theme::icon_btn(ui, "down", "Move down").clicked() && i + 1 < self.g.scenes.len() { mv = Some((i, i + 1)); } }); }
         if let Some(i) = go { self.sel = Sel::Scene(i); } if let Some((a, b)) = mv { self.g.scenes.swap(a, b); self.sel = Sel::Scene(b); }
         if ui.button("+ Scene").on_hover_text("A new scene with the first Rig asset and one step per clip").clicked() { self.add_scene(); }
         theme::section(ui, "Rig assets");
@@ -135,8 +135,8 @@ impl Scenes {
                 egui::Grid::new("sc_menu").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Game title"); ui.text_edit_singleline(&mut self.g.title); ui.end_row();
                     ui.label("Window"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.g.w).range(320..=7680)); ui.label("x"); ui.add(theme::drag_value(&mut self.g.h).range(240..=7680)); }); ui.end_row();
-                    ui.label("Background"); ui.horizontal(|ui| { theme::color_rgb(ui, &mut self.g.menu_col); if ui.button(if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked() { self.pick("sc_pick", "menu_bg", Sel::Menu, 0); } if !self.g.menu_bg.is_empty() && ui.small_button("x").clicked() { self.g.menu_bg.clear(); } }); ui.end_row();
-                    ui.label("Music"); ui.horizontal(|ui| { if ui.button(if self.g.menu_music.is_empty() { "Sound file…".to_string() } else { file_name(&self.g.menu_music) }).clicked() { self.pick("sc_pick", "menu_music", Sel::Menu, 0); } if !self.g.menu_music.is_empty() && ui.small_button("x").clicked() { self.g.menu_music.clear(); } }); ui.end_row();
+                    ui.label("Background"); ui.horizontal(|ui| { theme::color_rgb(ui, &mut self.g.menu_col); if ui.button(if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked() { self.pick("sc_pick", "menu_bg", Sel::Menu, 0); } if !self.g.menu_bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { self.g.menu_bg.clear(); } }); ui.end_row();
+                    ui.label("Music"); ui.horizontal(|ui| { if ui.button(if self.g.menu_music.is_empty() { "Sound file…".to_string() } else { file_name(&self.g.menu_music) }).clicked() { self.pick("sc_pick", "menu_music", Sel::Menu, 0); } if !self.g.menu_music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { self.g.menu_music.clear(); } }); ui.end_row();
                 });
                 theme::section(ui, "Look (every screen)");
                 egui::Grid::new("sc_look").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
@@ -156,9 +156,9 @@ impl Scenes {
                     ui.label("Character"); egui::ComboBox::from_id_salt("sc_rig").width(160.0).selected_text(if s.rig.is_empty() { "None" } else { &s.rig }).show_ui(ui, |ui| { ui.selectable_value(&mut s.rig, String::new(), "None"); for a in &assets { ui.selectable_value(&mut s.rig, a.name.clone(), &a.name); } }).response.on_hover_text("A Rig asset (Rig: Export > Kiln asset)"); ui.end_row();
                     ui.label("Place"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut s.x).speed(0.005).range(-1.0..=2.0).prefix("x ")); ui.add(theme::drag_value(&mut s.y).speed(0.005).range(-1.0..=2.0).prefix("y ")); }).response.on_hover_text("Centre of the character as a share of the screen (or drag it on the stage)"); ui.end_row();
                     ui.label("Size"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut s.scale).speed(0.01).range(0.05..=10.0).suffix("x")); ui.checkbox(&mut s.flip, "Mirror"); }); ui.end_row();
-                    ui.label("Background"); ui.horizontal(|ui| { theme::color_rgb(ui, &mut s.bg_col); if ui.button(if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() { picks.push("bg"); } if !s.bg.is_empty() && ui.small_button("x").clicked() { s.bg.clear(); } }); ui.end_row();
-                    ui.label("Music"); ui.horizontal(|ui| { if ui.button(if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() { picks.push("music"); } if !s.music.is_empty() && ui.small_button("x").clicked() { s.music.clear(); } }).response.on_hover_text("Loops while the scene runs (empty = keep the menu music)"); ui.end_row();
-                    ui.label("Menu picture"); ui.horizontal(|ui| { if ui.button(if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() { picks.push("thumb"); } if !s.thumb.is_empty() && ui.small_button("x").clicked() { s.thumb.clear(); } }).response.on_hover_text("Shown on this scene's menu button"); ui.end_row();
+                    ui.label("Background"); ui.horizontal(|ui| { theme::color_rgb(ui, &mut s.bg_col); if ui.button(if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() { picks.push("bg"); } if !s.bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { s.bg.clear(); } }); ui.end_row();
+                    ui.label("Music"); ui.horizontal(|ui| { if ui.button(if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() { picks.push("music"); } if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { s.music.clear(); } }).response.on_hover_text("Loops while the scene runs (empty = keep the menu music)"); ui.end_row();
+                    ui.label("Menu picture"); ui.horizontal(|ui| { if ui.button(if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() { picks.push("thumb"); } if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { s.thumb.clear(); } }).response.on_hover_text("Shown on this scene's menu button"); ui.end_row();
                     ui.label("At the end"); theme::segmented(ui, &mut s.end, &[(0u8, "Menu", "After the last step, back to the menu"), (1, "Next scene", "After the last step, the next scene")]); ui.end_row();
                 });
                 ui.horizontal(|ui| { if ui.button("Duplicate scene").clicked() { dup = true; } if ui.button("Delete scene").clicked() { del = true; } });
@@ -183,7 +183,7 @@ impl Scenes {
         for (n, s) in st.sounds.iter_mut().enumerate() { ui.horizontal(|ui| {
             if ui.button(if s.file.is_empty() { "File…".to_string() } else { file_name(&s.file) }).clicked() { pick_snd = Some(n); }
             ui.add(theme::drag_value(&mut s.at).speed(0.02).range(0.0..=600.0).prefix("at ").suffix(" s")).on_hover_text("Seconds after the step starts");
-            ui.add(theme::drag_value(&mut s.volume).speed(0.01).range(0.0..=2.0).prefix("vol ")); if ui.small_button("x").clicked() { drop_snd = Some(n); } }); }
+            ui.add(theme::drag_value(&mut s.volume).speed(0.01).range(0.0..=2.0).prefix("vol ")); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop_snd = Some(n); } }); }
         let add = ui.button("+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
         if let Some(n) = drop_snd { st.sounds.remove(n); }
         if let Some(n) = pick_snd { self.pick("sc_pick", "sound", Sel::Step(i, k), n); } else if add { let n = st.sounds.len(); self.pick("sc_pick", "sound", Sel::Step(i, k), n); }

@@ -331,8 +331,8 @@ impl Rig2d {
         let (mut del, mut changed, mut commit) = (None, false, false); let mut new_follow: Option<(u32, Follow)> = None;
         for mut m in list {
             let before = m.clone(); let sel = self.ext_ui.sel_mask == Some(m.id);
-            egui::Frame::group(ui.style()).fill(if sel { Color32::from_rgb(39, 31, 29) } else { Color32::TRANSPARENT }).show(ui, |ui| {
-                ui.horizontal(|ui| { if ui.checkbox(&mut m.enabled, "").changed() { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if ui.small_button("x").on_hover_text("Delete this mask").clicked() { del = Some(m.id); } });
+            crate::theme::group().fill(if sel { Color32::from_rgb(39, 31, 29) } else { Color32::TRANSPARENT }).show(ui, |ui| {
+                ui.horizontal(|ui| { if ui.checkbox(&mut m.enabled, "").changed() { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this mask").clicked() { del = Some(m.id); } });
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| { for k in MaskMode::ALL { if ui.selectable_value(&mut m.mode, k, k.label()).changed() { commit = true; } } });
                     if ui.checkbox(&mut m.invert, "invert").changed() { commit = true; }

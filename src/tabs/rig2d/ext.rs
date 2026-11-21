@@ -13,8 +13,13 @@ use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc}};
 pub struct Fill { pub tex: u32, pub target: Option<usize>, pub scale: f32, pub rot: f32, pub off: [f32; 2], pub opacity: f32, pub tint: [f32; 3] }
 impl Fill { pub fn new(tex: u32, target: Option<usize>) -> Self { Fill { tex, target, scale: 1.0, rot: 0.0, off: [0.0; 2], opacity: 1.0, tint: [1.0; 3] } } }
 
+/// The last export (format, file or folder, engine), done again after every save while `on_save` (see exportui.rs).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExportTo { pub kind: u8, pub dest: String, pub unity: bool, pub on_save: bool }
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Ext {
+    #[serde(default)] pub export_to: Option<ExportTo>,
     #[serde(default)] pub liquids: HashMap<usize, Liquid>,
     #[serde(default)] pub masks: Vec<MaskDef>,
     #[serde(default)] pub fills: HashMap<usize, Fill>,

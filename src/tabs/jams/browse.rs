@@ -123,7 +123,7 @@ impl Browse {
             egui::Panel::right("browse_detail").default_size(360.0).size_range(300.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
                 if let Some(tex) = self.thumbs.get(&u).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
-                ui.horizontal(|ui| { ui.label(egui::RichText::new(&l.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| { if ui.small_button("×").clicked() { self.sel = None; } }); });
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(&l.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| { if crate::theme::icon_btn(ui, "close", "Remove").clicked() { self.sel = None; } }); });
                 if let Some(i) = &info { if !i.host.is_empty() { ui.label(egui::RichText::new(format!("Hosted by {}", i.host)).small().color(theme::BONE3)); } }
                 if !l.short.is_empty() { ui.label(egui::RichText::new(&l.short).color(theme::BONE2)); }
                 ui.add_space(4.0); ui.horizontal(|ui| {

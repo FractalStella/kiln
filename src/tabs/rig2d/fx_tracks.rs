@@ -48,7 +48,7 @@ pub fn rows(app: &Rig2d) -> Vec<FxRow> {
     let mut env = super::scene_tracks::rows(app);   // keyed wind / gravity rows come first
     let Some(id) = sel_node(app) else { return env }; if stack_of(app, id).is_none() { return env; }
     let exp = EXPANDED.with(|e| e.get()); let names = keyed(app, id);
-    let mut v = std::mem::take(&mut env); v.push(FxRow { label: format!("{} Effects ({})", if exp { "v" } else { ">" }, names.len()), name: None });
+    let mut v = std::mem::take(&mut env); v.push(FxRow { label: format!("{}Effects ({})", if exp { "\u{2}" } else { "\u{3}" }, names.len()), name: None });
     if exp { if names.is_empty() { v.push(FxRow { label: "  (press key next to a slider, Animate mode)".into(), name: None }); } for n in names { v.push(FxRow { label: format!("  {}", info(app, id, &n).0), name: Some(n) }); } }
     v
 }

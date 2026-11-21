@@ -456,7 +456,7 @@ extends Node3D
 # Kiln FX - the screen effects of a Kiln .glb, exactly as Kiln draws them. The <name>.tscn saved next to the .glb already has this script on its root: drag that scene into yours.
 # How it works: a copy of the model is rendered on its own (with real transparency) into a SubViewport, every effect runs as one pass on that picture (each reads the pass before it,
 # like Kiln's compositor), and the result is shown on a plane the size of the Kiln canvas where the model was. So the look does not depend on the camera angle, the sky or the lights.
-# The original model stays in the scene (hidden) and drives the copy: every frame its final pose (bone poses, node transforms, visibility) is copied over,
+# The original model stays in the scene (hidden) and drives the copy: every frame its final pose (bone poses, node transforms, visibility, blend shapes) is copied over,
 # so anything that moves the original shows - AnimationPlayer blends and queues, AnimationTree, tweens, your own scripts. Material overrides (fades, tints) are copied too.
 # Animate and edit the original as usual; never touch the copy under Kiln_FX_Render.
 
@@ -759,6 +759,11 @@ func _process(_d: float) -> void:
 		var c: MeshInstance3D = m[1]
 		if not is_instance_valid(o) or not is_instance_valid(c):
 			continue
+		# blend shapes: mesh-deform keys, and the far-away "hide" shape that switches skinned layers off
+		for i in mini(o.get_blend_shape_count(), c.get_blend_shape_count()):
+			var w := o.get_blend_shape_value(i)
+			if c.get_blend_shape_value(i) != w:
+				c.set_blend_shape_value(i, w)
 		if c.material_override != o.material_override:
 			c.material_override = o.material_override
 		for i in mini(o.get_surface_override_material_count(), c.get_surface_override_material_count()):
@@ -917,6 +922,17 @@ pub(crate) mod deform_godot {
             a.nodes.entry(swap).or_default().vis = vec![Key::new(0.0, 1.0, Ease::Step), Key::new(0.3, 0.0, Ease::Step)];
             doc.anims.push(a); }
         doc
+    }
+    /// Exports a real rig file ($KILN_RIG_IN, a .krig) for Godot into $KILN_RIG_OUT, like the Export window's Godot export (for checking a user's rig in headless Godot).
+    #[test] #[ignore] fn export_rig_file() {
+        let (Ok(inp), Ok(out)) = (std::env::var("KILN_RIG_IN"), std::env::var("KILN_RIG_OUT")) else { return };
+        let g = crate::gpu::blend_test::test_gpu().expect("gpu");
+        let e: std::collections::HashMap<String, Vec<u8>> = crate::project::read_zip(std::path::Path::new(&inp)).unwrap().into_iter().map(|(k, v)| (k.trim_start_matches("rig2d/").to_string(), v)).collect(); let doc = crate::project::from_entries(&g, &e).unwrap();
+        let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); let dir = std::path::Path::new(&out); std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join(&name), &bytes).unwrap(); let fx = crate::export::glb_needs_script(&bytes);
+        std::fs::write(dir.join(format!("{}.tscn", name.trim_end_matches(".glb"))), crate::export::godot_scene(&name, &crate::export::res_path(dir), fx)).unwrap();
+        if fx { std::fs::write(dir.join("kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
+        println!("wrote {name} - {note}");
     }
     /// Writes a tiny rig with mesh-deform (ffd) keys to $KILN_OUT/deform.glb (one free layer, one skinned layer) for the Godot check.
     #[test] #[ignore] fn dump_deform_glb() {

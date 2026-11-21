@@ -417,7 +417,7 @@ impl BuildTab {
             if r.drag_stopped() { self.drop_on_model(ui.ctx(), scene, DropMat::Texture(tid, name.clone())); }
             if r.clicked() { let m = Self::material_of(scene, tid, &name); self.active_mat = Some(m); if self.sel.objs.is_empty() { self.commit(scene, "new material"); } else { let sel = self.sel.clone(); self.run(scene, |s, _| ops::assign_material(s, &sel, m)); } }
         }
-        ui.menu_button("+", |ui| {
+        crate::theme::icon_menu(ui, "plus", "", |ui| {
             ui.label("New material from shared texture:");
             let texs: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
             if texs.is_empty() { ui.weak("(no textures yet - make some in Paint / Generate)"); }
@@ -532,7 +532,7 @@ impl BuildTab {
             let fov = c.fov; if ui.button("Look through").clicked() { let w = scene.world_of(id); self.cam.look_through(w, fov); } }
         if self.kind == Kind::Level { let (c, d) = self.entity_ui(ui, scene, cx, &mut o); changed |= c; done |= d; if c { structural = true; } }
         if o.kind != ObjKind::Light { ui.separator(); ui.small("custom properties -> glTF extras"); let keys: Vec<String> = o.props.keys().cloned().collect(); let mut del = None;
-            for k in keys { ui.horizontal_wrapped(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if ui.small_button("x").clicked() { del = Some(k.clone()); } }); }
+            for k in keys { ui.horizontal_wrapped(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(k.clone()); } }); }
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
             ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
         if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); let skin = t.skin.take(); let mods = std::mem::take(&mut t.mods); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; t.skin = skin; t.mods = mods; } if structural { scene.touch(); } else { scene.touch_xf(); } }
@@ -585,7 +585,7 @@ impl BuildTab {
             let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else { ui.weak("Select a mesh."); return };
             ui.small("A shape key is a deformed copy of the mesh; it exports as a glTF morph target.");
             let n = scene.obj(id).unwrap().morphs.len(); let mut del = None; let mut changed = false;
-            for i in 0..n { let o = scene.obj_mut(id).unwrap(); let m = &mut o.morphs[i]; ui.horizontal_wrapped(|ui| { changed |= ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed(); changed |= ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
+            for i in 0..n { let o = scene.obj_mut(id).unwrap(); let m = &mut o.morphs[i]; ui.horizontal_wrapped(|ui| { changed |= ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(70.0)).changed(); changed |= ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0)).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } }); }
             if let Some(i) = del { scene.obj_mut(id).unwrap().morphs.remove(i); changed = true; }
             if ui.button("+ New shape key (copy of mesh)").clicked() { let o = scene.obj_mut(id).unwrap(); let v = o.mesh.verts.clone(); let name = format!("Key{}", o.morphs.len() + 1); o.morphs.push(Morph { name, weight: 0.0, verts: v }); changed = true; self.set_mode(scene, Mode::Vertex); ui.ctx().request_repaint(); }
             if changed { scene.touch(); self.commit(scene, "shape keys"); }

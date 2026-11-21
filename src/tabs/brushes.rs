@@ -237,7 +237,7 @@ impl Tab for Brushes {
             theme::section(ui, "My brushes");
             let mut add = None; let mut del = None; let list: Vec<(std::path::PathBuf, String)> = self.saved().iter().map(|(p, b)| (p.clone(), b.name.clone())).collect();
             if list.is_empty() { ui.label(egui::RichText::new("Brushes you keep with \"Save to My brushes\" wait here for any set").small().color(theme::BONE3)); }
-            for (k, (p, n)) in list.iter().enumerate() { ui.horizontal(|ui| { if ui.small_button("+").on_hover_text("Add to this set").clicked() { add = Some(k); } ui.label(n); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Remove from My brushes").clicked() { del = Some(p.clone()); } }); }); }
+            for (k, (p, n)) in list.iter().enumerate() { ui.horizontal(|ui| { if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() { add = Some(k); } ui.label(n); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() { del = Some(p.clone()); } }); }); }
             if let Some(k) = add { let mut b = self.saved()[k].1.clone(); b.uuid = model::new_uuid(); self.set.push(b); self.info.cur = self.set.len() - 1; }
             if let Some(p) = del { let _ = std::fs::remove_file(p); self.saved = None; }
         }); }));

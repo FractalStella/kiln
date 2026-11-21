@@ -457,7 +457,7 @@ impl Paint {
             let pal = self.palette.clone(); let room = (ui.available_width() - 520.0).max(80.0);
             egui::ScrollArea::horizontal().id_salt("paint_pal_scroll").max_width(room).auto_shrink([true, true]).show(ui, |ui| { let (p, rem) = Self::swatches(ui, &pal, true, false, 18.0); if let Some((n, c)) = p { self.set_color(n, c); } if let Some(i) = rem { self.palette.remove(i); } });
             if pal.is_empty() { ui.label(egui::RichText::new("Empty palette").color(crate::theme::BONE3)); }
-            if ui.small_button("+").on_hover_text("Add the primary colour to the palette").clicked() && !self.palette.contains(&self.c1) { self.palette.push(self.c1); }
+            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked() && !self.palette.contains(&self.c1) { self.palette.push(self.c1); }
             egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
             crate::theme::more_menu(ui, "Palette", |ui| {
                 if ui.button("Import palette…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); ui.close(); }

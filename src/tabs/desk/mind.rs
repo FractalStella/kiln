@@ -120,9 +120,9 @@ impl Mind {
         // zoom + minimap
         let zr = Rect::from_min_size(self.canvas.right_bottom() - vec2(212.0, 46.0), vec2(200.0, 34.0));
         egui::Area::new(egui::Id::unique("mind_zoom")).fixed_pos(zr.min).order(egui::Order::Middle).show(ui.ctx(), |ui| theme::bar_card().show(ui, |ui| ui.horizontal(|ui| {
-            let c = self.canvas.center(); if ui.small_button("−").on_hover_text("Zoom out").clicked() { self.zoom_at(c, 1.0 / 1.25); }
+            let c = self.canvas.center(); if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out").clicked() { self.zoom_at(c, 1.0 / 1.25); }
             if ui.button(format!("{:.0}%", self.zoom * 100.0)).on_hover_text("Back to 100%").clicked() { let f = 1.0 / self.zoom; self.zoom_at(c, f); }
-            if ui.small_button("+").on_hover_text("Zoom in").clicked() { self.zoom_at(c, 1.25); }
+            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in").clicked() { self.zoom_at(c, 1.25); }
             if ui.small_button("⛶").on_hover_text("Fit everything (Shift+1)").clicked() { self.todo.push("fit"); }
             if ui.add(egui::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() { self.minimap = !self.minimap; }
             let frames: Vec<(u32, String)> = self.doc.objs.iter().filter(|o| o.kind == Kind::Frame).map(|o| (o.id, if o.text.is_empty() { "Frame".into() } else { o.text.clone() })).collect();
@@ -329,8 +329,8 @@ impl Tab for Mind {
         self.textures(&ctx);
         let mut rt: Vec<&'static str> = vec![];
         theme::top_bar(ui, "mind", |ui| {
-            if ui.add(egui::Button::new("↶").min_size(vec2(28.0, 26.0))).on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
-            if ui.add(egui::Button::new("↷").min_size(vec2(28.0, 26.0))).on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
+            if crate::theme::icon_btn(ui, "undo", "").on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
+            if crate::theme::icon_btn(ui, "redo", "").on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
             ui.label(egui::RichText::new(match self.tool { Tool::Connect => "Drag from one thing to another", Tool::Pen | Tool::Marker => "Draw on the board", Tool::Eraser => "Rub over pen strokes", Tool::Hand => "Drag to move around", Tool::Select => "Double-click empty space for a sticky · Tab adds a child", _ => "Click or drag on the board" }).color(theme::BONE3));
         }, |ui| {
             let r = theme::primary_button(ui, "export", "Export", "PNG picture, SVG, or the mind map as a Markdown outline");

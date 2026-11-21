@@ -487,7 +487,7 @@ impl Library {
                 if ui.button("Delete folder (assets become unfiled)").clicked() { del = Some(f.clone()); ui.close(); } });
         }
         ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("New folder").desired_width(ui.available_width() - 34.0));
-            if ui.button("+").on_hover_text("Create the folder; selected assets move into it").clicked() { let f = self.new_folder.trim().trim_matches('/').to_string(); if !f.is_empty() { self.folders.push(f.clone()); let keys: Vec<Key> = self.sel.iter().copied().collect(); let ff = f.clone(); self.edit_meta(&keys, move |m| m.folder = ff.clone()); self.new_folder.clear(); } } });
+            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Create the folder; selected assets move into it").clicked() { let f = self.new_folder.trim().trim_matches('/').to_string(); if !f.is_empty() { self.folders.push(f.clone()); let keys: Vec<Key> = self.sel.iter().copied().collect(); let ff = f.clone(); self.edit_meta(&keys, move |m| m.folder = ff.clone()); self.new_folder.clear(); } } });
         if let Some(v) = set { self.filter.folder = v; self.refilter(); }
         if let Some((f, keys)) = drop_to { let n = keys.len(); self.edit_meta(&keys, move |m| m.folder = f.clone()); self.status = format!("Moved {n} asset{}", if n == 1 { "" } else { "s" }); }
         if let Some(f) = del { self.folders.retain(|x| !in_folder(x, &f)); for m in self.meta.values_mut() { if in_folder(&m.folder, &f) { m.folder.clear(); } } if self.filter.folder.as_ref() == Some(&f) { self.filter.folder = None; } self.dirty = true; }
@@ -516,7 +516,7 @@ impl Library {
         ui.horizontal_wrapped(|ui| { ui.label("category"); if self.cat_buf.is_empty() || ui.memory(|m| !m.has_focus(egui::Id::unique("lib_cat"))) { self.cat_buf = it.category.clone(); }
             let r = ui.add(egui::TextEdit::singleline(&mut self.cat_buf).id(egui::Id::unique("lib_cat")).hint_text("e.g. Characters, UI, Ambience").desired_width(ui.available_width() - 34.0));
             let mut cats: Vec<String> = self.items.iter().map(|i| i.category.clone()).filter(|c| !c.is_empty()).collect(); cats.sort(); cats.dedup(); let mut pick = None;
-            ui.menu_button("▾", |ui| { if cats.is_empty() { ui.weak("no categories yet"); } for c in &cats { if ui.button(c.as_str()).clicked() { pick = Some(c.clone()); ui.close(); } } if ui.button("(none)").clicked() { pick = Some(String::new()); ui.close(); } });
+            crate::theme::icon_menu(ui, "down", "", |ui| { if cats.is_empty() { ui.weak("no categories yet"); } for c in &cats { if ui.button(c.as_str()).clicked() { pick = Some(c.clone()); ui.close(); } } if ui.button("(none)").clicked() { pick = Some(String::new()); ui.close(); } });
             if r.lost_focus() { pick = Some(self.cat_buf.trim().to_string()); }
             if let Some(c) = pick { self.cat_buf = c.clone(); self.edit_meta(&keys, move |m| m.category = c.clone()); } });
         ui.horizontal_wrapped(|ui| { ui.label("tags"); let mut rm = None; for t in &it.tags { if ui.small_button(format!("#{t} ✕")).on_hover_text("remove tag").clicked() { rm = Some(t.clone()); } }

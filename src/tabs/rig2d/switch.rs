@@ -79,8 +79,8 @@ impl Rig2d {
             if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() { pick = Some(i); } } });
         if let Some(i) = pick { self.set_switch(id, i); }
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(cur > 0, egui::Button::new("<").small()).on_hover_text("Move the shown option earlier in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur - 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
-            if ui.add_enabled(cur + 1 < states.len(), egui::Button::new(">").small()).on_hover_text("Move the shown option later in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur + 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if crate::theme::icon_btn_if(ui, cur > 0, "left", "").on_hover_text("Move the shown option earlier in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur - 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if crate::theme::icon_btn_if(ui, cur + 1 < states.len(), "right", "").on_hover_text("Move the shown option later in the list").clicked() { if let Some(d) = self.doc.as_mut() { d.move_state(id, cur, cur + 1); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             if let Some(&sid) = states.get(cur) { let mut nm = names[cur].clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name")); if r.changed() { if let Some(d) = self.doc.as_mut() { d.nodes[sid].name = nm; } } if r.lost_focus() { self.commit(); } }
         });
         ui.horizontal_wrapped(|ui| {

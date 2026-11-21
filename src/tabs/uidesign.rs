@@ -335,7 +335,7 @@ impl UiDesign {
         ui.set_min_width(220.0); ui.label(egui::RichText::new("Show the screen at").color(theme::BONE3));
         for (name, w, h) in SIZE_PRESETS { let mut on = self.doc.sizes.contains(&[w, h]); if ui.checkbox(&mut on, format!("{name}  {w}x{h}")).changed() { if on { self.doc.sizes.push([w, h]); } else { self.doc.sizes.retain(|s| *s != [w, h]); } } }
         let custom: Vec<[f32; 2]> = self.doc.sizes.iter().copied().filter(|s| !SIZE_PRESETS.iter().any(|p| p.1 == s[0] && p.2 == s[1])).collect();
-        if !custom.is_empty() { ui.separator(); for c in custom { ui.horizontal(|ui| { ui.label(format!("{}x{}", c[0], c[1])); if ui.small_button("✕").on_hover_text("Remove").clicked() { self.doc.sizes.retain(|s| *s != c); } }); } }
+        if !custom.is_empty() { ui.separator(); for c in custom { ui.horizontal(|ui| { ui.label(format!("{}x{}", c[0], c[1])); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() { self.doc.sizes.retain(|s| *s != c); } }); } }
         ui.separator();
         ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.custom[0]).range(160.0..=7680.0)); ui.label("x"); ui.add(theme::drag_value(&mut self.custom[1]).range(160.0..=7680.0));
             if ui.button("Add").on_hover_text("Add this window size").clicked() { let c = [self.custom[0].round(), self.custom[1].round()]; if !self.doc.sizes.contains(&c) { self.doc.sizes.push(c); } } });

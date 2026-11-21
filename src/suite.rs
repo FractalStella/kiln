@@ -43,7 +43,7 @@ pub const MODULES: &[Module] = &[
 pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "uidesign", "scenes", "library"];
 
 /// Can this module run here: compiled in (and not a separate file in this build), or loaded from its module file?
-pub fn built(id: &str) -> bool { (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
+pub fn built(id: &str) -> bool { let id = base_id(id); (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
         "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
@@ -51,7 +51,15 @@ fn compiled(id: &str) -> bool {
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }
 }
-pub fn module(id: &str) -> Option<&'static Module> { MODULES.iter().find(|m| m.id == id) }
+pub fn module(id: &str) -> Option<&'static Module> { MODULES.iter().find(|m| m.id == id).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied())) }
+/// Extra tabs of one module (a second Rig, a third...): each is a module of its own with an id like "rig:2" (see `Shell::new_instance`).
+static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new(Vec::new());
+pub fn register_instance(m: &'static Module) { if let Ok(mut v) = INSTANCES.lock() { if !v.iter().any(|x| x.id == m.id) { v.push(m); } } }
+/// The module an id belongs to ("rig:2" -> "rig").
+pub fn base_id(id: &str) -> &str { id.split(':').next().unwrap_or(id) }
+pub fn is_instance(id: &str) -> bool { id.contains(':') }
+/// Modules whose workspace keeps all its state to itself, so several can be open at once.
+pub fn multi(id: &str) -> bool { matches!(base_id(id), "rig") }
 
 /// The module open in the window right now (`None` on the wall). Set by the shell when the user opens a module or goes back.
 static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);

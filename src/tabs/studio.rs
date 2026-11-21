@@ -446,7 +446,7 @@ impl Studio {
                     let w = ui.available_width();
                     ui.horizontal(|ui| { ui.checkbox(&mut f.on, "").on_hover_text("On / off");
                         kit::label_w(ui, (w - 110.0).max(40.0), RichText::new(f.kind.label()).strong().color(if f.on { BONE } else { BONE3 })).on_hover_text(f.kind.help());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Remove").clicked() { act = Some((i, 0)); } if ui.small_button("▼").on_hover_text("Move down").clicked() { act = Some((i, 1)); } if ui.small_button("▲").on_hover_text("Move up").clicked() { act = Some((i, -1)); } }); });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() { act = Some((i, 0)); } if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() { act = Some((i, 1)); } if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() { act = Some((i, -1)); } }); });
                     if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.horizontal(|ui| { kit::label_w(ui, 86.0, RichText::new(p.name).small().color(BONE2));
                         ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0); ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() { String::new() } else { format!(" {}", p.unit) })); }); }
                         if f.kind == FxKind::Denoise { ui.horizontal_wrapped(|ui| { ui.label(RichText::new(if !f.profile.is_empty() { "profile: learned" } else if has_room { "profile: room tone" } else { "profile: auto-guess" }).small().color(BONE3));
@@ -547,7 +547,7 @@ impl Studio {
                     let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
                     ui.painter().rect_filled(r, 5.0, if on { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::INK2 } else { Color32::TRANSPARENT });
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-                    if row.small_button("▶").on_hover_text("play").clicked() { play = Some(*id); }
+                    if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }
                     if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { GOLD } else { BONE3 })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
                     kit::label_w(&mut row, 260.0, RichText::new(name).color(BONE));
                     row.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(BONE2));

@@ -183,7 +183,8 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             ui.menu_button("+ Add effect", |ui| { if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) { if fxui::add_menu(ui, s).is_some() { app.dirty = true; } } });
             edit_stack(app, ui, id); keys_strip(app, ui, id);
             ui.weak("Applied to this layer's pixels before compositing (clipped to the layer rectangle - for shadows / glows use an effect layer).");
-        } else { ui.weak("Pick a stack from the Shaders tab (Screen FX stacks or 3D shaders converted to 2D)."); }
+        } else { ui.horizontal_wrapped(|ui| { let mut tmp = FxStack::new("Layer effects"); let mut added = false; crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| { added = fxui::add_menu(ui, &mut tmp).is_some(); }); ui.weak("Add an effect, or pick a saved stack above.");
+            if added { if let Some(d) = app.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } app.dirty = true; app.commit(); } }); }
     });
 }
 

@@ -146,12 +146,14 @@ impl Rig2d {
         let n_fx0 = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(0, |l| l.fx.len()); let has_stack = self.doc.as_ref().is_some_and(|d| d.fx.layer_stacks.contains_key(&id));
         let n = n_fx0 + has_stack as usize;
         if !chrome::sec(ui, "lfx", &if n > 0 { format!("Effects  ·  {n}") } else { "Effects".to_string() }, n > 0) { return; }
-        ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.dirty = true; self.commit(); ui.close(); } } } });
+        let mut shader_added = false;
+        ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.dirty = true; self.commit(); ui.close(); } } }  ui.separator(); ui.label(RichText::new("Shader effects (sweat, glow, rays...)").small().weak()); let mut tmp = self.doc.as_ref().and_then(|d| d.fx.layer_stacks.get(&id).cloned()).unwrap_or_else(|| crate::screenfx::FxStack::new("Layer effects")); if crate::screenfx::ui::add_menu(ui, &mut tmp).is_some() { if let Some(d) = self.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } shader_added = true; } });
+        if shader_added { bump_rev(); self.dirty = true; self.commit(); }
         if n_fx0 > 0 && !self.show_anim() { ui.label(RichText::new("Effects play while the animation plays (Space) or in Animate mode.").small().color(theme::BONE3)); }
         let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
         for i in 0..n_fx0 {
             let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break }; let fx = &mut l.fx[i]; let Some(def) = fx_def(&fx.ty) else { continue };
-            egui::Frame::group(ui.style()).show(ui, |ui| {
+            crate::theme::group().show(ui, |ui| {
                 ui.horizontal(|ui| { let on = ui.checkbox(&mut fx.on, "").changed(); changed |= on; committed |= on; ui.label(RichText::new(def.label).strong().color(theme::EMBER_HI)).on_hover_text(def.desc);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "delete", false, "Remove effect", "", "").clicked() { remove = Some(i); } }); });
                 for p in def.params {

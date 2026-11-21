@@ -53,27 +53,27 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
     for idx in 0..n {
         let it = &mut stack.items[idx]; let Some(t) = it.template() else { continue };
         let uid = it.uid;
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        crate::theme::group().show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() { changed = true; released = true; }
                 { let mut rel = false; key_ui(ui, anim, uid, "on", it.on as u32 as f32, &mut rel, None); if rel { released = true; } }
                 let is_open = open == Some(uid);
-                if ui.add(egui::Label::new(RichText::new(format!("{} {}", if is_open { "v" } else { ">" }, t.label)).strong().color(if it.on { ACC } else { Color32::GRAY })).sense(egui::Sense::click())).on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" })).clicked() { open = if is_open { None } else { Some(uid) }; }
+                if crate::theme::disclosure(ui, is_open, RichText::new(t.label).strong().color(if it.on { crate::theme::BONE } else { crate::theme::BONE3 })).on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" })).clicked() { open = if is_open { None } else { Some(uid) }; }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("x").on_hover_text("remove").clicked() { remove = Some(idx); }
-                    if ui.add_enabled(idx + 1 < n, egui::Button::new("v").small()).on_hover_text("move down").clicked() { mv = Some((idx, 1)); }
-                    if ui.add_enabled(idx > 0, egui::Button::new("^").small()).on_hover_text("move up").clicked() { mv = Some((idx, -1)); }
+                    if crate::theme::icon_btn(ui, "close", "").on_hover_text("remove").clicked() { remove = Some(idx); }
+                    if crate::theme::icon_btn_if(ui, idx + 1 < n, "down", "").on_hover_text("move down").clicked() { mv = Some((idx, 1)); }
+                    if crate::theme::icon_btn_if(ui, idx > 0, "up", "").on_hover_text("move up").clicked() { mv = Some((idx, -1)); }
                 });
             });
             if open == Some(uid) { ui.scope(|ui| {
-                ui.label(RichText::new(t.desc).small().weak());
+                ui.add_space(2.0); ui.label(RichText::new(t.desc).small().color(crate::theme::BONE3)); ui.add_space(4.0);
                 let mut row = |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
                     ui.horizontal(|ui| {
                         let r = ui.add(crate::theme::slider(v, min..=max).text(label).max_decimals(3)); if r.changed() { *ch = true; } if r.drag_stopped() || (r.changed() && !r.dragged()) { *rel = true; }
                         key_ui(ui, anim, uid, key, *v, rel, Some(&r));
                     });
                 };
-                let mut amount = it.amount; row(ui, "amount", "amount", &mut amount, 0.0, 1.0, &mut changed, &mut released); it.amount = amount;
+                let mut amount = it.amount; row(ui, "Mix", "amount", &mut amount, 0.0, 1.0, &mut changed, &mut released); it.amount = amount;
                 for p in t.params {
                     match p.kind {
                         PKind::Float => { let mut v = it.param(p.key); let b = v; row(ui, p.label, p.key, &mut v, p.min, p.max, &mut changed, &mut released); if v != b { it.params.insert(p.key.into(), v); } }

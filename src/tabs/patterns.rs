@@ -810,7 +810,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                 if !d.custom.is_empty() { ui.label(egui::RichText::new("Your palettes").small().weak());
                     for (k, (nm, cols)) in d.custom.iter().enumerate() { if !q.is_empty() && !nm.to_lowercase().contains(&q) { continue; }
-                        ui.horizontal(|ui| { ui.add_sized([110.0, 14.0], egui::Label::new(egui::RichText::new(nm).small()).truncate()); if swatch_strip(ui, cols, 170.0).clicked() { pick = Some(cols.clone()); } if ui.small_button("x").on_hover_text("Delete this palette").clicked() { del = Some(k); } }); }
+                        ui.horizontal(|ui| { ui.add_sized([110.0, 14.0], egui::Label::new(egui::RichText::new(nm).small()).truncate()); if swatch_strip(ui, cols, 170.0).clicked() { pick = Some(cols.clone()); } if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this palette").clicked() { del = Some(k); } }); }
                     ui.separator(); }
                 for (i, (nm, hx)) in defs::PALETTES.iter().enumerate() { if !q.is_empty() && !nm.to_lowercase().contains(&q) { continue; }
                     let cols: Vec<[u8; 3]> = hx.iter().map(|h| defs::hex_rgb(h)).collect();

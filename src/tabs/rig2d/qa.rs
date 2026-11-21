@@ -66,7 +66,7 @@ impl Rig2d {
             egui::Frame::popup(ui.style()).stroke(Stroke::new(1.0, theme::EMBER)).show(ui, |ui| { ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(msg).color(theme::BONE));
                 if let Some(m) = switch { if ui.button(if m == Mode::Setup { "Switch to Setup" } else { "Switch to Animate" }).clicked() { go = Some(m); } }
-                if self.qa.reparent.is_none() && ui.small_button("x").clicked() { close = true; }
+                if self.qa.reparent.is_none() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { close = true; }
             }); });
         });
         if let Some(m) = go { self.set_mode(m); self.qa.nudge = None; } if close { self.qa.nudge = None; }

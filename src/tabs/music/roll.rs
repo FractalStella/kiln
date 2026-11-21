@@ -25,7 +25,7 @@ pub fn toolbar(ui: &mut egui::Ui, st: &mut RollUi, song: &Song) {
         for (t, l) in [(Tool::Pen, "Pen"), (Tool::Select, "Select"), (Tool::Erase, "Erase")] { if ui.selectable_label(st.tool == t, l).clicked() { st.tool = t; } }
         ui.label(egui::RichText::new("snap").small().weak());
         egui::ComboBox::from_id_salt("rollsnap").width(100.0).selected_text(SNAPS.iter().find(|s| (s.0 - st.snap).abs() < 1e-4).map_or("Off", |s| s.1)).show_ui(ui, |ui| { for (v, l) in SNAPS { if ui.selectable_label((v - st.snap).abs() < 1e-4, l).clicked() { st.snap = v; } } });
-        if ui.small_button("-").clicked() { st.ppb = (st.ppb / 1.25).max(8.0); } if ui.small_button("+").clicked() { st.ppb = (st.ppb * 1.25).min(240.0); } if ui.small_button("Fit").clicked() { st.fit = true; }
+        if crate::theme::icon_btn(ui, "minus", "Less").clicked() { st.ppb = (st.ppb / 1.25).max(8.0); } if crate::theme::icon_btn(ui, "plus", "Add").clicked() { st.ppb = (st.ppb * 1.25).min(240.0); } if ui.small_button("Fit").clicked() { st.fit = true; }
         ui.add_space(8.0); let ti = st.track.min(r.tracks.len().saturating_sub(1));
         if let Some(t) = r.tracks.get(ti) { let (rc, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover()); ui.painter().rect_filled(rc, 2.0, TRACK_COLORS[ti % 8]); ui.label(&t.name); }
         ui.label(egui::RichText::new("click = note, drag edge = length, right-click = delete, Shift+drag ruler = loop, Ctrl+wheel = zoom").small().weak());

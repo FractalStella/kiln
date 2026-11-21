@@ -178,7 +178,7 @@ impl Music {
             let insts: Vec<(String, String)> = self.d.instruments.iter().map(|i| (i.id.clone(), i.name.clone())).collect(); let rec_on = self.arr.rec.as_ref().is_some_and(|r| r.1 == ti);
             let song = &mut self.d.songs[si]; let tm = &mut song.roll.as_mut().unwrap().tracks[ti];
             child.horizontal(|ui| { ui.add_space(4.0); let te = ui.add(egui::TextEdit::singleline(&mut tm.name).desired_width(78.0)); if te.lost_focus() { commit = true; } mute_solo(ui, &mut tm.mix, &mut commit);
-                if ui.small_button("✕").on_hover_text("delete track").clicked() { del = Some(ti); } });
+                if crate::theme::icon_btn(ui, "close", "").on_hover_text("delete track").clicked() { del = Some(ti); } });
             child.horizontal(|ui| { ui.add_space(4.0);
                 if tm.audio { if ui.add(egui::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on { Color32::WHITE } else { DANGER })).fill(if rec_on { DANGER } else { WELL }).small()).on_hover_text("Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)").clicked() { rec_click = Some(ti); }
                     let mut v = tm.mix.vol; if ui.add(crate::theme::slider(&mut v, 0.0..=1.2).show_value(false)).on_hover_text("volume").changed() { tm.mix.vol = v; commit = true; } }

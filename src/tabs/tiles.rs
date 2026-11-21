@@ -366,7 +366,7 @@ impl Tiles {
                 let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 2.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); }
                 let resp = resp.on_hover_text("Click to draw with it, right-click to remove"); if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } } }); });
             if let Some(k) = drop { self.map.palette.remove(k); }
-            if ui.small_button("+").on_hover_text("Add the drawing colour to the palette").clicked() && !self.map.palette.contains(&self.color) { self.map.palette.push(self.color); }
+            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the drawing colour to the palette").clicked() && !self.map.palette.contains(&self.color) { self.map.palette.push(self.color); }
             egui::ComboBox::from_id_salt("tiles_palset").selected_text("Palettes").width(84.0).show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.map.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); } }
                 if ui.selectable_label(false, "From this tileset").on_hover_text("The colours already used in the sheet (up to 32)").clicked() { if let Some(s) = self.sheets.get(self.set) { let mut v: Vec<[u8; 4]> = vec![]; for p in s.rgba.chunks_exact(4) { if p[3] > 0 && v.len() < 32 { let c = [p[0], p[1], p[2], 255]; if !v.contains(&c) { v.push(c); } } } if !v.is_empty() { self.map.palette = v; } } } });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

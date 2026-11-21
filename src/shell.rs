@@ -172,6 +172,8 @@ pub struct Shell {
     crashed: Option<(usize, String)>,
     /// modules in their own window, in the order they were popped out
     popped: Vec<Popped>,
+    /// extra tabs of a module ("rig:2"...): their workspace indices in `tabs`, and closed ones kept for reuse
+    inst_tabs: HashMap<&'static str, Vec<usize>>, inst_free: Vec<&'static Module>,
     /// generic undo for tabs that opt in (`Tab::shell_undo`): per tab (current snapshot + hash, undo stack, redo stack)
     sundo: HashMap<usize, ShellUndo>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
@@ -214,7 +216,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
-            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], sundo: HashMap::new() };
+            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
         // start on the wall, in the module asked for (`--module`, `--tab`, tests), or in the one that owns the file given
@@ -227,8 +229,22 @@ impl Shell {
 
     // ------------------------------------------------------------------ modules
     /// The workspaces of a module, as indices into `tabs`.
-    fn tabs_of(&self, m: &Module) -> Vec<usize> { m.tabs.iter().filter_map(|t| self.tabs.iter().position(|x| x.id() == *t)).collect() }
+    fn tabs_of(&self, m: &Module) -> Vec<usize> { if let Some(v) = self.inst_tabs.get(m.id) { return v.clone(); } m.tabs.iter().filter_map(|t| self.tabs.iter().position(|x| x.id() == *t)).collect() }
     /// The workspaces of the module on screen (none on the wall).
+    /// Another tab of module `m` (Rig 2, Rig 3...) with a workspace of its own, opened next to the others of its kind.
+    fn new_instance(&mut self, m: &'static Module) {
+        let base = suite::module(suite::base_id(m.id)).unwrap_or(m);
+        let inst = match self.inst_free.pop() { Some(i) if suite::base_id(i.id) == base.id => i, other => { if let Some(o) = other { self.inst_free.push(o); }
+            let n = (2..).find(|k| suite::module(&format!("{}:{k}", base.id)).is_none()).unwrap_or(2);
+            let id: &'static str = Box::leak(format!("{}:{n}", base.id).into_boxed_str()); let title: &'static str = Box::leak(format!("{} {n}", base.title).into_boxed_str());
+            let inst: &'static Module = Box::leak(Box::new(Module { id, title, group: base.group, tagline: base.tagline, blurb: base.blurb, tabs: base.tabs, ext: base.ext }));
+            suite::register_instance(inst);
+            let idx: Vec<usize> = base.tabs.iter().map(|t| { self.tabs.push(make_tab_id(t, &self.gpu, &self.rs)); self.tab_fp.push(0); self.tabs.len() - 1 }).collect();
+            self.inst_tabs.insert(id, idx); inst } };
+        // next to the last tab of the same module
+        let at = self.open.iter().rposition(|o| suite::base_id(o.id) == base.id).map_or(self.open.len(), |k| k + 1); if !self.open.iter().any(|o| o.id == inst.id) { self.open.insert(at, inst); }
+        self.switch_to(Some(inst));
+    }
     fn scope(&self) -> Vec<usize> { self.module.map(|m| self.tabs_of(m)).unwrap_or_default() }
     fn ensure_built(&mut self, m: &Module) { for i in self.tabs_of(m) { if self.tabs[i].placeholder() { self.tabs[i] = make_tab(i, &self.gpu, &self.rs); } } }
     /// Open a module (or go back to the wall with `None`). The module being left keeps its document; the one being opened gets its own
@@ -238,7 +254,7 @@ impl Shell {
         if let Some(old) = self.module { self.docs.insert(old.id, ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched }); }
         self.module = m; suite::set_current(m); self.crashed = None; self.palette = None; self.dirty_shown = false;
         let Some(m) = m else { self.project_path = None; self.baseline = None; self.baseline_frame = u64::MAX; return };
-        if !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); }
+        if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); }
         if !self.open.iter().any(|o| o.id == m.id) { self.open.push(m); }
         self.ensure_built(m);
         match self.docs.remove(m.id) {
@@ -291,7 +307,8 @@ impl Shell {
     /// else to whichever workspace can take it.
     fn open_file(&mut self, p: PathBuf, ctx: &egui::Context) {
         if !suite::is_project(&p) { self.open_path(p); return; }
-        let target = suite::module_for(&p).or(self.module).or_else(|| legacy_owner(&p, &self.prefs.wall));
+        // the tab on screen keeps it when it is the same module (so a second Rig tab opens the rig itself, not in the first one)
+        let target = suite::module_for(&p).map(|m| match self.module { Some(c) if suite::base_id(c.id) == m.id => c, _ => m }).or(self.module).or_else(|| legacy_owner(&p, &self.prefs.wall));
         match target { Some(m) => { self.switch_to(Some(m)); self.request(Act::Open(p), ctx); } None => notify(Level::Warn, format!("Nothing in {} belongs to a module Kiln knows", p.display())) }
     }
     /// Download a module's file (if this build keeps it separate and it is not loaded yet); `then_open` opens it when it arrives.
@@ -416,7 +433,7 @@ impl Shell {
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) { let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied(); self.switch_to(next); }
                 self.open.retain(|o| o.id != id); self.docs.remove(id); self.popped.retain(|p| p.m.id != id);
-                if let Some(m) = suite::module(id) { let idx = self.tabs_of(m); self.reset_tabs(&idx); }
+                if let Some(m) = suite::module(id) { let idx = self.tabs_of(m); self.reset_tabs(&idx); if suite::is_instance(id) && !self.inst_free.iter().any(|x| x.id == id) { self.inst_free.push(m); } }
             }
         }
     }
@@ -434,7 +451,7 @@ impl Shell {
         let owners: Vec<&'static Module> = suite::MODULES.iter().filter(|m| suite::built(m.id) && m.tabs.iter().any(|t| all.keys().any(|k| k.starts_with(&format!("{t}/"))))).collect();
         self.shared.reset(); crate::sfx::bank().reset(); crate::sfx::bank().load_entries(&all); self.load_shared(&all, true);
         for m in &owners { self.ensure_built(m); let idx = self.tabs_of(m); self.reset_tabs(&idx); self.load_tabs(&idx, &all);
-            if !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); } if !self.open.iter().any(|o| o.id == m.id) { self.open.push(m); }
+            if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); } if !self.open.iter().any(|o| o.id == m.id) { self.open.push(m); }
             self.docs.insert(m.id, ModDoc { path: None, baseline: Some(0), baseline_frame: u64::MAX, cur: idx.first().copied().unwrap_or(0), touched: true }); }
         self.switch_to(back); true
     }
@@ -637,7 +654,7 @@ impl Shell {
             if !maxed && !full { if let Some(r) = v.inner_rect { self.prefs.size = Some([r.width(), r.height()]); } if let Some(r) = v.outer_rect { self.prefs.pos = Some([r.min.x, r.min.y]); } }
             if let Some(m) = v.monitor_size { self.prefs.monitor = Some([m.x, m.y]); } });
         if self.module.is_some() { self.prefs.tab = Some(self.tabs[self.cur].id().to_string()); }
-        self.prefs.open_tabs = self.open.iter().map(|m| m.id.to_string()).collect();
+        self.prefs.open_tabs = self.open.iter().filter(|m| !suite::is_instance(m.id)).map(|m| m.id.to_string()).collect();
         self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
             match self.prefs.save(&dir) { Ok(_) => self.prefs_saved = self.prefs.clone(), Err(e) => if !self.prefs_warned { self.prefs_warned = true; notify(Level::Warn, format!("Could not save preferences: {e}")); } }
@@ -659,7 +676,7 @@ impl Shell {
     /// its x (or Ctrl+W, or a middle click) closes it.
     fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty(); let (mut go, mut close): (Option<Option<&'static Module>>, Option<&'static str>) = (None, None);
-        let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
+        let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None); let mut newtab: Option<&'static Module> = None;
         let ctx = ui.ctx().clone(); crate::unity::set_engine(self.prefs.engine);
         egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(ui, |ui| {
             let full = ui.max_rect(); theme::heat_lines(ui, full, 0.5); let p = ui.painter().clone();
@@ -702,6 +719,7 @@ impl Shell {
                 let resp = resp.on_hover_text(m.blurb);
                 resp.context_menu(|ui| { if popped.is_some() { if ui.button("Focus window").clicked() { pop = Some(m); ui.close(); } if ui.button("Dock back").clicked() { dock = Some(m.id); ui.close(); } }
                     else if ui.add(egui::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() { pop = Some(m); ui.close(); }
+                    if suite::multi(m.id) && ui.button(format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title))).on_hover_text("Another tab of this module, to work on two files at once").clicked() { newtab = Some(m); ui.close(); }
                     ui.separator(); if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() { close = Some(m.id); ui.close(); } });
                 if xb.clicked() || resp.middle_clicked() { close = Some(m.id); } else if resp.clicked() && !busy { go = Some(Some(m)); }
             }
@@ -731,6 +749,7 @@ impl Shell {
         if let Some(id) = close { if !busy { self.request(Act::CloseTab(id), ui.ctx()); } }
         if let Some(t) = go { self.switch_to(t); }
         if let Some(m) = pop { if !busy { self.pop_out(m, &ctx); } }
+        if let Some(m) = newtab { if !busy { self.new_instance(m); } }
         if let Some(id) = dock { self.dock(id, !busy); }
     }
     fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {

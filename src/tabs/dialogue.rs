@@ -323,7 +323,7 @@ impl DialogueTab {
                     let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 162.0).clamp(46.0, 140.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                     egui::ComboBox::from_id_salt(("vty", i)).width(48.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
                     ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width(42.0).hint_text("default")).changed();
-                    if ui.small_button("x").clicked() { del = Some(i); }
+                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); }
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
                 if ui.small_button("+ Variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
@@ -335,7 +335,7 @@ impl DialogueTab {
                 for (i, f) in self.d.functions.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
                     let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(100.0).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                     let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(90.0).hint_text("args, comma")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
-                    if ui.small_button("x").clicked() { del = Some(i); }
+                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); }
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if ui.small_button("+ Function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
@@ -441,7 +441,7 @@ impl DialogueTab {
             Ty::Choice => {
                 let mut del = None;
                 for (i, o) in n.options.iter_mut().enumerate() { ui.group(|ui| {
-                    ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if ui.small_button("x").clicked() { del = Some(i); } });
+                    ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } });
                     ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)");
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
@@ -474,7 +474,7 @@ impl DialogueTab {
             }
             Ty::Random => {
                 let mut del = None;
-                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if ui.small_button("x").clicked() { del = Some(i); } }); }
+                for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } }); }
                 if let Some(i) = del { n.outs.remove(i); structural = true; }
                 if ui.small_button("+ Branch").clicked() { n.outs.push(Out::default()); structural = true; }
             }

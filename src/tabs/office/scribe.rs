@@ -126,15 +126,15 @@ impl Scribe {
             if ed.find.focus { r.request_focus(); ed.find.focus = false; }
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { let back = ui.input(|i| i.modifiers.shift); ed.find_next(back); r.request_focus(); }
             ui.label(RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::BONE3));
-            if ui.small_button("▲").on_hover_text("Previous (Shift+Enter)").clicked() { ed.find_next(true); }
-            if ui.small_button("▼").on_hover_text("Next (Enter)").clicked() { ed.find_next(false); }
+            if crate::theme::icon_btn(ui, "up", "").on_hover_text("Previous (Shift+Enter)").clicked() { ed.find_next(true); }
+            if crate::theme::icon_btn(ui, "down", "").on_hover_text("Next (Enter)").clicked() { ed.find_next(false); }
             ui.checkbox(&mut ed.find.case, "Match case");
             if ed.find.replace {
                 ui.add_space(8.0); ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
                 if ui.button("Replace").clicked() { ed.replace_one(); }
                 if ui.button("Replace all").clicked() { let k = ed.replace_all(); notify(Level::Info, format!("Replaced {k}")); }
             } else if ui.small_button("Replace…").clicked() { ed.find.replace = true; }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("✕").on_hover_text("Close (Esc)").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { ed.find.open = false; ed.want_focus = true; } });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { ed.find.open = false; ed.want_focus = true; } });
         }); });
     }
 

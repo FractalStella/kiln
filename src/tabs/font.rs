@@ -518,7 +518,7 @@ impl FontTab {
             ui.horizontal_wrapped(|ui| { for (i, l) in self.doc.ligs.iter().enumerate() {
                 let done = self.masks.contains_key(&l.cp);
                 if ui.selectable_label(self.sel == l.cp, egui::RichText::new(&l.seq).color(if done { theme::BONE } else { theme::BONE3 })).on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }).clicked() { self.sel = l.cp; self.view = View::Draw; }
-                if ui.small_button("×").on_hover_text("Remove this ligature and its drawing").clicked() { drop = Some(i); }
+                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove this ligature and its drawing").clicked() { drop = Some(i); }
                 ui.add_space(4.0);
             } });
             if let Some(i) = drop { let l = self.doc.ligs.remove(i); if self.masks.contains_key(&l.cp) { self.checkpoint(&[l.cp]); self.set_mask(l.cp, None); } }

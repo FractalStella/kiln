@@ -17,13 +17,13 @@ struct Doc { reports: Vec<Report>, next: u32, next_shot: u32 }
 struct Shot { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 
 pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>, /** 0 open (New, Confirmed), 1 closed (Fixed, Won't fix), 2 all */ open_f: u8,
-    /** quick capture line, pictures pasted into it, focus request */ quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)> }
+    /** quick capture line, pictures pasted into it, focus request */ quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>, /** kanban board instead of the list */ board: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Playtest::fresh()) }
 fn today() -> String { let (y, m, d) = crate::tabs::desk::today(); format!("{y:04}-{m:02}-{d:02}") }
 fn sev_col(s: u8) -> Color32 { [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)] }
 
 impl Playtest {
-    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0, quick: String::new(), quick_shots: vec![], focus_quick: false, flash: None } }
+    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0, quick: String::new(), quick_shots: vec![], focus_quick: false, flash: None, board: false } }
     fn cur(&mut self) -> Option<&mut Report> { let id = self.sel?; self.doc.reports.iter_mut().find(|r| r.id == id) }
     fn shown(&self) -> Vec<usize> {
         let f = self.filter.trim().to_lowercase();
@@ -72,59 +72,10 @@ impl Playtest {
             _ => {}
         }
     }
-    fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.shots.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("pt_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
-}
-/// Parses a quick-capture line: `!high` severity (any prefix of Low/Normal/High/Blocker), `#bug #feedback #idea #crash` kind
-/// (other `#words` become tags), `@name` tester, `v0.4.2` build; the rest is the title. Missing parts come from `last`.
-fn quick_parse(line: &str, last: Option<&Report>) -> Report {
-    let mut r = Report { status: 0, ..Report::default() }; if let Some(l) = last { r.kind = l.kind; r.severity = l.severity; r.build = l.build.clone(); r.tester = l.tester.clone(); }
-    let mut words = vec![];
-    for w in line.split_whitespace() {
-        let lw = w.to_lowercase(); let rest = lw.get(1..).unwrap_or("");
-        if let Some(i) = (w.starts_with('!') && !rest.is_empty()).then(|| SEVERITY.iter().position(|s| s.to_lowercase().starts_with(rest))).flatten() { r.severity = i as u8; }
-        else if w.starts_with('#') && !rest.is_empty() { match KINDS.iter().position(|k| rest.len() >= 3 && k.to_lowercase().starts_with(rest)) { Some(i) => r.kind = i as u8, None => if !r.tags.iter().any(|t| *t == w[1..]) { r.tags.push(w[1..].to_string()); } } }
-        else if w.starts_with('@') && w.len() > 1 { r.tester = w[1..].to_string(); }
-        else if lw.len() > 1 && lw.starts_with('v') && lw[1..].starts_with(|c: char| c.is_ascii_digit()) && lw[1..].chars().all(|c| c.is_ascii_digit() || c == '.') { r.build = w[1..].to_string(); }
-        else { words.push(w); }
-    }
-    r.title = words.join(" "); r
-}
 
-impl Tab for Playtest {
-    fn id(&self) -> &'static str { "playtest" }
-    fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        let r = |id: u32, t: &str, kind: u8, sev: u8, st: u8, tester: &str, steps: &str| Report { id, title: t.into(), kind, severity: sev, status: st, build: "0.4.2".into(), tester: tester.into(), steps: steps.into(), date: "2026-11-12".into(), ..Report::default() };
-        self.doc.reports = vec![r(1, "Choice timer keeps running in the menu", 0, 2, 0, "Rae", "1. Reach the storm choice\n2. Open the menu\n3. The timer runs out behind it"), r(2, "Mira's blink loops twice on chapter start", 0, 1, 1, "Rae", "Load chapter 3 from the gallery"),
-            r(3, "Text box covers the bar sign", 1, 0, 0, "Dee", "Bar scene, evening"), r(4, "Want a skip-seen-text option", 2, 1, 0, "Dee", ""), r(5, "Footsteps too loud on carpet", 1, 1, 2, "Kit", "Bedroom, walk to the window")];
-        self.doc.next = 6; self.sel = Some(1);
-    }
-    fn title(&self) -> &'static str { "PLAYTEST" }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone();
-        if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } }
-        // top bar (GitHub Issues / Linear): Open / Closed / All with counts, search and filters on the left; New report (the one primary) right-most
-        let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
-        theme::top_bar(ui, "playtest", |ui| {
-            let (o, c, a) = (format!("Open {open}"), format!("Closed {}", all - open), format!("All {all}"));
-            theme::segmented(ui, &mut self.open_f, &[(0, o.as_str(), "New and confirmed reports"), (1, c.as_str(), "Fixed and won't-fix reports"), (2, a.as_str(), "Every report")]);
-            ui.add_space(4.0); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
-            egui::ComboBox::from_id_salt("pt_kind").width(96.0).selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.kind_f, None, "Any kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.kind_f, Some(i as u8), *k); } });
-            egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } });
-        }, |ui| {
-            if theme::primary_button(ui, "plus", "New report", "A new report with the full form. For speed, type in \"Report a bug…\" (N) and press Enter").clicked() { self.todo.push("new"); }
-            theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
-            let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
-        });
-        if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
-        // keyboard: N (nothing focused) or Ctrl+Shift+B jumps to quick capture
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
-        let quick_id = egui::Id::unique("pt_quick");
-        let quick_on = ctx.memory(|m| m.has_focus(quick_id));
-        let pasted: Vec<(u32, u32, Vec<u8>)> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(im) = e { Some((im.size[0] as u32, im.size[1] as u32, im.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect())) } else { None }).collect());
-        let nothing_focused = ctx.memory(|m| m.focused().is_none());
-        for (w, h, px) in pasted { if quick_on || (nothing_focused && self.sel.is_none()) { self.quick_shots.push((w, h, px)); self.focus_quick = true; } else if nothing_focused { self.add_shot(w, h, px); } }
-        egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+    /// The "Report a bug…" line with its preview of what Enter adds.
+    fn quick_ui(&mut self, ui: &mut egui::Ui, quick_id: egui::Id) {
+        ui.vertical(|ui| {
             // quick capture (Linear / GitHub quick add): type, Enter, next
             let te = egui::TextEdit::singleline(&mut self.quick).id(quick_id).hint_text("Report a bug…").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6));
             let resp = ui.add(te).on_hover_text("Type what happened and press Enter: it is added as an open report.\n!high / !blocker / !low = severity · #bug #idea #feedback #crash = kind · other #words = tags · @name = tester · v0.4.2 = build\nPaste a picture (Ctrl+V) to attach it · N or Ctrl+Shift+B jumps here · Esc clears");
@@ -137,20 +88,11 @@ impl Tab for Playtest {
                 if !self.quick_shots.is_empty() { bits.push(format!("{} picture{}", self.quick_shots.len(), if self.quick_shots.len() == 1 { "" } else { "s" })); }
                 ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Enter adds: {}", bits.join(" · "))).small().color(sev_col(r.severity).linear_multiply(1.0))); });
             }
-            ui.add_space(4.0);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Type one in \"Report a bug…\" above and press Enter." } else { "No report matches the filters." }).color(theme::BONE3)); }
-                for k in shown { let r = &self.doc.reports[k]; let on = self.sel == Some(r.id);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click()); let p = ui.painter();
-                    let glow = self.flash.filter(|(f, _)| *f == r.id).map(|(_, t)| (1.0 - (ui.input(|i| i.time) - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0); if glow > 0.0 { ui.ctx().request_repaint(); }
-                    p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); if glow > 0.0 { p.rect_stroke(rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); } p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
-                    let clip = p.with_clip_rect(rect.shrink(4.0)); clip.text(rect.min + vec2(14.0, 16.0), egui::Align2::LEFT_CENTER, if r.title.is_empty() { "Untitled" } else { &r.title }, egui::FontId::new(14.0, theme::semibold()), if r.status >= 2 { theme::BONE3 } else { theme::BONE });
-                    clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>(), egui::FontId::proportional(12.0), theme::BONE3);
-                    if resp.clicked() { self.sel = Some(r.id); } ui.add_space(4.0); }
-            });
-        }));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
-            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report on the left, or add one.").color(theme::BONE3)); }); return };
+        });
+    }
+    /// The open report: title, steps, notes, screenshots and its properties.
+    fn detail(&mut self, ui: &mut egui::Ui) {
+            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.board { "Click a card to open it." } else { "Pick a report on the left, or add one." }).color(theme::BONE3)); }); return };
             let shots = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.shots.clone()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(r) = self.cur() else { return }; let lab = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).color(theme::BONE2)); };
@@ -187,7 +129,113 @@ impl Tab for Playtest {
                 if let Some(a) = act { self.todo.push(a); } if view.is_some() { self.view = view; }
                 if let Some(s) = drop { if let Some(r) = self.cur() { r.shots.retain(|x| *x != s); } self.shots.remove(&s); }
             });
+            }
+    /// Kanban: a column per status (New, Confirmed, Fixed, Won't fix); drag a card to another column to change its status, click it to open it.
+    fn board_ui(&mut self, ui: &mut egui::Ui) {
+        let keep = self.open_f; self.open_f = 2; let st = self.status_f.take(); let shown = self.shown(); self.open_f = keep; self.status_f = st;
+        let gap = 10.0; let colw = ((ui.available_width() - gap * 3.0) / 4.0).max(180.0); let mut moved: Option<(u32, u8)> = None; let mut pick = None; let now = ui.input(|i| i.time);
+        egui::ScrollArea::horizontal().id_salt("pt_board").auto_shrink([false, false]).show(ui, |ui| { ui.horizontal_top(|ui| { ui.spacing_mut().item_spacing.x = gap;
+            for col in 0..4u8 { ui.vertical(|ui| { ui.set_width(colw);
+                let ids: Vec<usize> = shown.iter().copied().filter(|k| self.doc.reports[*k].status == col).collect();
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(STATUS[col as usize]).font(egui::FontId::new(14.0, theme::semibold())).color(if col >= 2 { theme::BONE2 } else { theme::BONE })); ui.label(egui::RichText::new(ids.len().to_string()).color(theme::BONE3)); });
+                ui.add_space(4.0);
+                let frame = egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(8));
+                let (_, dropped) = ui.dnd_drop_zone::<u32, ()>(frame, |ui| { ui.set_min_size(vec2(colw - 16.0, (ui.available_height() - 16.0).max(240.0)));
+                    egui::ScrollArea::vertical().id_salt(("pt_col", col)).auto_shrink([false, false]).show(ui, |ui| {
+                        if ids.is_empty() { ui.label(egui::RichText::new("Drop a card here").small().color(theme::BONE3)); }
+                        for k in ids { let r = &self.doc.reports[k]; let (rid, on) = (r.id, self.sel == Some(r.id));
+                            let title = if r.title.is_empty() { "Untitled".to_string() } else { r.title.clone() };
+                            let meta = format!("{} · {}{}{}", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], if r.tester.is_empty() { String::new() } else { format!(" · @{}", r.tester) }, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) });
+                            let tags = r.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "); let sev = sev_col(r.severity); let glow = self.flash.filter(|(f, _)| *f == rid).map(|(_, t)| (1.0 - (now - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0);
+                            let resp = ui.dnd_drag_source(egui::Id::new(("pt_card", rid)), rid, |ui| {
+                                egui::Frame::new().fill(if on { theme::CARD_SEL } else { theme::INK2 }).corner_radius(6.0).inner_margin(egui::Margin { left: 14, right: 10, top: 8, bottom: 8 }).show(ui, |ui| { ui.set_width(colw - 40.0);
+                                    let top = ui.min_rect().min; ui.painter().rect_filled(Rect::from_min_size(top + vec2(-8.0, 2.0), vec2(3.0, 34.0)), 1.5, sev);
+                                    ui.add(egui::Label::new(egui::RichText::new(&title).font(egui::FontId::new(14.0, theme::semibold())).color(if col >= 2 { theme::BONE3 } else { theme::BONE })).wrap());
+                                    ui.label(egui::RichText::new(meta).small().color(theme::BONE3));
+                                    if !tags.is_empty() { ui.label(egui::RichText::new(tags).small().color(theme::BONE2)); } }) }).response;
+                            if glow > 0.0 { ui.painter().rect_stroke(resp.rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); ui.ctx().request_repaint(); }
+                            let resp = ui.interact(resp.rect, egui::Id::new(("pt_cardc", rid)), egui::Sense::click()); if resp.clicked() { pick = Some(rid); }
+                            ui.add_space(6.0); }
+                    }); });
+                if let Some(id) = dropped { moved = Some((*id, col)); }
+            }); }
+        }); });
+        if let Some((id, col)) = moved { if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.status = col; } }
+        if let Some(id) = pick { self.sel = Some(id); }
+    }
+    fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.shots.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("pt_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
+}
+/// Parses a quick-capture line: `!high` severity (any prefix of Low/Normal/High/Blocker), `#bug #feedback #idea #crash` kind
+/// (other `#words` become tags), `@name` tester, `v0.4.2` build; the rest is the title. Missing parts come from `last`.
+fn quick_parse(line: &str, last: Option<&Report>) -> Report {
+    let mut r = Report { status: 0, ..Report::default() }; if let Some(l) = last { r.kind = l.kind; r.severity = l.severity; r.build = l.build.clone(); r.tester = l.tester.clone(); }
+    let mut words = vec![];
+    for w in line.split_whitespace() {
+        let lw = w.to_lowercase(); let rest = lw.get(1..).unwrap_or("");
+        if let Some(i) = (w.starts_with('!') && !rest.is_empty()).then(|| SEVERITY.iter().position(|s| s.to_lowercase().starts_with(rest))).flatten() { r.severity = i as u8; }
+        else if w.starts_with('#') && !rest.is_empty() { match KINDS.iter().position(|k| rest.len() >= 3 && k.to_lowercase().starts_with(rest)) { Some(i) => r.kind = i as u8, None => if !r.tags.iter().any(|t| *t == w[1..]) { r.tags.push(w[1..].to_string()); } } }
+        else if w.starts_with('@') && w.len() > 1 { r.tester = w[1..].to_string(); }
+        else if lw.len() > 1 && lw.starts_with('v') && lw[1..].starts_with(|c: char| c.is_ascii_digit()) && lw[1..].chars().all(|c| c.is_ascii_digit() || c == '.') { r.build = w[1..].to_string(); }
+        else { words.push(w); }
+    }
+    r.title = words.join(" "); r
+}
+
+impl Tab for Playtest {
+    fn id(&self) -> &'static str { "playtest" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let r = |id: u32, t: &str, kind: u8, sev: u8, st: u8, tester: &str, steps: &str| Report { id, title: t.into(), kind, severity: sev, status: st, build: "0.4.2".into(), tester: tester.into(), steps: steps.into(), date: "2026-11-12".into(), ..Report::default() };
+        self.doc.reports = vec![r(1, "Choice timer keeps running in the menu", 0, 2, 0, "Rae", "1. Reach the storm choice\n2. Open the menu\n3. The timer runs out behind it"), r(2, "Mira's blink loops twice on chapter start", 0, 1, 1, "Rae", "Load chapter 3 from the gallery"),
+            r(3, "Text box covers the bar sign", 1, 0, 0, "Dee", "Bar scene, evening"), r(4, "Want a skip-seen-text option", 2, 1, 0, "Dee", ""), r(5, "Footsteps too loud on carpet", 1, 1, 2, "Kit", "Bedroom, walk to the window")];
+        self.doc.next = 6; self.sel = Some(1); if crate::dev_env("KILN_SHOT_STEP").is_ok_and(|s| s == "board") { self.board = true; }
+    }
+    fn title(&self) -> &'static str { "PLAYTEST" }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone();
+        if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } }
+        // top bar (GitHub Issues / Linear): Open / Closed / All with counts, search and filters on the left; New report (the one primary) right-most
+        let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
+        theme::top_bar(ui, "playtest", |ui| {
+            let (o, c, a) = (format!("Open {open}"), format!("Closed {}", all - open), format!("All {all}"));
+            theme::segmented(ui, &mut self.board, &[(false, "List", "Reports in a list with the full form beside it"), (true, "Board", "Kanban: a column per status; drag cards between columns")]); ui.add_space(4.0);
+            if !self.board { theme::segmented(ui, &mut self.open_f, &[(0, o.as_str(), "New and confirmed reports"), (1, c.as_str(), "Fixed and won't-fix reports"), (2, a.as_str(), "Every report")]); }
+            ui.add_space(4.0); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
+            egui::ComboBox::from_id_salt("pt_kind").width(96.0).selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.kind_f, None, "Any kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.kind_f, Some(i as u8), *k); } });
+            if !self.board { egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } }); }
+        }, |ui| {
+            if theme::primary_button(ui, "plus", "New report", "A new report with the full form. For speed, type in \"Report a bug…\" (N) and press Enter").clicked() { self.todo.push("new"); }
+            theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
+            let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
         });
+        if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
+        // keyboard: N (nothing focused) or Ctrl+Shift+B jumps to quick capture
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
+        let quick_id = egui::Id::unique("pt_quick");
+        let quick_on = ctx.memory(|m| m.has_focus(quick_id));
+        let pasted: Vec<(u32, u32, Vec<u8>)> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(im) = e { Some((im.size[0] as u32, im.size[1] as u32, im.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect())) } else { None }).collect());
+        let nothing_focused = ctx.memory(|m| m.focused().is_none());
+        for (w, h, px) in pasted { if quick_on || (nothing_focused && self.sel.is_none()) { self.quick_shots.push((w, h, px)); self.focus_quick = true; } else if nothing_focused { self.add_shot(w, h, px); } }
+        if self.board {
+            if self.sel.is_some_and(|id| self.doc.reports.iter().any(|r| r.id == id)) { egui::Panel::right("pt_detail").default_size(470.0).size_range(360.0..=760.0).frame(theme::card()).show(ui, |ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new("Report").color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::icon_btn(ui, "close", "Close the report").clicked() { self.sel = None; } }); }); if self.sel.is_some() { self.detail(ui); } }); }
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| { ui.horizontal(|ui| { ui.set_max_width(520.0); self.quick_ui(ui, quick_id); }); ui.add_space(8.0); self.board_ui(ui); });
+        } else {
+        egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+                self.quick_ui(ui, quick_id);
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Type one in \"Report a bug…\" above and press Enter." } else { "No report matches the filters." }).color(theme::BONE3)); }
+                    for k in shown { let r = &self.doc.reports[k]; let on = self.sel == Some(r.id);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click()); let p = ui.painter();
+                        let glow = self.flash.filter(|(f, _)| *f == r.id).map(|(_, t)| (1.0 - (ui.input(|i| i.time) - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0); if glow > 0.0 { ui.ctx().request_repaint(); }
+                        p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); if glow > 0.0 { p.rect_stroke(rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); } p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
+                        let clip = p.with_clip_rect(rect.shrink(4.0)); clip.text(rect.min + vec2(14.0, 16.0), egui::Align2::LEFT_CENTER, if r.title.is_empty() { "Untitled" } else { &r.title }, egui::FontId::new(14.0, theme::semibold()), if r.status >= 2 { theme::BONE3 } else { theme::BONE });
+                        clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>(), egui::FontId::proportional(12.0), theme::BONE3);
+                        if resp.clicked() { self.sel = Some(r.id); } ui.add_space(4.0); }
+                });
+            }));
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.detail(ui));
+        }
         if let Some(s) = self.view { let mut open = true; if let Some(t) = self.tex(&ctx, s) { egui::Window::new("Screenshot").open(&mut open).resizable(true).default_size([900.0, 560.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } if !open { self.view = None; } }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
