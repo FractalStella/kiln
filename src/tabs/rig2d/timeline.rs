@@ -3,6 +3,26 @@
 use super::{keyops::*, *};
 use crate::theme;
 
+/// Drag-and-drop payload of a row in the clip dropdown (reorders clips).
+#[derive(Clone, Copy)] pub struct ClipDrag(pub u32);
+
+/// Rows of the clip dropdown. The list order is the clip order (timeline, exports): drag a clip above / below another to move it.
+/// Returns the clicked clip and a drop (dragged clip, gap 0..=len it was dropped into).
+pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
+    let (mut pick, mut drop) = (None, None);
+    for (i, (id, n)) in anims.iter().enumerate() { let sel = cur == Some(*id);
+        let r = ui.add_sized([ui.available_width().max(120.0), 20.0], egui::Button::new(n).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to edit this clip. Drag it up or down to change the clip order (also the order of exported clips)");
+        if r.clicked() { pick = Some(*id); ui.close(); }
+        r.dnd_set_drag_payload(ClipDrag(*id));
+        let below = |p: Option<egui::Pos2>| p.is_some_and(|p| p.y > r.rect.center().y);
+        if let Some(d) = r.dnd_hover_payload::<ClipDrag>() { if d.0 != *id { let yy = if below(ui.input(|i| i.pointer.hover_pos())) { r.rect.max.y } else { r.rect.min.y }; ui.painter().line_segment([pos2(r.rect.min.x, yy), pos2(r.rect.max.x, yy)], Stroke::new(2.0, theme::EMBER_HI)); } }
+        if let Some(d) = r.dnd_release_payload::<ClipDrag>() { if d.0 != *id { drop = Some((d.0, i + below(ui.input(|i| i.pointer.interact_pos())) as usize)); } }
+    }
+    (pick, drop)
+}
+/// Where an item at `from` lands when dropped into gap `slot` (0 = before the first, len = after the last).
+pub(super) fn slot_index(from: usize, slot: usize, len: usize) -> usize { if slot > from { slot - 1 } else { slot }.min(len.saturating_sub(1)) }
+
 #[derive(Clone, Debug)]
 pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: bool, base: Vec<KSel> } }
 pub struct Ext {
@@ -49,6 +69,12 @@ impl Rig2d {
         self.status = if n > 0 { format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }) } else { "nothing to loop: select a target with keys (or tick All targets)".into() };
     }
 
+    /// Drop a dragged clip into the gap `slot` of the clip list (0 = before the first clip, len = after the last); one undo step.
+    pub(super) fn drop_clip(&mut self, aid: u32, slot: usize) {
+        let Some(d) = self.doc.as_mut() else { return }; let Some(from) = d.anims.iter().position(|a| a.id == aid) else { return };
+        let to = slot_index(from, slot, d.anims.len()); if to == from { return; }
+        let a = d.anims.remove(from); d.anims.insert(to, a); self.commit(); self.status = format!("clip moved to position {}", to + 1);
+    }
     /// Clip menu: new / duplicate / rename / delete (delete asks first).
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
         if ui.button("New clip").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } ui.close(); }
@@ -93,7 +119,10 @@ impl Rig2d {
         ui.horizontal(|ui| {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
             let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
-            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { for (id, n) in &anims { if ui.selectable_value(&mut self.anim, Some(*id), n).clicked() { self.t = 0.0; self.x.ksel.clear(); self.x.frames.clear(); self.dirty = true; self.refresh_pose(); } } }).response.on_hover_text("The animation clip being edited");
+            let (mut pick, mut drop) = (None, None);
+            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { (pick, drop) = clip_list(ui, &anims, self.anim); }).response.on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+            if let Some(id) = pick { self.anim = Some(id); self.t = 0.0; self.x.ksel.clear(); self.x.frames.clear(); self.dirty = true; self.refresh_pose(); }
+            if let Some((aid, slot)) = drop { self.drop_clip(aid, slot); }
             ui.menu_button("Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
@@ -266,4 +295,32 @@ impl Rig2d {
     }
     /// like `edit_keys` but without committing (used while dragging)
     pub(super) fn edit_keys_quiet(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>)) { let mut sel = std::mem::take(&mut self.x.ksel); if let Some(a) = self.anim_mut() { f(a, &mut sel); } self.x.ksel = sel; bump_rev(); }
+}
+
+#[cfg(test)]
+mod clip_order_tests {
+    use super::*;
+    #[test] fn slot_math() {
+        assert_eq!(slot_index(0, 3, 3), 2); assert_eq!(slot_index(2, 0, 3), 0); assert_eq!(slot_index(1, 1, 3), 1); assert_eq!(slot_index(1, 2, 3), 1); assert_eq!(slot_index(0, 2, 3), 1);
+    }
+    /// Drag the first clip of an open dropdown below the third one in a real (windowless) egui context.
+    #[test] fn drag_in_dropdown() {
+        let ctx = egui::Context::default(); let anims: Vec<(u32, String)> = vec![(1, "one".into()), (2, "two".into()), (3, "three".into())];
+        let mut rows: Vec<egui::Rect> = vec![]; let mut got = None; let mut t = 0.0;
+        let mut frame = |ev: Vec<egui::Event>, rows: &mut Vec<egui::Rect>, got: &mut Option<(u32, usize)>| { t += 0.1;
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), time: Some(t), events: ev, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| { egui::ComboBox::from_id_salt("anim").width(120.0).selected_text("one").show_ui(ui, |ui| { let (_, d) = clip_list(ui, &anims, Some(1)); if d.is_some() { *got = d; }
+                rows.clear(); rows.push(ui.min_rect()); }); }); };
+        let mv = |p: egui::Pos2| egui::Event::PointerMoved(p);
+        let btn = |p: egui::Pos2, pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        // open the dropdown by clicking its button
+        frame(vec![], &mut rows, &mut got); frame(vec![mv(egui::pos2(30.0, 12.0)), btn(egui::pos2(30.0, 12.0), true)], &mut rows, &mut got); frame(vec![btn(egui::pos2(30.0, 12.0), false)], &mut rows, &mut got); frame(vec![], &mut rows, &mut got);
+        let list = *rows.first().expect("dropdown opened"); let row_h = list.height() / 3.0;
+        let a = egui::pos2(list.center().x, list.min.y + row_h * 0.5); let b = egui::pos2(list.center().x, list.min.y + row_h * 2.8);
+        frame(vec![mv(a)], &mut rows, &mut got); frame(vec![btn(a, true)], &mut rows, &mut got);
+        for k in 1..=8 { let p = a + (b - a) * (k as f32 / 8.0); frame(vec![mv(p)], &mut rows, &mut got); }
+        frame(vec![btn(b, false)], &mut rows, &mut got); frame(vec![], &mut rows, &mut got);
+        assert_eq!(got, Some((1, 3)), "dropping clip 1 on the lower half of the third row = gap after it");
+        assert_eq!(slot_index(0, 3, 3), 2);
+    }
 }
