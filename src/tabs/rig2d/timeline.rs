@@ -9,15 +9,23 @@ use crate::theme;
 /// Rows of the clip dropdown. The list order is the clip order (timeline, exports): drag a clip above / below another to move it.
 /// Returns the clicked clip and a drop (dragged clip, gap 0..=len it was dropped into).
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
-    let (mut pick, mut drop) = (None, None);
-    for (i, (id, n)) in anims.iter().enumerate() { let sel = cur == Some(*id);
+    // tracks the drag by hand (the dropdown is a popup: egui's drag-and-drop payloads are unreliable there)
+    let key = egui::Id::unique("rig2d_clip_drag"); let mut held: Option<u32> = ui.data(|d| d.get_temp(key));
+    let (mut pick, mut drop) = (None, None); let mut rects = vec![];
+    for (id, n) in anims { let sel = cur == Some(*id) || held == Some(*id);
         let r = ui.add_sized([ui.available_width().max(120.0), 20.0], egui::Button::new(n).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to edit this clip. Drag it up or down to change the clip order (also the order of exported clips)");
         if r.clicked() { pick = Some(*id); ui.close(); }
-        r.dnd_set_drag_payload(ClipDrag(*id));
-        let below = |p: Option<egui::Pos2>| p.is_some_and(|p| p.y > r.rect.center().y);
-        if let Some(d) = r.dnd_hover_payload::<ClipDrag>() { if d.0 != *id { let yy = if below(ui.input(|i| i.pointer.hover_pos())) { r.rect.max.y } else { r.rect.min.y }; ui.painter().line_segment([pos2(r.rect.min.x, yy), pos2(r.rect.max.x, yy)], Stroke::new(2.0, theme::EMBER_HI)); } }
-        if let Some(d) = r.dnd_release_payload::<ClipDrag>() { if d.0 != *id { drop = Some((d.0, i + below(ui.input(|i| i.pointer.interact_pos())) as usize)); } }
+        if r.drag_started() { held = Some(*id); }
+        rects.push(r.rect);
     }
+    if let Some(h) = held {
+        let (y, down) = ui.input(|i| (i.pointer.latest_pos().map(|p| p.y), i.pointer.primary_down()));
+        let slot = y.map(|y| rects.iter().filter(|r| y > r.center().y).count());
+        if let (Some(slot), Some(first), Some(last)) = (slot, rects.first(), rects.last()) { let yy = if slot == 0 { first.min.y } else { rects[slot - 1].max.y }; ui.painter().line_segment([pos2(first.min.x, yy), pos2(last.max.x, yy)], Stroke::new(2.0, theme::EMBER_HI)); }
+        if !down { if let Some(slot) = slot { drop = Some((h, slot)); } held = None; }
+        ui.ctx().request_repaint();
+    }
+    ui.data_mut(|d| match held { Some(h) => { d.insert_temp(key, h); } None => { d.remove::<u32>(key); } });
     (pick, drop)
 }
 /// Where an item at `from` lands when dropped into gap `slot` (0 = before the first, len = after the last).
@@ -80,7 +88,7 @@ impl Rig2d {
         if ui.button("New clip").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } ui.close(); }
         if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } ui.close(); }
         if let Some(aid) = self.anim { let mut done = false;
-            if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0)); done = r.lost_focus(); }); }
+            if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).vertical_align(egui::Align::Center)); done = r.lost_focus(); }); }
             if done { self.commit(); }
             ui.separator(); if ui.button("Delete clip…").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
     }
@@ -120,7 +128,7 @@ impl Rig2d {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
             let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
             let (mut pick, mut drop) = (None, None);
-            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).show_ui(ui, |ui| { (pick, drop) = clip_list(ui, &anims, self.anim); }).response.on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { (pick, drop) = clip_list(ui, &anims, self.anim); }).response.on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
             if let Some(id) = pick { self.anim = Some(id); self.t = 0.0; self.x.ksel.clear(); self.x.frames.clear(); self.dirty = true; self.refresh_pose(); }
             if let Some((aid, slot)) = drop { self.drop_clip(aid, slot); }
             ui.menu_button("Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
@@ -199,9 +207,9 @@ impl Rig2d {
           let mut tp = self.x.tpan; if theme::scrollbar(ui, "rig_tl_h", hb, false, &mut tp, span / pps, a.length) { self.x.tpan = tp; }
           if max_scroll > 0.0 { let vb = Rect::from_min_max(pos2(rect.max.x - 12.0, rect.min.y + ruler + row_h), pos2(rect.max.x - 2.0, rect.max.y - lane_h - 13.0)); let mut ts = self.x.tl_scroll; if theme::scrollbar(ui, "rig_tl_v", vb, true, &mut ts, vis as f32, rows.len() as f32) { self.x.tl_scroll = ts; } }
           let zr = Rect::from_min_max(pos2(rect.min.x + 2.0, hb.min.y - 3.0), pos2(x0 - 4.0, hb.max.y + 1.0));
-          if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
+          if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.set_clip_rect(zr.intersect(ui.clip_rect())); ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
             let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
-            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
+            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if zr.width() > 80.0 && ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
             if let Some(z) = z { self.x.tzoom = z.clamp(0.2, 80.0); let np = fit * self.x.tzoom; self.x.tpan = (mid - span / np * 0.5).max(0.0); } }); } }
         let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));   // keys, ruler and playhead never cover the row names
         let first = self.x.tl_scroll.round() as usize;
@@ -309,7 +317,7 @@ mod clip_order_tests {
         let mut rows: Vec<egui::Rect> = vec![]; let mut got = None; let mut t = 0.0;
         let mut frame = |ev: Vec<egui::Event>, rows: &mut Vec<egui::Rect>, got: &mut Option<(u32, usize)>| { t += 0.1;
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), time: Some(t), events: ev, ..Default::default() };
-            let _ = ctx.run_ui(input, |ui| { egui::ComboBox::from_id_salt("anim").width(120.0).selected_text("one").show_ui(ui, |ui| { let (_, d) = clip_list(ui, &anims, Some(1)); if d.is_some() { *got = d; }
+            let _ = ctx.run_ui(input, |ui| { egui::ComboBox::from_id_salt("anim").width(120.0).selected_text("one").close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { let (_, d) = clip_list(ui, &anims, Some(1)); if d.is_some() { *got = d; }
                 rows.clear(); rows.push(ui.min_rect()); }); }); };
         let mv = |p: egui::Pos2| egui::Event::PointerMoved(p);
         let btn = |p: egui::Pos2, pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
