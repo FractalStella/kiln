@@ -511,7 +511,7 @@ impl Shell {
         entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
         project::keep_backup(&path);
         match project::write_zip(&path, &entries) {
-            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); if let Some(m) = self.module { self.prefs.add_recent(m.id, &path); } self.project_path = Some(path); self.mark_clean_soon(); self.thumb_at = self.frame + 2; self.poll_autosave(true); if self.dirty_modules().is_empty() { self.remove_own_autosave(); }
+            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); if let Some(m) = self.module { self.prefs.add_recent(m.id, &path); } self.project_path = Some(path); crate::tabs::set_project_path(self.project_path.clone()); self.mark_clean_soon(); self.thumb_at = self.frame + 2; self.poll_autosave(true); if self.dirty_modules().is_empty() { self.remove_own_autosave(); }
                 for i in self.scope() { let mut cx = cx!(self, 0.0); let tab = &mut self.tabs[i]; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() { notify(Level::Error, format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title())); } }
                 true }
             Err(e) => { notify(Level::Error, format!("Save failed: {e}")); false }
@@ -845,6 +845,7 @@ impl eframe::App for Shell {
         if let Some(s) = &self.session { if !s.own.exists() { let _ = std::fs::remove_file(&s.lock_path); } }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::tabs::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone(); let ctx = &ctx;
         self.manage_focus(ctx); self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;

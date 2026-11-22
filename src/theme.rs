@@ -596,7 +596,7 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
 /// (to the top, up, down, to the end). Use it for layer and bone lists.
 pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let key = egui::Id::unique(("scroll_list_want", id));
-    let mut sa = egui::ScrollArea::vertical().id_salt(id).max_height((max_h - 24.0).max(40.0)).auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+    let mut sa = egui::ScrollArea::vertical().id_salt(id).max_height((max_h - 32.0).max(40.0)).auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
     if let Some(w) = ui.data_mut(|d| d.remove_temp::<f32>(key)) { sa = sa.vertical_scroll_offset(w); }
     let out = sa.show(ui, add);
     let (off, maxo) = (out.state.clamped_offset().y, (out.content_size.y - out.inner_rect.height()).max(0.0));

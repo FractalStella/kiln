@@ -116,6 +116,10 @@ impl Level {
 }
 static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
 /// Queue a notification; the shell shows it as a toast (errors stay longer). Callable from any thread.
+static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+/// The file the current project was opened from / saved to (set by the shell), for tabs that remember things per file.
+pub fn project_path() -> Option<std::path::PathBuf> { PROJECT.lock().ok().and_then(|p| p.clone()) }
+pub fn set_project_path(p: Option<std::path::PathBuf>) { if let Ok(mut x) = PROJECT.lock() { *x = p; } }
 pub fn notify(level: Level, msg: impl Into<String>) { let m = msg.into(); if m.trim().is_empty() { return; } if let Ok(mut n) = NOTES.lock() { if n.len() < 64 { n.push((level, m)); } } }
 /// Shell side: drain queued notifications.
 pub fn take_notes() -> Vec<(Level, String)> { NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default() }

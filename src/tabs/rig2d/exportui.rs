@@ -246,10 +246,12 @@ impl Rig2d {
     pub(super) fn record_export(&mut self) {
         let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return }; let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save); let t = super::ext::ExportTo { kind, dest: p.display().to_string(), unity: crate::unity::is_unity(), on_save: on };
-        if d.ext.export_to.as_ref() != Some(&t) { d.ext.export_to = Some(t); self.commit(); }
+        remember_export(&t); if d.ext.export_to.as_ref() != Some(&t) { d.ext.export_to = Some(t); self.commit(); }
     }
     /// Saving the rig: do its last export again, to the same place, without asking.
     pub(super) fn reexport_after_save(&mut self) {
+        // the rig's own record, else the one kept per file (an export done after the last save is not in the file yet)
+        if let Some(d) = self.doc.as_mut() { if d.ext.export_to.is_none() { d.ext.export_to = remembered_export(); } }
         let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
         if self.ex.job.is_some() || self.export_rx.is_some() { return; }
         if matches!(t.kind, 0 | 8) && t.unity != crate::unity::is_unity() { crate::tabs::notify(crate::tabs::Level::Warn, format!("Not re-exported: the last export was for {}, Settings now say {}", if t.unity { "Unity" } else { "Godot" }, crate::unity::name())); return; }
@@ -268,4 +270,16 @@ impl Rig2d {
             Err(mpsc::TryRecvError::Disconnected) => { self.ex.job = None; self.status = "Export stopped unexpectedly".into(); }
         }
     }
+}
+
+/// Last export per project file, kept in Kiln's data folder (rig_exports.json) as soon as an export finishes.
+fn exports_file() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test)).map(|d| d.join("rig_exports.json")) }
+fn remember_export(t: &super::ext::ExportTo) {
+    let (Some(f), Some(p)) = (exports_file(), crate::tabs::project_path()) else { return };
+    let mut m: std::collections::BTreeMap<String, super::ext::ExportTo> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    m.insert(p.display().to_string(), t.clone()); if let Ok(b) = serde_json::to_vec_pretty(&m) { let _ = std::fs::write(f, b); }
+}
+fn remembered_export() -> Option<super::ext::ExportTo> {
+    let (f, p) = (exports_file()?, crate::tabs::project_path()?);
+    let m: std::collections::BTreeMap<String, super::ext::ExportTo> = serde_json::from_slice(&std::fs::read(f).ok()?).ok()?; m.get(&p.display().to_string()).cloned()
 }
