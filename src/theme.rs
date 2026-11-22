@@ -357,7 +357,7 @@ pub fn a_ember(al: u8) -> Color32 { a(EMBER, al) }
 
 /// Square icon button for toolbars. `selected` = ember-tinted pill. Tooltip: title + shortcut, then a one-line description.
 pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let on = ui.is_enabled(); let hot = resp.hovered() && on; let down = resp.is_pointer_button_down_on() && on;
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, title)); let p = ui.painter(); let on = ui.is_enabled(); let hot = resp.hovered() && on; let down = resp.is_pointer_button_down_on() && on;
     if selected { p.rect_filled(rect, 6.0, a(EMBER, 30)); p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside); }
     else if down { p.rect_filled(rect, 6.0, Color32::from_rgb(91, 72, 67)); } else if hot { p.rect_filled(rect, 6.0, INK3); }
     if resp.has_focus() { p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside); }
@@ -368,7 +368,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 /// Icon + text toggle (mode switch, menu buttons). Same look as `tool_button` but wider.
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), BONE); let w = 35.0 + gal.size().x;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click()); let p = ui.painter(); let hot = resp.hovered(); let down = resp.is_pointer_button_down_on();
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click()); resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text)); let p = ui.painter(); let hot = resp.hovered(); let down = resp.is_pointer_button_down_on();
     if selected { p.rect_filled(rect, 6.0, a(EMBER, 30)); p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside); }
     else if down { p.rect_filled(rect, 6.0, Color32::from_rgb(91, 72, 67)); } else if hot { p.rect_filled(rect, 6.0, INK3); }
     if resp.has_focus() { p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside); }
@@ -452,7 +452,7 @@ pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) 
 /// A small square button showing one of Kiln's vector marks (see [`glyph`]): up, down, left, right, close, plus, minus, undo, redo,
 /// play, delete... Use it instead of typing "^", "v", "x", "▲" or "✕" into a button, so every panel's small buttons look the same.
 pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click()); let on = ui.is_enabled(); let hot = resp.hovered() && on;
+    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click()); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip })); let on = ui.is_enabled(); let hot = resp.hovered() && on;
     if ui.is_rect_visible(rect) { let p = ui.painter();
         if resp.is_pointer_button_down_on() && on { p.rect_filled(rect, 5.0, INK2); } else if hot { p.rect_filled(rect, 5.0, INK3); }
         glyph(p, id, rect.center(), if !on { a(BONE3, 90) } else if hot { BONE } else { BONE2 }); }

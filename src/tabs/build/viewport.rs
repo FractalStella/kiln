@@ -481,7 +481,7 @@ impl BuildTab {
         let Some(mut b) = self.block.take() else { return }; let ray = self.ray(rect, p); let depth = if self.block_depth > 0.0 { self.block_depth } else { g * 4.0 };
         if b.phase == 1 && down { if let Some(pt) = ray_plane(ray, b.n * b.d, b.n) { let mut q = Vec3::new(snap(pt.x), snap(pt.y), snap(pt.z)); q[b.ax] = b.p0[b.ax]; b.p1 = q; } }
         if b.phase == 2 { let cd = self.cam.forward(); let side = cd - b.n * cd.dot(b.n); if side.length_squared() > 1e-4 { let side = side.normalize(); if let Some(pt) = ray_plane(ray, b.p1, side) { b.h = snap((pt - b.p1).dot(b.n)); if b.h.abs() < 1e-6 { b.h = g; } } } }
-        if b.phase == 1 && released { let mut dv = b.p1 - b.p0; dv[b.ax] = 0.0; if dv.length() < g * 0.5 { return; } if self.cam.view == ViewName::Persp { b.phase = 2; b.h = depth.min(g * 2.0).max(g); } else { b.h = depth; self.block = Some(b); self.block_commit(scene); return; } }
+        if b.phase == 1 && released { let mut dv = b.p1 - b.p0; dv[b.ax] = 0.0; if dv.length() < g * 0.5 { return; } if self.cam.view == ViewName::Persp { b.phase = 2; b.h = depth.min(g * 2.0).max(g); } else { b.h = if b.room && self.block_depth <= 0.0 { (3.0 / g).round().max(1.0) * g } else { depth }; b.phase = 2; self.block = Some(b); self.block_commit(scene); return; } }
         self.block = Some(b);
     }
     fn block_box(&self, scene: &BuildScene) -> Option<(Vec3, Vec3)> {
