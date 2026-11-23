@@ -184,6 +184,28 @@ pub fn project_axis(c: &Cam3, axis: Vec3) -> (f32, f32, f32) {
     (axis.dot(r), -axis.dot(u), depth)
 }
 
+pub const FIELD_OF_VIEW_DEGREES: f32 = 75.0;
+
+pub fn ground_point(c: &Cam3, view_x: f32, view_y: f32, width: f32, height: f32, ortho: bool, ground_y: f32) -> Vec3 {
+    let ndc_x: f32 = (view_x / width.max(1.0)) * 2.0 - 1.0;
+    let ndc_y: f32 = 1.0 - (view_y / height.max(1.0)) * 2.0;
+    let aspect: f32 = width.max(1.0) / height.max(1.0);
+    let (origin, direction): (Vec3, Vec3) = if ortho {
+        let half_height: f32 = c[2] * 1.53 * 0.5;
+        (eye(c) + right(c) * ndc_x * aspect * half_height + up(c) * ndc_y * half_height, forward(c))
+    } else {
+        let tan_half: f32 = (FIELD_OF_VIEW_DEGREES.to_radians() * 0.5).tan();
+        (eye(c), (right(c) * ndc_x * aspect * tan_half + up(c) * ndc_y * tan_half + forward(c)).normalize_or_zero())
+    };
+    if direction.y.abs() > 1e-4 {
+        let t: f32 = (ground_y - origin.y) / direction.y;
+        if t > 0.0 && t < 5000.0 {
+            return origin + direction * t;
+        }
+    }
+    origin + direction * c[2]
+}
+
 pub struct Mapper {
     pub origin_x: f32,
     pub origin_y: f32,
@@ -286,6 +308,19 @@ mod tests {
         assert!(x > 0.99 && y.abs() < 1e-3 && depth.abs() < 1e-3);
         let (_, up_y, _) = project_axis(&c, Vec3::Y);
         assert!(up_y < -0.99);
+    }
+
+    #[test]
+    fn the_view_centre_hits_the_ground_under_the_target() {
+        let mut c: Cam3 = [0.0, 1.0, 10.0, 3.0, 0.0, -2.0];
+        let hit: Vec3 = ground_point(&c, 500.0, 300.0, 1000.0, 600.0, false, 0.0);
+        assert!((hit - Vec3::new(3.0, 0.0, -2.0)).length() < 1e-3);
+        c[1] = 0.6;
+        let left: Vec3 = ground_point(&c, 100.0, 300.0, 1000.0, 600.0, false, 0.0);
+        let right_side: Vec3 = ground_point(&c, 900.0, 300.0, 1000.0, 600.0, false, 0.0);
+        assert!(right_side.x > left.x);
+        let ortho_hit: Vec3 = ground_point(&c, 500.0, 300.0, 1000.0, 600.0, true, 0.0);
+        assert!(ortho_hit.y.abs() < 1e-3);
     }
 
     #[test]

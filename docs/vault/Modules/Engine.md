@@ -41,3 +41,9 @@ Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start
 
 ## Build the engine from Godot 4.8 (verified 2026-11-23, beta 4)
 `git init kiln-godot-src48 && git fetch --depth 1 origin b070e63b161aa816afac71dcfc9d60859d38f220 && git checkout FETCH_HEAD` (no tag yet), copy `engine-patch/kiln` into `platform/linuxbsd/`, `git apply engine-patch/linuxbsd.patch engine-patch/rd.patch` (both apply cleanly), then the same scons line as above (18 minutes on 18 cores). `KILN_GODOT_BUILD=<bin> ./install.sh` installs it. All four harness scripts pass on 4.8 beta 4 and on 4.7.
+
+## W2 to W5 first pass: Stage chrome, Kinds, Library, play loop (2026-11-23)
+- Code: `kinds.rs` (catalog, families from `assets/engine/classes.txt`, labels, presets), `kind_glyphs.rs` (Kiln stroke icons + the visibility eye), `add_part.rs` (`+ Part` menu, Add a part dialog), `library.rs` (Library tab, globs, thumbnails with a 3-per-frame decode budget, `+ Scene` menu), `traits_card.rs` (Place / Look / Behaviour cards, All traits, reset arrows from the host's `d` default), `stage_drop.rs` (drop at the cursor: ground ray in 3D, page position in 2D, then `set position`), `stage_cmds.rs` (Ctrl+K commands, pause/step), `stage_sync.rs`.
+- Host: `add_kind(parent, class, name, preset)` (presets `new:Class` make resources, new parts are placed where the camera looks, one undo step), `props` returns `d` (default text), `pause`, `step` (exactly one frame), `stats`, play and stop unpause.
+- Keys: Ctrl+N new scene, Ctrl+Space Library, Shift+Space maximise the view, F7 pause, F8 step.
+- Tests: `tools/stage_view_test.sh` now also covers add_kind, defaults, presets, undo, stats, pause, step and resume; unit tests in `kinds`, `library` (globs), `nav` (ground ray).

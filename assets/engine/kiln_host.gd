@@ -232,6 +232,10 @@ func _api_props(a):
 		var item := {"n": p.name, "t": p.type, "h": p.hint, "hs": p.hint_string, "s": _show(v, p.type)}
 		if p.type == TYPE_OBJECT and v is Resource:
 			item["res"] = v.get_class()
+		elif p.type != TYPE_OBJECT:
+			var dflt = ClassDB.class_get_property_default_value(o.get_class(), p.name)
+			if dflt != null:
+				item["d"] = _show(dflt, p.type)
 		out.append(item)
 	return _ok({"props": out, "cls": o.get_class()})
 
@@ -1204,6 +1208,7 @@ func _reload_autoloads():
 		root.add_child(node)
 
 func _api_play(a):
+	paused = false
 	_api_stop(null)
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
@@ -1218,6 +1223,7 @@ func _api_play(a):
 	return _ok()
 
 func _api_stop(_a):
+	paused = false
 	if playing:
 		if current_scene != null:
 			current_scene.queue_free()
@@ -1679,6 +1685,13 @@ func _tick_gizmo2():
 	gizmo2.queue_redraw()
 
 func _process(_delta: float) -> bool:
+	if pause_after:
+		if step_armed:
+			paused = true
+			pause_after = false
+			step_armed = false
+		else:
+			step_armed = true
 	if scene == null or view == null:
 		return false
 	_tick_gizmo2()
@@ -1715,3 +1728,57 @@ func _api_drop(a):
 		_record({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform})
 		moved += 1
 	return _ok({"moved": moved})
+
+var pause_after: bool = false
+var step_armed: bool = false
+
+func _api_pause(a):
+	paused = bool(a[0])
+	pause_after = false
+	step_armed = false
+	return _ok({"paused": paused})
+
+func _api_step(_a):
+	paused = false
+	pause_after = true
+	step_armed = false
+	return _ok()
+
+func _api_stats(_a):
+	var draws: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	var objects: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
+	var nodes: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	return {"fps": int(Engine.get_frames_per_second()), "draw": draws, "objects": objects, "mem": int(OS.get_static_memory_usage()), "nodes": nodes}
+
+func _place_new(n: Node):
+	if n is Node3D and cam3 != null and scene is Node3D:
+		n.global_position = Vector3(snappedf(cam3s["tx"], 0.5), snappedf(cam3s["ty"], 0.5), snappedf(cam3s["tz"], 0.5))
+	elif n is Node2D:
+		var centre: Vector2 = view.canvas_transform.affine_inverse() * (Vector2(size) * 0.5)
+		n.global_position = centre.snapped(Vector2(8, 8))
+
+func _api_add_kind(a):
+	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
+	var cls: String = str(a[1])
+	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls):
+		return _err("Unknown kind " + cls)
+	var n: Node = ClassDB.instantiate(cls)
+	n.name = str(a[2]) if str(a[2]) != "" else cls
+	var preset: Dictionary = {}
+	if a.size() > 3 and a[3] is Dictionary:
+		preset = a[3]
+	for prop in preset:
+		var v = preset[prop]
+		if v is String and v.begins_with("new:"):
+			var rc: String = v.substr(4)
+			if ClassDB.class_exists(rc) and ClassDB.can_instantiate(rc):
+				n.set(prop, ClassDB.instantiate(rc))
+		else:
+			n.set(prop, v)
+	parent.add_child(n, true)
+	n.owner = scene
+	_place_new(n)
+	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(n)})

@@ -59,3 +59,13 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Selected part has an ember outline in 3D; lights, cameras and collision shapes show gizmos; Omni light range shows when selected
 - [ ] 2D scene: grid, rulers, drag from a ruler to make a guide, drop it back on the ruler to delete, View > Clear guides; collision shapes show green
 - [ ] Idle: leave the Stage alone for 10 seconds and watch CPU/GPU use (should be close to nothing); camera moves feel immediate
+
+## W2 to W5 Stage chrome (2026-11-23)
+- [ ] Parts panel: `+ Part` menu by group, `Search every kind...` dialog (cards, search), a Cube/Lamp/Collision part appears where the camera looks and Ctrl+Z removes it
+- [ ] `+ Scene` and Ctrl+N: make a flat scene, a 3D scene and a screen scene; they open ready to use
+- [ ] Library tab (Ctrl+Space): search `*.png`, chips, Grid/List, size slider and Ctrl+scroll, thumbnails appear, right-click Play this scene, drag a picture into the view (lands under the cursor), drag a scene onto a Parts row
+- [ ] Library > Cast and Moments: drag a card into the view
+- [ ] Tree: drag down the eye column to hide several parts, Shift+Space maximises the view and back
+- [ ] Traits: Place / Look / Behaviour cards, the reset arrow appears after changing a value and puts it back, All traits opens the full list and the filter searches it
+- [ ] Play, then Pause (F7), Step (F8), Resume; View > Statistics shows fps and memory
+- [ ] Ctrl+K: type `Stage` to see the Stage commands; Fire button and the bar next to Play

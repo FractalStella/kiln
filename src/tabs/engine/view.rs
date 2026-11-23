@@ -141,6 +141,7 @@ impl Engine {
         if hov && !shift_k && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id)) && ctx.input(|i| i.key_pressed(egui::Key::F)) && !self.sel.is_empty() { let s = self.sel.clone(); self.call("focus", json!([s]), Rk::Focus); }
         self.fly(&ctx, is3d);
         self.view_overlay(ui, &ctx, &resp, scene3, is3d);
+        if !self.playing { if let Some(payload) = resp.dnd_release_payload::<String>() { if let Some(pt) = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.latest_pos())) { let (vx, vy) = to_view(pt); self.drop_asset(payload.as_str(), vx, vy, is3d); } } }
         let _ = acts;
     }
 }

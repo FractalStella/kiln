@@ -51,10 +51,19 @@ position = Vector2(300, 200)
 [node name="Shape" type="CollisionShape2D" parent="Body"]
 shape = SubResource("1")
 TSCN
+printf 'extends Node\nfunc _process(_delta):\n\tprint("TICK")\n' > tick.gd
+cat > p.tscn <<'TSCN'
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tick.gd" id="1"]
+
+[node name="Root" type="Node"]
+script = ExtResource("1")
+TSCN
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
 cd - >/dev/null
 cat > "$W/t.py" <<PY
-import time
+import time, json
 OUT = "$OUT"
 ok = True
 def check(name, cond):
@@ -90,6 +99,20 @@ check("ball rests on the cube", pos == "Vector3(2.5, 0.5, 0)" or pos.startswith(
 call("undo"); pr = call("props", ["Ball", []]); pos = [i["s"] for i in pr["props"] if i.get("n") == "position"][0]
 check("drop is one undo step", pos == "Vector3(2.5, 3, 0)")
 call("open", ["res://t2.tscn"]); call("cam2", [1.0, 0, 0]); shot("i_2d_gizmos"); check("2d collider gizmo is green", count(greenish) > 100)
+call("open", ["res://s.tscn"])
+made = call("add_kind", [".", "MeshInstance3D", "Cube2", {"mesh": "new:BoxMesh"}]); check("add_kind makes a part", made.get("path") == "Cube2")
+pr = call("props", ["Cube2", []]); check("the cube has a box mesh", any(i.get("n") == "mesh" and "BoxMesh" in i.get("s", "") for i in pr["props"]))
+check("properties carry defaults", any(i.get("n") == "position" and i.get("d") == "Vector3(0, 0, 0)" for i in pr["props"]))
+shape = call("add_kind", [".", "CollisionShape3D", "Shape2", {"shape": "new:BoxShape3D"}]); pr = call("props", ["Shape2", []])
+check("presets make resources", any(i.get("n") == "shape" and "BoxShape3D" in i.get("s", "") for i in pr["props"]))
+call("undo"); call("undo"); check("each new part is one undo step", call("props", [".", []]).get("ok") is True and "Cube2" not in json.dumps(call("tree")))
+st = call("stats"); check("stats report fps and memory", "fps" in st and st.get("mem", 0) > 0)
+def ticks(): return sum(1 for l in log if l.strip() == "TICK")
+call("play", ["res://p.tscn"]); pump(1.5); running = ticks(); check("the game runs", running > 3)
+call("pause", [True]); pump(0.6); frozen = ticks(); pump(0.8); check("pause freezes the game", ticks() == frozen)
+call("step"); pump(0.8); check("step runs exactly one frame", ticks() == frozen + 1)
+call("pause", [False]); pump(1.2); check("resume runs again", ticks() > frozen + 4)
+call("stop")
 print("RESULT", "OK" if ok else "FAILED")
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "STAGE|RESULT|LOG:|Error|error|COUNT" ; echo "shots: $OUT"

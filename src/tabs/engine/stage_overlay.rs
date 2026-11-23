@@ -115,6 +115,7 @@ impl Engine {
         menu_ui.menu_button("View  ▾", |ui| {
             ui.checkbox(&mut self.xf.nav.grid, "Grid");
             ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)");
+            ui.checkbox(&mut self.xf.stats, "Statistics (fps, draws, memory)");
             if !is3d {
                 ui.checkbox(&mut self.xf.nav.rulers, "Rulers and guides");
                 if ui.button("Clear guides").clicked() {
@@ -199,6 +200,12 @@ impl Engine {
             "Middle or right drag pans  ·  wheel zooms  ·  drag from a ruler for a guide  ·  F focus"
         };
         painter.text(area.left_bottom() + vec2(14.0, -12.0), egui::Align2::LEFT_BOTTOM, hint, egui::FontId::proportional(11.0), theme::BONE3.gamma_multiply(0.85));
+        if self.xf.stats {
+            let stats: &Value = &self.xf.stats_val;
+            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} parts", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0));
+            painter.text(area.left_bottom() + vec2(14.0, -32.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::monospace(11.0), theme::BONE2);
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
         if let Some(shown) = self.xf.nav.speed_toast {
             if shown.elapsed() < Duration::from_millis(1200) {
                 let text: String = format!("Fly speed {:.2}x", self.xf.nav.fly_speed);

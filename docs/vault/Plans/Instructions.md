@@ -54,6 +54,7 @@ Implement exactly, in `view.rs` and the host:
 - Done when: screenshots at both sizes pass the identity test, every action reachable from Ctrl+K, no `grep -i "node\b"` or `godot` hits in user-facing strings except advanced and file-level text.
 
 ### W3 Parts catalog and Traits cards (P0)
+**Status 2026-11-23: first pass built, see [[Gaps]] W2 to W5 for what is done and left.** Dialogs and menus use Kinds, tree rows use Kind names and Kiln glyphs, Traits are cards, the Library is a bottom tab.
 - One table `kinds.rs`: Kind name, icon, Godot class, default properties, which Traits cards to show, friendly property labels, units, ranges, grouping. Start with the 40 most used Kinds.
 - Traits (inspector): per-Kind designed cards (Transform with scrub fields and unit hints, Look, Physics, Behaviour, Wiring, Cast/Moment binding), chips that collapse to one line, "More" shows the remaining generic Godot properties. Multi-select edits all selected parts.
 - Tree rows: Kind icon + name, no class text, badges for script, instance, heat, lock, hidden. Lock and solo.

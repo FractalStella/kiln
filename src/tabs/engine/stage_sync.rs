@@ -7,6 +7,13 @@ impl Engine {
             return;
         }
         let playing: bool = self.playing;
+        if !playing {
+            self.xf.paused_game = false;
+        }
+        if self.xf.stats && self.xf.stats_at.elapsed() > Duration::from_millis(500) {
+            self.xf.stats_at = Instant::now();
+            self.call("stats", Value::Null, Rk::Stats);
+        }
         if let Some(host) = self.host.as_mut() {
             host.set_live(playing);
         }
