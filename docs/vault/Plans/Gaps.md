@@ -1,0 +1,70 @@
+# Gaps: everything not done yet (full coverage tracker)
+
+The user wants FULL coverage. Rule: whenever something is skipped, deferred, stubbed, untested or only partly done, add a line here the same turn; when it is done, tick it and add the date. Never ship a step without listing what it left out. Status: `[ ]` open · `[x]` done · `[~]` partial. Step = the roadmap step that should close it ([[Engine]]).
+
+## Untested by hand (built and compiled, never used with a real mouse/keyboard)
+- [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
+- [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
+- [ ] Engine audio in Play (sound output never listened to)
+- [ ] No automated tests exist for projects/* or engine/* (only the windowless harness + screenshots)
+
+## R1 Projects (ProjMan port): left out
+- [ ] Merge / rebase / conflict UI (pull is fast-forward only)
+- [ ] SSH remotes (https + token only)
+- [ ] "Log in with GitHub" (OAuth device flow needs a registered app); token is stored in plain text
+- [ ] Per-file staging, diff viewer, stash, amend, revert, tag creation, branch delete/rename
+- [ ] Create/comment on pull requests and issues, review (only list)
+- [ ] GitHub .gitignore templates and licences (only built-in Godot/web ignore)
+- [ ] Bundled steamcmd (Steam upload needs steamcmd installed)
+- [ ] Bundled Godot + export templates for builds (builds use `godot` on PATH and installed templates) -> R2 follow-up
+- [ ] DLsite/Fanza packaging beyond a zip (no mosaic/censor builds, no store metadata)
+- [ ] Patreon posting through its API (only copy-to-clipboard draft)
+- [ ] Project-level editor/tool choice for "Open", per-project settings beyond itch/Steam ids
+- [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
+- [ ] The old Python ProjMan is still installed (retire after hand-testing)
+
+## R2 Engine host: left out
+- [ ] Windows and macOS engine builds (Linux only); CI to build/ship them
+- [ ] C# (.NET) build (module_mono_enabled=no); web export of C# is not in Godot yet
+- [ ] Engine is not bundled in public downloads (170 MB; local install.sh only); licence/credit file shipped next to it (Godot's COPYRIGHT/LICENSE)
+- [ ] Kiln's modules saving straight into res:// of the open project ("assets just appear"): not built
+- [ ] A game that calls change_scene escapes the Play view; multiple windows, popups, OS dialogs from the game
+- [ ] Gamepad, touch, IME/clipboard, mouse capture forwarded to the game
+- [ ] Hot reload of scripts/assets while playing; play with the real project autoload order checked
+- [ ] Switching project needs an engine restart (by design); crash recovery/auto-restart of the host
+- [ ] Vulkan-only (no GL fallback) on machines without Vulkan; headless test on other GPUs untested
+- [ ] Web/Android export from inside Kiln (export templates, signing keys, keystore) not wired
+
+## R3 Editor panels: left out
+- [ ] Rotate and scale gizmos (2D and 3D), snapping, grid/guides/rulers, local/global axes, box select, multi-select and group edits
+- [ ] Copy/paste nodes, group/ungroup, scene tree search/filter, "make root", editable children of instanced scenes, inherited scenes, scene tabs (one scene at a time)
+- [ ] Drag files into the viewport/tree to add them; drag nodes in the viewport to reparent
+- [ ] Control layout tools: anchor presets, container sizing flags, theme editor
+- [ ] 2D: TileMap/TileSet editor, SpriteFrames editor, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
+- [ ] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation
+- [ ] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys)
+- [ ] Inspector: Array/Dictionary/PackedArray editors, NodePath picker, resource picker dialog and resource save/load, flags/layers editors, unit sliders, undo for resource edits inside sub-resources
+- [ ] Node tab: signal connect dialog with method picker/arguments, group manager
+- [ ] Project settings: full tree, Input Map, Autoloads, layer names, plugins, localisation; export presets editor; import dock (per-file import settings)
+- [ ] Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace in files, breakpoints, stepping (R4); documentation browser/help
+- [ ] Debugger: breakpoints, stack, profiler, monitors, network profiler, live edit of the running scene, remote scene editing, error-to-source jump
+- [ ] Editor settings, themes, shortcut editor, layouts, command palette inside the engine
+- [ ] Version control inside the Engine (Projects tab is separate); undo for file operations
+- [ ] Translation/localisation editor; audio bus layout editor; sound preview
+- [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
+- [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
+
+## Roadmap steps not started
+- [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
+- [ ] R4 Language + IDE: two-style language (C#-like/GDScript-like) with convert, compiler to GDScript, IntelliSense, lint, debugger, refactoring, git inside IDE, Visual-Studio-class features
+- [ ] R5 General kits: events/dialogue system, save system, UI runtime, maps + collisions, Cast/Moments/Flow/Ledger/Fire workflow
+- [ ] R6 3D: Model module upgrades, character creator, VRM/glTF/FBX import, posing
+- [ ] R7 Add-ons: VN kit, H-scene player, gacha, store builds with censor modes/content filters, cloud saves + accounts + multiplayer server, localisation tooling
+- [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting
+- [ ] Platforms for games: Web (templates + C# n/a), Windows/Linux/Mac, Android pipelines driven from Kiln
+- [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
+
+## Done (move finished items here with a date)
+- [x] 2026-11-23 R1 core: list, git, GitHub token, clone/pull/push, branches, issues, tasks, builds, itch, zip, Steam files, changelog, templates (untested by hand)
+- [x] 2026-11-23 R2 core: windowless Godot host, frames in Kiln, input, play
+- [x] 2026-11-23 R3 core: scene tree, inspector, viewports + move gizmo, files, scripts, output, animation, debugger, settings

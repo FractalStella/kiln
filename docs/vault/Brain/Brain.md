@@ -12,6 +12,7 @@ Pattern: the "memory bank" (Cline/Roo) plus a dated log, kept small so a session
 | `Log/YYYY-MM.md` | one line per change: date · what · files · version | to answer "when did we change X" | after every change |
 | `../Modules/*.md` | per-module code map, layout, status | before touching a module | when the module changes |
 | `../Plans/*.md` | big plans and specs | when working on that plan | when the plan changes |
+| [[Gaps]] | everything skipped/untested/partial (user wants full coverage) | before declaring a step done | the same turn anything is skipped; tick when done |
 
 Rules
 - Read the index (Kiln.md) and Now.md first; grep before opening code; open line ranges, not whole files.

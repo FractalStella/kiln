@@ -5,6 +5,7 @@ Keep notes short and current: when you change a module, update its note in the s
 
 - [[Brain]] — working memory: Now, Decisions, Gotchas, Why, Log (read Now first)
 - [[Engine]] — plan: Kiln as a full game engine
+- [[Gaps]] — EVERYTHING not done yet (full-coverage tracker): update it whenever something is skipped or finished
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
 - Modules (one note each, with code map, reference app and layout): see `Modules/`
