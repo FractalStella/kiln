@@ -1,6 +1,3 @@
-//! Voice processing for the sound bank: a non-destructive effect chain kept on every sound's `Edit` (so Rig 2D, Animate, the DAW,
-//! the Godot export and the Library all hear the processed sound), plus measurement (peak / RMS / integrated loudness per ITU-R BS.1770).
-//! Everything works offline on a mono buffer; nothing here runs on an audio thread.
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
@@ -51,7 +48,6 @@ impl FxKind {
 }
 
 fn yes() -> bool { true }
-/// One effect of a chain. `p` follows `kind.params()` (missing values use the defaults); `profile` is a learned noise spectrum (Denoise only).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fx { pub kind: FxKind, #[serde(default = "yes")] pub on: bool, #[serde(default)] pub p: Vec<f32>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub profile: Vec<f32> }
 impl Fx {
@@ -61,7 +57,6 @@ impl Fx {
     pub fn fix(&mut self) { let ps = self.kind.params(); self.p.resize(ps.len(), 0.0); for (i, p) in ps.iter().enumerate() { if !self.p[i].is_finite() { self.p[i] = p.def; } self.p[i] = self.p[i].clamp(p.min, p.max); } }
 }
 
-/// Ready-made chains (name, description, chain).
 pub fn presets() -> Vec<(&'static str, &'static str, Vec<Fx>)> {
     use FxKind::*;
     vec![
@@ -99,7 +94,6 @@ pub fn db2a(db: f32) -> f32 { 10f32.powf(db / 20.0) }
 pub fn a2db(a: f32) -> f32 { if a <= 1e-9 { -180.0 } else { 20.0 * a.log10() } }
 pub fn peak(d: &[f32]) -> f32 { d.iter().fold(0f32, |m, x| m.max(x.abs())) }
 
-/// Level report for a clip (what a VA client spec asks about).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stats { pub peak_db: f32, pub rms_db: f32, pub lufs: f32, pub floor_db: f32, pub clipped: usize, pub secs: f32 }
 pub fn stats(d: &[f32], rate: f32) -> Stats {
@@ -110,11 +104,9 @@ pub fn stats(d: &[f32], rate: f32) -> Stats {
     Stats { peak_db: a2db(peak(d)), rms_db: a2db(ms.sqrt() as f32), lufs: lufs(d, rate), floor_db: a2db(floor), clipped: d.iter().filter(|x| x.abs() >= 0.999).count(), secs: d.len() as f32 / rate.max(1.0) }
 }
 
-// ------------------------------------------------------------------ filters
 #[derive(Clone, Copy, Default)]
 pub struct Bq { b0: f32, b1: f32, b2: f32, a1: f32, a2: f32, z1: f32, z2: f32 }
 impl Bq {
-    /// RBJ cookbook. kind: 0 low-pass, 1 high-pass, 2 peak, 3 low shelf, 4 high shelf, 5 band-pass.
     pub fn new(kind: u8, f: f32, q: f32, gain_db: f32, sr: f32) -> Bq {
         let w = 2.0 * PI * f.clamp(5.0, sr * 0.49) / sr; let (s, c) = w.sin_cos(); let al = s / (2.0 * q.max(0.05)); let a = 10f32.powf(gain_db / 40.0); let sq = 2.0 * a.sqrt() * al;
         let (b0, b1, b2, a0, a1, a2) = match kind {
@@ -131,7 +123,6 @@ impl Bq {
 }
 fn coef(ms: f32, sr: f32) -> f32 { (-1.0 / (ms.max(0.01) * 0.001 * sr)).exp() }
 
-/// Integrated loudness (LUFS, ITU-R BS.1770-4: K-weighting, 400 ms blocks, absolute -70 and relative -10 LU gates). Mono.
 pub fn lufs(d: &[f32], sr: f32) -> f32 {
     let mut hs = Bq::new(4, 1681.97, 0.7071, 4.0, sr); let mut hp = Bq::new(1, 38.13, 0.5, 0.0, sr);
     let k: Vec<f32> = d.iter().map(|&x| hp.tick(hs.tick(x))).collect();
@@ -163,7 +154,6 @@ fn comp(d: &mut [f32], sr: f32, thr: f32, ratio: f32, att: f32, rel: f32, makeup
         let o = env_db - thr; let gr = if o <= -knee / 2.0 { 0.0 } else if o >= knee / 2.0 { o * slope } else { slope * (o + knee / 2.0).powi(2) / (2.0 * knee) };
         *x *= db2a(-gr) * mk; }
 }
-/// Look-ahead free brick-wall: per-sample required gain, smoothed backwards (attack) and forwards (release) so it never overshoots.
 pub fn limit(d: &mut [f32], sr: f32, ceil_db: f32, rel_ms: f32) {
     let c = db2a(ceil_db); let n = d.len(); if n == 0 { return; }
     let mut g: Vec<f32> = d.iter().map(|x| if x.abs() > c { c / x.abs() } else { 1.0 }).collect();
@@ -190,7 +180,6 @@ fn trim(d: &mut Vec<f32>, sr: f32, thr_db: f32, pad_ms: f32) {
     for i in 0..f { let k = i as f32 / f as f32; v[i] *= k; v[n - 1 - i] *= k; } *d = v;
 }
 
-// ------------------------------------------------------------------ spectral noise reduction
 const N: usize = 1024; const HOP: usize = 256; pub const BINS: usize = N / 2 + 1;
 fn fft(re: &mut [f32], im: &mut [f32], inv: bool) {
     let n = re.len(); let mut j = 0;
@@ -203,13 +192,11 @@ fn fft(re: &mut [f32], im: &mut [f32], inv: bool) {
 }
 fn hann() -> Vec<f32> { (0..N).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / N as f32).cos()).collect() }
 fn frame_mag(d: &[f32], at: usize, w: &[f32], re: &mut [f32], im: &mut [f32]) { for i in 0..N { re[i] = d.get(at + i).copied().unwrap_or(0.0) * w[i]; im[i] = 0.0; } fft(re, im, false); }
-/// Average magnitude spectrum of a stretch of room tone (what `Denoise` removes).
 pub fn noise_profile(d: &[f32]) -> Vec<f32> {
     let w = hann(); let (mut re, mut im) = (vec![0f32; N], vec![0f32; N]); let mut acc = vec![0f32; BINS]; let mut n = 0;
     let mut at = 0; while at + N <= d.len().max(N) { frame_mag(d, at, &w, &mut re, &mut im); for k in 0..BINS { acc[k] += (re[k] * re[k] + im[k] * im[k]).sqrt(); } n += 1; at += HOP; if d.len() < N { break; } }
     for a in acc.iter_mut() { *a /= n.max(1) as f32; } acc
 }
-/// Guess the noise from the quietest 10 % of frames.
 fn auto_profile(d: &[f32]) -> Vec<f32> {
     let mut e: Vec<(f32, usize)> = vec![]; let mut at = 0; while at + N <= d.len() { e.push((d[at..at + N].iter().map(|x| x * x).sum(), at)); at += HOP; }
     if e.is_empty() { return noise_profile(d); }
@@ -223,9 +210,6 @@ fn denoise(d: &mut Vec<f32>, prof: &[f32], red_db: f32, sens_db: f32, smooth: f3
     let w = hann(); let floor = db2a(-red_db); let k = db2a(sens_db); let n0 = d.len();
     let mut x = vec![0f32; N]; x.extend_from_slice(d); x.resize(x.len() + 2 * N, 0.0);
     let mut out = vec![0f32; x.len()]; let (mut re, mut im) = (vec![0f32; N], vec![0f32; N]); let mut prev = vec![1f32; BINS]; let mut g = vec![1f32; BINS];
-    // the profile is a mean magnitude; noise power is ~4/pi of its square. Per-bin power is smoothed over a few frames before the gain is
-    // chosen (a single frame of noise often spikes well above its mean and would slip through as "musical noise"); rises in power are
-    // followed faster than falls so word onsets stay crisp.
     let mut ps = vec![0f32; BINS]; let nf = 4.0 / std::f32::consts::PI * k * k;
     let mut at = 0; while at + N <= x.len() {
         for i in 0..N { re[i] = x[at + i] * w[i]; im[i] = 0.0; } fft(&mut re, &mut im, false);
@@ -244,7 +228,7 @@ mod tests {
     use super::*;
     fn tone(f: f32, secs: f32, amp: f32, sr: f32) -> Vec<f32> { (0..(secs * sr) as usize).map(|i| (2.0 * PI * f * i as f32 / sr).sin() * amp).collect() }
     #[test] fn loudness_and_norm() {
-        let sr = 48000.0; let mut d = tone(1000.0, 3.0, 0.1, sr); let l0 = lufs(&d, sr); assert!((l0 - (-23.0)).abs() < 1.0, "{l0}");   // 0.1 sine at 1 kHz ~ -23 LUFS
+        let sr = 48000.0; let mut d = tone(1000.0, 3.0, 0.1, sr); let l0 = lufs(&d, sr); assert!((l0 - (-23.0)).abs() < 1.0, "{l0}");
         apply(&mut d, sr, &Fx::with(FxKind::NormLoud, &[-16.0, -1.0])); assert!((lufs(&d, sr) + 16.0).abs() < 0.6); assert!(peak(&d) <= db2a(-1.0) + 1e-4);
         let mut e = tone(200.0, 1.0, 0.3, sr); apply(&mut e, sr, &Fx::new(FxKind::NormPeak)); assert!((peak(&e) - db2a(-1.0)).abs() < 1e-3);
     }

@@ -1,4 +1,3 @@
-//! Offline rendering (rayon across tracks), WAV (with loop points) and Standard MIDI File writers.
 use super::{compile::*, dsp::*, model::*, sfx};
 use std::sync::{atomic::{AtomicU32, Ordering}, Arc};
 
@@ -6,7 +5,6 @@ pub struct RenderOpts { pub sr: u32, pub tail: f64, pub normalize: bool, pub loo
 impl Default for RenderOpts { fn default() -> Self { Self { sr: 44100, tail: 2.0, normalize: true, loop_trim: false } } }
 pub struct Rendered { pub channels: Vec<Vec<f32>>, pub sr: u32, pub loop_: Option<(u32, u32)>, pub seconds: f64 }
 
-/// Render a whole song faster than realtime. Tracks are synthesised in parallel (rayon) block by block, then mixed + effected serially.
 pub fn render_song(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>], o: &RenderOpts, progress: Option<&AtomicU32>) -> Rendered {
     let sr = o.sr as f32; let comp = compile_song(song, insts, rt);
     let mut events = comp.events.clone(); let mut length = comp.length; let (out_start, out_len); let mut loop_info = None;
@@ -41,8 +39,6 @@ pub fn encode_wav(channels: &[Vec<f32>], sr: u32, loop_: Option<(u32, u32)>, bit
     if data_len & 1 == 1 { o.push(0); }
     if let Some((s, e)) = loop_ {
         o.extend(b"smpl"); o.extend(60u32.to_le_bytes());
-        // `e` is the last sample of the loop (inclusive, as the smpl spec has it), but Godot's importer takes the stored end as the
-        // first sample after the loop and would drop one: store one past it (verified in Godot 4.7: AudioStreamWAV.loop_end = stored value)
         let e = (e + 1).min(n as u32);
         for v in [0u32, 0, (1e9 / sr as f64).round() as u32, 60, 0, 0, 0, 1, 0, 0, 0, s, e, 0, 0] { o.extend(v.to_le_bytes()); }
     }
@@ -54,7 +50,6 @@ fn gm_program(inst: Option<&Instrument>) -> u8 {
     let Some(i) = inst else { return 0 };
     (match i.ty { InstType::Pulse => 80, InstType::Tri => 71, InstType::Saw => 81, InstType::Sine => 79, InstType::Noise => 120, InstType::Fm => 98, InstType::Drums => 0, InstType::Sfx => 120, InstType::Sample => 0, InstType::Sf2 => i.p.gm_program }) & 127
 }
-/// Piano-roll song (or tracker converted) -> Standard MIDI File (type 1, 480 PPQ).
 pub fn encode_midi(song: &Song, insts: &[Instrument]) -> Vec<u8> {
     const PPQ: f32 = 480.0;
     let roll = if song.mode == Mode::Tracker && song.tr.is_some() { let mut r = tracker_to_roll(song, insts); r.ts = [4, 4]; r } else { song.roll.clone().unwrap_or(RollData { tracks: vec![], ts: [4, 4], bars: 1, loop_: LoopRegion::default() }) };
@@ -103,7 +98,6 @@ mod tests {
         assert_eq!(go(true), go(false));
     }
     #[test] fn block_size_independent() {
-        // rendering in 64 vs 4096 frame blocks (audio callback sizes) must match: sample-accurate scheduling
         let insts = starter_instruments(); let s = demo_roll(&insts); let r = rt(&insts); let comp = compile_song(&s, &insts, &r);
         let go = |blk: usize| { let sh = Shared::new(); sh.set_mix(&s); let mut p = SongPlayer::new(44100.0, comp.per_track(), comp.length, None, comp.beat_len, sh, &PlayOpts { from: 0.0, looping: false, parallel: false, voices_per_track: 64, block: 4096, tail: 0.0 });
             let mut out = vec![0f32; 4096 * 4]; let mut o = 0; while o < out.len() { let mut r2 = vec![0f32; blk]; p.render(&mut out[o..o + blk], &mut r2); o += blk; } out };
@@ -142,7 +136,6 @@ mod tests {
         assert_eq!(u32::from_le_bytes(w[sm + 8 + 44..sm + 8 + 48].try_into().unwrap()), 10); assert_eq!(u32::from_le_bytes(w[sm + 8 + 48..sm + 8 + 52].try_into().unwrap()), 100);
     }
 
-    // minimal SMF reader for round-trip checks
     fn parse_midi(b: &[u8]) -> (u16, u16, u16, Vec<Vec<(u32, u8, u8, u8)>>) {
         assert_eq!(&b[0..4], b"MThd"); let fmt = u16::from_be_bytes([b[8], b[9]]); let n = u16::from_be_bytes([b[10], b[11]]); let ppq = u16::from_be_bytes([b[12], b[13]]); let mut o = 14; let mut tracks = vec![];
         for _ in 0..n { assert_eq!(&b[o..o + 4], b"MTrk"); let len = u32::from_be_bytes([b[o + 4], b[o + 5], b[o + 6], b[o + 7]]) as usize; o += 8; let end = o + len; let mut t = 0u32; let mut ev = vec![]; let mut run = 0u8;

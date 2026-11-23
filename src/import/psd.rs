@@ -1,4 +1,3 @@
-//! Photoshop (.psd / .psb): layer tree, masks, clipping, blend modes. Channel decode (raw / PackBits / zip) runs on all cores.
 use crate::model::*;
 use anyhow::{anyhow, bail, Result};
 use rayon::prelude::*;
@@ -27,7 +26,7 @@ fn blend_of(key: &[u8]) -> (Blend, bool) {
 
 struct Chan { id: i16, len: usize }
 struct Rec { top: i32, left: i32, bottom: i32, right: i32, chans: Vec<Chan>, blend: [u8; 4], opacity: u8, clipping: bool, hidden: bool, name: String, divider: u32,
-    mask: Option<(i32, i32, i32, i32, u8, u8)> }   // top left bottom right default flags
+    mask: Option<(i32, i32, i32, i32, u8, u8)> }
 
 fn unpack_bits(src: &[u8], dst: &mut [u8]) {
     let (mut i, mut o) = (0, 0);
@@ -37,7 +36,6 @@ fn unpack_bits(src: &[u8], dst: &mut [u8]) {
         else if n != -128 { let c = (1 - n as isize) as usize; let v = *src.get(i).unwrap_or(&0); i += 1; let e = (o + c).min(dst.len()); dst[o..e].fill(v); o += c; }
     }
 }
-/// -> 8-bit plane w*h
 fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Option<Vec<u8>> {
     if w == 0 || h == 0 { return None; }
     let bps = depth / 8; let row = w.checked_mul(bps)?; let total = row.checked_mul(h)?; if total > 1 << 31 || w.checked_mul(h)? > 1 << 29 { return None; }
@@ -77,7 +75,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     if lm_len > 0 {
         let il = r.len(big)?; if il > 0 { info_range = Some((r.p, r.p.saturating_add(il).min(lm_end))); }
         let after = r.p.saturating_add(il); r.p = after.min(lm_end);
-        // global mask info, then tagged blocks (16/32-bit files keep their layers in Lr16 / Lr32)
         if info_range.is_none() && r.p + 4 <= lm_end {
             let gl = r.u32()? as usize; r.p = r.p.saturating_add(gl).min(lm_end);
             while r.p + 12 <= lm_end { let sig = r.take(4)?; if sig != b"8BIM" && sig != b"8B64" { break; } let key = r.take(4)?.to_vec(); let l = r.len(big && matches!(&key[..], b"LMsk" | b"Lr16" | b"Lr32" | b"Layr" | b"Mt16" | b"Mt32" | b"Mtrn" | b"Alph" | b"FMsk" | b"lnk2" | b"FEid" | b"FXid" | b"PxSD"))?; if &key[..] == b"Lr16" || &key[..] == b"Lr32" || &key[..] == b"Layr" { info_range = Some((r.p, r.p.saturating_add(l).min(lm_end))); break; } r.p = r.p.saturating_add(l).saturating_add(l & 1).min(lm_end); }
@@ -90,7 +87,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     let mut recs: Vec<Rec> = Vec::with_capacity(count);
     for _ in 0..count {
         let (top, left, bottom, right) = (r.i32()?, r.i32()?, r.i32()?, r.i32()?);
-        // rectangles come from the file: keep their differences from overflowing / sizing absurd allocations
         if (bottom as i64 - top as i64).unsigned_abs() > 1 << 20 || (right as i64 - left as i64).unsigned_abs() > 1 << 20 { bail!("PSD layer size is not plausible"); }
         let nc = r.u16()? as usize; let mut chans = Vec::new();
         for _ in 0..nc { let id = r.i16()?; let len = r.len(big)?; chans.push(Chan { id, len }); }
@@ -114,7 +110,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         }
         r.p = end; recs.push(rec);
     }
-    // channel data follows the records, layer by layer
     let mut slices: Vec<Vec<(i16, usize, usize)>> = Vec::new(); let mut p = r.p;
     for rec in &recs { let mut v = Vec::new(); for c in &rec.chans { v.push((c.id, p, c.len)); p = p.saturating_add(c.len); } slices.push(v); }
     let dims = |rec: &Rec, id: i16| -> (usize, usize) {
@@ -179,7 +174,6 @@ fn push_mask_front(nodes: &mut [ImpNode], m: &Arc<Mask>) {
     for n in nodes { match n { ImpNode::Layer { masks, .. } => masks.insert(0, m.clone()), ImpNode::Group { children, .. } => push_mask_front(children, m) } }
 }
 
-/// No layer section (flat file): import the merged image as one layer.
 fn flat(buf: &[u8], lm_end: usize, w: u32, h: u32, depth: usize, mode: u16, big: bool, path: &Path) -> Result<ImpDoc> {
     let mut r = R { b: buf, p: lm_end };
     let comp = r.u16()?; let ch = if mode == 1 { 1 } else { 3 }; let rest = buf.get(r.p..).ok_or_else(|| anyhow!("PSD truncated"))?; let (wu, hu) = (w as usize, h as usize);
@@ -190,7 +184,6 @@ fn flat(buf: &[u8], lm_end: usize, w: u32, h: u32, depth: usize, mode: u16, big:
         let cs = if big { 4 } else { 2 }; let counts_len = hu * ch * cs; let mut off = counts_len;
         for c in 0..ch { let mut d = vec![0u8, 1]; let mut sizes = Vec::new(); let mut tot = 0usize;
             for y in 0..hu { let i = (c * hu + y) * cs; let n = if big { u32::from_be_bytes(rest.get(i..i + 4).ok_or_else(|| anyhow!("truncated"))?.try_into()?) as usize } else { u16::from_be_bytes(rest.get(i..i + 2).ok_or_else(|| anyhow!("truncated"))?.try_into()?) as usize }; sizes.push(n); tot = tot.checked_add(n).ok_or_else(|| anyhow!("truncated"))?; }
-            // PSB stores 4-byte row counts: re-emit them at the same width (truncating to u16 corrupted every PSB row)
             for &n in &sizes { if big { d.extend_from_slice(&(n as u32).to_be_bytes()); } else { d.extend_from_slice(&(n as u16).to_be_bytes()); } }
             d.extend_from_slice(rest.get(off..off.checked_add(tot).ok_or_else(|| anyhow!("truncated"))?).ok_or_else(|| anyhow!("truncated"))?); off += tot; data.push(d); }
         let planes: Vec<Option<Vec<u8>>> = data.iter().map(|d| decode_plane(d, wu, hu, depth, big)).collect();

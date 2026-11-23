@@ -1,8 +1,6 @@
-//! The character sets a font can cover, and how accented letters are put together from a base letter and a mark.
 
 pub struct Set { pub group: &'static str, pub id: &'static str, pub name: &'static str, pub chars: &'static str }
 
-/// Packs to tick, grouped the way the list shows them. Emoji are single characters only (no flags or skin tones, which need several).
 pub const SETS: &[Set] = &[
     Set { group: "Alphabets", id: "latin", name: "Letters A-Z a-z", chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" },
     Set { group: "Alphabets", id: "digits", name: "Numbers", chars: "0123456789" },
@@ -38,14 +36,11 @@ pub const SETS: &[Set] = &[
     Set { group: "Emoji packs", id: "e_objects", name: "Objects and tools", chars: "⌚📱💻⌨🖥🖱💾💿📷📹🎥📞☎📺📻⏰⌛💡🔦🕯💰💳✉📦📅📌📎✂🔒🔓🔑🔨⚒🛠⚔🔫🛡🔧⚙💣🔪💊🔬🔭📚📖✏🖊🔍🔔🎒👑👓" },
     Set { group: "Emoji packs", id: "e_signs", name: "Signs and buttons", chars: "✅❌❓❗⭕🚫⛔♻⚠🔴🔵⚪⚫🔶🔷🔺🔻⬆⬇⬅➡🔄🔁🔀⏸⏹⏺⏭⏮⏩⏪🔊🔇🔋🔌📶🆗🆕🆒🆓🔞" },
 ];
-/// Sets a new font starts with.
 pub const DEFAULT_SETS: &[&str] = &["latin", "digits", "punct"];
 
-/// Where a mark sits relative to its base letter.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place { Above, Below, BelowRight, AboveLeft }
 
-/// (mark, place, base letters, the accented letters they make - same order).
 const ACCENTS: &[(char, Place, &str, &str)] = &[
     ('`', Place::Above, "AEIOUaeiou", "ÀÈÌÒÙàèìòù"),
     ('´', Place::Above, "AEIOUYaeiouyCcLlNnRrSsZz", "ÁÉÍÓÚÝáéíóúýĆćĹĺŃńŔŕŚśŹź"),
@@ -67,7 +62,6 @@ const ACCENTS: &[(char, Place, &str, &str)] = &[
     ('˘', Place::Above, "Ии", "Йй"),
 ];
 
-/// The base letter and mark an accented letter is made of.
 pub fn decompose(c: char) -> Option<(char, char, Place)> {
     for (mark, place, bases, made) in ACCENTS {
         if let Some(i) = made.chars().position(|m| m == c) { return bases.chars().nth(i).map(|b| (b, *mark, *place)); }
@@ -75,7 +69,6 @@ pub fn decompose(c: char) -> Option<(char, char, Place)> {
     None
 }
 
-/// Short name for a character that has no visible shape of its own in a label.
 pub fn code(c: char) -> String { format!("U+{:04X}", c as u32) }
 
 #[cfg(test)]

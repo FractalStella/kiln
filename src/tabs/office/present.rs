@@ -1,6 +1,3 @@
-//! Present: a slide editor like PowerPoint / Keynote / Figma Slides. Slides are 1920 x 1080 canvases of text boxes, shapes, lines and
-//! pictures you drag, resize, turn, snap, align and group; layouts and themes; transitions and build-ins; presenter notes; Play
-//! fullscreen (F5). Exports PDF, PowerPoint (.pptx), PNG pictures and one self-contained web page. Old Markdown decks convert on load.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Stroke};
 use std::collections::HashMap;
@@ -24,8 +21,7 @@ fn c32(c: [u8; 4]) -> Color32 { Color32::from_rgba_unmultiplied(c[0], c[1], c[2]
 fn fit(r: Rect) -> Rect { let w = r.width().min(r.height() * SW / SH); Rect::from_center_size(r.center(), vec2(w, w * SH / SW)) }
 fn key_for(bytes: &[u8], ext: &str) -> String { let mut h = 0xcbf2_9ce4_8422_2325u64; for b in bytes.iter().step_by((bytes.len() / 4096).max(1)) { h = (h ^ *b as u64).wrapping_mul(0x100_0000_01b3); } format!("{h:016x}{}.{ext}", bytes.len()) }
 
-/// What the slide painter needs to know about the moment being drawn.
-struct View<'a> { r: Rect, th: &'static Theme, tex: &'a HashMap<String, egui::TextureHandle>, hide: Option<u64>, hints: bool, /** play: (current build step, seconds since it began) */ build: Option<(u32, f32)>, alpha: f32 }
+struct View<'a> { r: Rect, th: &'static Theme, tex: &'a HashMap<String, egui::TextureHandle>, hide: Option<u64>, hints: bool,  build: Option<(u32, f32)>, alpha: f32 }
 impl View<'_> {
     fn k(&self) -> f32 { self.r.width() / SW }
     fn sp(&self, p: P) -> Pos2 { pos2(self.r.left() + p[0] * self.k(), self.r.top() + p[1] * self.k()) }
@@ -58,7 +54,6 @@ fn local_poly(o: &Obj) -> Vec<P> {
     }
 }
 
-/// Paint one object of a slide.
 fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f32) {
     let th = v.th; let k = v.k(); let a = |c: Color32| c.gamma_multiply(alpha);
     if o.kind.is_line() {
@@ -76,7 +71,7 @@ fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f
         return;
     }
     let pts: Vec<Pos2> = local_poly(o).iter().map(|l| v.sp(o.to_world(*l))).collect();
-    if o.fill.visible(th) { if o.kind == Kind::Star { // concave: fan from the centre
+    if o.fill.visible(th) { if o.kind == Kind::Star {
             let c = v.sp(o.center()); let col = a(c32(o.fill.rgba(th))); let mut m = egui::Mesh::default(); m.colored_vertex(c, col); for q in &pts { m.colored_vertex(*q, col); } let n = pts.len() as u32; for i in 0..n { m.add_triangle(0, 1 + i, 1 + (i + 1) % n); } p.add(m);
         } else { p.add(egui::Shape::convex_polygon(pts.clone(), a(c32(o.fill.rgba(th))), Stroke::NONE)); } }
     if o.stroke.visible(th) { p.add(egui::Shape::closed_line(pts, Stroke::new((o.stroke_w * k).max(1.0), a(c32(o.stroke.rgba(th)))))); }
@@ -92,7 +87,6 @@ fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f
     }
 }
 
-/// Paint slide `i` into `v.r`.
 fn paint_slide(p: &egui::Painter, ctx: &egui::Context, deck: &Deck, i: usize, v: &View) {
     let Some(s) = deck.slides.get(i) else { return };
     p.rect_filled(v.r, 0.0, c32(export::bg_of(deck, i).rgba(v.th)).gamma_multiply(v.alpha));
@@ -158,7 +152,6 @@ impl Present {
         }
     }
 
-    // ---------------------------------------------------------------- colour picker (theme slots first, like Keynote)
     fn col_menu(ui: &mut egui::Ui, th: &Theme, cur: Col, none: bool) -> Option<Col> {
         let mut out = None;
         ui.label(egui::RichText::new("Theme").small().color(theme::BONE3));
@@ -170,7 +163,6 @@ impl Present {
         out
     }
 
-    // ---------------------------------------------------------------- the contextual format bar (selection) or slide bar (nothing picked)
     fn format_bar(&mut self, ui: &mut egui::Ui) {
         let th = theme(self.deck.theme); ui.spacing_mut().item_spacing.x = 4.0;
         if self.sel.is_empty() {
@@ -222,7 +214,6 @@ impl Present {
         if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Delete").clicked() { self.delete_sel(); }
     }
 
-    // ---------------------------------------------------------------- the slide editor canvas
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone(); let full = ui.max_rect(); theme::heat_lines(ui, full, 0.35);
         let r = fit(full.shrink(28.0)); let th = theme(self.deck.theme); let k = r.width() / SW;
@@ -232,18 +223,15 @@ impl Present {
         let p = ui.painter().clone();
         p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(2.0), 4.0, Color32::from_black_alpha(90));
         let v = View { r, th, tex: &self.tex, hide: self.edit, hints: true, build: None, alpha: 1.0 }; paint_slide(&p, &ctx, &self.deck, self.cur, &v);
-        // dropped pictures land where they are dropped
         let drops: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         let at = ctx.input(|i| i.pointer.hover_pos()).filter(|q| r.contains(*q)).map(to_slide);
         for d in drops { let ext = d.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") && let Ok(b) = std::fs::read(&d) { self.add_image(b, &ext, at); } }
         let pointer = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.hover_pos())); let mods = ctx.input(|i| i.modifiers);
         let tol = 6.0 / k;
-        // handles of a single selection
         let one = self.one().cloned();
         let handles: Vec<(usize, Pos2)> = match &one { Some(o) if !o.kind.is_line() => (0..8).map(|h| (h, sp(o.to_world([HX[h] * o.w / 2.0, HY[h] * o.h / 2.0])))).collect(), _ => vec![] };
         let knob = one.as_ref().filter(|o| !o.kind.is_line()).map(|o| sp(o.to_world([0.0, -o.h / 2.0 - 28.0 / k])));
         let ends = one.as_ref().filter(|o| o.kind.is_line()).map(|o| { let (a, b) = o.ends(); [sp(a), sp(b)] });
-        // ---- press
         if resp.drag_started() || (resp.clicked() && matches!(self.drag, Drag::None)) {
             if let Some(q) = pointer { let s = to_slide(q);
                 let edit_hit = self.edit.and_then(|id| self.objs().iter().find(|o| o.id == id)).is_some_and(|o| o.hit(s, tol));
@@ -261,7 +249,6 @@ impl Present {
             }
         }
         if resp.double_clicked() && let Some(q) = pointer { let s = to_slide(q); if let Some(i) = hit_top(self.objs(), s, tol) { let (id, t) = (self.objs()[i].id, self.objs()[i].kind.holds_text()); if t { self.sel = vec![id]; self.edit = Some(id); } } }
-        // ---- drag
         if let Some(q) = pointer && resp.dragged() { let s = to_slide(q); self.guides.clear();
             match self.drag.clone() {
                 Drag::Move { from, orig } => { let (dx, dy) = (s[0] - from[0], s[1] - from[1]); let b = union(orig.iter().map(|o| o.aabb())).unwrap_or([0.0; 4]); let mb = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
@@ -274,7 +261,6 @@ impl Present {
                 Drag::Create { kind, from } => { self.marquee = Some([from[0], from[1], s[0], s[1]]); let _ = kind; }
                 Drag::None => {}
             } }
-        // ---- release
         if resp.drag_stopped() || (resp.clicked() && !matches!(self.drag, Drag::Move { .. } | Drag::None)) {
             match std::mem::replace(&mut self.drag, Drag::None) {
                 Drag::Marquee { .. } => { if let Some(m) = self.marquee.take() { let hit = marquee(self.objs(), m); let g = with_groups(self.objs(), &hit); for id in g { if !self.sel.contains(&id) { self.sel.push(id); } } } }
@@ -287,7 +273,6 @@ impl Present {
             }
             self.guides.clear();
         }
-        // ---- overlays: selection, handles, guides, marquee
         let ember = theme::EMBER_HI;
         for o in self.objs().iter().filter(|o| self.sel.contains(&o.id)) { if o.kind.is_line() { let (a, b) = o.ends(); p.line_segment([sp(a), sp(b)], Stroke::new(1.0, ember)); } else { p.add(egui::Shape::closed_line(o.corners().iter().map(|c| sp(*c)).collect(), Stroke::new(1.2, ember))); } }
         if self.edit.is_none() { for (_, h) in &handles { p.rect_filled(Rect::from_center_size(*h, vec2(9.0, 9.0)), 2.0, Color32::WHITE); p.rect_stroke(Rect::from_center_size(*h, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside); }
@@ -296,7 +281,6 @@ impl Present {
         for g in &self.guides { if g.vertical { p.line_segment([sp([g.at, 0.0]), sp([g.at, SH])], Stroke::new(1.0, Color32::from_rgb(240, 80, 160))); } else { p.line_segment([sp([0.0, g.at]), sp([SW, g.at])], Stroke::new(1.0, Color32::from_rgb(240, 80, 160))); } }
         if let Some(m) = self.marquee { let rr = Rect::from_two_pos(sp([m[0], m[1]]), sp([m[2], m[3]])); p.rect_filled(rr, 0.0, ember.gamma_multiply(0.08)); p.rect_stroke(rr, 0.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside); }
         if self.tool.is_some() { ctx.set_cursor_icon(egui::CursorIcon::Crosshair); p.text(r.center_bottom() + vec2(0.0, 14.0), egui::Align2::CENTER_TOP, "Drag on the slide to place it (Esc cancels)", egui::FontId::proportional(12.0), theme::BONE2); }
-        // ---- in-place text editing over the object
         if let Some(id) = self.edit && let Some(i) = self.objs().iter().position(|o| o.id == id) {
             let o = self.objs()[i].clone(); let pad = export::pad(&o) * k; let box_r = Rect::from_min_size(sp([o.x, o.y]), vec2(o.w * k, o.h * k)).shrink(pad);
             let face = face(o.font, th); let fam = if face == 2 { egui::FontFamily::Monospace } else if o.bold { theme::semibold() } else { egui::FontFamily::Proportional };
@@ -434,7 +418,6 @@ impl Tab for Present {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1; *self = Present { rev, ..Present::fresh() };
         if let Some(b) = e.get("deck.json") {
-            // decks saved before the object slides have no "v": they hold Markdown and must be converted
             let old = serde_json::from_slice::<serde_json::Value>(b).ok().is_some_and(|v| v.get("v").is_none());
             if let Some(mut d) = crate::project::parse::<Deck>(b) { if old { d.v = 0; } d.migrate(); self.deck = d; }
         }

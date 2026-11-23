@@ -1,5 +1,3 @@
-//! GENERATE: procedural textures (noise, foliage cards, surfaces) rendered by WGSL fragment shaders; sliders re-render the full-size texture on the GPU every frame.
-//! The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
 use super::*;
 use serde::{Deserialize, Serialize};
 use crate::texgen::{anim::QuickOpts, defs::{self, Group}, post::PostFx, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, Thumbs, Vals}, Family, Lab, LabTex};
@@ -24,7 +22,6 @@ impl GenerateTab {
     }
     fn def(&self) -> &'static defs::Def { &defs::GENS[self.sel] }
 
-    /// Re-render the current generator + post stack at full size (GPU only, no readback).
     fn render(&mut self) {
         let t0 = std::time::Instant::now();
         if self.bufs.as_ref().map_or(true, |b| b[0].w != self.size) { self.bufs = Some([LabTex::new(&self.gpu, self.size, self.size), LabTex::new(&self.gpu, self.size, self.size), LabTex::new(&self.gpu, self.size, self.size)]); }
@@ -33,7 +30,6 @@ impl GenerateTab {
         self.cur = self.post.apply(&self.lab, [&b[0], &b[1], &b[2]]);
         self.lab.sync(); self.render_ms = t0.elapsed().as_secs_f32() * 1000.0; self.dirty = false;
     }
-    /// Render at an arbitrary size into CPU memory (used for Replace / Overlay at the target's resolution).
     fn render_cpu(&self, w: u32, h: u32) -> Vec<u8> {
         let b = [LabTex::new(&self.gpu, w, h), LabTex::new(&self.gpu, w, h), LabTex::new(&self.gpu, w, h)]; let v = &self.vals[self.sel];
         self.lab.render_gen(Family::Gen, self.sel as u32, self.seed, &v.p, &v.c, &b[0]);
@@ -85,8 +81,6 @@ impl GenerateTab {
         for (kind, payload) in mailbox::take("generate") {
             if kind != "texture" { continue; }
             if let Some(id) = payload.trim().parse::<u32>().ok().filter(|id| cx.shared.texture(*id).is_some()) {
-                // the texture sent from PAINT becomes the Replace/Overlay target
-                // (not `linked`: auto-update would overwrite the painting as soon as a slider is released)
                 self.target = Some(id); self.status = format!("\"{}\" is the target: pick a generator, then Export > Replace (or Overlay)", cx.shared.texture(id).map_or("", |t| t.name.as_str()));
             }
         }
@@ -146,32 +140,24 @@ impl GenerateTab {
     }
 }
 
-// ---- shared by the Texture workspaces (Generate, Patterns, Nodes): one look for the stage, the inspector and the Export menu ----------
-/// Background of the preview area.
 pub(super) fn stage_frame() -> egui::Frame { egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6)) }
-/// The texture's name, editable, at the left of the top bar (it names exported files and the project texture).
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
     ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(14.0, theme::semibold()))).on_hover_text("Name of the texture: used for exported files and in the project");
 }
-/// "In project as brick" beside the name once the texture was added to the project.
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };
     ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(11.5).color(if live { theme::MOSS } else { theme::BONE3 }))
         .on_hover_text(if live { "Changes update this project texture when you let go of a slider" } else { "Linked to this project texture. Export > Update sends changes" });
 }
-/// Big title at the top of an inspector.
 pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) { ui.add_space(2.0); ui.label(egui::RichText::new(t).size(16.0).color(theme::BONE).family(theme::semibold())); }
-/// Small on/off button for view options.
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
     let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip); if r.clicked() { *on = !*on; } r
 }
-/// The thin strip on top of a preview: view options left, a readout right.
 pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info: &str) {
     ui.horizontal(|ui| { ui.set_height(28.0); ui.spacing_mut().item_spacing.x = 4.0; left(ui);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(egui::RichText::new(info).size(11.5).color(theme::BONE3)); }); });
     ui.add_space(4.0);
 }
-/// The 2D view as the largest square that fits, with the 3D cube column beside it when `cube` is on (Substance's 2D + 3D views).
 pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::Ui, f32), col: impl FnOnce(&mut egui::Ui, f32)) {
     let av = ui.available_size(); let cw = if cube { (av.x * 0.32).clamp(180.0, 340.0) } else { 0.0 }; let gap = if cube { 16.0 } else { 0.0 };
     let side = ((av.x - cw - gap).min(av.y) - 8.0).max(48.0);
@@ -181,14 +167,12 @@ pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::
         if cube { ui.add_space(gap); ui.vertical(|ui| { ui.add_space(((av.y - cw - 60.0) / 2.0).max(0.0)); col(ui, cw); }); }
     });
 }
-/// "Project texture" part of an Export menu. Returns (add as new, update the linked one).
 pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Option<&mut bool>) -> (bool, bool) {
     theme::section(ui, "Project texture");
     let c = ui.button("Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked(); let mut u = false;
     if let Some(l) = linked { u = ui.button(format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked(); if let Some(a) = auto { ui.checkbox(a, "Keep it updated while I tweak"); } }
     (c, u)
 }
-/// The Animation section of an inspector: effect, its settings and play / pause. The preview plays it.
 pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
     use crate::texgen::anim; let mut changed = false;
     ui.horizontal_wrapped(|ui| { for (k, label, desc) in anim::EFFECTS { if ui.selectable_label(a.o.kind == *k, *label).on_hover_text(*desc).clicked() { a.o.kind = (*k).into(); changed = true; } } });
@@ -216,9 +200,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
         else if ui.link("Fine-tune it in Nodes").on_hover_text("Edit this animation as a node graph").clicked() { crate::tabs::request_tab("nodes"); }
     }
 }
-/// Advance the animation clock (call once a frame).
 pub(super) fn anim_tick(ui: &egui::Ui, a: &mut AnimPanel) { if a.graph.is_some() && a.playing { a.t += ui.input(|i| i.stable_dt).min(0.1); ui.ctx().request_repaint(); } }
-/// The "Animation" part of an Export menu: frame settings, sprite sheet, animated image / video.
 pub(super) fn anim_export(ui: &mut egui::Ui, a: &mut AnimPanel, cx: &mut TabCtx, lab: &Lab, src: Option<&LabTex>, name: &str) {
     use crate::texgen::animenc::{self, Format};
     let (Some(g), Some(s)) = (a.graph.clone(), src) else { return };
@@ -232,7 +214,6 @@ pub(super) fn anim_export(ui: &mut egui::Ui, a: &mut AnimPanel, cx: &mut TabCtx,
             if let Some(m) = animenc::save_texture_anim(&lab.gpu, s, &g, &ui::slug(n), a.flip.frame_px, a.out_fps, a.flip.duration, f) { notify(Level::guess(&m), m); } ui.close(); }
     }
 }
-/// Frame grid, frame size, loop length and fps for animation exports.
 pub(super) fn flip_settings(ui: &mut egui::Ui, f: &mut FlipSettings, fps: &mut f32) {
     ui.horizontal(|ui| { ui.label("Frames"); ui.add(theme::drag_value(&mut f.cols).range(1..=16)); ui.label("×"); ui.add(theme::drag_value(&mut f.rows).range(1..=16)); ui.label("Loop"); ui.add(theme::drag_value(&mut f.duration).range(0.1..=30.0).speed(0.05).suffix(" s")); });
     ui.horizontal(|ui| { ui.label("Frame px"); for n in [64u32, 128, 256, 512] { if ui.selectable_label(f.frame_px == n, n.to_string()).clicked() { f.frame_px = n; } } ui.label("fps"); ui.add(theme::drag_value(fps).range(1.0..=60.0)); });
@@ -240,7 +221,6 @@ pub(super) fn flip_settings(ui: &mut egui::Ui, f: &mut FlipSettings, fps: &mut f
 impl Tab for GenerateTab {
     fn id(&self) -> &'static str { "generate" }
     fn shell_undo(&self) -> bool { true }
-    // ---- help overlay text (QA) ----
     fn help(&self) -> &'static str { "Click a generator - pick it\nDrag a slider - live re-render (release updates the linked texture)\nDouble-click a slider value - type a number\nDrag inside the 3D cube - rotate it" }
     fn title(&self) -> &'static str { "GENERATE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.draw(ui, cx); }
@@ -259,7 +239,6 @@ impl Tab for GenerateTab {
         self.anim.set_target(self.linked); self.auto_name = String::new(); self.dirty = true; self.bufs = None;
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // GPU timing at 2048^2 for every generator (3 renders each, sync'd)
         let bench = LabTex::new(&self.gpu, 2048, 2048); let mut worst = (0.0f32, "");
         for (i, d) in defs::GENS.iter().enumerate() {
             let v = Vals::new(d.params, d.colors); let t0 = std::time::Instant::now();
@@ -283,7 +262,7 @@ impl Tab for GenerateTab {
         self.sel = defs::GENS.iter().position(|d| d.id == "f_leaves").unwrap(); self.size = 512; self.dirty = true; self.tile = true;
         self.post.steps.iter_mut().find(|s| s.id == "hsb").unwrap().on = false; self.render();
         self.sel = defs::GENS.iter().position(|d| d.id == "n_lava").unwrap(); self.dirty = true;
-        self.cube_on = !cfg!(test); self.cube.yaw = 0.9; // the windowless test renderer cannot build the cube pipeline (one image, two samplers)
+        self.cube_on = !cfg!(test); self.cube.yaw = 0.9;
         println!("scenario: shared textures = {}", cx.shared.textures.len());
     }
 }

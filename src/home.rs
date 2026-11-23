@@ -1,23 +1,16 @@
-//! The home screen (the Wall tab). The forge's heat drifts behind everything. On the left, a floating card to get back into work: a
-//! search field and the files opened last in any module. On the right, the user's modules as fired-brick tiles laid in running bond,
-//! one course per category; a click opens the module as a tab. Modules not added are not shown; the empty slot at the end adds one.
-//! Nothing moves on its own except the heat and a few sparks; hover and press are the only other changes.
 use crate::{hearth, suite, theme};
 use eframe::egui::{self, epaint::Shadow, pos2, vec2, Color32, Painter, Rect, Stroke};
 use std::{path::{Path, PathBuf}, time::SystemTime};
 
 pub enum Act { Open(&'static suite::Module), OpenFile(&'static suite::Module, PathBuf), Add(&'static suite::Module), Remove(&'static suite::Module), OpenDialog }
 
-/// A spark drifting up from the ember bed: where it started, when, how fast it rises and how long it lives.
 struct Spark { x: f32, born: f64, rise: f32, life: f32, sway: f32 }
-pub struct Home { /** modules whose file is downloading */ pub downloading: Vec<&'static suite::Module>, /** rising embers on */ pub embers: bool, /** where saved previews of files are kept */ pub thumbs: Option<PathBuf>,
+pub struct Home {  pub downloading: Vec<&'static suite::Module>,  pub embers: bool,  pub thumbs: Option<PathBuf>,
     sparks: Vec<Spark>, seed: u32, previews: std::collections::HashMap<PathBuf, (SystemTime, Option<egui::TextureHandle>)>, find: String, adding: bool }
 
 impl Default for Home { fn default() -> Self { Home { downloading: vec![], embers: true, thumbs: None, sparks: vec![], seed: 0x2545_F491, previews: Default::default(), find: String::new(), adding: false } } }
-/// Where the preview of a file is kept: one PNG per file path, in the data folder.
 pub fn thumb_path(dir: &Path, file: &Path) -> PathBuf { let mut h = 0xcbf2_9ce4_8422_2325u64; for b in file.display().to_string().bytes() { h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3); } dir.join(format!("{h:016x}.png")) }
 fn file_name(p: &Path) -> String { p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string()) }
-/// "just now", "12 min ago", "3 h ago", "yesterday", "5 days ago", or the date.
 pub fn ago(t: SystemTime) -> String {
     let s = SystemTime::now().duration_since(t).map_or(0, |d| d.as_secs());
     match s { 0..=59 => "just now".into(), 60..=3599 => format!("{} min ago", s / 60), 3600..=86_399 => format!("{} h ago", s / 3600), 86_400..=172_799 => "yesterday".into(), 172_800..=2_591_999 => format!("{} days ago", s / 86_400), _ => format!("{} weeks ago", s / 604_800) }
@@ -26,23 +19,19 @@ fn folder(p: &Path) -> String { let d = p.parent().map(|d| d.display().to_string
 
 impl Home {
     pub fn show_add(&mut self) { self.adding = true; }
-    /// The saved preview of a file, loaded once and again whenever it is re-captured.
     fn preview(&mut self, ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
         let path = thumb_path(self.thumbs.as_ref()?, file); let when = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
         if let Some((t, tex)) = self.previews.get(file) { if *t == when { return tex.clone(); } }
         let tex = std::fs::read(&path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| ctx.load_texture(format!("thumb_{}", path.display()), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR));
         self.previews.insert(file.to_path_buf(), (when, tex.clone())); tex
     }
-    /// `wall`: the modules on the wall, in order. `recent`: files opened last in any of them, newest first.
     pub fn ui(&mut self, ui: &mut egui::Ui, wall: &[&'static suite::Module], recent: &[(SystemTime, PathBuf, &'static suite::Module)]) -> Vec<Act> {
         let mut acts = vec![]; let ctx = ui.ctx().clone(); let rect = ui.max_rect();
-        // anything not on the wall can be added: compiled in, or downloaded as a module file
         let missing: Vec<&'static suite::Module> = suite::MODULES.iter().filter(|m| (suite::built(m.id) || crate::plugins::separate(m.id)) && !wall.iter().any(|w| w.id == m.id)).collect();
         let hole = !missing.is_empty() || wall.is_empty();
         let p = ui.painter().clone();
         theme::heat_lines(ui, rect, 0.9);
         if self.embers {
-            // a few sparks rising off the bottom edge, where the fire is
             let now = ctx.input(|i| i.time); let bed = rect.bottom(); let mut seed = self.seed; let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; (seed >> 8) as f32 / 16_777_216.0 };
             if self.sparks.len() < 18 && rnd() < 0.08 { let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28); self.sparks.push(Spark { x, born: now, rise, life, sway }); }
             self.seed = seed; self.sparks.retain(|k| ((now - k.born) as f32) < k.life);
@@ -51,10 +40,8 @@ impl Home {
             if ctx.input(|i| i.focused) { ctx.request_repaint_after(std::time::Duration::from_millis(40)); }
         }
         let f = self.find.trim().to_lowercase(); let hit = |m: &suite::Module| f.is_empty() || m.title.to_lowercase().contains(&f) || m.blurb.to_lowercase().contains(&f);
-        // ---- layout: the recent card on the left when there is room, the launcher in the rest
         let panel = (rect.width() >= 880.0).then(|| { let w = (rect.width() * 0.27).clamp(300.0, 380.0); Rect::from_min_max(rect.min + vec2(24.0, 24.0), pos2(rect.left() + 24.0 + w, rect.bottom() - 24.0)) });
         let area = Rect::from_min_max(pos2(panel.map_or(rect.left() + 24.0, |p| p.right() + 32.0), rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
-        // ---- the launcher: one course of brick tiles per category, every other course set half a tile in (running bond)
         let (tw, th, gap, lab) = (204.0f32, 62.0f32, 8.0f32, 96.0f32); let pitch = tw + gap; let half = (pitch * 0.5).round();
         let biggest = suite::GROUPS.iter().map(|g| wall.iter().filter(|m| m.group == g.0).count()).max().unwrap_or(0).max(1) + hole as usize;
         let per = (((area.width() - lab - half + gap) / pitch).floor() as usize).clamp(2, 6).min(biggest.max(2));
@@ -67,11 +54,9 @@ impl Home {
             let pad = ((area.height() - 24.0 - block_h) * 0.42).max(0.0);
             let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), block_h + pad + 24.0), egui::Sense::hover());
             let o = pos2((outer.left() + (outer.width() - block_w) * 0.5).max(outer.left()).round(), outer.top() + pad); let q = ui.painter().clone();
-            // header: a scrap of brickwork and the count
             let tiles_x = o.x + lab; theme::brick_motif(&q, Rect::from_min_size(pos2(tiles_x, o.y + 10.0), vec2(22.0, 11.0)), hearth::BRICK);
             let title_r = q.text(pos2(tiles_x + 32.0, o.y + 16.0), egui::Align2::LEFT_CENTER, if wall.is_empty() { "YOUR MODULES".to_string() } else { format!("YOUR MODULES  ·  {}", wall.len()) }, egui::FontId::new(12.5, theme::logo_font()), theme::BONE2);
             let right = courses.iter().enumerate().map(|(row, c)| tiles_x + if row % 2 == 1 { half } else { 0.0 } + c.1.len() as f32 * pitch - gap).fold(tiles_x + tw, f32::max);
-            // the hint only when there are modules to right-click and it clears the title (a one-tile wall is narrower than both)
             let hint = q.layout_no_wrap("Right-click a module for more".into(), egui::FontId::proportional(11.5), theme::BONE3);
             if !wall.is_empty() && right - hint.size().x > title_r.right() + 16.0 { q.galley(pos2(right - hint.size().x, o.y + 16.0 - hint.size().y * 0.5), hint, theme::BONE3); }
             for (row, (label, items)) in courses.iter().enumerate() {
@@ -80,7 +65,6 @@ impl Home {
                 for (k, m) in items.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(x + k as f32 * pitch, y), vec2(tw, th));
                     let Some(m) = m else {
-                        // the empty slot: where a new module goes
                         let resp = ui.interact(r, ui.scope_id().with("hole"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if missing.is_empty() { "Every module is already on your wall".to_string() } else { format!("{} more {} you can add", missing.len(), if missing.len() == 1 { "module" } else { "modules" }) });
                         slot(&q, r, resp.hovered());
                         if resp.clicked() { self.adding = true; }
@@ -101,7 +85,6 @@ impl Home {
                 }
             }
         }); });
-        // ---- the panel: search and recent files
         if let Some(pr) = panel {
             float_card(&p, pr);
             ui.scope_builder(egui::UiBuilder::new().max_rect(pr.shrink2(vec2(18.0, 18.0))), |ui| {
@@ -134,7 +117,6 @@ impl Home {
                 });
             });
         }
-        // ---- the list of modules not on the wall
         if self.adding { let mut open = true;
             egui::Window::new("Add a module").open(&mut open).collapsible(false).resizable(false).default_width(500.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| { theme::window_heat(ui);
                 if missing.is_empty() { ui.label("Every module is already on your wall."); }
@@ -155,19 +137,16 @@ impl Home {
     }
 }
 
-/// A floating card painted by hand (same look as `theme::card()`): soft shadow, INK1 face, 12 px radius, hairline lit edge.
 fn float_card(p: &Painter, r: Rect) {
     p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(90) }.as_shape(r, 12)); p.rect_filled(r, 12.0, theme::INK1);
     p.rect_stroke(r, 12.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)), egui::StrokeKind::Inside);
 }
-/// A recessed square well holding the module's mark in its glaze colour.
 fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id); p.rect_filled(r, 8.0, theme::INK0); p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
-    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(160)));   // its top lip in shadow
-    p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, Color32::from_white_alpha(12)));   // lower lip catches the fire
+    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(160)));
+    p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, Color32::from_white_alpha(12)));
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
 }
-/// A module as a fired brick: brick proportions, a lit top edge and a dark bottom edge (the bevel), its mark in a recessed well, name and tagline.
 fn brick_tile(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool) {
     p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(if hot { 120 } else { 90 }) }.as_shape(r, 8));
     p.rect_filled(r, 8.0, if down { Color32::from_rgb(36, 28, 26) } else if hot { theme::INK3 } else { theme::INK2 });
@@ -179,7 +158,6 @@ fn brick_tile(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool) {
     clip.text(pos2(tx, r.center().y - 9.0), egui::Align2::LEFT_CENTER, m.title, egui::FontId::new(14.0, theme::medium()), if hot { Color32::WHITE } else { theme::BONE });
     clip.text(pos2(tx, r.center().y + 10.0), egui::Align2::LEFT_CENTER, m.tagline, egui::FontId::proportional(12.0), theme::BONE3);
 }
-/// The empty slot at the end of the bond: recessed, a brick scrap and "Add module".
 fn slot(p: &Painter, r: Rect, hot: bool) {
     p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(12, 9, 8, 210));
     p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(200)));

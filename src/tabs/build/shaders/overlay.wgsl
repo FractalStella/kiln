@@ -1,6 +1,4 @@
-// Edit-mode overlays (vertices, edges, selected faces), drawn straight from storage buffers (no vertex buffers),
-// plus the matching ID-pass variants used for GPU picking.
-struct Ov { model: mat4x4<f32>, p0: vec4<f32>, hov: vec4<u32> }; // p0: point size px, line width px, depth bias, 0
+struct Ov { model: mat4x4<f32>, p0: vec4<f32>, hov: vec4<u32> };
 @group(1) @binding(0) var<uniform> ov: Ov;
 @group(1) @binding(1) var<storage, read> vpos: array<vec4<f32>>;
 @group(1) @binding(2) var<storage, read> vflag: array<u32>;
@@ -47,7 +45,6 @@ fn quad(vi: u32) -> vec2<f32> {
   let clip = g.view_proj * (ov.model * vec4<f32>(vpos[idx].xyz, 1.0));
   o.p = clip; o.col = select(vec4<f32>(0.73, 0.89, 0.29, 0.3), vec4<f32>(1.0, 0.42, 0.1, 0.38), (f & 1u) != 0u); o.uv = vec2<f32>(0.0); o.id = t.w + 1u; return o;
 }
-// depth-only prepass for hidden-element rejection (every face), id 0
 @vertex fn vs_depth(@builtin(vertex_index) vi: u32) -> OOut {
   var o: OOut; let t = tris[vi / 3u]; let k = vi % 3u;
   var idx = t.x; if (k == 1u) { idx = t.y; } else if (k == 2u) { idx = t.z; }

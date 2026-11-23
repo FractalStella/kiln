@@ -1,9 +1,6 @@
-//! View filters: a whole-picture look (Manga, cel shading, pixel art, CRT, VHS, film...) picked from a short list and run over a finished frame.
-//! The 3D viewports (Build / Animate / World) apply it after rendering; Rig 2D adds it as a top effect layer. Same templates as Screen FX.
 use super::{lib, ui::{stack_editor, NoAnim}, FxStack};
 use eframe::egui;
 
-/// (label, template ids layered in order, one-line description)
 pub const FILTERS: &[(&str, &[&str], &str)] = &[
     ("Manga", &["manga"], "Black-and-white ink: outlines, screentone dots, hatching"),
     ("Manga + color", &["manga"], "Manga linework and tones over the original colors"),
@@ -21,13 +18,10 @@ pub fn make(label: &str) -> Option<FxStack> {
     if label == "Manga + color" { if let Some(it) = s.items.first_mut() { it.params.insert("color".into(), 0.85); } }
     Some(s)
 }
-/// Filter picker + its settings. Returns true when the filter changed. The "on" toggle switches every effect of the stack (Rig 2D).
 pub fn filter_ui(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>) -> bool { filter_ui_ex(ui, salt, filter, None) }
-/// 3D viewports: same picker with a stack-level enable `on` (the effects keep their own on/off) and the preview-only note.
 pub fn filter_ui_on(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, on: &mut bool) -> bool { filter_ui_ex(ui, salt, filter, Some(on)) }
 fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut stack_on: Option<&mut bool>) -> bool {
     let mut changed = false; let cur = filter.as_ref().map_or("None".to_string(), |f| f.name.clone());
-    // a flat list, not a ComboBox: these menus open inside popups, and a dropdown inside a popup closes it
     ui.label(egui::RichText::new("Filter").small().strong());
     if stack_on.is_some() { ui.weak("Preview only (not exported). To use it in your game, add it in Shaders > Screen FX and export the Godot shader."); }
     ui.horizontal_wrapped(|ui| {
@@ -41,5 +35,4 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
         ui.menu_button("+ add another effect", |ui| { if super::ui::add_menu(ui, f).is_some() { changed = true; } }); }); }
     changed
 }
-/// Does the filter change over time (needs continuous repaints)?
 pub fn animates(f: &Option<FxStack>) -> bool { f.as_ref().is_some_and(|s| s.items.iter().any(|i| i.active() && i.template().is_some_and(|t| t.code.contains("TIME")))) }

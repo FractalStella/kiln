@@ -1,5 +1,3 @@
-//! Attach layers / groups to a bone (rigid, no skinning) and bind several layers to a bone chain at once.
-//! Attach: the layer rides the bone like a sprite pinned to it (it keeps its on-screen position when attached). Bind: auto-weight skinning, the mesh bends.
 use super::{selection::top_level, *};
 use crate::{rig::scene::Attach, theme};
 
@@ -8,7 +6,6 @@ pub const BIND_TIP: &str = "Skinned = auto-weight skinning: every point follows 
 
 impl Rig2d {
     pub(super) fn bone_name(&self, id: u32) -> String { self.doc.as_ref().and_then(|d| d.bones.iter().find(|b| b.id == id)).map_or("?".into(), |b| crate::rig::display_name(&b.name).to_string()) }
-    /// Attach (`Some`) or detach (`None`) layers / groups. Descendants of other selected items follow their ancestor automatically.
     pub(super) fn attach_nodes(&mut self, nodes: &[Id], to: Option<Attach>) {
         let Some(doc) = self.doc.as_mut() else { return };
         let ids = { let d = &*doc; top_level(nodes, |i| d.nodes.get(i).and_then(|n| n.parent)) };
@@ -17,12 +14,10 @@ impl Rig2d {
         self.status = if n == 0 && skipped.is_empty() { "Nothing to change".into() } else { crate::pl(format!("{n} item(s) {what}{}", if skipped.is_empty() { String::new() } else { format!(" · skipped: {}", skipped.join("; ")) })) };
         self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Skin every selected layer (groups contribute their layers) to `bone` and all its descendants with automatic weights.
     pub(super) fn bind_nodes_to_chain(&mut self, nodes: &[Id], bone: u32) {
         let Some(doc) = self.doc.as_ref() else { return };
         let mut set = vec![bone]; set.extend(doc.bone_descendants(bone).into_iter().map(|(b, _)| b)); self.bind_nodes_to_bones(nodes, set);
     }
-    /// Skin every selected layer (groups contribute their layers) to exactly `set` with automatic weights.
     pub(super) fn bind_nodes_to_bones(&mut self, nodes: &[Id], mut set: Vec<u32>) {
         let sharp = self.sharp; let Some(doc) = self.doc.as_mut() else { return };
         set.sort(); set.dedup(); if set.is_empty() { return; }
@@ -36,13 +31,11 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
 
-    /// Bone nearest to the centre of a node's pixels (rest pose) - the default when pinning / painting.
     pub(super) fn nearest_bone(&self, id: Id) -> Option<u32> {
         let d = self.doc.as_ref()?; let mut pts: Vec<V2> = vec![]; let mut st = vec![id]; while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); if let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == n) { pts.extend(v.iter().copied()); } }
         let c = if pts.is_empty() { self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|p| [p.world[4], p.world[5]])? } else { let n = pts.len() as f32; [pts.iter().map(|p| p[0]).sum::<f32>() / n, pts.iter().map(|p| p[1]).sum::<f32>() / n] };
         d.bones.iter().filter_map(|b| self.bone_ends(b.id).map(|(h, t, _)| (b.id, ((h[0] + t[0]) / 2.0 - c[0]).hypot((h[1] + t[1]) / 2.0 - c[1])))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
     }
-    /// Rig section of a layer / group / camera: one choice "Free | Pinned to bone | Skinned to bones" (attach and bind merged), its options below.
     pub(super) fn rig_section(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(doc) = &self.doc else { return }; if id >= doc.nodes.len() { return; }
         let is_layer = doc.layer(id).is_some(); let is_cam = doc.ext.scene.cameras.contains_key(&id);
@@ -79,7 +72,6 @@ impl Rig2d {
                 if np.is_some() || fl != (a.rot, a.scale) { self.attach_nodes(&[id], Some(Attach { bone: np.unwrap_or(a.bone), rot: fl.0, scale: fl.1 })); }
                 ui.label(egui::RichText::new("Moves rigidly with the bone; Transform values are relative to it.").small().color(theme::BONE3)); }
             2 => {
-                // per-layer bone ticks: what the layer is skinned to (groups: the union of their layers); toggling re-skins right away
                 let cur: Vec<u32> = if let Some(b) = &bind { b.clone() } else { let d = self.doc.as_ref().unwrap(); let mut v: Vec<u32> = self.layers_under(&[id]).iter().filter_map(|l| d.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.clone()).collect(); v.sort(); v.dedup(); v };
                 let mut set = cur.clone();
                 ui.label(egui::RichText::new("Bones that bend it (untick to leave a bone out):").small().color(theme::BONE2));
@@ -101,7 +93,6 @@ impl Rig2d {
         let sh = self.sharp; if let Some(d) = self.doc.as_mut() { for l in &layers { if !d.ext.scene.attach.contains_key(l) { d.auto_bind(*l, set, sh); } } }
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Bone inspector: the layers pinned or skinned to this bone, each selectable and detachable.
     pub(super) fn bone_layers_ui(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(doc) = &self.doc else { return };
         let pinned: Vec<(Id, String)> = doc.ext.scene.attach.iter().filter(|(i, a)| a.bone == b && **i < doc.nodes.len() && doc.is_live(**i)).map(|(i, _)| (*i, doc.nodes[*i].name.clone())).collect();
@@ -115,7 +106,6 @@ impl Rig2d {
         }); } }
     }
 
-    /// Multi-selection helper block: pick a bone once, attach or bind every selected layer to it.
     pub(super) fn rig_selection_ui(&mut self, ui: &mut egui::Ui, nodes: &[Id], bones: &[u32]) {
         let Some(doc) = &self.doc else { return }; if nodes.is_empty() || doc.bones.is_empty() { return; }
         let list: Vec<(u32, String)> = doc.bones.iter().map(|b| (b.id, b.name.clone())).collect();

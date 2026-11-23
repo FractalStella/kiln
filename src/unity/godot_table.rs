@@ -1,4 +1,3 @@
-// Generated from Godot 4.7 class documentation by --doctool: every plain setting of these classes.
 use super::{P, T};
 pub const GODOT: &[P] = &[
     P { class: "Environment", name: "adjustment_brightness", ty: T::Float, def: [1.0f32,0.0f32,0.0f32,0.0f32], labels: &[] },

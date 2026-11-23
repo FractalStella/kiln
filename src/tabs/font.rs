@@ -1,5 +1,3 @@
-//! FONT: make a typeface. Every character is a small coverage picture that you either draw here with the brushes or bring in from a
-//! printed / digitally filled template page (`sheet`). Export traces the pictures into outlines (`trace`) and writes a TrueType file (`ttf`).
 use super::{fd, notify, Level, Tab, TabCtx};
 use crate::{gpu::Gpu, theme};
 use eframe::{egui, egui_wgpu};
@@ -9,18 +7,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[path = "font/chars.rs"] pub mod chars; #[path = "font/fallback.rs"] pub mod fallback; #[path = "font/sheet.rs"] pub mod sheet; #[path = "font/trace.rs"] pub mod trace; #[path = "font/ttf.rs"] pub mod ttf;
 
-/// Side of a glyph picture in pixels.
 pub const CELL: usize = 512;
-/// Row of the baseline in a glyph picture.
 const BASE: f32 = 360.0;
-/// Font units per picture pixel: 1000 units (one em) are 400 pixels.
 const UNIT: f32 = 2.5;
 const THUMB: usize = 128;
 const UNDO_MAX: usize = 60;
 
 pub fn new(_g: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(FontTab::default()) }
 
-/// The three views of the tab (see the layout note above `top_bar`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View { Glyphs, Draw, Paper }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,25 +28,17 @@ const TOOLS: [(Tool, &str, &str, &str, &str); 6] = [
     (Tool::Move, "move", "Move", "V", "Drag the whole character. Shift+arrows nudge it"),
 ];
 
-/// Everything about the font except the glyph pictures.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Doc {
     name: String, author: String, sets: Vec<String>, custom: String,
-    // heights in font units (1000 = one em), measured from the baseline
     asc: i16, cap: i16, xh: i16, desc: i16,
-    /// room on each side of every character, width of a space, extra room between characters, extra room between lines
     bearing: i16, space: i16, tracking: i16, line_gap: i16,
-    /// per character: extra room on the left and right
     adj: BTreeMap<char, [i16; 2]>,
     paper: u8, box_size: u8, smooth: u8, next_batch: u8,
-    /// template exports made from this project, oldest first
     layouts: Vec<sheet::Layout>,
-    /// characters nobody drew are borrowed from a fallback font on export; `fallback_all` takes everything that font has, not just the ticked sets;
-    /// `fallback_font` is a font file, empty for the built-in faces
     fallback: bool, fallback_all: bool, fallback_font: String,
     ligs: Vec<Lig>,
 }
-/// Letters that turn into one drawing when typed together. The drawing lives under `cp`: the character Unicode has for it, or a private-use one.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 struct Lig { seq: String, cp: char }
 const KNOWN_LIGS: [(&str, char); 6] = [("ff", '\u{FB00}'), ("fi", '\u{FB01}'), ("fl", '\u{FB02}'), ("ffi", '\u{FB03}'), ("ffl", '\u{FB04}'), ("st", '\u{FB06}')];
@@ -60,7 +46,7 @@ impl Default for Doc {
     fn default() -> Self { Doc { name: "My Font".into(), author: String::new(), sets: chars::DEFAULT_SETS.iter().map(|s| s.to_string()).collect(), custom: String::new(), asc: 800, cap: 700, xh: 480, desc: 250, bearing: 40, space: 280, tracking: 0, line_gap: 90, adj: BTreeMap::new(), paper: 0, box_size: 1, smooth: 1, next_batch: 0, layouts: vec![], fallback: false, fallback_all: false, fallback_font: String::new(), ligs: vec![] } }
 }
 
-struct Thumb { rev: u64, tex: egui::TextureHandle, /** ink bounds in picture pixels: left, top, right, bottom (inclusive) */ ink: (usize, usize, usize, usize) }
+struct Thumb { rev: u64, tex: egui::TextureHandle,  ink: (usize, usize, usize, usize) }
 struct Pen { at: Pos2, f: f32, erase: bool }
 type Edit = Vec<(char, Option<Vec<u8>>)>;
 
@@ -82,13 +68,11 @@ impl Default for FontTab {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------- glyph pictures
 fn ink_box(m: &[u8]) -> Option<(usize, usize, usize, usize)> {
     let (mut x0, mut y0, mut x1, mut y1) = (CELL, CELL, 0usize, 0usize);
     for y in 0..CELL { let row = &m[y * CELL..(y + 1) * CELL]; if let Some(a) = row.iter().position(|v| *v > 127) { let b = row.iter().rposition(|v| *v > 127).unwrap_or(a); x0 = x0.min(a); x1 = x1.max(b); y0 = y0.min(y); y1 = y; } }
     (x0 <= x1).then_some((x0, y0, x1, y1))
 }
-/// Press an elliptical nib into the picture (or rub it out), with a soft one-pixel edge.
 fn stamp(m: &mut [u8], cx: f32, cy: f32, rx: f32, ry: f32, ang: f32, erase: bool) {
     let (rx, ry) = (rx.max(0.5), ry.max(0.5)); let r = rx.max(ry) + 1.5; let lim = CELL as i32 - 1;
     let (x0, x1, y0, y1) = (((cx - r).floor() as i32).max(0), ((cx + r).ceil() as i32).min(lim), ((cy - r).floor() as i32).max(0), ((cy + r).ceil() as i32).min(lim));
@@ -99,8 +83,6 @@ fn stamp(m: &mut [u8], cx: f32, cy: f32, rx: f32, ry: f32, ang: f32, erase: bool
         let a = (cov * 255.0) as u8; let p = &mut m[y as usize * CELL + x as usize]; *p = if erase { (*p).min(255 - a) } else { (*p).max(a) };
     } }
 }
-/// Fill the empty area around (x, y), or with `erase` remove the blob of ink there. Returns false (and changes nothing) when the empty
-/// area is not closed off, since that would flood the whole picture.
 fn flood(m: &mut [u8], x: usize, y: usize, erase: bool) -> bool {
     let inside = |v: u8| (v > 127) == erase; if !inside(m[y * CELL + x]) { return true; }
     let mut seen = vec![false; CELL * CELL]; let mut stack = vec![(x, y)]; let mut found = vec![]; seen[y * CELL + x] = true;
@@ -110,7 +92,7 @@ fn flood(m: &mut [u8], x: usize, y: usize, erase: bool) -> bool {
         for (dx, dy) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] { let (nx, ny) = (x as i32 + dx, y as i32 + dy); if nx < 0 || ny < 0 || nx >= CELL as i32 || ny >= CELL as i32 { continue; } let k = ny as usize * CELL + nx as usize; if !seen[k] && inside(m[k]) { seen[k] = true; stack.push((nx as usize, ny as usize)); } }
     }
     for k in found { m[k] = if erase { 0 } else { 255 }; }
-    if erase { // the soft edge that was left around the blob
+    if erase {
         for _ in 0..2 { let old = m.to_vec(); for y in 1..CELL - 1 { for x in 1..CELL - 1 { let k = y * CELL + x; if old[k] > 0 && old[k] <= 127 && seen.get(k).is_some() && [k - 1, k + 1, k - CELL, k + CELL].iter().any(|n| seen[*n]) { m[k] = 0; seen[k] = true; } } } }
     }
     true
@@ -120,12 +102,10 @@ fn shift(m: &[u8], dx: i32, dy: i32) -> Vec<u8> {
     for y in 0..n { let sy = y - dy; if sy < 0 || sy >= n { continue; } for x in 0..n { let sx = x - dx; if sx >= 0 && sx < n { out[(y * n + x) as usize] = m[(sy * n + sx) as usize]; } } }
     out
 }
-/// Remove the dot of an i or j: everything above the first empty row found going up from the bottom of the ink.
 fn strip_dot(m: &mut [u8]) {
     let Some((_, y0, _, y1)) = ink_box(m) else { return }; let empty = |y: usize| m[y * CELL..(y + 1) * CELL].iter().all(|v| *v <= 127);
     if let Some(gap) = (y0..y1).rev().find(|y| empty(*y)) { for v in &mut m[..gap * CELL] { *v = 0; } }
 }
-/// A base letter with an accent mark placed on it.
 fn compose(base: &[u8], mark: &[u8], place: chars::Place) -> Option<Vec<u8>> {
     let (bx0, by0, bx1, _) = ink_box(base)?; let (mx0, my0, mx1, my1) = ink_box(mark)?; let (mw, mh) = ((mx1 - mx0 + 1) as i32, (my1 - my0 + 1) as i32);
     let mid = (bx0 + bx1 + 1) as i32 / 2; let gap = 18;
@@ -145,7 +125,6 @@ fn thumb_image(m: &[u8]) -> egui::ColorImage {
 fn full_image(m: Option<&Vec<u8>>) -> egui::ColorImage {
     match m { Some(m) => egui::ColorImage::new([CELL, CELL], m.iter().map(|a| Color32::from_rgba_premultiplied(*a, *a, *a, *a)).collect()), None => egui::ColorImage::filled([CELL, CELL], Color32::TRANSPARENT) }
 }
-/// "12 / 62 drawn" with a thin bar under it, for the top bar.
 fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
     let (rect, resp) = ui.allocate_exact_size(vec2(92.0, 28.0), Sense::hover()); let p = ui.painter();
     p.text(pos2(rect.left(), rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{done} / {total} drawn"), egui::FontId::proportional(12.0), theme::BONE2);
@@ -153,16 +132,13 @@ fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
     if total > 0 { p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 1.5, theme::EMBER_HI); }
     resp.on_hover_text("Characters drawn, of all the characters the font covers");
 }
-/// A labelled number in font units, value on the right.
 fn metric(ui: &mut egui::Ui, label: &str, v: &mut i16, range: std::ops::RangeInclusive<i16>, tip: &str) {
     ui.horizontal(|ui| { ui.label(egui::RichText::new(label).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(theme::drag_value(v).range(range).speed(2.0)).on_hover_text(tip); }); });
 }
 fn slug(name: &str) -> String { let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect(); let s = s.trim_matches('-').to_string(); if s.is_empty() { "font".into() } else { s } }
 
 impl FontTab {
-    // ------------------------------------------------------------------------------------------------------------ bookkeeping
     fn touch(&mut self, c: char) { self.rev += 1; self.grev.insert(c, self.rev); }
-    /// Record what `chars` look like now, so the change about to be made can be undone.
     fn checkpoint(&mut self, chars: &[char]) { let e: Edit = chars.iter().map(|c| (*c, self.masks.get(c).cloned())).collect(); self.undo.push(e); if self.undo.len() > UNDO_MAX { self.undo.remove(0); } self.redo.clear(); }
     fn set_mask(&mut self, c: char, m: Option<Vec<u8>>) { match m { Some(m) if m.iter().any(|v| *v > 0) => { self.masks.insert(c, m); } _ => { self.masks.remove(&c); } } self.touch(c); }
     fn step(&mut self, back: bool) {
@@ -180,7 +156,6 @@ impl FontTab {
         self.list = out.iter().flat_map(|s| s.1.iter().copied()).collect(); self.sections = out;
         if !self.list.contains(&self.sel) { if let Some(c) = self.list.first() { self.sel = *c; } }
     }
-    /// What to show for a character: itself, or for a ligature the letters it joins.
     fn label(&self, c: char) -> String { self.doc.ligs.iter().find(|l| l.cp == c).map_or_else(|| c.to_string(), |l| l.seq.clone()) }
     fn add_lig(&mut self, seq: &str) -> bool {
         let seq: String = seq.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect(); let n = seq.chars().count();
@@ -191,7 +166,6 @@ impl FontTab {
         let cp = KNOWN_LIGS.iter().find(|k| k.0 == seq).map(|k| k.1).filter(|c| !used(*c)).or_else(|| (0xE000u32..0xF800).filter_map(char::from_u32).find(|c| !used(*c)));
         let Some(cp) = cp else { return false }; self.doc.ligs.push(Lig { seq, cp }); self.sel = cp; true
     }
-    /// The text with ligatures that are drawn swapped in, longest first.
     fn joined(&self, text: &str) -> Vec<char> {
         let src: Vec<char> = text.chars().collect(); let ligs: Vec<(Vec<char>, char)> = self.doc.ligs.iter().filter(|l| self.masks.contains_key(&l.cp)).map(|l| (l.seq.chars().collect(), l.cp)).collect();
         let (mut out, mut i) = (Vec::with_capacity(src.len()), 0);
@@ -212,16 +186,13 @@ impl FontTab {
             self.canvas_for = Some(key);
         }
     }
-    /// Guide rows in the glyph picture: ascender, capital height, x-height, baseline, descender.
     fn guides(&self) -> sheet::Guides { let d = &self.doc; [BASE - d.asc as f32 / UNIT, BASE - d.cap as f32 / UNIT, BASE - d.xh as f32 / UNIT, BASE, BASE + d.desc as f32 / UNIT] }
-    /// Left side bearing and advance width of a drawn character, in font units.
     fn spacing(&self, c: char, ink: (usize, usize, usize, usize)) -> (f32, f32) {
         let a = self.doc.adj.get(&c).copied().unwrap_or([0, 0]); let lsb = (self.doc.bearing + a[0]) as f32;
         (lsb, (lsb + (ink.2 - ink.0 + 1) as f32 * UNIT + (self.doc.bearing + a[1] + self.doc.tracking) as f32).max(0.0))
     }
     fn drawn(&self, chars: &[char]) -> usize { chars.iter().filter(|c| self.masks.contains_key(c)).count() }
 
-    // ------------------------------------------------------------------------------------------------------------ making the font
     fn outline(&self, c: char, m: &[u8]) -> Option<ttf::Glyph> {
         let ink = ink_box(m)?; let (lsb, adv) = self.spacing(c, ink); let rounds = self.doc.smooth.min(4) as usize; let mut contours = vec![];
         for mut pts in trace::contours(m, CELL, CELL) {
@@ -254,7 +225,6 @@ impl FontTab {
         let ligs: Vec<(Vec<char>, char)> = d.ligs.iter().map(|l| (l.seq.chars().collect(), l.cp)).collect();
         Ok(ttf::build(&ttf::Info { family: &d.name, author: &d.author, ascender: d.asc, descender: -d.desc, line_gap: d.line_gap, cap_height: d.cap, x_height: d.xh }, glyphs, &ligs))
     }
-    /// Glyphs for characters that were not drawn, from the chosen fallback font and then the built-in faces.
     fn fallback_glyphs(&self, have: &HashSet<char>) -> Vec<ttf::Glyph> {
         use rayon::prelude::*;
         let d = &self.doc; let (cap, em) = (d.cap as f32, (d.asc + d.desc) as f32); let mut srcs: Vec<fallback::Source> = vec![];
@@ -262,7 +232,6 @@ impl FontTab {
             match std::fs::read(&d.fallback_font).ok().and_then(|b| ab_glyph::FontArc::try_from_vec(b).ok()) { Some(f) => srcs.push(fallback::Source::new(f, cap, em)), None => notify(Level::Warn, format!("Could not read the fallback font {}; the built-in one was used", d.fallback_font)) }
         }
         let own = srcs.len(); srcs.extend(fallback::builtin_faces().into_iter().map(|f| fallback::Source::new(f, cap, em)));
-        // "everything": the chosen font, Inter and Noto Emoji (not the monospace faces, which are only there to label odd symbols)
         let mut want: Vec<char> = if d.fallback_all { srcs.iter().enumerate().filter(|(i, _)| *i <= own || *i == own + 2).flat_map(|(_, s)| s.chars()).collect() }
             else { self.list.iter().copied().chain(d.ligs.iter().flat_map(|l| l.seq.chars())).collect() };
         want.sort_unstable(); want.dedup(); want.retain(|c| !have.contains(c) && !c.is_control() && !d.ligs.iter().any(|l| l.cp == *c)); want.truncate(60000usize.saturating_sub(have.len()));
@@ -294,7 +263,6 @@ impl FontTab {
         for (i, p) in paths.iter().enumerate() {
             let name = p.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string());
             let img = match image::open(p) { Ok(i) => i.to_rgba8(), Err(e) => { notify(Level::Error, format!("Could not open {name}: {e}")); continue } };
-            // "name-template-03.png" is page 3 when the page code cannot be read
             let stem = p.file_stem().map_or(String::new(), |n| n.to_string_lossy().to_string()); let digits: String = stem.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<String>().chars().rev().collect();
             let hint = digits.parse::<usize>().ok().filter(|n| *n >= 1).map_or(i, |n| n - 1);
             match sheet::read(&img, &self.doc.layouts, hint, self.threshold) {
@@ -310,7 +278,6 @@ impl FontTab {
         if !edit.is_empty() { self.undo.push(edit); if self.undo.len() > UNDO_MAX { self.undo.remove(0); } self.redo.clear(); if let Some(c) = touched.first() { self.sel = *c; }
             self.view = View::Glyphs; notify(Level::Success, format!("Imported {total} {} (Ctrl+Z undoes the import)", if total == 1 { "character" } else { "characters" })); }
     }
-    /// Make every missing accented letter whose base letter and accent mark are both drawn. Returns how many were made.
     fn build_accents(&mut self) -> usize {
         let mut made: Vec<(char, Vec<u8>)> = vec![];
         for &c in &self.list {
@@ -338,7 +305,6 @@ impl FontTab {
         }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ input
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.text_edit_focused() { return; }
         use egui::{Key, Modifiers as M};
@@ -390,11 +356,6 @@ impl FontTab {
         if self.pen.take().is_some() { let c = self.sel; if self.masks.get(&c).is_some_and(|m| m.iter().all(|v| *v == 0)) { self.masks.remove(&c); } self.touch(c); }
     }
 
-    // ------------------------------------------------------------------------------------------------------------ panels
-    // Layout (modelled on Glyphs / Calligraphr): a top bar with the font name, the three views and Export; the views are
-    //   Characters  = sets the font covers (left) + the big glyph grid (drawn vs not drawn) + the type-test line (bottom)
-    //   Draw        = tool strip (left) + tool options over a big canvas + this character and a small grid to hop (right) + type test
-    //   Print & scan = the paper template as three numbered steps
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -428,7 +389,6 @@ impl FontTab {
             });
         });
     }
-    /// Everything about the exported file, behind the Export button.
     fn export_sheet(&mut self, ui: &mut egui::Ui) {
         ui.set_width(310.0);
         ui.label(egui::RichText::new("Export font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
@@ -457,7 +417,6 @@ impl FontTab {
             if theme::primary_button(ui, "export", "Save .ttf…", "").clicked() { self.todo.push("ttf"); ui.close(); }
         });
     }
-    /// Font-wide numbers (Glyphs' "Font Info"): a small window so the canvas updates while you change them.
     fn info_window(&mut self, ctx: &egui::Context) {
         let mut open = self.info_open;
         egui::Window::new("Font info").open(&mut open).collapsible(false).resizable(false).default_width(260.0).anchor(egui::Align2::RIGHT_TOP, vec2(-16.0, 60.0)).show(ctx, |ui| {
@@ -477,8 +436,6 @@ impl FontTab {
         self.info_open = open;
     }
 
-    // ---- Characters view
-    /// Left of the Characters view: what the font covers (sets, extra characters, ligatures) and accents it can build.
     fn sets_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::section(ui, "The font covers");
@@ -495,7 +452,6 @@ impl FontTab {
                     ui.horizontal(|ui| { if ui.small_button("Tick all").clicked() { bulk = Some((group, true)); } if ui.small_button("None").clicked() { bulk = Some((group, false)); } });
                     for s in &in_group {
                         let mut on = self.doc.sets.iter().any(|x| x == s.id); let n = s.chars.chars().count();
-                        // name, then the count dimmer; long names wrap inside the panel
                         let mut job = egui::text::LayoutJob::default(); job.wrap.max_width = ui.available_width() - 26.0;
                         job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(14.0), theme::BONE2));
                         job.append(&format!("  {n}"), 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
@@ -537,12 +493,10 @@ impl FontTab {
             ui.add_space(8.0);
         });
     }
-    /// How many missing accented letters `build_accents` could make right now.
     fn buildable(&self) -> usize {
         self.list.iter().filter(|c| !self.masks.contains_key(c)).filter_map(|c| chars::decompose(*c))
             .filter(|(b, m, p)| self.masks.contains_key(m) && (self.masks.contains_key(b) || (*b == 'i' && matches!(p, chars::Place::Above) && self.masks.contains_key(&'ı')))).count()
     }
-    /// The middle of the Characters view: every character as a big tile, grouped by set. Click one to draw it.
     fn glyph_grid(&mut self, ui: &mut egui::Ui) {
         let (done, total) = (self.drawn(&self.list), self.list.len());
         let area = ui.available_rect_before_wrap();
@@ -583,7 +537,6 @@ impl FontTab {
         self.sections = sections;
         if let Some((c, a)) = act { self.sel = c; if a == "open" { self.view = View::Draw; } else { self.todo.push(a); } }
     }
-    /// A big tile of the overview grid: the drawing (or a faint stand-in letter), its name underneath, a dot when drawn.
     fn big_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> Option<&'static str> {
         let (rect, resp) = ui.allocate_exact_size(vec2(size, size + 18.0), Sense::click()); let sel = self.sel == c; let p = ui.painter(); let has = self.thumbs.contains_key(&c);
         let pic = Rect::from_min_size(rect.min, vec2(size, size)); let foot = Rect::from_min_max(pos2(rect.min.x, pic.max.y), rect.max);
@@ -606,14 +559,12 @@ impl FontTab {
         out
     }
 
-    // ---- Draw view
     fn tool_strip(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0; ui.add_space(4.0);
             for (t, icon, title, key, desc) in TOOLS { if theme::tool_button(ui, icon, self.tool == t, title, key, desc).clicked() { self.tool = t; } }
         });
     }
-    /// The strip over the canvas: which character, stepping through them, and the options of the current tool.
     fn tool_options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -636,7 +587,6 @@ impl FontTab {
             });
         });
     }
-    /// Right of the Draw view: this character (status, copy/paste/clear, its own spacing) and a small grid to hop to another.
     fn glyph_panel(&mut self, ui: &mut egui::Ui) {
         let c = self.sel; let has = self.masks.contains_key(&c);
         ui.horizontal(|ui| {
@@ -678,13 +628,9 @@ impl FontTab {
         let clicked = resp.clicked(); resp.on_hover_text(format!("{}   {}", self.label(c), chars::code(c))); clicked
     }
 
-    // ---- Print & scan view
-    /// The paper template as a guided flow (Calligraphr): 1 choose the pages, 2 print and fill them in, 3 bring them back.
     fn paper_view(&mut self, ui: &mut egui::Ui) {
-        // the step cards fill the height of the view (and scroll when the window is very short)
         let card_h = (ui.available_height() - 118.0).clamp(360.0, 640.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-          // a readable column on wide screens
           let pad = ((ui.available_width() - 1280.0) / 2.0).max(0.0);
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
@@ -745,7 +691,6 @@ impl FontTab {
         let list: Vec<char> = self.list.iter().copied().filter(|c| !self.only_missing || !self.masks.contains_key(c)).collect(); let per = g.per_page().max(1); let pages = list.len().div_ceil(per);
         ui.add_space(6.0);
         ui.label(egui::RichText::new(format!("{} characters · {per} per page · {pages} {}", list.len(), if pages == 1 { "page" } else { "pages" })).color(theme::BONE));
-        // a picture of page 1, so the box size means something
         ui.add_space(6.0);
         let h = (ui.available_width() * g.h as f32 / g.w as f32).min(max_h.max(140.0)); let w = h * g.w as f32 / g.h as f32;
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover()); let page = Rect::from_center_size(r.center(), vec2(w, h)); let p = ui.painter(); let k = w / g.w as f32;
@@ -758,7 +703,6 @@ impl FontTab {
         for (cx, cy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] { let c = pos2(page.min.x + (100.0 + cx * (g.w as f32 - 200.0)) * k, page.min.y + (100.0 + cy * (g.h as f32 - 200.0)) * k); p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, Color32::BLACK); }
     }
 
-    // ---- type test (bottom of Characters and Draw)
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Type test").color(theme::BONE2));
@@ -782,7 +726,6 @@ impl FontTab {
         let area = ui.available_rect_before_wrap(); let resp = ui.allocate_rect(area, Sense::click_and_drag()); let p = ui.painter_at(area); let ctx = ui.ctx().clone();
         let side = (area.width().min(area.height()) - 28.0).max(120.0); let rect = Rect::from_center_size(area.center(), vec2(side, side)); let k = side / CELL as f32;
         p.rect_filled(rect, 8.0, theme::INK1); p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
-        // guide lines
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
         for (i, gy) in self.guides().iter().enumerate() {
             let y = rect.top() + gy * k; if y < rect.top() + 2.0 || y > rect.bottom() - 2.0 { continue; }
@@ -792,13 +735,11 @@ impl FontTab {
         }
         let cap_px = (self.doc.cap as f32 / UNIT * k).max(8.0);
         if self.guide_letter { let size = cap_px / 0.727; p.text(pos2(rect.center().x, rect.top() + BASE * k + size * 0.24), egui::Align2::CENTER_BOTTOM, self.label(self.sel), egui::FontId::proportional(size), theme::BONE.gamma_multiply(0.07)); }
-        // the width the character will take in text
         if let Some(t) = self.thumbs.get(&self.sel) { let (lsb, adv) = self.spacing(self.sel, t.ink); let x0 = rect.left() + (t.ink.0 as f32 - lsb / UNIT) * k; let x1 = x0 + adv / UNIT * k;
             for x in [x0, x1] { if x > rect.left() && x < rect.right() { p.line_segment([pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)], Stroke::new(1.0, theme::TEAL.gamma_multiply(0.45))); } } }
         if let Some(t) = &self.canvas { p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::BONE); }
         if !self.masks.contains_key(&self.sel) && self.pen.is_none() { p.text(pos2(rect.center().x, rect.bottom() - 14.0), egui::Align2::CENTER_BOTTOM, "Draw the character here, sitting on the baseline", egui::FontId::proportional(12.5), theme::BONE3); }
 
-        // ---- pointer
         let to_canvas = |q: Pos2| pos2((q.x - rect.left()) / k, (q.y - rect.top()) / k);
         let (pp, ps, down, moves, latest) = ctx.input(|i| (i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.button_pressed(egui::PointerButton::Secondary), i.pointer.primary_down() || i.pointer.secondary_down(),
             i.events.iter().filter_map(|e| match e { egui::Event::PointerMoved(q) => Some(*q), _ => None }).collect::<Vec<Pos2>>(), i.pointer.latest_pos()));
@@ -878,11 +819,9 @@ impl Tab for FontTab {
     fn commands(&self) -> Vec<(String, String)> { [("Export font as .ttf", "ttf"), ("Export font template pages", "template"), ("Import filled template pages", "import"), ("Build missing accented letters", "accents"), ("Clear this character", "clear")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { if let Some(t) = ["ttf", "template", "import", "accents", "clear"].iter().find(|t| **t == id) { self.todo.push(t); } }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        // a few strokes so screenshots show a font in progress
         let strokes: [(char, &[(f32, f32)]); 4] = [('A', &[(150.0, 360.0), (256.0, 80.0), (362.0, 360.0)]), ('B', &[(180.0, 360.0), (180.0, 80.0), (300.0, 110.0), (300.0, 200.0), (180.0, 220.0), (330.0, 260.0), (320.0, 350.0), (180.0, 360.0)]), ('a', &[(320.0, 200.0), (220.0, 190.0), (190.0, 290.0), (250.0, 360.0), (320.0, 300.0), (320.0, 190.0), (330.0, 360.0)]), ('o', &[(256.0, 180.0), (190.0, 270.0), (256.0, 360.0), (322.0, 270.0), (256.0, 180.0)])];
         for (c, pts) in strokes { let mut m = vec![0u8; CELL * CELL]; for w in pts.windows(2) { for i in 0..=60 { let t = i as f32 / 60.0; stamp(&mut m, w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t, 17.0, 17.0, 0.0, false); } } self.set_mask(c, Some(m)); }
         let mut m = self.masks[&'A'].clone(); for i in 0..=40 { stamp(&mut m, 200.0 + i as f32 * 2.8, 260.0, 14.0, 14.0, 0.0, false); } self.set_mask('A', Some(m)); self.preview = "A Baobab".into();
-        // screenshots of the other views: KILN_SHOT_FONT_VIEW=draw | paper
         self.view = match crate::dev_env("KILN_SHOT_FONT_VIEW").as_deref() { Ok("draw") => View::Draw, Ok("paper") => View::Paper, _ => View::Glyphs };
     }
 }
@@ -897,11 +836,8 @@ mod tests {
         let mut f = FontTab::default(); f.set_mask('o', Some(letter_o())); let mut l = vec![0u8; CELL * CELL]; line(&mut l, (256.0, 60.0), (256.0, 360.0), 15.0); f.set_mask('l', Some(l));
         let bytes = f.build_font().unwrap(); let font = ab_glyph::FontRef::try_from_slice(&bytes).expect("parses");
         let o = font.outline(font.glyph_id('o')).expect("o has an outline");
-        // sits on the baseline (360) with the default side room of 40 units, about 2.5 units per pixel of drawing
         assert!((o.bounds.min.x - 40.0).abs() < 4.0, "{:?}", o.bounds); assert!((o.bounds.max.x - o.bounds.min.x - 172.0 * UNIT).abs() < 8.0, "{:?}", o.bounds);
-        // ab_glyph keeps the top in `min.y` and the bottom in `max.y`
         assert!(o.bounds.max.y < 0.0 && o.bounds.max.y > -50.0 && (o.bounds.min.y - 490.0).abs() < 6.0, "{:?}", o.bounds);
-        // rasterising shows the counter: ink on the ring, none in the middle
         let g = font.glyph_id('o').with_scale_and_position(200.0, ab_glyph::point(0.0, 160.0)); let og = font.outline_glyph(g).unwrap(); let b = og.px_bounds(); let (w, h) = (b.width() as usize, b.height() as usize); let mut px = vec![0f32; w * h];
         og.draw(|x, y, c| px[y as usize * w + x as usize] = c); assert!(px[h / 2 * w + w / 2] < 0.1, "counter is filled"); assert!(px[h / 2 * w + 3] > 0.8 || px[h / 2 * w + 5] > 0.8, "ring is missing");
         assert!(font.outline(font.glyph_id('l')).is_some()); assert!(font.h_advance_unscaled(font.glyph_id(' ')) == 280.0);
@@ -910,9 +846,7 @@ mod tests {
         let mut f = FontTab::default(); f.set_mask('o', Some(letter_o())); f.doc.sets.push("e_smile".into()); assert!(f.add_lig("fi")); assert!(!f.add_lig("fi")); assert!(f.add_lig("->")); assert!(!f.add_lig("x"));
         let (fi, arrow) = (f.doc.ligs[0].cp, f.doc.ligs[1].cp); assert_eq!(fi, '\u{FB01}'); assert_eq!(arrow, '\u{E000}'); f.set_mask(fi, Some(letter_o())); f.rebuild_list();
         assert_eq!(f.label(fi), "fi"); assert_eq!(f.joined("fix"), vec![fi, 'x']); assert!(f.list.contains(&arrow));
-        // off: only what was drawn
         let font = ab_glyph::FontVec::try_from_vec(f.build_font().unwrap()).unwrap(); assert_eq!(font.glyph_id('A').0, 0); assert_ne!(font.glyph_id(fi).0, 0);
-        // on: the ticked sets come from the built-in faces, the drawing is kept, the undrawn ligature stays out
         f.doc.fallback = true; let bytes = f.build_font().unwrap(); let font = ab_glyph::FontRef::try_from_slice(&bytes).unwrap();
         for c in ['A', 'z', '7', '?', 'f', 'i', '\u{1F600}'] { assert_ne!(font.glyph_id(c).0, 0, "{c}"); assert!(font.outline(font.glyph_id(c)).is_some(), "{c}"); }
         assert_eq!(font.glyph_id('Ω').0, 0); assert_eq!(font.glyph_id(arrow).0, 0); assert!(bytes.windows(4).any(|w| w == b"GSUB"));
@@ -935,7 +869,6 @@ mod tests {
         let mut e = vec![0u8; CELL * CELL]; line(&mut e, (200.0, 200.0), (300.0, 360.0), 14.0); f.set_mask('e', Some(e)); let mut ac = vec![0u8; CELL * CELL]; line(&mut ac, (240.0, 300.0), (270.0, 270.0), 8.0); f.set_mask('´', Some(ac));
         let mut i = vec![0u8; CELL * CELL]; line(&mut i, (256.0, 220.0), (256.0, 360.0), 12.0); stamp(&mut i, 256.0, 170.0, 13.0, 13.0, 0.0, false); f.set_mask('i', Some(i));
         f.rebuild_list(); assert!(f.build_accents() >= 2); let (eb, ea) = (ink_box(&f.masks[&'e']).unwrap(), ink_box(&f.masks[&'é']).unwrap()); assert!(ea.1 < eb.1 && ea.3 == eb.3, "the mark goes above the letter");
-        // í loses the dot of the i: its ink is one stem plus the accent, not three pieces
         let ii = &f.masks[&'í']; assert_eq!(trace::contours(ii, CELL, CELL).len(), 2);
     }
 }

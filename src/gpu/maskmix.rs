@@ -1,5 +1,3 @@
-//! Masked effect layers: an adjustment (screen FX) layer is rendered as usual, then `stage = mix(before, after, mask)` with the layer's runtime mask chain
-//! (a stage-sized R8 coverage texture), so effects only show where their layer / ancestor groups allow.
 use super::*;
 
 pub struct MaskMix { pipe: wgpu::RenderPipeline, bgl: wgpu::BindGroupLayout, tmp: Option<wgpu::Texture> }
@@ -29,7 +27,6 @@ impl MaskMix {
             fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: STAGE_FMT, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None });
         Self { pipe, bgl, tmp: None }
     }
-    /// `stage` holds the effect's result and `before` the stage before it (same size); on return `stage = mix(before, stage, mask)`.
     pub fn apply(&mut self, g: &Gpu, enc: &mut wgpu::CommandEncoder, stage: &wgpu::Texture, before: &wgpu::Texture, mask: &GpuMask) {
         let (w, h) = (stage.width(), stage.height());
         if self.tmp.as_ref().is_none_or(|t| t.width() != w || t.height() != h) {

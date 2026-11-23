@@ -1,5 +1,3 @@
-//! Viewport icons for non-mesh objects (lights, spawn points, markers, bones, cameras) as coloured line / triangle lists.
-//! Rebuilt only when the scene or selection changes, never per frame.
 use super::model::*;
 use glam::{Mat4, Vec3};
 use std::collections::HashSet;
@@ -29,7 +27,6 @@ fn axes(v: &mut Vec<HVert>, m: &Mat4, l: f32) {
     let o = m.transform_point3(Vec3::ZERO);
     line(v, o, m.transform_point3(Vec3::X * l), [1.0, 0.25, 0.2, 1.0]); line(v, o, m.transform_point3(Vec3::Y * l), [0.3, 0.9, 0.3, 1.0]); line(v, o, m.transform_point3(Vec3::Z * l), [0.3, 0.5, 1.0, 1.0]);
 }
-/// Bone octahedron points (local): head at origin, tail at +Y * length.
 pub fn bone_shape(len: f32) -> ([Vec3; 6], [[usize; 3]; 8]) {
     let l = len.max(0.02); let w = (0.12 * l).min(0.18); let r = l * 0.2;
     ([Vec3::ZERO, Vec3::new(w, r, 0.0), Vec3::new(0.0, r, w), Vec3::new(-w, r, 0.0), Vec3::new(0.0, r, -w), Vec3::new(0.0, l, 0.0)], [[0, 2, 1], [0, 3, 2], [0, 4, 3], [0, 1, 4], [5, 1, 2], [5, 2, 3], [5, 3, 4], [5, 4, 1]])
@@ -39,13 +36,11 @@ pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &Ha
     let mut g = HelperGeo::default();
     for (i, o) in s.objects.iter().enumerate() {
         if vis[i] && o.cutter { let c = [1.0, 0.28, 0.22, 1.0]; for f in &o.mesh.faces { let p: Vec<Vec3> = f.v.iter().map(|v| world[i].transform_point3(Vec3::from(o.mesh.verts[*v as usize]))).collect(); for k in 0..p.len() { line(&mut g.lines_top, p[k], p[(k + 1) % p.len()], c); } } continue; }
-        // collider-only meshes are not drawn as models, so they always show as a wire cage; the other colliders on request
         if vis[i] && o.is_mesh() && (o.collision.role() == 2 || (colliders && o.collision.role() == 1)) {
             let col = if o.collision.role() == 2 { [0.35, 1.0, 0.55, 0.95] } else { [0.35, 1.0, 0.55, 0.45] };
             for f in &o.mesh.faces { let p: Vec<Vec3> = f.v.iter().map(|v| world[i].transform_point3(Vec3::from(o.mesh.verts[*v as usize]))).collect(); for k in 0..p.len() { line(&mut g.lines, p[k], p[(k + 1) % p.len()], col); } }
         }
         if vis[i] && o.is_mesh() && !o.mesh.verts.is_empty() { if let Some(f) = &o.fog {
-            // the exported volume is the mesh's bounds, so that is what gets drawn
             let (mn, mx) = BuildScene::local_bounds(o); let c = [f.color[0], f.color[1], f.color[2], 0.95]; let m = &world[i];
             if f.kind() == 1 { let e = *m * Mat4::from_translation((mn + mx) * 0.5) * Mat4::from_scale(((mx - mn) * 0.5).max(Vec3::splat(0.001))); for a in 0..3 { circle(&mut g.lines, &e, a, 1.0, c); } }
             else { let p = |k: usize| m.transform_point3(Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z })); for k in 0..8usize { for b in [1usize, 2, 4] { if k & b == 0 { line(&mut g.lines, p(k), p(k | b), c); } } } }
@@ -89,7 +84,6 @@ pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &Ha
                 let pts = [Vec3::ZERO, Vec3::new(-hw, -hh, -d), Vec3::new(hw, -hh, -d), Vec3::new(hw, hh, -d), Vec3::new(-hw, hh, -d)];
                 for k in 1..5 { line(&mut g.lines_top, w(pts[0]), w(pts[k]), col); line(&mut g.lines_top, w(pts[k]), w(pts[k % 4 + 1]), col); }
                 line(&mut g.lines_top, w(Vec3::new(-hw * 0.5, hh * 1.1, -d)), w(Vec3::new(0.0, hh * 1.5, -d)), col); line(&mut g.lines_top, w(Vec3::new(0.0, hh * 1.5, -d)), w(Vec3::new(hw * 0.5, hh * 1.1, -d)), col);
-                // body
                 let (bx, by, bz) = (0.17, 0.12, 0.15); let b = |x: f32, y: f32, z: f32| w(Vec3::new(x * bx, y * by, z * bz));
                 let q = [(b(-1.0, -1.0, 1.0), b(1.0, -1.0, 1.0), b(1.0, 1.0, 1.0), b(-1.0, 1.0, 1.0)), (b(1.0, -1.0, -1.0), b(-1.0, -1.0, -1.0), b(-1.0, 1.0, -1.0), b(1.0, 1.0, -1.0)),
                     (b(1.0, -1.0, 1.0), b(1.0, -1.0, -1.0), b(1.0, 1.0, -1.0), b(1.0, 1.0, 1.0)), (b(-1.0, -1.0, -1.0), b(-1.0, -1.0, 1.0), b(-1.0, 1.0, 1.0), b(-1.0, 1.0, -1.0)),
@@ -102,12 +96,10 @@ pub fn build_helpers(s: &BuildScene, world: &[Mat4], vis: &[bool], selected: &Ha
     g
 }
 
-/// Wire box (12 edges) between two world corners.
 pub fn wire_box(v: &mut Vec<HVert>, mn: Vec3, mx: Vec3, c: [f32; 4]) {
     let p = |k: usize| Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z });
     for k in 0..8usize { for b in [1usize, 2, 4] { if k & b == 0 { line(v, p(k), p(k | b), c); } } }
 }
-/// Translucent box faces.
 pub fn fill_box(v: &mut Vec<HVert>, mn: Vec3, mx: Vec3, c: [f32; 4]) {
     let p = |k: usize| Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z });
     for q in [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]] { tri(v, p(q[0]), p(q[1]), p(q[2]), c); tri(v, p(q[0]), p(q[2]), p(q[3]), c); }

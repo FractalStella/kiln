@@ -1,6 +1,3 @@
-//! Asset export: an export `Plan` (cheap, decides every output path up front so references between files stay valid) and a `run` that generates
-//! and writes the files on worker threads (rayon for CPU work, a serial pass for the GPU animation bakes). Folder layout is Godot-ready:
-//! textures/, textures/animated/, materials/, shaders/, models/, audio/, dialogue/, files/, levels/<scene>/ and an index (INDEX.md + kiln_index.json).
 use super::items::{FileAsset, Item, Key};
 use crate::{gpu::Gpu, tabs::{build::{glb, model::*}, Shared, SharedTex}, texgen::{anim::Graph, animenc::{self, Format}, Lab, LabTex}};
 use rayon::prelude::*;
@@ -9,12 +6,10 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::{atomic:
 #[derive(Clone)]
 pub struct ExportOpts {
     pub png: bool, pub sheet: bool, pub frames: bool, pub gif: bool, pub apng: bool, pub mp4: bool, pub webm: bool, pub fps: f32, pub anim_shader: bool, pub materials: bool, pub level: bool,
-    /// Sprite sheet is `grid x grid` frames of `frame_px` pixels covering `seconds` of the loop.
-    pub grid: u32, pub frame_px: u32, pub seconds: f32, /** Godot path of the export folder; empty = worked out from the folder (`export::res_path`) */ pub res: String,
+    pub grid: u32, pub frame_px: u32, pub seconds: f32,  pub res: String,
 }
 impl Default for ExportOpts { fn default() -> Self { ExportOpts { png: true, sheet: true, frames: false, gif: false, apng: false, mp4: false, webm: false, fps: 12.0, anim_shader: true, materials: true, level: true, grid: 4, frame_px: 128, seconds: 2.0, res: String::new() } } }
 impl ExportOpts {
-    /// Only PNGs.
     pub fn png_only() -> Self { ExportOpts { sheet: false, frames: false, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn sheet_only() -> Self { ExportOpts { png: false, sheet: true, frames: false, anim_shader: false, materials: false, level: false, ..Default::default() } }
     pub fn frames_only() -> Self { ExportOpts { png: false, sheet: false, frames: true, anim_shader: false, materials: false, level: false, ..Default::default() } }
@@ -47,7 +42,6 @@ pub struct Plan {
 pub fn png_bytes(w: u32, h: u32, px: &[u8]) -> Vec<u8> { crate::project::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default() }
 
 fn f3(c: [f32; 3]) -> String { format!("Color({:.4}, {:.4}, {:.4}, 1)", c[0], c[1], c[2]) }
-/// Godot `.tres` for a Build material: a StandardMaterial3D, or a ShaderMaterial when the texture has an animation shader.
 pub fn material_tres(m: &Material, res: &str, tex: Option<&str>, shader: Option<(&str, u32, u32)>) -> String {
     if let (Some(tp), Some((sp, cols, rows))) = (tex, shader) {
         return format!("[gd_resource type=\"ShaderMaterial\" load_steps=3 format=3]\n\n[ext_resource type=\"Shader\" path=\"{res}/{sp}\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"{res}/{tp}\" id=\"2\"]\n\n[resource]\nshader = ExtResource(\"1\")\nshader_parameter/albedo_tex = ExtResource(\"2\")\nshader_parameter/albedo = Color({:.4}, {:.4}, {:.4}, 1)\nshader_parameter/flip_cols = {:.1}\nshader_parameter/flip_rows = {:.1}\n", m.color[0], m.color[1], m.color[2], cols as f32, rows as f32);
@@ -58,9 +52,9 @@ pub fn material_tres(m: &Material, res: &str, tex: Option<&str>, shader: Option<
     s += "[resource]\n"; s += &format!("resource_name = \"{}\"\nalbedo_color = {}\n", m.name.replace('"', "'"), f3(m.color));
     if tex.is_some() { s += "albedo_texture = ExtResource(\"1\")\ntexture_filter = 0\n"; }
     s += &format!("roughness = {:.3}\nmetallic = {:.3}\n", m.roughness, m.metallic);
-    match m.alpha { AlphaMode::Opaque => {} AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff), AlphaMode::Blend => s += "transparency = 4\n" }   // ALPHA_DEPTH_PRE_PASS, as Godot's glTF import does
+    match m.alpha { AlphaMode::Opaque => {} AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff), AlphaMode::Blend => s += "transparency = 4\n" }
     if m.double_sided { s += "cull_mode = 2\n"; } if m.unlit { s += "shading_mode = 0\n"; }
-    s += "vertex_color_use_as_albedo = true\n";   // Kiln meshes always carry vertex colours (white when unpainted)
+    s += "vertex_color_use_as_albedo = true\n";
     if m.emissive.iter().any(|v| *v > 0.0) { s += &format!("emission_enabled = true\nemission = {}\nemission_energy_multiplier = {:.3}\n", f3(m.emissive), m.emissive_strength); }
     s
 }
@@ -89,19 +83,17 @@ impl Plan {
     fn ensure_material(&mut self, mid: MatId) -> Option<String> {
         if !self.mat_done.insert(mid) { return None; }
         let m = self.scene.mat(mid)?.clone(); let tex = m.tex.and_then(|t| self.ensure_tex(t));
-        if let Some(pl) = crate::unity::pipeline() { let sh = m.tex.and_then(|t| self.ensure_shader(t));   // a data file: Kiln's editor scripts turn it into a .mat beside it
+        if let Some(pl) = crate::unity::pipeline() { let sh = m.tex.and_then(|t| self.ensure_shader(t));
             let props = m.tex.and_then(|t| self.anims.get(&t)).map_or(vec![], |g| glb::anim_props(g)); let (t, s) = (tex.as_ref().map(|p| format!("../{p}")), sh.as_ref().map(|(p, _, _)| format!("../{p}")));
             let d = serde_json::json!({"kind": "material", "name": slug(&m.name), "pipeline": pl.key(), "materials": [glb::unity_material(&m, t.as_deref(), s.as_deref(), props)]});
             return Some(self.push(format!("materials/{}.kiln.json", slug(&m.name)), Gen::Text(serde_json::to_string_pretty(&d).unwrap_or_default())));
         }
-        // the same writer as the 3D bundle: SHADERS-tab shaders, animated textures with the material's look, engine settings and links
         let (_, shaders) = crate::tabs::shaders::published_shaders(); let stem = self.uniq(format!("materials/{}.tres", slug(&m.name)));
         let shared = Shared { textures: self.textures.to_vec(), next_id: 0 }; let s = stem.trim_start_matches("materials/").trim_end_matches(".tres").to_string();
         let (txt, extra) = glb::material_godot(&m, &shared, &shaders, &self.o.res, tex.as_deref(), &s, m.tex.and_then(|t| self.anims.get(&t)).map(|g| &**g));
         for (n, b) in extra { if self.used.contains(&n) { continue; } self.push(n, Gen::Bytes(Arc::new(b))); }
         self.entries.push(Entry { path: stem.clone(), src: Gen::Text(txt) }); Some(stem)
     }
-    /// Add one library item (honouring the option toggles for the extras that ride along).
     pub fn add_item(&mut self, it: &Item, files: &[FileAsset]) {
         let mut paths: Vec<String> = vec![]; let o = self.o.clone();
         match it.key {
@@ -138,7 +130,6 @@ impl Plan {
             }
         }
     }
-    /// The whole Build scene as a Godot level folder (.glb + environment + .tscn + post-import script).
     pub fn add_level(&mut self) {
         if self.level_done || self.scene.objects.is_empty() { return; } self.level_done = true;
         let base = glb::slug(&self.scene.name); let p = self.push(format!("levels/{base}"), Gen::Level { res: format!("{}/levels/{base}", self.o.res) });
@@ -154,7 +145,6 @@ pub fn subtree(scene: &BuildScene, root: ObjId) -> HashSet<ObjId> {
     keep
 }
 
-/// Bake `grid x grid` frames of the animation (GPU) and read the sheet back. Returns (sheet w, sheet h, rgba).
 pub fn bake_sheet(gpu: &Gpu, w: u32, h: u32, rgba: &[u8], g: &Graph, grid: u32, fpx: u32, secs: f32) -> (u32, u32, Vec<u8>) {
     let lab = Lab::global(gpu); let src = LabTex::from_rgba(gpu, w, h, rgba);
     let sheet = lab.bake_flipbook(&src, g, grid, grid, fpx, secs); let px = sheet.read(gpu); (sheet.w, sheet.h, px)
@@ -187,7 +177,6 @@ fn write(root: &Path, rel: &str, bytes: &[u8]) -> std::io::Result<()> { let p = 
 
 pub struct Report { pub files: usize, pub errors: Vec<String>, pub dir: PathBuf }
 
-/// Generate and write everything in the plan into `root`. `progress` counts finished entries.
 pub fn run(plan: &Plan, root: &Path, gpu: &Gpu, progress: &AtomicUsize) -> Report {
     if crate::unity::is_unity() { let _ = crate::unity::install_package(root); }
     let (gpu_e, cpu_e): (Vec<&Entry>, Vec<&Entry>) = plan.entries.iter().partition(|e| e.src.needs_gpu());
@@ -201,7 +190,6 @@ pub fn run(plan: &Plan, root: &Path, gpu: &Gpu, progress: &AtomicUsize) -> Repor
     let mut results: Vec<(usize, Option<String>)> = cpu_e.par_iter().map(do_one).collect();
     results.extend(gpu_e.iter().map(do_one));
     let mut files = results.iter().map(|r| r.0).sum::<usize>(); let errors: Vec<String> = results.into_iter().filter_map(|r| r.1).collect();
-    // index
     let json: Vec<serde_json::Value> = plan.rows.iter().map(|r| serde_json::json!({"kind": r.kind, "name": r.name, "files": r.files})).collect();
     let mut md = String::from("# Kiln export index\n\nCopy this folder into your Godot project (it is laid out relative to the `res` root you chose).\n\n| kind | name | files |\n|---|---|---|\n");
     for r in &plan.rows { md += &format!("| {} | {} | {} |\n", r.kind, r.name.replace('|', "/"), r.files.join(", ")); }

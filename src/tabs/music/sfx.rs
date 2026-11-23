@@ -1,4 +1,3 @@
-//! sfxr-style procedural sound-effect generator (port of sfxgen.js). Pure functions: params -> mono PCM.
 use serde::{Deserialize, Serialize};
 
 macro_rules! sfx_params { ($($f:ident),*) => {
@@ -18,7 +17,6 @@ impl Default for SfxParams {
     }
 }
 pub const WAVES: [&str; 4] = ["square", "saw", "sine", "noise"];
-/// (key, min, max, step, label)
 pub const RANGES: &[(&str, f32, f32, f32, &str)] = &[
     ("attack", 0.0, 1.0, 0.01, "Attack"), ("sustain", 0.0, 1.0, 0.01, "Sustain"), ("punch", 0.0, 1.0, 0.01, "Punch"), ("decay", 0.0, 1.0, 0.01, "Decay"),
     ("base_freq", 0.0, 1.0, 0.005, "Start frequency"), ("freq_limit", 0.0, 1.0, 0.01, "Min frequency cutoff"), ("slide", -1.0, 1.0, 0.01, "Slide"), ("dslide", -1.0, 1.0, 0.01, "Delta slide"),
@@ -31,7 +29,6 @@ pub const RANGES: &[(&str, f32, f32, f32, &str)] = &[
 ];
 pub fn range(k: &str) -> Option<(f32, f32, f32, &'static str)> { RANGES.iter().find(|r| r.0 == k).map(|r| (r.1, r.2, r.3, r.4)) }
 
-/// Deterministic PRNG (mulberry32) so presets can be reproduced from a seed.
 pub struct Rng(i32);
 impl Rng {
     pub fn new(seed: i64) -> Self { let s = seed as i32; Rng(if s == 0 { 1 } else { s }) }
@@ -115,7 +112,6 @@ pub fn lofi(pcm: &[f32], bits: f32, crush: f32) -> Vec<f32> {
     pcm.iter().enumerate().map(|(i, &v)| { if i % step == 0 { hold = if bits >= 16.0 { v } else { (v * q).round() / q }; } hold }).collect()
 }
 
-// ---------- presets (sfxr generator rules) ----------
 pub const PRESET_LABELS: &[(&str, &str)] = &[("pickup", "Coin"), ("laser", "Laser"), ("explosion", "Explosion"), ("powerup", "Power-up"), ("hit", "Hit"), ("jump", "Jump"), ("blip", "Blip"), ("random", "Random")];
 fn cube(x: f32) -> f32 { x * x * x }
 fn sqr(x: f32) -> f32 { x * x }

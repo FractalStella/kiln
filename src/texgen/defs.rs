@@ -1,4 +1,3 @@
-//! Static definitions (generators, patterns, filters, palettes, stamps). The index of an entry is the `kind` used by the WGSL shaders.
 #[derive(Clone, Copy)] pub struct ColorDef { pub key: &'static str, pub label: &'static str, pub def: &'static str }
 #[derive(Clone, Copy)] pub struct ParamDef { pub key: &'static str, pub label: &'static str, pub min: f32, pub max: f32, pub step: f32, pub def: f32 }
 #[derive(Clone, Copy, PartialEq, Eq)] pub enum Group { Noise, Foliage, Surfaces, Patterns, Motifs }
@@ -11,7 +10,6 @@ macro_rules! defa { ($id:expr, $name:expr, $g:expr, [$($c:expr),*], [$($p:expr),
 macro_rules! defo { ($id:expr, $name:expr, $g:expr, [$($c:expr),*], [$($p:expr),*]) => { Def { id: $id, name: $name, group: $g, colors: &[$($c),*], params: &[$($p),*], alpha: false, overlay: true } }; }
 use Group::*;
 
-/// Generators (gen.wgsl `kind` = index).
 pub static GENS: &[Def] = &[
     def!("n_clouds", "Clouds / fbm", Noise, [col!("a", "Dark", "#2b2f3a"), col!("b", "Mid", "#6b7a8f"), col!("c", "Light", "#d8e2ee")], [par!("scale", "Scale", 1, 16, 1, 4), par!("oct", "Octaves", 1, 7, 1, 5), par!("gain", "Roughness", 0.25, 0.85, 0.01, 0.5), par!("contrast", "Contrast", 0.4, 4, 0.05, 1.4), par!("bias", "Bias", -0.4, 0.4, 0.01, 0), par!("bands", "Color bands (0=smooth)", 0, 10, 1, 0)]),
     def!("n_marble", "Marble", Noise, [col!("a", "Stone", "#e4e0d6"), col!("b", "Vein", "#4a4a58")], [par!("scale", "Warp scale", 1, 12, 1, 3), par!("veins", "Veins", 1, 12, 1, 3), par!("warp", "Warp", 0, 4, 0.05, 1.6), par!("sharp", "Vein sharpness", 1, 12, 0.1, 4), par!("oct", "Octaves", 1, 6, 1, 4), par!("cloud", "Cloudiness", 0, 1, 0.05, 0.25)]),
@@ -62,10 +60,8 @@ pub static STAMPS: &[(&str, &[&str])] = &[
     ("Triangle", &["....#....", "...###...", "...###...", "..#####..", "..#####..", ".#######.", "#########"]),
     ("Flower", &["..#...#..", ".###.###.", "..#####..", "#.##2##.#", "###222###", "#.##2##.#", "..#####..", ".###.###.", "..#...#.."]),
 ];
-/// 0 empty, 1 primary, 2 accent
 pub fn stamp_cell(s: usize, x: usize, y: usize) -> u8 { STAMPS[s].1.get(y).and_then(|r| r.as_bytes().get(x)).map_or(0, |c| match c { b'#' => 1, b'2' => 2, _ => 0 }) }
 pub fn stamp_dims(s: usize) -> (usize, usize) { let r = STAMPS[s].1; (r.iter().map(|x| x.len()).max().unwrap_or(0), r.len()) }
-/// WGSL constants for the stamps: 2 bits per cell, one u32 per row (9 rows per stamp).
 pub fn stamp_wgsl() -> String {
     let mut rows = vec![]; let mut dims = vec![];
     for s in 0..STAMPS.len() { let (w, h) = stamp_dims(s); dims.push(format!("vec2<u32>({w}u,{h}u)")); for y in 0..9 { let mut m = 0u32; for x in 0..9 { m |= (stamp_cell(s, x, y) as u32) << (x * 2); } rows.push(format!("{m}u")); } }
@@ -77,7 +73,6 @@ pub fn bitmaps_wgsl() -> String {
     format!("const MEANDER = array<u32, {n1}>({a});\nconst MAZE = array<u32, {n2}>({b});\n")
 }
 
-/// Patterns (pat.wgsl `kind` = index). Motif scatter entries are the last two.
 pub static PATTERNS: &[Def] = &[
     def!("stripes", "Stripes", Patterns, [col!("a", "Color A", "#e8dec4"), col!("b", "Color B", "#2b3a55")], [par!("n", "Repeats", 1, 24, 1, 6), par!("dir", "Direction (0-7)", 0, 7, 1, 2), par!("duty", "Stripe width", 0.05, 0.95, 0.01, 0.5)]),
     def!("checker", "Checker", Patterns, [col!("a", "Color A", "#e8dec4"), col!("b", "Color B", "#3a2f26")], [par!("n", "Squares", 2, 64, 2, 8)]),
@@ -101,7 +96,6 @@ pub static PATTERNS: &[Def] = &[
     def!("stars", "Stars scatter", Motifs, [col!("a", "Sky", "#14182e"), col!("b", "Star", "#fff3b0"), col!("c", "Accent", "#c7a45a"), col!("d", "Star 2", "#8aa4e0")], [par!("n", "Cells", 2, 16, 1, 5), par!("size", "Star size (cells)", 0.3, 2, 0.05, 0.8), par!("density", "Density", 0.1, 1, 0.05, 0.55), par!("jitter", "Jitter", 0, 0.5, 0.01, 0.4), par!("rot", "Rotation", 0, 2, 1, 0), par!("stamp", "Motif", 0, 12, 1, 1), par!("seed", "Seed", 1, 999, 1, 9)]),
 ];
 
-/// Filters (filt.wgsl `kind`). `params`/`colors` as for generators.
 pub struct FilterDef { pub id: &'static str, pub name: &'static str, pub kind: u32, pub colors: &'static [ColorDef], pub params: &'static [ParamDef] }
 pub const F_SEAMLESS: u32 = 0; pub const F_MIRROR: u32 = 1; pub const F_COLORIZE: u32 = 2; pub const F_PIXELATE: u32 = 3; pub const F_BLUR_H: u32 = 4; pub const F_BLUR_V: u32 = 5; pub const F_SHARPEN: u32 = 6; pub const F_HSB: u32 = 7;
 pub const F_INVERT: u32 = 8; pub const F_POSTERIZE: u32 = 9; pub const F_DITHER: u32 = 10; pub const F_PSX15: u32 = 11; pub const F_PALETTE: u32 = 12; pub const F_NOISE: u32 = 13; pub const F_LEVELS: u32 = 14; pub const F_TRANSFORM: u32 = 15;

@@ -1,5 +1,3 @@
-//! The rich document model behind Scribe: blocks (paragraphs, tables, pictures, lines) made of runs of formatted text, plus the
-//! editing operations the editor and the importers use. Positions are character offsets inside one paragraph (`Pos`).
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -8,15 +6,12 @@ fn zero8(v: &i8) -> bool { *v == 0 }
 fn zerou(v: &u8) -> bool { *v == 0 }
 fn zerof(v: &f32) -> bool { *v == 0.0 }
 
-/// The bundled typefaces a document can use (Serif is a system serif when one is installed).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Font { #[default] Sans, Serif, Display, Mono }
 impl Font {
     pub const ALL: [Font; 4] = [Font::Sans, Font::Serif, Font::Display, Font::Mono];
     pub fn label(self) -> &'static str { match self { Font::Sans => "Inter", Font::Serif => "Serif", Font::Display => "Chakra Petch", Font::Mono => "JetBrains Mono" } }
-    /// The font name written into Word / OpenDocument / HTML files.
     pub fn office_name(self) -> &'static str { match self { Font::Sans => "Inter", Font::Serif => "Georgia", Font::Display => "Chakra Petch", Font::Mono => "JetBrains Mono" } }
-    /// Best match for a font name read from another program.
     pub fn from_name(n: &str) -> Font {
         let n = n.to_ascii_lowercase();
         if ["mono", "courier", "consol", "code", "menlo"].iter().any(|k| n.contains(k)) { Font::Mono }
@@ -26,7 +21,6 @@ impl Font {
     }
 }
 
-/// Character formatting of a run. `None` fields fall back to the paragraph style.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Style {
@@ -34,10 +28,8 @@ pub struct Style {
     #[serde(skip_serializing_if = "no")] pub italic: bool,
     #[serde(skip_serializing_if = "no")] pub underline: bool,
     #[serde(skip_serializing_if = "no")] pub strike: bool,
-    /// 1 superscript, -1 subscript
     #[serde(skip_serializing_if = "zero8")] pub script: i8,
     #[serde(skip_serializing_if = "Option::is_none")] pub font: Option<Font>,
-    /// points
     #[serde(skip_serializing_if = "Option::is_none")] pub size: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")] pub color: Option<[u8; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")] pub highlight: Option<[u8; 3]>,
@@ -53,7 +45,6 @@ pub enum Kind { Title, Subtitle, H1, H2, H3, #[default] Body, Quote, Code }
 impl Kind {
     pub const ALL: [Kind; 8] = [Kind::Body, Kind::Title, Kind::Subtitle, Kind::H1, Kind::H2, Kind::H3, Kind::Quote, Kind::Code];
     pub fn label(self) -> &'static str { match self { Kind::Title => "Title", Kind::Subtitle => "Subtitle", Kind::H1 => "Heading 1", Kind::H2 => "Heading 2", Kind::H3 => "Heading 3", Kind::Body => "Normal text", Kind::Quote => "Quote", Kind::Code => "Code" } }
-    /// Outline level (0 = not a heading).
     pub fn level(self) -> u8 { match self { Kind::Title => 1, Kind::H1 => 1, Kind::H2 => 2, Kind::H3 => 3, _ => 0 } }
     pub fn heading(l: u8) -> Kind { match l { 0 => Kind::Body, 1 => Kind::H1, 2 => Kind::H2, _ => Kind::H3 } }
 }
@@ -67,27 +58,21 @@ pub enum Align { #[default] Left, Center, Right, Justify }
 pub struct Para {
     pub kind: Kind,
     #[serde(skip_serializing_if = "Option::is_none")] pub list: Option<ListKind>,
-    /// list nesting, 0..=8
     #[serde(skip_serializing_if = "zerou")] pub level: u8,
     #[serde(skip_serializing_if = "no")] pub checked: bool,
     pub align: Align,
-    /// line spacing as a multiple (0 = the style's default)
     #[serde(skip_serializing_if = "zerof")] pub spacing: f32,
-    /// extra left indent, points
     #[serde(skip_serializing_if = "zerof")] pub indent: f32,
-    /// first-line indent, points
     #[serde(skip_serializing_if = "zerof")] pub first: f32,
-    /// space before / after in points (None = the style's default)
     #[serde(skip_serializing_if = "Option::is_none")] pub before: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")] pub after: Option<f32>,
-    /// starts on a new page
     #[serde(skip_serializing_if = "no")] pub page_break: bool,
     pub runs: Vec<Run>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
-pub struct Table { pub rows: Vec<Vec<Para>>, /** relative column widths */ pub widths: Vec<f32>, /** first row is a header */ pub header: bool }
+pub struct Table { pub rows: Vec<Vec<Para>>,  pub widths: Vec<f32>,  pub header: bool }
 impl Table {
     pub fn new(rows: usize, cols: usize) -> Table { Table { rows: vec![vec![Para::default(); cols.max(1)]; rows.max(1)], widths: vec![1.0; cols.max(1)], header: false } }
     pub fn cols(&self) -> usize { self.widths.len().max(self.rows.iter().map(|r| r.len()).max().unwrap_or(0)).max(1) }
@@ -95,7 +80,7 @@ impl Table {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
-pub struct Image { #[serde(with = "b64")] pub data: Arc<Vec<u8>>, /** shown size in points */ pub w: f32, pub h: f32, pub align: Align, pub alt: String }
+pub struct Image { #[serde(with = "b64")] pub data: Arc<Vec<u8>>,  pub w: f32, pub h: f32, pub align: Align, pub alt: String }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -110,7 +95,7 @@ impl Paper {
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Page { pub paper: Paper, pub landscape: bool, /** top, right, bottom, left in points */ pub margins: [f32; 4] }
+pub struct Page { pub paper: Paper, pub landscape: bool,  pub margins: [f32; 4] }
 impl Default for Page { fn default() -> Self { Page { paper: Paper::A4, landscape: false, margins: [72.0; 4] } } }
 impl Page {
     pub fn size(&self) -> (f32, f32) { let (w, h) = self.paper.size(); if self.landscape { (h, w) } else { (w, h) } }
@@ -121,23 +106,19 @@ impl Page {
 #[serde(default)]
 pub struct Doc {
     pub version: u32, pub title: String, pub header: String, pub footer: String, pub page_numbers: bool, pub page: Page, pub blocks: Vec<Block>,
-    /// Scribe's old Markdown text: converted into `blocks` on load, never written
     #[serde(skip_serializing)] pub text: String,
 }
 impl Default for Doc { fn default() -> Self { Doc { version: 2, title: String::new(), header: String::new(), footer: String::new(), page_numbers: false, page: Page::default(), blocks: vec![Block::Para(Para::default())], text: String::new() } } }
 
-/// One paragraph: a top-level block, or a cell (row, column) of the table at `block`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Default)]
 pub struct Pid { pub block: usize, pub cell: Option<(usize, usize)> }
 impl Pid { pub fn top(block: usize) -> Pid { Pid { block, cell: None } } }
-/// A caret position: character offset `off` in paragraph `p`.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Default)]
 pub struct Pos { pub p: Pid, pub off: usize }
 impl Pos { pub fn new(block: usize, off: usize) -> Pos { Pos { p: Pid::top(block), off } } }
 
-/// What Backspace at the start of a paragraph (or Delete at its end) did.
 #[derive(Debug, PartialEq)]
-pub enum Join { Moved(Pos), /** the picture/table/line at this block should get selected */ Atom(usize), Nothing }
+pub enum Join { Moved(Pos),  Atom(usize), Nothing }
 
 pub fn byte_of(s: &str, ch: usize) -> usize { s.char_indices().nth(ch).map_or(s.len(), |(i, _)| i) }
 
@@ -146,9 +127,7 @@ impl Para {
     pub fn text(&self) -> String { self.runs.iter().map(|r| r.text.as_str()).collect() }
     pub fn len(&self) -> usize { self.runs.iter().map(|r| r.text.chars().count()).sum() }
     pub fn is_empty(&self) -> bool { self.runs.iter().all(|r| r.text.is_empty()) }
-    /// The same paragraph settings with no text.
     pub fn props(&self) -> Para { Para { runs: vec![], ..self.clone() } }
-    /// Cut the runs so one starts at `off`; returns its index (== runs.len() at the end).
     pub fn split_at(&mut self, off: usize) -> usize {
         let mut at = 0;
         for i in 0..self.runs.len() {
@@ -159,7 +138,6 @@ impl Para {
         }
         self.runs.len()
     }
-    /// Drop empty runs and join neighbours with the same formatting.
     pub fn normalize(&mut self) {
         self.runs.retain(|r| !r.text.is_empty());
         let mut i = 1;
@@ -169,21 +147,17 @@ impl Para {
     pub fn insert_runs(&mut self, off: usize, runs: Vec<Run>) { let i = self.split_at(off.min(self.len())); for (k, r) in runs.into_iter().enumerate() { self.runs.insert(i + k, r); } self.normalize(); }
     pub fn delete(&mut self, a: usize, b: usize) { let n = self.len(); let (a, b) = (a.min(n), b.min(n)); if a >= b { return; } let i = self.split_at(a); let j = self.split_at(b); self.runs.drain(i..j); self.normalize(); }
     pub fn slice(&self, a: usize, b: usize) -> Vec<Run> { let mut c = self.clone(); let n = c.len(); c.delete(b.min(n), n); c.delete(0, a); c.runs }
-    /// The formatting new text typed at `off` gets: that of the character before it (after it at the very start).
     pub fn style_at(&self, off: usize) -> Style {
         let mut at = 0; let mut last = None;
         for r in &self.runs { let n = r.text.chars().count(); if n == 0 { continue; } if off == 0 { return r.style.clone(); } if off <= at + n { let mut s = r.style.clone(); if off == at + n && s.link.is_some() { s.link = None; } return s; } at += n; last = Some(r); }
         last.map(|r| { let mut s = r.style.clone(); s.link = None; s }).unwrap_or_default()
     }
-    /// Apply `f` to the formatting of characters a..b.
     pub fn format(&mut self, a: usize, b: usize, f: &dyn Fn(&mut Style)) { if a >= b { return; } let i = self.split_at(a); let j = self.split_at(b); for r in &mut self.runs[i..j] { f(&mut r.style); } self.normalize(); }
-    /// Do all characters a..b satisfy `pred`? (`None` if the range is empty)
     pub fn all(&self, a: usize, b: usize, pred: &dyn Fn(&Style) -> bool) -> Option<bool> {
         if a >= b { return None; } let mut at = 0; let mut any = false;
         for r in &self.runs { let n = r.text.chars().count(); if at < b && at + n > a && n > 0 { any = true; if !pred(&r.style) { return Some(false); } } at += n; }
         any.then_some(true)
     }
-    /// Start and end of the word (or run of spaces / punctuation) around `off`.
     pub fn word_at(&self, off: usize) -> (usize, usize) {
         let c: Vec<char> = self.text().chars().collect(); let cls = |ch: char| if ch.is_alphanumeric() || ch == '_' || ch == '\'' { 1 } else if ch.is_whitespace() { 0 } else { 2 };
         let off = off.min(c.len()); let k = if off < c.len() { cls(c[off]) } else if off > 0 { cls(c[off - 1]) } else { return (0, 0) };
@@ -201,8 +175,6 @@ impl Doc {
     }
     pub fn len_of(&self, id: Pid) -> usize { self.para(id).map_or(0, |p| p.len()) }
     pub fn is_para(&self, block: usize) -> bool { matches!(self.blocks.get(block), Some(Block::Para(_))) }
-    /// Keep the invariants the editor relies on: at least one block, every table/picture/line followed by a paragraph,
-    /// tables rectangular, runs tidy.
     pub fn normalize(&mut self) {
         if self.blocks.is_empty() { self.blocks.push(Block::Para(Para::default())); }
         let mut i = 0;
@@ -222,7 +194,6 @@ impl Doc {
     }
     pub fn start(&self) -> Pos { let b = self.blocks.iter().position(|b| matches!(b, Block::Para(_))).unwrap_or(0); Pos::new(b, 0) }
     pub fn end(&self) -> Pos { let b = self.blocks.iter().rposition(|b| matches!(b, Block::Para(_))).unwrap_or(0); Pos::new(b, self.len_of(Pid::top(b))) }
-    /// Clamp a position so it points at a real paragraph.
     pub fn clamp(&self, p: Pos) -> Pos {
         if self.para(p.p).is_some() { return Pos { p: p.p, off: p.off.min(self.len_of(p.p)) }; }
         let b = p.p.block.min(self.blocks.len().saturating_sub(1));
@@ -231,7 +202,6 @@ impl Doc {
         Pos::new(b, 0)
     }
 
-    /// The paragraphs a selection covers, in order.
     pub fn paras_in(&self, a: Pos, b: Pos) -> Vec<Pid> {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         if a.p == b.p { return vec![a.p]; }
@@ -244,14 +214,12 @@ impl Doc {
         }
         v
     }
-    /// (paragraph, from, to) character spans of a selection.
     pub fn spans(&self, a: Pos, b: Pos) -> Vec<(Pid, usize, usize)> {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         let cells = a.p != b.p && a.p.cell.is_some();
         self.paras_in(a, b).into_iter().map(|id| { let n = self.len_of(id); if cells { (id, 0, n) } else { (id, if id == a.p { a.off.min(n) } else { 0 }, if id == b.p { b.off.min(n) } else { n }) } }).collect()
     }
     pub fn format(&mut self, a: Pos, b: Pos, f: &dyn Fn(&mut Style)) { for (id, s, e) in self.spans(a, b) { if let Some(p) = self.para_mut(id) { p.format(s, e, f); } } }
-    /// Does every selected character satisfy `pred`? With nothing selected, asks the style at the caret.
     pub fn all(&self, a: Pos, b: Pos, pred: &dyn Fn(&Style) -> bool) -> bool {
         let mut any = false;
         for (id, s, e) in self.spans(a, b) { if let Some(r) = self.para(id).and_then(|p| p.all(s, e, pred)) { any = true; if !r { return false; } } }
@@ -259,13 +227,12 @@ impl Doc {
     }
     pub fn set_paras(&mut self, a: Pos, b: Pos, f: &dyn Fn(&mut Para)) { for id in self.paras_in(a, b) { if let Some(p) = self.para_mut(id) { f(p); } } }
 
-    /// Delete the selection a..b; returns where the caret goes.
     pub fn delete(&mut self, a: Pos, b: Pos) -> Pos {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         if a.p == b.p { if let Some(p) = self.para_mut(a.p) { p.delete(a.off, b.off); } return a; }
         if a.p.cell.is_some() || b.p.cell.is_some() {
             if a.p.cell.is_some() && b.p.cell.is_some() && a.p.block == b.p.block { for (id, _, _) in self.spans(a, b) { if let Some(p) = self.para_mut(id) { p.runs.clear(); } } return Pos { p: a.p, off: 0 }; }
-            return a; // mixed selections are clamped by the editor; nothing sensible to do
+            return a;
         }
         let tail = self.para(b.p).map(|p| p.slice(b.off, p.len())).unwrap_or_default();
         if let Some(p) = self.para_mut(a.p) { let n = p.len(); p.delete(a.off, n); p.runs.extend(tail); p.normalize(); }
@@ -273,7 +240,6 @@ impl Doc {
         self.normalize();
         a
     }
-    /// Enter: split the paragraph at `pos`. In a table cell it adds a line break instead.
     pub fn split(&mut self, pos: Pos) -> Pos {
         if pos.p.cell.is_some() { let st = self.para(pos.p).map(|p| p.style_at(pos.off)).unwrap_or_default(); if let Some(p) = self.para_mut(pos.p) { p.insert(pos.off, "\n", st); } return Pos { p: pos.p, off: pos.off + 1 }; }
         let Some(p) = self.para_mut(pos.p) else { return pos };
@@ -283,7 +249,6 @@ impl Doc {
         self.blocks.insert(pos.p.block + 1, Block::Para(np));
         Pos::new(pos.p.block + 1, 0)
     }
-    /// Insert text (with line breaks becoming new paragraphs) at `pos`; returns the caret after it.
     pub fn insert_text(&mut self, pos: Pos, text: &str, style: &Style) -> Pos {
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         if pos.p.cell.is_some() { if let Some(p) = self.para_mut(pos.p) { p.insert(pos.off, &text, style.clone()); } return Pos { p: pos.p, off: pos.off + text.chars().count() }; }
@@ -294,7 +259,6 @@ impl Doc {
         }
         pos
     }
-    /// Backspace at the very start of paragraph `id`.
     pub fn join_back(&mut self, id: Pid) -> Join {
         if id.cell.is_some() { return Join::Nothing; }
         let Some(p) = self.para_mut(id) else { return Join::Nothing };
@@ -305,7 +269,6 @@ impl Doc {
         if !self.is_para(id.block - 1) { return Join::Atom(id.block - 1); }
         self.merge_into_prev(id.block)
     }
-    /// Delete at the very end of paragraph `id`.
     pub fn join_forward(&mut self, id: Pid) -> Join {
         if id.cell.is_some() || id.block + 1 >= self.blocks.len() { return Join::Nothing; }
         if !self.is_para(id.block + 1) { return Join::Atom(id.block + 1); }
@@ -319,12 +282,10 @@ impl Doc {
         self.normalize();
         Join::Moved(Pos::new(block - 1, off))
     }
-    /// Remove a whole block (a picture, table or line); returns a caret near it.
     pub fn remove_block(&mut self, block: usize) -> Pos {
         if block < self.blocks.len() { self.blocks.remove(block); } self.normalize();
         self.clamp(Pos::new(block.min(self.blocks.len() - 1), 0))
     }
-    /// Insert a block (table, picture, line) at the caret: the paragraph is split and the block goes between.
     pub fn insert_block(&mut self, pos: Pos, b: Block) -> Pos {
         let pos = Pos { p: Pid::top(pos.p.block), off: if pos.p.cell.is_some() { self.len_of(Pid::top(pos.p.block)) } else { pos.off } };
         if pos.p.cell.is_some() || !self.is_para(pos.p.block) { self.blocks.insert(pos.p.block + 1, b); self.normalize(); return Pos::new(pos.p.block + 2, 0); }
@@ -335,7 +296,6 @@ impl Doc {
         self.clamp(Pos::new(after, 0))
     }
 
-    /// The selection as blocks (for copy/cut).
     pub fn copy(&self, a: Pos, b: Pos) -> Vec<Block> {
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         if a.p == b.p { return self.para(a.p).map(|p| { let mut q = p.props(); q.runs = p.slice(a.off, b.off); q.page_break = false; vec![Block::Para(q)] }).unwrap_or_default(); }
@@ -349,7 +309,6 @@ impl Doc {
         }
         out
     }
-    /// Paste blocks at `pos`; returns the caret after them.
     pub fn insert_blocks(&mut self, pos: Pos, mut frag: Vec<Block>) -> Pos {
         if frag.is_empty() { return pos; }
         if pos.p.cell.is_some() { let t = plain_of(&frag); return self.insert_text(pos, &t, &self.para(pos.p).map(|p| p.style_at(pos.off)).unwrap_or_default()); }
@@ -358,7 +317,6 @@ impl Doc {
             if let Some(t) = self.para_mut(pos.p) { if t.is_empty() { let pb = t.page_break; *t = Para { page_break: pb, ..p.clone() }; } else { t.insert_runs(pos.off, runs); } }
             return Pos { p: pos.p, off: pos.off + n };
         }
-        // split, then glue the first piece onto the left half and the last piece onto the right half
         let right = self.split(pos); let left = pos.p.block;
         let first = if let Block::Para(_) = frag[0] { Some(frag.remove(0)) } else { None };
         let last = if let Some(Block::Para(_)) = frag.last() { frag.pop() } else { None };
@@ -371,10 +329,8 @@ impl Doc {
         self.normalize();
         self.clamp(Pos::new(rb, off))
     }
-    /// The selection as plain text (paragraphs on lines, table cells separated by tabs).
     pub fn plain(&self, a: Pos, b: Pos) -> String { plain_of(&self.copy(a, b)) }
     pub fn all_text(&self) -> String { plain_of(&self.blocks) }
-    /// Every match of `needle` as (paragraph, from, to).
     pub fn find_all(&self, needle: &str, case: bool) -> Vec<(Pid, usize, usize)> {
         if needle.is_empty() { return vec![]; }
         let low = |s: &str| if case { s.to_string() } else { s.to_lowercase() };
@@ -383,7 +339,6 @@ impl Doc {
         for (b, bl) in self.blocks.iter().enumerate() { match bl { Block::Para(p) => scan(Pid::top(b), p), Block::Table(t) => { for (r, row) in t.rows.iter().enumerate() { for (c, p) in row.iter().enumerate() { scan(Pid { block: b, cell: Some((r, c)) }, p); } } } _ => {} } }
         out
     }
-    /// Headings for the outline: (level, text, block).
     pub fn headings(&self) -> Vec<(u8, String, usize)> {
         self.blocks.iter().enumerate().filter_map(|(i, b)| match b { Block::Para(p) if p.kind.level() > 0 && !p.is_empty() => Some((if p.kind == Kind::Title { 1 } else { p.kind.level() }, p.text(), i)), _ => None }).collect()
     }
@@ -396,7 +351,6 @@ pub fn plain_of(blocks: &[Block]) -> String {
     out.join("\n")
 }
 
-/// Base64 for pictures inside the JSON file (no extra dependency).
 pub mod b64 {
     use serde::{Deserialize, Deserializer, Serializer};
     use std::sync::Arc;
@@ -440,7 +394,6 @@ mod tests {
         let p = d.split(Pos::new(1, 5)); assert!(matches!(&d.blocks[p.p.block], Block::Para(p) if p.kind == Kind::Body), "Enter at the end of a heading goes back to body text");
         assert_eq!(d.join_back(Pid::top(2)), Join::Moved(Pos::new(1, 5))); assert_eq!(d.blocks.len(), 3);
         assert_eq!(d.join_forward(Pid::top(0)), Join::Moved(Pos::new(0, 5))); assert_eq!(text(&d, 0), "first line"); assert_eq!(text(&d, 1), "second");
-        // lists: the first Backspace only removes the bullet
         d.set_paras(Pos::new(1, 0), Pos::new(1, 0), &|p| p.list = Some(ListKind::Bullet)); assert_eq!(d.join_back(Pid::top(1)), Join::Moved(Pos::new(1, 0))); assert!(d.para(Pid::top(1)).unwrap().list.is_none());
     }
     #[test] fn delete_and_insert_across_paragraphs() {

@@ -1,8 +1,6 @@
-//! Godot 4 `.gdshader` generator (faithful port of `generateGodotShader` / `getGodotUniforms`).
 use super::def::*;
 use serde_json::Value;
 
-/// JS `fl`: integers print with one decimal, others as the shortest repr of the value rounded to 5 places.
 pub fn fl(n: f64) -> String {
     if n.fract() == 0.0 { format!("{n:.1}") } else { format!("{}", (n * 1e5).round() / 1e5) }
 }
@@ -20,7 +18,6 @@ fn decl(s: &Spec) -> String {
 
 const DITHER_FN: &str = "float dither2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }\nfloat dither4(vec2 a) { return dither2(0.5 * a) * 0.25 + dither2(a); }";
 
-/// Generate the Godot 4 spatial shader text for a shader definition (`custom` code, when set, is returned verbatim).
 pub fn generate_godot_shader(def: &ShaderDef) -> String {
     if let Some(c) = &def.custom { return c.clone(); }
     let r = def.resolve(); let b = &r["base"]; let un = b.b("unshaded"); let sp = specs(def);
@@ -43,7 +40,6 @@ pub fn generate_godot_shader(def: &ShaderDef) -> String {
     if on("affine") { l.push("varying vec2 uv_aff;".into()); l.push("varying float w_aff;".into()); }
     if on("triplanar") { l.push("varying vec3 tp_pos;".into()); l.push("varying vec3 tp_nrm;".into()); }
     if on("quantize") { l.push(String::new()); l.push(DITHER_FN.into()); }
-    // vertex
     let mut v: Vec<String> = vec![];
     if on("wave") { v.push("VERTEX.y += sin(VERTEX.x * wave_freq + TIME * wave_speed) * wave_amp + cos(VERTEX.z * wave_freq * 0.8 + TIME * wave_speed * 1.3) * wave_amp;".into()); }
     if on("wind") {
@@ -62,7 +58,6 @@ pub fn generate_godot_shader(def: &ShaderDef) -> String {
     l.push(String::new()); l.push("void vertex() {".into());
     if v.is_empty() { l.push("\t// (no vertex effects)".into()); } else { for s in &v { l.push(format!("\t{s}")); } }
     l.push("}".into());
-    // fragment
     let mut fr: Vec<String> = vec![];
     if on("triplanar") { fr.push("vec3 wpos = tp_pos;".into()); }
     fr.push(format!("vec2 uv = {};", if on("affine") { "uv_aff / w_aff" } else { "UV" }));
@@ -94,7 +89,6 @@ pub fn generate_godot_shader(def: &ShaderDef) -> String {
     l.join("\n") + "\n"
 }
 
-/// A uniform value for pushing into a `ShaderMaterial` (`getGodotUniforms`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum GodotValue { Float(f64), Int(i64), Vec2([f64; 2]), Color([f64; 4]) }
 pub fn godot_uniforms(def: &ShaderDef) -> Vec<(String, GodotValue)> {
@@ -168,7 +162,6 @@ uniform sampler2D albedo_tex : source_color, filter_nearest, repeat_enable;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform float base_roughness : hint_range(0.0, 1.0, 0.01) = 0.9;
 
-
 void vertex() {
 	// (no vertex effects)
 }
@@ -226,7 +219,6 @@ void fragment() {
 
     #[test] fn custom_overrides() { let mut d = ShaderDef::new("x", "psx"); d.custom = Some("shader_type spatial;\n".into()); assert_eq!(generate_godot_shader(&d), "shader_type spatial;\n"); }
 
-    /// Writes every preset (and an all-effects stack) as `.gdshader` files to `$KILN_DUMP` for headless Godot validation.
     #[test] fn dump_for_godot() {
         let Ok(dir) = crate::dev_env("KILN_DUMP") else { return };
         std::fs::create_dir_all(&dir).unwrap();

@@ -1,5 +1,3 @@
-//! Song compilation (tracker rows / piano-roll notes -> timed note events), tracker<->roll conversion, and the asset library
-//! (SoundFont / sample / generated-SFX caches that turn `Instrument`s into audio-thread `InstRt`s).
 use super::{dsp::*, model::*, sf2::Sf2, sfx};
 use std::{collections::HashMap, sync::Arc};
 
@@ -11,7 +9,6 @@ impl Compiled {
     pub fn per_track(&self) -> Vec<Vec<Arc<NoteEv>>> { let mut v = vec![vec![]; self.n_tracks]; for e in &self.events { if e.track < v.len() { v[e.track].push(e.clone()); } } v }
 }
 
-/// Un-instrumented event (what the tracker/roll compilers produce before `NoteEv::new`).
 #[derive(Clone, Debug)]
 pub struct Raw { pub t: f64, pub dur: f64, pub midi: i32, pub vol: f32, pub vel: f32, pub segs: Vec<Seg>, pub inst: usize, pub track: usize }
 pub struct RawSong { pub events: Vec<Raw>, pub length: f64, pub loop_: Option<(f64, f64)>, pub rows: Vec<RowPos>, pub tracker_loops: bool, pub n_tracks: usize, pub beat_len: f64 }
@@ -76,7 +73,6 @@ fn raw_tracker(song: &Song) -> RawSong {
     RawSong { events: ev, length: t, loop_: loop_from.map(|f| (f, t)), rows, tracker_loops: loop_from.is_some(), n_tracks: nch, beat_len: 60.0 / bpm }
 }
 
-/// Instrument runtimes aligned with `song`'s instrument list.
 pub fn compile_song(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>]) -> Compiled {
     let raw = raw_song(song, insts);
     let mut events: Vec<Arc<NoteEv>> = raw.events.iter().filter_map(|e| { let inst = rt.get(e.inst).or(rt.first())?.clone(); Some(NoteEv::new(e.t, e.dur as f32, e.midi, e.vel, e.vol, &e.segs, inst, e.track)) }).collect();
@@ -85,7 +81,6 @@ pub fn compile_song(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>]) -> Co
     Compiled { events, length, loop_: raw.loop_, n_tracks: raw.n_tracks, beat_len: raw.beat_len, rows: raw.rows, tracker_loops: raw.tracker_loops }
 }
 
-/// DAW audio clips -> one sample note each (the clip's slice of the processed bank sound, unity gain, original pitch). Also the end time.
 pub fn audio_events(song: &Song) -> (Vec<Arc<NoteEv>>, f64) {
     let Some(r) = &song.roll else { return (vec![], 0.0) }; if song.mode != Mode::Roll || !r.tracks.iter().any(|t| !t.clips.is_empty()) { return (vec![], 0.0); }
     let spb = 60.0 / song.bpm.max(1.0) as f64; let mut out = vec![]; let mut end = 0f64;
@@ -98,7 +93,6 @@ pub fn audio_events(song: &Song) -> (Vec<Arc<NoteEv>>, f64) {
     (out, end)
 }
 
-// ---------------------------------------------------------------- conversions
 pub fn tracker_to_roll(song: &Song, insts: &[Instrument]) -> RollData {
     let raw = raw_tracker(song); let tr = song.tr.as_ref().unwrap(); let spb = 60.0 / song.bpm as f64; let mut tracks = vec![];
     for (i, ch) in tr.chan.iter().enumerate() {
@@ -131,8 +125,6 @@ pub fn roll_to_tracker(song: &Song, insts: &[Instrument], rpb: u32) -> TrackerDa
     TrackerData { rpb, patterns, order, chan }
 }
 
-// ---------------------------------------------------------------- asset library
-/// Decode any supported sample file (wav, ogg/vorbis, mp3, flac) to mono f32 + sample rate. Plain RIFF/WAVE takes the fast in-house path.
 pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
     if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" { if let Ok(r) = decode_wav(b) { return Ok(r); } }
     use symphonia::core::{audio::sample::Sample, codecs::audio::AudioDecoderOptions, errors::Error, formats::{probe::Hint, FormatOptions, TrackType}, io::MediaSourceStream, meta::MetadataOptions};
@@ -222,7 +214,6 @@ mod tests {
     fn rt(insts: &[Instrument]) -> Vec<Arc<InstRt>> { let mut l = Library::default(); l.runtimes(insts, &[], 44100) }
     #[test] fn tracker_compile_timing_and_loop() {
         let insts = starter_instruments(); let s = demo_tracker(&insts); let raw = raw_song(&s, &insts);
-        // 140 bpm, 4 rows/beat: row = 60/140/4 s; 4 orders * 64 rows
         let row = 60.0 / 140.0 / 4.0; assert!((raw.length - 256.0 * row).abs() < 1e-6, "{}", raw.length); assert!(raw.loop_.is_some() == false || raw.loop_.unwrap().0 == 0.0);
         assert!(raw.events.len() > 200); assert!(raw.events.iter().all(|e| e.dur.is_finite() && e.dur > 0.0)); assert_eq!(raw.rows.len(), 256);
         let c = compile_song(&s, &insts, &rt(&insts)); assert_eq!(c.events.len(), raw.events.len());
@@ -241,7 +232,6 @@ mod tests {
     #[test] fn roll_tracker_roundtrip() {
         let insts = starter_instruments(); let s = demo_roll(&insts); let tr = roll_to_tracker(&s, &insts, 4);
         let mut s2 = s.clone(); s2.mode = Mode::Tracker; s2.tr = Some(tr); let raw = raw_song(&s2, &insts); let orig = raw_song(&s, &insts);
-        // note count preserved (note-offs aside), first notes at same time
         assert_eq!(raw.events.len(), orig.events.len()); let spb = 60.0 / 120.0; let _ = spb;
         let back = tracker_to_roll(&s2, &insts); assert!(!back.tracks.is_empty());
     }

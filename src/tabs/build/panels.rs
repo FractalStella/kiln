@@ -1,11 +1,8 @@
-//! egui panels of the Build tab: toolbox, mode bar, shapes shelf, scene list, inspector, materials, view options, export, texture strip.
 use super::*;
 use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
 thread_local! { static SHAPES: RefCell<HashMap<&'static str, ShapeThumb>> = RefCell::new(HashMap::new()); }
-/// Single-line text field over a value that is re-cloned from the scene every frame: edits live in an egui temp buffer while focused
-/// and `Some(new)` is returned on the frame the field loses focus with a changed text.
 pub(super) fn buffered_text_pub(ui: &mut egui::Ui, id: egui::Id, cur: &str) -> Option<String> { buffered_text(ui, id, cur) }
 fn buffered_text(ui: &mut egui::Ui, id: egui::Id, cur: &str) -> Option<String> {
     let mut buf: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| cur.to_string());
@@ -25,7 +22,6 @@ fn shape_thumb(key: &'static str) -> ShapeThumb {
         let k = 1.9 / (mxx - mnx).max(mxy - mny).max(0.01); let (ox, oy) = ((mnx + mxx) / 2.0, (mny + mxy) / 2.0);
         let mut faces: Vec<(f32, Vec<egui::Pos2>, f32)> = mesh.faces.iter().map(|f| { let z: f32 = f.v.iter().map(|&i| pts[i as usize].2).sum::<f32>() / f.v.len() as f32; let n = mesh.face_normal(f); let nx = n.x * cy + n.z * sy; let nz0 = -n.x * sy + n.z * cy; let ny = n.y * cx - nz0 * sx; let nz = n.y * sx + nz0 * cx;
             (z, f.v.iter().map(|&i| { let p = pts[i as usize]; egui::pos2((p.0 - ox) * k, -(p.1 - oy) * k) }).collect(), (nx * -0.3 + ny * 0.7 + nz * 0.5).max(0.0)) }).collect();
-        // drop repeated points and degenerate faces: egui's feathered convex_polygon spikes on zero-length edges / zero area
         for f in faces.iter_mut() { f.1.dedup_by(|a, b| (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3); while f.1.len() > 1 && (f.1[0].x - f.1[f.1.len() - 1].x).abs() < 1e-3 && (f.1[0].y - f.1[f.1.len() - 1].y).abs() < 1e-3 { f.1.pop(); } }
         faces.retain(|f| f.1.len() >= 3 && thumb_area(&f.1) > 1e-3);
         faces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap()); faces.into_iter().map(|(_, p, l)| (p, l)).collect()
@@ -45,7 +41,6 @@ impl BuildTab {
         (ch, done)
     }
 
-    // ------------------------------------------------------------ header (Blender 4: mode, select modes, menus | snapping, Import, Export)
     fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level; let engine = crate::unity::name();
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
@@ -57,7 +52,6 @@ impl BuildTab {
                 let n = this.lv.check.items.iter().filter(|p| p.level > 0).count(); let lab = if this.lv.check.ran && n > 0 { format!("Check ({n})") } else { "Check".to_string() };
                 if ui.add(egui::Button::new(lab).selected(this.lv.check.open)).on_hover_text("Find problems: no spawn, spawn in a wall, no colliders, leaks, flickering faces, missing textures (F7)").clicked() { this.lv.check.open = !this.lv.check.open; if this.lv.check.open { this.run_checks(scene, cx.shared); } else { this.lv.check.leak.clear(); } }
                 ui.separator(); }
-            // Object / Edit, then vertex / edge / face while editing
             let mut edit = this.sel.mode != Mode::Object;
             if crate::theme::segmented(ui, &mut edit, &[(false, "Object", "Work on whole objects (Tab)"), (true, "Edit", "Work on the faces, edges and vertices of the selected mesh (Tab)")]) {
                 let m = if edit { if this.last_edit_mode == Mode::Object { Mode::Face } else { this.last_edit_mode } } else { if this.sel.mode != Mode::Object { this.last_edit_mode = this.sel.mode; } Mode::Object };
@@ -76,7 +70,6 @@ impl BuildTab {
             else { ui.menu_button("Object", |ui| { if let Some(op) = this.object_items(ui, scene) { this.obj_op(scene, op); } }); }
         }, |ui| {
             let mut g = me.borrow_mut(); let (this, scene, cx) = &mut *g;
-            // the one primary action: everything about exporting is in its menu
             let label = if level { format!("Export to {engine}") } else { "Export".to_string() };
             let r = crate::theme::primary_button(ui, "export", &label, if level { "Export the level: a ready-to-drag engine bundle or a plain glTF" } else { "Export the model: glTF for any 3D app, or a ready-to-drag engine bundle" });
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); this.export_menu(ui, scene, cx); });
@@ -100,7 +93,6 @@ impl BuildTab {
         if let Some(d) = crate::tabs::fd::take("build_bundle") { self.export_msg = match self.write_bundle(scene, cx.shared, &d) { Ok(n) => { scene.godot_dir = Some(d.clone()); format!("Wrote {n} files to {}", d.display()) } Err(e) => format!("Export failed: {e}") }; self.toast(self.export_msg.clone()); }
         self.poll_refs(scene, cx);
     }
-    /// The Export menu: file name, the formats, and the options that go with them.
     fn export_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let engine = crate::unity::name(); let level = self.kind == Kind::Level;
         crate::theme::section(ui, "File name");
@@ -120,7 +112,6 @@ impl BuildTab {
         ui.add_enabled(scene.godot_dir.is_some(), egui::Checkbox::new(&mut scene.godot_sync, format!("Sync with {engine} on save"))).on_hover_text(sync_tip).on_disabled_hover_text(format!("Export a {engine} bundle first: saving then re-exports to that folder"));
         if !self.export_msg.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::BONE2)); }
     }
-    /// View menu: viewpoints, layout, overlays and look (Blender's View menu plus its shading popover).
     fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.set_min_width(290.0);
         let model = self.kind == Kind::Model;
@@ -152,7 +143,6 @@ impl BuildTab {
         }
         if ui.add(egui::Button::selectable(self.tool == Tool::Linked, "Linked under the pointer…").shortcut_text("L")).on_hover_text("Tool: click a part to select everything connected to it").clicked() { self.set_tool(Tool::Linked); ui.close(); }
     }
-    /// Add menu (also Shift+A at the pointer): shapes, lights, markers, rig, references.
     fn add_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.set_min_width(220.0); let level = self.kind == Kind::Level;
         if level {
@@ -175,13 +165,11 @@ impl BuildTab {
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() { self.commit(scene, "add shape"); } }
     fn new_character(&mut self, scene: &mut BuildScene) {
-        // Blender's low-poly start: half a cube with a Mirror modifier (clipping on), so only the right side is modelled
         let id = scene.add_mesh_object("Character", { let mut m = emesh::make_box(1.0, 1.0, 1.0); for f in m.faces.iter_mut() { f.m = self.active_mat; } for p in m.verts.iter_mut() { p[0] = p[0].max(0.0); }
             let mid: HashSet<usize> = (0..m.faces.len()).filter(|&i| m.face_center(&m.faces[i]).x.abs() < 1e-4).collect(); emesh::delete_faces(&mut m, &mid); m });
         if let Some(o) = scene.obj_mut(id) { o.pos = [0.0, 0.5, 0.0]; o.mods.push(modifiers::Modifier::new(modifiers::ModKind::new("mirror").unwrap())); }
         scene.grid = 0.125; scene.touch(); self.sel.set_objs(vec![id], scene); self.sel.mode = Mode::Face; self.set_tool(Tool::Extrude); self.side = SideTab::Edit; self.commit(scene, "new character"); self.focus(scene);
     }
-    /// Object menu items (header menu in object mode and the outliner's right-click).
     fn object_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<ObjOp> {
         ui.set_min_width(230.0);
         let n = self.sel.objs.len(); let meshes = self.sel.objs.iter().filter(|i| scene.obj(**i).is_some_and(|o| o.is_mesh())).count();
@@ -224,7 +212,6 @@ impl BuildTab {
             ObjOp::Hide => { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.visible = false; } } scene.touch(); self.commit(scene, "hide"); } ObjOp::Isolate => self.toggle_isolate(scene),
         }
     }
-    /// Mesh menu items (header menu in edit mode).
     fn mesh_items(&self, ui: &mut egui::Ui, scene: &BuildScene) -> Option<MeshOp> {
         ui.set_min_width(230.0);
         let o = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()); let n = self.sel.sub_count(); let vs = o.map_or(0, |o| self.sel.sel_verts(&o.mesh).len()); let ec = self.sel.edges.len(); let edge = self.sel.mode == Mode::Edge; let holes = o.map_or(0, |o| meshtools::open_edges(&o.mesh).len());
@@ -265,7 +252,6 @@ impl BuildTab {
             MeshOp::Holes => { if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) { let e = meshtools::open_edges(&o.mesh); let _ = ops::set_mode(scene, &mut self.sel, Mode::Edge); self.sel.clear_sub(); self.sel.edges = e; self.sel.touch(); } }
         }
     }
-    /// Import a glTF file into the current scene (selection becomes the imported roots; one undo step).
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
         if self.undo.is_empty() { self.initialized = true; self.push_snap(scene, "open"); }
         let (rep, roots) = import::import_file(scene, cx.shared, p).map_err(|e| e.to_string())?;
@@ -279,9 +265,6 @@ impl BuildTab {
         let n = glb::write_files(dir, &files)?; let note = glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } Ok(n)
     }
 
-    // ------------------------------------------------------------ toolbox
-    /// Tool column (Blender's toolbar / Hammer's tool bar): two columns of icons in groups, no words. Tooltip = name, shortcut, purpose.
-    /// Select modes live in the header; one-shot operations live in the header menus and the right-click menu.
     fn tool_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         let tb = |ui: &mut egui::Ui, on: bool, icon: &str, name: &str, key: &str, tip: &str| crate::theme::tool_button(ui, icon, on, name, key, tip).clicked();
         let gap = |ui: &mut egui::Ui| { ui.add_space(3.0); let r = ui.available_rect_before_wrap(); ui.painter().line_segment([egui::pos2(r.left() + 6.0, r.top()), egui::pos2(r.left() + 57.0, r.top())], egui::Stroke::new(1.0, crate::theme::LINE)); ui.add_space(5.0); };
@@ -333,14 +316,11 @@ impl BuildTab {
         });
     }
 
-    // ------------------------------------------------------------ texture strip
-    /// The plain material showing this texture, made if there is none.
     fn material_of(scene: &mut BuildScene, tex: u32, name: &str) -> MatId { match scene.materials.iter().find(|m| m.tex == Some(tex) && m.shader_id.is_none()) { Some(m) => m.id, None => scene.new_material(name, Some(tex)) } }
     fn anim_badge(ui: &egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-9.0, 9.0); ui.painter().circle_filled(c, 7.0, Color32::from_black_alpha(190));
         ui.painter().add(egui::Shape::convex_polygon(vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)], Color32::from_rgb(255, 170, 70), egui::Stroke::NONE));
     }
-    /// A strip tile was released: apply it to the model under the pointer, the whole mesh or (Shift) one face.
     fn drop_on_model(&mut self, ctx: &egui::Context, scene: &mut BuildScene, what: DropMat) {
         let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.vp_rect.contains(*p)) else { return }; let shift = ctx.input(|i| i.modifiers.shift);
         let Some(h) = self.pick_obj(scene, self.ray(self.vp_rect, p)) else { return }; if !scene.obj(h.id).is_some_and(|o| o.is_mesh()) { return; }
@@ -348,7 +328,6 @@ impl BuildTab {
         if let Some(o) = scene.obj_mut(h.id) { let m = o.mesh_mut(); match (shift, h.face) { (true, Some(f)) => m.faces[f as usize].m = Some(id), _ => for f in m.faces.iter_mut() { f.m = Some(id); } } }
         self.active_mat = Some(id); scene.touch(); self.commit(scene, "apply material");
     }
-    /// Reference image files picked in an earlier frame (the file dialog runs off the UI thread).
     fn poll_refs(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         self.poll_sprites(scene, cx);
         for (k, key) in [(0u8, "ref_0"), (1, "ref_1"), (2, "ref_2")] { if let Some(p) = crate::tabs::fd::take(key) { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { let n = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().to_string()); ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity); self.commit(scene, "add reference"); } None => self.toast("That file is not an image Kiln can read") } } }
@@ -360,7 +339,6 @@ impl BuildTab {
         let any = scene.objects.iter().any(|o| o.reference); ui.add_enabled_ui(any, |ui| { ui.horizontal_wrapped(|ui| { ui.label("Opacity"); let r = ui.add(crate::theme::slider(&mut self.ref_opacity, 0.05..=1.0).show_value(false)); if r.drag_stopped() || (r.changed() && !r.dragged()) { ops::set_reference_opacity(scene, cx.shared, self.ref_opacity); } });
             let hidden = scene.objects.iter().filter(|o| o.reference).all(|o| !o.visible); if ui.button(if hidden { "Show all" } else { "Hide all" }).clicked() { for o in scene.objects.iter_mut().filter(|o| o.reference) { o.visible = hidden; } scene.touch(); self.commit(scene, "references"); } }); if any { ui.label(egui::RichText::new("To move or size one, unlock it in the outliner.").small().color(crate::theme::BONE3)); }
     }
-    /// The shelf under the view (Blender's asset shelf): Shapes to drag in, or Textures to drag onto faces.
     fn strip(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         self.mat_drag = None;
         ui.horizontal(|ui| {
@@ -403,7 +381,6 @@ impl BuildTab {
                 if ui.add_enabled(scene.materials.len() > 1, egui::Button::new("Delete")).clicked() { scene.materials.retain(|m| m.id != id); let fb = scene.materials[0].id; for o in scene.objects.iter_mut().filter(|o| o.is_mesh()) { if o.mesh.faces.iter().any(|f| f.m == Some(id)) { for f in o.mesh_mut().faces.iter_mut() { if f.m == Some(id) { f.m = Some(fb); } } } } if self.active_mat == Some(id) { self.active_mat = Some(fb); } scene.touch(); self.commit(scene, "delete material"); ui.close(); }
             });
         }
-        // textures no material uses yet (fresh from GENERATE or PAINT): same click and drag; the material is made on first use
         let q = self.lv.tex_q.trim().to_lowercase(); let show_free = !level || self.lv.tex_filter == 0;
         let free: Vec<(u32, String)> = cx.shared.textures.iter().filter(|t| show_free && (q.is_empty() || t.name.to_lowercase().contains(&q)) && !scene.materials.iter().any(|m| m.tex == Some(t.id))).map(|t| (t.id, t.name.clone())).collect();
         if !free.is_empty() { ui.separator(); }
@@ -426,7 +403,6 @@ impl BuildTab {
         }).response.on_hover_text("New material");
     }
 
-    // ------------------------------------------------------------ side panel: outliner on top, properties below (Blender)
     fn side_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
         let h = (ui.available_height() * 0.38).clamp(110.0, 340.0);
@@ -457,7 +433,6 @@ impl BuildTab {
         if r.clicked() { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); if let Some(e) = ent { ops::add_entity(scene, &mut self.sel, e, &pl); self.commit(scene, "add entity"); } else { let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, id, &pl, m).is_some() { self.commit(scene, "add shape"); } } }
     }
 
-    /// Outliner: every object in a tree, with collider / eye / lock columns; right-click for the Object menu.
     fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
         ui.label(egui::RichText::new("OUTLINER").size(10.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
@@ -471,7 +446,6 @@ impl BuildTab {
                     crate::theme::kind_icon(ui, kind, if self.sel.objs.contains(&o.id) { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
                     let on = self.sel.objs.contains(&o.id); let r = ui.selectable_label(on, o.name.as_str()); if r.clicked() || (r.secondary_clicked() && !on) { clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE })); }
                     r.context_menu(|ui| { if let Some(op) = self.object_items(ui, scene) { ctx_op = Some(op); } });
-                    // the toggles line up in columns at the right edge, whatever the name's length
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(6.0);
                     if crate::theme::lock_toggle(ui, o.locked).clicked() { toggles.push((o.id, 1)); }
                     if crate::theme::eye_toggle(ui, o.visible).clicked() { toggles.push((o.id, 0)); }
@@ -487,12 +461,10 @@ impl BuildTab {
         if let Some(op) = ctx_op { self.obj_op(scene, op); }
     }
 
-    /// Change the collider role and / or shape of these objects (non-meshes are ignored); one undo step.
     pub(super) fn set_collision(&mut self, scene: &mut BuildScene, ids: &[ObjId], role: Option<u8>, convex: Option<bool>) {
         for id in ids { if let Some(o) = scene.obj_mut(*id) { if o.is_mesh() && o.fog.is_none() && !o.cutter { let c = role.map_or(o.collision, |r| o.collision.with_role(r)); o.collision = convex.map_or(c, |x| c.with_convex(x)); } } }
         scene.touch(); self.commit(scene, "collider");
     }
-    /// Turn the selected meshes into fog walls and edit them.
     fn fog_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let ids: Vec<ObjId> = self.sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.is_empty() { return; }
         let cur = ids.iter().find_map(|i| scene.obj(*i).and_then(|o| o.fog.clone())); let all = ids.iter().all(|i| scene.obj(*i).is_some_and(|o| o.fog.is_some()));
@@ -518,7 +490,7 @@ impl BuildTab {
 
     fn inspector(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else { ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2)); ui.label(egui::RichText::new("Click an object in the view or the outliner to see its properties here.").small().color(crate::theme::BONE3)); }); return };
-        crate::theme::section(ui, "Object"); let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return }; // no per-vertex data copied every frame
+        crate::theme::section(ui, "Object"); let Some(mut o) = scene.obj(id).map(|o| o.clone_light()) else { return };
         let (mut changed, mut done, mut structural) = (false, false, false);
         ui.horizontal_wrapped(|ui| { ui.label("name"); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_name", id)), &o.name) { o.name = scene.unique_name(&n, Some(id)); scene.reindex(); structural = true; done = true; changed = true; } });
         let (c1, d1) = Self::f3(ui, "pos", &mut o.pos, 0.05, false); let (c2, d2) = Self::f3(ui, "rot", &mut o.rot, 1.0, true); let (c3, d3) = Self::f3(ui, "scale", &mut o.scl, 0.02, false); changed |= c1 | c2 | c3; done |= d1 | d2 | d3;
@@ -539,7 +511,6 @@ impl BuildTab {
         if done && changed { self.commit(scene, "inspector"); }
     }
 
-    /// Mesh properties of the active object: skin state and shading. The operations are in the Mesh / Object menus.
     fn mesh_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) else { return };
         crate::theme::section(ui, "Mesh");
@@ -552,7 +523,6 @@ impl BuildTab {
         if self.sel.mode == Mode::Object { ui.horizontal_wrapped(|ui| { if ui.button("Edit mesh").on_hover_text("Tab. Then 1 vertex, 2 edge, 3 face").clicked() { self.set_mode(scene, Mode::Face); } }); }
         else { ui.label(egui::RichText::new(format!("{} selected: {}", self.sel.mode.label().to_lowercase(), self.sel.sub_count())).small().color(crate::theme::BONE3)); }
     }
-    /// How the selected faces map the texture (Material / Texture tab).
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Texture mapping");
         self.uv_panel(ui, scene, cx);
@@ -634,9 +604,7 @@ impl BuildTab {
 }
 
 enum DropMat { Existing(MatId), Texture(u32, String) }
-/// One-shot operations of the Object menu (header in object mode, outliner right-click).
 #[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Modifiers, ApplyMods, Origin, Union, Intersect, Subtract, Hollow, Hide, Isolate }
-/// One-shot operations of the Mesh menu (header in edit mode).
 #[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { MergeCenter, Collapse, ByDistance, MergeTool, Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
 impl Tab for BuildTab {
     fn id(&self) -> &'static str { match self.kind { Kind::Model => "model", Kind::Level => "level" } }
@@ -652,7 +620,6 @@ impl Tab for BuildTab {
         let ctx = ui.ctx().clone(); self.handle_keys(&ctx, scene, cx);
         self.checker_window(&ui.ctx().clone(), scene, cx); self.poll_entity_files(scene); if let Some(p) = crate::tabs::fd::take("godot_exe") { super::play::remember_godot(&p); self.run_in_godot(scene, cx); }
         self.uv_window(&ui.ctx().clone(), scene, cx); self.history_window(&ui.ctx().clone(), scene); self.generator_window(&ui.ctx().clone(), scene); self.rename_popup_pub(&ui.ctx().clone(), scene); if let Some(c) = self.pending.take() { self.run_named(&c, scene); }
-        // Blender layout: header across the top, tool column left, outliner + properties right, asset shelf under the view
         self.top_bar(ui, scene, cx);
         if !self.hide_tools { egui::Panel::left("build_tools").exact_size(80.0).frame(crate::theme::card().inner_margin(egui::Margin::same(8))).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene))); }
         if !self.hide_side { let w = (ui.available_width() * 0.24).clamp(250.0, 360.0); egui::Panel::right("build_side").default_size(w).size_range(240.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.side_panel(ui, scene, cx))); }
@@ -680,7 +647,6 @@ impl Tab for BuildTab {
     }
     fn run_command(&mut self, id: &str) { self.pending = Some(id.to_string()); }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // demo stages for videos (dev only): KILN_SHOT_STEP = gen (generator window) | built (a generated dungeon) | door (dungeon + door tool)
         if self.kind == Kind::Level && let Ok(step) = crate::dev_env("KILN_SHOT_STEP") {
             let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g; self.ensure_defaults(scene, cx);
             self.lgen.seed = 11; self.lgen.w = 30; self.lgen.h = 30; self.lgen.rooms = 7; self.lgen.ceiling = false;

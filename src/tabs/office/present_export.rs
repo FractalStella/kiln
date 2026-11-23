@@ -1,5 +1,3 @@
-//! Present's exporters, all pure Rust with no new dependencies: slides drawn on the CPU (PNG pictures and a PDF that wraps them), a
-//! PowerPoint file (minimal OOXML in a stored zip written here) and one self-contained web page.
 use super::model::*;
 use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
 use std::collections::HashMap;
@@ -12,11 +10,8 @@ static PETCH_SEMI: &[u8] = include_bytes!("../../../assets/fonts/ChakraPetch-Sem
 static MONO: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono.ttf");
 fn font(face: u8, bold: bool) -> Option<FontRef<'static>> { FontRef::try_from_slice(match (face, bold) { (1, false) => PETCH, (1, true) => PETCH_SEMI, (2, _) => MONO, (_, true) => INTER_MED, _ => INTER }).ok() }
 
-/// Inner margin of an object's text, in slide units.
 pub fn pad(o: &Obj) -> f32 { if o.kind == Kind::Text { 12.0 } else { 24.0 } }
-/// Corner radius of a rounded rectangle.
 pub fn round_r(o: &Obj) -> f32 { o.w.min(o.h) * 0.18 }
-/// Bullet or number in front of paragraph `i` (of `all`), and how far the text sits after it (in font sizes).
 pub fn marker(o: &Obj, all: &[&str], i: usize) -> Option<(String, f32)> {
     match o.list {
         1 => Some(("•".into(), 1.0)),
@@ -25,13 +20,11 @@ pub fn marker(o: &Obj, all: &[&str], i: usize) -> Option<(String, f32)> {
     }
 }
 
-// ---- text layout (CPU) ----------------------------------------------------------------------------------------------------------------
 struct Piece { x: f32, base: f32, text: String, bold: bool, italic: bool, accent: bool }
 fn advance(text: &str, face: u8, bold: bool, size: f32) -> f32 {
     let Some(f) = font(face, bold) else { return 0.0 }; let sf = f.as_scaled(PxScale::from(size)); let mut prev = None; let mut w = 0.0;
     for c in text.chars() { let g = sf.glyph_id(c); if let Some(p) = prev { w += sf.kern(p, g); } w += sf.h_advance(g); prev = Some(g); } w
 }
-/// Lines of an object's text in slide units, relative to the top-left of its text area, and the total height.
 fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
     let face = face(o.font, th); let s = o.size; let Some(f) = font(face, o.bold) else { return (vec![], 0.0) }; let sf = f.as_scaled(PxScale::from(s));
     let (asc, line) = (sf.ascent(), sf.height() + sf.line_gap()); let avail = o.w - 2.0 * pad(o);
@@ -39,7 +32,6 @@ fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
     for (i, p) in paras.iter().enumerate() {
         let (lvl, t) = indent(p); let x0 = lvl as f32 * 1.2 * s; let mk = marker(o, &paras, i);
         let tx = x0 + mk.as_ref().map_or(0.0, |m| m.1 * s); let width = (avail - tx).max(s);
-        // words with their style, each keeping its trailing space
         let mut words: Vec<(String, bool, bool)> = vec![];
         for (run, fl) in spans(t) { let (b, it) = (o.bold || fl & 1 != 0, o.italic || fl & 2 != 0); let mut cur = String::new();
             for c in run.chars() { cur.push(c); if c == ' ' { words.push((std::mem::take(&mut cur), b, it)); } } if !cur.is_empty() { words.push((cur, b, it)); } }
@@ -58,11 +50,9 @@ fn layout(o: &Obj, th: &Theme) -> (Vec<Piece>, f32) {
     (out, y)
 }
 
-// ---- CPU drawing ----------------------------------------------------------------------------------------------------------------------
 pub struct Canvas { pub w: usize, pub h: usize, px: Vec<[f32; 3]> }
 impl Canvas {
     fn put(&mut self, x: usize, y: usize, c: [f32; 3], a: f32) { if a <= 0.0 { return; } let p = &mut self.px[y * self.w + x]; let a = a.min(1.0); for i in 0..3 { p[i] = p[i] * (1.0 - a) + c[i] * a; } }
-    /// Premultiplied colour over the canvas.
     fn over(&mut self, x: usize, y: usize, c: [f32; 4]) { if c[3] <= 0.0 { return; } let p = &mut self.px[y * self.w + x]; for i in 0..3 { p[i] = p[i] * (1.0 - c[3].min(1.0)) + c[i]; } }
     pub fn rgb(&self) -> Vec<u8> { self.px.iter().flat_map(|p| p.map(|v| v.round().clamp(0.0, 255.0) as u8)).collect() }
 }
@@ -75,7 +65,6 @@ fn sd_poly(p: P, v: &[P]) -> f32 {
         let c = [p[1] >= v[i][1], p[1] < v[j][1], e[0] * w[1] > e[1] * w[0]]; if c.iter().all(|x| *x) || c.iter().all(|x| !*x) { s = -s; } j = i; }
     s * d.sqrt()
 }
-/// Signed distance (slide units, negative inside) of a shape in its own frame.
 fn sd(o: &Obj, l: P) -> f32 {
     let (hw, hh) = (o.w / 2.0, o.h / 2.0);
     match o.kind {
@@ -85,7 +74,6 @@ fn sd(o: &Obj, l: P) -> f32 {
         _ => sd_box(l, hw, hh),
     }
 }
-/// Pixel box (clamped) around slide box `b` grown by `g` slide units.
 fn span(cv: &Canvas, b: B, g: f32, s: f32) -> (usize, usize, usize, usize) {
     let c = |v: f32, m: usize| (v.max(0.0) as usize).min(m); (c(((b[0] - g) * s).floor(), cv.w), c(((b[1] - g) * s).floor(), cv.h), c(((b[2] + g) * s).ceil(), cv.w), c(((b[3] + g) * s).ceil(), cv.h))
 }
@@ -94,7 +82,6 @@ fn draw_sd(cv: &mut Canvas, s: f32, b: B, grow: f32, f: impl Fn(P) -> f32, col: 
     for y in y0..y1 { for x in x0..x1 { let d = f([(x as f32 + 0.5) / s, (y as f32 + 0.5) / s]) * s;
         let cov = match band { None => (0.5 - d).clamp(0.0, 1.0), Some(w) => (0.5 - d).clamp(0.0, 1.0) * (0.5 + d + w * s).clamp(0.0, 1.0) }; cv.put(x, y, c, cov * a); } }
 }
-/// A premultiplied RGBA layer in an object's frame (top-left at local `org`, `k` pixels per slide unit) composited with the object's rotation.
 fn composite(cv: &mut Canvas, o: &Obj, s: f32, org: P, lw: usize, lh: usize, layer: &[[f32; 4]], alpha: f32) {
     if lw == 0 || lh == 0 { return; }
     let corners = [org, [org[0] + lw as f32 / s, org[1]], [org[0] + lw as f32 / s, org[1] + lh as f32 / s], [org[0], org[1] + lh as f32 / s]].map(|l| o.to_world(l));
@@ -139,7 +126,6 @@ fn arrow_head(a: P, b: P, w: f32) -> Vec<P> {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l = dx.hypot(dy).max(1e-3); let (ux, uy) = (dx / l, dy / l); let len = (w * 4.0).max(18.0); let half = len * 0.55;
     vec![b, [b[0] - ux * len - uy * half, b[1] - uy * len + ux * half], [b[0] - ux * len + uy * half, b[1] - uy * len - ux * half]]
 }
-/// Where the visible line ends (shortened under the arrow head so the tip stays sharp).
 pub fn line_end(o: &Obj) -> P { let (a, b) = o.ends(); if o.kind != Kind::Arrow { return b; } let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l = dx.hypot(dy).max(1e-3); let k = ((o.stroke_w * 4.0).max(18.0) * 0.8).min(l); [b[0] - dx / l * k, b[1] - dy / l * k] }
 pub fn head(o: &Obj) -> Vec<P> { let (a, b) = o.ends(); arrow_head(a, b, o.stroke_w) }
 pub fn draw_obj(cv: &mut Canvas, o: &Obj, s: f32, th: &Theme, imgs: &HashMap<String, image::RgbaImage>) {
@@ -158,7 +144,6 @@ pub fn draw_obj(cv: &mut Canvas, o: &Obj, s: f32, th: &Theme, imgs: &HashMap<Str
     if o.kind.holds_text() && !o.text.is_empty() { draw_text(cv, o, s, th); }
 }
 pub fn bg_of(deck: &Deck, i: usize) -> Col { deck.slides.get(i).and_then(|s| s.bg).or(deck.bg).unwrap_or(Col::T(0)) }
-/// Slide `i` drawn `w` pixels wide.
 pub fn render(deck: &Deck, i: usize, media: &Media, w: usize) -> Canvas {
     let th = theme(deck.theme); let s = w as f32 / SW; let h = (SH * s).round() as usize;
     let mut cv = Canvas { w, h, px: vec![c3(bg_of(deck, i).rgba(th)); w * h] }; let Some(sl) = deck.slides.get(i) else { return cv };
@@ -167,11 +152,9 @@ pub fn render(deck: &Deck, i: usize, media: &Media, w: usize) -> Canvas {
     for o in &sl.objs { draw_obj(&mut cv, o, s, th, &imgs); }
     cv
 }
-/// An object filling the slide with a picture of `w` x `h` (cropped, like CSS `cover`).
 pub fn cover(w: f32, h: f32) -> Obj { let k = (SW / w.max(1.0)).max(SH / h.max(1.0)); let (w, h) = (w * k, h * k); Obj { kind: Kind::Image, x: (SW - w) / 2.0, y: (SH - h) / 2.0, w, h, ..Default::default() } }
 pub fn png_rgb(cv: &Canvas) -> Vec<u8> { crate::project::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default() }
 
-// ---- PDF: one page per slide, the picture of the slide as a Flate image (the PNG's own zlib data with the PNG predictor) -------------------
 fn idat(png: &[u8]) -> Vec<u8> {
     let mut out = vec![]; let mut i = 8;
     while i + 8 <= png.len() { let n = u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]) as usize; let t = &png[i + 4..i + 8]; if t == b"IDAT" && i + 8 + n <= png.len() { out.extend_from_slice(&png[i + 8..i + 8 + n]); } i += 12 + n; }
@@ -196,7 +179,6 @@ pub fn pdf(deck: &Deck, media: &Media, w: usize) -> Vec<u8> {
     out
 }
 
-// ---- a stored (uncompressed) zip, enough for .pptx ------------------------------------------------------------------------------------
 pub fn crc32(d: &[u8]) -> u32 {
     let mut t = [0u32; 256]; for (i, e) in t.iter_mut().enumerate() { let mut c = i as u32; for _ in 0..8 { c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 }; } *e = c; }
     !d.iter().fold(!0u32, |c, b| t[((c ^ *b as u32) & 0xff) as usize] ^ (c >> 8))
@@ -213,9 +195,8 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-// ---- PowerPoint -----------------------------------------------------------------------------------------------------------------------
 pub fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
-const EMU: f32 = 6350.0; // per slide unit: 1920 units = 13.333 in
+const EMU: f32 = 6350.0;
 fn hex(c: [u8; 4]) -> String { format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]) }
 fn solid(c: [u8; 4]) -> String { if c[3] == 0 { "<a:noFill/>".into() } else if c[3] == 255 { format!("<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>", hex(c)) } else { format!("<a:solidFill><a:srgbClr val=\"{}\"><a:alpha val=\"{}\"/></a:srgbClr></a:solidFill>", hex(c), c[3] as u32 * 100000 / 255) } }
 pub fn typeface(face: u8) -> &'static str { match face { 1 => "Chakra Petch", 2 => "JetBrains Mono", _ => "Inter" } }
@@ -255,7 +236,6 @@ fn theme_xml(th: &Theme) -> String {
 <a:fmtScheme name=\"{n}\"><a:fillStyleLst>{fill}{fill}{fill}</a:fillStyleLst><a:lnStyleLst>{l1}{l2}{l3}</a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>{fill}{fill}{fill}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>",
         n = th.name, d = c(1), l = c(0), q = c(2), a = c(3), l1 = ln(6350), l2 = ln(12700), l3 = ln(19050))
 }
-/// The deck as a .pptx file (text boxes, shapes, pictures, backgrounds, transitions; notes and builds are not written).
 pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
     let th = theme(deck.theme); let n = deck.slides.len(); let mut files: Vec<(String, Vec<u8>)> = vec![];
     let ov = |part: &str, t: &str| format!("<Override PartName=\"/{part}\" ContentType=\"application/vnd.openxmlformats-officedocument.{t}+xml\"/>");
@@ -273,7 +253,6 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
     files.push(("ppt/slideLayouts/slideLayout1.xml".into(), format!("{XML}<p:sldLayout {NS} type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree>{TREE}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>").into_bytes()));
     files.push(("ppt/slideLayouts/_rels/slideLayout1.xml.rels".into(), rels(&[("rId1".into(), "slideMaster", "../slideMasters/slideMaster1.xml".into())])));
     files.push(("ppt/theme/theme1.xml".into(), theme_xml(th).into_bytes()));
-    // pictures once each, as PNG
     let mut pics: HashMap<String, String> = HashMap::new();
     for k in deck.uses_media() { if let Some(img) = media.get(&k).and_then(|b| decode(b)) { let name = format!("image{}.png", pics.len() + 1);
         files.push((format!("ppt/media/{name}"), crate::project::png(img.width(), img.height(), img.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default())); pics.insert(k, name); } }
@@ -303,7 +282,6 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
     zip(&files)
 }
 
-// ---- web page -------------------------------------------------------------------------------------------------------------------------
 pub fn b64(d: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let mut o = String::with_capacity(d.len() * 4 / 3 + 4);
     for c in d.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
@@ -343,7 +321,6 @@ fn obj_html(o: &Obj, th: &Theme, media: &Media) -> String {
     }
     x + "</div>"
 }
-/// One web page that plays the deck: arrow keys / click move on (builds first, then the next slide), F goes full screen, print = one slide per page.
 pub fn html(deck: &Deck, media: &Media) -> String {
     let th = theme(deck.theme); let ac = css(Col::T(3).rgba(th));
     let bgimg = media.get(&deck.bg_media).map(|d| format!("url(data:{};base64,{})", mime(d), b64(d)));
@@ -390,7 +367,7 @@ mod tests {
     #[test] fn draws_and_writes_every_format() {
         let (d, m) = deck();
         let cv = render(&d, 1, &m, 480); assert_eq!((cv.w, cv.h), (480, 270)); let px = cv.rgb(); let at = |x: usize, y: usize| { let i = (y * 480 + x) * 3; [px[i], px[i + 1], px[i + 2]] };
-        let bg = theme(0).c[0]; assert_eq!(at(2, 2), bg); assert_ne!(at(400, 190), bg, "the star is drawn");   // star centre ~ (1550, 760) / 4
+        let bg = theme(0).c[0]; assert_eq!(at(2, 2), bg); assert_ne!(at(400, 190), bg, "the star is drawn");
         assert_ne!(at(237, 100), bg, "the picture is drawn"); assert!((60..300).any(|x| (20..50).any(|y| at(x, y) != bg)), "the title text is drawn");
         let p = pdf(&d, &m, 320); assert!(p.starts_with(b"%PDF-1.4") && p.ends_with(b"%%EOF\n")); assert_eq!(p.windows(10).filter(|w| w == b"/Type /Pag").count(), 3);
         let z = pptx(&d, &m); assert_eq!(&z[..4], &[0x50, 0x4b, 3, 4]); let s = String::from_utf8_lossy(&z);

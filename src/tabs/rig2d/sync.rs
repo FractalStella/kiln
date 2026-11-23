@@ -1,8 +1,3 @@
-//! Live link to the source .clip / .psd: when the file changes on disk, the rig takes the new pixels and any new layers / groups,
-//! keeping bones, skins, keys and everything edited in Kiln. Layers are matched through the path they had in the file (stored per node
-//! in `Ext::src_keys`, falling back to the layer name), so renaming or regrouping them in Kiln does not break the link.
-//! Layers deleted in Kiln stay deleted. A watcher thread polls the file and re-reads it in the background, so the update is ready
-//! the moment Kiln is back in front (a hidden window does not draw frames).
 use super::*;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +6,6 @@ use std::time::{Duration, UNIX_EPOCH};
 #[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Source {
     pub path: String, pub mtime: u64,
-    /// linked to an existing rig: the first sync only refreshes matching layers (no layers added)
     #[serde(default)] pub first: bool,
 }
 
@@ -24,7 +18,6 @@ pub struct SyncState { watch: Option<Watch>, pick_rx: Option<mpsc::Receiver<Opti
 fn mtime(p: &Path) -> Option<u64> { std::fs::metadata(p).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_nanos() as u64) }
 pub fn syncable(p: &Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb"].contains(&e.to_lowercase().as_str())) }
 
-/// Path of every node in the file order: "parent key/name#n" plus a kind tag, n counting same-named siblings.
 fn keys(d: &Doc) -> Vec<(Id, String)> {
     fn walk(d: &Doc, ids: &[Id], prefix: &str, out: &mut Vec<(Id, String)>, depth: usize) {
         if depth > 64 { return; }
@@ -36,14 +29,12 @@ fn keys(d: &Doc) -> Vec<(Id, String)> {
     let mut out = vec![]; walk(d, &d.roots, "", &mut out, 0); out
 }
 fn canon(path: &Path) -> PathBuf { std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()) }
-/// Remember where a freshly opened `doc` came from (only layered files can be re-read).
 pub fn link(doc: &mut Doc, path: &Path) {
     if !syncable(path) { doc.ext.source = None; doc.ext.src_keys.clear(); return; }
     let p = canon(path);
     doc.ext.source = Some(Source { path: p.to_string_lossy().into(), mtime: mtime(&p).unwrap_or(0), first: false });
     doc.ext.src_keys = keys(doc).into_iter().collect(); doc.ext.src_skip.clear();
 }
-/// Rest position of a node in world units (the sum of its own and its parents' offsets; imported files have no rotation or scale).
 fn rest_pos(d: &Doc, id: Id) -> [f32; 2] { let (mut p, mut x, mut n) = (Some(id), [0.0f32; 2], 0); while let Some(i) = p { let Some(nd) = d.nodes.get(i) else { break }; x[0] += nd.xf.x; x[1] += nd.xf.y; p = nd.parent; n += 1; if n > 256 { break; } } x }
 
 fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
@@ -56,7 +47,6 @@ fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
             let Some(m) = mtime(&p) else { seen = None; continue };
             let forced = fo.swap(false, Ordering::Relaxed);
             if !forced { if m == known { seen = None; continue; }
-                // read only once the time stops changing: the painting app may still be writing the file
                 if seen != Some(m) { seen = Some(m); continue; } }
             seen = None; known = m;
             let r = import::open(&p, &opts); if st.load(Ordering::Relaxed) || tx.send((m, r)).is_err() { break; } ctx.request_repaint();
@@ -65,7 +55,6 @@ fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
     Watch { path: src.path.clone(), stop, force, rx }
 }
 
-/// For each new point: up to three old points and their weights (inside an old triangle: barycentric, else the nearest old point).
 fn remap(old: &[V2], tris: &[u32], new: &[V2]) -> Vec<[(usize, f32); 3]> {
     let boxes: Vec<[f32; 4]> = tris.chunks_exact(3).map(|t| { let (a, b, c) = (old[t[0] as usize], old[t[1] as usize], old[t[2] as usize]); [a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1]), a[0].max(b[0]).max(c[0]), a[1].max(b[1]).max(c[1])] }).collect();
     new.iter().map(|q| {
@@ -78,15 +67,12 @@ fn remap(old: &[V2], tris: &[u32], new: &[V2]) -> Vec<[(usize, f32); 3]> {
         [(n, 1.0), (n, 0.0), (n, 0.0)]
     }).collect()
 }
-/// Per-vertex values (`dim` floats each) moved onto the new points.
 fn carry(map: &[[(usize, f32); 3]], vals: &[f32], dim: usize) -> Vec<f32> { map.iter().flat_map(|m| (0..dim).map(move |c| m.iter().map(|(i, w)| vals.get(i * dim + c).copied().unwrap_or(0.0) * w).sum::<f32>())).collect() }
-/// New pixels for layer `e` from the file. Returns true when the mesh was rebuilt (size or outline changed) and its data carried over.
 fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>) -> bool {
     let Some(l) = doc.layer(e) else { return false };
     let resized = l.w != fl.w || l.h != fl.h || l.src[0] != fl.src[0] || l.src[1] != fl.src[1];
     let reshaped = l.mesh.is_contour() && (l.pick.w != fl.pick.w || l.pick.h != fl.pick.h || l.pick.a != fl.pick.a);
     if !resized && !reshaped { let Some(l) = doc.layer_mut(e) else { return false }; l.color = fl.color; l.pick = fl.pick; l.masks = fl.masks; if clip.is_some() { l.clip = clip; } if l.mesh.tight { l.rebuild_geo(g); } return false; }
-    // old points (without mesh edits) in the new layer's frame: the pivot keeps its place in the picture
     let pv = l.pivot; let piv = |src: [f32; 4], w: u32, h: u32| [src[0] + pv[0] * w as f32, src[1] + (1.0 - pv[1]) * h as f32];
     let (op, np) = (piv(l.src, l.w, l.h), piv(fl.src, fl.w, fl.h)); let (dx, dy) = (np[0] - op[0], np[1] - op[1]);
     let off_old = l.mesh.off.clone(); let tris_old: Vec<u32> = l.tris().into_owned();
@@ -119,7 +105,6 @@ impl Rig2d {
     pub(super) fn sync_tick(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.qa.sync.pick_rx { match rx.try_recv() { Ok(p) => { self.qa.sync.pick_rx = None; if let Some(p) = p { self.link_source_file(p); } } Err(mpsc::TryRecvError::Disconnected) => self.qa.sync.pick_rx = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let src = self.doc.as_ref().and_then(|d| d.ext.source.clone());
-        // one watcher per linked file: (re)start it when the link changes, stop it when the link goes away
         match &src { Some(s) => if self.qa.sync.watch.as_ref().is_none_or(|w| w.path != s.path) { self.qa.sync.watch = Some(spawn_watch(ctx, s, self.opts)); }, None => self.qa.sync.watch = None }
         if self.loading.is_some() || self.drag.is_some() { return; }
         let Some(w) = &self.qa.sync.watch else { return };
@@ -129,9 +114,7 @@ impl Rig2d {
             Err(_) => {}
         }
     }
-    /// Read the source file now, changed or not.
     pub(super) fn sync_now(&mut self) { if let Some(w) = &self.qa.sync.watch { w.force.store(true, Ordering::Relaxed); self.qa.sync.busy = true; self.status = "Reading the source file…".into(); } }
-    /// Link the open rig to a .clip / .psd it was made from (rigs saved before Kiln had live sync, or a re-saved copy of the file).
     pub(super) fn link_source_file(&mut self, path: PathBuf) {
         if !syncable(&path) { self.status = "Only layered files can be linked: .clip, .psd or .psb".into(); return; }
         let Some(doc) = self.doc.as_mut() else { return }; let p = canon(&path);
@@ -142,7 +125,6 @@ impl Rig2d {
         self.status = format!("Linked to {}: reading it now; from now on saving it updates the rig", p.file_name().unwrap_or_default().to_string_lossy());
     }
     pub(super) fn unlink_source(&mut self) { if let Some(d) = self.doc.as_mut() { d.ext.source = None; d.ext.src_keys.clear(); d.ext.src_skip.clear(); } self.qa.sync.watch = None; self.commit(); self.status = "Source file unlinked: the rig no longer follows it".into(); }
-    /// "Source file" block of the Import menu.
     pub(super) fn source_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(egui::RichText::new("Live source file").small().color(crate::theme::BONE3));
         let Some(doc) = &self.doc else { ui.label(egui::RichText::new("Open a .clip or .psd: Kiln follows it while you paint").small()); return };
@@ -177,21 +159,17 @@ impl Rig2d {
         if doc.ext.src_keys.is_empty() { doc.ext.src_keys = keys(doc).into_iter().collect(); }
         let by_key: HashMap<String, Id> = doc.ext.src_keys.iter().filter(|(i, _)| **i < doc.nodes.len()).map(|(i, k)| (k.clone(), *i)).collect();
         let is_group = |d: &Doc, i: Id| matches!(d.nodes[i].kind, Kind::Group { .. });
-        // fresh id -> existing id; deleted-in-Kiln nodes map to themselves but are left alone
         let mut map: HashMap<Id, Id> = HashMap::new(); let mut skip: HashSet<Id> = HashSet::new();
         let (mut updated, mut added, mut ignored) = (0usize, 0usize, 0usize);
         for (f, k) in &fkeys {
             let Some(&e) = by_key.get(k) else { continue }; if is_group(doc, e) != fnames[*f].1 { continue; }
             map.insert(*f, e); if !doc.is_live(e) { skip.insert(*f); }
         }
-        // fallback for layers whose path changed (regrouped in Kiln, or a rig linked after the fact): the same name, in file order
         { let used: HashSet<Id> = map.values().copied().collect();
           let mut pool: HashMap<(String, bool), std::collections::VecDeque<Id>> = HashMap::new();
           for (i, _) in keys(doc) { if !used.contains(&i) && doc.is_live(i) && !doc.fx.is_effect(i) { pool.entry((doc.nodes[i].name.clone(), is_group(doc, i))).or_default().push_back(i); } }
           for (f, _) in &fkeys { if map.contains_key(f) { continue; } if let Some(e) = pool.get_mut(&fnames[*f]).and_then(|q| q.pop_front()) { map.insert(*f, e); } } }
         for (f, k) in &fkeys { if let Some(&e) = map.get(f) { doc.ext.src_keys.insert(e, k.clone()); } }
-        // matched layers: new pixels; the mesh follows the new picture (a fitted mesh is fitted again) and painted weights,
-        // mesh edits and deform keys are carried over to the new points
         let mut refit = 0usize;
         for (&f, &e) in &map {
             if skip.contains(&f) { continue; }
@@ -200,7 +178,6 @@ impl Rig2d {
             if refresh_layer(doc, g, e, fl, clip) { refit += 1; }
             updated += 1;
         }
-        // new nodes, in file order (parents come before their children); a freshly linked rig only remembers them (they may have been deleted on purpose)
         for (f, k) in &fkeys {
             if map.contains_key(f) { continue; }
             if first || doc.ext.src_skip.contains(k) { if doc.ext.src_skip.insert(k.clone()) && !fnames[*f].1 { ignored += 1; } continue; }
@@ -212,7 +189,6 @@ impl Rig2d {
             match &mut n.kind { Kind::Group { children } => { children.clear(); if let Some(gp) = fgroups.get(f) { doc.ext.groups.insert(id, *gp); } }
                 Kind::Layer(l) => { l.clip = l.clip.and_then(|c| map.get(&c).copied()); added += 1; } }
             doc.nodes.push(n); map.insert(*f, id); doc.ext.src_keys.insert(id, k.clone());
-            // place it just above the node that sat below it in the file (bottom of the list when none)
             let sibs: &[Id] = match fparent[*f] { Some(p) => &fchildren[p], None => &froots };
             let below = sibs.iter().position(|x| x == f).and_then(|i| sibs[..i].iter().rev().find_map(|s| map.get(s).copied()));
             let list = match parent { Some(p) => match &mut doc.nodes[p].kind { Kind::Group { children } => children, _ => continue }, None => &mut doc.roots };
@@ -228,8 +204,6 @@ impl Rig2d {
 
 #[cfg(test)] mod tests {
     use super::*;
-    /// KILN_SYNC_A / KILN_SYNC_B: two different layered files. Opens A, edits the rig, then rewrites the file on disk (A again, then B)
-    /// and checks the watcher picks it up and the rig keeps its edits. No window.
     #[test] #[ignore] fn live_sync_end_to_end() {
         let (Ok(a), Ok(b), Ok(dir)) = (std::env::var("KILN_SYNC_A"), std::env::var("KILN_SYNC_B"), std::env::var("KILN_SYNC_DIR")) else { return };
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
@@ -242,7 +216,6 @@ impl Rig2d {
         r.start_open(f.clone()); let t0 = std::time::Instant::now(); while r.doc.is_none() { r.poll_loading(); assert!(t0.elapsed().as_secs() < 60, "open timed out: {}", r.status); std::thread::sleep(Duration::from_millis(20)); }
         let n_layers = |r: &Rig2d| { let d = r.doc.as_ref().unwrap(); keys(d).iter().filter(|(i, _)| d.layer(*i).is_some()).count() };
         let n0 = n_layers(&r); assert!(r.doc.as_ref().unwrap().ext.source.is_some(), "a freshly opened .clip is linked"); println!("opened A: {n0} layers");
-        // edits in Kiln: rename the first layer, delete the second
         let ls: Vec<Id> = { let d = r.doc.as_ref().unwrap(); keys(d).into_iter().map(|x| x.0).filter(|i| d.layer(*i).is_some()).collect() };
         { let d = r.doc.as_mut().unwrap(); d.nodes[ls[0]].name = "renamed in kiln".into(); let gone = ls[1]; match d.nodes[gone].parent { Some(p) => if let Kind::Group { children } = &mut d.nodes[p].kind { children.retain(|x| *x != gone) }, None => d.roots.retain(|x| *x != gone) } }
         let wait = |r: &mut Rig2d| { let t0 = std::time::Instant::now(); r.status.clear(); while !r.status.starts_with("Synced") { r.sync_tick(&ctx); assert!(t0.elapsed().as_secs() < 30, "no sync: {}", r.status); std::thread::sleep(Duration::from_millis(50)); } println!("{}", r.status); };
@@ -251,7 +224,6 @@ impl Rig2d {
         touch(&f, &a); wait(&mut r);
         assert_eq!(n_layers(&r), n0 - 1, "the deleted layer stays deleted and nothing is duplicated");
         assert_eq!(r.doc.as_ref().unwrap().nodes[ls[0]].name, "renamed in kiln", "Kiln's name stays");
-        // a fitted (contour) mesh, skinned to a bone, with a deform key: the next sync refits it and keeps the data
         let fit = ls[0];
         { let d = r.doc.as_mut().unwrap(); d.bones.push(Bone { id: 7, name: "b".into(), parent: None, x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, len: 100.0, phys: Default::default() });
           let m = d.layer(fit).unwrap().mesh.clone(); d.set_contour(&gpu, fit, m.detail, m.density, m.margin).expect("contour"); d.auto_bind(fit, &[7], 2.0);
@@ -260,12 +232,10 @@ impl Rig2d {
         { let d = r.doc.as_ref().unwrap(); let l = d.layer(fit).unwrap(); let n = d.rest_local(fit).len();
           assert!(l.mesh.is_contour(), "still a fitted mesh"); let bd = l.bind.as_ref().expect("still skinned"); assert_eq!(bd.wt.len(), n * 4); assert!(bd.bones == vec![7]);
           let k = &d.anims.iter().find(|a| a.id == 9).unwrap().nodes[&fit].ffd[0]; assert_eq!(k.v.len(), n * 2, "deform key follows the new points"); assert!(k.v.iter().all(|x| (x - 3.0).abs() < 1e-3), "and keeps its values");
-          // the mesh covers the new picture: every visible cell of the pick mask lies inside some triangle
           let (pw, ph) = (l.pick.w as usize, l.pick.h as usize); let v = d.rest_local(fit); let t = l.tris(); let (x0, y1) = (-l.pivot[0] * l.w as f32, (1.0 - l.pivot[1]) * l.h as f32); let mut miss = 0; let mut seen = 0;
           for y in 0..ph { for x in 0..pw { if l.pick.a[y * pw + x] < 200 { continue; } seen += 1; let q = [x0 + (x as f32 + 0.5) * 8.0, y1 - (y as f32 + 0.5) * 8.0];
             if !t.chunks_exact(3).any(|tr| { let (a, b, c) = (v[tr[0] as usize], v[tr[1] as usize], v[tr[2] as usize]); let s = |p: V2, q: V2, r: V2| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); let (d1, d2, d3) = (s(a, b, q), s(b, c, q), s(c, a, q)); !((d1 < -1e-3 || d2 < -1e-3 || d3 < -1e-3) && (d1 > 1e-3 || d2 > 1e-3 || d3 > 1e-3)) }) { miss += 1; } } }
           println!("fitted mesh covers {}/{} solid cells", seen - miss, seen); assert!(miss * 50 <= seen, "the refitted mesh must cover the new picture"); }
-        // an older rig without a link: link it by hand, the first sync only refreshes
         { let d = r.doc.as_mut().unwrap(); d.ext.source = None; d.ext.src_keys.clear(); } r.sync_tick(&ctx);
         let before = n_layers(&r); r.link_source_file(f.clone()); wait(&mut r); assert_eq!(n_layers(&r), before, "linking adds no layers");
     }

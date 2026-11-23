@@ -1,5 +1,3 @@
-//! Photoshop `.abr` version 6.2: sampled tips (`samp`, 8-bit RLE), textures (`patt`) and the brush presets as an Action
-//! Descriptor (`desc`), in the key order Photoshop itself writes. Several brushes go into one file, so this is also the pack.
 use super::model::Brush;
 use super::settings::{Dyn, DIR, FADE, PRESS, PS, RAND, ROT, TILT, WHEEL};
 use super::tips::Mask;
@@ -23,7 +21,6 @@ fn val(o: &mut Vec<u8>, v: &D) {
 }
 
 fn pct(v: f32) -> D { D::UntF("#Prc", v as f64) }
-/// Photoshop's control numbers: 0 off, 1 fade, 2 pressure, 3 tilt, 4 wheel, 6 direction, 8 rotation.
 fn brvr(d: Dyn, steps: f32) -> D {
     let c = [(FADE, 1), (PRESS, 2), (TILT, 3), (WHEEL, 4), (DIR, 6), (ROT, 8)].iter().find(|(b, _)| d.src & b != 0).map_or(0, |x| x.1);
     D::Obj("brVr", vec![("bVTy", D::Long(c)), ("fStp", D::Long(steps.max(1.0) as i32)), ("jitter", pct(if d.src & RAND != 0 { d.jitter * 100.0 } else { 0.0 })), ("Mnm ", pct(d.min * 100.0))])
@@ -93,14 +90,12 @@ fn packbits(row: &[u8]) -> Vec<u8> {
     }
     o
 }
-/// A channel block: written flag, length, depth, rect, depth, compression, RLE data.
 fn channel(m: &Mask) -> Vec<u8> {
     let rows: Vec<Vec<u8>> = (0..m.h).map(|y| packbits(&m.a[y * m.w..(y + 1) * m.w])).collect();
     let mut data = vec![]; for r in &rows { data.extend_from_slice(&(r.len() as u16).to_be_bytes()); } for r in &rows { data.extend_from_slice(r); }
     let mut c = vec![]; c.extend_from_slice(&1u32.to_be_bytes()); c.extend_from_slice(&((4 + 16 + 2 + 1 + data.len()) as u32).to_be_bytes()); c.extend_from_slice(&8u32.to_be_bytes());
     for v in [0i32, 0, m.h as i32, m.w as i32] { c.extend_from_slice(&v.to_be_bytes()); } c.extend_from_slice(&8u16.to_be_bytes()); c.push(1); c.extend_from_slice(&data); c
 }
-/// Brush samples put the one written channel after 55 empty slots (as Photoshop writes them); patterns put it first.
 fn vmal(m: &Mask, slots: u32, last: bool) -> Vec<u8> {
     let mut v = vec![]; for x in [0i32, 0, m.h as i32, m.w as i32] { v.extend_from_slice(&x.to_be_bytes()); } v.extend_from_slice(&slots.to_be_bytes());
     if last { for _ in 1..slots { v.extend_from_slice(&0u32.to_be_bytes()); } v.extend_from_slice(&channel(m)); } else { v.extend_from_slice(&channel(m)); for _ in 1..slots { v.extend_from_slice(&0u32.to_be_bytes()); } }
@@ -114,13 +109,11 @@ fn sample(id: &str, m: &Mask) -> Vec<u8> {
 fn pattern(id: &str, name: &str, m: &Mask) -> Vec<u8> {
     let mut body = vec![]; body.extend_from_slice(&1u32.to_be_bytes()); body.extend_from_slice(&1u32.to_be_bytes()); body.extend_from_slice(&(m.h as i16).to_be_bytes()); body.extend_from_slice(&(m.w as i16).to_be_bytes());
     ustr(&mut body, name); body.push(36); body.extend_from_slice(id.as_bytes());
-    // a pattern's pixels are the picture itself, not "paint": invert our coverage so paper ridges stay light
     let img = Mask { w: m.w, h: m.h, a: m.a.iter().map(|v| 255 - v).collect() }; body.extend_from_slice(&vmal(&img, 24, false));
     let mut o = (body.len() as u32).to_be_bytes().to_vec(); o.extend_from_slice(&body); pad4(&mut o); o
 }
 fn section(o: &mut Vec<u8>, tag: &[u8; 4], body: &[u8]) { o.extend_from_slice(b"8BIM"); o.extend_from_slice(tag); o.extend_from_slice(&(body.len() as u32).to_be_bytes()); o.extend_from_slice(body); pad4(o); }
 
-/// One `.abr` holding every brush in `bs`.
 pub fn write(bs: &[Brush]) -> Vec<u8> {
     let (mut samp, mut patt, mut presets) = (vec![], vec![], vec![]);
     for b in bs {
@@ -144,7 +137,6 @@ mod tests {
         while i < p.len() { let n = p[i] as i8; i += 1; if n >= 0 { out.extend_from_slice(&p[i..i + n as usize + 1]); i += n as usize + 1; } else if n != -128 { for _ in 0..(1 - n as i32) { out.push(p[i]); } i += 1; } }
         assert_eq!(out, row);
         let bs = vec![super::super::model::preset("Pencil"), super::super::model::preset("Splatter")]; let f = write(&bs); assert_eq!(&f[..4], &[0, 6, 0, 2]); assert_eq!(&f[4..12], b"8BIMsamp");
-        // walk the sections
         let mut at = 4; let mut tags = vec![]; while at + 12 <= f.len() { tags.push(String::from_utf8_lossy(&f[at + 4..at + 8]).to_string()); let n = u32::from_be_bytes(f[at + 8..at + 12].try_into().unwrap()) as usize; at += 12 + n; at = (at + 3) & !3; }
         assert_eq!(tags, ["samp", "patt", "desc", "phry"]);
     }

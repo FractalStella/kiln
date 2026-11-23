@@ -1,5 +1,3 @@
-//! Lays a document out on pages: paragraph styles become egui `LayoutJob`s (one galley per paragraph), then the galleys' rows are
-//! cut into pages. The same `Flow` is painted on screen (scale = zoom) and written to PDF (scale 1, units = points).
 use super::doc::*;
 use eframe::egui::{self, pos2, vec2, Color32, FontFamily, FontId, Galley, Pos2, Rect, Stroke};
 use egui::text::{CCursor, LayoutJob, TextFormat};
@@ -13,7 +11,6 @@ pub const CODE_BG: Color32 = Color32::from_rgb(242, 238, 232);
 pub const PAPER: Color32 = Color32::from_rgb(253, 251, 247);
 pub fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
 
-/// The defaults a paragraph style gives (points).
 pub struct Base { pub size: f32, pub font: Font, pub bold: bool, pub italic: bool, pub color: Color32, pub before: f32, pub after: f32, pub spacing: f32 }
 pub fn base(k: Kind) -> Base {
     let b = |size, bold, before, after| Base { size, font: Font::Sans, bold, italic: false, color: INK, before, after, spacing: 1.15 };
@@ -30,10 +27,8 @@ pub fn base(k: Kind) -> Base {
 }
 pub const LIST_STEP: f32 = 22.0;
 pub fn para_spacing(p: &Para) -> f32 { if p.spacing > 0.0 { p.spacing } else { base(p.kind).spacing } }
-/// Extra left indent from lists and quotes (points).
 pub fn left_indent(p: &Para) -> f32 { p.indent + if p.list.is_some() { LIST_STEP * (p.level as f32 + 1.0) } else { 0.0 } + if p.kind == Kind::Quote { 16.0 } else { 0.0 } + if p.kind == Kind::Code { 8.0 } else { 0.0 } }
 
-// ---- fonts: the bundled faces, plus a system serif when one is installed
 static SERIF: std::sync::OnceLock<Option<(Vec<u8>, Option<Vec<u8>>)>> = std::sync::OnceLock::new();
 fn find_serif() -> Option<(Vec<u8>, Option<Vec<u8>>)> {
     let pairs: &[(&str, &str)] = &[
@@ -51,9 +46,7 @@ fn find_serif() -> Option<(Vec<u8>, Option<Vec<u8>>)> {
     pairs.iter().find_map(|(r, b)| std::fs::read(r).ok().filter(|d| ab_glyph::FontRef::try_from_slice(d).is_ok()).map(|d| (d, std::fs::read(b).ok().filter(|d| ab_glyph::FontRef::try_from_slice(d).is_ok()))))
 }
 fn serif_family(bold: bool) -> FontFamily { FontFamily::Name(if bold { "scribe-serif-b" } else { "scribe-serif" }.into()) }
-/// Is a serif face available on this computer?
 pub fn has_serif() -> bool { SERIF.get_or_init(find_serif).is_some() }
-/// Make sure the serif families exist in `ctx` (they are added once; returns whether they can be used this frame).
 pub fn ensure_fonts(ctx: &egui::Context) -> bool {
     if !has_serif() { return false; }
     let ok = ctx.fonts(|f| f.definitions().families.contains_key(&serif_family(false)));
@@ -68,7 +61,6 @@ pub fn ensure_fonts(ctx: &egui::Context) -> bool {
     ok
 }
 thread_local! { static SERIF_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-/// Called once per frame before layout.
 pub fn begin_frame(ctx: &egui::Context) { let ok = ensure_fonts(ctx); SERIF_OK.with(|c| c.set(ok)); }
 pub fn family(font: Font, bold: bool) -> FontFamily {
     match font {
@@ -78,13 +70,11 @@ pub fn family(font: Font, bold: bool) -> FontFamily {
         Font::Serif => if SERIF_OK.with(|c| c.get()) { serif_family(bold) } else { family(Font::Sans, bold) },
     }
 }
-/// The egui font-data names behind a family (for PDF embedding), primary first.
 pub fn face_name(font: Font, bold: bool) -> &'static str {
     match font { Font::Sans => if bold { "inter-med" } else { "inter" }, Font::Display => if bold { "petch-semi" } else { "petch" }, Font::Mono => "jbmono",
         Font::Serif => if SERIF_OK.with(|c| c.get()) { if bold && SERIF.get().is_some_and(|s| s.as_ref().is_some_and(|s| s.1.is_some())) { "scribe-serif-b" } else { "scribe-serif" } } else { face_name(Font::Sans, bold) } }
 }
 
-/// Resolved character look of a run inside a paragraph (in points).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look { pub size: f32, pub font: Font, pub bold: bool, pub italic: bool, pub color: Color32, pub underline: bool, pub strike: bool, pub script: i8, pub highlight: Option<Color32>, pub link: Option<String> }
 pub fn look(p: &Para, st: &Style) -> Look {
@@ -100,26 +90,21 @@ fn format(p: &Para, st: &Style, s: f32) -> TextFormat {
         underline: if l.underline { Stroke::new((l.size * s / 15.0).max(1.0), l.color) } else { Stroke::NONE }, strikethrough: if l.strike { Stroke::new((l.size * s / 15.0).max(1.0), l.color) } else { Stroke::NONE },
         valign: match l.script { 1 => egui::Align::TOP, -1 => egui::Align::BOTTOM, _ => egui::Align::Center }, line_height: if l.script == 0 { Some(line) } else { None }, ..Default::default() }
 }
-/// A paragraph as an egui layout job, `width` in screen points.
 pub fn job(p: &Para, s: f32, width: f32) -> LayoutJob {
     let mut j = LayoutJob::default(); j.wrap.max_width = width.max(8.0);
     j.halign = match p.align { Align::Center => egui::Align::Center, Align::Right => egui::Align::RIGHT, _ => egui::Align::LEFT }; j.justify = p.align == Align::Justify;
     let lead = (p.first * s).max(0.0);
-    if p.is_empty() { j.append(" ", lead, format(p, &p.style_at(0), s)); } // an empty paragraph still has a line to put the caret on
+    if p.is_empty() { j.append(" ", lead, format(p, &p.style_at(0), s)); }
     else { for (i, r) in p.runs.iter().enumerate() { j.append(&r.text, if i == 0 { lead } else { 0.0 }, format(p, &r.style, s)); } }
     j
 }
-/// Character index where each galley row starts (rows end with an implicit newline or a wrap).
 pub fn row_starts(g: &Galley) -> Vec<usize> { let mut v = Vec::with_capacity(g.rows.len() + 1); let mut at = 0; for r in &g.rows { v.push(at); at += r.row.glyphs.len() + r.ends_with_newline as usize; } v.push(at); v }
 
-/// A piece of a paragraph on one page: rows `rows` of `galley`, drawn with the galley's origin at `origin`.
 #[derive(Clone)]
 pub struct Frag { pub id: Pid, pub galley: Arc<Galley>, pub starts: Arc<Vec<usize>>, pub len: usize, pub origin: Pos2, pub rows: std::ops::Range<usize>, pub clip: Rect, pub page: usize }
 pub enum Deco {
     Fill(Rect, Color32), Line([Pos2; 2], Stroke), Frame(Rect, Stroke),
-    /// list bullet: centre, radius, nesting level
     Bullet(Pos2, f32, u8, Color32),
-    /// text right-aligned to `pos` (list numbers) or at a left-top position
     Label(Pos2, Arc<Galley>),
     Check(Rect, bool, usize), Image(usize, Rect),
 }
@@ -127,10 +112,8 @@ pub struct Flow { pub scale: f32, pub pages: Vec<Rect>, pub frags: Vec<Frag>, pu
 
 pub fn roman(mut n: usize) -> String { let t = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]; let mut o = String::new(); for (v, s) in t { while n >= v { o += s; n -= v; } } o }
 pub fn alpha(n: usize) -> String { let mut n = n; let mut o = vec![]; while n > 0 { n -= 1; o.push((b'a' + (n % 26) as u8) as char); n /= 26; } o.iter().rev().collect() }
-/// The label of a numbered list item at nesting `level`.
 pub fn number_label(n: usize, level: u8) -> String { match level % 3 { 0 => format!("{n}."), 1 => format!("{}.", alpha(n)), _ => format!("{}.", roman(n)) } }
 
-/// Lay `doc` out at `s` screen points per document point, pages stacked from `origin` with `gap` between them.
 #[allow(unused_assignments)]
 pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> Flow {
     let (pw, ph) = doc.page.size(); let [mt, mr, mb, ml] = doc.page.margins; let cw = doc.page.content_w();
@@ -141,7 +124,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
     let (mut page, mut y, mut prev_after, mut fresh) = (0usize, content(0).min.y, 0.0f32, true);
     let mut counters = [0usize; 9];
     macro_rules! new_page { () => {{ page += 1; f.pages.push(page_rect(page)); f.content.push(content(page)); y = content(page).min.y; fresh = true; }} }
-    // place a laid-out paragraph's rows from `y`, breaking onto new pages; returns the fragments' indices
     for (bi, block) in doc.blocks.iter().enumerate() {
         match block {
             Block::Para(p) => {
@@ -152,7 +134,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
                 let ind = left_indent(p) * s; let width = cw * s - ind - if p.kind == Kind::Code { 8.0 * s } else { 0.0 };
                 let g = lay(job(p, s, width)); let starts = Arc::new(row_starts(&g)); let len = p.len();
                 let c = content(page);
-                // keep headings with the text under them
                 if p.kind.level() > 0 && !fresh && y + g.size().y + b.size * s * 2.5 > c.max.y { new_page!(); }
                 f.block_y.push(y);
                 let x = content(page).min.x + ind + match p.align { Align::Center => width * 0.5, Align::Right => width, _ => 0.0 };
@@ -170,7 +151,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
                 f.frags.push(Frag { id: Pid::top(bi), galley: g.clone(), starts: starts.clone(), len, origin: pos2(x, fy - g.rows.get(r0).map_or(0.0, |r| r.min_y())), rows: r0..n, clip: Rect::NOTHING, page });
                 y = fy + g.rows.last().map_or(0.0, |r| r.max_y()) - g.rows.get(r0).map_or(0.0, |r| r.min_y());
                 prev_after = after; f.order.push(Pid::top(bi));
-                // clips and decorations per fragment
                 let first_row = g.rows.first().map(|r| r.rect()).unwrap_or(Rect::ZERO);
                 for k in first_frag..f.frags.len() {
                     let fr = &mut f.frags[k]; let (a, z) = (fr.rows.start, fr.rows.end.min(g.rows.len()));
@@ -180,7 +160,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
                     if p.kind == Kind::Code { f.decos.push((pg, Deco::Fill(Rect::from_min_max(pos2(cr.min.x + p.indent * s, top - 4.0 * s), pos2(cr.max.x, bot + 4.0 * s)), CODE_BG))); }
                     if p.kind == Kind::Quote { let bx = cr.min.x + (p.indent + 4.0) * s; f.decos.push((pg, Deco::Line([pos2(bx, top + 1.0), pos2(bx, bot - 1.0)], Stroke::new(3.0 * s, Color32::from_rgb(214, 160, 120))))); }
                 }
-                // list markers
                 match p.list {
                     Some(kind) => {
                         let lvl = p.level.min(8) as usize;
@@ -251,7 +230,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
             }
         }
     }
-    // header, footer and page numbers
     let n = f.pages.len();
     let small = |t: &str| { let mut j = LayoutJob::default(); j.append(t, 0.0, TextFormat { font_id: FontId::new(9.0 * s, FontFamily::Proportional), color: SOFT, ..Default::default() }); lay(j) };
     for i in 0..n {
@@ -266,7 +244,6 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
     f
 }
 
-/// What a click landed on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hit { Text(Pos), Atom(usize), Check(usize) }
 impl Flow {
@@ -282,14 +259,12 @@ impl Flow {
         for (b, r) in self.decos.iter().filter(|d| d.0 == page).filter_map(|d| if let Deco::Check(r, _, b) = &d.1 { Some((*b, *r)) } else { None }) { if r.expand(3.0).contains(p) { return Some(Hit::Check(b)); } }
         if let Some(a) = self.atoms.iter().find(|a| a.2 == page && a.1.contains(p)) { return Some(Hit::Atom(a.0)); }
         if let Some((id, _)) = self.cells.iter().find(|c| c.1.contains(p)) { if let Some(fr) = self.frags.iter().find(|f| f.id == *id) { return Some(Hit::Text(Pos { p: *id, off: Self::offset_in(fr, p) })); } }
-        // nearest fragment on that page (by vertical distance), skipping table cells unless inside them
         let fr = self.frags.iter().filter(|f| f.page == page && f.id.cell.is_none()).min_by(|a, b| {
             let d = |f: &Frag| if p.y < f.clip.min.y { f.clip.min.y - p.y } else if p.y > f.clip.max.y { p.y - f.clip.max.y } else { 0.0 };
             d(a).total_cmp(&d(b))
         })?;
         Some(Hit::Text(Pos { p: fr.id, off: Self::offset_in(fr, p) }))
     }
-    /// The fragment and galley row showing character `off` of paragraph `id`.
     pub fn locate(&self, id: Pid, off: usize) -> Option<(&Frag, usize)> {
         let mut best = None;
         for fr in self.frags.iter().filter(|f| f.id == id) {
@@ -299,18 +274,15 @@ impl Flow {
         }
         best
     }
-    /// The caret's screen rectangle.
     pub fn caret(&self, pos: Pos) -> Option<Rect> {
         let (fr, _) = self.locate(pos.p, pos.off)?; let r = fr.galley.pos_from_cursor(CCursor::new(pos.off.min(fr.len)));
         Some(r.translate(fr.origin.to_vec2()))
     }
-    /// Start / end of the visual line holding the caret.
     pub fn line_edge(&self, pos: Pos, end: bool) -> usize {
         let Some((fr, row)) = self.locate(pos.p, pos.off) else { return pos.off };
         let (a, z) = (fr.starts[row], fr.starts.get(row + 1).copied().unwrap_or(fr.len));
         if end { let ends_nl = fr.galley.rows.get(row).is_some_and(|r| r.ends_with_newline); if row + 1 == fr.galley.rows.len() { fr.len } else if ends_nl { z.saturating_sub(1).min(fr.len) } else { z.saturating_sub(1).max(a).min(fr.len) } } else { a.min(fr.len) }
     }
-    /// One line up (`dir` = -1) or down (+1) keeping screen x `want_x`.
     pub fn vertical(&self, pos: Pos, dir: i32, want_x: f32) -> Option<Pos> {
         let (fr, row) = self.locate(pos.p, pos.off)?; let g = &fr.galley;
         let nr = row as i64 + dir as i64;
@@ -328,7 +300,6 @@ impl Flow {
         let local = pos2(want_x - nf.origin.x, r.rect().center().y).to_vec2();
         Some(Pos { p: id, off: g.cursor_from_pos(local).index.0.min(nf.len) })
     }
-    /// Highlight rectangles for characters a..b of each paragraph in `spans`.
     pub fn span_rects(&self, spans: &[(Pid, usize, usize)], out: &mut Vec<(usize, Rect)>) {
         let many = spans.len() > 1;
         for &(id, a, b) in spans {

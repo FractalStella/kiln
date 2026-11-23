@@ -1,10 +1,6 @@
-//! WGSL translation of an effect stack for the live preview (mirror of the web app's `buildGLSL`).
-//! One module per stack *structure*: parameter values are never baked into the text, they live in the uniform block
-//! (`HEAD` floats of fixed header, then one vec4 slot per enabled parameter, in `Wgsl::specs` order).
 use super::def::*;
 use serde_json::Value;
 
-/// Floats in the fixed uniform header: proj, mv, model (3 x mat4), tint, fog colour (+on flag), misc (time, fog near, fog far, vertex-colour demo).
 pub const HEAD: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,11 +8,8 @@ pub enum Alpha { Opaque, Cutout, Blend, Add }
 
 pub struct Wgsl { pub src: String, pub specs: Vec<Spec>, pub alpha: Alpha, pub cull_none: bool }
 impl Wgsl {
-    /// Pipeline identity: rebuild the render pipeline only when this changes.
     pub fn key(&self) -> String { format!("{:?}|{}|{}", self.alpha, self.cull_none, self.src) }
-    /// Number of floats of the whole uniform block.
     pub fn floats(&self) -> usize { HEAD + 4 * self.specs.len() }
-    /// Write the parameter slots into `buf[HEAD..]`.
     pub fn write_params(&self, buf: &mut [f32]) {
         for (i, s) in self.specs.iter().enumerate() {
             let o = HEAD + i * 4; let n = |v: &Value| v.as_f64().unwrap_or(0.0) as f32;
@@ -43,7 +36,6 @@ pub fn build_wgsl(def: &ShaderDef) -> Wgsl {
     s.push_str("};\n@group(0) @binding(0) var<uniform> U: UBlock;\n@group(0) @binding(1) var t_map: texture_2d<f32>;\n@group(0) @binding(2) var t_samp: sampler;\n\n");
     s.push_str("struct VIn { @location(0) position: vec3<f32>, @location(1) normal: vec3<f32>, @location(2) uv: vec2<f32>, @location(3) color: vec3<f32> };\n");
     s.push_str("struct VOut {\n  @builtin(position) clip: vec4<f32>,\n  @location(0) uv: vec2<f32>,\n  @location(1) uva: vec2<f32>,\n  @location(2) wa: f32,\n  @location(3) vn: vec3<f32>,\n  @location(4) vp: vec3<f32>,\n  @location(5) wp: vec3<f32>,\n  @location(6) wn: vec3<f32>,\n  @location(7) col: vec3<f32>,\n  @location(8) fogd: f32,\n};\n\n");
-    // parameter prelude (same text in both stages)
     let mut pre = String::new();
     for x in &sp {
         let n = &x.name;
@@ -53,7 +45,6 @@ pub fn build_wgsl(def: &ShaderDef) -> Wgsl {
             _ => pre.push_str(&format!("  let {n} = U.{n}.x;\n")),
         }
     }
-    // ---- vertex
     s.push_str("@vertex\nfn vs(v: VIn) -> VOut {\n");
     s.push_str(&pre);
     s.push_str("  let time = U.misc.x;\n  var pos = v.position;\n  var vc = vec3<f32>(1.0);\n  if (U.misc.w > 0.5) { vc = v.color; }\n");
@@ -68,7 +59,6 @@ pub fn build_wgsl(def: &ShaderDef) -> Wgsl {
     }
     s.push_str("  var o: VOut;\n  o.clip = clip;\n  o.uv = v.uv;\n  o.uva = v.uv * clip.w;\n  o.wa = clip.w;\n  o.vn = normalize((U.mv * vec4<f32>(v.normal, 0.0)).xyz);\n  o.vp = mv4.xyz;\n");
     s.push_str("  o.wp = (U.model * vec4<f32>(pos, 1.0)).xyz;\n  o.wn = (U.model * vec4<f32>(v.normal, 0.0)).xyz;\n  o.col = vc;\n  o.fogd = -mv4.z;\n  return o;\n}\n\n");
-    // ---- fragment
     if on("quantize") {
         s.push_str("fn dither2(a: vec2<f32>) -> f32 { let b = floor(a); return fract(b.x / 2.0 + b.y * b.y * 0.75); }\nfn dither4(a: vec2<f32>) -> f32 { return dither2(0.5 * a) * 0.25 + dither2(a); }\n");
     }
@@ -118,7 +108,6 @@ mod tests {
             d.set("base", "alpha", alpha.into()); d.set("base", "unshaded", (!lit).into()); d.set("wind", "mask", mask.into()); d.set("base", "cull", cull.into());
             let w = build_wgsl(&d); validate(&w.src).unwrap_or_else(|e| panic!("{alpha} {lit}: {e}\n{}", w.src));
         } } } }
-        // every effect alone
         for ef in effects() { let mut d = ShaderDef::new("one", "plain"); d.set(ef.key, "on", true.into()); let w = build_wgsl(&d); validate(&w.src).unwrap_or_else(|e| panic!("{}: {e}\n{}", ef.key, w.src)); }
     }
     #[test] fn params_are_not_baked_into_the_module() {

@@ -16,7 +16,6 @@ struct VOut {
   let wp = m.model * vec4<f32>(v.pos, 1.0);
   var clip = g.view_proj * wp;
   if (g.psx.x > 0.5 && clip.w > 0.0) {
-    // PSX look: snap vertices to the (low-res) pixel grid
     let r = g.psx.yz;
     clip = vec4<f32>(floor(clip.xy / clip.w * r + 0.5) / r * clip.w, clip.z, clip.w);
   }
@@ -66,7 +65,6 @@ struct VOut {
   var alpha = 1.0; if (mode > 1.5) { alpha = a; }
   return vec4<f32>(o, alpha);
 }
-// Panorama sky: the material slot holds the panorama texture.
 struct PanoOut { @builtin(position) p: vec4<f32>, @location(0) ndc: vec2<f32> };
 @vertex fn vs_pano(@builtin(vertex_index) vi: u32) -> PanoOut {
   var q = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));

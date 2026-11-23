@@ -1,4 +1,3 @@
-//! egui toolkit shared by the three texture workspaces: parameter sliders + colors, GPU thumbnails, tiled/animated preview, animation panel, PNG export.
 use super::{anim::{self, Graph, QuickOpts}, animenc::{self, Format}, defs::{self, ColorDef, ParamDef}, lab::{AnimDraw, Lab, LabTex}};
 use crate::tabs::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
@@ -8,11 +7,8 @@ use std::{collections::HashMap, sync::Arc};
 
 pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
-/// Whether a square texture of side `s` fits this device: the texture limit and the (row-padded) readback buffer used when publishing.
 pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool { let l = dev.limits(); s <= l.max_texture_dimension_2d && (s as u64 * 4).div_ceil(256) * 256 * s as u64 <= l.max_buffer_size }
-/// Largest entry of `SIZES` that is <= `s` and fits the device (for clamping loaded settings).
 pub fn fit_size(dev: &wgpu::Device, s: u32) -> u32 { SIZES.iter().copied().filter(|&k| k <= s.max(SIZES[0]) && size_fits(dev, k)).max().unwrap_or(SIZES[0]) }
-/// Size picker over `SIZES`; sizes the GPU cannot handle are greyed out with the reason. Returns true when the size changed.
 pub fn size_combo(ui: &mut egui::Ui, dev: &wgpu::Device, id: &str, size: &mut u32, label: impl Fn(u32) -> String) -> bool {
     let before = *size;
     egui::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| { for &s in SIZES {
@@ -22,7 +18,6 @@ pub fn size_combo(ui: &mut egui::Ui, dev: &wgpu::Device, id: &str, size: &mut u3
     *size != before
 }
 
-/// What happened to a parameter widget this frame. `released` = value is final (slider let go / typed) - the moment to publish or read back.
 #[derive(Clone, Copy, Default)]
 pub struct Change { pub changed: bool, pub released: bool }
 impl Change { pub fn or(self, o: Change) -> Change { Change { changed: self.changed || o.changed, released: self.released || o.released } }
@@ -32,7 +27,6 @@ impl Change { pub fn or(self, o: Change) -> Change { Change { changed: self.chan
 pub struct Vals { pub p: Vec<f32>, pub c: Vec<[u8; 3]> }
 impl Vals {
     pub fn new(params: &[ParamDef], colors: &[ColorDef]) -> Self { Vals { p: params.iter().map(|d| d.def).collect(), c: colors.iter().map(|c| defs::hex_rgb(c.def)).collect() } }
-    /// make lengths match a definition after loading older data
     pub fn fit(&mut self, params: &[ParamDef], colors: &[ColorDef]) { let d = Vals::new(params, colors); self.p.resize(d.p.len(), 0.0); self.c.resize(d.c.len(), [0; 3]); for (i, x) in d.p.iter().enumerate() { if i >= self.p.len() { self.p[i] = *x; } } }
     pub fn randomize(&mut self, params: &[ParamDef], skip: &[&str], rng: &mut u64) {
         for (i, d) in params.iter().enumerate() { if skip.contains(&d.key) { continue; } let r = rand01(rng); let x = d.min + r * (d.max - d.min); self.p[i] = if d.step > 0.0 { (((x - d.min) / d.step).round() * d.step + d.min).clamp(d.min, d.max) } else { x }; }
@@ -41,7 +35,6 @@ impl Vals {
 pub fn rand01(s: &mut u64) -> f32 { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; ((*s >> 11) as f32) / ((1u64 << 53) as f32) }
 pub fn seed_from_time() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(88172645463325252) | 1 }
 
-/// Colors then sliders for one generator / pattern / filter.
 pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v: &mut Vals) -> Change {
     let mut ch = Change::default();
     for (i, c) in colors.iter().enumerate() {
@@ -62,8 +55,6 @@ pub fn simple_slider(ui: &mut egui::Ui, label: &str, v: &mut f32, min: f32, max:
 pub fn section(ui: &mut egui::Ui, title: &str, open: bool, body: impl FnOnce(&mut egui::Ui)) {
     egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(open).show(ui, body);
 }
-/// Eyedropper loupe next to the hovered pixel `px` (screen rect of one texel): the current primary as a ring around the sampled RGBA over a checker.
-/// Sits above-right of the cursor and flips to the other side near the edges of `clip`.
 pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 3], c: [u8; 4]) {
     let (r, s) = (17.0, 8.0); let dx = if px.center().x + 26.0 + r > clip.right() { -26.0 } else { 26.0 }; let dy = if px.center().y - 26.0 - r < clip.top() { 26.0 } else { -26.0 };
     let at = px.center() + vec2(dx, dy);
@@ -74,7 +65,6 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) { ui.label(RichText::new(s).small().weak()); }
 
-/// Save a PNG: the dialog and the write run off the UI thread and report through a notification (so this returns None).
 pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
     let (px, n) = (rgba.to_vec(), format!("{name}.png"));
     crate::tabs::fd::save(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), move |p| image::save_buffer(p, &px, w, h, image::ColorType::Rgba8).map(|_| format!("Saved {}", p.display())).map_err(|e| format!("Could not save: {e}")));
@@ -86,7 +76,6 @@ pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
 pub fn slug(s: &str) -> String { let mut r = String::new(); for c in s.to_lowercase().chars() { if c.is_ascii_alphanumeric() { r.push(c); } else if !r.ends_with('_') { r.push('_'); } } let r = r.trim_matches('_'); if r.is_empty() { "texture".into() } else { r.into() } }
 #[cfg(test)] mod slug_tests { #[test] fn slug_collapses_runs() { assert_eq!(super::slug("Clouds / fbm"), "clouds_fbm"); assert_eq!(super::slug("  "), "texture"); assert_eq!(super::slug("Leaf cluster (bush / canopy)"), "leaf_cluster_bush_canopy"); } }
 
-/// Straight-alpha "source over destination" for overlay generators.
 pub fn alpha_over(dst: &mut [u8], src: &[u8]) {
     use rayon::prelude::*;
     dst.par_chunks_mut(4).zip(src.par_chunks(4)).for_each(|(d, s)| {
@@ -97,12 +86,10 @@ pub fn alpha_over(dst: &mut [u8], src: &[u8]) {
     });
 }
 
-// ---------------------------------------------------------------------- GPU thumbnails
 pub struct Thumbs { map: HashMap<String, (egui::TextureId, LabTex)>, budget: u32 }
 impl Default for Thumbs { fn default() -> Self { Self { map: HashMap::new(), budget: 0 } } }
 impl Thumbs {
     pub fn new_frame(&mut self) { self.budget = 6; }
-    /// Thumbnail texture for `key`; `render` fills a 64x64 source on first use (a few per frame so the list never hitches).
     pub fn get(&mut self, rs: &RenderState, lab: &Lab, key: &str, render: impl FnOnce(&LabTex)) -> Option<egui::TextureId> {
         if let Some((id, _)) = self.map.get(key) { return Some(*id); }
         if self.budget == 0 { return None; } self.budget -= 1;
@@ -113,7 +100,6 @@ impl Thumbs {
         self.map.insert(key.to_string(), (id, out)); Some(id)
     }
 }
-/// One selectable row with a thumbnail.
 pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
     let vis = ui.style().visuals.clone();
@@ -125,7 +111,6 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     resp
 }
 
-// ---------------------------------------------------------------------- tiled / animated preview
 #[derive(Clone, Copy)]
 pub struct PrevOpts { pub reps: u32, pub t: f32, pub layout: u32, pub rot: f32, pub guides: bool }
 impl Default for PrevOpts { fn default() -> Self { PrevOpts { reps: 1, t: 0.0, layout: 0, rot: 0.0, guides: true } } }
@@ -133,7 +118,6 @@ impl Default for PrevOpts { fn default() -> Self { PrevOpts { reps: 1, t: 0.0, l
 #[derive(Default)]
 pub struct Preview { tgt: Option<LabTex>, id: Option<egui::TextureId> }
 impl Preview {
-    /// Render `src` (tiled / animated) into a texture exactly as large as the on-screen square and paint it. The GPU does all the work, every frame, in well under a millisecond.
     pub fn show(&mut self, ui: &mut egui::Ui, rs: &RenderState, lab: &Lab, src: &LabTex, o: &PrevOpts, graph: Option<&Graph>, side_pts: f32) -> egui::Response {
         let ppp = ui.ctx().pixels_per_point(); let px = (side_pts * ppp).round().clamp(8.0, 4096.0) as u32; let side = px as f32 / ppp;
         let (rect, resp) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
@@ -155,10 +139,8 @@ impl Preview {
     }
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
 }
-/// The largest square that fits the remaining space (minus a footer).
 pub fn fit_side(ui: &egui::Ui, footer: f32) -> f32 { (ui.available_width().min(ui.available_height() - footer) - 6.0).max(32.0) }
 
-/// Shared-library texture cache on the GPU (id, rev) -> LabTex, used by filters and the NODES tab.
 #[derive(Default)]
 pub struct SharedGpu { map: HashMap<u32, (u32, Arc<LabTex>)> }
 impl SharedGpu {
@@ -169,7 +151,6 @@ impl SharedGpu {
     }
 }
 
-// ---------------------------------------------------------------------- animate panel
 #[derive(Serialize, Deserialize, Clone)]
 pub struct FlipSettings { pub cols: u32, pub rows: u32, pub frame_px: u32, pub duration: f32 }
 impl Default for FlipSettings { fn default() -> Self { FlipSettings { cols: 4, rows: 4, frame_px: 128, duration: 2.0 } } }
@@ -177,7 +158,6 @@ pub struct AnimPanel { pub o: QuickOpts, pub graph: Option<Graph>, pub flip: Fli
 impl Default for AnimPanel { fn default() -> Self { AnimPanel { o: QuickOpts::default(), graph: None, flip: FlipSettings::default(), prev: Preview::default(), t: 0.0, playing: true, status: String::new(), target: None, out_fps: 12.0 } } }
 impl AnimPanel {
     pub fn rebuild(&mut self) { self.graph = anim::build_quick(&self.o); if let Some(id) = self.target { anim::store_set(id, self.graph.clone()); } }
-    /// This texture is now the animation target: adopt its stored animation, if any.
     pub fn set_target(&mut self, id: Option<u32>) {
         self.target = id;
         if let Some(g) = id.and_then(anim::store_get) { if let Some(q) = &g.quick { self.o = q.clone(); } else { self.o = QuickOpts::default(); } self.graph = Some(g); } else if id.is_some() { self.rebuild(); }
@@ -232,7 +212,6 @@ impl AnimPanel {
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { self.prev.free(rs); }
 }
 
-/// Shared "create texture" block: name field + Create / Update buttons. Returns (create_clicked, update_clicked).
 pub fn create_block(ui: &mut egui::Ui, name: &mut String, linked: Option<&str>, auto_update: &mut bool) -> (bool, bool) {
     ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(name); });
     let create = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(RichText::new("+ Create texture").strong()).fill(ACCENT.gamma_multiply(0.7))).clicked();

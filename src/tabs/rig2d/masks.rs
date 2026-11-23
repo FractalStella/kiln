@@ -1,13 +1,9 @@
-//! Runtime vector masks. A mask is an editable shape (polygon / ellipse / brush strokes) stored in world coordinates relative to what it follows
-//! (nothing = fixed in the scene, a node or a bone = it rides with it, so animating that group / bone animates the mask). Masks attach to a layer or a group
-//! (a group's masks apply to every layer inside it). At draw time the shapes are transformed to target pixels and rasterised on the GPU into one R8 coverage texture per layer.
 use crate::gpu::procs::{MaskShape, MAX_MASKS, MAX_PTS};
 use crate::rig::{apply, inv, mul, Aff, Pose, IDENT, V2};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub enum Shape { Polygon(Vec<V2>), Ellipse { c: V2, rx: f32, ry: f32, rot: f32 }, Brush { strokes: Vec<Vec<V2>>, radius: f32 } }
-/// How a mask combines with the ones before it in the same stack: show inside, hide inside, or keep only the overlap.
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub enum MaskMode { Add, Subtract, Intersect }
 impl MaskMode { pub const ALL: [MaskMode; 3] = [MaskMode::Add, MaskMode::Subtract, MaskMode::Intersect];
@@ -19,17 +15,14 @@ pub enum Follow { None, Node(usize), Bone(u32) }
 pub struct MaskDef {
     pub id: u32, pub target: usize, pub name: String, pub shape: Shape, pub feather: f32, pub invert: bool, pub mode: MaskMode, pub enabled: bool,
     pub follow: Follow,
-    /// World matrix of the followed node / bone at the moment the shape was drawn (the shape is in that frame).
     pub follow_ref: Aff,
 }
 impl MaskDef {
     pub fn new(id: u32, target: usize, name: &str, shape: Shape) -> Self { MaskDef { id, target, name: name.into(), shape, feather: 0.0, invert: false, mode: MaskMode::Add, enabled: true, follow: Follow::None, follow_ref: IDENT } }
-    /// Matrix taking stored points to the current world position.
     pub fn matrix(&self, pose: &Pose) -> Aff {
         let now = match self.follow { Follow::None => return IDENT, Follow::Node(n) => pose.nodes.get(n).map(|p| p.world), Follow::Bone(b) => pose.bones.get(&b).map(|p| p.world) };
         now.map_or(IDENT, |w| mul(&w, &inv(&self.follow_ref)))
     }
-    /// Outline / vertices in stored coordinates.
     pub fn points(&self) -> Vec<V2> {
         match &self.shape { Shape::Polygon(p) => p.clone(), Shape::Ellipse { c, rx, ry, rot } => ellipse_poly(*c, *rx, *ry, *rot, 48), Shape::Brush { strokes, .. } => strokes.iter().flatten().copied().collect() }
     }
@@ -38,7 +31,6 @@ pub fn ellipse_poly(c: V2, rx: f32, ry: f32, rot: f32, n: usize) -> Vec<V2> {
     let (s, co) = rot.to_radians().sin_cos();
     (0..n).map(|i| { let a = i as f32 / n as f32 * std::f32::consts::TAU; let (x, y) = (rx * a.cos(), ry * a.sin()); [c[0] + x * co - y * s, c[1] + x * s + y * co] }).collect()
 }
-/// Shader-identical combination of a stack: items are (mode, invert, starts_new_stack, coverage 0..1 of the raw shape).
 pub fn combine(items: &[(MaskMode, bool, bool, f32)]) -> f32 {
     let (mut total, mut cur) = (1.0f32, 0.0f32);
     for (i, (mode, inv, new, cov)) in items.iter().enumerate() {
@@ -48,11 +40,8 @@ pub fn combine(items: &[(MaskMode, bool, bool, f32)]) -> f32 {
     }
     total * cur
 }
-/// Value of a stack far away from every shape (outside the raster rectangle).
 pub fn outside_value(defs: &[&MaskDef], new_flags: &[bool]) -> f32 { let items: Vec<_> = defs.iter().zip(new_flags).map(|(d, n)| (d.mode, d.invert, *n, 0.0)).collect(); combine(&items) }
 
-/// Transform the shapes of `defs` (a layer's whole mask chain, outermost first) to target pixels relative to `origin`.
-/// Returns the GPU shapes and the value outside the rectangle.
 pub fn pack(defs: &[&MaskDef], pose: &Pose, to_px: &dyn Fn(V2) -> V2, origin: V2) -> (Vec<MaskShape>, f32) {
     let mut out: Vec<MaskShape> = vec![]; let mut flags = vec![]; let mut used = 0usize; let mut last_target = usize::MAX;
     for d in defs.iter().take(MAX_MASKS) {
@@ -70,13 +59,11 @@ pub fn pack(defs: &[&MaskDef], pose: &Pose, to_px: &dyn Fn(V2) -> V2, origin: V2
     let kept: Vec<&MaskDef> = defs.iter().take(out.len()).copied().collect();
     let init = outside_value(&kept, &flags); (out, init)
 }
-/// Bounding box of everything the shapes can cover in target pixels (x0, y0, x1, y1), including feather and brush radius.
 #[cfg(test)] pub fn px_bounds(shapes: &[MaskShape]) -> Option<[f32; 4]> {
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for s in shapes { let pad = s.radius + s.feather + 2.0; for (p, _) in &s.pts { b = [b[0].min(p[0] - pad), b[1].min(p[1] - pad), b[2].max(p[0] + pad), b[3].max(p[1] + pad)]; } }
     if b[0] > b[2] { None } else { Some(b) }
 }
-/// Ramer-Douglas-Peucker simplification for freehand input.
 pub fn simplify(pts: &[V2], eps: f32) -> Vec<V2> {
     if pts.len() < 3 { return pts.to_vec(); }
     let (a, b) = (pts[0], pts[pts.len() - 1]); let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l = dx.hypot(dy).max(1e-9);
@@ -97,13 +84,13 @@ mod tests {
     fn d(mode: MaskMode, inv: bool) -> MaskDef { let mut m = MaskDef::new(1, 0, "m", Shape::Polygon(vec![])); m.mode = mode; m.invert = inv; m }
     #[test] fn combine_modes() {
         use MaskMode::*;
-        assert_eq!(combine(&[(Add, false, true, 1.0)]), 1.0); assert_eq!(combine(&[(Add, false, true, 0.0)]), 0.0);          // show inside
-        assert_eq!(combine(&[(Subtract, false, true, 1.0)]), 0.0); assert_eq!(combine(&[(Subtract, false, true, 0.0)]), 1.0);  // hide inside
+        assert_eq!(combine(&[(Add, false, true, 1.0)]), 1.0); assert_eq!(combine(&[(Add, false, true, 0.0)]), 0.0);
+        assert_eq!(combine(&[(Subtract, false, true, 1.0)]), 0.0); assert_eq!(combine(&[(Subtract, false, true, 0.0)]), 1.0);
         assert_eq!(combine(&[(Add, false, true, 1.0), (Subtract, false, false, 1.0)]), 0.0);
         assert_eq!(combine(&[(Add, false, true, 0.5), (Add, false, false, 0.75)]), 0.75);
         assert_eq!(combine(&[(Add, false, true, 1.0), (Intersect, false, false, 0.25)]), 0.25);
-        assert_eq!(combine(&[(Add, true, true, 0.0)]), 1.0);                                                                  // inverted
-        assert_eq!(combine(&[(Add, false, true, 1.0), (Add, false, true, 0.5)]), 0.5);                                         // two stacks multiply
+        assert_eq!(combine(&[(Add, true, true, 0.0)]), 1.0);
+        assert_eq!(combine(&[(Add, false, true, 1.0), (Add, false, true, 0.5)]), 0.5);
     }
     #[test] fn outside_values() {
         assert_eq!(outside_value(&[&d(MaskMode::Add, false)], &[true]), 0.0);

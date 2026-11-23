@@ -1,38 +1,27 @@
-//! Scene-level rig data that sits next to the layer tree and the bones:
-//!  - **Attach**: a layer / group rigidly follows a bone (like parenting a sprite to a bone in Spine / Moho), without skinning.
-//!  - **Env**: one global wind + gravity that adds to every bone with physics (loop-aware; values keyable through `Anim::params` names `env:*`).
-//!  - **Cameras**: special group nodes (position / rotation / scale keys are the node's own keys; zoom = 1 / scale) with a resolution, shake and follow.
-//! Everything is serde-default (old projects load) and lives in `Ext::scene`, so undo snapshots, project files and the library snapshot carry it.
 use super::*;
 use std::{cell::{Cell, RefCell}, collections::BTreeMap, rc::Rc};
 
-// ---------------------------------------------------------------- attach
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Attach { pub bone: u32, pub rot: bool, pub scale: bool }
 impl Default for Attach { fn default() -> Self { Attach { bone: 0, rot: true, scale: true } } }
 
-/// The frame a node attached to a bone lives in: the bone's world matrix with rotation and / or scale optionally removed.
 pub fn attach_frame(bone_world: &Aff, a: &Attach) -> Aff {
     if a.rot && a.scale { return *bone_world; }
     let d = decompose(bone_world);
     trs(d.x, d.y, if a.rot { d.rot } else { 0.0 }, if a.scale { d.sx } else { 1.0 }, if a.scale { d.sy } else { 1.0 })
 }
 
-// ---------------------------------------------------------------- environment (wind + gravity)
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Env {
     pub on: bool,
-    /// wind force (same units as a bone's own `wind`), direction in degrees (0 = right, 90 = up), gusts per second, irregularity, gust spikes, noise seed
     pub strength: f32, pub dir: f32, pub speed: f32, pub turbulence: f32, pub gust: f32, pub seed: f32,
-    /// global gravity added to every simulated bone, plus a multiplier on the bones' own gravity
     pub gravity_on: bool, pub gravity: f32, pub gravity_dir: f32, pub gravity_mul: f32,
 }
 impl Default for Env {
     fn default() -> Self { Env { on: true, strength: 0.0, dir: 0.0, speed: 0.6, turbulence: 0.4, gust: 0.0, seed: 1.0, gravity_on: true, gravity: 0.0, gravity_dir: -90.0, gravity_mul: 1.0 } }
 }
-/// Keyable environment values: (key, `Anim::params` name, label, min, max).
 pub const ENV_KEYS: [(&str, &str, &str, f32, f32); 7] = [
     ("strength", "env:strength", "Wind strength", 0.0, 300.0), ("dir", "env:dir", "Wind direction", -180.0, 180.0), ("turbulence", "env:turbulence", "Wind turbulence", 0.0, 1.0), ("gust", "env:gust", "Wind gusts", 0.0, 3.0),
     ("gravity", "env:gravity", "Gravity strength", 0.0, 300.0), ("gravity_dir", "env:gravity_dir", "Gravity direction", -180.0, 180.0), ("gravity_mul", "env:gravity_mul", "Bone gravity x", 0.0, 4.0),
@@ -41,22 +30,18 @@ pub fn env_info(name: &str) -> Option<(&'static str, f32, f32)> { ENV_KEYS.iter(
 impl Env {
     pub fn get(&self, key: &str) -> f32 { match key { "strength" => self.strength, "dir" => self.dir, "turbulence" => self.turbulence, "gust" => self.gust, "gravity" => self.gravity, "gravity_dir" => self.gravity_dir, "gravity_mul" => self.gravity_mul, _ => 0.0 } }
     pub fn set(&mut self, key: &str, v: f32) { match key { "strength" => self.strength = v, "dir" => self.dir = v, "turbulence" => self.turbulence = v, "gust" => self.gust = v, "gravity" => self.gravity = v, "gravity_dir" => self.gravity_dir = v, "gravity_mul" => self.gravity_mul = v, _ => {} } }
-    /// every number that affects the simulation (for the physics cache signature)
     pub fn fields(&self) -> [f32; 12] { [self.on as u8 as f32, self.strength, self.dir, self.speed, self.turbulence, self.gust, self.seed, self.gravity_on as u8 as f32, self.gravity, self.gravity_dir, self.gravity_mul, 1.0] }
-    /// the environment at time `t` of `anim` (keyed values override the base ones)
     pub fn at(&self, anim: Option<&Anim>, t: f32) -> Env {
         let mut e = self.clone();
         if let Some(a) = anim { for (k, name, _, _, _) in ENV_KEYS { if let Some(ks) = a.params.get(name).filter(|ks| !ks.is_empty()) { e.set(k, sample_keys(ks, t, self.get(k))); } } }
         e
     }
-    /// Wind force multiplier at time `t`: the loop-periodic base gusting (`phys::wind_amp`) plus occasional stronger gust spikes (`gust` = spike height).
     pub fn wind_amp(&self, t: f32, period: Option<f32>) -> f32 {
         let base = phys::wind_amp(self.speed, self.turbulence, self.seed, t, period);
         if self.gust <= 0.0 { return base; }
         let f = match period { Some(l) => (self.speed * 0.37 * l).round().max(1.0) / l, None => self.speed * 0.37 };
         let s = (TAU * f * t + self.seed * 3.1).sin().max(0.0); base * (1.0 + self.gust * 2.0 * s * s * s)
     }
-    /// Angular-acceleration contributions at one simulation step for a bone at angle `phi` (radians): (wind force, gravity acceleration), see `phys`.
     pub fn forces(&self, phi: f32, t: f32, period: Option<f32>, wind_mul: f32) -> (f32, f32) {
         if !self.on { return (0.0, 0.0); }
         let (sn, cs) = phi.sin_cos(); let w = self.dir.to_radians(); let g = self.gravity_dir.to_radians();
@@ -66,26 +51,22 @@ impl Env {
     }
 }
 
-// ---------------------------------------------------------------- cameras
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 pub enum FTarget { Node(usize), Bone(u32) }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
-pub struct Follow { pub target: Option<FTarget>, /// smoothing time constant in seconds (0 = rigid)
+pub struct Follow { pub target: Option<FTarget>,
     pub damping: f32 }
 impl Default for Follow { fn default() -> Self { Follow { target: None, damping: 0.4 } } }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Cam {
-    /// output resolution in pixels
     pub w: u32, pub h: u32, pub safe: bool,
-    /// shake / handheld: position amplitude (world px), rotation amplitude (degrees), speed (Hz), seed
     pub shake: f32, pub shake_rot: f32, pub shake_freq: f32, pub shake_seed: f32,
     pub follow: Follow,
 }
 impl Default for Cam { fn default() -> Self { Cam { w: 1920, h: 1080, safe: true, shake: 0.0, shake_rot: 0.0, shake_freq: 1.5, shake_seed: 1.0, follow: Follow::default() } } }
 impl Cam {
-    /// Shake offset (dx, dy, rotation degrees) at `t`: sines at whole cycles per loop when `period` is given, so a looping clip stays seamless.
     pub fn shake_at(&self, t: f32, period: Option<f32>) -> [f32; 3] {
         if self.shake <= 0.0 && self.shake_rot <= 0.0 { return [0.0; 3]; }
         let fr = |m: f32| match period { Some(l) => (self.shake_freq * m * l).round().max(1.0) / l, None => self.shake_freq * m };
@@ -98,43 +79,32 @@ pub const ASPECTS: [(&str, u32, u32); 6] = [("16:9  1920x1080", 1920, 1080), ("9
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Scene {
-    /// node id -> bone it is rigidly attached to (BTreeMap keeps the undo snapshots stable)
     pub attach: BTreeMap<usize, Attach>,
     pub env: Env,
-    /// camera node id -> camera properties
     pub cameras: BTreeMap<usize, Cam>,
-    /// camera used by the exports and the Camera view (None = the first camera, or none)
     pub active_cam: Option<usize>,
-    /// exports render through the active camera (off = auto bounds as before)
     pub cam_export: bool,
-    /// Mirror links between two bones: editing one drives the other with mirrored values
     pub mirror: Vec<MirrorLink>,
 }
 impl Default for Scene { fn default() -> Self { Scene { attach: BTreeMap::new(), env: Env::default(), cameras: BTreeMap::new(), active_cam: None, cam_export: true, mirror: vec![] } } }
 
-/// Two bones whose rotation and translation mirror each other: rotation (and x, for the vertical axis; y for the horizontal axis) is negated.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct MirrorLink { pub a: u32, pub b: u32, pub horizontal: bool }
 impl MirrorLink {
     pub fn other(&self, id: u32) -> Option<u32> { if self.a == id { Some(self.b) } else if self.b == id { Some(self.a) } else { None } }
-    /// The value the partner bone gets when a channel of its twin is set to `v` (`None` = channel is not mirrored).
     pub fn value(&self, c: Chan, v: f32) -> Option<f32> {
         match c { Chan::Rot => Some(-v), Chan::X => Some(if self.horizontal { v } else { -v }), Chan::Y => Some(if self.horizontal { -v } else { v }), Chan::Sx | Chan::Sy => Some(v), Chan::Alpha => None }
     }
 }
 
-/// A camera frame at one instant: `world` is the camera's matrix without scale (shake included); the frame is `w` x `h` world units centred on its origin.
 #[derive(Clone, Copy, Debug)]
 pub struct CamView { pub world: Aff, pub w: f32, pub h: f32, pub res: (u32, u32) }
 impl CamView {
-    /// world point -> output pixel for an output `out_w` px wide (y down)
     pub fn to_px(&self, p: V2, out_w: f32) -> V2 { let q = apply(&inv(&self.world), p[0], p[1]); let k = out_w / self.w.max(1e-6); [(q[0] + self.w / 2.0) * k, (self.h / 2.0 - q[1]) * k] }
-    /// the four corners (top-left, top-right, bottom-right, bottom-left) in world space
     pub fn corners(&self) -> [V2; 4] { let (hw, hh) = (self.w / 2.0, self.h / 2.0); [apply(&self.world, -hw, hh), apply(&self.world, hw, hh), apply(&self.world, hw, -hh), apply(&self.world, -hw, -hh)] }
 }
 
-// ---------------------------------------------------------------- follow (damped tracking) cache
 thread_local! {
     static IN_FOLLOW: Cell<bool> = const { Cell::new(false) };
     static TRAJ: RefCell<std::collections::HashMap<(usize, u32), (u64, Rc<Vec<V2>>, f32)>> = RefCell::new(Default::default());
@@ -144,27 +114,21 @@ const FDT: f32 = 1.0 / 60.0;
 
 impl Doc {
     pub fn attach_of(&self, id: Id) -> Option<&Attach> { self.ext.scene.attach.get(&id).filter(|a| self.bones.iter().any(|b| b.id == a.bone)) }
-    /// the camera that exports and Camera view use
     pub fn active_camera(&self) -> Option<Id> {
         let ok = |i: &usize| self.ext.scene.cameras.contains_key(i) && *i < self.nodes.len() && self.is_live(*i);
         self.ext.scene.active_cam.filter(ok).or_else(|| self.ext.scene.cameras.keys().copied().find(ok))
     }
-    /// is the node reachable from the roots (deleted nodes stay in `nodes`)?
     pub fn is_live(&self, id: Id) -> bool { let mut p = Some(id); let mut n = 0; while let Some(x) = p { if x >= self.nodes.len() { return false; } match self.nodes[x].parent { Some(q) => p = Some(q), None => return self.roots.contains(&x) } n += 1; if n > 256 { return false; } } false }
 
-    /// Attach (`Some`) or detach (`None`) nodes. The node keeps its on-screen rest position (its local transform is rewritten relative to the new frame, keys follow).
-    /// Returns (nodes changed, skipped names with the reason).
     pub fn set_attach(&mut self, ids: &[Id], to: Option<Attach>) -> (usize, Vec<String>) {
         let rest = self.eval_pose(None, 0.0); let mut done = 0; let mut skipped = vec![];
         for &id in ids {
             if id >= self.nodes.len() { continue; } let name = self.nodes[id].name.clone();
             if self.is_bound(id) { skipped.push(format!("{name} (skinned: Unbind it first, or use Attach on an unskinned layer)")); continue; }
             if self.ext.scene.cameras.contains_key(&id) && to.is_none() && !self.ext.scene.attach.contains_key(&id) { continue; }
-            // a node cannot ride a bone that is driven by... itself: bones never depend on nodes, so no cycle is possible
             let new_pw = match &to { Some(a) => match rest.bones.get(&a.bone) { Some(b) => attach_frame(&b.world, a), None => { skipped.push(format!("{name} (bone not found)")); continue; } }, None => self.nodes[id].parent.map_or(IDENT, |p| rest.nodes[p].world) };
             let old_pw = rest.nodes[id].parent_world; let nw = rest.nodes[id].world;
             let l = decompose(&mul(&inv(&new_pw), &nw)); let m = mul(&inv(&new_pw), &old_pw);
-            // keys are re-expressed in the new frame (as if the old frame had stayed at its rest position)
             for a in &mut self.anims { let Some(tr) = a.nodes.get_mut(&id) else { continue }; rebase_track(tr, &m, &self.nodes[id].xf); }
             let n = &mut self.nodes[id]; n.xf.x = l.x; n.xf.y = l.y; n.xf.rot = l.rot; n.xf.sx = l.sx; n.xf.sy = l.sy;
             match &to { Some(a) => { self.ext.scene.attach.insert(id, a.clone()); } None => { self.ext.scene.attach.remove(&id); } }
@@ -172,7 +136,6 @@ impl Doc {
         }
         bump_rev(); (done, skipped)
     }
-    /// Camera at time `t` of `anim`: the node's world transform (keys, parents, attach and follow included) plus shake. None when `id` is not a camera.
     pub fn camera_view(&self, id: Id, anim: Option<&Anim>, t: f32) -> Option<CamView> {
         let cam = self.ext.scene.cameras.get(&id)?; if id >= self.nodes.len() { return None; }
         let pose = self.eval_pose(anim, t); Some(self.camera_view_in(&pose, id, cam, anim, t))
@@ -182,7 +145,6 @@ impl Doc {
         let period = anim.filter(|a| a.looping && a.length > 0.0).map(|a| a.length); let sh = cam.shake_at(t, period);
         CamView { world: trs(d.x + sh[0], d.y + sh[1], d.rot + sh[2], 1.0, 1.0), w: cam.w as f32 * s, h: cam.h as f32 * s, res: (cam.w, cam.h) }
     }
-    /// Camera nodes with a follow target get their frame (parent_world) moved to the tracked point; call at the end of `eval_pose`.
     pub(crate) fn apply_camera_follow(&self, anim: Option<&Anim>, t: f32, nodes: &mut [NodePose]) {
         if self.ext.scene.cameras.is_empty() || IN_FOLLOW.with(|f| f.get()) { return; }
         for (&cid, cam) in &self.ext.scene.cameras {
@@ -213,15 +175,12 @@ impl Doc {
     }
 }
 
-/// Re-express the TRS keys of a track through `m` (new frame <- old frame): every key time of any TRS channel gets all five channels re-keyed.
-/// `base` is the node's rest transform (used for channels that have no key).
 fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
     if !tr.animates_trs() { return; }
     let mut times: Vec<f32> = tr.x.iter().chain(&tr.y).chain(&tr.rot).chain(&tr.sx).chain(&tr.sy).map(|k| k.t).collect(); times.sort_by(|a, b| a.partial_cmp(b).unwrap()); times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     for t in times {
         let (x, y, r, sx, sy) = (sample_keys(&tr.x, t, base.x), sample_keys(&tr.y, t, base.y), sample_keys(&tr.rot, t, base.rot), sample_keys(&tr.sx, t, base.sx), sample_keys(&tr.sy, t, base.sy));
         let d = decompose(&mul(m, &trs(x, y, r, sx, sy)));
-        // keep the continuous rotation (no 360 jumps relative to the old key)
         let rot = r + { let mut dr = d.rot - r; while dr > 180.0 { dr -= 360.0; } while dr < -180.0 { dr += 360.0; } dr };
         set_key(&mut tr.x, t, d.x); set_key(&mut tr.y, t, d.y); set_key(&mut tr.rot, t, rot); set_key(&mut tr.sx, t, d.sx); set_key(&mut tr.sy, t, d.sy);
     }
@@ -240,9 +199,7 @@ mod tests {
         let mut d = doc(); let before = d.eval_pose(None, 0.0).nodes[0].world;
         let (n, skipped) = d.set_attach(&[0], Some(Attach { bone: 1, ..Default::default() })); assert_eq!((n, skipped.len()), (1, 0));
         let a = d.eval_pose(None, 0.0).nodes[0].world; for i in 0..6 { assert!((a[i] - before[i]).abs() < 1e-3, "rest pose unchanged: {a:?} vs {before:?}"); }
-        // bone rotates 90 degrees about (100, 0) at t = 2: the node at (130, 20) swings to (100 - 20, 30)
         let p = d.eval_pose(Some(&d.anims[0].clone()), 2.0).nodes[0].world; assert!((p[4] - 80.0).abs() < 1e-2 && (p[5] - 30.0).abs() < 1e-2, "{p:?}");
-        // undo: detach keeps the position
         d.set_attach(&[0], None); let b = d.eval_pose(None, 0.0).nodes[0].world; for i in 0..6 { assert!((b[i] - before[i]).abs() < 1e-3); } assert!(d.ext.scene.attach.is_empty());
     }
     #[test] fn rotation_and_scale_toggles() {

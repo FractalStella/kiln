@@ -1,6 +1,3 @@
-//! Mind: an endless whiteboard like Miro / FigJam. Stickies, text, shapes, mind-map nodes, connectors that hang on anchors, pen and
-//! highlighter, pictures, frames, stamps, templates; select, move, resize, turn, group, lock, align; Tab / Enter grow mind maps.
-//! Floating tool rail on the left, a contextual bar over the selection, zoom + minimap bottom right. Export PNG / SVG / Markdown outline.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Stroke, Vec2};
 use std::{collections::{HashMap, HashSet}, sync::Arc};
@@ -90,7 +87,6 @@ impl Mind {
         }
     }
 
-    // ---------------------------------------------------------------- floating tool rail (left) and zoom/minimap (bottom right)
     fn rail(&mut self, ui: &mut egui::Ui) {
         let r = Rect::from_min_size(self.canvas.left_center() + vec2(12.0, -230.0), vec2(48.0, 460.0));
         let mut tool = self.tool;
@@ -110,14 +106,12 @@ impl Mind {
             ui.separator();
             let r = ui.add(egui::Button::new(egui::RichText::new("⊞").size(17.0)).min_size(vec2(38.0, 34.0))).on_hover_text("Templates");
             egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| { ui.set_min_width(220.0); for (id, n, tip) in templates::ALL { if ui.button(n).on_hover_text(tip).clicked() { self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str())); ui.close(); } } });
-            // colours for the tool in hand
             if matches!(tool, Tool::Sticky | Tool::Pen | Tool::Marker | Tool::Stamp) { ui.separator(); let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
                 let r = ui.add(egui::Button::new("").fill(draw::c32(col)).min_size(vec2(38.0, 22.0))).on_hover_text("Colour");
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| ui.horizontal_wrapped(|ui| { ui.set_max_width(180.0); for (n, c) in PALETTE.iter().skip(1) { if ui.add(egui::Button::new("").fill(draw::c32(*c)).min_size(vec2(24.0, 24.0))).on_hover_text(*n).clicked() { if tool == Tool::Sticky { self.sticky_col = *c; } else { self.pen_col = *c; } ui.close(); } } })); }
             if tool == Tool::Stamp { ui.horizontal_wrapped(|ui| { for (i, s) in STAMPS.iter().enumerate() { if ui.selectable_label(self.stamp == i, *s).clicked() { self.stamp = i; } } }); }
         }));
         self.tool = tool;
-        // zoom + minimap
         let zr = Rect::from_min_size(self.canvas.right_bottom() - vec2(212.0, 46.0), vec2(200.0, 34.0));
         egui::Area::new(egui::Id::unique("mind_zoom")).fixed_pos(zr.min).order(egui::Order::Middle).show(ui.ctx(), |ui| theme::bar_card().show(ui, |ui| ui.horizontal(|ui| {
             let c = self.canvas.center(); if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out").clicked() { self.zoom_at(c, 1.0 / 1.25); }
@@ -141,7 +135,6 @@ impl Mind {
         }
     }
 
-    // ---------------------------------------------------------------- contextual bar over the selection
     fn context_bar(&mut self, ui: &mut egui::Ui) {
         let v = self.view();
         let anchor = if let Some(c) = self.sel_conn.and_then(|c| self.doc.conn(c)) { let pts = self.doc.path(c); along(&pts, 0.5).0 } else if let Some(r) = self.doc.bounds(&self.sel) { pos2(r.center().x, r.min.y) } else { return };
@@ -184,26 +177,22 @@ impl Mind {
         })));
     }
 
-    // ---------------------------------------------------------------- the board
     fn board(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone(); let rect = ui.max_rect(); self.canvas = rect;
         if !self.placed { self.placed = true; if !self.doc.objs.is_empty() { self.todo.push("fit"); } else { self.org = rect.center(); } }
         let resp = ui.interact(rect, egui::Id::unique("mind_board"), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect); p.rect_filled(rect, 0.0, theme::INK0); theme::heat_lines(ui, rect, 0.3);
         let v = self.view(); let mut grid = vec![]; draw::grid(&mut grid, rect, &v); p.extend(grid);
-        // wheel zooms at the cursor (Miro); Shift / trackpad sideways pans; Ctrl+wheel and pinch zoom too
         if resp.hovered() { let (sc, zd, shift) = ctx.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.shift)); let at = ctx.input(|i| i.pointer.hover_pos()).unwrap_or(rect.center());
             if zd != 1.0 { self.zoom_at(at, zd); } else if shift || sc.x.abs() > sc.y.abs() { self.org += if shift && sc.x == 0.0 { vec2(sc.y, 0.0) } else { sc }; } else if sc.y != 0.0 { self.zoom_at(at, (sc.y * 0.0025).exp()); } }
         let v = self.view(); p.extend(self.shapes(&p, &v, None, self.edit));
         let pointer = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.hover_pos())); let b = pointer.map(|q| v.b(q)); let mods = ctx.input(|i| i.modifiers);
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && self.edit.is_none() && ctx.memory(|m| m.focused().is_none());
-        // handles of a single movable selection
         let one = (self.sel.len() == 1).then(|| self.doc.get(self.sel[0]).cloned()).flatten().filter(|o| !o.locked && o.kind != Kind::Pen);
         let corners: Vec<Pos2> = one.as_ref().map_or(vec![], |o| o.corners().iter().map(|c| v.s(*c)).collect());
         let knob = one.as_ref().filter(|o| o.rotatable()).map(|o| v.s(o.world(vec2(0.0, -o.h * 0.5))) + egui::emath::Rot2::from_angle(o.rot) * vec2(0.0, -24.0));
         let anchors: Vec<(Side, Pos2)> = one.as_ref().filter(|o| o.kind != Kind::Frame && self.tool == Tool::Select).map_or(vec![], |o| SIDES.iter().map(|s| { let (a, d) = o.anchor(*s); (*s, v.s(a) + d * 16.0) }).collect());
         let middle = ctx.input(|i| i.pointer.middle_down());
-        // ---- press
         if resp.drag_started() { let (Some(q), Some(bp)) = (pointer, b) else { return };
             self.drag = if middle || space || self.tool == Tool::Hand { Drag::Pan } else { match self.tool {
                 Tool::Pen | Tool::Marker => Drag::Stroke(vec![bp]), Tool::Eraser => Drag::Erase,
@@ -218,7 +207,6 @@ impl Mind {
                     else { if !mods.shift { self.sel.clear(); } self.sel_conn = None; self.edit = None; Drag::Marquee { from: bp } }
                 } } };
         }
-        // ---- drag
         if resp.dragged() && let (Some(q), Some(bp)) = (pointer, b) {
             match &mut self.drag {
                 Drag::Pan => self.org += resp.drag_delta(),
@@ -235,7 +223,6 @@ impl Mind {
                 Drag::None => {}
             }
         }
-        // ---- release
         if resp.drag_stopped() { let bp = b.unwrap_or(Pos2::ZERO);
             match std::mem::replace(&mut self.drag, Drag::None) {
                 Drag::Move { ids, .. } => self.doc.reparent(&ids),
@@ -247,7 +234,6 @@ impl Mind {
                     if e.obj == 0 && let Some(o) = self.doc.get(from).cloned() { let n = self.add(Obj { fill: o.fill, ..sticky(bp, if o.kind == Kind::Sticky { o.fill } else { self.sticky_col }) }); if let Some(c) = self.doc.conn_mut(id) { c.b = End::on(n, Side::Auto); } self.sel_conn = None; self.edit = Some(n); } }
                 _ => {}
             } }
-        // ---- clicks
         if resp.clicked() && let Some(bp) = b && !middle {
             match self.tool {
                 Tool::Sticky => { let id = self.add(sticky(bp, self.sticky_col)); self.edit = Some(id); self.tool = Tool::Select; }
@@ -267,7 +253,6 @@ impl Mind {
             else if let Some(c) = self.hit_conn(bp) { self.sel_conn = Some(c); self.edit_conn = Some(c); }
             else if self.tool == Tool::Select { let id = self.add(sticky(bp, self.sticky_col)); self.edit = Some(id); }
         }
-        // ---- overlays
         let ember = theme::EMBER_HI;
         for id in &self.sel { if let Some(o) = self.doc.get(*id) { let c: Vec<Pos2> = o.corners().iter().map(|x| v.s(*x)).collect(); p.add(egui::Shape::closed_line(c, Stroke::new(1.5, if o.locked { theme::BONE3 } else { ember }))); } }
         if self.edit.is_none() && matches!(self.drag, Drag::None | Drag::Resize { .. } | Drag::Rotate { .. }) {
@@ -276,7 +261,6 @@ impl Mind {
             for (_, a) in &anchors { p.circle_filled(*a, 5.0, theme::INK1); p.circle_stroke(*a, 5.0, Stroke::new(1.5, ember)); }
         }
         let cursor = match self.tool { Tool::Hand => egui::CursorIcon::Grab, Tool::Select => egui::CursorIcon::Default, _ => egui::CursorIcon::Crosshair }; if resp.hovered() { ctx.set_cursor_icon(if matches!(self.drag, Drag::Pan) || space { egui::CursorIcon::Grabbing } else { cursor }); }
-        // ---- in-place text editing
         if let Some(id) = self.edit && let Some(o) = self.doc.get(id).cloned() {
             let (fs, r) = match draw::layout(&p, &o, self.zoom) { Some((_, s)) => (s, Rect::from_center_size(v.s(o.center()), vec2(o.w, o.h) * self.zoom).shrink(8.0 * self.zoom)), None => (20.0, v.r(o.rect())) };
             let r = if o.kind == Kind::Frame { draw::frame_title_rect(&o, &v, 13.0).expand2(vec2(80.0, 0.0)) } else { r }; let fs = if o.kind == Kind::Frame { 13.0 } else { fs * self.zoom };
@@ -295,7 +279,6 @@ impl Mind {
             let out = ui.put(Rect::from_center_size(mid, vec2(180.0, 26.0)), egui::TextEdit::singleline(&mut t).id(egui::Id::unique(("mind_label", cid))).hint_text("Label").align(egui::Align2::CENTER_CENTER));
             if !out.has_focus() && !out.lost_focus() { out.request_focus(); } if out.changed() && let Some(m) = self.doc.conn_mut(cid) { m.label = t; } if out.lost_focus() { self.edit_conn = None; }
         }
-        // dropped pictures land where they are dropped
         let drops: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for d in drops { if d.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp")) && let Ok(bytes) = std::fs::read(&d) { let at = b.unwrap_or(self.centre()); self.add_picture(bytes, at); } }
         if !matches!(self.drag, Drag::None) { ctx.request_repaint(); }

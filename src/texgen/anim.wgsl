@@ -1,10 +1,9 @@
-// Animated / tiled texture preview + flipbook baker. eval_graph is compiled from the node graph and spliced in at the marker line below.
 struct AU {
-    rect: vec4<f32>,   // x, y, w, h of the drawn area in target pixels
-    src: vec4<f32>,    // src w, src h, repeats, time
-    cfg: vec4<f32>,    // layout (0 grid, 1 half-drop, 2 brick), rotation (deg), raw (1 = straight RGBA, no backdrop), use graph
-    fb: vec4<f32>,     // flipbook cols, rows, 0, 0
-    glow: vec4<f32>,   // glow colour
+    rect: vec4<f32>,
+    src: vec4<f32>,
+    cfg: vec4<f32>,
+    fb: vec4<f32>,
+    glow: vec4<f32>,
     p: array<vec4<f32>, 64>,
 };
 @group(0) @binding(0) var<uniform> A: AU;
@@ -13,7 +12,6 @@ struct AU {
 struct Outs { offx: f32, offy: f32, scale: f32, rotate: f32, bright: f32, glow: f32, alpha: f32, frame: f32 };
 fn k_hash(v: f32) -> f32 { return fract(sin(v * 127.1) * 43758.5453); }
 fn k_noise(x: f32) -> f32 { let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(k_hash(i), k_hash(i + 1.0), f); }
-//EVAL//
 
 struct VOut { @builtin(position) pos: vec4<f32> };
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> VOut {

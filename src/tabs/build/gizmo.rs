@@ -1,4 +1,3 @@
-//! Transform gizmo: translate / rotate / scale handles drawn with the egui painter and hit-tested in 2D (O(1), no picking pass).
 use super::{camera::Cam, sel::GizmoMode};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use glam::{Vec2, Vec3};
@@ -8,7 +7,7 @@ pub enum Handle { Axis(usize), Plane(usize), Ring(usize), Uniform }
 #[derive(Clone, Copy, Debug)]
 pub enum Delta { Translate(Vec3), Rotate { axis: Vec3, angle: f32 }, Scale(Vec3) }
 
-pub struct GView<'a> { pub cam: &'a Cam, /// viewport size in points
+pub struct GView<'a> { pub cam: &'a Cam,
     pub size: Vec2, pub origin: Vec3, pub basis: [Vec3; 3] }
 const PX: f32 = 92.0;
 impl GView<'_> {
@@ -48,7 +47,6 @@ pub fn hit_test(mode: GizmoMode, v: &GView, mouse: Vec2) -> Option<Handle> {
     }
 }
 
-/// Closest parameter on the line `p0 + dir * t` to a ray.
 fn line_param(p0: Vec3, dir: Vec3, o: Vec3, d: Vec3) -> f32 {
     let w = p0 - o; let (a, b, c, dd, e) = (dir.dot(dir), dir.dot(d), d.dot(d), dir.dot(w), d.dot(w)); let den = a * c - b * b;
     if den.abs() < 1e-8 { 0.0 } else { (b * e - c * dd) / den }
@@ -68,7 +66,6 @@ pub fn begin(mode: GizmoMode, h: Handle, v: &GView, ray: (Vec3, Vec3), mouse: Ve
     }
     d
 }
-/// `snap`: grid step for translation (0 = off); rotation snaps to 15 degrees and scale to 0.25 whenever `snap != 0`.
 pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Delta> {
     match (d.mode, d.handle) {
         (GizmoMode::Translate, Handle::Axis(i)) => { let t = line_param(d.origin, d.basis[i], ray.0, ray.1) - d.t0; let t = if snap > 0.0 { (t / snap).round() * snap } else { t }; Some(Delta::Translate(d.basis[i] * t)) }

@@ -1,8 +1,3 @@
-//! WORLD workspace: level environment (fog, sky, ambient, sun, tonemap, glow) with a live game-lit preview of the Build scene.
-//!
-//! The environment is `BuildScene::env` (shared with Build / GLB export). The preview is Build's own renderer in game-lighting mode
-//! (see `preview.rs`); all env values are plain uniforms there, so slider drags cost one uniform write per frame - nothing scales with the scene.
-//! `Env` edits are pushed to Build's undo as one "external edit" when the pointer is released (`touch_xf`).
 use super::*;
 use crate::tabs::build::{self, camera::Cam, glb, helpers::HelperGeo, model::*, render, sel::Sel};
 use egui::{vec2, Color32, RichText};
@@ -22,7 +17,6 @@ pub struct WorldTab {
 }
 
 fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0] }
-/// Ready-made looks (all editable afterwards).
 pub fn presets() -> Vec<(&'static str, Env)> {
     let mk = |fog: (bool, u32, bool, f32, f32, f32), sky: (u32, u32, u32), amb: (u32, f32), sun: (bool, u32, f32, f32, f32), tone: &str, glow: bool| Env {
         extra: Default::default(), sky_physical: false, sky_panorama: false, links: Default::default(), vol: Vol::default(), fog: Fog { on: fog.0, color: hex(fog.1), exp: fog.2, near: fog.3, far: fog.4, density: fog.5, ..Default::default() }, sky: Sky { top: hex(sky.0), horizon: hex(sky.1), ground: hex(sky.2) }, ambient: hex(amb.0), ambient_energy: amb.1,
@@ -40,7 +34,6 @@ fn color_row(ui: &mut egui::Ui, label: &str, c: &mut [f32; 3]) -> bool { ui.hori
 fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops::RangeInclusive<f32>) -> bool { ui.label(label); ui.add(crate::theme::drag_value(v).speed(speed).range(range).max_decimals(3)).changed() }
 
 impl WorldTab {
-    /// Top bar (Godot's environment editor over a game view): preset, camera, view | Export.
     fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) -> Action {
         let mut act = Action::None; let cams: Vec<(ObjId, String)> = scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect(); let engine = crate::unity::name();
         let me = std::cell::RefCell::new((&mut *self, &mut *scene, &mut act));
@@ -69,7 +62,6 @@ impl WorldTab {
         });
         act
     }
-    /// The environment inspector (Godot's Environment resource, grouped the same way).
     fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let e = &mut scene.env; let mut ch = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -141,7 +133,6 @@ impl WorldTab {
 }
 
 impl WorldTab {
-    /// Object selection in the preview (no transform tools here): Ctrl/Shift click toggles, drag in empty space is a marquee, Ctrl+A selects all.
     fn select(&mut self, ui: &mut egui::Ui, rect: egui::Rect, resp: &egui::Response, scene: &BuildScene) {
         let ctx = ui.ctx().clone(); let (mods, ptr, pressed, released) = ctx.input(|i| (i.modifiers, i.pointer.latest_pos(), i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.button_released(egui::PointerButton::Primary)));
         if self.sel.objs.iter().any(|i| scene.obj(*i).is_none()) { self.sel.validate(scene); }
@@ -173,7 +164,6 @@ impl Tab for WorldTab {
         if !self.framed && !scene.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, scene); }
         if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             let redo = ctx.input(|i| i.modifiers.shift);
-            // (nothing to undo/redo: keep going, returning here would skip drawing the whole tab for a frame)
             let moved = if redo && self.undo_idx + 1 < self.undo.len() { self.undo_idx += 1; true } else if !redo && self.undo_idx > 0 { self.undo_idx -= 1; true } else { false };
             if moved { scene.env = self.undo[self.undo_idx].clone(); scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
@@ -195,13 +185,11 @@ impl Tab for WorldTab {
             let p = ui.painter_at(rect); let galley = p.layout_no_wrap(hud, egui::FontId::monospace(12.0), Color32::from_gray(235)); let r = egui::Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - galley.size().y), galley.size());
             p.rect_filled(r.expand(4.0), 3.0, Color32::from_black_alpha(150)); p.galley(r.min, galley, Color32::WHITE);
         });
-        // commit once the pointer is up: one undo step, one transform-counter bump (never per drag frame)
         if self.dirty && !ctx.input(|i| i.pointer.any_down()) {
             self.dirty = false;
             let a = serde_json::to_string(&scene.env).unwrap_or_default(); let b = serde_json::to_string(&self.undo[self.undo_idx]).unwrap_or_default();
             if a != b { self.undo.truncate(self.undo_idx + 1); self.undo.push(scene.env.clone()); self.undo_idx = self.undo.len() - 1; if self.undo.len() > 100 { self.undo.remove(0); self.undo_idx -= 1; } scene.touch_xf(); self.key = (scene.sgen, scene.xgen); }
         }
-        // a bundle folder chosen in an earlier frame (the dialog runs off the UI thread) exports like a button press
         let pending = crate::tabs::fd::take_peek("world_bundle");
         let snapshot = if matches!(act, Action::None) && !pending { None } else { Some(scene.clone()) }; drop(g);
         if let Some(s) = snapshot { self.export(act, &s, cx); }
@@ -224,7 +212,6 @@ impl Tab for WorldTab {
         if crate::dev_env("KILN_NOFOG").is_ok() { env.fog.on = false; }
         scene.env = env; scene.touch_xf(); self.dirty = true; self.framed = true; self.view.psx = crate::dev_env("KILN_PSX").is_ok();
         preview::frame_all(&mut self.cam, scene); self.cam.yaw = 0.7; self.cam.pitch = 0.28; self.cam.dist *= 0.8;
-        // round-trip the export text: the .tres must reflect the edited environment
         let t = glb::env_tres(&scene.env); assert!(t.contains(&format!("fog_enabled = {}", scene.env.fog.on)) && t.contains("tonemap_mode"));
     }
 }
@@ -242,7 +229,7 @@ impl WorldTab {
                 let res = crate::export::res_path(&dir);
                 if crate::unity::is_unity() { self.msg = match glb::engine_bundle(scene, cx.shared, &dir) { Ok(files) => crate::unity::write_export(&dir, &files).unwrap_or_else(|e| format!("Export failed: {e}")), Err(e) => format!("Export failed: {e}") }; return; }
                 self.msg = match glb::godot_bundle(scene, cx.shared, &res) {
-                    Ok(files) => { let r = glb::write_files(&dir, &files);   // keeps the user's own .import settings
+                    Ok(files) => { let r = glb::write_files(&dir, &files);
                         match r { Ok(n) => format!("Wrote {n} files to {} (scene paths assume {res}/)", dir.display()), Err(e) => format!("Export failed: {e}") } }
                     Err(e) => format!("Export failed: {e}") }; } }
     }

@@ -1,4 +1,3 @@
-//! Dialogue data model (port of js/dialogue.js): characters, graphs of nodes, variables, functions, .kdlg export, sample story, auto-layout.
 use super::expr::V;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
@@ -10,7 +9,6 @@ pub const VERSION: u32 = 1;
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 fn b36(mut n: u64) -> String { if n == 0 { return "0".into(); } let mut s = vec![]; while n > 0 { s.push(b"0123456789abcdefghijklmnopqrstuvwxyz"[(n % 36) as usize]); n /= 36; } s.reverse(); String::from_utf8(s).unwrap() }
-/// Unique id: prefix + counter + 3 pseudo-random base36 chars (same shape as the web app's `uid`).
 pub fn uid(prefix: &str) -> String {
     let c = COUNTER.fetch_add(1, Ordering::Relaxed);
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
@@ -39,7 +37,6 @@ pub struct Opt { pub text: String, pub cond: String, pub next: String }
 pub struct Out { pub weight: f64, pub next: String }
 impl Default for Out { fn default() -> Self { Out { weight: 1.0, next: String::new() } } }
 
-/// One flat node record; which fields matter depends on `ty`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Node {
@@ -67,7 +64,6 @@ impl Node {
         }
         n
     }
-    /// Output ports as (port id, label).
     #[cfg(test)] pub fn ports(&self) -> Vec<(String, String)> {
         match self.ty {
             Ty::Start | Ty::Line | Ty::Set | Ty::Call | Ty::Wait => vec![("next".into(), "next".into())],
@@ -90,7 +86,6 @@ impl Node {
             p => { let i: usize = p[1..].parse().unwrap_or(usize::MAX); if p.starts_with('o') { if let Some(o) = self.options.get_mut(i) { o.next = v.into(); } } else if let Some(o) = self.outs.get_mut(i) { o.next = v.into(); } }
         }
     }
-    /// Targets of all wired ports, in port order.
     pub fn targets(&self) -> impl Iterator<Item = (usize, &str)> + '_ {
         (0..self.port_count()).filter_map(move |i| { let t = match self.ty { Ty::Condition => if i == 0 { &self.t } else { &self.f }, Ty::Choice => &self.options[i].next, Ty::Random => &self.outs[i].next, _ => &self.next }; if t.is_empty() { None } else { Some((i, t.as_str())) } })
     }
@@ -106,7 +101,6 @@ impl Graph {
     pub fn new(name: &str) -> Graph { let s = Node::new(Ty::Start, 40.0, 60.0); Graph { id: uid("g"), name: name.into(), start: s.id.clone(), nodes: vec![s] } }
     pub fn node(&self, id: &str) -> Option<&Node> { self.nodes.iter().find(|n| n.id == id) }
     pub fn node_mut(&mut self, id: &str) -> Option<&mut Node> { self.nodes.iter_mut().find(|n| n.id == id) }
-    /// Remove a node and cut every wire into it.
     pub fn remove_node(&mut self, id: &str) {
         if self.node(id).is_none_or(|n| n.ty == Ty::Start) { return; }
         for m in &mut self.nodes { for i in 0..m.port_count() { let p = m.port_id(i); if m.port_target(&p) == id { m.set_port(&p, ""); } } }
@@ -149,7 +143,6 @@ impl Dialogue {
     pub fn var_names(&self) -> Vec<String> { self.variables.iter().map(|v| v.name.clone()).collect() }
 }
 
-// ---------- export (.kdlg) ----------
 pub fn slug_s(s: &str) -> String {
     let mut out = String::new(); let mut in_bad = false;
     for c in s.chars() { if c.is_ascii_alphanumeric() || c == '_' || c == '-' { out.push(c); in_bad = false; } else if !in_bad { out.push('_'); in_bad = true; } }
@@ -174,7 +167,6 @@ fn node_kdlg(n: &Node) -> Value {
     }
     Value::Object(m)
 }
-/// The `.kdlg` document. `has_image(tex)` says whether a portrait actually has pixels.
 pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Value {
     let chars: Vec<Value> = d.characters.iter().map(|c| {
         let mut ports = Map::new();
@@ -189,17 +181,14 @@ pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Val
     }).collect();
     json!({"format": FORMAT, "version": VERSION, "name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
 }
-/// JSON.stringify(v, null, 1)
 pub fn json_pretty1(v: &Value) -> String {
     use serde::Serialize;
     let mut buf = Vec::new(); let f = serde_json::ser::PrettyFormatter::with_indent(b" ");
     v.serialize(&mut serde_json::Serializer::with_formatter(&mut buf, f)).unwrap(); String::from_utf8(buf).unwrap()
 }
 
-// ---------- sample story ----------
 pub struct Face { pub bg: &'static str, pub skin: &'static str, pub hair: &'static str, pub mood: &'static str, pub helmet: bool, pub beard: bool }
 fn hex(c: &str) -> [u8; 4] { let p = |i: usize| u8::from_str_radix(&c[i..i + 2], 16).unwrap_or(0); if c.len() >= 7 { [p(1), p(3), p(5), 255] } else { [0, 0, 0, 255] } }
-/// 32x32 pixel-art placeholder portrait (port of faceTexture), RGBA8.
 pub fn face_pixels(o: &Face) -> Vec<u8> {
     let mut px = vec![0u8; 32 * 32 * 4];
     let mut fill = |c: &str, x: usize, y: usize, w: usize, h: usize| { let col = hex(c); for yy in y..(y + h).min(32) { for xx in x..(x + w).min(32) { px[(yy * 32 + xx) * 4..][..4].copy_from_slice(&col); } } };
@@ -220,7 +209,6 @@ pub fn face_pixels(o: &Face) -> Vec<u8> {
     if o.beard { fill(o.hair, 9, 22, 14, 4); fill(o.hair, 12, 24, 8, 3); fill(if o.mood == "happy" { "#8a3b3b" } else { "#1d1a15" }, 14, 22, 4, 1); }
     px
 }
-/// Adds the sample conversations; `add_image(name, rgba32x32)` registers a portrait image and returns its id. Returns the first graph id.
 pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) -> u32) -> String {
     let mut brom = Character::new("Brom", "#c2452d"); let mut mira = Character::new("Mira", "#1f5fd6");
     brom.portraits = ["neutral", "angry", "happy"].iter().map(|m| Portrait { name: m.to_string(), tex: Some(add_image(&format!("brom_{m}"), face_pixels(&Face { bg: "#3b3f4a", skin: "#d9a679", hair: "#5a3a1e", mood: m, helmet: true, beard: true }))) }).collect();
@@ -265,7 +253,6 @@ pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) ->
     let gid = g.id.clone(); d.graphs.push(g); d.graphs.push(m); gid
 }
 
-// ---------- tidy auto-layout (BFS columns) ----------
 pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
     let mut depth: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
     let mut q = std::collections::VecDeque::new(); depth.insert(g.start.clone(), 0); q.push_back(g.start.clone());

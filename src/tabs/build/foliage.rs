@@ -1,5 +1,3 @@
-//! Small procedural alpha-cutout textures that ship with the foliage shapes (grass, leaves, fern, flowers, vines, bark).
-//! Deterministic, 64x64 RGBA8; published into the shared texture library the first time a foliage shape is placed.
 
 fn hash(x: u32, y: u32, s: u32) -> f32 {
     let mut h = x.wrapping_mul(374761393).wrapping_add(y.wrapping_mul(668265263)).wrapping_add(s.wrapping_mul(2147483647)); h = (h ^ (h >> 13)).wrapping_mul(1274126177); ((h ^ (h >> 16)) & 0xffff) as f32 / 65535.0
@@ -24,7 +22,7 @@ pub fn generate(tag: &str, w: u32) -> (Vec<u8>, bool) {
         "vine" => { alpha = true;
             for s in 0..3u32 { let x0 = w as f32 * (0.2 + 0.3 * s as f32); for y in 0..wi { let x = (x0 + ((y as f32) * 0.2 + s as f32 * 2.0).sin() * 3.0) as i32; put(&mut px, w, x, y, shade([40, 95, 40], 0.9));
                 if y % 6 == (s * 2) as i32 % 6 { for dx in 1..4 { for sg in [-1, 1] { put(&mut px, w, x + sg * dx, y + dx / 2, shade([60, 150, 55], 0.8 + hash(dx as u32, y as u32, 8) * 0.4)); } } } } } }
-        _ => { alpha = false; // bark
+        _ => { alpha = false;
             for y in 0..wi { for x in 0..wi { let streak = hash((x / 2) as u32, 0, 31); let n = hash(x as u32, (y / 4) as u32, 32); let k = 0.55 + streak * 0.35 + n * 0.2; put(&mut px, w, x, y, shade([110, 78, 48], k)); } } }
     }
     (px, alpha)

@@ -1,4 +1,3 @@
-//! Reading and writing CSV: quoted fields, doubled quotes, any separator.
 pub fn parse_csv(text: &str, sep: char) -> Vec<Vec<String>> {
     let (mut rows, mut row, mut cur, mut quoted): (Vec<Vec<String>>, Vec<String>, String, bool) = (vec![], vec![], String::new(), false); let mut it = text.chars().peekable();
     while let Some(c) = it.next() {

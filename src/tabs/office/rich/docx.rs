@@ -1,5 +1,3 @@
-//! Word (.docx) in and out: a small OOXML writer (styles, runs, lists, tables, pictures, page setup, header/footer) and a
-//! reader that keeps paragraphs, headings, lists, alignment, bold/italic/underline/strike, sizes, colours and tables.
 use super::doc::*;
 use std::io::{Read, Write};
 
@@ -70,7 +68,6 @@ fn numbering() -> String {
 
 const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
 
-/// The whole .docx file.
 pub fn write(d: &Doc) -> Vec<u8> {
     let mut w = W { rels: vec![], media: vec![], links: 0 };
     let mut body = String::new();
@@ -113,10 +110,8 @@ pub fn write(d: &Doc) -> Vec<u8> {
     out.into_inner()
 }
 
-// ---------------------------------------------------------------- reading
 fn attr(tag: &str, name: &str) -> Option<String> { let k = format!("{name}=\""); let i = tag.find(&k)? + k.len(); let j = tag[i..].find('"')?; Some(unesc(&tag[i..i + j])) }
 fn unesc(t: &str) -> String { t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&") }
-/// Top-level elements `<w:NAME ...>...</w:NAME>` in `s` (non-nested scan that respects nesting of the same name).
 fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
     let (open, close) = (format!("<{name}"), format!("</{name}>")); let mut out = vec![]; let mut i = 0;
     while let Some(a) = s[i..].find(&open).map(|x| x + i) {
@@ -140,7 +135,6 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
         let id = elements(np, "w:numId").first().and_then(|t| attr(t, "w:val")).unwrap_or_default(); q.list = Some(nums.get(&id).copied().unwrap_or(ListKind::Bullet)); if q.kind != Kind::Body { q.kind = Kind::Body; } }
     q.align = match elements(ppr, "w:jc").first().and_then(|t| attr(t, "w:val")).as_deref() { Some("center") => Align::Center, Some("right" | "end") => Align::Right, Some("both" | "distribute") => Align::Justify, _ => Align::Left };
     q.page_break = !elements(ppr, "w:pageBreakBefore").is_empty();
-    // runs, also inside hyperlinks
     let mut order: Vec<(usize, &str, Option<String>)> = elements(p, "w:r").into_iter().map(|r| (r.as_ptr() as usize, r, None)).collect();
     for h in elements(p, "w:hyperlink") { let url = attr(h, "r:id"); for r in elements(h, "w:r") { order.retain(|o| o.0 != r.as_ptr() as usize); order.push((r.as_ptr() as usize, r, url.clone())); } }
     order.sort_by_key(|o| o.0);
@@ -163,14 +157,12 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
     q.normalize(); q
 }
 
-/// Read a .docx into blocks (+ page setup, header and footer text).
 pub fn read(bytes: &[u8]) -> Result<Doc, String> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("not a .docx file ({e})"))?;
     fn get(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, n: &str) -> Option<String> { let mut f = z.by_name(n).ok()?; let mut s = String::new(); f.read_to_string(&mut s).ok()?; Some(s) }
     let xml = get(&mut z, "word/document.xml").ok_or("the file has no word/document.xml")?;
     let rels = get(&mut z, "word/_rels/document.xml.rels").unwrap_or_default();
     let numbering = get(&mut z, "word/numbering.xml").unwrap_or_default();
-    // numId -> list kind (bullet unless the first level is a number format)
     let mut abs = std::collections::HashMap::new();
     for a in elements(&numbering, "w:abstractNum") { let id = attr(a, "w:abstractNumId").unwrap_or_default(); let f = elements(a, "w:numFmt").first().and_then(|t| attr(t, "w:val")).unwrap_or_default(); abs.insert(id, if f == "bullet" { ListKind::Bullet } else if f == "none" { ListKind::Check } else { ListKind::Number }); }
     let mut nums = std::collections::HashMap::new();
@@ -178,7 +170,6 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
     let target = |rid: &str| elements(&rels, "Relationship").into_iter().find(|r| attr(r, "Id").as_deref() == Some(rid)).and_then(|r| attr(r, "Target"));
     let body = elements(&xml, "w:body").first().copied().unwrap_or(&xml);
     let mut d = Doc { blocks: vec![], ..Doc::default() };
-    // walk the body's direct children in order
     let mut items: Vec<(usize, &str, bool)> = elements(body, "w:p").into_iter().map(|p| (p.as_ptr() as usize, p, false)).collect();
     let tables = elements(body, "w:tbl"); items.retain(|(at, _, _)| !tables.iter().any(|t| { let s = t.as_ptr() as usize; *at >= s && *at < s + t.len() }));
     items.extend(tables.iter().map(|t| (t.as_ptr() as usize, *t, true))); items.sort_by_key(|i| i.0);
@@ -190,7 +181,6 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
             d.blocks.push(Block::Table(Table { rows, widths: vec![1.0; cols], header: !elements(el, "w:tblHeader").is_empty() }));
             continue;
         }
-        // pictures inside the paragraph
         for blip in elements(el, "a:blip") { if let Some(t) = attr(blip, "r:embed").and_then(|id| target(&id)) { let path = format!("word/{}", t.trim_start_matches('/').trim_start_matches("word/"));
             if let Ok(mut f) = z.by_name(&path) { let mut b = vec![]; if f.read_to_end(&mut b).is_ok() { let (w, h) = elements(el, "wp:extent").first().map(|e| (attr(e, "cx").and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.4e6) / 12700.0, attr(e, "cy").and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.8e6) / 12700.0)).unwrap_or((190.0, 140.0));
                 d.blocks.push(Block::Image(Image { data: std::sync::Arc::new(b), w, h, align: Align::Center, alt: String::new() })); } } } }

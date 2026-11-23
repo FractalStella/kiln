@@ -1,13 +1,10 @@
-//! A small binary property list (`bplist00`) writer, enough for Procreate's NSKeyedArchiver brush files.
 
 #[derive(Clone, Debug)]
 pub enum V { Str(String), Int(i64), Real(f64), Bool(bool), Uid(u32), Data(Vec<u8>), Arr(Vec<V>), Dict(Vec<(String, V)>) }
 
 pub fn s(t: &str) -> V { V::Str(t.to_string()) }
 
-/// Serialize `top` as a binary plist.
 pub fn write(top: &V) -> Vec<u8> {
-    // flatten: every value gets an object number; containers refer to their children by number
     enum O { Leaf(V), Arr(Vec<usize>), Dict(Vec<usize>, Vec<usize>) }
     fn add(v: &V, objs: &mut Vec<O>) -> usize {
         let at = objs.len();
@@ -48,7 +45,6 @@ pub fn write(top: &V) -> Vec<u8> {
     out
 }
 
-/// A plain XML property list (Procreate writes `brushset.plist` this way).
 pub fn xml(top: &V) -> String {
     fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
     fn go(v: &V, o: &mut String, ind: usize) {

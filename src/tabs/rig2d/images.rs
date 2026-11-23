@@ -1,10 +1,7 @@
-//! Import images (PNG / JPG / WebP) into the open rig as new layers: the "Images" button, Ctrl+Shift+I, or dropping image files on an open rig.
-//! Also the per-bone colours that tie bones to the layers they drive (canvas, bone list, layer rows).
 use super::*;
 
 pub fn is_image(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str())) }
 
-/// A bone's own colour: stable for its id, well spread around the hue circle for neighbouring ids.
 pub fn bone_color(id: u32) -> Color32 { let h = (id as f32 * 0.618_034 + 0.47).fract(); egui::ecolor::Hsva::new(h, 0.62, 0.96, 1.0).into() }
 
 impl Rig2d {
@@ -16,8 +13,6 @@ impl Rig2d {
         let Some(rx) = &self.multi.img_rx else { return };
         match rx.try_recv() { Ok(r) => { self.multi.img_rx = None; if let Some(ps) = r { self.add_image_layers(&ps, None); } } Err(mpsc::TryRecvError::Disconnected) => self.multi.img_rx = None, Err(mpsc::TryRecvError::Empty) => {} }
     }
-    /// One new layer per image, above the selected layer (or at the top of the selected group), centred at `at` (default: the middle of the view), side by side when several.
-    /// Pictures bigger than the canvas are scaled down to fit it (the pixels stay full resolution).
     pub(super) fn add_image_layers(&mut self, paths: &[PathBuf], at: Option<V2>) {
         let Some(doc) = self.doc.as_ref() else { return };
         let max = self.gpu.device.limits().max_texture_dimension_2d;
@@ -29,7 +24,6 @@ impl Rig2d {
         let (mut parent, mut after) = match self.sel { Sel::Node(i) if i < doc.nodes.len() => if matches!(doc.nodes[i].kind, Kind::Group { .. }) { (Some(i), None) } else { (doc.nodes[i].parent, Some(i)) }, _ => (None, None) };
         if parent.is_some_and(|p| doc.ext.scene.cameras.contains_key(&p) || doc.fx.is_effect(p)) { parent = None; after = None; }
         let pw = parent.and_then(|p| self.pose.as_ref().and_then(|ps| ps.nodes.get(p)).map(|n| n.world)).unwrap_or(IDENT); let ip = inv(&pw);
-        // lay several pictures out in a row around the drop point
         let sc: Vec<f32> = imgs.iter().map(|(_, i)| (dw * 0.9 / i.width() as f32).min(dh * 0.9 / i.height() as f32).min(1.0)).collect();
         let gap = 16.0; let total: f32 = imgs.iter().zip(&sc).map(|((_, i), s)| i.width() as f32 * s).sum::<f32>() + gap * (imgs.len() - 1) as f32;
         let mid = at.unwrap_or(self.multi.view_mid); let mut x = mid[0] - total / 2.0; let mut ids = vec![];
@@ -45,19 +39,16 @@ impl Rig2d {
         self.status = format!("Imported {n} image{} as layer{}{}{}", if n == 1 { "" } else { "s" }, if n == 1 { "" } else { "s" }, if scaled { " (scaled down to fit the canvas)" } else { "" }, if bad.is_empty() { String::new() } else { format!(" · could not read: {}", bad.join(", ")) });
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Bones that drive the selected layers (skinned to them, or the layer pinned to them).
     pub(super) fn bones_of_selection(&self) -> HashSet<u32> {
         let mut out = HashSet::new(); let Some(doc) = &self.doc else { return out }; let nodes = self.sel_items().0; if nodes.is_empty() { return out; }
         for id in self.layers_under(&nodes) { if let Some(bd) = doc.layer(id).and_then(|l| l.bind.as_ref()) { out.extend(bd.used()); } if let Some(a) = doc.attach_of(id) { out.insert(a.bone); } }
         for id in nodes { if let Some(a) = doc.attach_of(id) { out.insert(a.bone); } }
         out
     }
-    /// The bones a layer row follows: (skinned bones, pinned bone).
     pub(super) fn layer_bones(&self, id: Id) -> (Vec<u32>, Option<u32>) {
         let Some(doc) = &self.doc else { return (vec![], None) };
         (doc.layer(id).and_then(|l| l.bind.as_ref()).map(|b| b.used()).unwrap_or_default(), doc.attach_of(id).map(|a| a.bone))
     }
-    /// Layers (live) that bone `b` moves: skinned to it or pinned to it.
     pub(super) fn layers_of_bone(&self, b: u32) -> Vec<Id> {
         let Some(doc) = &self.doc else { return vec![] };
         (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && (doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) || doc.attach_of(*i).is_some_and(|a| a.bone == b))).collect()

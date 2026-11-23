@@ -1,4 +1,3 @@
-//! Knife cuts and Catmull-Clark subdivision.
 use super::emesh::*;
 use glam::Vec3;
 use std::collections::HashMap;
@@ -6,21 +5,18 @@ use std::collections::HashMap;
 fn lerp2(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }
 fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] { [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t) }
 
-/// New vertex on edge a-b (`t` from a), added to every face using that edge so no T-junction is left.
 fn insert_on_edge(m: &mut EMesh, a: u32, b: u32, t: f32) -> u32 {
     let p = v3(m.verts[a as usize]).lerp(v3(m.verts[b as usize]), t); m.verts.push(p.to_array()); let id = m.verts.len() as u32 - 1;
     for f in &mut m.faces { let n = f.v.len(); for i in 0..n { let j = (i + 1) % n; let (x, y) = (f.v[i], f.v[j]); if edge_key(x, y) != edge_key(a, b) { continue; }
         let u = if x == a { t } else { 1.0 - t }; let uv = lerp2(f.uv[i], f.uv[j], u); f.uv.insert(i + 1, uv); if let Some(c) = &mut f.c { let k = lerp3(c[i], c[j], u); c.insert(i + 1, k); } f.v.insert(i + 1, id); break; } }
     id
 }
-/// Split a face along the chord a-b. False if they are neighbours (the edge is already there).
 fn split_face(m: &mut EMesh, fi: usize, a: u32, b: u32) -> bool {
     let f = m.faces[fi].clone(); let n = f.v.len(); let (Some(i), Some(j)) = (f.v.iter().position(|v| *v == a), f.v.iter().position(|v| *v == b)) else { return false };
     let (lo, hi) = (i.min(j), i.max(j)); if hi - lo <= 1 || hi - lo == n - 1 { return false; }
     let part = |ids: Vec<usize>| { let mut q = f.clone(); q.v = ids.iter().map(|k| f.v[*k]).collect(); q.uv = ids.iter().map(|k| f.uv[*k]).collect(); q.c = f.c.as_ref().map(|c| ids.iter().map(|k| c[*k]).collect()); q };
     m.faces[fi] = part((lo..=hi).collect()); let other = part((hi..n).chain(0..=lo).collect()); m.faces.push(other); true
 }
-/// The vertex at `p`, creating it if `p` lies on an edge.
 fn resolve(m: &mut EMesh, p: Vec3, eps: f32) -> Option<u32> {
     if let Some(i) = m.faces.iter().flat_map(|f| f.v.iter().copied()).find(|i| v3(m.verts[*i as usize]).distance(p) <= eps) { return Some(i); }
     let mut best: Option<(f32, u32, u32, f32)> = None;
@@ -30,7 +26,6 @@ fn resolve(m: &mut EMesh, p: Vec3, eps: f32) -> Option<u32> {
 }
 fn is_front(m: &EMesh, f: &Face, eye: Vec3) -> bool { (m.face_center(f) - eye).dot(m.face_normal(f)) < 0.0 }
 
-/// Cut from v1 to v2 across the surface facing the eye, along the plane through the eye and both points (a straight line on screen).
 fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize, String> {
     let (p1, p2) = (v3(m.verts[v1 as usize]), v3(m.verts[v2 as usize])); let len = p1.distance(p2); if len <= eps { return Ok(0); } let dn = (p2 - p1) / len;
     let n = (p1 - eye).cross(p2 - eye).normalize_or_zero(); if n == Vec3::ZERO { return Err("Look at the cut from another angle: it lines up with the view".into()); }
@@ -53,7 +48,6 @@ fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize
     }
     Err("The cut did not finish".into())
 }
-/// Knife: `pts` lie on vertices or edges, in the mesh's local space; `eye` is the camera in that space.
 pub fn cut_path(src: &EMesh, pts: &[Vec3], eye: Vec3) -> Result<EMesh, String> {
     let mut m = src.clone(); let b = m.bounds(); let eps = (b.max.distance(b.min) * 1e-4).max(1e-5); let mut cuts = 0;
     let mut prev = resolve(&mut m, pts[0], eps).ok_or("A knife point is no longer on the mesh")?;
@@ -62,7 +56,6 @@ pub fn cut_path(src: &EMesh, pts: &[Vec3], eye: Vec3) -> Result<EMesh, String> {
     Ok(m)
 }
 
-/// Catmull-Clark: one level of smooth subdivision. Open borders stay borders.
 pub fn catmull_clark(m: &EMesh) -> EMesh {
     let n = m.verts.len(); let fp: Vec<Vec3> = m.faces.iter().map(|f| m.face_center(f)).collect();
     let mut edges: HashMap<Edge, (Vec3, u32)> = HashMap::new();
@@ -84,10 +77,8 @@ pub fn catmull_clark(m: &EMesh) -> EMesh {
     out
 }
 
-// ---------------------------------------------------------------- low-poly modelling
 fn edge_faces(m: &EMesh) -> HashMap<Edge, Vec<usize>> { let mut e: HashMap<Edge, Vec<usize>> = HashMap::new(); for (i, f) in m.faces.iter().enumerate() { let l = f.v.len(); for k in 0..l { e.entry(edge_key(f.v[k], f.v[(k + 1) % l])).or_default().push(i); } } e }
 fn has_directed(m: &EMesh, a: u32, b: u32) -> bool { m.faces.iter().any(|f| { let l = f.v.len(); (0..l).any(|k| f.v[k] == a && f.v[(k + 1) % l] == b) }) }
-/// A face through the selected vertices: ordered around their centre, wound to continue the faces next to it (or outward when alone).
 pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32>) -> Result<usize, String> {
     if set.len() < 3 { return Err("Fill: select at least 3 vertices or 2 connected edges".into()); }
     let ids: Vec<u32> = set.iter().copied().collect(); let c = ids.iter().map(|i| v3(m.verts[*i as usize])).sum::<Vec3>() / ids.len() as f32;
@@ -99,7 +90,6 @@ pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32
     if same > opposite || (same == opposite && (c - centre).dot(n) < 0.0) { ord.reverse(); }
     m.faces.push(Face::new(ord, mat)); Ok(m.faces.len() - 1)
 }
-/// Chains of connected edges, each as its vertices in order; the flag says the chain closes.
 fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, bool)> {
     let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for e in edges { adj.entry(e.0).or_default().push(e.1); adj.entry(e.1).or_default().push(e.0); }
     let mut seen = std::collections::HashSet::new(); let mut out = vec![]; let mut keys: Vec<u32> = adj.keys().copied().collect(); keys.sort_by_key(|k| (adj[k].len() != 1, *k));
@@ -107,7 +97,6 @@ fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, bool)> {
         let closed = path.len() > 2 && adj[&cur].contains(&k); out.push((path, closed)); }
     out
 }
-/// Joins two selected edge loops or strips with quads.
 pub fn bridge(m: &mut EMesh, edges: &std::collections::HashSet<Edge>) -> Result<usize, String> {
     let ch = chains(edges); if ch.len() != 2 { return Err("Bridge: select two separate edge loops".into()); }
     let (a, closed) = (&ch[0].0, ch[0].1); let mut b = ch[1].0.clone(); if a.len() != b.len() || closed != ch[1].1 { return Err("Bridge: both loops need the same number of edges".into()); } let n = a.len();
@@ -121,14 +110,12 @@ pub fn bridge(m: &mut EMesh, edges: &std::collections::HashSet<Edge>) -> Result<
 }
 fn dissolve_edge(m: &mut EMesh, e: Edge) -> bool {
     let fs: Vec<usize> = (0..m.faces.len()).filter(|i| { let f = &m.faces[*i]; let l = f.v.len(); (0..l).any(|k| edge_key(f.v[k], f.v[(k + 1) % l]) == e) }).collect(); if fs.len() != 2 { return false; }
-    // walk each face starting just after the shared edge, so the two walks join up at its ends
     let walk = |f: &Face| -> Vec<usize> { let l = f.v.len(); let s = (0..l).find(|k| edge_key(f.v[*k], f.v[(*k + 1) % l]) == e).unwrap(); (0..l).map(|i| (s + 1 + i) % l).collect() };
     let (a, b) = (m.faces[fs[0]].clone(), m.faces[fs[1]].clone()); let (wa, wb) = (walk(&a), walk(&b)); let mut nf = a.clone(); nf.v.clear(); nf.uv.clear(); let mut cs: Vec<[f32; 3]> = vec![];
     for (f, w) in [(&a, &wa), (&b, &wb)] { for &k in &w[..w.len() - 1] { nf.v.push(f.v[k]); nf.uv.push(f.uv[k]); cs.push(f.c.as_ref().map_or([1.0; 3], |c| c[k])); } }
     if a.c.is_some() || b.c.is_some() { nf.c = Some(cs); } else { nf.c = None; }
     m.faces[fs[0]] = nf; m.faces.remove(fs[1]); true
 }
-/// Removes elements but keeps the surface: edges merge the two faces beside them, a vertex merges the faces around it, faces become one.
 pub fn dissolve(m: &mut EMesh, edges: &[Edge], verts: &[u32]) -> usize {
     let mut n = 0; for e in edges { if dissolve_edge(m, *e) { n += 1; } }
     for &v in verts { for _ in 0..64 { let es: Vec<Edge> = edge_faces(m).into_iter().filter(|(k, f)| (k.0 == v || k.1 == v) && f.len() == 2).map(|x| x.0).collect(); let Some(e) = es.first() else { break }; if !dissolve_edge(m, *e) { break; } n += 1; }
@@ -136,7 +123,6 @@ pub fn dissolve(m: &mut EMesh, edges: &[Edge], verts: &[u32]) -> usize {
     remove_degenerate(m); compact(m); n
 }
 pub fn inner_edges(m: &EMesh, faces: &std::collections::HashSet<usize>) -> Vec<Edge> { edge_faces(m).into_iter().filter(|(_, f)| f.len() == 2 && f.iter().all(|x| faces.contains(x))).map(|x| x.0).collect() }
-/// Every part wound the same way, facing outward.
 pub fn recalc_normals(m: &mut EMesh) {
     let mut done = vec![false; m.faces.len()];
     for s in 0..m.faces.len() { if done[s] { continue; } done[s] = true; let (mut stack, mut part) = (vec![s], vec![s]);
@@ -145,7 +131,6 @@ pub fn recalc_normals(m: &mut EMesh) {
         let vol: f32 = part.iter().map(|i| { let f = &m.faces[*i]; let p0 = v3(m.verts[f.v[0] as usize]); (1..f.v.len() - 1).map(|k| p0.dot(v3(m.verts[f.v[k] as usize]).cross(v3(m.verts[f.v[k + 1] as usize])))).sum::<f32>() }).sum();
         if vol < 0.0 { flip_faces(m, &part); } }
 }
-/// The edge loop through `e`: straight on through each vertex with four edges.
 pub fn edge_loop(m: &EMesh, e: Edge) -> std::collections::HashSet<Edge> {
     let ef = edge_faces(m); let mut at: HashMap<u32, Vec<Edge>> = HashMap::new(); for k in ef.keys() { at.entry(k.0).or_default().push(*k); at.entry(k.1).or_default().push(*k); }
     let mut out: std::collections::HashSet<Edge> = [e].into();
@@ -154,7 +139,6 @@ pub fn edge_loop(m: &EMesh, e: Edge) -> std::collections::HashSet<Edge> {
             let nx = list.iter().copied().find(|x| *x != cur && !ef[x].iter().any(|f| f0.contains(f))); let Some(nx) = nx else { break }; if !out.insert(nx) { break; } v = if nx.0 == v { nx.1 } else { nx.0 }; cur = nx; } }
     out
 }
-/// The ring of quads through face `f`, crossing the edge of it nearest `p`.
 pub fn face_ring(m: &EMesh, f: usize, p: Vec3) -> std::collections::HashSet<usize> {
     let mut out: std::collections::HashSet<usize> = [f].into(); let ef = edge_faces(m); let fc = &m.faces[f]; let l = fc.v.len(); if l != 4 { return out; }
     let e0 = (0..4).min_by(|a, b| { let d = |k: usize| { let (x, y) = (v3(m.verts[fc.v[k] as usize]), v3(m.verts[fc.v[(k + 1) % l] as usize])); ((x + y) * 0.5).distance(p) }; d(*a).total_cmp(&d(*b)) }).unwrap();
@@ -167,14 +151,12 @@ fn mirror_vert_map(m: &EMesh) -> HashMap<u32, u32> {
     let q = |p: Vec3| ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64, (p.z * 1000.0).round() as i64); let idx: HashMap<_, u32> = m.verts.iter().enumerate().map(|(i, p)| (q(v3(*p)), i as u32)).collect();
     m.verts.iter().enumerate().filter_map(|(i, p)| { let v = v3(*p); idx.get(&q(Vec3::new(-v.x, v.y, v.z))).map(|o| (i as u32, *o)) }).collect()
 }
-/// The selection plus its mirror image across X, for mirror-X editing.
 pub fn mirror_faces(m: &EMesh, set: &std::collections::HashSet<usize>) -> std::collections::HashSet<usize> {
     let map = mirror_vert_map(m); let key = |v: Vec<u32>| { let mut v = v; v.sort_unstable(); v }; let by: HashMap<Vec<u32>, usize> = m.faces.iter().enumerate().map(|(i, f)| (key(f.v.clone()), i)).collect();
     set.iter().filter_map(|i| { let f = m.faces.get(*i)?; let v: Option<Vec<u32>> = f.v.iter().map(|x| map.get(x).copied()).collect(); by.get(&key(v?)).copied() }).filter(|i| !set.contains(i)).collect()
 }
 pub fn mirror_edge(m: &EMesh, e: Edge) -> Option<(Edge, bool)> { let map = mirror_vert_map(m); let (a, b) = (*map.get(&e.0)?, *map.get(&e.1)?); let k = edge_key(a, b); if k == e || !edge_faces(m).contains_key(&k) { return None; } Some((k, k.0 == a)) }
 pub fn mirror_edges(m: &EMesh, set: &std::collections::HashSet<Edge>) -> std::collections::HashSet<Edge> { set.iter().filter_map(|e| mirror_edge(m, *e).map(|x| x.0)).filter(|k| !set.contains(k)).collect() }
-/// Pull edges out into a strip of new quads, for hair, capes and sheets. Returns the new outer edges.
 pub fn extrude_edges(m: &mut EMesh, edges: &std::collections::HashSet<Edge>, delta: Vec3) -> std::collections::HashSet<Edge> {
     let mut map: HashMap<u32, u32> = HashMap::new(); let mut out = std::collections::HashSet::new(); let mut list: Vec<Edge> = edges.iter().copied().collect(); list.sort_unstable();
     for e in list { let flip = has_directed(m, e.0, e.1); let mat = edge_faces(m).get(&e).and_then(|f| f.first()).and_then(|f| m.faces[*f].m);
@@ -183,20 +165,17 @@ pub fn extrude_edges(m: &mut EMesh, edges: &std::collections::HashSet<Edge>, del
     out
 }
 
-/// Move vertices toward the average of their neighbours. Open borders are left alone so seams stay put.
 pub fn smooth(m: &mut EMesh, only: Option<&std::collections::HashSet<u32>>, amount: f32) {
     let ef = edge_faces(m); let mut sum = vec![(Vec3::ZERO, 0u32); m.verts.len()]; let mut border = vec![false; m.verts.len()];
     for (e, f) in &ef { let (a, b) = (e.0 as usize, e.1 as usize); sum[a].0 += v3(m.verts[b]); sum[a].1 += 1; sum[b].0 += v3(m.verts[a]); sum[b].1 += 1; if f.len() < 2 { border[a] = true; border[b] = true; } }
     for i in 0..m.verts.len() { if border[i] || sum[i].1 == 0 || only.is_some_and(|o| !o.contains(&(i as u32))) { continue; } m.verts[i] = v3(m.verts[i]).lerp(sum[i].0 / sum[i].1 as f32, amount).to_array(); }
 }
-/// Split faces into triangles, as a game engine will.
 pub fn triangulate(m: &mut EMesh, faces: &std::collections::HashSet<usize>) -> usize {
     let mut out = vec![]; let mut n = 0;
     for (i, f) in m.faces.iter().enumerate() { if f.v.len() <= 3 || !(faces.is_empty() || faces.contains(&i)) { out.push(f.clone()); continue; }
         for k in 1..f.v.len() - 1 { let mut t = f.clone(); let id = [0, k, k + 1]; t.v = id.iter().map(|x| f.v[*x]).collect(); t.uv = id.iter().map(|x| f.uv[*x]).collect(); t.c = f.c.as_ref().map(|c| id.iter().map(|x| c[*x]).collect()); out.push(t); n += 1; } }
     m.faces = out; n
 }
-/// Merge pairs of neighbouring triangles that lie nearly flat into quads, flattest pairs first.
 pub fn tris_to_quads(m: &mut EMesh) -> usize {
     let mut n = 0;
     for _ in 0..100000 { let ef = edge_faces(m); let mut best: Option<(f32, Edge)> = None;
@@ -204,9 +183,7 @@ pub fn tris_to_quads(m: &mut EMesh) -> usize {
         let Some((_, e)) = best else { break }; if !dissolve_edge(m, e) { break; } n += 1; }
     n
 }
-/// Edges with a face on one side only: holes in the surface.
 pub fn open_edges(m: &EMesh) -> std::collections::HashSet<Edge> { edge_faces(m).into_iter().filter(|(_, f)| f.len() == 1).map(|x| x.0).collect() }
-/// Automatic skinning: each vertex follows the bones nearest to it, at most four, fading with distance. `bones` are start and end points in the mesh's space.
 pub fn auto_weights(m: &EMesh, bones: &[(Vec3, Vec3)]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
     m.verts.iter().map(|p| { let p = v3(*p); let mut d: Vec<(usize, f32)> = bones.iter().enumerate().map(|(i, (a, b))| { let e = *b - *a; let t = ((p - *a).dot(e) / e.length_squared().max(1e-8)).clamp(0.0, 1.0); (i, (*a + e * t).distance(p)) }).collect(); d.sort_by(|x, y| x.1.total_cmp(&y.1));
         let near = d[0].1.max(1e-4); let mut j = [0u16; 4]; let mut w = [0f32; 4]; let mut sum = 0.0; for k in 0..4.min(d.len()) { j[k] = d[k].0 as u16; let r = near / d[k].1.max(1e-4); w[k] = r.powi(4); if w[k] < 0.02 { w[k] = 0.0; } sum += w[k]; } for x in &mut w { *x /= sum; } (j, w) }).unzip()

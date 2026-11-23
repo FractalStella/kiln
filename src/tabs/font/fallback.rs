@@ -1,9 +1,6 @@
-//! Outlines borrowed from another font, for characters the font covers but nobody drew. Also the list of typefaces built into Kiln,
-//! which is what template labels and the default fallback use.
 use super::ttf::{Glyph, Pt};
 use ab_glyph::{Font, FontArc, OutlineCurve, Point};
 
-/// Typefaces built into Kiln, in the order the app itself falls through them: Inter, JetBrains Mono, then egui's emoji and symbol faces.
 pub fn builtin_faces() -> Vec<FontArc> {
     let mut v: Vec<FontArc> = [&include_bytes!("../../../assets/fonts/Inter-Regular.ttf")[..], &include_bytes!("../../../assets/fonts/JetBrainsMono.ttf")[..]].into_iter().filter_map(|b| FontArc::try_from_slice(b).ok()).collect();
     let d = eframe::egui::FontDefinitions::default();
@@ -11,11 +8,8 @@ pub fn builtin_faces() -> Vec<FontArc> {
     v
 }
 
-/// A font to borrow from, scaled so it sits well next to the drawn characters.
 pub struct Source { font: FontArc, k: f32 }
 impl Source {
-    /// `cap` and `em` are the drawn font's capital height and ascender + descender, in font units. A font with a capital H is scaled so
-    /// its capitals match; one without (an emoji font) so its line fits the em.
     pub fn new(font: FontArc, cap: f32, em: f32) -> Source {
         let id = font.glyph_id('H'); let h = if id.0 != 0 { font.outline(id).map(|o| o.bounds.max.y.max(o.bounds.min.y)).filter(|h| *h > 1.0) } else { None };
         let k = match h { Some(h) => cap / h, None => em / (font.ascent_unscaled() - font.descent_unscaled()).max(1.0) };
@@ -23,7 +17,6 @@ impl Source {
     }
     pub fn has(&self, c: char) -> bool { self.font.glyph_id(c).0 != 0 }
     pub fn chars(&self) -> Vec<char> { self.font.codepoint_ids().map(|(_, c)| c).collect() }
-    /// The character as a glyph, or `None` when this font has no outline for it (missing, or a bitmap-only colour emoji).
     pub fn glyph(&self, c: char, tracking: i16) -> Option<Glyph> {
         let id = self.font.glyph_id(c); if id.0 == 0 { return None; }
         let k = self.k; let pt = |p: Point, on: bool| Pt { x: (p.x * k).round().clamp(-16000.0, 16000.0) as i16, y: (p.y * k).round().clamp(-16000.0, 16000.0) as i16, on };
@@ -40,7 +33,6 @@ impl Source {
                 OutlineCurve::Line(..) => push(&mut cur, pt(b, true)),
                 OutlineCurve::Quad(_, q, _) => { cur.push(pt(q, false)); cur.push(pt(b, true)); }
                 OutlineCurve::Cubic(p0, p1, p2, p3) => {
-                    // four quadratics per cubic: close enough at glyph sizes
                     let at = |t: f32| { let u = 1.0 - t; Point { x: u * u * u * p0.x + 3.0 * u * u * t * p1.x + 3.0 * u * t * t * p2.x + t * t * t * p3.x, y: u * u * u * p0.y + 3.0 * u * u * t * p1.y + 3.0 * u * t * t * p2.y + t * t * t * p3.y } };
                     let der = |t: f32| { let u = 1.0 - t; Point { x: 3.0 * u * u * (p1.x - p0.x) + 6.0 * u * t * (p2.x - p1.x) + 3.0 * t * t * (p3.x - p2.x), y: 3.0 * u * u * (p1.y - p0.y) + 6.0 * u * t * (p2.y - p1.y) + 3.0 * t * t * (p3.y - p2.y) } };
                     for i in 0..4 {

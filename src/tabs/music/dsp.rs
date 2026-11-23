@@ -1,6 +1,3 @@
-//! Sample-accurate synth core shared by the realtime audio thread and the offline renderer:
-//! voices (chip oscillators, FM, noise, drums, samples / SoundFont zones), per-track synths, master effects and the song player.
-//! Nothing in `render` allocates or locks.
 use super::{model::*, sf2::*};
 use rayon::prelude::*;
 use std::sync::{atomic::*, Arc, OnceLock};
@@ -10,15 +7,12 @@ pub const MAX_TRACKS: usize = 32;
 const TAU: f32 = std::f32::consts::TAU;
 const MONO_GAIN: f32 = 0.70710677;
 
-// ============================================================ automation curves
 #[derive(Clone, Debug, Default)]
 pub struct Curve { pts: Vec<(f32, f32)> }
 impl Curve {
     pub fn new(v0: f32) -> Self { Curve { pts: vec![(0.0, v0)] } }
     fn last(&self) -> (f32, f32) { *self.pts.last().unwrap() }
-    /// hold the previous value until `t`, then jump
     pub fn step(&mut self, t: f32, v: f32) { let (lt, lv) = self.last(); let t = t.max(lt); if t > lt { self.pts.push((t, lv)); } self.pts.push((t, v)); }
-    /// linear ramp from the previous point to (t, v)
     pub fn ramp(&mut self, t: f32, v: f32) { let (lt, _) = self.last(); self.pts.push((t.max(lt), v)); }
     #[inline] pub fn eval(&self, cur: &mut usize, t: f32) -> f32 {
         let p = &self.pts; if p.is_empty() { return 0.0; }
@@ -30,7 +24,6 @@ impl Curve {
 #[derive(Clone, Debug)]
 pub enum Seg { Arp { t0: f32, t1: f32, steps: [f32; 3], tick: f32 }, Slide { t0: f32, t1: f32, cps: f32 }, Vib { t0: f32, t1: f32, hz: f32, depth: f32 }, Vol { t0: f32, t1: f32, rate: f32 }, SetVol { t0: f32, v: f32 } }
 
-// ============================================================ instruments (runtime) and note events
 pub struct SampleData { pub pcm: Arc<Vec<f32>>, pub rate: f32 }
 pub struct InstRt { pub ty: InstType, pub p: Params, pub sample: Option<SampleData>, pub zones: Vec<Zone> }
 impl InstRt { pub fn plain(ty: InstType, p: Params) -> Arc<InstRt> { Arc::new(InstRt { ty, p, sample: None, zones: vec![] }) } }
@@ -66,7 +59,6 @@ impl NoteEv {
     }
 }
 
-// ============================================================ envelope + filter
 #[derive(Clone, Copy, Default)]
 pub struct Env { stage: u8, level: f32, n: u32, a_inc: f32, hold_n: u32, d_dec: f32, sus: f32, rel_n: f32, r_dec: f32 }
 impl Env {
@@ -91,7 +83,6 @@ impl Env {
 #[derive(Clone, Copy, Default)]
 pub struct Biquad { b0: f32, b1: f32, b2: f32, a1: f32, a2: f32, z1: f32, z2: f32 }
 impl Biquad {
-    /// ty 0 lowpass, 1 bandpass, 2 highpass
     pub fn set(&mut self, ty: u8, f: f32, q: f32, sr: f32) {
         let w0 = TAU * f.clamp(10.0, sr * 0.45) / sr; let (s, c) = w0.sin_cos(); let al = s / (2.0 * q.max(0.05));
         let (b0, b1, b2) = match ty { 0 => ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0), 1 => (al, 0.0, -al), _ => ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0) };
@@ -107,7 +98,6 @@ fn noise_buf() -> &'static [f32] {
 fn poly_blep(t: f32, dt: f32) -> f32 { if t < dt { let x = t / dt; x + x - x * x - 1.0 } else if t > 1.0 - dt { let x = (t - 1.0) / dt; x * x + x + x + 1.0 } else { 0.0 } }
 fn pan_gains(pan: f32) -> (f32, f32) { let a = (pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4; (a.cos() * std::f32::consts::SQRT_2, a.sin() * std::f32::consts::SQRT_2) }
 
-// ============================================================ voices
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind { Free, Osc, Noise, Smp, Tone, Burst }
 pub struct Voice {
@@ -122,7 +112,6 @@ impl Voice {
     pub fn free_voice() -> Voice { Voice::free() }
     pub fn active(&self) -> bool { self.kind != Kind::Free }
 
-    /// Mix `n` frames into (l, r). Control values update every CHUNK frames.
     fn render(&mut self, l: &mut [f32], r: &mut [f32], sr: f32) {
         let n = l.len(); let skip = (self.delay as usize).min(n); self.delay -= skip as u32; if skip == n { return; }
         let mut i = skip;
@@ -211,7 +200,6 @@ impl Voice {
     #[inline] fn amp_tick(&mut self) -> f32 { if self.att_n > 0 { self.att_n -= 1; self.amp += self.peak / 44.0; if self.att_n == 0 { self.amp = self.peak; } } else { self.amp *= self.k; } self.amp }
 }
 
-// ============================================================ per-track synth
 pub struct TrackSynth { pub voices: Vec<Voice>, events: Vec<(u64, Arc<NoteEv>)>, idx: usize, pub l: Vec<f32>, pub r: Vec<f32> }
 impl TrackSynth {
     pub fn new(events: Vec<(u64, Arc<NoteEv>)>, nvoices: usize, cap: usize) -> Self { TrackSynth { voices: (0..nvoices).map(|_| Voice::free()).collect(), events, idx: 0, l: vec![0.0; cap], r: vec![0.0; cap] } }
@@ -247,7 +235,6 @@ impl TrackSynth {
                 v.base_f = mtof(ev.midi as f32); v.hard_stop = gate + ((p.r.max(0.005) + 0.05) * sr) as u32 + 1; }
         }
     }
-    /// Fire events due in [pos, pos+n) then render `n` frames into self.l / self.r.
     pub fn render(&mut self, pos: u64, n: usize, sr: f32) {
         self.l[..n].fill(0.0); self.r[..n].fill(0.0);
         while self.idx < self.events.len() && self.events[self.idx].0 < pos + n as u64 {
@@ -257,7 +244,6 @@ impl TrackSynth {
         let (l, r) = (&mut self.l[..n], &mut self.r[..n]);
         for v in self.voices.iter_mut() { if v.kind != Kind::Free { v.render(l, r, sr); } }
     }
-    /// Add a metronome click (plain sine blip) at `delay` frames.
     pub fn click(&mut self, accent: bool, delay: u32, sr: f32) { tone(self, if accent { 1500.0 } else { 1000.0 }, if accent { 1500.0 } else { 1000.0 }, 0.25, 0.04, 0, delay, 0.0, 1.0, sr); }
 }
 #[allow(clippy::too_many_arguments)]
@@ -289,11 +275,8 @@ fn spawn_drum(ts: &mut TrackSynth, ev: &Arc<NoteEv>, delay: u32, sr: f32) {
     }
 }
 
-// ============================================================ shared (UI <-> audio thread, lock-free)
 pub struct Shared {
     pub playing: AtomicBool, pub metro: AtomicBool, pos: AtomicU64, peak_l: AtomicU32, peak_r: AtomicU32, pub callbacks: AtomicU64,
-    /// latency anchor, set when a song starts: song position `anchor_pos` (seconds, f64 bits) reaches the speakers at `anchor_ns` (`sfx::now_ns`).
-    /// `anchor_seq` counts the anchors (bumped after both are written).
     pub anchor_pos: AtomicU64, pub anchor_ns: AtomicU64, pub anchor_seq: AtomicU64,
     gain: Vec<AtomicU32>, pan: Vec<AtomicU32>, send: Vec<AtomicU32>, dsend: Vec<AtomicU32>,
     master: AtomicU32, rev_mix: AtomicU32, dly_time: AtomicU32, dly_fb: AtomicU32, dly_mix: AtomicU32,
@@ -308,10 +291,8 @@ impl Shared {
             master: af(0.8), rev_mix: af(0.25), dly_time: af(0.3), dly_fb: af(0.3), dly_mix: af(0.2) })
     }
     pub fn position(&self) -> f64 { f64::from_bits(self.pos.load(Ordering::Relaxed)) }
-    /// The newest latency anchor (song seconds, audible at ns) and its sequence number.
     pub fn anchor(&self) -> (u64, f64, u64) { let q = self.anchor_seq.load(Ordering::Acquire); (q, f64::from_bits(self.anchor_pos.load(Ordering::Relaxed)), self.anchor_ns.load(Ordering::Relaxed)) }
     pub fn peaks(&self) -> (f32, f32) { (lf(&self.peak_l), lf(&self.peak_r)) }
-    /// Push the mixer state of a song (live, no restart needed). Mute/solo are folded into the gain.
     pub fn set_mix(&self, song: &Song) {
         let mixes = song.mixes(); let any = mixes.iter().any(|m| m.1.solo);
         for (i, (_, m)) in mixes.iter().enumerate().take(MAX_TRACKS) {
@@ -321,7 +302,6 @@ impl Shared {
     }
 }
 
-// ============================================================ master effects
 struct Comb { buf: Vec<f32>, i: usize, store: f32 }
 impl Comb { fn new(n: usize) -> Self { Comb { buf: vec![0.0; n.max(1)], i: 0, store: 0.0 } }
     #[inline] fn tick(&mut self, x: f32, fb: f32, damp: f32) -> f32 { let o = self.buf[self.i]; self.store = o * (1.0 - damp) + self.store * damp; self.buf[self.i] = x + self.store * fb; self.i += 1; if self.i == self.buf.len() { self.i = 0; } o } }
@@ -364,7 +344,6 @@ impl Compressor {
 
 struct TrackSmooth { g: f32, pl: f32, pr: f32, send: f32, dsend: f32, init: bool }
 
-// ============================================================ song player
 pub struct SongPlayer {
     pub sr: f32, tracks: Vec<TrackSynth>, shared: Arc<Shared>, pos: u64, loop_: Option<(u64, u64)>, end_frames: u64, tail_frames: u64, pub done: bool, parallel: bool,
     aux: TrackSynth, beat_frames: f64, next_beat: i64, sm: Vec<TrackSmooth>, ml: Vec<f32>, mr: Vec<f32>, rl: Vec<f32>, rr: Vec<f32>, dl: Vec<f32>, dr: Vec<f32>,
@@ -372,7 +351,6 @@ pub struct SongPlayer {
 }
 pub struct PlayOpts { pub from: f64, pub looping: bool, pub parallel: bool, pub voices_per_track: usize, pub block: usize, pub tail: f64 }
 impl SongPlayer {
-    /// `events[track]` are the song's note events (seconds); `loop_` / `length` in seconds.
     pub fn new(sr: f32, events: Vec<Vec<Arc<NoteEv>>>, length: f64, loop_: Option<(f64, f64)>, beat_len: f64, shared: Arc<Shared>, o: &PlayOpts) -> Box<SongPlayer> {
         let fr = |t: f64| (t * sr as f64).round().max(0.0) as u64;
         let tracks: Vec<TrackSynth> = events.into_iter().take(MAX_TRACKS).map(|evs| { let mut v: Vec<(u64, Arc<NoteEv>)> = evs.into_iter().map(|e| (fr(e.t), e)).collect(); v.sort_by_key(|e| e.0); TrackSynth::new(v, o.voices_per_track, o.block) }).collect();
@@ -386,7 +364,6 @@ impl SongPlayer {
     pub fn position(&self) -> f64 { self.pos as f64 / self.sr as f64 }
     #[cfg(test)] pub fn pos_frames(&self) -> u64 { self.pos }
 
-    /// Render `l.len()` frames (<= block size) of the stereo master output.
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
         let n = l.len(); let mut done = 0;
         while done < n {
@@ -424,7 +401,6 @@ impl SongPlayer {
             if !a.is_finite() { a = 0.0; } if !b.is_finite() { b = 0.0; }
             let g = self.comp.gain(a, b); ol[k] = (a * g).clamp(-1.0, 1.0); or[k] = (b * g).clamp(-1.0, 1.0);
         }
-        // metronome
         if sh.metro.load(Ordering::Relaxed) {
             loop { let bt = self.next_beat as f64 * self.beat_frames; if bt >= (pos + n as u64) as f64 { break; } if bt >= pos as f64 { self.aux.click(self.next_beat % 4 == 0, (bt - pos as f64) as u32, sr); } self.next_beat += 1; }
         } else { self.next_beat = ((pos + n as u64) as f64 / self.beat_frames.max(1.0)).ceil() as i64; }

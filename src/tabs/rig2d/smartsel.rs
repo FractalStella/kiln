@@ -1,9 +1,6 @@
-//! Smart canvas picking and the "what am I about to do" gizmos: only visible pixels are clickable, clicking the same spot again digs to the
-//! layer below, the layer a click would select is outlined and named while hovering, handles say what they do and drags show a live readout.
 use super::*;
 
 impl Rig2d {
-    /// Every visible layer with an opaque pixel under `w`, topmost first (hidden, fully faded and locked layers are skipped).
     pub(super) fn pick_stack(&self, w: V2) -> Vec<Id> {
         let (Some(doc), Some(pose)) = (self.doc.as_ref(), self.pose.as_ref()) else { return vec![] }; let mut out = vec![];
         for (id, verts) in self.layer_world.iter().rev() {
@@ -21,14 +18,11 @@ impl Rig2d {
         }
         out
     }
-    /// What a plain click at screen point `p` would select: the top layer, or - when the click repeats on the same spot and the current
-    /// selection is in the stack - the next layer below it (wrapping round).
     pub(super) fn smart_pick(&self, p: Pos2, w: V2) -> Option<Id> {
         let st = self.pick_stack(w); let first = st.first().copied();
         let again = self.multi.last_click.get().is_some_and(|q| q.distance(p) < 6.0);
         match (again, self.sel) { (true, Sel::Node(cur)) => match st.iter().position(|x| *x == cur) { Some(i) => st.get(i + 1).or(st.first()).copied(), None => first }, _ => first }
     }
-    /// Boundary edges of a layer's current (deformed) mesh, in world space.
     fn outline(&self, id: Id) -> Vec<(V2, V2)> {
         let (Some(doc), Some((_, v))) = (self.doc.as_ref(), self.layer_world.iter().find(|(i, _)| *i == id)) else { return vec![] }; let Some(l) = doc.layer(id) else { return vec![] };
         let mut cnt: HashMap<(u32, u32), u32> = HashMap::new();
@@ -39,7 +33,6 @@ impl Rig2d {
         let g = painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(12.5), Color32::WHITE); let r = Rect::from_min_size(at, g.size()).expand2(vec2(6.0, 3.0));
         painter.rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(14, 12, 10, 225)); painter.rect_stroke(r, 3.0, Stroke::new(1.0, col), egui::StrokeKind::Inside); painter.galley(at, g, Color32::WHITE);
     }
-    /// Hover preview (outline + name of what a click selects), handle labels and the drag readout.
     pub(super) fn smart_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return }; let Some(p) = hover else { return };
         let name = |id: Id| doc.nodes.get(id).map_or(String::new(), |n| crate::rig::display_name(&n.name).to_string()); let ember = accent();

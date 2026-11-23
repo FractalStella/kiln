@@ -1,23 +1,15 @@
-//! Level texturing (TrenchBroom / Hammer habits): texture lock, world-aligned mapping, a mapping clipboard, matching a face to its
-//! neighbour, nudge / rotate / scale steps, and the texture browser's search, filters, stars and recent list.
 use super::*;
 use emesh::{Face, Tx};
 
-/// Level-only editor state (texturing, play mode, problem list, extra tools). One field on `BuildTab` so the big struct stays readable.
 #[derive(Default)]
 pub struct LevelExt {
-    /// texture browser: search text, filter (0 all, 1 used in the level, 2 recent, 3 starred), recently used materials, face counts per material (by scene revision)
     pub tex_q: String, pub tex_filter: u8, pub recent: Vec<MatId>, pub used: (u64, HashMap<MatId, usize>),
-    /// copied face texture: material and mapping
     pub tx_clip: Option<(Option<MatId>, Tx)>,
     pub play: Option<super::play::Play>, pub check: super::checker::Checker, pub clip: super::cliptool::ClipTool, pub measure: Vec<Vec3>,
     pub links_shown: bool, pub ent_file: Option<(ObjId, &'static str)>, pub drop_normal: Option<Vec3>, pub walkable: bool, pub walk_cache: ((u64, u64, i32), Vec<(Vec3, Vec3)>), pub poly: super::shapes::PolyTool, pub terrain: super::terrain::TerrainBrush, pub scatter: super::terrain::ScatterBrush,
 }
 
 impl BuildTab {
-    /// Texture lock, run on every Level commit: a brush that was only moved (no turn or resize) keeps its texture where it was on it.
-    /// With the lock on, world-aligned faces get their offset shifted by the move; with it off, object-aligned faces get the opposite
-    /// shift so their texture stays put in the world (TrenchBroom's texture lock off).
     pub(super) fn texture_lock(&mut self, scene: &mut BuildScene) {
         let Some(prev) = self.undo.get(self.undo_idx) else { return };
         let (lock, texel) = (scene.tex_lock, scene.texel);
@@ -38,7 +30,6 @@ impl BuildTab {
         scene.touch();
     }
 
-    /// Extra rows of the Level texture-mapping panel: alignment, nudges, steps, neighbour matching and the mapping clipboard.
     pub(super) fn uv_extras(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, f0: &Face) {
         let s = self.sel.clone();
         let size = f0.m.and_then(|m| scene.mat(m)).and_then(|m| m.tex).and_then(|t| cx.shared.texture(t)).map(|t| (t.w, t.h)).unwrap_or((64, 64));
@@ -68,14 +59,11 @@ impl BuildTab {
         let Some((m, tx)) = self.lv.tx_clip else { self.toast("Nothing copied: Alt+click a face with Texture faces, or Copy in the Texture tab"); return };
         let s = self.sel.clone(); self.run(scene, |sc, _| ops::edit_tx(sc, &s, "paste texture", move |f| { f.tx = Tx { auto: true, ..tx }; if with_tex && m.is_some() { f.m = m; } }));
     }
-    /// Each target face takes the material and mapping of a neighbour: an unselected face of the same mesh across one of its edges,
-    /// or a face of another brush sharing an edge with it in the world (then both are made world-aligned so the texture runs on).
     fn match_neighbour(&mut self, scene: &mut BuildScene) -> Result<usize, String> {
         let (id, fs) = ops::target_faces(scene, &self.sel).ok_or("Select faces of a brush")?; let o = scene.obj(id).ok_or("no object")?; let m = &*o.mesh;
         let set: HashSet<usize> = fs.iter().copied().collect(); let et = emesh::EdgeTable::build(m);
         let mut by_edge: HashMap<emesh::Edge, [u32; 2]> = HashMap::new(); for (k, e) in et.edges.iter().enumerate() { by_edge.insert(*e, et.faces[k]); }
         let w = scene.world_of(id); let q = |p: Vec3| ((p.x * 500.0).round() as i64, (p.y * 500.0).round() as i64, (p.z * 500.0).round() as i64);
-        // world edges of every other visible mesh: edge key -> (object, face)
         let mut outside: Option<HashMap<((i64, i64, i64), (i64, i64, i64)), (ObjId, usize)>> = None;
         let mut out: Vec<(usize, Option<MatId>, Tx)> = vec![];
         for &fi in &fs { let f = &m.faces[fi]; let n = f.v.len(); let mut got = None;
@@ -89,7 +77,6 @@ impl BuildTab {
         let n = out.len(); let o = scene.obj_mut(id).unwrap(); let mm = o.mesh_mut(); for (fi, mt, tx) in out { let f = &mut mm.faces[fi]; f.tx = tx; if mt.is_some() { f.m = mt; } } scene.touch(); Ok(n)
     }
 
-    /// Texture browser header (Level): search, filter, and which materials pass. Also keeps the recent list and the use counts current.
     pub(super) fn shelf_filter_ui(&mut self, ui: &mut egui::Ui, scene: &BuildScene) {
         if let Some(a) = self.active_mat { if self.lv.recent.first() != Some(&a) { self.lv.recent.retain(|x| *x != a); self.lv.recent.insert(0, a); self.lv.recent.truncate(16); } }
         if self.lv.used.0 != scene.sgen { let mut c: HashMap<MatId, usize> = HashMap::new(); for o in scene.objects.iter().filter(|o| o.is_mesh()) { for f in &o.mesh.faces { if let Some(m) = f.m { *c.entry(m).or_default() += 1; } } } self.lv.used = (scene.sgen, c); }
@@ -103,7 +90,6 @@ impl BuildTab {
         match self.lv.tex_filter { 1 => self.lv.used.1.get(&id).copied().unwrap_or(0) > 0, 2 => self.lv.recent.contains(&id), 3 => scene.mat(id).is_some_and(|m| m.fav), _ => true }
     }
     pub(super) fn uses_of(&self, id: MatId) -> usize { self.lv.used.1.get(&id).copied().unwrap_or(0) }
-    /// Every face of the level using `from` gets `to` (TrenchBroom's Replace Texture).
     pub(super) fn replace_material(&mut self, scene: &mut BuildScene, from: MatId, to: MatId) -> usize {
         let mut n = 0; for o in scene.objects.iter_mut().filter(|o| o.is_mesh()) { if o.mesh.faces.iter().any(|f| f.m == Some(from)) { for f in o.mesh_mut().faces.iter_mut() { if f.m == Some(from) { f.m = Some(to); n += 1; } } } } scene.touch(); n
     }

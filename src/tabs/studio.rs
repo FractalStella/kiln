@@ -1,11 +1,3 @@
-//! STUDIO workspace: a voice-over booth. Pick a mic, load a script, record takes line by line (one key), cut clips out of a take (select + Enter,
-//! or auto-split at pauses), run a processing chain (noise reduction from room tone, de-ess, EQ, compression, loudness normalisation ...) on one
-//! clip or a whole batch, and export / hand clips to the DAW (audio clips) or the Tracker (sample instruments).
-//!
-//! Takes and clips are ordinary sounds of the project sound bank (`crate::sfx::bank`): a take keeps the raw recording (32-bit float WAV), a clip
-//! shares the take's audio and stores its region + effect chain as a non-destructive `Edit`. So every clip is also usable on Rig 2D / Animate
-//! timelines, shows up in the Library, and goes out with the Godot export - processed. The session (script lines, which takes belong to which
-//! line, the default chain, the room-tone noise profile) is saved in the project as `studio/session.json`.
 use super::*;
 use crate::sfx::{bank, fx::{self, Fx, FxKind}, Pcm};
 use crate::theme::{self as theme, BONE, BONE2, BONE3, DANGER, GOLD, INK0, MOSS, PANEL_BG, TEAL, WARN, WELL};
@@ -26,12 +18,10 @@ impl Default for Session { fn default() -> Self { Session { name: "Session 1".in
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Prefs { device: Option<String>, chan: usize, gain_db: f32, countdown: u32, preroll: f32, text: f32, hold: bool, auto_clip: bool, auto_next: bool, big: bool, contrast: bool, bits: u32, csv: bool,
-    /// extra recording latency (ms) the drivers do not report (USB converters ...); the DAW shifts recordings earlier by this much
     lat_ms: f32 }
 impl Default for Prefs { fn default() -> Self { Prefs { device: None, chan: 0, gain_db: 0.0, countdown: 0, preroll: 0.5, text: 30.0, hold: false, auto_clip: true, auto_next: false, big: true, contrast: false, bits: 24, csv: true, lat_ms: 0.0 } } }
 fn prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("studio.json")) }
 
-/// The Studio's microphone choice (device id, input channel, gain dB, extra latency ms), for the DAW's record-to-track.
 pub fn mic_prefs() -> (Option<String>, usize, f32, f32) { let p: Prefs = prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); (p.device, p.chan, p.gain_db, p.lat_ms) }
 #[derive(Clone, Copy, PartialEq, Eq)] enum View { Record, Clips, Bank }
 #[derive(Clone, Copy, PartialEq, Eq)] enum ChainFor { Session, Clip }
@@ -45,7 +35,6 @@ pub struct Studio {
     meter: Meter, script_edit: Option<String>, filter: String, folder: Option<String>, all_sounds: bool,
     stats: HashMap<u32, (bank::Edit, fx::Stats)>, bypass: bool, play_tag: u64, play_rate: f32, play_off: f32,
     bank_ed: crate::sfx::ui::Editor, status: String, export_ids: Vec<u32>, tpl: String, tag_buf: String, folder_buf: String, confirm_del: Option<Vec<u32>>,
-    /// the Effects side panel is shown; the export sheet is open and what it exports (0 selected, 1 this session, 2 every clip)
     show_fx: bool, export_open: bool, export_scope: u8,
 }
 
@@ -55,7 +44,6 @@ fn fill(tpl: &str, who: &str, line: Option<usize>, n: usize, take: usize, sessio
         .replace("{take}", &take.to_string()).replace("{session}", session).replace("{text}", &words.join("_"));
     let s = s.trim().to_string(); if s.is_empty() { "clip".into() } else { s }
 }
-/// `WHO: text` lines (name up to 32 chars before a colon, no sentence punctuation) or plain lines; `#` comments and blank lines are skipped.
 fn parse_script(t: &str) -> Vec<(String, String)> {
     t.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| {
         let split = l.find(':').or_else(|| l.find('\t')).filter(|&i| i > 0 && i <= 32 && !l[..i].contains(['.', '!', '?', ',', '"']));
@@ -84,13 +72,11 @@ impl Studio {
     }
     fn folder_root(&self) -> String { format!("Studio/{}", self.s.name.trim()) }
     fn line_of_take(&self, take: u32) -> Option<usize> { self.s.lines.iter().position(|l| l.takes.contains(&take)) }
-    /// Line index a sound (take or clip cut from a take) belongs to.
     fn line_of(&self, id: u32) -> Option<usize> {
         let b = bank(); let key = b.get(id)?.key.clone();
         let takes: Vec<(usize, String)> = self.s.lines.iter().enumerate().flat_map(|(i, l)| l.takes.iter().filter_map(|t| b.get(*t).map(|s| (i, s.key.clone()))).collect::<Vec<_>>()).collect();
         takes.into_iter().find(|(_, k)| *k == key).map(|(i, _)| i)
     }
-    /// Clips (bank sounds tagged `clip`) that share this take's audio, as (id, start, end, name, starred).
     fn clips_of(&self, take: u32) -> Vec<(u32, f32, f32, String, bool)> {
         let mut b = bank(); let Some(key) = b.get(take).map(|s| s.key.clone()) else { return vec![] }; let len = b.source(take).map_or(0.0, |p| p.secs());
         b.sounds.iter().filter(|s| s.id != take && s.key == key && has_tag(s, "clip")).map(|s| (s.id, s.edit.start, if s.edit.end > 0.0 { s.edit.end } else { len }, s.name.clone(), s.star)).collect()
@@ -100,7 +86,6 @@ impl Studio {
         b.sounds.iter().filter(|s| (self.all_sounds || has_tag(s, "clip")) && self.folder.as_ref().is_none_or(|f| s.folder == *f || s.folder.starts_with(&format!("{f}/")))
             && (q.is_empty() || s.name.to_lowercase().contains(&q) || s.tags.iter().any(|t| t.to_lowercase().contains(&q)) || s.note.to_lowercase().contains(&q))).map(|s| s.id).collect()
     }
-    /// The session chain as it is put on a new clip (the room-tone profile filled into noise reduction).
     fn new_chain(&self) -> Vec<Fx> { let mut c = self.s.chain.clone(); for f in c.iter_mut() { if f.kind == FxKind::Denoise && f.profile.is_empty() && self.s.noise.len() == fx::BINS { f.profile = self.s.noise.clone(); } } c }
     fn make_clip(&mut self, take: u32, a: f32, b: f32) -> Option<u32> {
         let li = self.line_of_take(take); let (who, text) = li.and_then(|i| self.s.lines.get(i)).map_or((String::new(), String::new()), |l| (l.who.clone(), l.text.clone()));
@@ -117,7 +102,6 @@ impl Studio {
         if regions.is_empty() { self.status = "No speech found in this take (all below the silence threshold)".into(); return; }
         let n = regions.len(); for (a, b) in regions { self.make_clip(take, a, b); } self.status = format!("Cut {n} clip{} at the pauses", if n == 1 { "" } else { "s" });
     }
-    // ------------------------------------------------------------ recording
     fn arm(&mut self, what: RecFor) {
         if self.rec.is_none() { self.open_mic(); } if self.rec.is_none() { self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default()); return; }
         crate::sfx::play::stop(); self.rec_for = Some(what);
@@ -125,7 +109,6 @@ impl Studio {
     }
     fn begin(&mut self) { self.count_until = None; if let Some(r) = &self.rec { if self.rec_for == Some(RecFor::RoomTone) { let _ = r.stop(); } r.start(); self.rec_at = Some(Instant::now()); } }
     fn recording(&self) -> bool { self.rec.as_ref().is_some_and(|r| r.recording()) || self.count_until.is_some() }
-    /// Stop the take; `keep` false throws it away (Esc).
     fn finish(&mut self, keep: bool) {
         self.count_until = None; let what = self.rec_for.take(); self.rec_at = None;
         let Some(r) = &self.rec else { return }; let data = r.stop(); let rate = r.rate as f32; if !keep || data.len() < (rate * 0.1) as usize { self.status = if keep { "Take too short - nothing kept".into() } else { "Take discarded".into() }; return; }
@@ -146,14 +129,12 @@ impl Studio {
                 self.s.free.push(id); self.take = Some(id); if self.prefs.auto_clip { self.make_clip(id, 0.0, 0.0); } self.status = format!("Take {k} kept"); }
         }
     }
-    // ------------------------------------------------------------ playback
     fn play(&mut self, p: Arc<Pcm>, off: f32) { crate::sfx::play::stop(); self.play_tag += 1; self.play_rate = p.rate; self.play_off = off; crate::sfx::play::pcm(p, 1.0, 0.0, self.play_tag); }
     fn playhead(&self) -> Option<f32> { crate::sfx::play::position(self.play_tag, self.play_rate).map(|t| t + self.play_off) }
     fn play_sound(&mut self, id: u32) {
         let raw = self.bypass; let p = { let mut b = bank(); if raw { let (st, en) = b.get(id).map_or((0.0, 0.0), |s| (s.edit.start, s.edit.end)); b.source(id).map(|src| (slice(&src, st, en), st)) } else { b.rendered(id).map(|p| (p, -1e6)) } };
         if let Some((p, off)) = p { self.play(p, off); }
     }
-    /// Space: the selection of the take (processed with the session chain unless bypassed), else the picked clip, else the whole take.
     fn play_toggle(&mut self) {
         if self.playhead().is_some() { crate::sfx::play::stop(); self.play_tag += 1; return; }
         if let (Some(t), Some((a, b))) = (self.take, self.wave.sel_sorted()) {
@@ -164,7 +145,6 @@ impl Studio {
         if let Some(c) = self.focus { self.play_sound(c); return; }
         if let Some(t) = self.take { let p = bank().source(t); if let Some(p) = p { let at = self.wave.cursor; let p2 = slice(&p, at, 0.0); self.play(p2, at); } }
     }
-    /// What Space previews on a raw selection: the picked clip's chain when editing a clip, else the session chain (no Trim, so the playhead lines up).
     fn preview_chain(&self) -> Vec<Fx> {
         let c = match (self.chain_for, self.focus) { (ChainFor::Clip, Some(id)) => bank().get(id).map(|s| s.edit.fx.clone()).unwrap_or_default(), _ => self.new_chain() };
         c.into_iter().filter(|f| f.kind != FxKind::Trim).collect()
@@ -186,7 +166,7 @@ impl Studio {
     fn set_script(&mut self, text: &str) {
         let parsed = parse_script(text); let mut old = std::mem::take(&mut self.s.lines); let mut lines = vec![];
         for (who, t) in parsed { if let Some(i) = old.iter().position(|l| l.text == t && l.who == who) { lines.push(old.remove(i)); } else { lines.push(Line { id: self.s.next_id, who, text: t, ..Default::default() }); self.s.next_id += 1; } }
-        for l in old { self.s.free.extend(l.takes); }   // takes of removed lines are kept as free takes
+        for l in old { self.s.free.extend(l.takes); }
         self.s.lines = lines; self.s.cur = self.s.cur.min(self.s.lines.len().saturating_sub(1)); self.status = format!("Script: {} lines", self.s.lines.len());
     }
     fn send(&mut self, ids: Vec<u32>, to: &str) {
@@ -209,7 +189,6 @@ impl Studio {
 }
 fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> { let n = src.data.len(); let i = ((a.max(0.0) * src.rate) as usize).min(n); let j = if b > a { ((b * src.rate) as usize).clamp(i, n) } else { n }; Arc::new(Pcm { data: src.data[i..j].to_vec(), rate: src.rate }) }
 
-// ================================================================ UI
 fn big(t: &str, size: f32) -> RichText { RichText::new(t).size(size).strong() }
 fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click()); let p = ui.painter_at(rect); p.rect_filled(rect, 3.0, WELL);
@@ -228,7 +207,6 @@ fn level_words(pk_db: f32, clipped: bool) -> (&'static str, Color32) {
 
 impl Studio {
     fn mic_name(&self) -> String { self.rec.as_ref().map(|r| r.name.clone()).or_else(|| self.prefs.device.as_ref().and_then(|d| self.inputs.iter().find(|i| &i.id == d).map(|i| i.name.clone()))).unwrap_or_else(|| "System default".into()) }
-    /// Top bar: Record / Clips / Sound bank and (Record) the microphone on the left, the take clock in the middle, Export right-most.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         if !self.listed { self.inputs = rec::list_inputs(); self.listed = true; }
         let mut v = self.view; let mut pick: Option<Option<String>> = None; let mut chan = self.prefs.chan;
@@ -256,7 +234,6 @@ impl Studio {
         if let Some(d) = pick { self.prefs.device = d; self.prefs.chan = 0; self.open_mic(); }
         if chan != self.prefs.chan { self.prefs.chan = chan; if let Some(r) = &self.rec { r.set_chan(chan); } }
     }
-    /// The ⋯ menu: rarely changed microphone, recording and display settings.
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
         if ui.button("Look for new microphones").on_hover_text("After plugging one in").clicked() { self.inputs = rec::list_inputs(); }
@@ -336,7 +313,6 @@ impl Studio {
         });
     }
 
-    /// The record row, centred: previous line, the big record button, next line; under it what R does right now.
     fn transport(&mut self, ui: &mut egui::Ui) {
         let recording = self.recording(); let has_lines = !self.s.lines.is_empty(); let d = 64.0;
         let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), d)); let c = row.center();
@@ -358,7 +334,6 @@ impl Studio {
         ui.vertical_centered(|ui| ui.label(RichText::new(hint.0).color(hint.1)));
     }
 
-    /// Input strip: level meter, what the level means, gain, room tone.
     fn input_strip(&mut self, ui: &mut egui::Ui) {
         egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
             let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
@@ -393,7 +368,6 @@ impl Studio {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { kit::toggle(ui, &mut self.bypass, "Bypass FX", "B - listen to the raw recording instead of the processed clip (A/B)"); });
         });
         ui.add_space(4.0);
-        // live waveform while recording
         if let Some(r) = self.rec.as_ref().filter(|r| r.recording()) {
             let tail = r.tail((r.rate as usize) * 8); let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 6.0, WELL);
             let w = rect.width() as usize; let per = (r.rate as usize * 8 / w.max(1)).max(1); let off = (r.rate as usize * 8).saturating_sub(tail.len()); let hh = rect.height() * 0.45;
@@ -466,7 +440,6 @@ impl Studio {
             if ui.button("Apply to every clip of this session").clicked() { let root = self.folder_root(); let c = if self.chain_for == ChainFor::Session { self.new_chain() } else { chain.clone() }; let mut b = bank(); let mut k = 0;
                 for s in b.sounds.iter_mut() { if has_tag(s, "clip") && s.folder.starts_with(&root) { s.edit.fx = c.clone(); k += 1; } } b.rev += 1; drop(b); self.status = format!("Processed {k} clips"); }
         });
-        // level report of the picked clip
         if let Some(id) = self.focus { if let Some(st) = self.stats_of(id) { ui.separator(); let name = bank().get(id).map(|s| s.name.clone()).unwrap_or_default();
             ui.label(RichText::new(format!("LEVELS - {name}")).strong());
             egui::Grid::new("st_stats").num_columns(2).show(ui, |ui| {
@@ -514,7 +487,6 @@ impl Studio {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
             });
             ui.add_space(4.0);
-            // selection action bar (Finder / Photos style): only what applies to the selected clips
             egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(BONE3)); return; }
@@ -566,7 +538,6 @@ impl Studio {
         });
     }
 
-    /// Everything about exporting, behind the one Export button: which clips, the WAV format, the script sheet.
     fn export_window(&mut self, ctx: &egui::Context) {
         if !self.export_open { return; }
         let session: Vec<u32> = { let root = self.folder_root(); let b = bank(); b.sounds.iter().filter(|s| has_tag(s, "clip") && (s.folder == root || s.folder.starts_with(&format!("{root}/")))).map(|s| s.id).collect() };
@@ -667,7 +638,6 @@ impl Tab for Studio {
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; true }
     fn revision(&self) -> Option<u64> { let j = serde_json::to_vec(&self.s).unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for b in j { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } Some(h) }
-    /// Sample session for the windowless screenshots: a short script, two synthetic takes and a clip.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         self.set_script("NARRATOR: Long ago, the forge went cold.\nMIRA: Who's there? Show yourself!\nGUARD: Halt. State your business at the gate.\nMIRA: I'm here to see the smith.");
         let rate = 48000.0f32; let voice = |seed: usize| -> Vec<f32> { (0..(rate as usize * 4)).map(|i| { let t = i as f32 / rate; let word = ((t * 3.1 + seed as f32).sin().abs()) * if (t % 1.3) < 1.0 { 1.0 } else { 0.03 }; (t * 180.0 * std::f32::consts::TAU).sin() * 0.45 * word + ((i * 7919 + seed) % 1000) as f32 / 1000.0 * 0.01 }).collect() };

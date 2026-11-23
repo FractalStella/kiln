@@ -1,4 +1,3 @@
-//! Boolean operations on meshes with a BSP tree (same scheme as csg.js). Faces away from the cutter are passed through untouched.
 use super::emesh::*;
 use glam::{DVec3, Mat4, Vec3};
 use std::collections::HashMap;
@@ -20,7 +19,6 @@ impl Poly {
 }
 fn flip_all(p: Vec<Poly>) -> Vec<Poly> { p.into_iter().map(Poly::flip).collect() }
 
-/// Sort a polygon by a plane; a polygon lying in the plane goes to `front` or `back` by the way it faces.
 fn split(n: DVec3, w: f64, p: Poly, front: &mut Vec<Poly>, back: &mut Vec<Poly>) {
     let d: Vec<f64> = p.v.iter().map(|x| n.dot(x.p) - w).collect();
     let (any_f, any_b) = (d.iter().any(|x| *x > EPS), d.iter().any(|x| *x < -EPS));
@@ -46,7 +44,6 @@ impl Node {
         if polys.is_empty() { return; }
         let (pn, pw) = *self.plane.get_or_insert_with(|| { let m = &polys[polys.len() / 2]; (m.n, m.w) });
         let (mut f, mut b) = (vec![], vec![]);
-        // polygons in this node's own plane add nothing further down
         for p in polys { let flat = p.v.iter().all(|x| (pn.dot(x.p) - pw).abs() <= EPS); if !flat { split(pn, pw, p, &mut f, &mut b); } }
         if !f.is_empty() { self.front.get_or_insert_with(Default::default).add(f); }
         if !b.is_empty() { self.back.get_or_insert_with(Default::default).add(b); }
@@ -56,7 +53,6 @@ impl Node {
         if let Some(n) = &mut self.front { n.invert(); } if let Some(n) = &mut self.back { n.invert(); }
         std::mem::swap(&mut self.front, &mut self.back);
     }
-    /// Keep what is outside this solid.
     fn clip(&self, polys: Vec<Poly>) -> Vec<Poly> {
         let Some((pn, pw)) = self.plane else { return polys };
         let (mut f, mut b) = (vec![], vec![]); for p in polys { split(pn, pw, p, &mut f, &mut b); }
@@ -80,7 +76,6 @@ fn convex_flat(v: &[Vx]) -> bool {
     if v.len() == 3 { return true; } let l = v.len(); let mut n = DVec3::ZERO; for i in 0..l { n += v[i].p.cross(v[(i + 1) % l].p); } if n.length() < 1e-12 { return false; } let n = n.normalize();
     (0..l).all(|i| { let (a, b, c) = (v[i].p, v[(i + 1) % l].p, v[(i + 2) % l].p); (a - v[0].p).dot(n).abs() < 1e-4 && (b - a).cross(c - b).dot(n) >= -1e-9 })
 }
-/// A closed surface (every edge on exactly two faces) with outward normals encloses a solid.
 fn is_solid(m: &EMesh) -> bool {
     let mut e: HashMap<Edge, u32> = HashMap::new(); for f in &m.faces { let l = f.v.len(); for i in 0..l { *e.entry(edge_key(f.v[i], f.v[(i + 1) % l])).or_insert(0) += 1; } }
     if e.values().any(|c| *c != 2) { return false; }
@@ -93,8 +88,6 @@ fn to_mesh(polys: Vec<Poly>) -> EMesh {
     merge_verts(&mut m, 1e-4, None); m
 }
 
-/// `to_local` takes the cutter into the target's local space. A target that is not solid (a plane, a room) can only be subtracted from:
-/// it gets an opening, with no walls because it has no thickness.
 pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> Result<EMesh, String> {
     if target.tri_count() + cutter.tri_count() > 400_000 { return Err("Too many triangles for a boolean (limit 400,000)".into()); }
     if !is_solid(cutter) { return Err("The cutter must be a closed mesh with outward normals: planes and rooms cannot cut".into()); }
@@ -104,7 +97,6 @@ pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> Re
     let (mut a_in, mut a_out) = (vec![], vec![]);
     for p in &ap { let (mn, mx) = p.bounds(); if mn.cmple(bmx + EPS).all() && mx.cmpge(bmn - EPS).all() { a_in.push(p.clone()); } else { a_out.push(p.clone()); } }
     if a_in.is_empty() { return Err("These objects do not overlap: move the cutter into the target".into()); }
-    // the trees can be as deep as the mesh has faces: use a thread with room for that (stack pages are only committed when touched)
     let polys = std::thread::scope(|s| std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(s, move || {
         let bt = Node::build(bp.clone());
         if !solid { let mut r = bt.clip(a_in); r.extend(a_out); return r; }

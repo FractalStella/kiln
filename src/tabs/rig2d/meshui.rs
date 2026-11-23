@@ -1,4 +1,3 @@
-//! Mesh tool (vertex drag with soft-select falloff), the mesh inspector (grid / tight contour regeneration), and the weight brush with its heat-map.
 use super::*;
 use crate::theme;
 
@@ -6,13 +5,11 @@ use crate::theme;
 pub struct MeshUi { pub hover: Option<usize>, pub active: Option<usize> }
 pub struct MDrag { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, jinv: Vec<[f32; 4]>, animate: bool, vert: usize }
 pub const CURVES: [&str; 3] = ["smooth", "linear", "sharp"];
-/// Soft-select / brush falloff: `x` = distance / radius; 1 at the centre, 0 at and beyond the rim.
 pub fn falloff(curve: u8, x: f32) -> f32 { let s = (1.0 - x).clamp(0.0, 1.0); match curve { 1 => s, 2 => s * s * s, _ => s * s * (3.0 - 2.0 * s) } }
 fn inv2(m: [f32; 4]) -> [f32; 4] { let det = m[0] * m[3] - m[1] * m[2]; let det = if det.abs() < 1e-9 { 1e-9 } else { det }; [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det] }
 fn lerp_col(a: Color32, b: Color32, t: f32) -> Color32 { let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t) as u8; Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b())) }
 
 impl Rig2d {
-    // ------------------------------------------------------------ mesh tool
     pub(super) fn nearest_vert(&self, origin: Pos2, p: Pos2, id: Id) -> Option<usize> {
         let (_, v) = self.layer_world.iter().find(|(i, _)| *i == id)?; let (mut best, mut bd) = (None, 14.0f32);
         for (k, q) in v.iter().enumerate() { let d = (self.w2s(origin, *q) - p).length(); if d < bd { bd = d; best = Some(k); } } best
@@ -29,7 +26,6 @@ impl Rig2d {
         let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
         let wts: Vec<f32> = (0..n).map(|k| if k == best { 1.0 } else if soft > 0.0 { falloff(curve, ((v[k][0] - v[best][0]).hypot(v[k][1] - v[best][1])) * zoom / soft) } else { 0.0 }).collect();
         let base: Vec<f32> = if animate { self.cur_anim().and_then(|a| a.nodes.get(&id)).and_then(|t| sample_vec(&t.ffd, self.t, n * 2)).unwrap_or_else(|| vec![0.0; n * 2]) } else { doc.layer(id).map(|l| if l.mesh.off.len() == n * 2 { l.mesh.off.clone() } else { vec![0.0; n * 2] }).unwrap_or_default() };
-        // world delta -> local delta: per-vertex inverse of d(world)/d(local), which includes the skin when the layer is bound
         let jinv = jacobians(doc, pose, id, n);
         if animate { self.ensure_anim(); }
         self.x.mesh.active = Some(best);
@@ -40,7 +36,6 @@ impl Rig2d {
         for (i, k) in m.wts.iter().enumerate() { if *k != 0.0 { let j = m.jinv.get(i).copied().unwrap_or([1.0, 0.0, 0.0, 1.0]); v[i * 2] += (j[0] * dx + j[2] * dy) * k; v[i * 2 + 1] += (j[1] * dx + j[3] * dy) * k; } }
         let (time, aid, rest0) = (self.t, self.anim, self.qa.rest_key);
         if let Some(doc) = self.doc.as_mut() { if m.animate { if let Some(a) = aid.and_then(|aid| doc.anims.iter_mut().find(|a| a.id == aid)) { let tr = &mut a.nodes.entry(m.node).or_default().ffd;
-            // "Rest at 0": the first deform key later than 0 s also keys the Setup shape (no offset) at 0 s
             if rest0 && time > 1e-4 && tr.is_empty() { set_vkey(tr, 0.0, vec![0.0; v.len()]); }
             set_vkey(tr, time, v); } } else if let Some(l) = doc.layer_mut(m.node) { l.mesh.off = v; } }
         bump_rev(); self.dirty = true;
@@ -52,13 +47,11 @@ impl Rig2d {
         let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == id) else { return }; let Some(l) = doc.layer(id) else { return };
         let mesh_tool = self.tool == Tool::Mesh; if !(self.show_mesh || mesh_tool) { return; }
         let s: Vec<Pos2> = v.iter().map(|q| self.w2s(origin, *q)).collect(); let tris = l.tris();
-        // wire: every edge once; boundary edges (used by one triangle) in the accent colour
         let mut edges: HashMap<(u32, u32), u8> = HashMap::new();
         for t in tris.chunks_exact(3) { for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] { *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1; } }
         let wire = Stroke::new(1.0, theme::TEAL.gamma_multiply(0.62)); let edge = Stroke::new(1.5, theme::EMBER);
         for ((a, b), n) in &edges { if *a as usize >= s.len() || *b as usize >= s.len() { continue; } painter.line_segment([s[*a as usize], s[*b as usize]], if *n == 1 { edge } else { wire }); }
         if !mesh_tool { return; }
-        // active vertex: the one being dragged, else the hovered one
         let hover_v = hover.and_then(|p| self.nearest_vert(origin, p, id));
         let active = if matches!(self.drag, Some(Drag::Mesh(_))) { self.x.mesh.active } else { hover_v };
         let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
@@ -73,8 +66,6 @@ impl Rig2d {
         painter.text(painter.clip_rect().left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, format!("Mesh · {} · {} vertices, {} triangles · {}", if self.mode == Mode::Animate { "Animate: drags key a deform" } else { "Setup: drags reshape the rest mesh" }, s.len(), tris.len() / 3, if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }), egui::FontId::proportional(12.0), theme::EMBER_HI);
     }
 
-    // ------------------------------------------------------------ weight brush
-    /// Make the weights tool usable the moment it is picked: choose a paint bone and skin the layer to every bone when it has no skin yet.
     pub(super) fn weights_prepare(&mut self) {
         if self.tool != Tool::Weights { return; } let Sel::Node(id) = self.sel else { return };
         let Some(doc) = &self.doc else { return }; if doc.layer(id).is_none() || doc.bones.is_empty() { return; }
@@ -82,7 +73,6 @@ impl Rig2d {
         let last: Vec<u32> = self.qa.last_bones.iter().copied().filter(|b| ids.contains(b)).collect();
         if let Some(b) = last.first().filter(|b| doc.layer(id).is_some_and(|l| l.bind.is_none()) && self.wp_bone != Some(**b)) { self.wp_bone = Some(*b); }
         if self.wp_bone.map_or(true, |b| !ids.contains(&b)) {
-            // start with the bone closest to the layer (not simply the first bone)
             let c = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| { let n = v.len().max(1) as f32; [v.iter().map(|p| p[0]).sum::<f32>() / n, v.iter().map(|p| p[1]).sum::<f32>() / n] });
             let near = c.and_then(|c| ids.iter().copied().filter_map(|b| self.bone_ends(b).map(|(h, t, _)| (b, ((h[0] + t[0]) / 2.0 - c[0]).hypot((h[1] + t[1]) / 2.0 - c[1])))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0));
             self.wp_bone = Some(near.unwrap_or(ids[0])); }
@@ -105,12 +95,11 @@ impl Rig2d {
         if let Some((h, t, _)) = self.bone_ends(bone) { let (a, b) = (self.w2s(origin, h), self.w2s(origin, t)); painter.line_segment([a, b], Stroke::new(7.0, Color32::from_rgba_unmultiplied(255, 214, 80, 200))); painter.circle_filled(a, 5.0, Color32::WHITE); }
         hint(&format!("Weights · painting '{name}' (highlighted) · click another bone to paint it · {} · radius {:.0}px, strength {:.2} · blue = 0, red = 1", { let m = if (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2 { 1 - self.wp_mode } else { self.wp_mode }; ["add", "subtract", "smooth"][m as usize % 3] }, self.wp_radius, self.wp_strength));
     }
-    /// One brush dab on the selected layer's skin weights (add / subtract / smooth for `wp_bone`); screen-space radius.
     pub(super) fn paint_weights(&mut self, origin: Pos2, p: Pos2) {
         let (Sel::Node(id), Some(bone)) = (self.sel, self.wp_bone) else { return };
         let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()) else { return };
         let screen: Vec<Pos2> = verts.iter().map(|q| self.w2s(origin, *q)).collect();
-        let inv = (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2;   // Ctrl: the opposite of the picked mode (add <-> remove)
+        let inv = (self.multi.mods.ctrl || self.multi.mods.command) && self.wp_mode < 2;
         let (r, strength, mode, curve, cap) = (self.wp_radius.max(2.0), self.wp_strength, if inv { 1 - self.wp_mode } else { self.wp_mode }, self.x.soft_curve, self.qa.wp_cap.clamp(0.01, 1.0));
         let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { return };
         let mut adj: Vec<Vec<usize>> = vec![vec![]; verts.len()];
@@ -123,7 +112,6 @@ impl Rig2d {
         for v in 0..verts.len() {
             let dist = (screen[v] - p).length(); if dist >= r { continue; }
             let f = falloff(curve, dist / r) * strength; let mut d = dense(v);
-            // weights may sum to less than 1 (the rest of the vertex stays in its rest position), so add / subtract trade weight with the other bones instead of renormalising (renormalising pinned a lone bone at 1)
             let others: f32 = d.iter().enumerate().filter(|(k, _)| *k != slot).map(|(_, w)| *w).sum();
             match mode {
                 0 => { let new = (d[slot] + f).min(cap).max(d[slot]); let room = 1.0 - new; if others > room && others > 0.0 { let k = room / others; for (j, w) in d.iter_mut().enumerate() { if j != slot { *w *= k; } } } d[slot] = new; }
@@ -132,13 +120,12 @@ impl Rig2d {
                     let k = (f * 2.0).min(1.0); for (x, a) in d.iter_mut().zip(avg) { *x += (a - *x) * k; } }
             }
             let mut order: Vec<usize> = (0..nb).collect(); order.sort_by(|a, b| d[*b].partial_cmp(&d[*a]).unwrap_or(std::cmp::Ordering::Equal)); order.truncate(4);
-            let ts: f32 = order.iter().map(|k| d[*k]).sum::<f32>().max(1.0);   // only scale down when the kept four exceed 1
+            let ts: f32 = order.iter().map(|k| d[*k]).sum::<f32>().max(1.0);
             for k in 0..4 { if k < order.len() && d[order[k]] > 0.0 { bind.idx[v * 4 + k] = order[k] as u8; bind.wt[v * 4 + k] = d[order[k]] / ts; } else { bind.idx[v * 4 + k] = 0; bind.wt[v * 4 + k] = 0.0; } }
         }
         bump_rev(); self.dirty = true;
     }
 
-    // ------------------------------------------------------------ inspector
     fn mesh_apply(&mut self, id: Id, tight: bool) {
         let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return }; let Some(l) = doc.layer(id) else { return };
         let (m, w, h) = (l.mesh.clone(), l.w, l.h); let bound: Option<Vec<u32>> = l.bind.as_ref().map(|b| b.bones.clone());
@@ -147,7 +134,6 @@ impl Rig2d {
             if let Some(b) = bound { doc.auto_bind(id, &b, 2.0); } self.status = format!("Grid mesh {c}x{r}"); }
         bump_rev(); self.dirty = true; self.commit();
     }
-    /// Mesh section of a layer: Grid / Fitted, one Detail slider (the rest under Advanced), reset, shading. Tool settings (soft radius, falloff) live in the Mesh tool's options bar.
     pub(super) fn mesh_section(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(l) = self.doc.as_ref().and_then(|d| d.layer(id)) else { return };
         let (mut cols, mut rows_n, contour, nv, nt, mut detail, mut density, mut margin, lw, lh, shaped) = (l.mesh.cols, l.mesh.rows, l.mesh.is_contour(), l.mesh.n_verts(), l.tris().len() / 3, l.mesh.detail, l.mesh.density, l.mesh.margin, l.w, l.h, !l.mesh.off.is_empty());
@@ -159,7 +145,6 @@ impl Rig2d {
         });
         let set = |me: &mut Self, f: &dyn Fn(&mut Mesh)| { if let Some(l) = me.doc.as_mut().and_then(|d| d.layer_mut(id)) { f(&mut l.mesh); } };
         if contour {
-            // Detail 0..100: maps onto the outline tolerance (log scale, 24 px .. 0.5 px)
             let mut pct = ((24.0f32 / detail.clamp(0.5, 24.0)).ln() / 48.0f32.ln() * 100.0).clamp(0.0, 100.0);
             let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).text("Detail").suffix("%")).on_hover_text("How closely the mesh follows the outline: more detail = more points, smoother bends");
             if r.changed() { detail = 24.0 / 48.0f32.powf(pct / 100.0); set(self, &|m| m.detail = detail); } if r.drag_stopped() || r.lost_focus() { self.mesh_apply(id, true); }
@@ -185,7 +170,6 @@ impl Rig2d {
         });
         self.shade_ui(ui, id);
     }
-    /// Mesh tool options bar: soft-select radius and falloff.
     pub(super) fn mesh_options(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| { ui.strong("Mesh"); ui.separator();
             ui.label("Soft radius").on_hover_text("Points within this many screen pixels follow the dragged one; 0 = move a single point"); ui.add(crate::theme::slider(&mut self.soft, 0.0..=400.0).suffix(" px"));
@@ -195,7 +179,6 @@ impl Rig2d {
             ui.separator(); ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
         });
     }
-    /// Weights tool options bar: paint bone, add / subtract / smooth, radius, strength, bend preview.
     pub(super) fn weights_options(&mut self, ui: &mut egui::Ui) {
         let bones: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
@@ -212,7 +195,6 @@ impl Rig2d {
         });
     }
 }
-/// per-vertex inverse of d(world)/d(local) for a layer in the current pose (2x2, column major [a b c d])
 fn jacobians(doc: &Doc, pose: &Pose, id: Id, n: usize) -> Vec<[f32; 4]> {
     let lin = |m: &Aff| [m[0], m[1], m[2], m[3]]; let mul2 = |a: [f32; 4], b: [f32; 4]| [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3]];
     if !doc.is_bound(id) { let j = inv2(lin(&pose.nodes[id].world)); return vec![j; n]; }

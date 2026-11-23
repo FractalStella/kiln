@@ -1,5 +1,3 @@
-//! The spinning 3D tile preview (port of make3D in js/patterns_ui.js): a cube textured with the tile, repeat sampling, nearest / linear filter,
-//! animated textures supported (the node graph is baked into a small tile every frame). One offscreen wgpu pass per frame, ray/box analytic - no vertex buffers.
 use super::{anim::Graph, lab::{AnimDraw, Lab, LabTex, FMT}, ui::ACCENT};
 use eframe::{egui, egui_wgpu::RenderState, wgpu::{self, util::DeviceExt}};
 use egui::{pos2, vec2, Color32};
@@ -33,11 +31,9 @@ fn mk(lab: &Lab) -> Pipe {
 }
 fn norm(v: [f32; 3]) -> [f32; 3] { let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9); [v[0] / l, v[1] / l, v[2] / l] }
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-/// Camera (as in the web preview: eye (2.3, 1.6, 2.9) -> origin, fov 40) expressed in the cube's own space for the given yaw / pitch.
 pub fn camera_in_cube_space(yaw: f32, pitch: f32, aspect: f32) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {
     let eye = [1.95f32, 1.35, 2.45]; let f = norm([-eye[0], -eye[1], -eye[2]]); let r = norm(cross(f, [0.0, 1.0, 0.0])); let u = cross(r, f);
     let th = (20.0f32).to_radians().tan();
-    // cube world rotation R = Ry(yaw) * Rx(pitch); camera vectors get R^-1 = Rx(-pitch) * Ry(-yaw)
     let rot = |v: [f32; 3]| { let (sy, cy) = (-yaw).sin_cos(); let a = [cy * v[0] + sy * v[2], v[1], -sy * v[0] + cy * v[2]]; let (sx, cx) = (-pitch).sin_cos(); [a[0], cx * a[1] - sx * a[2], sx * a[1] + cx * a[2]] };
     (rot(eye), rot(f), rot([r[0] * th * aspect, r[1] * th * aspect, r[2] * th * aspect]), rot([u[0] * th, u[1] * th, u[2] * th]))
 }
@@ -56,7 +52,6 @@ impl CubePreview {
             if let Some(old) = self.id.take() { r.free_texture(&old); }
             self.id = Some(r.register_native_texture(&lab.gpu.device, &t.view, wgpu::FilterMode::Linear)); self.tgt = Some(t);
         }
-        // animated texture: bake the current frame of the graph into a small raw tile and put that on the cube
         let animated = graph.is_some_and(|g| g.compile().is_some());
         if animated {
             let s = src.w.min(src.h).clamp(16, 256);
@@ -81,14 +76,12 @@ impl CubePreview {
         ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
         resp
     }
-    /// Cube + its controls as a labelled column of width `w` (drag the cube to rotate it).
     pub fn column(&mut self, ui: &mut egui::Ui, rs: &RenderState, lab: &Lab, src: &LabTex, graph: Option<&Graph>, t: f32, o: &mut CubeOpts, w: f32) {
         ui.vertical(|ui| { ui.set_width(w); ui.weak("3D CUBE - drag to rotate"); o.t = t; self.show(ui, rs, lab, src, o, graph, w); cube_controls(ui, o); });
     }
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
 }
 
-/// Small control strip shared by GENERATE and PATTERNS: repeat count, filter, spin.
 pub fn cube_controls(ui: &mut egui::Ui, o: &mut CubeOpts) {
     ui.horizontal(|ui| {
         ui.label("repeat");

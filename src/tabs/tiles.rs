@@ -1,40 +1,32 @@
-//! Tiles: 2D tile maps, in the style of Tiled or LDtk, with a tileset painter in the style of Pyxel Edit. Tilesets come from PNG
-//! sheets or are drawn here (blank, or laid out as 16-tile / 47-tile terrain templates); "Draw tiles" paints their pixels in a zoomed
-//! tile with its 3×3 surroundings (seam check) or straight on the map, and every use of a tile updates live. Maps have layers; paint
-//! with a brush (one tile or a stamp of several), erase, fill, draw rectangles, pick. Tiles can be marked solid for collisions.
-//! Exports a PNG of the map, JSON, CSV per layer, or a Godot scene with TileMapLayer nodes and a TileSet (terrain sets included).
 use crate::{tabs::{fd, mailbox, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Tileset { name: String, w: u32, h: u32, tile: u32, spacing: u32, solid: Vec<u32>, /** 0 none, 1 Terrain 16 (corners), 2 Blob 47 */ template: u8 }
+struct Tileset { name: String, w: u32, h: u32, tile: u32, spacing: u32, solid: Vec<u32>,  template: u8 }
 impl Default for Tileset { fn default() -> Self { Tileset { name: "Tiles".into(), w: 0, h: 0, tile: 16, spacing: 0, solid: vec![], template: 0 } } }
 impl Tileset {
     fn cols(&self) -> u32 { ((self.w + self.spacing) / (self.tile + self.spacing).max(1)).max(1) }
     fn rows(&self) -> u32 { ((self.h + self.spacing) / (self.tile + self.spacing).max(1)).max(1) }
-    /// Pixel rectangle of tile `i` in the sheet.
     fn src(&self, i: u32) -> (u32, u32) { let c = self.cols(); ((i % c) * (self.tile + self.spacing), (i / c) * (self.tile + self.spacing)) }
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Layer { name: String, visible: bool, opacity: f32, /** -1 empty, else tileset << 16 | tile */ cells: Vec<i32> }
+struct Layer { name: String, visible: bool, opacity: f32,  cells: Vec<i32> }
 impl Default for Layer { fn default() -> Self { Layer { name: "Ground".into(), visible: true, opacity: 1.0, cells: vec![] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Map { w: u32, h: u32, sets: Vec<Tileset>, layers: Vec<Layer>, /** colours for drawing tiles */ palette: Vec<[u8; 4]> }
+struct Map { w: u32, h: u32, sets: Vec<Tileset>, layers: Vec<Layer>,  palette: Vec<[u8; 4]> }
 impl Default for Map { fn default() -> Self { Map { w: 40, h: 24, sets: vec![], layers: vec![Layer { cells: vec![-1; 40 * 24], ..Layer::default() }], palette: PALETTES[0].1.iter().map(|c| [c[0], c[1], c[2], 255]).collect() } } }
 impl Map {
     fn tile(&self) -> u32 { self.sets.first().map_or(16, |s| s.tile) }
     fn get(&self, l: usize, x: i32, y: i32) -> Option<i32> { (x >= 0 && y >= 0 && (x as u32) < self.w && (y as u32) < self.h).then(|| self.layers[l].cells[(y as u32 * self.w + x as u32) as usize]) }
     fn set(&mut self, l: usize, x: i32, y: i32, v: i32) { if x >= 0 && y >= 0 && (x as u32) < self.w && (y as u32) < self.h { let w = self.w; self.layers[l].cells[(y as u32 * w + x as u32) as usize] = v; } }
     fn resize(&mut self, w: u32, h: u32) { for l in &mut self.layers { let mut c = vec![-1; (w * h) as usize]; for y in 0..h.min(self.h) { for x in 0..w.min(self.w) { c[(y * w + x) as usize] = l.cells[(y * self.w + x) as usize]; } } l.cells = c; } self.w = w; self.h = h; }
-    /// The tile a stamp puts at map cell (x, y) when it is laid with its corner at (ox, oy): the stamp repeats like a pattern.
     fn stamp_at(st: &Stamp, ox: i32, oy: i32, x: i32, y: i32) -> i32 { let (dx, dy) = ((x - ox).rem_euclid(st.w as i32) as u32, (y - oy).rem_euclid(st.h as i32) as u32); st.tiles[(dy * st.w + dx) as usize] }
     fn fill(&mut self, l: usize, x: i32, y: i32, st: &Stamp) {
         let Some(old) = self.get(l, x, y) else { return }; let mut seen = vec![false; (self.w * self.h) as usize]; let mut stack = vec![(x, y)];
         while let Some((cx, cy)) = stack.pop() { if self.get(l, cx, cy) != Some(old) { continue; } let i = (cy as u32 * self.w + cx as u32) as usize; if seen[i] { continue; } seen[i] = true; let v = Map::stamp_at(st, x, y, cx, cy); self.set(l, cx, cy, v); if v == old { continue; } stack.extend([(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]); }
     }
-    /// Godot `tile_map_data` for one layer: a format number, then per cell its position, source, atlas position and alternative.
     fn godot_cells(&self, l: usize) -> Vec<u8> {
         let mut b = vec![0u8, 0]; for (i, c) in self.layers[l].cells.iter().enumerate() { if *c < 0 { continue; } let (x, y) = ((i as u32 % self.w) as i16, (i as u32 / self.w) as i16); let (set, t) = ((*c >> 16) as u16, (*c & 0xffff) as u32);
             let cols = self.sets.get(set as usize).map_or(1, |s| s.cols()); for v in [x as u16, y as u16, set, (t % cols) as u16, (t / cols) as u16, 0] { b.extend_from_slice(&v.to_le_bytes()); } }
@@ -43,8 +35,6 @@ impl Map {
     fn godot_tileset(&self, name: &str) -> String {
         let mut s = format!("[gd_resource type=\"TileSet\" load_steps={} format=3]\n\n", self.sets.len() * 2 + 1); let t = self.tile(); let half = t as f32 / 2.0;
         for (i, _) in self.sets.iter().enumerate() { s += &format!("[ext_resource type=\"Texture2D\" path=\"res://{name}_{i}.png\" id=\"{}\"]\n", i + 1); }
-        // tilesets drawn from a terrain template get a Godot terrain set each, so autotiling works straight away
-        // a set whose tile size differs from the map's is exported rescaled to the map's tiles (see `godot_sheet`), packed with no spacing
         let sep = |set: &Tileset| if set.tile == t { set.spacing } else { 0 };
         let tsets: Vec<usize> = self.sets.iter().enumerate().filter(|(_, x)| x.template > 0).map(|(i, _)| i).collect();
         for (i, set) in self.sets.iter().enumerate() { s += &format!("\n[sub_resource type=\"TileSetAtlasSource\" id=\"atlas_{i}\"]\ntexture = ExtResource(\"{}\")\ntexture_region_size = Vector2i({t}, {t})\nseparation = Vector2i({}, {})\n", i + 1, sep(set), sep(set));
@@ -55,8 +45,6 @@ impl Map {
         for (n, i) in tsets.iter().enumerate() { s += &format!("terrain_set_{n}/mode = {}\nterrain_set_{n}/terrain_0/name = \"{}\"\nterrain_set_{n}/terrain_0/color = Color(1, 0.48, 0.18, 1)\n", if self.sets[*i].template == 2 { 0 } else { 1 }, self.sets[*i].name.replace('"', "")); }
         for i in 0..self.sets.len() { s += &format!("sources/{i} = SubResource(\"atlas_{i}\")\n"); } s
     }
-    /// The PNG Godot gets for set `i`: the sheet as is, or (tile size differs from the map's) every tile resampled to the map's tile
-    /// size like Kiln draws it on the map, packed with no spacing.
     fn godot_sheet(&self, i: usize, png: &[u8], rgba: &[u8]) -> Vec<u8> {
         let (t, Some(ts)) = (self.tile(), self.sets.get(i)) else { return png.to_vec() }; if ts.tile == t || ts.tile == 0 { return png.to_vec(); }
         let (c, r) = (ts.cols(), ts.rows()); let (w, h) = (c * t, r * t); let mut o = vec![0u8; (w * h * 4) as usize];
@@ -69,7 +57,6 @@ impl Map {
         let mut s = format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"TileSet\" path=\"res://{name}.tres\" id=\"1\"]\n\n[node name=\"{}\" type=\"Node2D\"]\n", if name.is_empty() { "Map" } else { name });
         let mut used: Vec<String> = vec![];
         for (i, l) in self.layers.iter().enumerate() { let data: Vec<String> = self.godot_cells(i).iter().map(|b| b.to_string()).collect();
-            // Godot node names: no . : @ / % " and unique among siblings
             let base: String = l.name.chars().filter(|c| !matches!(c, '.' | ':' | '@' | '/' | '%' | '"')).collect::<String>().trim().to_string(); let base = if base.is_empty() { format!("Layer{}", i + 1) } else { base };
             let mut nm = base.clone(); let mut k = 2; while used.contains(&nm) { nm = format!("{base}{k}"); k += 1; } used.push(nm.clone());
             let op = if l.opacity < 0.999 { format!("modulate = Color(1, 1, 1, {:.3})\n", l.opacity.clamp(0.0, 1.0)) } else { String::new() };
@@ -77,15 +64,12 @@ impl Map {
         s
     }
 }
-/// What the brush lays down: a block of tiles picked from a tileset.
 #[derive(Clone, PartialEq, Debug)] struct Stamp { w: u32, h: u32, tiles: Vec<i32> }
 #[derive(Clone, Copy, PartialEq)] enum Tool { Brush, Erase, Fill, Rect, Pick }
 const TOOLS: [(Tool, &str, &str); 5] = [(Tool::Brush, "Brush", "B"), (Tool::Erase, "Eraser", "E"), (Tool::Fill, "Fill", "G"), (Tool::Rect, "Box", "R"), (Tool::Pick, "Picker", "I")];
-/// Map = paint the map with tiles; Draw = paint the pixels of the tiles themselves.
 #[derive(Clone, Copy, PartialEq)] enum Mode { Map, Draw }
 #[derive(Clone, Copy, PartialEq)] enum Pen { Pencil, Eraser, Fill, Line, Rect, Pick }
 const PENS: [(Pen, &str, &str); 6] = [(Pen::Pencil, "Pencil", "B"), (Pen::Eraser, "Eraser", "E"), (Pen::Fill, "Fill", "G"), (Pen::Line, "Line", "L"), (Pen::Rect, "Box", "R"), (Pen::Pick, "Picker", "I")];
-/// Where tiles are drawn: one tile zoomed with its 3×3 surroundings, or straight on the map.
 #[derive(Clone, Copy, PartialEq)] enum View { Tile, OnMap }
 const PALETTES: [(&str, &[[u8; 3]]); 4] = [
     ("PICO-8", &[[0, 0, 0], [29, 43, 83], [126, 37, 83], [0, 135, 81], [171, 82, 54], [95, 87, 79], [194, 195, 199], [255, 241, 232], [255, 0, 77], [255, 163, 0], [255, 236, 39], [0, 228, 54], [41, 173, 255], [131, 118, 156], [255, 119, 168], [255, 204, 170]]),
@@ -93,14 +77,12 @@ const PALETTES: [(&str, &[[u8; 3]]); 4] = [
     ("Game Boy", &[[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]]),
     ("Greys", &[[0, 0, 0], [36, 36, 36], [73, 73, 73], [109, 109, 109], [146, 146, 146], [182, 182, 182], [219, 219, 219], [255, 255, 255]]),
 ];
-/// Tileset layouts with guides. Bits of a blob tile: N 1, NE 2, E 4, SE 8, S 16, SW 32, W 64, NW 128; a corner only counts next to both its sides.
 const TEMPLATES: [(u8, &str, &str); 3] = [(0, "Blank", "Any number of tiles, no guides"), (1, "Terrain 16", "16 tiles, one for each mix of the four corners (Godot terrain: match corners)"), (2, "Blob 47", "47 tiles, one for each mix of sides and corners (Godot terrain: match corners and sides)")];
 fn blob_masks() -> &'static [u8] {
     static M: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     M.get_or_init(|| (0u16..256).map(|m| m as u8).filter(|&m| { let (n, e, s, w) = (m & 1 != 0, m & 4 != 0, m & 16 != 0, m & 64 != 0); (m & 2 == 0 || (n && e)) && (m & 8 == 0 || (s && e)) && (m & 32 == 0 || (s && w)) && (m & 128 == 0 || (n && w)) }).collect())
 }
 fn template_size(t: u8) -> (u32, u32) { match t { 1 => (4, 4), 2 => (8, 6), _ => (8, 8) } }
-/// Whether the point (fx, fy in 0..1) of tile `idx` is terrain in a template layout. None = no template there.
 fn template_inside(template: u8, idx: u32, fx: f32, fy: f32) -> Option<bool> {
     let q = |f: f32| if f < 0.25 { 0 } else if f < 0.75 { 1 } else { 2 };
     match template {
@@ -109,8 +91,6 @@ fn template_inside(template: u8, idx: u32, fx: f32, fy: f32) -> Option<bool> {
         _ => None,
     }
 }
-/// Godot export of a small map for the Godot export check: a 16 px terrain set, a 32 px set (exported rescaled), two layers with the same name, one half transparent.
-/// Files are relative to the project root (the export writes res://<name>...). Tile (1, 0) of the 32 px set is solid red, everything else green.
 #[cfg(test)] pub fn godot_sample_files(name: &str) -> Vec<(String, Vec<u8>)> {
     let a = Tileset { name: "Ground".into(), w: 64, h: 64, tile: 16, solid: vec![0], template: 1, ..Tileset::default() };
     let b = Tileset { name: "Big".into(), w: 66, h: 32, tile: 32, spacing: 2, ..Tileset::default() };
@@ -124,7 +104,6 @@ fn template_inside(template: u8, idx: u32, fx: f32, fy: f32) -> Option<bool> {
     let (pa, pb) = (enc(64, 64, &px_a), enc(66, 32, &px_b));
     vec![(format!("{name}.tres"), m.godot_tileset(name).into_bytes()), (format!("{name}.tscn"), m.godot_scene(name).into_bytes()), (format!("{name}_0.png"), m.godot_sheet(0, &pa, &px_a)), (format!("{name}_1.png"), m.godot_sheet(1, &pb, &px_b))]
 }
-/// Godot terrain peering bits of tile `idx` in a template layout.
 fn peering(template: u8, idx: u32) -> Option<Vec<&'static str>> {
     match template {
         1 if idx < 16 => Some([(1, "top_left_corner"), (2, "top_right_corner"), (4, "bottom_left_corner"), (8, "bottom_right_corner")].into_iter().filter(|(b, _)| idx & b != 0).map(|x| x.1).collect()),
@@ -134,15 +113,13 @@ fn peering(template: u8, idx: u32) -> Option<Vec<&'static str>> {
 }
 fn line_pts(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> { let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs()); let (sx, sy) = (if a.0 < b.0 { 1 } else { -1 }, if a.1 < b.1 { 1 } else { -1 }); let (mut x, mut y, mut e) = (a.0, a.1, dx + dy); let mut o = vec![]; loop { o.push((x, y)); if (x, y) == b { break; } let e2 = 2 * e; if e2 >= dy { e += dy; x += sx; } if e2 <= dx { e += dx; y += sy; } } o }
 fn rect_pts(a: (i32, i32), b: (i32, i32)) -> Vec<(i32, i32)> { [(a, (b.0, a.1)), ((b.0, a.1), b), (b, (a.0, b.1)), ((a.0, b.1), a)].into_iter().flat_map(|(p, q)| line_pts(p, q)).collect() }
-struct Sheet { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, tex: Option<egui::TextureHandle>, /** pixels changed since the texture was uploaded */ stale: bool }
-/// One undo step: the map's layers and/or one tileset's pixels as they were.
+struct Sheet { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, tex: Option<egui::TextureHandle>,  stale: bool }
 struct Snap { layers: Option<Vec<Layer>>, sheet: Option<(usize, Tileset, Arc<Vec<u8>>)> }
-/// A pixel stroke in Draw mode: view pixels (tile view or map pixels) are turned into sheet pixels as it goes. `base` = the sheet before a line / box.
 struct PStroke { set: usize, from: (i32, i32), last: (i32, i32), base: Option<Arc<Vec<u8>>>, ink: [u8; 4] }
 struct NewSet { name: String, tile: u32, cols: u32, rows: u32, template: u8, block: bool }
 
 pub struct Tiles { map: Map, seen: Map, rev: u64, sheets: Vec<Sheet>, set: usize, layer: usize, stamp: Stamp, tool: Tool, zoom: f32, pan: Vec2, grid: bool, solid_mode: bool, pal_drag: Option<(u32, u32)>, rect_from: Option<(i32, i32)>, undo: Vec<Snap>, redo: Vec<Snap>, stroke: bool, size: (u32, u32), todo: Vec<&'static str>, renaming: bool,
-    mode: Mode, view: View, pen: Pen, color: [u8; 4], /** tile being drawn in the current tileset */ edit: u32, /** tile view: the ring repeats the tile (seams) instead of showing its neighbours */ same: bool, guides: bool, ps: Option<PStroke>, new_set: Option<NewSet> }
+    mode: Mode, view: View, pen: Pen, color: [u8; 4],  edit: u32,  same: bool, guides: bool, ps: Option<PStroke>, new_set: Option<NewSet> }
 pub fn new() -> Box<dyn Tab> { Box::new(Tiles::fresh()) }
 impl Tiles {
     fn fresh() -> Tiles { Tiles { map: Map::default(), seen: Map::default(), rev: 0, sheets: vec![], set: 0, layer: 0, stamp: Stamp { w: 1, h: 1, tiles: vec![0] }, tool: Tool::Brush, zoom: 2.0, pan: vec2(24.0, 24.0), grid: true, solid_mode: false, pal_drag: None, rect_from: None, undo: vec![], redo: vec![], stroke: false, size: (40, 24), todo: vec![], renaming: false,
@@ -151,7 +128,6 @@ impl Tiles {
     fn checkpoint(&mut self) { let l = self.map.layers.clone(); self.push_undo(Snap { layers: Some(l), sheet: None }); }
     fn sheet_snap(&self, i: usize) -> Option<(usize, Tileset, Arc<Vec<u8>>)> { Some((i, self.map.sets.get(i)?.clone(), self.sheets.get(i)?.rgba.clone())) }
     fn sheet_checkpoint(&mut self, i: usize) { let s = self.sheet_snap(i); self.push_undo(Snap { layers: None, sheet: s }); }
-    /// Put a snapshot back; returns what it replaced (for the other stack).
     fn restore(&mut self, s: Snap) -> Snap {
         let cur = Snap { layers: s.layers.as_ref().map(|_| self.map.layers.clone()), sheet: s.sheet.as_ref().and_then(|x| self.sheet_snap(x.0)) };
         if let Some(l) = s.layers { self.map.layers = l; }
@@ -166,7 +142,6 @@ impl Tiles {
         }
     }
     fn open_new_set(&mut self) { let n = self.map.sets.len(); self.new_set = Some(NewSet { name: format!("Tileset {}", n + 1), tile: if n == 0 { 16 } else { self.map.tile() }, cols: 8, rows: 8, template: 0, block: true }); }
-    /// A blank tileset (optionally a terrain template blocked in with the drawing colour); opens it in Draw mode.
     fn create_set(&mut self, n: &NewSet) {
         let (cols, rows) = if n.template == 0 { (n.cols.clamp(1, 64), n.rows.clamp(1, 64)) } else { template_size(n.template) }; let t = n.tile.clamp(4, 128); let (w, h) = (cols * t, rows * t);
         let mut px = vec![0u8; (w * h * 4) as usize];
@@ -176,11 +151,9 @@ impl Tiles {
         self.map.sets.push(Tileset { name, w, h, tile: t, template: n.template, ..Tileset::default() }); self.sheets.push(Sheet { png: Arc::new(vec![]), rgba: Arc::new(px), tex: None, stale: false });
         self.set = self.map.sets.len() - 1; self.encode(self.set); self.edit = 0; self.stamp = Stamp { w: 1, h: 1, tiles: vec![(self.set as i32) << 16] }; self.mode = Mode::Draw; self.view = View::Tile;
     }
-    /// Re-encode a tileset's PNG after its pixels changed (saved with the project and exported).
     fn encode(&mut self, i: usize) { let Some(ts) = self.map.sets.get(i) else { return }; if let Ok(b) = crate::project::png(ts.w, ts.h, &self.sheets[i].rgba, image::ExtendedColorType::Rgba8) { self.sheets[i].png = Arc::new(b); } }
     fn px_get(&self, i: usize, x: u32, y: u32) -> [u8; 4] { let ts = &self.map.sets[i]; if x >= ts.w || y >= ts.h { return [0; 4]; } let k = ((y * ts.w + x) * 4) as usize; self.sheets[i].rgba[k..k + 4].try_into().unwrap_or([0; 4]) }
     fn px_put(&mut self, i: usize, x: u32, y: u32, c: [u8; 4]) { let (w, h) = (self.map.sets[i].w, self.map.sets[i].h); if x >= w || y >= h { return; } let k = ((y * w + x) * 4) as usize; let s = &mut self.sheets[i]; Arc::make_mut(&mut s.rgba)[k..k + 4].copy_from_slice(&c); s.stale = true; }
-    /// Grow a tileset by whole columns / rows of tiles; tile numbers on the map follow (a tile keeps its column and row).
     fn grow(&mut self, i: usize, dc: u32, dr: u32) {
         let Some(ts) = self.map.sets.get(i).cloned() else { return }; let snap = Snap { layers: Some(self.map.layers.clone()), sheet: self.sheet_snap(i) }; self.push_undo(snap);
         let step = ts.tile + ts.spacing; let (oc, nw, nh) = (ts.cols(), ts.w + dc * step, ts.h + dr * step); let nc = oc + dc;
@@ -192,9 +165,6 @@ impl Tiles {
             for c in &mut self.stamp.tiles { if *c >= 0 && (*c >> 16) as usize == i { *c = tag | re((*c & 0xffff) as u32) as i32; } } }
         self.map.sets[i].w = nw; self.map.sets[i].h = nh; self.sheets[i].rgba = Arc::new(px); self.sheets[i].stale = true; self.encode(i);
     }
-    /// The sheet pixel under view pixel `v`: (tileset, x, y, the tile's left, top). Tile view: `v` counts from the top left of the 3×3
-    /// block around the edited tile (the ring is the same tile again, or its neighbours in the sheet); on the map: map pixels, through the
-    /// current layer's tile there (else the top visible one).
     fn v2s(&self, v: (i32, i32)) -> Option<(usize, u32, u32, u32, u32)> {
         match self.view {
             View::Tile => { let s = self.set; let ts = self.map.sets.get(s)?; let t = ts.tile as i32; let (i, j) = (v.0.div_euclid(t), v.1.div_euclid(t)); if !(0..3).contains(&i) || !(0..3).contains(&j) { return None; }
@@ -205,7 +175,6 @@ impl Tiles {
                 let (ox, oy) = ts.src(tile); Some((s, ox + lx, oy + ly, ox, oy)) }
         }
     }
-    /// Which tile sits at ring cell (i, j) (0..3, the middle is the edited tile) of the tile view.
     fn ring_tile(&self, ts: &Tileset, i: i32, j: i32) -> Option<u32> {
         if self.same || (i, j) == (1, 1) { return Some(self.edit); }
         let (ex, ey) = ((self.edit % ts.cols()) as i32 + i - 1, (self.edit / ts.cols()) as i32 + j - 1);
@@ -227,7 +196,6 @@ impl Tiles {
         if let Some(p) = &mut self.ps { p.last = v; }
     }
     fn pen_release(&mut self) { if let Some(p) = self.ps.take() { self.encode(p.set); } }
-    /// Flood fill inside one tile of the sheet.
     fn flood(&mut self, s: usize, x: u32, y: u32, ox: u32, oy: u32, ink: [u8; 4]) {
         let old = self.px_get(s, x, y); if old == ink { return; } let ts = &self.map.sets[s]; let (t, w, h) = (ts.tile, ts.w, ts.h); let px = Arc::make_mut(&mut self.sheets[s].rgba); let mut st = vec![(x, y)];
         while let Some((x, y)) = st.pop() { if x < ox || y < oy || x >= (ox + t).min(w) || y >= (oy + t).min(h) { continue; } let i = ((y * w + x) * 4) as usize; if px[i..i + 4] != old { continue; } px[i..i + 4].copy_from_slice(&ink); if x > 0 { st.push((x - 1, y)); } if y > 0 { st.push((x, y - 1)); } st.extend([(x + 1, y), (x, y + 1)]); }
@@ -238,7 +206,6 @@ impl Tiles {
         if s.stale { if let Some(t) = tex.as_mut() { t.set(img(), egui::TextureOptions::NEAREST); } s.stale = false; }
         Some(tex.get_or_insert_with(|| ctx.load_texture(format!("tiles_{i}"), img(), egui::TextureOptions::NEAREST)).id())
     }
-    /// Draw the visible layers with their top-left corner at `org`, `px` screen points per map pixel. Returns the map's rectangle.
     fn draw_map(&mut self, ctx: &egui::Context, p: &egui::Painter, org: Pos2, px: f32, clip: Rect) -> Rect {
         let t = self.map.tile() as f32; let map_r = Rect::from_min_size(org, vec2(self.map.w as f32, self.map.h as f32) * t * px); p.rect_filled(map_r, 0.0, theme::INK1);
         for li in 0..self.map.layers.len() { if !self.map.layers[li].visible { continue; } let op = self.map.layers[li].opacity; let mut meshes: HashMap<usize, egui::Mesh> = HashMap::new();
@@ -248,7 +215,6 @@ impl Tiles {
             for (set, mut m) in meshes { if let Some(tid) = self.tex(ctx, set) { m.texture_id = tid; p.add(m); } } }
         map_r
     }
-    /// Faint ember blocks where a template tile's terrain reaches (16 quarters per tile).
     fn draw_guides(p: &egui::Painter, ts: &Tileset, tile: u32, r: Rect, alpha: u8) {
         if ts.template == 0 { return; } let q = r.size() / 4.0;
         for j in 0..4 { for i in 0..4 { if template_inside(ts.template, tile, (i as f32 + 0.5) / 4.0, (j as f32 + 0.5) / 4.0) == Some(true) { p.rect_filled(Rect::from_min_size(r.min + vec2(i as f32 * q.x, j as f32 * q.y), q), 0.0, theme::a_ember(alpha)); } } }
@@ -256,13 +222,11 @@ impl Tiles {
     fn checker(p: &egui::Painter, r: Rect, cs: f32) {
         p.rect_filled(r, 0.0, Color32::from_gray(52)); let mut y = r.top(); let mut row = 0; while y < r.bottom() { let mut x = r.left() + if row % 2 == 0 { 0.0 } else { cs }; while x < r.right() { p.rect_filled(Rect::from_min_max(pos2(x, y), pos2((x + cs).min(r.right()), (y + cs).min(r.bottom()))), 0.0, Color32::from_gray(64)); x += cs * 2.0; } y += cs; row += 1; }
     }
-    /// Pointer input of a Draw-mode canvas; `to_v` turns a screen point into view pixels.
     fn pen_input(&mut self, ctx: &egui::Context, resp: &egui::Response, to_v: impl Fn(Pos2) -> (i32, i32)) {
         let (pressed, down, released, second) = ctx.input(|i| (i.pointer.primary_pressed() || i.pointer.secondary_pressed(), i.pointer.primary_down() || i.pointer.secondary_down(), i.pointer.any_released(), i.pointer.secondary_down()));
         if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) { let v = to_v(q); if pressed && resp.hovered() { self.pen_press(v, second); } else if down && self.ps.is_some() { self.pen_drag(v); } }
         if released { self.pen_release(); }
     }
-    /// Draw mode, tile view: the edited tile zoomed in the middle of its 3×3 surroundings, and the map (live) beside it.
     fn tile_editor(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, rect: Rect, resp: &egui::Response) {
         let p = ui.painter_at(rect); let Some(ts) = self.map.sets.get(self.set).cloned() else { return }; let t = ts.tile as f32;
         let side_w = if rect.width() > 760.0 { (rect.width() * 0.26).clamp(200.0, 320.0) } else { 0.0 };
@@ -285,7 +249,6 @@ impl Tiles {
         let to_v = move |q: Pos2| (((q.x - o.x) / k).floor() as i32, ((q.y - o.y) / k).floor() as i32);
         if let Some(q) = resp.hover_pos() { let v = to_v(q); if block.contains(q) { let cr = Rect::from_min_size(o + vec2(v.0 as f32, v.1 as f32) * k, vec2(k, k)); p.rect_stroke(cr, 0.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); } }
         self.pen_input(ctx, resp, to_v);
-        // the map, live: every use of the tile shows the edit as it happens
         if side_w > 0.0 {
             let sr = Rect::from_min_max(pos2(area.right() + 8.0, rect.top() + 12.0), pos2(rect.right() - 12.0, rect.bottom() - 12.0));
             p.text(sr.min, egui::Align2::LEFT_TOP, "MAP, LIVE", egui::FontId::proportional(10.0), theme::BONE3);
@@ -296,7 +259,6 @@ impl Tiles {
             if hit.hovered() { p.rect_stroke(mr, 0.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
         }
     }
-    /// The tileset palette on the left: pick tiles (Map) or the tile to draw (Draw tiles).
     fn sheet_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let draw = self.mode == Mode::Draw;
         ui.horizontal(|ui| { ui.label(egui::RichText::new("TILESET").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -355,7 +317,6 @@ impl Tiles {
         let changed = (self.size.0, self.size.1) != (self.map.w, self.map.h);
         ui.add_enabled_ui(changed, |ui| { if ui.button("Resize the map").on_hover_text("Keeps the tiles at the top left; cuts what falls outside").clicked() { self.todo.push("resize"); } });
     }
-    /// Draw mode's bar under the canvas: the drawing colour and palette, then where to draw (tile / on the map) and what the ring shows.
     fn ink_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -392,7 +353,6 @@ impl Tiles {
         });
         if make { self.create_set(&n); } else if keep { self.new_set = Some(n); }
     }
-    /// The whole map flattened into one picture (visible layers, bottom first).
     fn render(&self) -> (u32, u32, Vec<u8>) {
         let t = self.map.tile(); let (w, h) = (self.map.w * t, self.map.h * t); let mut out = vec![0u8; (w * h * 4) as usize];
         for l in self.map.layers.iter().filter(|l| l.visible) { for (i, c) in l.cells.iter().enumerate() { if *c < 0 { continue; } let (set, tile) = ((*c >> 16) as usize, (*c & 0xffff) as u32); let (Some(ts), Some(sh)) = (self.map.sets.get(set), self.sheets.get(set)) else { continue };
@@ -433,7 +393,6 @@ impl Tiles {
 impl Tab for Tiles {
     fn id(&self) -> &'static str { "tiles" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        // a small tileset drawn in code: grass, grass with tufts, dirt, stone, water, sand, flowers, rock
         let cols: [[u8; 3]; 8] = [[86, 150, 70], [78, 140, 64], [150, 110, 70], [128, 128, 132], [60, 120, 190], [214, 190, 130], [86, 150, 70], [110, 110, 116]];
         let (n, t) = (8u32, 16u32); let mut px = vec![0u8; (n * t * t * 4) as usize];
         for k in 0..n { for y in 0..t { for x in 0..t { let hsh = ((x * 73 + y * 151 + k * 31) ^ (x * y + k)) % 17; let mut c = cols[k as usize]; let d = hsh as i32 - 8; for ch in &mut c { *ch = (*ch as i32 + d * 2).clamp(0, 255) as u8; }
@@ -450,7 +409,6 @@ impl Tab for Tiles {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("tiles_sheet") { self.add_sheet(&p); }
-        // a sprite sent from Pixel ("Use as tileset in Tiles"): a PNG in the temp folder and its tile size
         for (k, v) in mailbox::take("tiles") { if k != "sheet" { continue; } let Ok(j) = serde_json::from_str::<serde_json::Value>(&v) else { continue }; let Some(path) = j["path"].as_str() else { continue };
             let n = self.map.sets.len(); self.add_sheet(std::path::Path::new(path)); if self.map.sets.len() > n { if let Some(t) = j["tile"].as_u64() { self.map.sets[n].tile = (t as u32).clamp(4, 256); } if let Some(nm) = j["name"].as_str() { self.map.sets[n].name = nm.to_string(); } notify(Level::Success, "The sprite is a tileset in Tiles now"); } }
         self.layer = self.layer.min(self.map.layers.len().saturating_sub(1)); self.set = self.set.min(self.map.sets.len().saturating_sub(1));
@@ -506,7 +464,7 @@ impl Tab for Tiles {
             let info = |cell: Option<(i32, i32)>| format!("{}{} × {} tiles · {:.0}%{}", cell.map_or(String::new(), |c| format!("x {}  y {}   ", c.0, c.1)), self.map.w, self.map.h, z * 100.0, if draw { "   ·   drawing on the tiles: every use of a tile changes" } else { "" });
             let Some(q) = resp.hover_pos().or(resp.interact_pointer_pos()) else { note(&p, info(None)); return }; let cell = (((q.x - org.x) / (t * z)).floor() as i32, ((q.y - org.y) / (t * z)).floor() as i32);
             note(&p, info(Some(cell)));
-            if draw { // draw straight on the map (Pyxel Edit): map pixels go to the tile under them
+            if draw {
                 let to_v = move |q: Pos2| (((q.x - org.x) / z).floor() as i32, ((q.y - org.y) / z).floor() as i32); let v = to_v(q);
                 if map_r.contains(q) { p.rect_stroke(Rect::from_min_size(org + vec2(cell.0 as f32, cell.1 as f32) * t * z, vec2(t, t) * z), 0.0, Stroke::new(1.0, theme::a_ember(140)), egui::StrokeKind::Inside); p.rect_stroke(Rect::from_min_size(org + vec2(v.0 as f32, v.1 as f32) * z, vec2(z, z)), 0.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); }
                 self.pen_input(&ctx, &resp, to_v); return;
@@ -561,10 +519,8 @@ mod tests {
         let mut t = Tiles::fresh(); t.color = [9, 9, 9, 255]; t.create_set(&NewSet { name: "g".into(), tile: 8, cols: 0, rows: 0, template: 2, block: true });
         assert_eq!((t.map.sets[0].w, t.map.sets[0].h, t.mode == Mode::Draw), (64, 48, true)); assert_eq!(t.px_get(0, 4, 4), [9, 9, 9, 255]); assert_eq!(t.px_get(0, 4, 0), [0; 4]);
         assert!(t.map.godot_tileset("m").contains("terrain_set_0/mode = 0") && t.map.godot_tileset("m").contains("terrains_peering_bit/top_side = 0"));
-        // tile view, same tile around: drawing in the ring wraps into the edited tile
         t.edit = 1; t.view = View::Tile; t.same = true; t.color = [200, 0, 0, 255]; t.pen = Pen::Pencil; t.pen_press((1, 1), false); t.pen_release(); assert_eq!(t.px_get(0, 8 + 1, 1), [200, 0, 0, 255]);
         t.run("undo"); assert_eq!(t.px_get(0, 9, 1)[0], 0); t.run("redo"); assert_eq!(t.px_get(0, 9, 1)[0], 200);
-        // on the map: the pixel lands in the tile placed there; growing the sheet keeps the map's tiles
         t.map.set(0, 2, 0, 5); t.view = View::OnMap; t.pen_press((2 * 8 + 3, 2), false); t.pen_release(); assert_eq!(t.px_get(0, 5 * 8 + 3, 2), [200, 0, 0, 255]);
         t.grow(0, 1, 0); assert_eq!(t.map.sets[0].cols(), 9); assert_eq!(t.map.get(0, 2, 0), Some(5)); t.map.set(0, 3, 0, 8); t.grow(0, 1, 1); assert_eq!(t.map.get(0, 3, 0), Some(8)); t.map.set(0, 4, 0, 10); t.grow(0, 1, 0); assert_eq!(t.map.get(0, 4, 0), Some(11));
     }

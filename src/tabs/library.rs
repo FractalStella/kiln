@@ -1,12 +1,3 @@
-//! LIBRARY workspace: every asset of the project in one browser (port of js/library.js + assetexport.js + quickanim.js).
-//!
-//! * Textures come from `Shared` (live, animated GPU thumbnails where `texgen::anim::store_*` holds an animation), models and materials from the Build scene
-//!   (`build::scene_handle()`), imported files (audio / glb / shaders / ...) are kept by the Library itself and persisted in the project.
-//! * Other tabs can publish more assets (songs, shaders, dialogues, rigs) through [`provide`]; nothing else is reachable without public accessors.
-//! * Performance: the item list is rebuilt only when a cheap signature changes (checked at 2 Hz), the grid is virtualised, thumbnails live in one GPU atlas
-//!   (rayon-built, LRU) and only *visible* cards cost anything per frame.
-//!
-//! Navigation requests ("open this in Paint / Build / Music …") are queued for the shell: see [`take_nav_request`].
 use super::*;
 use crate::texgen::{anim::{self, Graph, QuickOpts, EFFECTS}, AnimDraw, Lab, LabTex};
 use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
@@ -21,7 +12,6 @@ use items::*;
 use thumbs::*;
 
 static NAV: Mutex<Option<String>> = Mutex::new(None);
-/// Tab id (`"paint"`, `"build"`, `"music"`, ...) the user asked to open from the Library since the last call. The shell should switch to it.
 pub fn take_nav_request() -> Option<String> { NAV.lock().ok().and_then(|mut n| n.take()) }
 fn nav(id: &str) { if let Ok(mut n) = NAV.lock() { *n = Some(id.to_string()); } }
 
@@ -50,7 +40,6 @@ pub struct Library {
     src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
     acts: Vec<Act>, exp: Option<ExportReq>, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
-    /// organiser: per-asset folder / category / tags / origin, plus the folder list (empty folders too)
     meta: HashMap<String, Meta>, folders: Vec<String>, new_folder: String, tag_buf: String, cat_buf: String, ren_folder: Option<(String, String)>,
 }
 
@@ -64,7 +53,6 @@ impl Library {
             meta: HashMap::new(), folders: vec![], new_folder: String::new(), tag_buf: String::new(), cat_buf: String::new(), ren_folder: None }
     }
 
-    // ------------------------------------------------------------------------------------------------ data refresh
     fn anim_desc(g: &Graph) -> String { match &g.quick { Some(q) => q.kind.clone(), None => format!("node graph ({} nodes)", g.nodes.len()) } }
     fn refresh(&mut self, cx: &TabCtx) {
         let t0 = Instant::now();
@@ -88,7 +76,6 @@ impl Library {
     }
     fn refilter(&mut self) {
         self.view = apply(&self.items, &self.filter); self.anchor = None;
-        // never keep (and let Delete / Export act on) selected assets that the current filter hides
         let vis: std::collections::HashSet<Key> = self.view.iter().map(|&i| self.items[i].key).collect(); self.sel.retain(|k| vis.contains(k)); if self.focus.is_some_and(|k| !vis.contains(&k)) { self.focus = None; }
     }
     fn tex_at<'a>(&mut self, shared: &'a Shared, id: u32) -> Option<&'a SharedTex> {
@@ -99,7 +86,6 @@ impl Library {
     fn selected_items(&self) -> Vec<&Item> { let mut v: Vec<&Item> = self.sel.iter().filter_map(|k| self.item(*k)).collect(); v.sort_by_key(|i| i.order); v }
     fn selected_tex_ids(&self) -> Vec<u32> { self.selected_items().iter().filter_map(|i| if let Key::Tex(id) = i.key { Some(id) } else { None }).collect() }
 
-    // ------------------------------------------------------------------------------------------------ GPU sources for animated drawing
     fn src_for(&mut self, shared: &Shared, id: u32) -> bool {
         let (rev, w, h) = match self.tex_at(shared, id) { Some(t) => (t.rev, t.w, t.h), None => return false };
         if let Some(s) = self.src.get_mut(&id) { if s.rev == rev { s.used = self.frame; return true; } }
@@ -110,7 +96,6 @@ impl Library {
         self.src.insert(id, SrcTex { rev, tex, used: self.frame }); true
     }
 
-    /// Paint the thumbnail of item `idx` into `rect`. Cheap for cached cells; starts background work for new ones.
     fn paint_thumb(&mut self, p: &egui::Painter, rect: Rect, idx: usize, shared: &Shared) {
         let it = &self.items[idx]; let (kind, tex, rev, animated, key) = (it.kind, it.tex, it.rev, it.animated, it.key);
         let mut slot: Option<usize> = None;
@@ -132,9 +117,6 @@ impl Library {
         match slot { Some(s) => { p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE); } None => { p.rect_filled(rect, 2.0, WELL); } }
     }
 
-    // ------------------------------------------------------------------------------------------------ import
-    /// Import files / folders (recursive) on a worker thread: files found inside folders are filtered by `classify()` (supported types only),
-    /// decoding runs in parallel, progress shows in the status row and the result is confirmed with counts. False when nothing was started.
     fn import_paths(&mut self, paths: Vec<std::path::PathBuf>, _cx: &mut TabCtx) -> bool {
         use rayon::prelude::*;
         if self.import.is_some() { notify(Level::Warn, "An import is already running"); return false; }
@@ -143,7 +125,6 @@ impl Library {
             fn walk(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u32, from_dir: bool) {
                 if p.is_dir() { if depth < 12 { if let Ok(rd) = std::fs::read_dir(p) { let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect(); v.sort(); for c in v { walk(&c, out, depth + 1, true); } } } }
                 else if p.is_file() { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                    // inside a folder only known asset types are taken (no .DS_Store / .txt / .zip noise); a file named explicitly is taken as given
                     if !from_dir || matches!(ext.as_str(), "png" | "jpg" | "jpeg") || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { out.push(p.to_path_buf()); } }
             }
             let mut all = vec![]; for p in &paths { walk(p, &mut all, 0, false); }
@@ -171,7 +152,6 @@ impl Library {
         notify(if ni + nf == 0 || res.skipped > 0 { Level::Warn } else { Level::Success }, crate::pl(format!("Imported {ni} image(s) and {nf} other file(s){}", if res.skipped > 0 { format!("; {} could not be read", res.skipped) } else { String::new() })));
     }
 
-    // ------------------------------------------------------------------------------------------------ actions
     fn apply_acts(&mut self, cx: &mut TabCtx) {
         for a in std::mem::take(&mut self.acts) {
             match a {
@@ -194,7 +174,6 @@ impl Library {
         }
     }
 
-    /// Ask for the destination folder off the UI thread; the export runs when the answer arrives (`poll_dialogs`).
     fn start_export(&mut self, scope: Scope, opts: ExportOpts, _cx: &TabCtx) {
         self.pending_exp = Some((scope, opts)); super::fd::pick_folder("lib_export", || rfd::FileDialog::new().set_title("Export into folder"));
     }
@@ -203,8 +182,8 @@ impl Library {
         if let Some(ps) = super::fd::take_many("lib_import") { self.import_paths(ps, cx); }
     }
     fn export_into(&mut self, scope: Scope, mut opts: ExportOpts, dir: std::path::PathBuf, cx: &TabCtx) {
-        if opts.res.trim().is_empty() { opts.res = crate::export::res_path(&dir); }   // the chosen folder's own res:// path
-        { let r = opts.res.trim().trim_end_matches('/').to_string(); opts.res = if r == "res:" { "res:/".into() } else { r }; }   // joined as res + "/textures/..."
+        if opts.res.trim().is_empty() { opts.res = crate::export::res_path(&dir); }
+        { let r = opts.res.trim().trim_end_matches('/').to_string(); opts.res = if r == "res:" { "res:/".into() } else { r }; }
         let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
         if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
         let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
@@ -219,20 +198,17 @@ impl Library {
         let Some(j) = &self.job else { return };
         match j.rx.try_recv() {
             Ok(r) => { self.status = if r.errors.is_empty() { crate::pl(format!("Exported {} file(s) to {}", r.files, r.dir.display())) } else { crate::pl(format!("Exported {} file(s) to {} with {} error(s): {}", r.files, r.dir.display(), r.errors.len(), r.errors[0])) }; self.job = None; }
-            // the export thread panicked: clear the job instead of showing progress forever
             Err(mpsc::TryRecvError::Disconnected) => { self.status = "Export failed: the export worker stopped unexpectedly".into(); self.job = None; }
             Err(mpsc::TryRecvError::Empty) => {}
         }
     }
 
-    // ------------------------------------------------------------------------------------------------ UI
     fn select_click(&mut self, vi: usize, key: Key, m: egui::Modifiers) {
         if m.shift { if let Some(a) = self.anchor { let (lo, hi) = (a.min(vi), a.max(vi)); for i in lo..=hi { if let Some(&ix) = self.view.get(i) { self.sel.insert(self.items[ix].key); } } self.focus = Some(key); return; } }
         if m.command || m.ctrl { if !self.sel.remove(&key) { self.sel.insert(key); } } else { self.sel.clear(); self.sel.insert(key); }
         self.focus = Some(key); self.anchor = Some(vi);
     }
 
-    /// Filter sidebar (Eagle / Finder): kinds, folders, categories / origins / tags, and the animated filter.
     fn left_panel(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let total = self.items.len();
@@ -248,7 +224,6 @@ impl Library {
         });
     }
 
-    /// The module's top bar: search and view options on the left; Export (the one ember button), ⋯ and Import on the right.
     fn bar(&mut self, ui: &mut egui::Ui) {
         let n = self.sel.len(); let shown = self.view.len(); let title = self.filter.kind.map_or("Everything", |k| k.label());
         let deletable: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect();
@@ -327,7 +302,6 @@ impl Library {
         let _ = kind;
     }
 
-    /// Details pane (Finder's preview / Eagle's inspector): preview, name and info, where to open it, organise, quick animation.
     fn details(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
@@ -336,13 +310,11 @@ impl Library {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             ui.label(RichText::new(it.kind.label().to_uppercase()).size(10.0).extra_letter_spacing(1.2).color(accent()));
-            // name
             if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
             let renamable = matches!(it.key, Key::Tex(_) | Key::File(_));
             let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).font(egui::TextStyle::Heading).desired_width(f32::INFINITY)).on_hover_text(if renamable { "Rename" } else { "Rename it where it was made" });
             if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
             ui.add_space(4.0);
-            // preview
             let side = (ui.available_width() - 4.0).min(300.0).max(96.0);
             let (r, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
             match it.tex {
@@ -383,7 +355,6 @@ impl Library {
         });
     }
 
-    /// Quick animation presets (js/quickanim.js): pick an effect + parameters; applied live to the texture.
     fn quick_panel(&mut self, ui: &mut egui::Ui, id: u32, animated: bool) {
         if self.quick_for != Some(id) { self.quick_for = Some(id); self.quick = self.anims.get(&id).and_then(|g| g.quick.clone()).unwrap_or(QuickOpts { kind: if animated { "none".into() } else { "scroll".into() }, ..Default::default() }); }
         crate::theme::section(ui, "Quick animation");
@@ -401,7 +372,6 @@ impl Library {
         if animated && ui.button("Remove animation").clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
     }
 
-    /// The export sheet behind the Export button: a quick format choice, the exact options, then the folder.
     fn export_dialog(&mut self, ctx: &egui::Context, cx: &TabCtx) {
         let one = match self.exp.as_ref().map(|r| r.scope.clone()) { Some(Scope::One(k)) => self.item(k).map(|i| (i.key, i.animated)), _ => None };
         let Some(req) = &mut self.exp else { return }; let mut open = true; let mut go = false; let mut close = false;
@@ -456,7 +426,6 @@ impl Library {
 }
 
 impl Library {
-    /// Change the organiser metadata of some assets (sound-bank sounds keep their bank folder / tags in step).
     fn edit_meta(&mut self, keys: &[Key], f: impl Fn(&mut Meta)) {
         for k in keys { let Some(it) = self.item(*k) else { continue }; let (uid, name, audio) = (it.uid.clone(), it.name.clone(), it.kind == Kind::Audio);
             let m = self.meta.entry(uid).or_default(); f(m);
@@ -468,7 +437,6 @@ impl Library {
         v.sort(); v.dedup(); v
     }
     fn target_keys(&self, focus: Key) -> Vec<Key> { if self.sel.len() > 1 && self.sel.contains(&focus) { self.sel.iter().copied().collect() } else { vec![focus] } }
-    /// FOLDERS / CATEGORIES / CREATED IN / TAGS filter lists (left column). Folders take dropped cards.
     fn organiser(&mut self, ui: &mut egui::Ui) {
         let folders = self.all_folders(); let count = |f: &str, items: &[Item]| items.iter().filter(|i| in_folder(&i.folder, f)).count();
         crate::theme::section(ui, "Folders"); ui.label(RichText::new("Drag cards onto a folder to file them").small().color(crate::theme::BONE3));
@@ -493,7 +461,6 @@ impl Library {
         if let Some(f) = del { self.folders.retain(|x| !in_folder(x, &f)); for m in self.meta.values_mut() { if in_folder(&m.folder, &f) { m.folder.clear(); } } if self.filter.folder.as_ref() == Some(&f) { self.filter.folder = None; } self.dirty = true; }
         if let Some(old) = ren { let new = self.ren_folder.take().map(|x| x.1).unwrap_or_default().trim().trim_matches('/').to_string();
             if !new.is_empty() && new != old { let mv = |x: &str| if in_folder(x, &old) { format!("{new}{}", &x[old.len()..]) } else { x.to_string() }; for x in self.folders.iter_mut() { *x = mv(x); } for m in self.meta.values_mut() { m.folder = mv(&m.folder); } self.dirty = true; } }
-        // categories / origins / tags
         let mut cats: Vec<(String, usize)> = vec![]; let mut origins: Vec<(String, usize)> = vec![]; let mut tags: Vec<(String, usize)> = vec![];
         let bump = |v: &mut Vec<(String, usize)>, k: &str| { if k.is_empty() { return; } if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { v.push((k.to_string(), 1)); } };
         for it in &self.items { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
@@ -504,7 +471,6 @@ impl Library {
         let ch = sec(ui, "Categories", &cats, &mut c) | sec(ui, "Created in", &origins, &mut o) | sec(ui, "Tags", &tags, &mut t);
         if ch { self.filter.category = c; self.filter.origin = o; self.filter.tag = t; self.refilter(); }
     }
-    /// Folder / category / tags / origin editor in the details column (applies to every selected asset when several are selected).
     fn organise_panel(&mut self, ui: &mut egui::Ui, it: &Item) {
         let keys = self.target_keys(it.key); let n = keys.len();
         crate::theme::section(ui, &if n > 1 { format!("Organise ({n} selected)") } else { "Organise".to_string() });
@@ -540,14 +506,12 @@ fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
 
 impl Tab for Library {
     fn id(&self) -> &'static str { "library" }
-    // ---- help overlay text (QA) ----
     fn help(&self) -> &'static str { "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDelete - remove the selected textures / files (asks first)\nDrop PNG / WAV / GLB / .gdshader files or folders - import" }
     fn title(&self) -> &'static str { "LIBRARY" }
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.poll_dialogs(cx);
         let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
-        // dropped files are imported by the shell, which hands each one to `open_path` (re-importing them here made duplicates)
         self.poll_import(cx);
         if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Delete)) {
             let keys: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_) | Key::File(_))).map(|i| i.key).collect(); if !keys.is_empty() { self.confirm = Some(keys); }
@@ -599,7 +563,6 @@ impl Tab for Library {
         let mut ks: Vec<(&String, &Meta)> = self.meta.iter().collect(); ks.sort_by(|a, b| a.0.cmp(b.0)); for (k, m) in ks { for c in k.bytes().chain(m.folder.bytes()).chain(m.category.bytes()).chain(m.origin.bytes()).chain(m.tags.join(",").into_bytes()) { h = h.wrapping_mul(31) ^ c as u64; } }
         for f in &self.folders { for c in f.bytes() { h = h.wrapping_mul(37) ^ c as u64; } } Some(h) }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // procedural textures of several sizes, a few animated; two Build models + materials; a few files and a provided song
         let kinds = ["scroll", "water", "pulse", "flicker", "flipbook", "spin", "blink", "breathe"];
         for i in 0..72u32 {
             let s = [16u32, 32, 64, 128, 256][(i % 5) as usize]; let mut px = vec![255u8; (s * s * 4) as usize];
@@ -629,7 +592,6 @@ mod tests {
     use super::*;
     #[test] fn nav_queue() { nav("paint"); assert_eq!(take_nav_request().as_deref(), Some("paint")); assert_eq!(take_nav_request(), None); }
     #[test] fn save_load_roundtrip_shape() {
-        // file assets survive the entries format
         let files = vec![FileAsset { id: 3, name: "a".into(), ext: "wav".into(), bytes: Arc::new(vec![1, 2, 3]) }];
         let meta = serde_json::json!({"files": files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": 4});
         assert_eq!(meta["files"][0]["id"], 3);

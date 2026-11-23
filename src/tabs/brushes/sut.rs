@@ -1,14 +1,9 @@
-//! Clip Studio Paint sub tool (`.sut`): an SQLite file with Manager, Node, Variant and MaterialFile tables. Column names,
-//! blob layouts and the rule that `VariantShowParam` must be present come from the csp-format project's writer, which was
-//! checked by importing into CSP EX 5.1.4. CSP's own tip/paper pictures are encrypted material files nobody can write yet, so a
-//! picture tip is exported as a round tip of the same settings and the PNGs go beside it for the user to register.
 use super::model::Brush;
 use super::settings::{Dyn, CSP, DIR, PRESS, RAND, SPEED, TILT};
 use rusqlite::{params_from_iter, Connection};
 
 fn records(size: u32, recs: &[Vec<u8>]) -> Vec<u8> { let mut o = vec![]; for v in [12u32, recs.len() as u32, size] { o.extend_from_slice(&v.to_be_bytes()); } for r in recs { o.extend_from_slice(r); } o }
 fn points(p: &[(f64, f64)]) -> Vec<u8> { records(16, &p.iter().map(|(x, y)| [x.to_be_bytes(), y.to_be_bytes()].concat()).collect::<Vec<_>>()) }
-/// The effector blob: which inputs drive a setting, their minimums and the pressure/tilt/velocity graphs.
 fn effector(d: Dyn) -> Vec<u8> {
     let mut used = 0u32; if d.src & PRESS != 0 { used |= 0x10; } if d.src & TILT != 0 { used |= 0x20; } if d.src & SPEED != 0 { used |= 0x40; } if d.src & RAND != 0 { used |= 0x80; }
     let m = (d.min * 100.0).round() as u32; let rnd = if d.src & RAND != 0 { ((1.0 - d.jitter) * 100.0).round() as u32 } else { m };
@@ -17,12 +12,10 @@ fn effector(d: Dyn) -> Vec<u8> {
     let mut o = vec![]; for w in [48u32, 0xF0, used, m, m, m, rnd, 0, press.len() as u32, tilt.len() as u32, 150, vel.len() as u32] { o.extend_from_slice(&w.to_be_bytes()); }
     o.extend_from_slice(&press); o.extend_from_slice(&tilt); o.extend_from_slice(&vel); o
 }
-/// CSP's blend mode numbers (the .clip layer numbering) for our `BLENDS` list.
 fn blend_no(i: usize) -> i64 { [0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 12, 13, 17, 21, 22, 23, 24, 0, 0][i.min(18)] }
 
 enum C { I(i64), R(f64), B(Vec<u8>) }
 
-/// The Variant columns of a brush.
 fn variant(b: &Brush) -> Vec<(&'static str, C)> {
     let n = |id: &str| b.num(CSP, id) as f64; let on = |id: &str| b.on(CSP, id) as i64; let dy = |id: &str| b.dynm(CSP, id); let i = |v: f64| C::I(v.round() as i64);
     let an = dy("angle_dyn"); let mut rot = 3i64; if an.src & DIR != 0 || b.on(CSP, "follow_line") { rot |= 0x40; } if an.src & RAND != 0 { rot |= 0x80; }
@@ -55,7 +48,6 @@ fn variant(b: &Brush) -> Vec<(&'static str, C)> {
 
 fn uuid_bytes() -> Vec<u8> { super::model::new_uuid().replace('-', "").as_bytes().chunks(2).map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap_or("0"), 16).unwrap_or(0)).collect() }
 
-/// One brush as `.sut` bytes (written through a temporary file: SQLite needs one).
 pub fn write(b: &Brush) -> Result<Vec<u8>, String> {
     let tmp = std::env::temp_dir().join(format!("kiln-sut-{}.sut", super::model::new_uuid())); let _ = std::fs::remove_file(&tmp);
     let r = (|| -> rusqlite::Result<()> {
@@ -77,7 +69,6 @@ CREATE TABLE Variant(_PW_ID INTEGER PRIMARY KEY AUTOINCREMENT, VariantID INTEGER
     let out = r.map_err(|e| e.to_string()).and_then(|_| std::fs::read(&tmp).map_err(|e| e.to_string())); let _ = std::fs::remove_file(&tmp); out
 }
 
-/// Notes for the user when the brush uses pictures Clip Studio can't take inside a .sut.
 pub fn picture_note(b: &Brush) -> Option<String> {
     let tip = b.vals.pick("tip_kind") != 1; let grain = b.on(CSP, "grain_on"); let dual = b.on(CSP, "dual_on");
     if !tip && !grain && !dual { return None; }

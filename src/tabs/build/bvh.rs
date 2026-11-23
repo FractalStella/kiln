@@ -1,9 +1,7 @@
-//! Bounding-volume hierarchy for ray picking: O(log n) per ray instead of testing every triangle.
-//! Built in parallel (rayon) only when a mesh actually changes (cached by the picker per object revision).
 use glam::Vec3;
 
 #[derive(Clone, Copy)]
-struct Node { min: Vec3, max: Vec3, a: u32, b: u32, count: u32 } // leaf: count>0, a=first prim slot; inner: a,b = children
+struct Node { min: Vec3, max: Vec3, a: u32, b: u32, count: u32 }
 pub struct Bvh { nodes: Vec<Node>, prims: Vec<u32> }
 
 fn slab(min: Vec3, max: Vec3, o: Vec3, inv: Vec3, tmax: f32) -> bool {
@@ -11,7 +9,6 @@ fn slab(min: Vec3, max: Vec3, o: Vec3, inv: Vec3, tmax: f32) -> bool {
     let tn = t0.min(t1).max_element().max(0.0); let tf = t0.max(t1).min_element().min(tmax);
     tn <= tf
 }
-/// Ray vs AABB: entry distance, if hit within `tmax`.
 pub fn ray_aabb(min: Vec3, max: Vec3, o: Vec3, d: Vec3, tmax: f32) -> Option<f32> {
     let inv = Vec3::new(1.0 / d.x, 1.0 / d.y, 1.0 / d.z); let t0 = (min - o) * inv; let t1 = (max - o) * inv;
     let tn = t0.min(t1).max_element().max(0.0); let tf = t0.max(t1).min_element().min(tmax); if tn <= tf { Some(tn) } else { None }
@@ -34,21 +31,18 @@ fn build_rec(prims: &mut [u32], lo: &[Vec3], hi: &[Vec3], cen: &[Vec3]) -> Vec<N
     nodes
 }
 impl Bvh {
-    /// Build over per-primitive boxes. Leaf `first` indices refer to the internal reordered list, use `prim()`.
     pub fn build(lo: &[Vec3], hi: &[Vec3]) -> Bvh {
         let cen: Vec<Vec3> = lo.iter().zip(hi).map(|(a, b)| (*a + *b) * 0.5).collect();
         let mut prims: Vec<u32> = (0..lo.len() as u32).collect();
         if prims.is_empty() { return Bvh { nodes: vec![], prims }; }
-        // leaf `a` must be offset into `prims`: build_rec leaves a=0, so patch afterwards by walking in order
         let mut nodes = build_rec(&mut prims, lo, hi, &cen);
-        fn fix(nodes: &mut [Node], i: usize, first: u32) -> u32 { // returns number of prims in subtree
+        fn fix(nodes: &mut [Node], i: usize, first: u32) -> u32 {
             if nodes[i].count > 0 { nodes[i].a = first; return nodes[i].count; }
             let (l, r) = (nodes[i].a as usize, nodes[i].b as usize); let nl = fix(nodes, l, first); nl + fix(nodes, r, first + nl)
         }
         fix(&mut nodes, 0, 0);
         Bvh { nodes, prims }
     }
-    /// Closest hit: `test(prim, tmax)` returns the hit distance for a primitive. Returns (prim, t).
     pub fn closest(&self, o: Vec3, d: Vec3, mut tmax: f32, mut test: impl FnMut(u32, f32) -> Option<f32>) -> Option<(u32, f32)> {
         if self.nodes.is_empty() { return None; }
         let inv = Vec3::new(1.0 / d.x, 1.0 / d.y, 1.0 / d.z); let mut best = None; let mut stack = [0u32; 64]; let mut sp = 1;
@@ -62,12 +56,10 @@ impl Bvh {
     }
 }
 
-/// Triangle BVH of one mesh (local space). Each triangle remembers the polygon face it came from.
 pub struct MeshBvh { bvh: Bvh, tris: Vec<[Vec3; 3]>, face: Vec<u32> }
 pub struct Hit { pub t: f32, pub face: u32, pub normal: Vec3 }
 impl MeshBvh {
     pub fn build(m: &super::emesh::EMesh) -> MeshBvh { Self::build_with(m, &m.verts) }
-    /// Same topology as `m`, positions from `verts` (shape-key blended / skinned).
     pub fn build_with(m: &super::emesh::EMesh, verts: &[super::emesh::P3]) -> MeshBvh {
         use rayon::prelude::*;
         let t = m.triangles();
@@ -75,7 +67,6 @@ impl MeshBvh {
         let lo: Vec<Vec3> = tris.par_iter().map(|t| t[0].min(t[1]).min(t[2])).collect(); let hi: Vec<Vec3> = tris.par_iter().map(|t| t[0].max(t[1]).max(t[2])).collect();
         MeshBvh { bvh: Bvh::build(&lo, &hi), tris, face: t.iter().map(|x| x.0).collect() }
     }
-    /// Ray in mesh-local space (direction need not be normalised; `t` is in units of `d`). Double-sided.
     pub fn raycast(&self, o: Vec3, d: Vec3, tmax: f32) -> Option<Hit> {
         let tris = &self.tris;
         self.bvh.closest(o, d, tmax, |p, tm| tri_hit(&tris[p as usize], o, d).filter(|t| *t < tm)).map(|(p, t)| {
@@ -83,7 +74,6 @@ impl MeshBvh {
         })
     }
 }
-/// Möller-Trumbore, double-sided.
 pub fn tri_hit(t: &[Vec3; 3], o: Vec3, d: Vec3) -> Option<f32> {
     let e1 = t[1] - t[0]; let e2 = t[2] - t[0]; let p = d.cross(e2); let det = e1.dot(p);
     if det.abs() < 1e-12 { return None; }

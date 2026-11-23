@@ -1,5 +1,3 @@
-//! Clipping to a folder: a layer clipped to a group takes the group's combined coverage as its clip. The compositor only knows layer-shaped clip bases,
-//! so the importer synthesises a hidden layer whose alpha is the union of the group's visible layers (their own masks applied) and clips to that.
 use crate::model::*;
 use rayon::prelude::*;
 
@@ -10,7 +8,6 @@ fn mask_value(m: &Mask, x: i32, y: i32) -> f32 {
 fn collect<'a>(nodes: &'a [ImpNode], out: &mut Vec<&'a ImpNode>) {
     for n in nodes { match n { ImpNode::Group { hidden, children, .. } => if !*hidden { collect(children, out) }, ImpNode::Layer { hidden, .. } => if !*hidden { out.push(n) } } }
 }
-/// Hidden white layer whose alpha is the union (1 - prod(1 - a)) of every visible layer in `kids`, or None when the group draws nothing.
 pub fn union_alpha(kids: &[ImpNode], name: &str) -> Option<ImpNode> {
     let mut ls = vec![]; collect(kids, &mut ls);
     let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);

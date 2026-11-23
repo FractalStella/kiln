@@ -1,5 +1,3 @@
-// Tileable parametric patterns defined on continuous tile coordinates (period 1). Randomness hashes WRAPPED cell indices.
-// (STAMP_* and MEANDER/MAZE constants are prepended by the host.)
 
 fn hp(x: i32, y: i32, k: i32, seed: i32) -> f32 { return hash4(x, y, k, u32(seed)); }
 fn trw(x: f32) -> f32 { return abs(fr(x) * 2.0 - 1.0); }

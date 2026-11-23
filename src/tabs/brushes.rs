@@ -1,6 +1,3 @@
-//! Brushes: make one brush and see it drawn the way Clip Studio Paint, Photoshop and Procreate would draw it (a pressure stroke
-//! and a tilt stroke, redrawn slowly after every change), then export `.sut`, `.abr` and `.brush`, or the whole set as packs.
-//! Every setting of the three apps is listed once, with the badge of each app that has it.
 mod abr;
 mod bplist;
 pub mod engine;
@@ -22,20 +19,16 @@ use std::io::Write;
 
 const CW: usize = 720;
 const CH: usize = 250;
-/// Seconds one stroke takes to draw in the preview.
 const DRAW_TIME: f32 = 1.6;
 
-/// The app's badge: a small tile in the app's own colours, so you can tell at a glance which app has a setting.
 pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
     let a = if on { 255 } else { 70 }; let rr = r.height() * 0.24;
     if app == CSP { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(246, 246, 246, a)); let c = r.center(); let s = r.height();
-        // a pen nib
         let nib = vec![pos2(c.x, c.y + s * 0.34), pos2(c.x - s * 0.2, c.y - s * 0.02), pos2(c.x - s * 0.12, c.y - s * 0.32), pos2(c.x + s * 0.12, c.y - s * 0.32), pos2(c.x + s * 0.2, c.y - s * 0.02)];
         p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE)); p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a)); return; }
     match app {
         PS => { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); p.text(r.center(), egui::Align2::CENTER_CENTER, "Ps", egui::FontId::new(r.height() * 0.58, theme::semibold()), Color32::from_rgba_unmultiplied(49, 168, 255, a)); }
         _ => { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a)); let s = r.height(); let c = r.center();
-            // a brush swoosh
             let pts: Vec<egui::Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pos2(c.x - s * 0.3 + t * s * 0.6, c.y + s * 0.18 - (t * std::f32::consts::PI).sin() * s * 0.32 + t * s * 0.05) }).collect();
             let col = [Color32::from_rgba_unmultiplied(255, 200, 60, a), Color32::from_rgba_unmultiplied(255, 90, 120, a), Color32::from_rgba_unmultiplied(80, 170, 255, a)];
             for (k, w) in pts.windows(2).enumerate() { p.line_segment([w[0], w[1]], Stroke::new(s * (0.07 + 0.09 * (k as f32 / 12.0 * std::f32::consts::PI).sin()), col[k * 3 / 12])); } }
@@ -45,7 +38,6 @@ fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS { if apps & app == 0 { continue; } let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover()); badge(ui.painter(), app, r, true); resp.on_hover_text(name); }
 }
 
-/// One app's preview: the stamps to draw, how far it has got, and its picture.
 struct Preview { plan: [Vec<Dab>; 2], bufs: [Buf; 2], done: [usize; 2], t: f32, tex: Option<egui::TextureHandle>, dirty: bool }
 impl Preview { fn new() -> Preview { Preview { plan: [vec![], vec![]], bufs: [Buf::new(CW, CH), Buf::new(CW, CH)], done: [0, 0], t: 0.0, tex: None, dirty: true } } }
 
@@ -58,7 +50,6 @@ pub struct Brushes {
     set: Vec<Brush>, info: SetInfo, seen: (Vec<Brush>, SetInfo), rev: u64,
     prev: HashMap<u8, Preview>, prev_key: Option<(Brush, Look)>, filter: u8, only_changed: bool, search: String, playing: bool,
     pic_tex: HashMap<(u8, String, usize), egui::TextureHandle>, saved: Option<Vec<(std::path::PathBuf, Brush)>>, todo: Vec<String>, pending_pic: u8, show_apps: [bool; 3], pics: Option<Pics>,
-    /// the setting category shown in the middle (index into SECTIONS)
     section: usize,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Brushes::fresh()) }
@@ -112,7 +103,6 @@ impl Brushes {
         }
     }
 
-    /// Restart the previews when the brush or the look changed, then draw the next stamps.
     fn step_previews(&mut self, ctx: &egui::Context) {
         let b = self.set[self.info.cur.min(self.set.len() - 1)].clone(); let look = self.look();
         let key = Some((b.clone(), look)); let restart = self.prev_key != key;
@@ -198,8 +188,6 @@ impl Tab for Brushes {
         if let Some(p) = fd::take("brush_pic") { match std::fs::read(&p) { Ok(bytes) if tips::Mask::from_png(&bytes).is_some() => { let slot = self.pending_pic as usize; self.cur().pics[slot].png = bytes; } _ => notify(Level::Warn, "That picture could not be read") } }
         if let Some(ps) = fd::take_many("brush_kb") { for p in ps { match std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) { Some(b) => self.set.push(b), None => notify(Level::Warn, format!("{} is not a Kiln brush", p.display())) } } self.info.cur = self.set.len() - 1; }
 
-        // Layout (Procreate Brush Studio): top bar = brush name ... Save to My brushes, ⋯, Export (the formats live in its sheet);
-        // left = the library (this set, My brushes); then the setting categories; then the settings of one category; the drawing pad fills the rest.
         egui::Panel::top("br_top").frame(theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let n_set = self.set.len(); let b = &mut self.set[self.info.cur];
@@ -242,7 +230,6 @@ impl Tab for Brushes {
             if let Some(p) = del { let _ = std::fs::remove_file(p); self.saved = None; }
         }); }));
 
-        // which rows a category shows under the current app filter / "changed" switch
         let q = self.search.to_lowercase(); let cur = self.info.cur;
         let rows_of = |this: &Self, sec: &str, search: bool| -> Vec<&'static settings::S> { TABLE.iter().filter(|s| (search || s.sec == sec) && s.apps & this.filter != 0
             && (!search || s.label.to_lowercase().contains(&q) || s.help.to_lowercase().contains(&q)) && (!this.only_changed || this.set[cur].vals.changed(s))).collect() };
@@ -292,7 +279,6 @@ impl Tab for Brushes {
 
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
             self.step_previews(&ctx);
-            // the drawing pad's own bar: how the strokes are drawn and on what
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, false, if self.playing { "Show finished strokes" } else { "Draw slowly" }, "", "Draw the strokes slowly after every change, or show them finished at once").clicked() { self.playing = !self.playing; }
@@ -308,7 +294,6 @@ impl Tab for Brushes {
                 let w = ui.available_width(); let h_img = (w * CH as f32 / CW as f32).min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0)); let w_img = h_img * CW as f32 / CH as f32;
                 for (k, (app, name)) in APPS.iter().copied().enumerate() {
                     let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();
-                    // each app's header stays; the eye hides its preview
                     ui.horizontal_wrapped(|ui| { if theme::eye_toggle(ui, self.show_apps[k]).on_hover_text(if self.show_apps[k] { format!("Hide the {name} preview") } else { format!("Show the {name} preview") }).clicked() { self.show_apps[k] = !self.show_apps[k]; }
                         let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover()); badge(ui.painter(), app, r, self.show_apps[k]); ui.label(egui::RichText::new(name).font(egui::FontId::new(14.0, theme::semibold())).color(if self.show_apps[k] { theme::BONE } else { theme::BONE3 }));
                         if ignored > 0 { ui.label(egui::RichText::new(format!("· {ignored} of your changes don't exist here")).small().color(theme::WARN)).on_hover_text(TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).map(|s| s.label).collect::<Vec<_>>().join("\n")); }
@@ -360,7 +345,6 @@ mod tests {
         assert!(procreate::brushset("Test", &set).starts_with(b"PK")); assert_eq!(&abr::write(&set)[..4], &[0, 6, 0, 2]);
         let b = &set[1]; assert_eq!(Brush::from_zip(&b.to_zip()).as_ref(), Some(b));
     }
-    /// Writes one file of each format into $KILN_BRUSH_DUMP, for checking them with other tools.
     #[test] #[ignore] fn dump_exports() {
         let Ok(d) = std::env::var("KILN_BRUSH_DUMP") else { return }; let d = std::path::PathBuf::from(d); let set: Vec<Brush> = PRESETS.iter().map(|p| model::preset(p)).collect();
         std::fs::write(d.join("pencil.brush"), procreate::brush(&set[1])).unwrap(); std::fs::write(d.join("set.brushset"), procreate::brushset("Set", &set)).unwrap();

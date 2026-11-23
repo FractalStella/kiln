@@ -1,9 +1,7 @@
-//! Assets panel: textures from the shared library (Paint / Generate / Patterns) as Rig 2D layers, tiled fills and backgrounds.
 use super::ext::Fill;
 use super::*;
 use crate::tabs::SharedTex;
 
-/// Drag payload from the Assets panel to the canvas (shared texture id).
 #[derive(Clone, Copy)]
 pub struct AssetDrag(pub u32);
 
@@ -24,7 +22,6 @@ impl Rig2d {
         let pick = match rgba { Some(px) => PickMask::from_rgba(w, h, px), None => PickMask { w: (w + 7) / 8, h: (h + 7) / 8, a: vec![255; (((w + 7) / 8) * ((h + 7) / 8)) as usize] } };
         Node { name: name.into(), parent, hidden: false, xf, kind: Kind::Layer(LayerData { w, h, pivot: [0.5, 0.5], src: [0.0, 0.0, w as f32, h as f32], blend: Blend::Normal, tint: [1.0; 3], color, geo: LayerGeo::new(&self.gpu, cols, rows), masks: vec![], clip: None, mesh: Mesh { cols, rows, ..Default::default() }, bind: None, fx: vec![], pick }) }
     }
-    /// New sprite layer from a library texture at its own resolution (at world position `at`, default the centre).
     pub fn asset_add_layer(&mut self, t: &SharedTex, at: Option<V2>) {
         if self.doc.is_none() || t.w == 0 || t.h == 0 { return; }
         let xf = Xf { x: at.map_or(0.0, |a| a[0]), y: at.map_or(0.0, |a| a[1]), ..Default::default() };
@@ -32,7 +29,6 @@ impl Rig2d {
         let doc = self.doc.as_mut().unwrap(); let id = doc.nodes.len(); doc.nodes.push(node); doc.roots.push(id); doc.update_src(id);
         self.sel = Sel::Node(id); self.status = format!("Added '{}' ({}x{}) as a layer", t.name, t.w, t.h); self.commit();
     }
-    /// Pattern-fill the selected layer's silhouette: a new layer clipped to it, tiling `t`, following the same pose / mesh / keys.
     pub fn asset_fill(&mut self, t: &SharedTex, target: Id) {
         let Some(doc) = self.doc.as_ref() else { return };
         let Some(l) = doc.layer(target) else { self.status = "Select a layer to fill".into(); return };
@@ -47,7 +43,6 @@ impl Rig2d {
         self.link_new_node(id, parent, Some(target)); self.refill(id); self.sel = Sel::Node(id);
         self.status = format!("Filled '{}' with '{}' (clipped to the layer; tune scale / rotation / offset in the inspector)", self.doc.as_ref().unwrap().nodes[target].name, t.name); self.commit();
     }
-    /// Replace the selected layer's pixels by the texture (the layer takes the texture's size, staying centred where it was).
     pub fn asset_use_as_texture(&mut self, t: &SharedTex, id: Id) {
         let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return };
         if doc.layer(id).is_none() || doc.ext.liquids.contains_key(&id) || doc.ext.fills.contains_key(&id) { self.status = "Select a normal sprite layer to replace its texture".into(); return; }
@@ -55,7 +50,6 @@ impl Rig2d {
         for a in &mut doc.anims { if let Some(tr) = a.nodes.get_mut(&id) { tr.ffd.clear(); } }
         doc.update_src(id); bump_rev(); self.status = format!("Layer now uses '{}' ({}x{}); undo restores the setup but not the old pixels", t.name, t.w, t.h); self.commit();
     }
-    /// Full-document tiled background at the bottom of the stack.
     pub fn asset_tiled_bg(&mut self, t: &SharedTex) {
         let Some(doc) = self.doc.as_ref() else { return }; let (w, h) = (doc.width, doc.height);
         let node = self.blank_layer(&format!("{} background", t.name), None, Xf::default(), w, h, procs::rgba_target(&self.gpu, w, h), None);
@@ -63,7 +57,6 @@ impl Rig2d {
         let mut f = Fill::new(t.id, None); f.scale = (doc.height as f32 / 8.0 / t.h.max(1) as f32).max(1.0); doc.ext.fills.insert(id, f); self.refill(id); self.sel = Sel::Node(id);
         self.status = format!("Tiled background from '{}' added at the bottom", t.name); self.commit();
     }
-    /// (Re-)render a fill layer's texture from its parameters and the shared texture.
     pub fn refill(&mut self, id: Id) {
         let Some(f) = self.doc.as_ref().and_then(|d| d.ext.fills.get(&id)).cloned() else { return };
         let Some(t) = self.shared_tex(f.tex) else { self.status = "The fill's source texture is no longer in the library".into(); return };
@@ -74,7 +67,6 @@ impl Rig2d {
         p.render_pattern(&l.color, src, f.scale, f.rot, f.off, f.tint, f.opacity); self.dirty = true;
     }
 
-    /// The floating Assets window: library textures with thumbnails, search, actions and drag-and-drop to the canvas.
     pub(super) fn assets_window(&mut self, ctx: &egui::Context) {
         if !self.ext_ui.assets_open { return; }
         let mut open = true; let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
@@ -103,7 +95,6 @@ impl Rig2d {
             });
             ui.separator();
             egui::CollapsingHeader::new("Shaders").default_open(false).show(ui, |ui| {
-                // EXTENSION POINT: shader assets (from the SHADERS tab / shader import) are listed here by their owner. Call `self.shaders_section(ui)` once it exists.
                 ui.weak("Shader assets are not available here yet.");
             });
         });

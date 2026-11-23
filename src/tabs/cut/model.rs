@@ -1,48 +1,38 @@
-//! Cut's document: media, clips (with effects, transform keyframes, keying, masks, transitions), titles; the effects catalogue and
-//! the maths shared by the viewer and the ffmpeg graph (keyframe easing, framing, mask shapes).
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-pub struct Media { pub path: String, pub dur: f32, pub video: bool, pub audio: bool, pub still: bool, /** picture size, 0 = unknown */ pub vw: u32, pub vh: u32 }
+pub struct Media { pub path: String, pub dur: f32, pub video: bool, pub audio: bool, pub still: bool,  pub vw: u32, pub vh: u32 }
 
-/// Position / scale / rotation / crop of a clip. `x`, `y` move it by a fraction of the frame; `r` is in degrees; `crop` = left, top,
-/// right, bottom as fractions of the picture (cropped parts turn see-through).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)] #[serde(default)]
 pub struct Xf { pub x: f32, pub y: f32, pub s: f32, pub r: f32, pub crop: [f32; 4] }
 impl Default for Xf { fn default() -> Self { Xf { x: 0.0, y: 0.0, s: 1.0, r: 0.0, crop: [0.0; 4] } } }
 impl Xf {
     pub fn lerp(&self, b: &Xf, k: f32) -> Xf { let l = |a: f32, b: f32| a + (b - a) * k; Xf { x: l(self.x, b.x), y: l(self.y, b.y), s: l(self.s, b.s), r: l(self.r, b.r), crop: [0, 1, 2, 3].map(|i| l(self.crop[i], b.crop[i])) } }
     pub fn moves(&self) -> bool { self.x.abs() > 1e-4 || self.y.abs() > 1e-4 || (self.s - 1.0).abs() > 1e-4 || self.r.abs() > 1e-3 }
-    /// The transform that fills the frame with `f` = [x, y, w, h] (fractions of the frame): Ken Burns framing.
     pub fn framing(f: [f32; 4], crop: [f32; 4]) -> Xf { let s = 1.0 / f[2].max(0.02); Xf { x: -s * (f[0] + f[2] * 0.5 - 0.5), y: -s * (f[1] + f[3] * 0.5 - 0.5), s, r: 0.0, crop } }
 }
-/// Ease of the stretch after a keyframe: 0 linear, 1 ease in, 2 ease out, 3 ease in and out.
 pub fn ease(e: u8, u: f32) -> f32 { let u = u.clamp(0.0, 1.0); match e { 1 => u * u, 2 => u * (2.0 - u), 3 => u * u * (3.0 - 2.0 * u), _ => u } }
 pub const EASES: [&str; 4] = ["Linear", "Ease in", "Ease out", "Ease in and out"];
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Key { /** seconds from the clip's start */ pub t: f32, pub xf: Xf, pub ease: u8 }
+pub struct Key {  pub t: f32, pub xf: Xf, pub ease: u8 }
 impl Default for Key { fn default() -> Self { Key { t: 0.0, xf: Xf::default(), ease: 3 } } }
 
-/// Keying: 0 off, 1 chroma (a colour turns see-through), 2 luma (dark or bright parts turn see-through).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Keyer { pub mode: u8, pub color: [u8; 3], pub sim: f32, pub blend: f32, pub spill: f32, pub luma: f32, pub tol: f32, pub soft: f32 }
 impl Default for Keyer { fn default() -> Self { Keyer { mode: 0, color: [0, 255, 0], sim: 0.15, blend: 0.08, spill: 0.5, luma: 0.0, tol: 0.1, soft: 0.1 } } }
 
-/// A mask in picture space (0..1 over the clip's picture). Rectangle and ellipse keep two corners; freehand keeps its points.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Mask { /** 0 rectangle, 1 ellipse, 2 freehand */ pub shape: u8, pub pts: Vec<[f32; 2]>, /** fraction of the picture height */ pub feather: f32, pub invert: bool, pub keys: Vec<MaskKey> }
+pub struct Mask {  pub shape: u8, pub pts: Vec<[f32; 2]>,  pub feather: f32, pub invert: bool, pub keys: Vec<MaskKey> }
 impl Default for Mask { fn default() -> Self { Mask { shape: 0, pts: vec![], feather: 0.02, invert: false, keys: vec![] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct MaskKey { pub t: f32, pub pts: Vec<[f32; 2]> }
 pub const SHAPES: [&str; 3] = ["Rectangle", "Ellipse", "Freehand"];
 impl Mask {
-    /// Its points at clip time `t` (keyframes blend smoothly; point lists of different lengths snap).
     pub fn pts_at(&self, t: f32) -> Vec<[f32; 2]> {
         let k = &self.keys; if k.is_empty() { return self.pts.clone(); } if t <= k[0].t { return k[0].pts.clone(); }
         for w in k.windows(2) { if t < w[1].t { if w[0].pts.len() != w[1].pts.len() { return w[0].pts.clone(); } let u = ease(3, (t - w[0].t) / (w[1].t - w[0].t).max(1e-4)); return w[0].pts.iter().zip(&w[1].pts).map(|(a, b)| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]).collect(); } }
         k[k.len() - 1].pts.clone()
     }
-    /// The outline as a polygon (picture space).
     pub fn poly(shape: u8, pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
         if shape == 2 || pts.len() < 2 { return pts.to_vec(); }
         let (a, b) = (pts[0], pts[1]); let (x0, y0, x1, y1) = (a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1]));
@@ -53,14 +43,12 @@ impl Mask {
     pub fn set_pts_at(&mut self, t: f32, pts: Vec<[f32; 2]>, snap: f32) { if self.keys.is_empty() { self.pts = pts; return; } match self.keys.iter_mut().find(|k| (k.t - t).abs() <= snap) { Some(k) => k.pts = pts, None => { self.keys.push(MaskKey { t, pts }); self.keys.sort_by(|a, b| a.t.total_cmp(&b.t)); } } }
 }
 
-/// How a clip blends in from the clip before it on the same track (ffmpeg xfade transition name + seconds).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Trans { pub kind: String, pub dur: f32 }
 impl Default for Trans { fn default() -> Self { Trans { kind: "fade".into(), dur: 0.8 } } }
 pub const TRANSITIONS: [(&str, &str); 14] = [("fade", "Cross dissolve"), ("fadeblack", "Dip to black"), ("fadewhite", "Dip to white"), ("dissolve", "Speckle dissolve"), ("wipeleft", "Wipe left"), ("wiperight", "Wipe right"), ("slideleft", "Slide left"), ("slideright", "Slide right"), ("slideup", "Slide up"), ("circleopen", "Circle open"), ("circleclose", "Circle close"), ("radial", "Clock wipe"), ("smoothleft", "Smooth wipe"), ("pixelize", "Pixelate")];
 pub fn trans_name(k: &str) -> &'static str { TRANSITIONS.iter().find(|t| t.0 == k).map_or("Transition", |t| t.1) }
 
-/// One look effect on a clip: catalogue id, its values (missing values use the catalogue default), on/off.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Fx { pub kind: String, pub v: Vec<f32>, pub on: bool }
 impl Default for Fx { fn default() -> Self { Fx { kind: String::new(), v: vec![], on: true } } }
@@ -90,34 +78,28 @@ impl Fx {
     pub fn val(&self, i: usize) -> f32 { self.v.get(i).copied().or_else(|| fx_def(&self.kind).and_then(|d| d.params.get(i)).map(|p| p.3)).unwrap_or(0.0) }
 }
 
-/// Animation presets in the effects bin (they write keyframes).
 pub const ANIMS: [(&str, &str, &str); 5] = [("zoomon", "Zoom in on…", "Draw where it starts and where it ends on the viewer (Ken Burns)"), ("zoomin", "Slow zoom in", "Push in towards the centre over the clip"), ("zoomout", "Slow zoom out", "Pull back from the centre over the clip"), ("panright", "Pan right", "Slide across the picture left to right"), ("panleft", "Pan left", "Slide across the picture right to left")];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Clip {
-    pub media: usize, /** 0 video, 1 and 2 audio */ pub track: u8, pub start: f32, /** where in the source it begins */ pub off: f32, pub len: f32, pub vol: f32, /** old saves: fade in and out */ pub fade: f32, pub mute: bool,
-    /** video track: 0 = V1, 1 = V2 (on top) … */ pub layer: u8, pub fin: f32, pub fout: f32, pub speed: f32, pub reverse: bool, pub opacity: f32,
+    pub media: usize,  pub track: u8, pub start: f32,  pub off: f32, pub len: f32, pub vol: f32,  pub fade: f32, pub mute: bool,
+     pub layer: u8, pub fin: f32, pub fout: f32, pub speed: f32, pub reverse: bool, pub opacity: f32,
     pub fx: Vec<Fx>, pub xf: Xf, pub keys: Vec<Key>, pub key: Keyer, pub masks: Vec<Mask>, pub trans: Option<Trans>,
 }
 impl Default for Clip { fn default() -> Self { Clip { media: 0, track: 0, start: 0.0, off: 0.0, len: 1.0, vol: 1.0, fade: 0.0, mute: false, layer: 0, fin: 0.0, fout: 0.0, speed: 1.0, reverse: false, opacity: 1.0, fx: vec![], xf: Xf::default(), keys: vec![], key: Keyer::default(), masks: vec![], trans: None } } }
 impl Clip {
     pub fn speed(&self) -> f32 { if self.speed.is_finite() && self.speed > 0.01 { self.speed.clamp(0.1, 16.0) } else { 1.0 } }
-    /// The transform at clip time `t`.
     pub fn xf_at(&self, t: f32) -> Xf {
         let k = &self.keys; if k.is_empty() { return self.xf; } if t <= k[0].t { return k[0].xf; }
         for w in k.windows(2) { if t < w[1].t { return w[0].xf.lerp(&w[1].xf, ease(w[0].ease, (t - w[0].t) / (w[1].t - w[0].t).max(1e-4))); } }
         k[k.len() - 1].xf
     }
-    /// Change the transform at clip time `t`: the base when there are no keyframes, else the keyframe there (added if missing).
     pub fn set_xf_at(&mut self, t: f32, xf: Xf, snap: f32) { if self.keys.is_empty() { self.xf = xf; return; } match self.keys.iter_mut().find(|k| (k.t - t).abs() <= snap) { Some(k) => k.xf = xf, None => { self.keys.push(Key { t, xf, ease: 3 }); self.keys.sort_by(|a, b| a.t.total_cmp(&b.t)); } } }
     pub fn key_at(&self, t: f32, snap: f32) -> Option<usize> { self.keys.iter().position(|k| (k.t - t).abs() <= snap) }
-    /// Add a keyframe at `t` holding the current transform (the first one also keeps the base as a keyframe at 0).
     pub fn add_key(&mut self, t: f32, snap: f32) { let xf = self.xf_at(t); if self.keys.is_empty() && t > snap { self.keys.push(Key { t: 0.0, xf, ease: 3 }); } if self.key_at(t, snap).is_none() { self.keys.push(Key { t, xf, ease: 3 }); self.keys.sort_by(|a, b| a.t.total_cmp(&b.t)); } }
     pub fn crop_moves(&self) -> bool { self.keys.windows(2).any(|w| w[0].xf.crop != w[1].xf.crop) }
     pub fn moves(&self) -> bool { if self.keys.is_empty() { self.xf.moves() } else { self.keys.iter().any(|k| k.xf.moves()) } }
-    /// Bring an old save up to date.
     pub fn migrate(&mut self) { if self.fade > 0.0 { if self.fin == 0.0 && self.fout == 0.0 { self.fin = self.fade; self.fout = self.fade; } self.fade = 0.0; } }
-    /// Apply an item dragged from the effects bin. Returns a message for the user when it could not apply.
     pub fn apply(&mut self, item: &str) -> Result<(), &'static str> {
         if self.track != 0 && !item.starts_with("tr:") { return Err("Effects work on video clips; drop it on a clip in a video track"); }
         let (kind, id) = item.split_once(':').unwrap_or(("", item)); let len = self.len;
@@ -134,21 +116,17 @@ impl Clip {
     }
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
-pub struct Title { pub text: String, pub start: f32, pub len: f32, pub size: f32, /** 0 top .. 1 bottom */ pub y: f32 }
+pub struct Title { pub text: String, pub start: f32, pub len: f32, pub size: f32,  pub y: f32 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Doc { pub media: Vec<Media>, pub clips: Vec<Clip>, pub titles: Vec<Title>, pub w: u32, pub h: u32, pub fps: u32 }
 impl Default for Doc { fn default() -> Self { Doc { media: vec![], clips: vec![], titles: vec![], w: 1920, h: 1080, fps: 30 } } }
 impl Doc {
     pub fn end(&self) -> f32 { self.clips.iter().map(|c| c.start + c.len).chain(self.titles.iter().map(|t| t.start + t.len)).fold(0.0, f32::max) }
     pub fn layers(&self) -> usize { self.clips.iter().filter(|c| c.track == 0).map(|c| c.layer as usize + 1).max().unwrap_or(1) }
-    /// Clips on video track `layer` in playing order with the time each really starts: a clip that overlaps the one before is pushed after it.
     pub fn layer_order(&self, layer: u8) -> Vec<(usize, f32)> { let mut v: Vec<usize> = (0..self.clips.len()).filter(|i| self.clips[*i].track == 0 && self.clips[*i].layer == layer).collect(); v.sort_by(|a, b| self.clips[*a].start.total_cmp(&self.clips[*b].start)); let mut t = 0.0f32; v.into_iter().map(|i| { let s = self.clips[i].start.max(t); t = s + self.clips[i].len; (i, s) }).collect() }
     pub fn video_order(&self) -> Vec<(usize, f32)> { self.layer_order(0) }
-    /// The top-most video clip under time `t` (index, its real start).
     pub fn top_at(&self, t: f32) -> Option<(usize, f32)> { (0..self.layers() as u8).rev().find_map(|l| self.layer_order(l).into_iter().find(|(i, s)| t >= *s && t < *s + self.clips[*i].len)) }
-    /// Where clip `i`'s picture sits in the frame before it is moved: [x, y, w, h] as fractions of the frame.
     pub fn plane(&self, i: usize) -> [f32; 4] { let (w, h) = self.fit(i, self.w, self.h); let (fw, fh) = (w as f32 / self.w.max(1) as f32, h as f32 / self.h.max(1) as f32); [(1.0 - fw) * 0.5, (1.0 - fh) * 0.5, fw, fh] }
-    /// The clip's picture fitted into a `w`x`h` frame (even sizes).
     pub fn fit(&self, i: usize, w: u32, h: u32) -> (u32, u32) {
         let m = self.clips.get(i).and_then(|c| self.media.get(c.media)); let ev = |v: f32| ((v / 2.0).round() as u32 * 2).max(2);
         match m { Some(m) if m.vw > 0 && m.vh > 0 => { let k = (w as f32 / m.vw as f32).min(h as f32 / m.vh as f32); (ev(m.vw as f32 * k).min(w), ev(m.vh as f32 * k).min(h)) } _ => (w, h) }

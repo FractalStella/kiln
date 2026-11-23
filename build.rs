@@ -1,4 +1,3 @@
-//! Windows: embed the Kiln logo (assets/kiln.ico) in the .exe so Explorer and the taskbar show it.
 fn main() {
     println!("cargo:rerun-if-changed=assets/kiln.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

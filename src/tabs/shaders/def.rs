@@ -1,11 +1,8 @@
-//! Shader definition model: the effect catalogue, presets, parameter resolution. Port of the data half of js/shaderlab.js.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
-/// A saved shader: an effect stack (`params[effect][param]`, JSON values exactly as the web app stored them,
-/// `params[effect]["on"]` toggles an effect) plus an optional hand-edited `.gdshader` (`custom`) that overrides generation.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ShaderDef {
     pub id: String,
@@ -18,7 +15,6 @@ pub struct ShaderDef {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind { Float { min: f64, max: f64, step: f64 }, Int { min: i32, max: i32 }, Bool, Choice(&'static [&'static str]), Vec2 { min: f64, max: f64 }, Color }
-/// Visibility / uniform-presence condition of a parameter (the JS `when` closures).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum When { Always, Lit, Cutout, Blended }
 pub struct Param { pub key: &'static str, pub label: &'static str, pub kind: Kind, pub def: Value, pub when: When }
@@ -29,7 +25,6 @@ fn pw(mut q: Param, w: When) -> Param { q.when = w; q }
 fn f(key: &'static str, label: &'static str, min: f64, max: f64, step: f64, def: f64) -> Param { p(key, label, Kind::Float { min, max, step }, json!(def)) }
 fn e(key: &'static str, label: &'static str, group: &'static str, desc: &'static str, params: Vec<Param>) -> Effect { Effect { key, label, group, always: false, desc, params } }
 
-/// The effect catalogue, in card order.
 pub fn effects() -> &'static [Effect] {
     static E: OnceLock<Vec<Effect>> = OnceLock::new();
     E.get_or_init(|| vec![
@@ -61,7 +56,6 @@ pub fn effects() -> &'static [Effect] {
     ]).as_slice()
 }
 
-/// Resolved values of one effect: defaults overlaid with the saved params.
 #[derive(Clone, Debug)]
 pub struct EV { pub on: bool, pub v: HashMap<&'static str, Value> }
 fn truthy(v: &Value) -> bool { match v { Value::Bool(b) => *b, Value::Number(n) => n.as_f64() != Some(0.0), Value::Null => false, Value::String(s) => !s.is_empty(), _ => true } }
@@ -70,7 +64,6 @@ impl EV {
     pub fn b(&self, k: &str) -> bool { self.v.get(k).is_some_and(truthy) }
     pub fn s(&self, k: &str) -> &str { self.v.get(k).and_then(Value::as_str).unwrap_or("") }
     pub fn v2(&self, k: &str) -> [f64; 2] { let a = self.v.get(k).and_then(Value::as_array); let g = |i: usize| a.and_then(|a| a.get(i)).and_then(Value::as_f64).unwrap_or(0.0); [g(0), g(1)] }
-    /// Does a parameter's `when` condition hold?
     pub fn shows(&self, w: When) -> bool {
         match w { When::Always => true, When::Lit => !self.b("unshaded"), When::Cutout => self.s("alpha") == "cutout", When::Blended => matches!(self.s("alpha"), "blend" | "add") }
     }
@@ -90,16 +83,13 @@ impl ShaderDef {
         }
         Resolved(out)
     }
-    /// Write one parameter (or `"on"`) into the stack.
     pub fn set(&mut self, effect: &str, key: &str, v: Value) { self.params.entry(effect.to_string()).or_default().insert(key.to_string(), v); }
-    /// New shader from a preset key (see `PRESETS`); unknown keys fall back to `psx`.
     pub fn new(name: &str, preset: &str) -> Self {
         let params: BTreeMap<String, BTreeMap<String, Value>> = serde_json::from_value(preset_params(preset)).unwrap_or_default();
         ShaderDef { id: new_id(), name: if name.is_empty() { "shader".into() } else { name.into() }, params, custom: None }
     }
 }
 
-/// An enabled uniform of the generated shader (`<effect>_<param>`).
 pub struct Spec { pub name: String, pub param: &'static Param, pub value: Value }
 pub fn specs(def: &ShaderDef) -> Vec<Spec> {
     let r = def.resolve(); let mut out = vec![];
@@ -113,7 +103,6 @@ pub fn specs(def: &ShaderDef) -> Vec<Spec> {
     out
 }
 
-/// `(key, label)` of every preset, in menu order.
 pub const PRESETS: &[(&str, &str)] = &[("psx", "PSX Unlit"), ("psx_lit", "PSX Lit"), ("water", "Water"), ("lava", "Lava"), ("foliage_wind", "Foliage (wind)"), ("cutout", "Cutout / Fence"),
     ("glow_pulse", "Glow Pulse"), ("toon", "Toon"), ("triplanar_stone", "Triplanar Stone"), ("plain", "Plain Lit")];
 
@@ -142,7 +131,6 @@ fn new_id() -> String {
     format!("sh{:x}{:x}", t, C.fetch_add(1, Ordering::Relaxed))
 }
 
-/// `#rrggbb` -> raw 0..1 triple (parseInt semantics: junk -> 0).
 pub fn hex_rgb(h: &str) -> [f64; 3] {
     let n = u32::from_str_radix(h.trim_start_matches('#'), 16).unwrap_or(0);
     [(n >> 16 & 255) as f64 / 255.0, (n >> 8 & 255) as f64 / 255.0, (n & 255) as f64 / 255.0]

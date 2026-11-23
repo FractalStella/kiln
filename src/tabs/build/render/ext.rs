@@ -1,8 +1,3 @@
-//! Renderer extensions (child module of `render`, so it can use the renderer's private state):
-//! * custom materials: SHADERS-tab shader stacks (WGSL generator) and animated textures (`texgen::anim` graphs) rendered live in the viewport,
-//! * instanced selection outlines (any number of selected objects, one draw call),
-//! * object-mode box select by real geometry (GPU flag buffer, depth pre-pass for visible-only),
-//! * the paint-on-model canvas (compute stamping, see `modelpaint.rs`).
 use super::*;
 use crate::tabs::shaders::{self, ShaderDef, WgslAlpha};
 use crate::tabs::build::modelpaint::{Dab, PaintCanvas, PaintPipe};
@@ -23,8 +18,6 @@ pub(super) struct Ext {
     bgl_flag: wgpu::BindGroupLayout, ob_pre: wgpu::RenderPipeline, ob_flag: [wgpu::RenderPipeline; 2],
 }
 
-/// Turn the SHADERS tab's generated WGSL (own uniform block + camera matrices) into a module that draws from Build's instance buffer:
-/// the uniform block becomes the per-material data (group 1), matrices come from the shared globals / instance matrices, output is sRGB-encoded.
 pub fn transform_shader(src: &str) -> String {
     let mut s = src.replace("@group(0) @binding(0) var<uniform> U: UBlock;\n@group(0) @binding(1) var t_map: texture_2d<f32>;\n@group(0) @binding(2) var t_samp: sampler;",
         "@group(1) @binding(0) var<uniform> UM: UBlock;\n@group(1) @binding(1) var t_map: texture_2d<f32>;\nvar<private> U: UBlock;");
@@ -34,7 +27,6 @@ pub fn transform_shader(src: &str) -> String {
     s = s.replace("fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {\n", "fn fs(i: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {\n  U = UM;\n");
     s.replace("  return vec4<f32>(rgb, ", "  return vec4<f32>(srgb_enc(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0))), ")
 }
-/// The standard scene shader with the texture lookup replaced by the animated-texture graph (`Graph::compile` output): same lighting / fog / PSX path.
 pub fn anim_scene_src(eval: &str) -> String {
     let scene = include_str!("../shaders/scene.wgsl");
     let head = "struct Outs { offx: f32, offy: f32, scale: f32, rotate: f32, bright: f32, glow: f32, alpha: f32, frame: f32 };\nfn k_hash(v: f32) -> f32 { return fract(sin(v * 127.1) * 43758.5453); }\nfn k_noise(x: f32) -> f32 { let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(k_hash(i), k_hash(i + 1.0), f); }\n";
@@ -83,7 +75,6 @@ impl Ext {
 }
 
 impl Renderer {
-    /// Poll the shader registry (cheap lock) and the animated-texture store (2 Hz). Returns a signature folded into the material signature.
     pub(super) fn refresh_sources(&mut self, scene: &BuildScene) -> u64 {
         let (ver, list) = shaders::published_shaders(); if ver != self.x.shader_ver { self.x.shader_ver = ver; self.x.shader_list = list; }
         if self.x.anim_poll.elapsed() > Duration::from_millis(500) {
@@ -95,7 +86,6 @@ impl Renderer {
         self.x.shader_ver.wrapping_mul(0x9e3779b97f4a7c15) ^ self.x.anim_ver.wrapping_mul(0xc2b2ae3d27d4eb4f)
     }
 
-    /// A shader-stack or animated-texture variant of material `m`, or `None` for a plain material.
     pub(super) fn make_custom_mat(&mut self, m: &Material, tex: Option<&TexGpu>) -> Option<MatGpu> {
         let view = tex.map(|t| t.view.clone()).unwrap_or_else(|| self.dummy_tex.clone()); let d = &self.g.device;
         let mk = |data: &[f32]| -> (wgpu::Buffer, wgpu::BindGroup) {
@@ -120,7 +110,6 @@ impl Renderer {
         None
     }
 
-    /// Create (once) the pipelines of every custom material for the given sample count.
     pub(super) fn ensure_custom_pipes(&mut self, msaa: u32) {
         let keys: Vec<(String, u8, bool)> = self.mats.values().filter_map(|m| m.custom.as_ref().map(|c| (c.src.clone(), c.alpha, c.cull_none))).collect();
         for (src, alpha, cull_none) in keys {
@@ -139,7 +128,6 @@ impl Renderer {
     }
     #[cfg(test)] pub(super) fn custom_pipe(&self, c: &Custom, msaa: u32) -> Option<&wgpu::RenderPipeline> { self.x.custom_pipes.get(&(c.src.clone(), c.alpha, c.cull_none, msaa)) }
 
-    /// Per-frame time / fog update of the custom materials (cost: O(custom materials), never O(scene)).
     pub(super) fn update_dyn(&self, env: &Env, game: bool) {
         let t = self.x.t0.elapsed().as_secs_f32(); let fc = lin3(env.fog.color);
         for m in self.mats.values() { let Some(d) = &m.dynu else { continue };
@@ -147,8 +135,6 @@ impl Renderer {
             else { self.g.queue.write_buffer(&m.ubuf, 48, bytemuck::cast_slice(&[t, 0.0, 0.0, 0.0])); } }
     }
 
-    // ------------------------------------------------------------------ instanced outlines
-    /// (Re)build the combined outline edge buffer of the object selection. Only runs when the selection / structure changes.
     pub(super) fn update_outlines(&mut self, scene: &BuildScene, sel: &Sel) {
         let key = (sel.rev, scene.sgen, (sel.mode == Mode::Object) as u64); if self.x.ol_key == key { return; } self.x.ol_key = key;
         if sel.mode != Mode::Object || sel.objs.is_empty() { self.x.ol = None; return; }
@@ -168,10 +154,8 @@ impl Renderer {
         if let Some(o) = &self.x.ol { pass.set_pipeline(&self.x.ol_pipe[pi]); pass.set_bind_group(1, &o.bg, &[]); pass.draw(0..6, 0..o.n); }
     }
     pub fn outline_edges(&self) -> u32 { self.x.ol.as_ref().map(|o| o.n).unwrap_or(0) }
-    /// True while any visible custom (shader / animated-texture) material needs continuous redraws.
     pub fn animating(&self) -> bool { self.x.animating }
 
-    // ------------------------------------------------------------------ id target
     pub(super) fn ensure_id_tex(&mut self, w: u32, h: u32) {
         if self.id_tex.as_ref().map(|t| t.3 == w && t.4 == h).unwrap_or(false) { return; } let d = &self.g.device;
         let mk = |fmt, usage| d.create_texture(&wgpu::TextureDescriptor { label: Some("id"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: fmt, usage, view_formats: &[] });
@@ -179,9 +163,6 @@ impl Renderer {
         self.id_tex = Some((c.clone(), c.create_view(&Default::default()), dp.create_view(&Default::default()), w, h));
     }
 
-    // ------------------------------------------------------------------ object box select by geometry
-    /// Flags (aligned with `scene.objects`) of the mesh objects whose rasterised geometry touches `rect_px` (x0, y0, x1, y1 in pixels of a `px` viewport).
-    /// `xray = false`: only visible (non-occluded) fragments count.
     pub fn box_select_objects(&mut self, scene: &BuildScene, cam: &Cam, px: (u32, u32), rect_px: [f32; 4], xray: bool) -> Vec<bool> {
         let n = scene.objects.len(); if n == 0 { return vec![]; }
         let (w, h) = (px.0.max(8), px.1.max(8)); self.ensure_id_tex(w, h);
@@ -211,14 +192,11 @@ impl Renderer {
         let data = slice.get_mapped_range().unwrap(); let res: Vec<bool> = bytemuck::pod_collect_to_vec::<u8, u32>(&data).iter().map(|v| *v != 0).collect(); drop(data); rb.unmap(); res
     }
 
-    // ------------------------------------------------------------------ paint canvas
-    /// Start painting texture `t` on the GPU: the viewport immediately shows the canvas instead of the uploaded texture.
     pub fn paint_begin(&mut self, t: &crate::tabs::SharedTex) {
         let c = PaintCanvas::new(&self.g, t); self.textures.insert(t.id, TexGpu { rev: t.rev, w: t.w, h: t.h, view: c.view.clone() }); self.x.paint = Some(c); self.mats_valid = false;
     }
     pub fn painting_tex(&self) -> Option<u32> { self.x.paint.as_ref().map(|c| c.tex_id) }
     pub fn paint_apply(&mut self, dabs: &[Dab], rgb: [f32; 3], erase: bool) { if let Some(c) = &mut self.x.paint { c.apply(&self.g, &self.x.paint_pipe, dabs, rgb, erase); } }
-    /// Finish: read the canvas back. The caller stores it with `Shared::update_texture` (bumping the revision, which refreshes mips here).
     pub fn paint_end(&mut self) -> Option<(u32, u32, u32, Vec<u8>)> { let c = self.x.paint.take()?; let px = c.read_back(&self.g); Some((c.tex_id, c.w, c.h, px)) }
     #[cfg(test)] pub fn paint_dabs_applied(&self) -> u64 { self.x.paint.as_ref().map(|c| c.dabs_applied).unwrap_or(0) }
 }

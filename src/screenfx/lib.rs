@@ -1,4 +1,3 @@
-//! The effect template catalogue. Each template = metadata + parameters + one dialect `effect()` function (see `lang.rs`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum PKind { Float, Color, Choice(&'static [&'static str]), Toggle }
 pub struct PDef { pub key: &'static str, pub label: &'static str, pub min: f32, pub max: f32, pub def: f32, pub kind: PKind, pub color: [f32; 3] }
@@ -14,7 +13,6 @@ pub const GROUPS: [&str; 8] = ["Light", "Weather", "Atmosphere", "Lens & camera"
 pub fn find(id: &str) -> Option<&'static Template> { TEMPLATES.iter().find(|t| t.id == id) }
 
 pub static TEMPLATES: &[Template] = &[
-    // ------------------------------------------------------------------ Light
     Template { id: "god_rays", label: "God rays / light shafts", group: "Light", uses_light: true, light: [0.8, 0.12],
         desc: "Radial light shafts from a movable light point. Gaps in the picture (transparent pixels) let light through, bright pixels glow into streaks. Animated by default: the shafts shimmer, the whole fan sweeps slowly and the light breathes. Move the light with the handle in the preview.",
         params: &[fp("length", "Ray length", 0.1, 1.5, 0.95), fp("decay", "Decay", 0.85, 1.0, 0.97), fp("weight", "Intensity", 0.0, 4.0, 2.0), fp("threshold", "Bright threshold", 0.0, 1.0, 0.7),
@@ -162,7 +160,6 @@ vec4 effect(vec2 uv, vec4 c) {
   }
   return glow(c, acc * p_intensity * (1.0 - c.a * 0.9));
 }"## },
-    // ------------------------------------------------------------------ Weather
     Template { id: "rain", label: "Rain", group: "Weather", uses_light: false, light: [0.5, 0.5],
         desc: "Falling rain streaks in up to three depth layers, computed analytically in the shader. Long streaks run through the neighbouring cells so they never cut off.",
         params: &[fp("density", "Density", 0.0, 1.0, 0.55), fp("speed", "Fall speed", 0.1, 5.0, 1.6), fp("angle", "Slant (deg)", -45.0, 45.0, 10.0), fp("length", "Streak length", 0.05, 1.0, 0.4), fp("thick", "Thickness", 0.05, 1.0, 0.3),
@@ -309,7 +306,6 @@ vec4 effect(vec2 uv, vec4 c) {
   float near = 1.0 + p_beam * exp(-length(vec2((uv.x - LIGHT.x) * asp, uv.y - LIGHT.y)) * 2.0);
   return glow(c, c_tint * s * near * p_intensity * 0.8);
 }"## },
-    // ------------------------------------------------------------------ Atmosphere
     Template { id: "fog", label: "Drifting fog / mist", group: "Atmosphere", uses_light: false, light: [0.5, 0.5],
         desc: "Animated noise fog that rolls across the scene; optionally hugging the ground. Pick the drift direction and how much the banks churn.",
         params: &[fp("density", "Density", 0.0, 1.5, 0.6), fp("scale", "Scale", 0.5, 8.0, 2.4), fp("speed", "Drift speed", 0.0, 1.0, 0.06), fp("dir", "Drift direction (deg, 90 = down)", -180.0, 180.0, 22.0), fp("turb", "Turbulence (churn)", 0.0, 2.0, 1.0), fp("ground", "Ground fog", 0.0, 1.0, 0.0), fp("height", "Ground height", 0.05, 1.0, 0.5), cp("tint", "Color", [0.78, 0.82, 0.9])],
@@ -428,7 +424,6 @@ vec4 effect(vec2 uv, vec4 c) {
   vec2 q = fract(uv * vec2(p_tx, p_ty) + vec2(p_sx, p_sy) * TIME);
   return tex(q);
 }"## },
-    // ------------------------------------------------------------------ Lens & camera
     Template { id: "vignette", label: "Vignette", group: "Lens & camera", uses_light: false, light: [0.5, 0.5],
         desc: "Darkens (or tints) the edges of the frame.",
         params: &[fp("amount", "Amount", 0.0, 1.0, 0.6), fp("size", "Size", 0.0, 1.2, 0.55), fp("soft", "Softness", 0.01, 1.0, 0.5), fp("round", "Roundness", 0.0, 1.0, 1.0), cp("tint", "Color", [0.0, 0.0, 0.0])],
@@ -489,7 +484,6 @@ vec4 effect(vec2 uv, vec4 c) {
   vec2 q = (floor(uv / cell) + vec2(0.5)) * cell;
   return tex(q);
 }"## },
-    // ------------------------------------------------------------------ Retro & glitch
     Template { id: "grain", label: "Film grain", group: "Retro & glitch", uses_light: false, light: [0.5, 0.5],
         desc: "Animated film grain, stronger in the shadows. Flicker rate = how many NEW grain patterns appear per second (works at any rate and any playhead time); Frame blend smooths between them.",
         params: &[fp("amount", "Amount", 0.0, 0.6, 0.12), fp("size", "Grain size (px)", 0.5, 8.0, 1.5), fp("speed", "Flicker rate (new patterns/s)", 1.0, 60.0, 24.0), fp("soft", "Frame blend (0 = hard flicker)", 0.0, 1.0, 0.0), fp("lumaw", "Shadows only", 0.0, 1.0, 0.5), tg("colored", "Coloured grain", 0.0)],
@@ -579,7 +573,6 @@ vec4 effect(vec2 uv, vec4 c) {
   }
   return vec4(sat3(col) * c.a, c.a);
 }"## },
-    // ------------------------------------------------------------------ Color
     Template { id: "grade", label: "Colour grade / tone map", group: "Color", uses_light: false, light: [0.5, 0.5],
         desc: "Exposure, contrast, saturation, white balance, split toning and a choice of tone-mapping curves.",
         params: &[fp("exposure", "Exposure (EV)", -3.0, 3.0, 0.0), fp("contrast", "Contrast", 0.0, 2.0, 1.1), fp("sat", "Saturation", 0.0, 2.0, 1.1), fp("temp", "Temperature", -1.0, 1.0, 0.0), fp("tint", "Tint", -1.0, 1.0, 0.0), fp("gamma", "Gamma", 0.4, 2.5, 1.0),
@@ -609,7 +602,6 @@ vec4 effect(vec2 uv, vec4 c) {
   if (p_mode > 0.5) { return vec4(c.rgb + c_tint * p_energy * pu * c.a, c.a); }
   return vec4(c.rgb * c_tint * p_energy * pu, c.a);
 }"## },
-    // ------------------------------------------------------------------ Stylize
     Template { id: "manga", label: "Manga / screentone ink", group: "Stylize", uses_light: false, light: [0.5, 0.5],
         desc: "Turns everything below into a black-and-white manga panel: inked outlines from the picture's edges, screentone dots for the mid tones, hatching or solid ink for the shadows and a paper grain. Put it on an effect layer above the background layers (characters above it stay in color).",
         params: &[fp("lines", "Ink lines", 0.0, 1.0, 1.0), fp("edge", "Line sensitivity (lower = more lines)", 0.02, 0.8, 0.18), fp("line", "Line width (px)", 0.5, 4.0, 1.2),
@@ -653,7 +645,6 @@ vec4 effect(vec2 uv, vec4 c) {
   col = sat3(col + vec3(g));
   return vec4(col * c.a, c.a);
 }"## },
-    // ------------------------------------------------------------------ Layer
     Template { id: "outline", label: "Outline / edge glow", group: "Layer", uses_light: false, light: [0.5, 0.5],
         desc: "Draws a colored outline around the opaque shapes. Best on an effect layer, or on a layer with transparent margins.",
         params: &[fp("width", "Width (screen height)", 0.0005, 0.03, 0.004), fp("opacity", "Opacity", 0.0, 1.0, 1.0), cp("tint", "Color", [1.0, 0.45, 0.15])],

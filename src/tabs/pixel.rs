@@ -1,11 +1,10 @@
-//! Pixel: pixel art and sprite animation. Layers, frames with onion skin, palettes, mirror drawing; exports PNG, sprite sheets, GIF.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, texgen::animenc, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Meta { w: u32, h: u32, /** name, visible; first is the bottom one */ layers: Vec<(String, bool)>, /** time each frame shows, milliseconds */ ms: Vec<u32>, palette: Vec<[u8; 4]> }
+struct Meta { w: u32, h: u32,  layers: Vec<(String, bool)>,  ms: Vec<u32>, palette: Vec<[u8; 4]> }
 impl Default for Meta { fn default() -> Self { Meta { w: 32, h: 32, layers: vec![("Layer 1".into(), true)], ms: vec![100], palette: PALETTES[0].1.iter().map(|c| [c[0], c[1], c[2], 255]).collect() } } }
 const PALETTES: [(&str, &[[u8; 3]]); 3] = [
     ("PICO-8", &[[0, 0, 0], [29, 43, 83], [126, 37, 83], [0, 135, 81], [171, 82, 54], [95, 87, 79], [194, 195, 199], [255, 241, 232], [255, 0, 77], [255, 163, 0], [255, 236, 39], [0, 228, 54], [41, 173, 255], [131, 118, 156], [255, 119, 168], [255, 204, 170]]),
@@ -16,10 +15,9 @@ const PALETTES: [(&str, &[[u8; 3]]); 3] = [
 const TOOLS: [(Tool, &str, &str); 6] = [(Tool::Pencil, "Pencil", "B"), (Tool::Eraser, "Eraser", "E"), (Tool::Fill, "Fill", "G"), (Tool::Line, "Line", "L"), (Tool::Rect, "Box", "U"), (Tool::Pick, "Picker", "I")];
 
 pub struct Pixel {
-    meta: Meta, /** [frame][layer] RGBA */ cels: Vec<Vec<Vec<u8>>>, rev: u64, frame: usize, layer: usize, tool: Tool, color: [u8; 4], zoom: f32, pan: Vec2, mirror: bool, onion: bool,
+    meta: Meta,  cels: Vec<Vec<Vec<u8>>>, rev: u64, frame: usize, layer: usize, tool: Tool, color: [u8; 4], zoom: f32, pan: Vec2, mirror: bool, onion: bool,
     play_at: Option<f64>, undo: Vec<(usize, usize, Vec<u8>)>, redo: Vec<(usize, usize, Vec<u8>)>, tex: Option<(egui::TextureHandle, (u64, usize, bool))>,
     last: Option<(i32, i32)>, shape: Option<((i32, i32), Vec<u8>)>, scale: u32, new_size: (u32, u32), todo: Vec<&'static str>,
-    /// which cels have pixels, for the timeline dots: (revision it was worked out at, [frame][layer])
     filled: (u64, Vec<Vec<bool>>),
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pixel::fresh()) }
@@ -35,7 +33,6 @@ impl Pixel {
     fn line(&mut self, a: (i32, i32), b: (i32, i32), c: [u8; 4]) { let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs()); let (sx, sy) = (if a.0 < b.0 { 1 } else { -1 }, if a.1 < b.1 { 1 } else { -1 }); let (mut x, mut y, mut e) = (a.0, a.1, dx + dy); loop { self.plot(x, y, c); if (x, y) == b { break; } let e2 = 2 * e; if e2 >= dy { e += dy; x += sx; } if e2 <= dx { e += dx; y += sy; } } }
     fn fill(&mut self, x: i32, y: i32, c: [u8; 4]) { let (w, h) = (self.meta.w as i32, self.meta.h as i32); if x < 0 || y < 0 || x >= w || y >= h { return; } let cel = self.cel(); let at = |x: i32, y: i32| ((y * w + x) * 4) as usize; let old: [u8; 4] = cel[at(x, y)..at(x, y) + 4].try_into().unwrap_or([0; 4]); if old == c { return; }
         let mut stack = vec![(x, y)]; while let Some((x, y)) = stack.pop() { if x < 0 || y < 0 || x >= w || y >= h || cel[at(x, y)..at(x, y) + 4] != old { continue; } cel[at(x, y)..at(x, y) + 4].copy_from_slice(&c); stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]); } }
-    /// Every visible layer of a frame, flattened.
     fn compose(&self, f: usize) -> Vec<u8> { let mut o = blank(self.meta.w, self.meta.h); for (l, cel) in self.cels[f].iter().enumerate() { if !self.meta.layers.get(l).is_some_and(|x| x.1) { continue; } for (d, s) in o.chunks_exact_mut(4).zip(cel.chunks_exact(4)) { let a = s[3] as u32; if a == 255 { d.copy_from_slice(s); } else if a > 0 { let da = d[3] as u32; let oa = a + da * (255 - a) / 255; for k in 0..3 { d[k] = ((s[k] as u32 * a + d[k] as u32 * da * (255 - a) / 255) / oa.max(1)) as u8; } d[3] = oa as u8; } } } o }
     fn resize_doc(&mut self, w: u32, h: u32, frames: Vec<Vec<Vec<u8>>>) { self.meta.w = w; self.meta.h = h; self.meta.layers.truncate(frames[0].len().max(1)); while self.meta.layers.len() < frames[0].len() { self.meta.layers.push((format!("Layer {}", self.meta.layers.len() + 1), true)); } self.meta.ms.resize(frames.len(), 100); self.cels = frames; self.frame = 0; self.layer = 0; self.undo.clear(); self.redo.clear(); self.new_size = (w, h); self.touch(); }
     fn sheet(&self) -> (u32, u32, Vec<u8>, String) { let (w, h, n, s) = (self.meta.w, self.meta.h, self.cels.len() as u32, self.scale.max(1)); let mut o = vec![0u8; (w * n * h * 4) as usize]; for f in 0..n { let px = self.compose(f as usize); for y in 0..h { let (a, b) = (((y * w * n + f * w) * 4) as usize, ((y * w) * 4) as usize); o[a..a + (w * 4) as usize].copy_from_slice(&px[b..b + (w * 4) as usize]); } }
@@ -63,7 +60,6 @@ impl Pixel {
         }
     }
     fn open_image(&mut self, p: &std::path::Path) -> bool { match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) if w <= 1024 && h <= 1024 => { self.resize_doc(w, h, vec![vec![px]]); self.meta.layers = vec![("Layer 1".into(), true)]; self.zoom = (480.0 / w.max(h) as f32).clamp(1.0, 32.0).floor(); true } Some(_) => { notify(Level::Warn, "That picture is larger than 1024 px; Pixel is for small sprites"); true } None => false } }
-    /// The timeline at the bottom (Aseprite): layers as rows (eye, name), frames as columns; a dot shows a cel with pixels in it.
     fn timeline(&mut self, ui: &mut egui::Ui) {
         self.meta.ms.resize(self.cels.len(), 100);
         if self.filled.0 != self.rev || self.filled.1.len() != self.cels.len() { self.filled = (self.rev, self.cels.iter().map(|f| f.iter().map(|c| c.chunks_exact(4).any(|p| p[3] > 0)).collect()).collect()); }
@@ -113,7 +109,6 @@ impl Pixel {
         });
     }
 }
-/// Line icons for the tools (theme::glyph has the pen, eraser and bucket; the rest are drawn here).
 fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
     let s = egui::Stroke::new(1.6, col);
     match t {
@@ -123,7 +118,6 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
         Tool::Pick => { p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], egui::Stroke::new(2.0, col)); p.circle_filled(c + vec2(3.5, -3.5), 3.2, col); }
     }
 }
-/// A tool button of the left column: same look as `theme::tool_button`, with this module's icons.
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let hot = resp.hovered();
     if selected { p.rect_filled(rect, 6.0, theme::a_ember(30)); p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::a_ember(110)), egui::StrokeKind::Inside); } else if hot { p.rect_filled(rect, 6.0, theme::INK3); }
@@ -141,8 +135,6 @@ impl Tab for Pixel {
             for (t, _, k) in TOOLS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.tool = t; } }
             if i.key_pressed(Key::ArrowRight) { self.frame = (self.frame + 1) % self.cels.len(); } if i.key_pressed(Key::ArrowLeft) { self.frame = (self.frame + self.cels.len() - 1) % self.cels.len(); } if i.key_pressed(Key::Space) { self.play_at = if self.play_at.is_some() { None } else { Some(i.time) }; } }); }
         if let Some(t) = self.play_at { let now = ctx.input(|i| i.time); let ms = self.meta.ms.get(self.frame).copied().unwrap_or(100).max(10) as f64 / 1000.0; if now - t >= ms { self.frame = (self.frame + 1) % self.cels.len(); self.play_at = Some(now); } ctx.request_repaint_after(std::time::Duration::from_millis(15)); }
-        // Layout (Aseprite): top bar = sprite size, undo/redo, Mirror, Onion ... ⋯, Export (PNG / sheet / GIF in its sheet);
-        // left = tool column, then colour + palette; bottom = the timeline (layers as rows, frames as columns); the canvas fills the rest.
         egui::Panel::top("pixel_top").frame(theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.label(egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h)).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
@@ -243,7 +235,6 @@ impl Tab for Pixel {
         self.new_size = (meta.w, meta.h); self.meta = meta;
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        // a small sprite on two layers and three frames, so screenshots show the timeline
         self.checkpoint(); for i in 6..26 { self.plot(i, 16, [255, 163, 0, 255]); self.plot(16, i, [255, 163, 0, 255]); }
         self.run("layer"); self.line((6, 6), (25, 25), [41, 173, 255, 255]); self.run("frame"); self.run("blank"); self.frame = 1; self.layer = 0; self.touch();
     }

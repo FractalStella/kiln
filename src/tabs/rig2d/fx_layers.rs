@@ -1,22 +1,16 @@
-//! Rig 2D integration of Screen FX: effect (adjustment) layers, per-layer shader stacks, animated parameters, the light handle on the canvas.
-//! Data lives in `Doc::fx` (`screenfx::rigdoc`), animated values in `Anim::params`, rendering in the compositor (`DrawLayer::fx`).
 use super::*;
 use crate::screenfx::{self, rigdoc::{self, EffectLayer, FxDoc}, stack::FxItem, ui::{self as fxui, ParamAnim}, FxStack};
 use std::cell::Cell;
 
 thread_local! { static LIGHT_DRAG: Cell<Option<(usize, u32)>> = const { Cell::new(None) }; static LIVE: Cell<bool> = const { Cell::new(true) }; static T0: std::time::Instant = std::time::Instant::now();
-    /// a `set_filter_live` change waits for the pointer to be released before it becomes one undo step
     static FILTER_PENDING: Cell<bool> = const { Cell::new(false) }; }
 
-/// "[fx] " / " (shader)" decoration for the layer tree.
 pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
     let name = crate::rig::display_name(name);
     if doc.fx.is_effect(id) { format!("[fx] {name}") } else if doc.fx.layer_stacks.get(&id).is_some_and(|s| !s.items.is_empty()) { format!("{name}  (shader)") } else { name.to_string() }
 }
 
-/// Called every frame before composing: keeps effects animating while idle (rain, fog...) when a live preview is wanted.
 pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
-    // the whole-picture filter stays a root above every layer added later; dragged into a group it is pulled back out (a deleted one is left alone)
     if let Some(d) = app.doc.as_mut() { if let Some(id) = d.ext.filter_layer.filter(|id| *id < d.nodes.len()) {
         if let Some(p) = d.nodes[id].parent.filter(|p| *p < d.nodes.len() && d.children(*p).contains(&id) && linked(d, *p)) {
             if let Kind::Group { children } = &mut d.nodes[p].kind { children.retain(|x| *x != id); } d.nodes[id].parent = None; d.nodes[id].xf = Xf::default(); d.roots.push(id); app.dirty = true; }
@@ -27,17 +21,11 @@ pub fn tick(app: &mut Rig2d, ctx: &egui::Context) {
     if has && LIVE.with(|l| l.get()) && !app.playing { screenfx::set_clock(Some(T0.with(|t| t.elapsed().as_secs_f32()))); app.dirty = true; ctx.request_repaint(); } else { screenfx::set_clock(None); }
 }
 
-/// The whole-picture filter: one effect layer kept on top of everything (`Ext::filter_layer`). `None` removes it.
 pub fn current_filter(app: &Rig2d) -> Option<FxStack> { let d = app.doc.as_ref()?; let id = live_filter(d)?; d.fx.effect_layers.get(&id).map(|e| e.stack.clone()) }
-/// The filter layer, only while it is still in the document (not deleted).
 fn live_filter(d: &Doc) -> Option<Id> { d.ext.filter_layer.filter(|id| *id < d.nodes.len() && d.fx.effect_layers.contains_key(id) && linked(d, *id)) }
-/// Reachable from the roots through the children lists (a deleted node may keep a stale `parent`).
 fn linked(d: &Doc, id: Id) -> bool { match d.nodes[id].parent { None => d.roots.contains(&id), Some(p) => p < d.nodes.len() && d.children(p).contains(&id) && linked(d, p) } }
-/// Name of the current filter preset (for buttons / popups), None when there is no filter.
 #[cfg(test)] pub fn filter_label(app: &Rig2d) -> Option<String> { current_filter(app).map(|f| f.name) }
-/// Set / replace / remove the whole-picture filter as one undo step (commits immediately).
 pub fn set_filter(app: &mut Rig2d, f: Option<FxStack>) { apply_filter(app, f); FILTER_PENDING.with(|p| p.set(false)); app.commit(); }
-/// Like `set_filter` but for continuous edits (sliders in the filter popup): the undo step is committed by `tick` once the pointer is released.
 pub fn set_filter_live(app: &mut Rig2d, f: Option<FxStack>) { apply_filter(app, f); FILTER_PENDING.with(|p| p.set(true)); }
 fn apply_filter(app: &mut Rig2d, f: Option<FxStack>) {
     let existing = app.doc.as_ref().and_then(live_filter);
@@ -49,9 +37,7 @@ fn apply_filter(app: &mut Rig2d, f: Option<FxStack>) {
     }
     app.dirty = true; app.status = match app.doc.as_ref().and_then(live_filter).and_then(|id| app.doc.as_ref().map(|d| d.nodes[id].name.clone())) { Some(n) => format!("{n}: applies to the whole picture (and to video / GIF / sprite exports)."), None => "Filter removed.".into() };
 }
-/// Add an effect layer above the selection (inside it when a group is selected).
 pub fn add_effect_layer(app: &mut Rig2d) { add_effect_layer_nc(app); app.commit(); }
-/// `add_effect_layer` without the undo commit (callers that finish a bigger edit commit once).
 fn add_effect_layer_nc(app: &mut Rig2d) {
     let g = app.gpu.clone(); let sel = app.sel;
     let Some(doc) = app.doc.as_mut() else { return };
@@ -94,7 +80,6 @@ fn put_key(app: &mut Rig2d, id: Id, uid: u32, key: &str, v: f32) {
     let step = key == "on" || key == "blend";
     if let Some(a) = app.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| Some(a.id) == aid)) { let ks = a.params.entry(name).or_default(); set_key(ks, t, v); if step { for k in ks.iter_mut() { k.e = Ease::Step; } } }
 }
-/// Write one value: as a keyframe when the parameter is animated (in ANIMATE / play view), otherwise into the stack.
 fn set_value(app: &mut Rig2d, id: Id, uid: u32, key: &str, v: f32) {
     let animated = app.show_anim() && FxDoc::animated(app.cur_anim(), id, uid, key);
     if animated { put_key(app, id, uid, key, v); }
@@ -102,7 +87,6 @@ fn set_value(app: &mut Rig2d, id: Id, uid: u32, key: &str, v: f32) {
     app.dirty = true;
 }
 
-/// Stack editor for node `id` with keyframe support. Returns true when something changed.
 fn edit_stack(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) -> bool {
     let Some(base) = app.doc.as_ref().and_then(|d| stack_ref(d, id)).cloned() else { return false };
     let show = app.show_anim(); let t = app.t; let anim = app.cur_anim();
@@ -130,7 +114,6 @@ fn edit_stack(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) -> bool {
     app.dirty = true; if rel { app.commit(); } true
 }
 
-/// Compact key strip: one row per animated effect parameter of this node, click a diamond to jump there.
 fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     let Some(a) = app.cur_anim().cloned() else { return };
     let pre = rigdoc::prefix(id); let mut names: Vec<&String> = a.params.keys().filter(|k| k.starts_with(&pre) && !a.params[*k].is_empty()).collect(); names.sort();
@@ -188,8 +171,6 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     });
 }
 
-/// Picker for the Assets panel / inspectors: choose none, a new stack, a Screen FX stack from the SHADERS tab, or a 3D `ShaderDef` converted to a 2D stack.
-/// `current` is replaced when something is chosen (returns true).
 pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, current: &mut Option<FxStack>) -> bool {
     let mut changed = false;
     let label = current.as_ref().map_or("(none)".to_string(), |s| if s.name.is_empty() { "stack".into() } else { s.name.clone() });
@@ -206,7 +187,6 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
     changed
 }
 
-/// Under the .glb button: plain .glb files cannot hold live effects (the Godot export carries them); offers a baked sheet / GIF instead. Returns the export kind to run (1 sheet, 3 GIF).
 pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;
@@ -215,14 +195,12 @@ pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     run
 }
 
-// ---------------------------------------------------------------- light handles on the canvas
 fn light_handles(app: &Rig2d) -> Option<(Id, Vec<(u32, [f32; 2], &'static str)>)> {
     let Sel::Node(id) = app.sel else { return None }; let doc = app.doc.as_ref()?; let st = stack_ref(doc, id)?;
     let shown = if app.show_anim() { rigdoc::resolve(st, id, app.cur_anim(), app.t) } else { st.clone() };
     let v: Vec<_> = shown.items.iter().filter(|i| i.active() && i.template().is_some_and(|t| t.uses_light)).map(|i| (i.uid, i.light_pos(), i.template().unwrap().label)).collect();
     if v.is_empty() { None } else { Some((id, v)) }
 }
-/// Handle drags before the normal canvas interaction; true when the pointer is busy with a light handle.
 pub fn light_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
     let Some((id, hs)) = light_handles(app) else { LIGHT_DRAG.with(|d| d.set(None)); return false };
     let dsz = { let d = app.doc.as_ref().unwrap(); vec2(d.width as f32, d.height as f32) }; let z = app.zoom;

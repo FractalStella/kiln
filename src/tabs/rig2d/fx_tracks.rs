@@ -1,6 +1,3 @@
-//! "Effects" track group for the Rig 2D timeline: every keyed Screen FX parameter (`Anim::params`, names `fx<node>.<uid>:<key>`) of the selected
-//! effect layer / layer shader shows as a row in the dope sheet and as a normalised curve in the Effects curve view. The dope sheet and
-//! curves code only call the small functions below (rows / draw / interact / toolbar / curves).
 use super::*;
 use crate::screenfx::{rigdoc, FxStack};
 use crate::theme;
@@ -16,14 +13,12 @@ thread_local! {
 }
 fn tq(t: f32) -> i64 { (t * 10000.0).round() as i64 }
 
-/// One dope-sheet row of the Effects group.
-pub struct FxRow { pub label: String, /// anim key name; None = header
+pub struct FxRow { pub label: String,
     pub name: Option<String> }
 
 fn sel_node(app: &Rig2d) -> Option<usize> { if let Sel::Node(i) = app.sel { Some(i) } else { None } }
 fn stack_of(app: &Rig2d, id: usize) -> Option<&FxStack> { let d = app.doc.as_ref()?; d.fx.effect_layers.get(&id).map(|e| &e.stack).or_else(|| d.fx.layer_stacks.get(&id)) }
 
-/// (label, min, max) of an animated name.
 fn info(app: &Rig2d, id: usize, name: &str) -> (String, f32, f32) {
     if let Some(i) = super::scene_tracks::info(name) { return i; }
     let pre = rigdoc::prefix(id); let rest = name.strip_prefix(&pre).unwrap_or(name);
@@ -43,9 +38,8 @@ fn keyed(app: &Rig2d, id: usize) -> Vec<String> {
     v.sort_by_key(|k| { let (u, _) = k[pre.len()..].split_once(':').unwrap_or(("0", "")); (u.parse::<u32>().unwrap_or(0), k.clone()) }); v
 }
 
-/// Rows to append to the dope sheet (empty when the selection has no effect stack).
 pub fn rows(app: &Rig2d) -> Vec<FxRow> {
-    let mut env = super::scene_tracks::rows(app);   // keyed wind / gravity rows come first
+    let mut env = super::scene_tracks::rows(app);
     let Some(id) = sel_node(app) else { return env }; if stack_of(app, id).is_none() { return env; }
     let exp = EXPANDED.with(|e| e.get()); let names = keyed(app, id);
     let mut v = std::mem::take(&mut env); v.push(FxRow { label: format!("{}Effects ({})", if exp { "\u{2}" } else { "\u{3}" }, names.len()), name: None });
@@ -53,7 +47,6 @@ pub fn rows(app: &Rig2d) -> Vec<FxRow> {
     v
 }
 
-/// Draw the keys of one param row. `add` receives (pixel, name, tq).
 pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &dyn Fn(f32) -> f32, out: &mut Vec<(Pos2, String, i64)>) {
     let Some(a) = app.cur_anim() else { return }; let Some(ks) = a.params.get(name) else { return };
     let sel = FSEL.with(|s| s.borrow().clone());
@@ -81,7 +74,6 @@ fn delete_sel(app: &mut Rig2d) -> bool {
 }
 fn select(sel_key: (String, i64), shift: bool) { FSEL.with(|s| { let mut s = s.borrow_mut(); if shift { if let Some(i) = s.iter().position(|e| *e == sel_key) { s.remove(i); } else { s.push(sel_key); } } else if !s.contains(&sel_key) { *s = vec![sel_key]; } }); }
 
-/// Dope-sheet interaction for the Effects rows. Returns true when the pointer event belongs to them (the caller then skips its own handling).
 #[allow(clippy::too_many_arguments)]
 pub fn dope_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, keys: &[(Pos2, String, i64)], header: Option<Rect>, x2t: &dyn Fn(f32) -> f32, fps: f32, shift: bool) -> bool {
     let snap = |t: f32| (t * fps).round() / fps;
@@ -101,7 +93,6 @@ pub fn dope_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, keys
     false
 }
 
-/// Extra controls in the timeline toolbar: effects curves switch, selected effect-key ease / delete.
 pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     let Some(id) = sel_node(app) else { return }; if stack_of(app, id).is_none() { return; }
     let mut cv = CURVES.with(|c| c.get());
@@ -118,10 +109,8 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
 }
 
-/// True when the curves view should show effect parameters instead of channels.
 pub fn curves_active(app: &Rig2d) -> bool { CURVES.with(|c| c.get()) && sel_node(app).is_some_and(|i| stack_of(app, i).is_some()) }
 
-/// The Effects curve editor: normalised value (0..1 of each parameter's slider range) against time; drag keys (time + value), shift = multi-select, click = seek.
 pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let Some(id) = sel_node(app) else { return }; let Some(a) = app.cur_anim().cloned() else { ui.weak("Add an animation first."); return };
     let names = keyed(app, id);

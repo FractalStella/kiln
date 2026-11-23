@@ -1,5 +1,3 @@
-//! The GPU texture lab shared by GENERATE / PATTERNS / NODES: generator + pattern + filter fragment pipelines, the animated tiled preview
-//! (node graph compiled to WGSL) and the flipbook baker. Everything renders to Rgba8Unorm targets at full size; nothing is read back unless asked.
 use super::{anim::Graph, defs};
 use crate::gpu::{Gpu, GpuTex};
 use eframe::wgpu::{self, util::DeviceExt};
@@ -7,7 +5,6 @@ use std::{collections::HashMap, sync::{Arc, Mutex, OnceLock}};
 
 pub const FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// An Rgba8 texture that can be rendered into, sampled and read back.
 pub struct LabTex { pub tex: wgpu::Texture, pub view: wgpu::TextureView, pub w: u32, pub h: u32 }
 impl LabTex {
     pub fn new(g: &Gpu, w: u32, h: u32) -> Self {
@@ -24,7 +21,6 @@ impl LabTex {
     pub fn upload(&self, g: &Gpu, rgba: &[u8]) {
         g.queue.write_texture(self.tex.as_image_copy(), rgba, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: Some(self.h) }, wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 });
     }
-    /// Upload only the sub-rectangle (x, y, w, h) of a full-size tightly packed RGBA image (the whole texture's worth of pixels).
     pub fn upload_rect(&self, g: &Gpu, rgba: &[u8], x: u32, y: u32, w: u32, h: u32) {
         let (w, h) = (w.min(self.w.saturating_sub(x)), h.min(self.h.saturating_sub(y))); if w == 0 || h == 0 { return; }
         let off = ((y * self.w + x) * 4) as usize;
@@ -40,7 +36,6 @@ struct Pipe { pipe: wgpu::RenderPipeline, bgl: wgpu::BindGroupLayout }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)] struct AnimU { rect: [f32; 4], src: [f32; 4], cfg: [f32; 4], fb: [f32; 4], glow: [f32; 4], p: [f32; 256] }
 
 #[derive(Clone, Copy, PartialEq, Eq)] pub enum Family { Gen, Pat }
-/// How to draw the animated / tiled preview of a texture.
 #[derive(Clone, Copy)] pub struct AnimDraw { pub rect: [f32; 4], pub reps: f32, pub t: f32, pub layout: u32, pub rot: f32, pub raw: bool, pub load: bool }
 
 pub struct Lab {
@@ -50,7 +45,6 @@ fn tex_entry() -> wgpu::BindGroupLayoutEntry { wgpu::BindGroupLayoutEntry { bind
 fn ubo_entry() -> wgpu::BindGroupLayoutEntry { wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None } }
 
 impl Lab {
-    /// One lab per process (pipelines compile lazily, on first use).
     pub fn global(g: &Gpu) -> Arc<Lab> {
         static L: OnceLock<Arc<Lab>> = OnceLock::new();
         L.get_or_init(|| Arc::new(Lab { gpu: g.clone(), genp: OnceLock::new(), pat: OnceLock::new(), filt: OnceLock::new(), anim_bgl: OnceLock::new(), anim: Mutex::new(HashMap::new()) })).clone()
@@ -84,7 +78,6 @@ impl Lab {
     }
     fn ubuf<T: bytemuck::Pod>(&self, v: &T) -> wgpu::Buffer { self.gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(v), usage: wgpu::BufferUsages::UNIFORM }) }
 
-    /// Render generator / pattern number `kind` (index in `GENS` / `PATTERNS`) into `dst` (full texture, no readback).
     pub fn render_gen(&self, fam: Family, kind: u32, seed: u32, p: &[f32], c: &[[u8; 3]], dst: &LabTex) {
         let pipe = if fam == Family::Gen { self.gen_pipe() } else { self.pat_pipe() };
         let mut u = GenU { ids: [seed, kind, dst.w, dst.h], f: [0.0; 4], p: [0.0; 24], c: [0.0; 20] };
@@ -94,7 +87,6 @@ impl Lab {
         let bg = self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.bgl, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }] });
         self.submit_pass(&pipe.pipe, &bg, &dst.view, None, false);
     }
-    /// Run filter `kind` (see `defs::F_*`) from `src` into `dst` (`dst` size decides the output size, e.g. 2x for the mirror filter).
     pub fn filter(&self, kind: u32, p: &[f32], c: &[[u8; 3]], pal: &[[u8; 3]], seed: u32, src: &LabTex, dst: &LabTex) {
         let pipe = self.filt_pipe();
         let mut u = FiltU { ids: [kind, src.w, src.h, seed], dst: [dst.w, dst.h, pal.len().min(32) as u32, 0], p: [0.0; 12], c: [0.0; 12], pal: [0.0; 128] };
@@ -121,7 +113,6 @@ impl Lab {
             fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs_main"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: FMT, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None }));
         cache.insert(eval.to_string(), pipe.clone()); pipe
     }
-    /// Draw `src` tiled `reps` x `reps` (with the optional animation graph evaluated at time `t`) into `rect` of `dst`.
     pub fn draw_anim(&self, src: &LabTex, dst: &wgpu::TextureView, o: &AnimDraw, graph: Option<&Graph>) {
         const IDLE: &str = "fn eval_graph(t: f32) -> Outs { return Outs(0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0); }\n";
         let compiled = graph.and_then(|g| g.compile());
@@ -134,7 +125,6 @@ impl Lab {
         let bg = self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: bgl, entries: &[wgpu::BindGroupEntry { binding: 0, resource: b.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&src.view) }] });
         self.submit_pass(&pipe, &bg, dst, Some(o.rect), o.load);
     }
-    /// Bake the animation into a flipbook sprite sheet: `cols x rows` frames of `fpx` px, sampled over `duration` seconds (loop).
     pub fn bake_flipbook(&self, src: &LabTex, g: &Graph, cols: u32, rows: u32, fpx: u32, duration: f32) -> LabTex {
         let sheet = LabTex::new(&self.gpu, cols * fpx, rows * fpx); let n = cols * rows;
         for i in 0..n {

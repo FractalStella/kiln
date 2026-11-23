@@ -1,11 +1,9 @@
-//! Scene toolbar: the Wind & gravity popover (global environment for every simulated bone) and the small state shared by the attach / camera UI.
 use super::*;
 use crate::{rig::{phys, scene::*}, theme};
 
 #[derive(Default)]
 pub struct State { pub cam_view: bool, pub rig_bone: Option<u32> }
 
-/// Angle dial (degrees, 0 = right, counter-clockwise positive, y up). Drag anywhere on it.
 pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
     let (rect, mut resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag()); let c = rect.center(); let r = size / 2.0 - 3.0; let p = ui.painter();
     p.circle_filled(c, r, theme::INK0); p.circle_stroke(c, r, Stroke::new(1.0, if resp.hovered() || resp.dragged() { theme::EMBER_DIM } else { theme::LINE }));
@@ -18,7 +16,6 @@ pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
 impl Rig2d {
     fn env_now(&self) -> Env { let Some(d) = &self.doc else { return Env::default() }; d.ext.scene.env.at(if self.show_anim() { self.cur_anim() } else { None }, self.t) }
     fn env_keyed(&self, name: &str) -> bool { self.cur_anim().is_some_and(|a| a.params.get(name).is_some_and(|k| !k.is_empty())) }
-    /// Edit one environment value: SETUP changes the base value, ANIMATE records a key at the playhead.
     fn set_env(&mut self, key: &str, v: f32) {
         if self.mode == Mode::Animate {
             let Some(name) = ENV_KEYS.iter().find(|k| k.0 == key).map(|k| k.1) else { return }; let Some(aid) = self.ensure_anim() else { return }; let t = self.t;
@@ -53,7 +50,6 @@ impl Rig2d {
         if ui.checkbox(&mut on, text).on_hover_text(tip).changed() { if let Some(d) = self.doc.as_mut() { set(&mut d.ext.scene.env, on); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
     }
 
-    /// Contents of the toolbar's Wind & gravity popover.
     pub(super) fn wind_panel(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(330.0);

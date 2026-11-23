@@ -1,5 +1,3 @@
-//! One-shot sound playback for the animation workspaces and the sound editor: its own small output stream (the Music engine stays
-//! untouched), up to 32 voices mixed on the audio thread, fed by a lock-free queue. Silent (no-op) when there is no device or KILN_AUDIO=off.
 use super::{bank, Pcm, SfxEvent};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Producer, RingBuffer};
@@ -9,14 +7,12 @@ struct Voice { pcm: Arc<Pcm>, pos: f64, step: f64, gain: f32, tag: u64 }
 struct Out { tx: Mutex<Producer<Voice>>, rate: f32 }
 static OUT: OnceLock<Option<Out>> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
-/// Position of the newest voice with a tag (the editor's playhead): tag << 40 | sample index.
 static POS: AtomicU64 = AtomicU64::new(0);
 
 fn out() -> Option<&'static Out> {
     OUT.get_or_init(|| {
         if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return None; }
         let (ptx, prx) = RingBuffer::<Voice>::new(64); let (rtx, rrx) = std::sync::mpsc::channel::<Option<f32>>();
-        // the stream lives and dies on this thread (cpal streams are not Send everywhere)
         std::thread::Builder::new().name("kiln-sfx".into()).spawn(move || {
             let mut rx = prx; let host = cpal::default_host();
             let Some(dev) = host.default_output_device() else { let _ = rtx.send(None); return };
@@ -40,18 +36,14 @@ fn out() -> Option<&'static Out> {
     }).as_ref()
 }
 
-/// Play samples now. `pitch` in semitones; `tag` != 0 lets the editor follow the playhead (see `position`).
 pub fn pcm(p: Arc<Pcm>, vol: f32, pitch: f32, tag: u64) {
     let Some(o) = out() else { return }; let step = p.rate as f64 / o.rate as f64 * 2f64.powf(pitch as f64 / 12.0);
     if let Ok(mut tx) = o.tx.lock() { let _ = tx.push(Voice { pcm: p, pos: 0.0, step, gain: vol, tag }); }
 }
-/// Play a bank sound (with its edit).
 pub fn sound(id: u32, vol: f32, pitch: f32) { let p = bank().rendered(id); if let Some(p) = p { pcm(p, vol, pitch, 0); } }
-/// Play an animation event (its random pitch spread drawn per play).
 pub fn event(e: &SfxEvent) {
     let r = if e.rand > 0.0 { let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()); ((n % 10007) as f32 / 10007.0 * 2.0 - 1.0) * e.rand } else { 0.0 };
     sound(e.sound, e.vol, e.pitch + r);
 }
 pub fn stop() { STOP.store(true, Ordering::Relaxed); }
-/// Playhead (seconds into the source samples) of the newest playing voice with `tag`, if any.
 pub fn position(tag: u64, rate: f32) -> Option<f32> { let v = POS.load(Ordering::Relaxed); if v >> 40 == tag && tag != 0 { Some((v & 0xff_ffff_ffff) as f32 / rate) } else { None } }

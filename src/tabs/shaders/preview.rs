@@ -1,4 +1,3 @@
-//! Live wgpu 3D preview: renders the effect stack's WGSL on a sphere / cube / plane / torus knot into an offscreen texture.
 use super::{geom, wgsl::{self, Alpha, Wgsl}};
 use super::def::ShaderDef;
 use crate::{gpu::{Gpu, GpuTex}, tabs::SharedTex};
@@ -32,7 +31,6 @@ pub struct Preview {
     gpu: Gpu, rs: egui_wgpu::RenderState, meshes: Vec<GpuMesh>, floor: GpuMesh, bgl: wgpu::BindGroupLayout, layout: wgpu::PipelineLayout, samp: wgpu::Sampler,
     floor_pipe: wgpu::RenderPipeline, floor_ubuf: wgpu::Buffer, floor_bg: wgpu::BindGroup,
     pipe: Option<Pipe>, target: Option<Target>, tex: GpuTex, tex_key: Option<(u32, u32)>, checker: GpuTex,
-    /// Number of pipeline (re)builds so far (observable in tests: parameter edits must not bump it).
     pub builds: u32,
 }
 
@@ -74,7 +72,6 @@ impl Preview {
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, ..Default::default() });
         let meshes = [geom::sphere(), geom::cube(), geom::plane(), geom::torus_knot()].iter().map(|m| upload(g, m)).collect();
         let floor = upload(g, &geom::grid_plane(40.0, 1));
-        // floor pipeline
         let fbgl = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[entry(0, wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, wgpu::ShaderStages::VERTEX_FRAGMENT)] });
         let fl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&fbgl)], immediate_size: 0 });
         let fm = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("sl-floor"), source: wgpu::ShaderSource::Wgsl(FLOOR_WGSL.into()) });
@@ -123,14 +120,12 @@ impl Preview {
         self.target = Some(Target { color, color_view, depth_view, size, id });
     }
 
-    /// Render one frame of `def` and return the egui texture holding it.
     pub fn render(&mut self, def: &ShaderDef, v: &View, tex: Option<&SharedTex>) -> egui::TextureId {
         let size = (v.size.0.clamp(16, 4096), v.size.1.clamp(16, 4096));
         self.ensure_target(size);
         let w = wgsl::build_wgsl(def);
         let key_changed = self.pipe.as_ref().is_none_or(|p| p.key != w.key());
         if key_changed { self.build_pipe(&w); }
-        // texture
         let want = tex.map(|t| (t.id, t.rev));
         let mut tex_changed = false;
         if want != self.tex_key || (want.is_none() && self.tex_key.is_none() && false) {
@@ -145,8 +140,7 @@ impl Preview {
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.samp) }] }));
         }
-        // matrices
-        let aspect = size.0 as f32 / size.1 as f32; let dist = v.dist * (1.0 / aspect).max(1.0); // keep the object in frame on narrow views
+        let aspect = size.0 as f32 / size.1 as f32; let dist = v.dist * (1.0 / aspect).max(1.0);
         let eye = Vec3::new(v.yaw.sin() * v.pitch.cos() * dist, v.pitch.sin() * dist, v.yaw.cos() * v.pitch.cos() * dist);
         let view = look_at(eye);
         let proj = perspective(45f32.to_radians(), aspect, 0.1, 50.0);

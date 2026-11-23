@@ -1,12 +1,10 @@
-//! The on-page editor: draws the laid-out pages and edits the document in place (caret, selection, typing, IME, clipboard,
-//! shortcuts, undo), like Google Docs / Word. The toolbar in scribe.rs calls the same public methods the shortcuts use.
 use super::doc::*;
 use super::layout::{self, Deco, Flow, Hit};
 use eframe::egui::{self, pos2, vec2, Color32, Key, Rect, Sense, Stroke};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub const PT: f32 = 96.0 / 72.0; // screen points per document point at 100 %
+pub const PT: f32 = 96.0 / 72.0;
 const SEL: Color32 = Color32::from_rgba_premultiplied(66, 30, 8, 70);
 const FIND: Color32 = Color32::from_rgba_premultiplied(120, 104, 20, 90);
 const EMBER: Color32 = Color32::from_rgb(232, 112, 40);
@@ -16,12 +14,9 @@ pub struct Find { pub open: bool, pub replace: bool, pub needle: String, pub wit
 
 pub struct Editor {
     pub doc: Doc, pub caret: Pos, pub anchor: Pos,
-    /// a selected picture / line / table (block index)
     pub atom: Option<usize>,
-    /// formatting for the next typed text (set by B/I/U... with no selection)
     pub typing: Option<Style>,
     pub zoom: f32, pub find: Find,
-    /// bumped on every change of the document (Scribe's revision)
     pub rev: u64,
     pub want_focus: bool, pub want_link: bool,
     undo: Vec<(Doc, Pos, Pos)>, redo: Vec<(Doc, Pos, Pos)>, last_kind: u8, last_time: f64,
@@ -38,14 +33,12 @@ impl Editor {
         Editor { doc, caret: c, anchor: c, atom: None, typing: None, zoom: 1.0, find: Find::default(), rev: 0, want_focus: false, want_link: false, undo: vec![], redo: vec![], last_kind: 0, last_time: 0.0,
             want_x: None, reveal: false, reveal_top: false, view_h: 600.0, blink: 0.0, flow: None, tex: HashMap::new(), clip: None, preedit: String::new(), drag_sel: false, resize: None }
     }
-    /// Replace the whole document (open / new); clears undo.
     pub fn set_doc(&mut self, mut d: Doc) { d.normalize(); self.doc = d; self.undo.clear(); self.redo.clear(); let c = self.doc.start(); self.caret = c; self.anchor = c; self.atom = None; self.typing = None; self.rev += 1; self.flow = None; }
     pub fn sel(&self) -> (Pos, Pos) { if self.anchor <= self.caret { (self.anchor, self.caret) } else { (self.caret, self.anchor) } }
     pub fn has_sel(&self) -> bool { self.anchor != self.caret }
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
     pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
     fn now(ctx: &egui::Context) -> f64 { ctx.input(|i| i.time) }
-    /// Remember the document before a change. Runs of typing (kind 1) or deleting (kind 2) share one undo step.
     pub fn checkpoint(&mut self, kind: u8, t: f64) {
         if kind == 0 || kind != self.last_kind || t - self.last_time > 1.5 { self.undo.push((self.doc.clone(), self.caret, self.anchor)); if self.undo.len() > 300 { self.undo.remove(0); } }
         self.redo.clear(); self.last_kind = kind; self.last_time = t;
@@ -53,13 +46,11 @@ impl Editor {
     fn changed(&mut self) { self.doc.normalize(); self.caret = self.doc.clamp(self.caret); self.anchor = self.doc.clamp(self.anchor); self.rev += 1; self.reveal = true; self.blink = 0.0; }
     pub fn undo(&mut self) { if let Some((d, c, a)) = self.undo.pop() { self.redo.push((std::mem::replace(&mut self.doc, d), self.caret, self.anchor)); self.caret = c; self.anchor = a; self.atom = None; self.last_kind = 0; self.changed(); } }
     pub fn redo(&mut self) { if let Some((d, c, a)) = self.redo.pop() { self.undo.push((std::mem::replace(&mut self.doc, d), self.caret, self.anchor)); self.caret = c; self.anchor = a; self.atom = None; self.last_kind = 0; self.changed(); } }
-    /// Run an edit as one undo step.
     pub fn edit(&mut self, f: impl FnOnce(&mut Self)) { self.checkpoint(0, self.last_time + 10.0); f(self); self.changed(); self.want_focus = true; }
 
     fn move_to(&mut self, p: Pos, extend: bool) {
         self.caret = p; if !extend { self.anchor = p; } self.clamp_sel(); self.atom = None; self.typing = None; self.last_kind = 0; self.reveal = true; self.blink = 0.0;
     }
-    /// Selections stay inside one table cell, or between top-level paragraphs.
     fn clamp_sel(&mut self) {
         let (a, c) = (self.anchor, self.caret);
         if a.p.cell.is_some() && (c.p.block != a.p.block || c.p.cell.is_none()) { self.caret = Pos { p: a.p, off: if c > a { self.doc.len_of(a.p) } else { 0 } }; }
@@ -70,8 +61,6 @@ impl Editor {
     }
     pub fn select_all(&mut self) { if self.caret.p.cell.is_some() && !(self.anchor.off == 0 && self.caret.off == self.doc.len_of(self.caret.p)) { self.anchor = Pos { p: self.caret.p, off: 0 }; self.caret.off = self.doc.len_of(self.caret.p); } else { self.anchor = self.doc.start(); self.caret = self.doc.end(); } self.atom = None; }
 
-    // ---- formatting (toolbar + shortcuts)
-    /// The formatting at the caret (or the start of the selection).
     pub fn cur_style(&self) -> Style {
         if let Some(t) = &self.typing { return t.clone(); }
         let (a, b) = self.sel(); let p = self.doc.para(a.p); if a != b && a.p == b.p || a != b { return p.map(|p| p.style_at((a.off + 1).min(p.len()))).unwrap_or_default(); }
@@ -79,14 +68,12 @@ impl Editor {
     }
     pub fn cur_para(&self) -> Para { self.doc.para(self.caret.p).map(|p| p.props()).unwrap_or_default() }
     pub fn is_on(&self, get: fn(&Style) -> bool) -> bool { if self.has_sel() { let (a, b) = self.sel(); self.doc.all(a, b, &|s| get(s)) } else { get(&self.cur_style()) } }
-    /// Change character formatting: the selection, or the next typed text when nothing is selected.
     pub fn style(&mut self, f: impl Fn(&mut Style)) {
         if !self.has_sel() { let mut s = self.cur_style(); f(&mut s); self.typing = Some(s); self.want_focus = true; return; }
         let (a, b) = self.sel(); self.edit(|e| e.doc.format(a, b, &f));
     }
     pub fn toggle(&mut self, get: fn(&Style) -> bool, set: fn(&mut Style, bool)) { let on = !self.is_on(get); self.style(move |s| set(s, on)); }
     pub fn clear_format(&mut self) { self.style(|s| *s = Style::default()); self.para(|p| { p.align = Align::Left; p.spacing = 0.0; p.indent = 0.0; p.first = 0.0; p.before = None; p.after = None; if p.kind != Kind::Code { p.kind = Kind::Body; } }); }
-    /// Change paragraph settings for every paragraph in the selection.
     pub fn para(&mut self, f: impl Fn(&mut Para)) { let (a, b) = self.sel(); self.edit(|e| e.doc.set_paras(a, b, &f)); }
     pub fn set_kind(&mut self, k: Kind) { self.para(|p| { p.kind = k; if k != Kind::Body { p.list = None; } }); }
     pub fn toggle_list(&mut self, k: ListKind) {
@@ -101,7 +88,6 @@ impl Editor {
         self.style(move |s| s.size = Some(n));
     }
 
-    // ---- inserting
     pub fn insert_block(&mut self, b: Block) { let at = self.del_sel_pos(); self.edit(|e| { let c = e.doc.insert_block(at, b); e.caret = c; e.anchor = c; }); }
     fn del_sel_pos(&mut self) -> Pos { if self.has_sel() { let (a, b) = self.sel(); self.checkpoint(0, self.last_time + 10.0); let c = self.doc.delete(a, b); self.doc.normalize(); self.caret = c; self.anchor = c; c } else { self.caret } }
     pub fn insert_table(&mut self, rows: usize, cols: usize) { let mut t = Table::new(rows, cols); t.header = rows > 1; self.insert_block(Block::Table(t)); }
@@ -114,7 +100,6 @@ impl Editor {
         let at = self.del_sel_pos();
         self.edit(|e| { let at = if at.p.cell.is_some() { Pos::new(at.p.block + 1, 0) } else { at }; let n = e.doc.split(at); if let Some(p) = e.doc.para_mut(n.p) { p.page_break = true; } e.caret = n; e.anchor = n; });
     }
-    /// Put a link on the selection, or insert `text` as a link at the caret.
     pub fn set_link(&mut self, text: &str, url: &str) {
         let url = url.trim().to_string();
         if self.has_sel() { let u = (!url.is_empty()).then_some(url); self.style(move |s| s.link = u.clone()); return; }
@@ -122,10 +107,8 @@ impl Editor {
         let t = if text.trim().is_empty() { url.clone() } else { text.to_string() }; let mut st = self.cur_style(); st.link = Some(url);
         self.edit(|e| { let c = e.doc.insert_text(e.caret, &t, &st); e.caret = c; e.anchor = c; });
     }
-    /// The link under the caret: (text range start, end, url).
     pub fn link_at_caret(&self) -> Option<String> { self.doc.para(self.caret.p).and_then(|p| p.style_at((self.caret.off + 1).min(p.len())).link.or_else(|| p.style_at(self.caret.off).link)) }
 
-    // ---- typing
     fn type_text(&mut self, t: &str, now: f64) {
         if t.is_empty() { return; }
         if let Some(b) = self.atom.take() { self.caret = self.doc.clamp(Pos::new(b + 1, 0)); self.anchor = self.caret; }
@@ -136,7 +119,6 @@ impl Editor {
         if t == " " { self.autoformat(); }
         self.changed();
     }
-    /// Docs-style shortcuts typed at the start of a paragraph: "- ", "1. ", "[] ", "# ", "> ".
     fn autoformat(&mut self) {
         let Some(p) = self.doc.para(self.caret.p) else { return }; if self.caret.p.cell.is_some() || p.list.is_some() || p.kind != Kind::Body { return; }
         let t = p.text(); let head: String = t.chars().take(self.caret.off).collect();
@@ -151,7 +133,6 @@ impl Editor {
         if let Some(b) = self.atom.take() { self.caret = self.doc.clamp(Pos::new(b + 1, 0)); self.anchor = self.caret; return; }
         self.checkpoint(0, now);
         if self.has_sel() { let (a, b) = self.sel(); let c = self.doc.delete(a, b); self.caret = c; }
-        // Enter on an empty list item ends the list
         if let Some(p) = self.doc.para_mut(self.caret.p) && self.caret.p.cell.is_none() && p.is_empty() && p.list.is_some() { if p.level > 0 { p.level -= 1; } else { p.list = None; } }
         else { let st = self.typing.clone(); let c = self.doc.split(self.caret); self.caret = c; self.typing = st; }
         self.anchor = self.caret; self.changed();
@@ -190,7 +171,6 @@ impl Editor {
         self.anchor = self.caret; self.changed();
     }
 
-    // ---- find & replace
     pub fn matches(&self) -> Vec<(Pid, usize, usize)> { if self.find.open { self.doc.find_all(&self.find.needle, self.find.case) } else { vec![] } }
     pub fn find_next(&mut self, back: bool) -> bool {
         let m = self.matches(); if m.is_empty() { return false; }
@@ -213,7 +193,6 @@ impl Editor {
     }
     pub fn jump_to(&mut self, block: usize) { let p = self.doc.clamp(Pos::new(block, 0)); self.caret = p; self.anchor = p; self.atom = None; self.reveal = true; self.reveal_top = true; self.want_focus = true; }
 
-    // ---- keyboard
     fn on_key(&mut self, ctx: &egui::Context, key: Key, m: egui::Modifiers, now: f64) {
         let cmd = m.command; let flow = self.flow.take();
         let order = |f: &Option<Flow>| f.as_ref().map(|f| f.order.clone()).unwrap_or_default();
@@ -295,11 +274,9 @@ impl Editor {
         self.tex.get(&k).map(|t| t.id())
     }
 
-    /// Draw the pages and handle editing. Fills the available space (a scroll area).
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone(); layout::begin_frame(&ctx); let id = id(); crate::tabs::keyboard_owner(id);
         if self.want_focus { ctx.memory_mut(|m| m.request_focus(id)); self.want_focus = false; }
-        // Ctrl + wheel zooms
         if ui.rect_contains_pointer(ui.max_rect()) { let z = ui.input(|i| if i.modifiers.command { i.zoom_delta() } else { 1.0 }); if z != 1.0 { self.zoom = (self.zoom * z).clamp(0.5, 3.0); } }
         let s = self.zoom * PT;
         egui::ScrollArea::both().id_salt("scribe_pages").auto_shrink([false, false]).show(ui, |ui| {
@@ -314,7 +291,6 @@ impl Editor {
             let now = Self::now(&ctx);
             let before = (self.rev, self.caret, self.anchor);
 
-            // ---- mouse
             let pointer = ctx.input(|i| i.pointer.interact_pos());
             let mods = ctx.input(|i| i.modifiers);
             if let Some((b, w0, h0)) = self.resize {
@@ -322,7 +298,6 @@ impl Editor {
                 else { self.resize = None; self.doc.normalize(); }
             } else if resp.is_pointer_button_down_on() && ctx.input(|i| i.pointer.primary_pressed()) && let Some(p) = pointer {
                 ctx.memory_mut(|m| m.request_focus(id));
-                // the resize handle of a selected picture
                 let handle = self.atom.and_then(|b| flow.atoms.iter().find(|a| a.0 == b)).filter(|a| matches!(self.doc.blocks.get(a.0), Some(Block::Image(_)))).map(|a| (a.0, a.1));
                 if let Some((b, r)) = handle && Rect::from_center_size(r.max, egui::Vec2::splat(16.0)).contains(p) { if let Some(Block::Image(im)) = self.doc.blocks.get(b) { let (w, h) = (im.w, im.h); self.checkpoint(0, now); self.resize = Some((b, w, h)); } }
                 else {
@@ -343,7 +318,6 @@ impl Editor {
             if resp.triple_clicked() { self.anchor = Pos { off: 0, ..self.caret }; self.caret.off = self.doc.len_of(self.caret.p); }
             if resp.hovered() { ctx.set_cursor_icon(if self.resize.is_some() { egui::CursorIcon::ResizeNwSe } else { egui::CursorIcon::Text }); }
 
-            // ---- keyboard
             if focused {
                 self.flow = Some(flow);
                 for ev in ctx.input(|i| i.events.clone()) {
@@ -369,7 +343,6 @@ impl Editor {
                 self.reveal = false; self.reveal_top = false;
             }
 
-            // ---- paint
             let painter = ui.painter().clone(); let clip = ui.clip_rect();
             let mut sel = vec![];
             if self.has_sel() { let (a, b) = self.sel(); flow.span_rects(&self.doc.spans(a, b), &mut sel); }
@@ -394,22 +367,18 @@ impl Editor {
                 }
                 for fr in flow.frags.iter().filter(|f| f.page == pi) { painter.with_clip_rect(fr.clip.intersect(clip)).galley(fr.origin, fr.galley.clone(), layout::INK); }
             }
-            // selected picture / line
             if let Some(b) = self.atom && let Some((_, r, _)) = flow.atoms.iter().find(|a| a.0 == b) {
                 painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, EMBER), egui::StrokeKind::Outside);
                 if matches!(self.doc.blocks.get(b), Some(Block::Image(_))) { let h = Rect::from_center_size(r.max, egui::Vec2::splat(10.0)); painter.rect_filled(h, 2.0, EMBER); painter.rect_stroke(h, 2.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
                     if let Some(p) = pointer && h.expand(4.0).contains(p) { ctx.set_cursor_icon(egui::CursorIcon::ResizeNwSe); } }
             }
-            // empty document hint
             if !focused && self.doc.blocks.len() == 1 && self.doc.para(Pid::top(0)).is_some_and(|p| p.is_empty()) && let Some(fr) = flow.frags.first() {
                 painter.text(fr.origin, egui::Align2::LEFT_TOP, "Click here and start typing", egui::FontId::proportional(11.0 * s), Color32::from_rgb(170, 160, 150));
             }
-            // link hover
             if let Some(p) = ctx.input(|i| i.pointer.hover_pos()) && resp.hovered() && let Some(Hit::Text(pos)) = flow.hit(p) && let Some(q) = self.doc.para(pos.p)
                 && let Some(url) = q.style_at((pos.off + 1).min(q.len())).link && flow.caret(pos).is_some_and(|r| (r.center().y - p.y).abs() < r.height()) {
                 egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("link"), egui::PopupAnchor::Pointer).gap(12.0).show(|ui| { ui.label(format!("{url}\nCtrl+click to open")); });
             }
-            // caret + IME preedit
             if focused && self.atom.is_none() && let Some(r) = flow.caret(self.caret) {
                 if !self.preedit.is_empty() { let g = painter.layout_no_wrap(self.preedit.clone(), egui::FontId::proportional(r.height() * 0.7), layout::INK); let pr = Rect::from_min_size(r.min, g.size()); painter.rect_filled(pr, 0.0, layout::PAPER); painter.galley(r.min, g, layout::INK); painter.line_segment([pr.left_bottom(), pr.right_bottom()], Stroke::new(1.0, layout::INK)); }
                 if resp.dragged() || self.has_sel() || ((now - self.blink) % 1.0) < 0.55 { painter.line_segment([r.center_top(), r.center_bottom()], Stroke::new(1.6 * self.zoom.max(1.0), layout::INK)); }

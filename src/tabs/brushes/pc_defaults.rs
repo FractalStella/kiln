@@ -1,5 +1,3 @@
-//! Procreate Brush.archive default values: every scalar key Procreate 5 writes, with its type (r real, b bool, i integer).
-//! Taken from a brush Procreate wrote; the exporter starts from these and overwrites what the brush sets.
 pub const DEFAULTS: &[(&str, u8, f64)] = &[
     ("attackTilt", b'b', 0.0),
     ("attackTiltAngle", b'r', 0.10000000149011612),

@@ -1,8 +1,3 @@
-//! Unity export of the UI designer: UI Toolkit (Unity 2022.3+). Per screen a `<slug>.uxml`, one shared `KilnUI.uss`, a theme file
-//! (`KilnTheme.tss`, the default runtime theme so text and sliders draw), pictures under `Images/`, all inside `Resources/KilnUI/` so the
-//! runtime can load them by name; next to that `KilnUI.cs` (MonoBehaviour that builds PanelSettings + UIDocument at runtime and wires the
-//! buttons) and `README.txt`. Positions follow the same anchors as the Godot export: absolute left/top/right/bottom, centre anchors via
-//! left/top 50% + translate -50%, containers as flex column / row / centre.
 use super::{anchor_pairs, layout, order, Action, Screen, UiDesign, K};
 use eframe::egui::{pos2, vec2, Rect};
 use std::collections::{HashMap, HashSet};
@@ -13,12 +8,10 @@ fn px(v: f32) -> String { format!("{}px", super::f(v)) }
 fn rgba(c: [f32; 4]) -> String { let t = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as i32; format!("rgba({}, {}, {}, {})", t(c[0]), t(c[1]), t(c[2]), super::f(c[3].clamp(0.0, 1.0))) }
 fn xml(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\n', "&#10;") }
 fn cs(s: &str) -> String { s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n") }
-/// Unity scene to load for a "Open scene" button: a project path ("Assets/…") stays, anything else becomes its file name without extension.
 pub fn scene_name(s: &str) -> String {
     let s = s.trim(); if s.starts_with("Assets/") { return s.to_string(); }
     let file = s.trim_start_matches("res://").rsplit('/').next().unwrap_or(s); file.rsplit_once('.').map_or(file, |(a, _)| a).to_string()
 }
-/// Screen slugs, unique (file names in Resources/KilnUI).
 pub fn screen_slugs(screens: &[Screen]) -> Vec<String> {
     let mut used = HashSet::new();
     screens.iter().map(|s| { let base = crate::export::slug(&s.name).to_lowercase(); let mut nm = base.clone(); let mut k = 1; while !used.insert(nm.clone()) { k += 1; nm = format!("{base}_{k}"); } nm }).collect()
@@ -31,14 +24,12 @@ pub fn files(u: &UiDesign) -> Vec<(String, Vec<u8>)> {
     let mut wiring = String::new();
     for (si, s) in doc.screens.iter().enumerate() {
         let rects = layout(s, w, h); let byid: HashMap<u32, &super::Node> = s.nodes.iter().map(|n| (n.id, n)).collect();
-        // element names, unique in the screen (buttons are found by name)
         let mut names: HashMap<u32, String> = HashMap::new(); let mut used = HashSet::new();
         for (i, _) in order(s) { let n = &s.nodes[i]; let base = crate::export::slug(if n.name.is_empty() { n.kind.label() } else { &n.name }); let mut nm = base.clone(); let mut k = 1; while !used.insert(nm.clone()) { k += 1; nm = format!("{base}{k}"); } names.insert(n.id, nm); }
-        // first visible child of each container gets no gap
         let mut first: HashMap<Option<u32>, u32> = HashMap::new(); for n in s.nodes.iter().filter(|n| n.visible) { first.entry(n.parent).or_insert(n.id); }
         for (i, _) in order(s) {
             let n = &s.nodes[i]; let par = n.parent.and_then(|p| byid.get(&p)).copied(); let mut r: Vec<String> = vec![];
-            let mut m = [0.0f32; 4]; // margins l t r b
+            let mut m = [0.0f32; 4];
             match par.map(|p| p.kind) {
                 Some(K::VBox) => { r.push("position: relative".into()); r.push("flex-shrink: 0".into()); r.push(format!("height: {}", px(n.size[1]))); if first.get(&n.parent) != Some(&n.id) { m[1] = par.map_or(0.0, |p| p.sep); } }
                 Some(K::HBox) => { r.push("position: relative".into()); r.push("flex-shrink: 0".into()); r.push(format!("width: {}", px(n.size[0]))); if first.get(&n.parent) != Some(&n.id) { m[0] = par.map_or(0.0, |p| p.sep); } }
@@ -80,7 +71,6 @@ pub fn files(u: &UiDesign) -> Vec<(String, Vec<u8>)> {
             uss += &format!("/* {} / {} */\n{sel} {{ {}; }}\n{extra}", esc_comment(&s.name), esc_comment(&names[&n.id]), r.join("; "));
         }
         uss += "\n";
-        // UXML, nested like the layer tree
         fn tree(s: &Screen, parent: Option<u32>, depth: usize, names: &HashMap<u32, String>, out: &mut String) {
             for n in s.nodes.iter().filter(|n| n.parent == parent) {
                 let ind = "    ".repeat(depth + 2); let attrs = format!("name=\"{}\" class=\"k{}\"", xml(&names[&n.id]), n.id);
@@ -99,7 +89,6 @@ pub fn files(u: &UiDesign) -> Vec<(String, Vec<u8>)> {
         let mut body = String::new(); tree(s, None, 0, &names, &mut body);
         let uxml = format!("<ui:UXML xmlns:ui=\"UnityEngine.UIElements\" editor-extension-mode=\"False\">\n    <!-- {} : made in Kiln UI, designed at {}x{} -->\n    <Style src=\"KilnUI.uss\" />\n    <ui:VisualElement name=\"{}\" class=\"kiln-screen\" picking-mode=\"Ignore\">\n{body}    </ui:VisualElement>\n</ui:UXML>\n", esc_comment(&s.name), w, h, xml(&slugs[si]));
         files.push((format!("{RES}/{}.uxml", slugs[si]), uxml.into_bytes()));
-        // C# wiring for this screen's buttons
         let mut cases = String::new();
         for n in s.nodes.iter().filter(|n| n.kind == K::Button) {
             let call = match &n.action {

@@ -1,27 +1,21 @@
-//! The printable template: pages of boxes with guide lines, one box per character, plus four corner squares and a page code so a
-//! scan or photo of a filled-in page can be lined up again and every box read back as a glyph.
 use super::{chars, CELL};
 use ab_glyph::{Font, ScaleFont};
 use serde::{Deserialize, Serialize};
 
-/// Paper sizes at 300 dpi.
 pub const PAPERS: [(&str, u32, u32); 2] = [("A4", 2480, 3508), ("US Letter", 2550, 3300)];
-/// Box sizes in pixels at 300 dpi.
 pub const BOXES: [(&str, u32); 3] = [("Small boxes (20 mm)", 236), ("Medium boxes (26 mm)", 307), ("Large boxes (35 mm)", 413)];
 
-/// What was printed: kept in the project so a filled-in page is read with the layout it was made with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Layout { pub paper: u8, pub cell: u32, pub pages: Vec<Vec<char>>, /** which export this was (0-7), printed on the page so older printouts still read correctly */ #[serde(default)] pub batch: u8 }
+pub struct Layout { pub paper: u8, pub cell: u32, pub pages: Vec<Vec<char>>,  #[serde(default)] pub batch: u8 }
 
-const MARK: f32 = 64.0;      // corner square size
-const MARK_AT: f32 = 100.0;  // its centre, from the page edges
-const LABEL: u32 = 38;       // strip above each box that names the character
+const MARK: f32 = 64.0;
+const MARK_AT: f32 = 100.0;
+const LABEL: u32 = 38;
 const BITS: usize = 11;
 
 pub struct Grid { pub cols: u32, pub rows: u32, pub x0: u32, pub y0: u32, pub cell: u32, pub px: u32, pub py: u32, pub w: u32, pub h: u32 }
 impl Grid {
     pub fn per_page(&self) -> usize { (self.cols * self.rows) as usize }
-    /// Top-left of box `k` on the page.
     pub fn at(&self, k: usize) -> (u32, u32) { let (c, r) = (k as u32 % self.cols, k as u32 / self.cols); (self.x0 + c * self.px, self.y0 + r * self.py + LABEL) }
 }
 pub fn grid(paper: u8, cell: u32) -> Grid {
@@ -38,10 +32,8 @@ pub fn paginate(list: &[char], paper: u8, cell: u32, batch: u8) -> Layout {
 }
 fn mark_centres(w: f32, h: f32) -> [[f32; 2]; 4] { [[MARK_AT, MARK_AT], [w - MARK_AT, MARK_AT], [MARK_AT, h - MARK_AT], [w - MARK_AT, h - MARK_AT]] }
 fn bit_centre(k: usize, w: f32, h: f32) -> [f32; 2] { [w * 0.5 + (k as f32 - (BITS as f32 - 1.0) * 0.5) * 46.0, h - MARK_AT] }
-/// The page code as printed squares: six bits of the page number, three of the export batch, a parity bit, and one square that is always filled.
 fn page_bits(page: usize, batch: u8) -> [bool; BITS] { let v = (page & 63) | ((batch as usize & 7) << 6); let mut b = [false; BITS]; let mut ones = 0; for k in 0..9 { b[k] = v >> k & 1 == 1; ones += b[k] as u32; } b[9] = ones % 2 == 0; b[10] = true; b }
 
-// ---------------------------------------------------------------------------------------------------------------- drawing the page
 struct Canvas { w: u32, h: u32, px: Vec<u8> }
 impl Canvas {
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3]) {
@@ -59,7 +51,6 @@ impl Faces {
     fn new() -> Option<Faces> { let v = super::fallback::builtin_faces(); (!v.is_empty()).then_some(Faces(v)) }
     fn face(&self, c: char) -> Option<&ab_glyph::FontArc> { self.0.iter().find(|f| f.glyph_id(c).0 != 0) }
     fn has(&self, c: char) -> bool { self.face(c).is_some() }
-    /// Draw `text` with its baseline at `y`, starting at `x`; returns the x after it.
     fn text(&self, cv: &mut Canvas, text: &str, mut x: f32, y: f32, size: f32, col: [u8; 3]) -> f32 {
         for c in text.chars() {
             let Some(f) = self.face(c) else { continue }; let sf = f.as_scaled(ab_glyph::PxScale::from(size)); let id = f.glyph_id(c);
@@ -71,11 +62,8 @@ impl Faces {
     fn width(&self, text: &str, size: f32) -> f32 { text.chars().filter_map(|c| self.face(c).map(|f| f.as_scaled(ab_glyph::PxScale::from(size)).h_advance(f.glyph_id(c)))).sum() }
 }
 
-/// Guide heights as rows of the glyph canvas: ascender, capital height, x-height, baseline, descender.
 pub type Guides = [f32; 5];
 
-/// One page as RGB pixels (`grid(..).w` by `.h`).
-/// `labels` names characters that have no picture of their own (ligatures: the letters they join).
 pub fn render(layout: &Layout, page: usize, font_name: &str, guides: &Guides, faint_letters: bool, labels: &std::collections::HashMap<char, String>) -> Vec<u8> {
     let g = grid(layout.paper, layout.cell); let mut cv = Canvas { w: g.w, h: g.h, px: vec![255; (g.w * g.h * 3) as usize] };
     let faces = Faces::new(); let (wf, hf) = (g.w as f32, g.h as f32);
@@ -103,9 +91,6 @@ pub fn render(layout: &Layout, page: usize, font_name: &str, guides: &Guides, fa
     cv.px
 }
 
-// ---------------------------------------------------------------------------------------------------------------- reading a page back
-/// Grayscale picture of a scan, stretched so paper is 1.0 and ink is 0.0. Half brightness, half strongest channel: the pale blue guides stay near paper white
-/// (also when printed in gray) while black, blue and pencil strokes stay dark.
 struct Gray { w: usize, h: usize, v: Vec<f32> }
 impl Gray {
     fn new(img: &image::RgbaImage) -> Gray {
@@ -121,7 +106,6 @@ impl Gray {
         let p = |xx: usize, yy: usize| self.v[yy * self.w + xx];
         (p(x0, y0) * (1.0 - fx) + p(x0 + 1, y0) * fx) * (1.0 - fy) + (p(x0, y0 + 1) * (1.0 - fx) + p(x0 + 1, y0 + 1) * fx) * fy
     }
-    /// The solid dark square nearest to being a corner mark inside the given corner of the picture.
     fn find_mark(&self, right: bool, bottom: bool) -> Option<[f32; 2]> {
         let (rw, rh) = ((self.w as f32 * 0.2) as usize, (self.h as f32 * 0.16) as usize); if rw < 8 || rh < 8 { return None; }
         let (ox, oy) = (if right { self.w - rw } else { 0 }, if bottom { self.h - rh } else { 0 });
@@ -145,7 +129,6 @@ impl Gray {
     }
 }
 
-/// The projective map taking four points to four others (page to picture), as a 3x3 matrix in row order.
 fn homography(from: &[[f32; 2]; 4], to: &[[f32; 2]; 4]) -> Option<[f64; 9]> {
     let mut m = [[0f64; 9]; 8];
     for k in 0..4 { let (x, y, u, v) = (from[k][0] as f64, from[k][1] as f64, to[k][0] as f64, to[k][1] as f64);
@@ -159,9 +142,8 @@ fn homography(from: &[[f32; 2]; 4], to: &[[f32; 2]; 4]) -> Option<[f64; 9]> {
 }
 fn project(h: &[f64; 9], x: f32, y: f32) -> (f32, f32) { let (x, y) = (x as f64, y as f64); let w = h[6] * x + h[7] * y + h[8]; (((h[0] * x + h[1] * y + h[2]) / w) as f32, ((h[3] * x + h[4] * y + h[5]) / w) as f32) }
 
-pub struct Read { pub page: usize, /** the corner squares were found (otherwise the picture was taken to be the whole page) */ pub aligned: bool, pub glyphs: Vec<(char, Vec<u8>)> }
+pub struct Read { pub page: usize,  pub aligned: bool, pub glyphs: Vec<(char, Vec<u8>)> }
 
-/// A picture lined up with a page layout: page coordinates go in, paper brightness comes out.
 struct Lined<'a> { gray: &'a Gray, h: [f64; 9], aligned: bool, w: f32, hgt: f32 }
 impl<'a> Lined<'a> {
     fn new(gray: &'a Gray, paper: u8) -> Result<Lined<'a>, String> {
@@ -178,7 +160,6 @@ impl<'a> Lined<'a> {
         Ok(Lined { gray, h, aligned, w: wf, hgt: hf })
     }
     fn sample(&self, x: f32, y: f32) -> f32 { let (u, v) = project(&self.h, x, y); self.gray.at(u, v) }
-    /// The printed page code, if it reads cleanly: (page, batch).
     fn code(&self) -> Option<(usize, u8)> {
         if !self.aligned { return None; }
         let bit = |k: usize| { let c = bit_centre(k, self.w, self.hgt); let mut s = 0.0; for dy in -2..=2 { for dx in -2..=2 { s += self.sample(c[0] + dx as f32 * 3.0, c[1] + dy as f32 * 3.0); } } s / 25.0 < 0.45 };
@@ -187,9 +168,6 @@ impl<'a> Lined<'a> {
     }
 }
 
-/// Read a filled-in page. `layouts` are the exports made from this project, oldest first; the code printed on the page says which one it
-/// belongs to. `page_hint` is used when that code cannot be read. `threshold` (0.3 to 0.7) is how dark a stroke has to be: higher picks up
-/// pencil and faint ink, lower ignores smudges.
 pub fn read(img: &image::RgbaImage, layouts: &[Layout], page_hint: usize, threshold: f32) -> Result<Read, String> {
     use rayon::prelude::*;
     let usable = |l: &&Layout| !l.pages.is_empty();
@@ -223,16 +201,13 @@ mod tests {
     #[test] fn empty_page_reads_as_nothing_and_knows_its_number() {
         let list: Vec<char> = (0..150u32).filter_map(|k| char::from_u32(0x41 + k)).collect(); let lay = paginate(&list, 0, BOXES[1].1, 5); assert!(lay.pages.len() >= 3);
         let old = paginate(&list[..20], 1, BOXES[2].1, 4); let r = read(&page(&lay, 2), &[lay.clone(), old.clone()], 0, 0.55).unwrap(); assert!(r.aligned); assert_eq!(r.page, 2);
-        // a page from the older export (other paper, other boxes) is still matched to its own layout
         let mut p = page(&old, 0); let g = grid(old.paper, old.cell); scribble(&mut p, &g, 3); let r2 = read(&p, &[old, lay.clone()], 0, 0.55).unwrap(); assert_eq!(r2.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec![list[3]]); assert!(r.glyphs.is_empty(), "guides or labels were read as ink: {:?}", r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>());
     }
     #[test] fn drawn_boxes_come_back_even_from_a_shrunk_shifted_scan() {
         let list: Vec<char> = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().collect(); let lay = paginate(&list, 0, BOXES[1].1, 0); let g = grid(lay.paper, lay.cell);
         let mut img = page(&lay, 0); scribble(&mut img, &g, 0); scribble(&mut img, &g, 7);
         let r = read(&img, std::slice::from_ref(&lay), 0, 0.55).unwrap(); assert_eq!(r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec!['A', 'H']);
-        // the stroke lands where it was drawn: a third of the way across, upper middle
         let m = &r.glyphs[0].1; assert!(m[(CELL / 2) * CELL + CELL / 3 + 8] > 200 && m[(CELL / 2) * CELL + CELL * 3 / 4] == 0);
-        // a smaller scan with a white border around the page
         let small = image::imageops::resize(&img, 1240, 1754, image::imageops::FilterType::Triangle); let mut scan = image::RgbaImage::from_pixel(1400, 1900, image::Rgba([250, 250, 250, 255])); image::imageops::overlay(&mut scan, &small, 90, 60);
         let r = read(&scan, std::slice::from_ref(&lay), 0, 0.55).unwrap(); assert!(r.aligned); assert_eq!(r.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), vec!['A', 'H']);
     }

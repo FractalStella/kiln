@@ -1,4 +1,3 @@
-//! Canvas interaction, overlays and inspector sections of the Liquid and Mask tools.
 use super::ext::Fill;
 use super::liquid::Liquid;
 use super::liquid2;
@@ -25,9 +24,7 @@ impl Default for ExtUi {
 
 impl Rig2d {
     pub(super) fn is_ext_tool(&self) -> bool { matches!(self.tool, Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text) }
-    /// Tools whose settings live in the options bar under the toolbar.
     pub(super) fn has_options_bar(&self) -> bool { self.doc.is_some() && self.tool != Tool::Select }
-    /// Escape: drop a half-drawn shape. Returns true if there was one.
     pub(super) fn ext_cancel(&mut self) -> bool {
         let u = &mut self.ext_ui; let had = !u.liq_draft.is_empty() || !u.mask_draft.is_empty() || u.liq_start.is_some() || u.drag0.is_some();
         u.liq_draft.clear(); u.mask_draft.clear(); u.liq_start = None; u.drag0 = None; u.tpl_name = None; had
@@ -36,7 +33,6 @@ impl Rig2d {
     fn liquid_scale(&self) -> f32 { self.doc.as_ref().map_or(1.0, |d| (d.height as f32 / 1200.0).clamp(0.3, 4.0)) }
     pub(super) fn world_to_local(&self, id: Id, w: V2) -> Option<V2> { let p = self.pose.as_ref()?.nodes.get(id)?; Some(apply(&inv(&p.world), w[0], w[1])) }
 
-    // ------------------------------------------------------------ liquid
     pub fn finish_liquid(&mut self) {
         let path = std::mem::take(&mut self.ext_ui.liq_draft); self.ext_ui.liq_start = None; if path.len() < 2 { return; }
         let parent = match self.sel { Sel::Node(i) => { let d = self.doc.as_ref().unwrap(); if matches!(d.nodes[i].kind, Kind::Group { .. }) { Some(i) } else { d.nodes[i].parent } } _ => None };
@@ -54,7 +50,6 @@ impl Rig2d {
         lq.path.iter().position(|q| (self.w2s(origin, apply(&w, q[0], q[1])) - p).length() < 12.0)
     }
 
-    // ------------------------------------------------------------ masks
     fn mask_def(&self, id: u32) -> Option<&MaskDef> { self.doc.as_ref()?.ext.masks.iter().find(|m| m.id == id) }
     fn follow_world(&self, f: Follow) -> Aff { match (f, &self.pose) { (Follow::Node(n), Some(p)) => p.nodes.get(n).map_or(IDENT, |x| x.world), (Follow::Bone(b), Some(p)) => p.bones.get(&b).map_or(IDENT, |x| x.world), _ => IDENT } }
     fn add_mask_shape(&mut self, shape: Shape) {
@@ -63,7 +58,6 @@ impl Rig2d {
         let (op, feather, invert, tpl) = (self.ext_ui.mask_op, self.ext_ui.mask_feather, self.ext_ui.mask_invert, self.ext_ui.tpl_name.take());
         let follow = if is_group || self.ext_ui.follow_layer { Follow::Node(target) } else { Follow::None };
         let fref = self.follow_world(follow);
-        // brush strokes accumulate in the selected brush mask of the same target
         if let (Shape::Brush { strokes, .. }, Some(sm)) = (&shape, self.ext_ui.sel_mask) { if let Some(doc) = self.doc.as_mut() { if let Some(m) = doc.ext.masks.iter_mut().find(|m| m.id == sm && m.target == target) { if let Shape::Brush { strokes: old, .. } = &mut m.shape { old.extend(strokes.clone()); self.dirty = true; self.commit(); return; } } } }
         let Some(doc) = self.doc.as_mut() else { return }; let id = doc.ext.next_mask_id();
         let name = tpl.unwrap_or_else(|| format!("{} {}", match &shape { Shape::Polygon(_) => "Polygon", Shape::Ellipse { .. } => "Ellipse", Shape::Brush { .. } => "Brush" }, id));
@@ -105,7 +99,6 @@ impl Rig2d {
         self.dirty = true;
     }
 
-    // ------------------------------------------------------------ canvas events
     pub(super) fn ext_click(&mut self, origin: Pos2, p: Pos2) {
         let w = self.s2w(origin, p);
         match self.tool {
@@ -189,7 +182,6 @@ impl Rig2d {
         self.ext_ui.cursor = None;
     }
 
-    // ------------------------------------------------------------ overlays
     pub(super) fn ext_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return }; let s = |q: V2| self.w2s(origin, q);
         let col = Color32::from_rgb(90, 200, 255); let accent = accent();
@@ -208,7 +200,6 @@ impl Rig2d {
                 }
             }
         }
-        // drafts
         let u = &self.ext_ui;
         if self.tool == Tool::Liquid && !u.liq_draft.is_empty() { let mut pts: Vec<Pos2> = u.liq_draft.iter().map(|q| s(*q)).collect(); if u.liq_start.is_none() { if let Some(h) = hover { pts.push(h); } } painter.add(egui::Shape::line(pts.clone(), Stroke::new(2.0, accent))); for q in pts { painter.circle_filled(q, 4.0, accent); } }
         if self.tool == Tool::Hole { if let (Some(a), Some(b)) = (u.drag0, u.cursor) { let (c, r) = ([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], (b[0] - a[0]).hypot(b[1] - a[1]) / 2.0); let rot = (b[1] - a[1]).atan2(b[0] - a[0]);
@@ -224,7 +215,6 @@ impl Rig2d {
         }
     }
 
-    // ------------------------------------------------------------ tool options bar
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
             Tool::Liquid => { ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); }); }
@@ -246,7 +236,6 @@ impl Rig2d {
             _ => {}
         }
     }
-    /// 3x3 pivot grid (corners, edges, centre of the layer's picture).
     pub(super) fn pivot_grid(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(pv) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.pivot) else { return };
         let (rect, resp) = ui.allocate_exact_size(vec2(54.0, 40.0), egui::Sense::click()); let p = ui.painter(); p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
@@ -259,8 +248,6 @@ impl Rig2d {
         let _ = resp; if let Some((x, y)) = pick { self.set_pivot(id, x, y); }
     }
 
-    // ------------------------------------------------------------ inspector sections
-    /// Liquid card: mode / style (liquid2) then preview and the look; the many simulation sliders sit under Advanced.
     pub(super) fn liquid_card(&mut self, ui: &mut egui::Ui, id: Id) {
         if !self.doc.as_ref().is_some_and(|d| d.ext.liquids.contains_key(&id)) { return; }
         if !chrome::sec(ui, "liquid", "Liquid", true) { return; }
@@ -306,7 +293,6 @@ impl Rig2d {
         if done { self.commit(); }
         ui.weak("Re-rendered on the GPU from the library texture; the result is saved with the layer.");
     }
-    /// Masks & clipping: "+ Add mask" (draw / hide beyond an opening / reveal wipe), clip target, one card per mask.
     pub(super) fn mask_section(&mut self, ui: &mut egui::Ui, id: Id, is_layer: bool) {
         let (n, clip) = { let d = self.doc.as_ref().unwrap(); (d.ext.masks_of(id).count(), d.layer(id).and_then(|l| l.clip)) };
         let title = if n + clip.is_some() as usize == 0 { "Masks & clipping".to_string() } else { format!("Masks & clipping  ·  {}", n + clip.is_some() as usize) };
@@ -348,7 +334,7 @@ impl Rig2d {
             });
             if m != before { changed = true; if let Some(d) = self.doc.as_mut() { if let Some(x) = d.ext.masks.iter_mut().find(|x| x.id == m.id) { *x = m; } } }
         }
-        if let Some((mid, f)) = new_follow {   // keep the mask where it is on screen: rebase the reference frame to the new target's current pose
+        if let Some((mid, f)) = new_follow {
             let w = self.follow_world(f); let pose = self.pose.take();
             if let (Some(d), Some(pose)) = (self.doc.as_mut(), &pose) { if let Some(x) = d.ext.masks.iter_mut().find(|x| x.id == mid) { let mat = x.matrix(pose); remap_points(&mut x.shape, &mat); x.follow = f; x.follow_ref = w; } }
             self.pose = pose;
@@ -357,10 +343,8 @@ impl Rig2d {
         if let Some(mid) = del { if let Some(d) = self.doc.as_mut() { d.ext.masks.retain(|m| m.id != mid); } if self.ext_ui.sel_mask == Some(mid) { self.ext_ui.sel_mask = None; } changed = true; commit = true; }
         if changed { self.dirty = true; } if commit { self.commit(); }
     }
-    /// Reveal-wipe template: a rectangle mask riding on a new control group that is keyed to slide across the layer.
     fn make_wipe(&mut self, id: Id) {
         let Some(verts) = self.layer_world.iter().find(|(i, _)| *i == id).map(|(_, v)| v.clone()).or_else(|| {
-            // groups: use the union of their layers
             let d = self.doc.as_ref()?; let mut all = vec![]; let mut st = vec![id]; while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); if let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == n) { all.extend(v.iter().copied()); } } if all.is_empty() { None } else { Some(all) } }) else { self.status = "Nothing to wipe: select a visible layer or group".into(); return };
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN); for v in &verts { x0 = x0.min(v[0]); x1 = x1.max(v[0]); y0 = y0.min(v[1]); y1 = y1.max(v[1]); }
         let wd = (x1 - x0).max(10.0); let feather = (wd * 0.04).max(4.0); let pad = feather * 2.0 + 20.0;
@@ -383,7 +367,6 @@ fn remap_points(shape: &mut Shape, m: &Aff) {
 #[allow(dead_code)] fn _use(_: Fill, _: Liquid) {}
 
 impl Rig2d {
-    /// Headless check (KILN_EXT=1): a liquid, masks, a tiled fill and a wipe on the loaded document, so the exporters can be inspected.
     pub(super) fn scenario_ext(&mut self) {
         let Some(doc) = self.doc.as_ref() else { return };
         let ids: Vec<Id> = (0..doc.nodes.len()).filter(|i| doc.layer(*i).is_some()).collect();
@@ -392,7 +375,6 @@ impl Rig2d {
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN); for p in &v { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); }
         let (g, sc) = (self.gpu.clone(), self.liquid_scale());
         let lid = self.doc.as_mut().unwrap().add_liquid(&g, None, &[[x0 + (x1 - x0) * 0.3, y0 + (y1 - y0) * 0.7], [x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.72]], sc);
-        // a mask hiding the lower third of another layer + a fill on the biggest layer
         let other = ids.iter().copied().find(|i| *i != big).unwrap_or(big);
         self.sel = Sel::Node(other); self.ext_ui.mask_op = MaskMode::Subtract; self.ext_ui.mask_feather = 12.0;
         self.add_mask_shape(Shape::Ellipse { c: [(x0 + x1) / 2.0, y0 + (y1 - y0) * 0.15], rx: (x1 - x0) * 0.3, ry: (y1 - y0) * 0.2, rot: 0.0 });

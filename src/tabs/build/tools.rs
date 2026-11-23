@@ -1,5 +1,3 @@
-//! Direct-manipulation modelling tools: drag on the mesh instead of pressing panel buttons. Drags edit a preview rebuilt from the object as it was
-//! at press, so Esc restores it exactly and only the release makes an undo step.
 use super::*;
 use egui::Pos2;
 
@@ -12,7 +10,6 @@ pub struct HoleDrag { target: ObjId, p: Vec3, n: Vec3, t: Vec3, size: [f32; 2], 
 pub struct HoleTool { pub shape: &'static str, pub through: bool, pub depth: f32, pub size: [f32; 2], pub drag: Option<HoleDrag>, unit: Option<(&'static str, emesh::EMesh)> }
 impl Default for HoleTool { fn default() -> Self { HoleTool { shape: "cylinder", through: true, depth: 0.5, size: [1.0, 1.0], drag: None, unit: None } } }
 pub const HOLE_SHAPES: [(&str, &str); 7] = [("box", "Box"), ("cylinder", "Cylinder"), ("sphere", "Sphere"), ("cone", "Cone"), ("prism", "Triangle"), ("pyramid", "Pyramid"), ("wedge", "Wedge")];
-/// A shape filling the unit cube around the origin.
 fn unit_shape(key: &str) -> emesh::EMesh {
     let mut m = match key { "cylinder" => emesh::make_cylinder(0.5, 1.0, 24, true, true, None), "sphere" => emesh::make_sphere(0.5, 24, 16), k => emesh::make_prim(k).unwrap_or_else(|| emesh::make_box(1.0, 1.0, 1.0)) };
     let b = m.bounds(); let (c, s) = ((b.min + b.max) * 0.5, (b.max - b.min).max(Vec3::splat(1e-4))); for p in m.verts.iter_mut() { *p = ((emesh::v3(*p) - c) / s).to_array(); } m
@@ -32,7 +29,6 @@ impl BuildTab {
     fn modal_apply(md: &mut Modal, scene: &mut BuildScene) {
         let mut m = (*md.base.mesh).clone(); let a = md.amount; let sym = md.base.sym_x;
         match md.kind {
-            // mirror-X editing: the mirror image gets the same edit, each side along its own direction
             DragKind::Extrude => { let other = if sym { meshtools::mirror_faces(&m, &md.faces) } else { HashSet::new() }; emesh::extrude_faces(&mut m, &md.faces, a); if !other.is_empty() { emesh::extrude_faces(&mut m, &other, a); } }
             DragKind::Inset => { let mut f = md.faces.clone(); if sym { f.extend(meshtools::mirror_faces(&m, &md.faces)); } emesh::inset_faces(&mut m, &f, a.clamp(0.01, 0.95)); }
             DragKind::Bevel => { let mut e = md.edges.clone(); if sym { e.extend(meshtools::mirror_edges(&m, &md.edges)); } if bevel::bevel_edges(&mut m, &e, a.max(0.001)).is_err() { return; } }
@@ -41,11 +37,9 @@ impl BuildTab {
         }
         if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = Arc::new(m); o.rev = model::next_gen(); o.morphs.clear(); md.after = o.rev; } scene.touch();
     }
-    /// A press started a drag: follow the pointer, finish on release. Returns true while one is running.
     fn modal_step(&mut self, scene: &mut BuildScene, ptr: Option<Pos2>, down: bool) -> bool {
         let Some(mut md) = self.modal.take() else { return false };
         if !down {
-            // a loop cut is made by the click itself; the others need a drag
             let nothing = match md.kind { DragKind::LoopCut => false, DragKind::ExtrudeEdge => md.delta.length() < 1e-3, _ => md.amount.abs() < 1e-3 };
             if nothing { self.modal = Some(md); self.modal_cancel(scene); return true; }
             if md.kind == DragKind::LoopCut && md.after == 0 { Self::modal_apply(&mut md, scene); }
@@ -58,16 +52,13 @@ impl BuildTab {
                 DragKind::Extrude => { let v = d.dot(md.axis) / md.axis.length_squared().max(1e-6); ops::snap(v, scene.grid, self.snap) }
                 DragKind::Inset => if d.length() < 4.0 { 0.0 } else { (d.length() / 240.0).min(0.95) },
                 DragKind::Bevel => if d.length() < 4.0 { 0.0 } else { d.length() / md.ppm },
-                // along the edge under the pointer, so the ring follows the mouse
                 _ => { let lim = 0.95 / (md.cuts + 1) as f32; (d.dot(md.axis) / md.axis.length_squared().max(1e-6)).clamp(-lim, lim) } };
             if a != md.amount || (md.kind == DragKind::LoopCut && md.after == 0) { md.amount = a; if a.abs() >= 1e-3 || md.kind == DragKind::LoopCut { Self::modal_apply(&mut md, scene); } else if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = md.base.mesh.clone(); o.rev = model::next_gen(); scene.touch(); } } }
         self.hud = match md.kind { DragKind::Extrude => format!("Extrude {:.3} m", md.amount), DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0), DragKind::Bevel => format!("Bevel {:.3} m", md.amount), _ => format!("Slide {:+.0}%", md.amount * 100.0) };
         self.modal = Some(md); true
     }
-    /// Extrude / Inset: press a face (it or the selection it belongs to) and drag.
     pub(super) fn face_drag_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool, kind: DragKind) {
         if self.modal_step(scene, ptr, down) { return; } let Some(p) = ptr else { return };
-        // Extrude also takes edges, for hair, capes and flat strips
         if kind == DragKind::Extrude && self.sel.mode == Mode::Edge && self.active_mesh(scene).is_some() { let ppp = self.vp_ppp; let e = self.edge_under(scene, rect, ppp, p); self.hover = Default::default(); self.hover.edge = e;
             if pressed && hovered { if let (Some(e), Some(id)) = (e, self.active_mesh(scene)) { if !self.sel.edges.contains(&e) { self.sel.clear_sub(); self.sel.edges.insert(e); } self.sel.touch(); let Some(base) = scene.obj(id).cloned() else { return }; let w = scene.world_of(id); let mid = w.transform_point3(emesh::v3(base.mesh.verts[e.0 as usize]));
                 let mut md = Modal::new(DragKind::ExtrudeEdge, base, p); md.edges = self.sel.edges.clone(); md.normal = self.cam.forward(); md.plane = on_plane(self.ray(rect, p), mid, md.normal).unwrap_or(mid); md.inv = w.inverse(); self.painting = true; self.modal = Some(md); } } return; }
@@ -83,7 +74,6 @@ impl BuildTab {
         let id = self.active_mesh(scene)?; if self.sel.mode != Mode::Edge { return None; } let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32); let cur = Vec2::new((p.x - rect.min.x) * ppp, (p.y - rect.min.y) * ppp);
         self.pick_edge(scene, id, px, cur, 9.0 * ppp).map(|e| emesh::edge_key(e.0, e.1))
     }
-    /// With no mesh active, a click picks one; true means the click was used for that.
     fn click_picks_mesh(&mut self, scene: &BuildScene, rect: Rect, p: Pos2, pressed: bool, mode: Mode) -> bool {
         if self.active_mesh(scene).is_some() { return false; }
         if pressed { if let Some(h) = self.tool_mesh(scene, self.ray(rect, p)) { self.sel.set_objs(vec![h.id], scene); self.set_mode(scene, mode); } } true
@@ -167,7 +157,6 @@ impl BuildTab {
         let (sy, at) = if o.shape == "sphere" { (sx.max(sz), p) } else if o.through { (diag * 2.2, p) } else { (o.depth + lift, p - n * (o.depth - lift) * 0.5) };
         Mat4::from_cols((t * sx).extend(0.0), (n * sy).extend(0.0), (b * sz).extend(0.0), at.extend(1.0))
     }
-    /// Hole: hover shows the shape on the surface; drag sizes it, a plain click uses the last size. Then it can still be moved, and Enter cuts.
     pub(super) fn hole_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool) {
         if self.hole.unit.as_ref().is_none_or(|u| u.0 != self.hole.shape) { self.hole.unit = Some((self.hole.shape, unit_shape(self.hole.shape))); }
         self.want_mode(scene, Mode::Object); let Some(p) = ptr else { return }; let ray = self.ray(rect, p);
@@ -188,13 +177,11 @@ impl BuildTab {
         for f in &u.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(u.verts[f.v[i] as usize]), emesh::v3(u.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, m.transform_point3(a), m.transform_point3(b), c); } }
     }
     pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Path | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror | Tool::Clip | Tool::Poly | Tool::Sculpt | Tool::Scatter) }
-    /// Choices of the current tool, in a strip above the viewport. Nothing shows for tools that have none.
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
         if cutter { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
             if ui.button("Cut hole (Enter)").clicked() { self.cut_hole(scene); } if ui.button("Cancel (Esc)").clicked() { self.cancel_hole(scene); }
             ui.small("Move (W), rotate (E) or scale (R) the red shape first if you need to"); }); return; }
-        // the last drag can still be set exactly, until anything else changes the mesh
         if self.last_op.as_ref().is_some_and(|md| scene.obj(md.base.id).is_none_or(|o| o.rev != md.after) || !matches!(self.tool, Tool::Extrude | Tool::Inset | Tool::Bevel | Tool::LoopCut)) { self.last_op = None; }
         if let Some(mut md) = self.last_op.take() { let (mut ch, mut done) = (false, false);
             ui.horizontal_wrapped(|ui| { let (l, suffix, speed) = match md.kind { DragKind::Extrude => ("Extrude", " m", 0.01), DragKind::Inset => ("Inset", "", 0.005), DragKind::Bevel => ("Bevel", " m", 0.005), _ => ("Slide", "", 0.005) }; ui.label(egui::RichText::new(l).strong()); let r = ui.add(crate::theme::drag_value(&mut md.amount).speed(speed).suffix(suffix).max_decimals(3)); ch = r.changed(); done = r.drag_stopped() || r.lost_focus(); if md.kind == DragKind::LoopCut { ui.label("cuts"); let c = ui.add(crate::theme::drag_value(&mut md.cuts).range(1..=16)); ch |= c.changed(); done |= c.drag_stopped() || c.lost_focus(); } });
@@ -234,6 +221,5 @@ impl BuildTab {
         }
     }
     pub(super) fn cut_hole(&mut self, scene: &mut BuildScene) { let back = self.hole_return; self.run(scene, |s, sel| ops::apply_cutters(s, sel)); if back { self.set_tool(Tool::Hole); } self.picker.invalidate(); }
-    /// Drop the selected hole shape without cutting.
     pub(super) fn cancel_hole(&mut self, scene: &mut BuildScene) { let back = self.hole_return; self.run(scene, |s, sel| ops::delete_selection(s, sel)); if back { self.set_tool(Tool::Hole); } }
 }

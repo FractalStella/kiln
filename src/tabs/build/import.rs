@@ -1,11 +1,3 @@
-//! glTF / GLB import into the Build scene.
-//!
-//! * Meshes: every glTF mesh is built once (in parallel) into an [`EMesh`]; primitives become per-material faces, vertices are welded by
-//!   position + morph deltas (so shape keys line up with the welded vertex list), UVs / vertex colours are kept per face corner.
-//! * Nodes -> objects with their TRS and hierarchy; joints -> `Bone` objects; cameras, KHR lights, custom `extras` -> props.
-//! * Materials: base colour factor + texture (decoded in parallel into `Shared`), alpha mode, emissive, unlit, double sided.
-//! * Animations: translation / rotation / scale / morph weights -> `BuildScene::anims` (Animate clips). CUBICSPLINE is resampled at 30 fps.
-//! Skins (joints, inverse bind matrices, JOINTS_0/WEIGHTS_0) are kept in `Object::skin` and deformed on the GPU by the renderer (compute pass, `shaders/skin.wgsl`). Smooth normals set `Object::smooth` (renderer averages corner normals). Not imported: sparse accessors beyond what `gltf` reads.
 use super::{emesh::*, model::*};
 use crate::tabs::{animate::clip::{self, Anim, Chan, Ease, Key}, Shared};
 use anyhow::{anyhow, Result};
@@ -32,7 +24,7 @@ pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
     let p = base.ok_or_else(|| anyhow!("external file {uri} needs a path"))?.join(dec); Ok(std::fs::read(&p).map_err(|e| anyhow!("{}: {e}", p.display()))?)
 }
 
-struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32>, /** per welded vertex: joint indices + weights (empty when no primitive is skinned) */ vskin: Vec<([u16; 4], [f32; 4])>, /** source had smooth (non-face-flat) normals */ smooth: bool }
+struct Built { mesh: Arc<EMesh>, morphs: Vec<(String, Vec<P3>)>, weights: Vec<f32>,  vskin: Vec<([u16; 4], [f32; 4])>,  smooth: bool }
 
 fn build_mesh(m: gltf::Mesh, bufs: &[Vec<u8>], mat_map: &HashMap<usize, MatId>) -> Built {
     let mut e = EMesh::default(); let mut weld: HashMap<[u32; 3], Vec<(Vec<u32>, u32)>> = HashMap::new();
@@ -82,13 +74,10 @@ fn extras_props(x: &Option<Box<serde_json::value::RawValue>>) -> std::collection
     out
 }
 
-/// Import a `.glb` / `.gltf` (bytes) and append it to `scene`. `base` = directory of external files (for `.gltf`). Returns the report and root object ids.
 pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<(Report, Vec<ObjId>)> {
     let g = gltf::Gltf::from_slice(bytes)?; let doc = &g.document; let mut rep = Report::default();
-    // buffers
     let mut bufs: Vec<Vec<u8>> = vec![];
     for b in doc.buffers() { bufs.push(match b.source() { gltf::buffer::Source::Bin => g.blob.clone().ok_or_else(|| anyhow!("missing BIN chunk"))?, gltf::buffer::Source::Uri(u) => load_uri(u, base)? }); }
-    // images (parallel decode) for the textures referenced as base colour / emissive
     let mut used_img: Vec<usize> = doc.materials().filter_map(|m| m.pbr_metallic_roughness().base_color_texture().map(|t| t.texture().source().index())).collect(); used_img.sort_unstable(); used_img.dedup();
     let imgs: Vec<(usize, Result<(u32, u32, Vec<u8>)>)> = used_img.par_iter().map(|&i| {
         let im = doc.images().nth(i).unwrap();
@@ -96,7 +85,6 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
         (i, data.and_then(|d| { let r = image::load_from_memory(&d)?.to_rgba8(); Ok((r.width(), r.height(), r.into_raw())) })) }).collect();
     let mut tex_of: HashMap<usize, u32> = HashMap::new();
     for (i, r) in imgs { match r { Ok((w, h, px)) => { let name = doc.images().nth(i).and_then(|m| m.name().map(|s| s.to_string())).unwrap_or_else(|| format!("{stem}_tex{i}")); tex_of.insert(i, shared.add_texture(&name, w, h, px)); rep.textures += 1; } Err(e) => rep.warnings.push(format!("image {i}: {e}")) } }
-    // materials
     let mut mat_map: HashMap<usize, MatId> = HashMap::new();
     for m in doc.materials() { let Some(mi) = m.index() else { continue };
         let pbr = m.pbr_metallic_roughness(); let tex = pbr.base_color_texture().and_then(|t| tex_of.get(&t.texture().source().index()).copied());
@@ -105,14 +93,11 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
         mt.alpha = match m.alpha_mode() { gltf::material::AlphaMode::Opaque => AlphaMode::Opaque, gltf::material::AlphaMode::Mask => AlphaMode::Cutout, gltf::material::AlphaMode::Blend => AlphaMode::Blend }; mt.cutoff = m.alpha_cutoff().unwrap_or(0.5);
         mt.double_sided = m.double_sided(); mt.unlit = m.unlit(); let em = m.emissive_factor(); mt.emissive = enc3(em); mt.emissive_strength = m.emissive_strength().unwrap_or(1.0);
         mat_map.insert(mi, id); rep.materials += 1; }
-    // meshes (parallel)
     let meshes: Vec<Built> = doc.meshes().collect::<Vec<_>>().into_par_iter().map(|m| build_mesh(m, &bufs, &mat_map)).collect();
-    // nodes
     let joints: std::collections::HashSet<usize> = doc.skins().flat_map(|s| s.joints().map(|j| j.index()).collect::<Vec<_>>()).collect();
     let mut node_obj: HashMap<usize, ObjId> = HashMap::new(); let mut roots = vec![];
     fn make(n: gltf::Node, parent: Option<ObjId>, scene: &mut BuildScene, meshes: &[Built], joints: &std::collections::HashSet<usize>, node_obj: &mut HashMap<usize, ObjId>, rep: &mut Report) -> ObjId {
         let raw0 = n.name().map(|s| s.to_string()).unwrap_or_else(|| format!("Node{}", n.index()));
-        // Kiln's Godot export puts a collision mesh that has children under a plain parent "<name>" -> "<name>-col": one object again
         let inner = if n.mesh().is_none() && n.camera().is_none() && n.light().is_none() { n.children().find(|c| c.mesh().is_some() && c.skin().is_none() && c.children().count() == 0 && c.transform().decomposed() == ([0.0; 3], [0.0, 0.0, 0.0, 1.0], [1.0; 3])
             && Collision::ALL.iter().any(|k| !k.suffix().is_empty() && c.name() == Some(format!("{raw0}{}", k.suffix()).as_str()))) } else { None };
         let mn = inner.clone().unwrap_or_else(|| n.clone());
@@ -137,7 +122,6 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     }
     let root_nodes: Vec<gltf::Node> = match doc.default_scene().or_else(|| doc.scenes().next()) { Some(s) => s.nodes().collect(), None => { let kids: std::collections::HashSet<usize> = doc.nodes().flat_map(|n| n.children().map(|c| c.index()).collect::<Vec<_>>()).collect(); doc.nodes().filter(|n| !kids.contains(&n.index())).collect() } };
     for n in root_nodes { roots.push(make(n, None, scene, &meshes, &joints, &mut node_obj, &mut rep)); }
-    // skins: joint objects, inverse bind matrices and per-vertex weights of every skinned mesh node
     for n in doc.nodes() {
         let (Some(m), Some(sk)) = (n.mesh(), n.skin()) else { continue }; let (Some(&oid), b) = (node_obj.get(&n.index()), &meshes[m.index()]) else { continue };
         if b.vskin.is_empty() || b.vskin.len() != b.mesh.verts.len() { rep.warnings.push(format!("{}: skin weights not imported", n.name().unwrap_or("mesh"))); continue; }
@@ -147,7 +131,6 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
         scene.obj_mut(oid).unwrap().skin = Some(Skin { joints, ibm, j: b.vskin.iter().map(|v| v.0).collect(), w: b.vskin.iter().map(|v| v.1).collect() });
     }
     scene.reindex();
-    // animations
     for (ai, a) in doc.animations().enumerate() {
         let mut anim = Anim::new(scene.anims.iter().map(|x| x.id + 1).max().unwrap_or(1), a.name().unwrap_or(&format!("{stem}_anim{ai}"))); anim.looped = false; let mut len = 0.0f32;
         for ch in a.channels() {
@@ -158,10 +141,8 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
             let (dim, flat): (usize, Vec<f32>) = match out { RO::Translations(t) => (3, t.flatten().collect()), RO::Scales(t) => (3, t.flatten().collect()), RO::Rotations(t) => (4, t.into_f32().flatten().collect()), RO::MorphTargetWeights(w) => (0, w.into_f32().collect()) };
             let dim_eff = if dim == 0 { scene.obj(oid).map(|o| o.morphs.len()).unwrap_or(0).max(1) } else { dim };
             let per = if interp == I::CubicSpline { 3 } else { 1 }; let n = times.len(); if flat.len() < n * per * dim_eff { rep.warnings.push(format!("{}: short sampler output", anim.name)); continue; }
-            // value at key i, component set
             let val = |i: usize| -> &[f32] { let s = (i * per + (per / 3)) * dim_eff; &flat[s..s + dim_eff] };
             let tan = |i: usize, out_t: bool| -> &[f32] { let s = (i * 3 + if out_t { 2 } else { 0 }) * dim_eff; &flat[s..s + dim_eff] };
-            // sampled keys (time, value-vector, ease)
             let mut keys: Vec<(f32, Vec<f32>, Ease)> = vec![];
             if interp == I::CubicSpline && n > 1 {
                 let step = 1.0 / 30.0; let mut t = times[0];
@@ -186,7 +167,6 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     scene.touch(); Ok((rep, roots))
 }
 
-/// Read a file from disk and import it. `.glb` and `.gltf` (with external buffers / images next to it) are supported.
 pub fn import_file(scene: &mut BuildScene, shared: &mut Shared, p: &Path) -> Result<(Report, Vec<ObjId>)> {
     let bytes = std::fs::read(p)?; let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string(); import_into(scene, shared, &bytes, p.parent(), &stem)
 }

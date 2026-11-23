@@ -1,5 +1,3 @@
-//! Particles: 2D effects (fire, smoke, sparks, magic, hits, weather) made of layered emitters, with a live preview. Exports a
-//! Godot `CPUParticles2D` scene with its textures, or a rendered loop as a sprite sheet or GIF.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, texgen::animenc, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
@@ -10,14 +8,13 @@ const LOOKS: [&str; 6] = ["Dot", "Glow", "Spark", "Smoke", "Star", "Picture"];
 const TEX: usize = 64;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Emitter { name: String, on: bool, shape: u8, /** radius, or half width and half height */ area: [f32; 2], rate: f32, burst: u32, life: [f32; 2], speed: [f32; 2], /** degrees, 90 = up */ angle: f32, spread: f32,
+pub struct Emitter { name: String, on: bool, shape: u8,  area: [f32; 2], rate: f32, burst: u32, life: [f32; 2], speed: [f32; 2],  angle: f32, spread: f32,
     gravity: [f32; 2], drag: f32, size: [f32; 2], colors: [[u8; 4]; 3], spin: [f32; 2], look: u8, additive: bool, offset: [f32; 2] }
 impl Default for Emitter { fn default() -> Self { Emitter { name: "Emitter".into(), on: true, shape: 1, area: [12.0, 12.0], rate: 40.0, burst: 0, life: [0.6, 1.2], speed: [40.0, 90.0], angle: 90.0, spread: 30.0, gravity: [0.0, 0.0], drag: 0.0, size: [14.0, 2.0], colors: [[255, 220, 140, 255], [255, 120, 40, 200], [120, 30, 10, 0]], spin: [0.0, 0.0], look: 1, additive: true, offset: [0.0, 0.0] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Effect { name: String, emitters: Vec<Emitter>, duration: f32, bg: u8 }
 impl Default for Effect { fn default() -> Self { Effect { name: "Fire".into(), emitters: vec![preset("Fire").remove(0)], duration: 2.0, bg: 0 } } }
 
-/// Ready-made effects to start from.
 pub fn preset(name: &str) -> Vec<Emitter> {
     let e = Emitter::default();
     match name {
@@ -36,9 +33,7 @@ pub fn preset(name: &str) -> Vec<Emitter> {
 }
 const PRESETS: [&str; 8] = ["Fire", "Smoke", "Sparks", "Magic", "Hit", "Rain", "Snow", "Hearts"];
 
-// ---------------------------------------------------------------------------------------------------------------- simulation
 #[derive(Clone, Copy)] struct P { pos: Vec2, vel: Vec2, age: f32, life: f32, rot: f32, spin: f32, em: usize }
-/// The particles of an effect over time. Deterministic for a given seed, so a render repeats exactly.
 #[derive(Clone)]
 pub struct Sim { ps: Vec<P>, acc: Vec<f32>, t: f32, seed: u32 }
 impl Sim {
@@ -51,7 +46,6 @@ impl Sim {
         let dir = (e.angle + (self.rnd() - 0.5) * e.spread).to_radians(); let speed = self.range(e.speed); let (life, spin) = (self.range(e.life).max(0.02), self.range(e.spin));
         let rot = self.rnd() * 360.0; self.ps.push(P { pos: at, vel: vec2(dir.cos(), -dir.sin()) * speed, age: 0.0, life, rot, spin, em });
     }
-    /// Advance by `dt` seconds. Bursts fire whenever the effect loops round.
     pub fn step(&mut self, fx: &Effect, dt: f32) {
         self.acc.resize(fx.emitters.len(), 0.0); let looped = self.t == 0.0 || (self.t + dt) % fx.duration.max(0.05) < self.t % fx.duration.max(0.05);
         for (k, e) in fx.emitters.iter().enumerate() { if !e.on { continue; } if looped { for _ in 0..e.burst { self.spawn(e, k); } } self.acc[k] += e.rate * dt; while self.acc[k] >= 1.0 { self.acc[k] -= 1.0; self.spawn(e, k); } }
@@ -61,22 +55,18 @@ impl Sim {
     }
 }
 fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
-/// Colour along the three stops at life fraction `t`.
 fn color(e: &Emitter, t: f32) -> [f32; 4] { let (a, b, u) = if t < 0.5 { (e.colors[0], e.colors[1], t * 2.0) } else { (e.colors[1], e.colors[2], (t - 0.5) * 2.0) }; [0, 1, 2, 3].map(|i| lerp(a[i] as f32, b[i] as f32, u) / 255.0) }
 
-/// One particle look as a 64 x 64 white picture with alpha (tinted when drawn).
 pub fn look_texture(look: u8) -> Vec<u8> {
     let mut px = vec![0u8; TEX * TEX * 4]; let h = |x: i32, y: i32| { let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77); v ^= v >> 15; v = v.wrapping_mul(0x2C1B_3C6D); v ^= v >> 13; (v >> 8) as f32 / 16_777_216.0 };
     for y in 0..TEX { for x in 0..TEX { let (u, v) = ((x as f32 + 0.5) / TEX as f32 * 2.0 - 1.0, (y as f32 + 0.5) / TEX as f32 * 2.0 - 1.0); let r = (u * u + v * v).sqrt();
         let a = match look { 0 => (1.0 - (r - 0.82) * 12.0).clamp(0.0, 1.0), 2 => { let d = (u * u * 0.08 + v * v * 3.5).sqrt(); (1.0 - d).max(0.0).powi(2) } 3 => { let n = (h(x as i32 / 6, y as i32 / 6) * 0.5 + h(x as i32 / 3 + 9, y as i32 / 3) * 0.5) * 0.6 + 0.4; ((1.0 - r).max(0.0).powf(1.5) * n * 1.6).min(1.0) }
-            // a four-pointed star: the edge comes in towards the centre between the points
             4 => { let ang = v.atan2(u); let edge = 0.25 + 0.75 * (ang * 2.0).cos().abs().powf(8.0); (1.0 - (r / edge - 0.85) * 10.0).clamp(0.0, 1.0) }
             _ => (1.0 - r).max(0.0).powi(2) };
         let i = (y * TEX + x) * 4; px[i..i + 4].copy_from_slice(&[255, 255, 255, (a * 255.0) as u8]); } }
     px
 }
 
-/// Draw the particles into an RGBA frame (`w` x `h`, effect origin at `org`) for sprite sheets and GIFs.
 fn raster(fx: &Effect, sim: &Sim, looks: &[Vec<u8>], custom: Option<&(u32, u32, Vec<u8>)>, w: usize, h: usize, org: Vec2, scale: f32) -> Vec<u8> {
     let mut acc = vec![0f32; w * h * 4];
     for p in &sim.ps { let Some(e) = fx.emitters.get(p.em) else { continue }; let t = p.age / p.life; let c = color(e, t); let size = lerp(e.size[0], e.size[1], t).max(0.0) * scale; if size < 0.3 || c[3] <= 0.0 { continue; }
@@ -86,16 +76,12 @@ fn raster(fx: &Effect, sim: &Sim, looks: &[Vec<u8>], custom: Option<&(u32, u32, 
             if l.x < 0.0 || l.y < 0.0 || l.x >= 1.0 || l.y >= 1.0 { continue; } let ti = (((l.y * th as f32) as usize).min(th - 1) * tw + ((l.x * tw as f32) as usize).min(tw - 1)) * 4;
             let a = tex[ti + 3] as f32 / 255.0 * c[3]; if a <= 0.0 { continue; } let src = [tex[ti] as f32 / 255.0 * c[0], tex[ti + 1] as f32 / 255.0 * c[1], tex[ti + 2] as f32 / 255.0 * c[2]]; let i = (y as usize * w + x as usize) * 4;
             if e.additive { for k in 0..3 { acc[i + k] += src[k] * a; } acc[i + 3] = (acc[i + 3] + a).min(1.0); } else { for k in 0..3 { acc[i + k] = acc[i + k] * (1.0 - a) + src[k] * a; } acc[i + 3] = acc[i + 3] * (1.0 - a) + a; } } } }
-    // stored premultiplied while drawing; write straight alpha
     acc.chunks_exact(4).flat_map(|c| { let a = c[3].clamp(0.0, 1.0); let k = if a > 0.0 { 1.0 / a } else { 0.0 }; [((c[0] * k).min(1.0) * 255.0) as u8, ((c[1] * k).min(1.0) * 255.0) as u8, ((c[2] * k).min(1.0) * 255.0) as u8, (a * 255.0) as u8] }).collect()
 }
 
-/// The full Fire preset (two emitters) for the Godot export check.
 #[cfg(test)] pub fn sample_effect() -> Effect { Effect { name: "Fire".into(), emitters: preset("Fire"), duration: 2.0, bg: 0 } }
-/// The Godot scene: one `CPUParticles2D` per emitter under a `Node2D`, with a texture each.
 pub fn godot_scene(fx: &Effect, name: &str) -> String {
     let live: Vec<(usize, &Emitter)> = fx.emitters.iter().enumerate().filter(|(_, e)| e.on).collect();
-    // Godot wants every ext_resource before the first sub_resource
     let mut s = format!("[gd_scene load_steps={} format=3]\n\n", live.len() * 4 + 1); let mut subs = String::new(); let mut nodes = format!("[node name=\"{}\" type=\"Node2D\"]\n\n", if name.is_empty() { "Effect" } else { name });
     for (k, (i, e)) in live.iter().enumerate() {
         s += &format!("[ext_resource type=\"Texture2D\" path=\"res://{name}_{i}.png\" id=\"t{k}\"]\n");
@@ -113,7 +99,7 @@ pub fn godot_scene(fx: &Effect, name: &str) -> String {
     s + &subs + "\n" + &nodes
 }
 
-pub struct Particles { fx: Effect, seen: Effect, rev: u64, sim: Sim, cur: usize, playing: bool, speed: f32, zoom: f32, looks: Vec<Vec<u8>>, texs: HashMap<u8, egui::TextureHandle>, custom: Option<(u32, u32, Vec<u8>)>, custom_png: Vec<u8>, frames: u32, todo: Vec<&'static str>, /** preset gallery pictures */ thumbs: Vec<egui::TextureHandle> }
+pub struct Particles { fx: Effect, seen: Effect, rev: u64, sim: Sim, cur: usize, playing: bool, speed: f32, zoom: f32, looks: Vec<Vec<u8>>, texs: HashMap<u8, egui::TextureHandle>, custom: Option<(u32, u32, Vec<u8>)>, custom_png: Vec<u8>, frames: u32, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
 pub fn new() -> Box<dyn Tab> { Box::new(Particles::fresh()) }
 impl Particles {
     fn fresh() -> Particles { Particles { fx: Effect::default(), seen: Effect::default(), rev: 0, sim: Sim::new(), cur: 0, playing: true, speed: 1.0, zoom: 1.5, looks: (0..5).map(look_texture).collect(), texs: HashMap::new(), custom: None, custom_png: vec![], frames: 24, todo: vec![], thumbs: vec![] } }
@@ -121,12 +107,10 @@ impl Particles {
         if look == 5 { if let Some((w, h, px)) = &self.custom { let (w, h, px) = (*w, *h, px.clone()); return self.texs.entry(5).or_insert_with(|| ctx.load_texture("fx_custom", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR)).id(); } }
         let l = look.min(4); let px = self.looks[l as usize].clone(); self.texs.entry(l).or_insert_with(|| ctx.load_texture(format!("fx_{l}"), egui::ColorImage::from_rgba_unmultiplied([TEX, TEX], &px), egui::TextureOptions::LINEAR)).id()
     }
-    /// One loop of the effect as frames (after one loop of warm-up, so it starts full).
     fn render_loop(&self, size: usize) -> Vec<Vec<u8>> {
         let mut sim = Sim::new(); let n = self.frames.max(2) as usize; let dt = self.fx.duration.max(0.1) / n as f32; for _ in 0..n { sim.step(&self.fx, dt); }
         (0..n).map(|_| { sim.step(&self.fx, dt); raster(&self.fx, &sim, &self.looks, self.custom.as_ref(), size, size, vec2(size as f32 * 0.5, size as f32 * 0.62), size as f32 / 420.0) }).collect()
     }
-    /// One still per preset for the gallery (the busiest frame of its first two seconds), made once.
     fn preset_thumbs(&mut self, ctx: &egui::Context) {
         if !self.thumbs.is_empty() { return; } let s = 112usize;
         for n in PRESETS { let fx = Effect { name: n.into(), emitters: preset(n), duration: 2.0, bg: 0 }; let mut sim = Sim::new(); let mut best = sim.clone();
@@ -258,7 +242,6 @@ impl Tab for Particles {
                 let look = if e.look == 5 && self.custom.is_none() { 1 } else { e.look }; let tid = tids[(look as usize).min(5)]; let m = meshes.entry(look).or_insert_with(|| egui::Mesh::with_texture(tid));
                 let boost = if e.additive { 1.25 } else { 1.0 }; let col = Color32::from_rgba_unmultiplied((c[0] * 255.0 * boost).min(255.0) as u8, (c[1] * 255.0 * boost).min(255.0) as u8, (c[2] * 255.0 * boost).min(255.0) as u8, (c[3] * 255.0) as u8);
                 let ctr = org + q.pos * z; let (s, co) = q.rot.to_radians().sin_cos(); let (ax, ay) = (vec2(co, s) * size, vec2(-s, co) * size);
-                // sparks are stretched along their motion
                 let (ax, ay) = if look == 2 { let v = q.vel.normalized(); let long = (q.vel.length() * 0.025 * z).max(size); (v * long, vec2(-v.y, v.x) * size * 0.5) } else { (ax, ay) };
                 let base = m.vertices.len() as u32; for (pp, uv) in [(ctr - ax - ay, pos2(0.0, 0.0)), (ctr + ax - ay, pos2(1.0, 0.0)), (ctr + ax + ay, pos2(1.0, 1.0)), (ctr - ax + ay, pos2(0.0, 1.0))] { m.vertices.push(egui::epaint::Vertex { pos: pp, uv, color: col }); }
                 m.add_triangle(base, base + 1, base + 2); m.add_triangle(base, base + 2, base + 3); }

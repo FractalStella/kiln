@@ -1,9 +1,7 @@
-//! Layer tree rows (eye, padlock, multi-select clicks), the right-click selection menu, the multi-edit inspector summary and the ANIMATE-mode delete dialog.
 use super::*;
 use crate::{rig::scene::Attach, theme};
 use super::{chrome, inspector};
 
-/// Drag-and-drop payload of a layer-tree row.
 #[derive(Clone, Copy)] pub struct LayerDrag(pub Id);
 
 impl Rig2d {
@@ -22,7 +20,6 @@ impl Rig2d {
             let open_key = egui::Id::unique(("rig2d_tree_open", id)); let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_key, true));
             let renaming = ui.data(|d| d.get_temp::<Id>(rename_key)) == Some(id);
             let mut row: Option<egui::Response> = None;
-            // a selected bone that moves this layer: its colour as a stripe on the row
             let mark = { let (sk, pin) = self.layer_bones(id); self.multi.bones.iter().copied().find(|b| sk.contains(b) || pin == Some(*b)) };
             let hr = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
@@ -30,7 +27,6 @@ impl Rig2d {
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
                 self.tree_opacity(ui, id, selected, sn);
                 ui.add_space(depth as f32 * 12.0);
-                // chevron: only it folds / unfolds a group; the name selects
                 if is_group { let (r, resp) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::click()); let c = r.center(); let col = if resp.hovered() { theme::EMBER_HI } else { theme::BONE3 };
                     let tri = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
                     ui.painter().add(egui::Shape::convex_polygon(tri, col, Stroke::NONE)); if resp.on_hover_text(if open { "Fold" } else { "Unfold" }).clicked() { ui.data_mut(|d| d.insert_persisted(open_key, !open)); } }
@@ -43,13 +39,11 @@ impl Rig2d {
                     let first = ui.data(|d| d.get_temp::<String>(rename_key.with("buf")).is_none());
                     let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)).on_hover_text("Enter or click anywhere else to keep the name, Esc to cancel"); if first { r.request_focus(); }
                     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
-                    // clicking anywhere outside the box finishes the rename (keeps the new name), like Enter
                     let away = !first && ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !r.rect.contains(p)));
                     if r.lost_focus() || esc || away { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };
-                    // the name shortens (…) when the panel is narrow so the bone chips / badges after it stay visible
                     let trail = 14.0 * (2 + pinned.is_some() as usize + blended as usize) as f32 + if is_group { 0.0 } else { 38.0 };
                     let nw = (ui.available_width() - trail).max(40.0);
                     let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(13.0), theme::BONE).size().x) + 14.0), 20.0], egui::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
@@ -75,7 +69,6 @@ impl Rig2d {
             if is_group && open { self.layer_rows(ui, kids, sn, depth + 1); }
         }
     }
-    /// Apply a layer-row drop: `how` 0 = into the group `onto`, 1 = above it, -1 = below it (keeps the on-screen pose, one undo step).
     pub(super) fn apply_layer_drop(&mut self) {
         let Some((id, onto, how)) = self.multi.drop.take() else { return };
         let Some(doc) = self.doc.as_ref() else { return }; if id >= doc.nodes.len() || onto >= doc.nodes.len() { return; }
@@ -84,7 +77,6 @@ impl Rig2d {
         if doc.fx.is_effect(id) && doc.ext.filter_layer == Some(id) { return; }
         self.place_node(id, parent, if how == 0 { None } else { Some((onto, how > 0)) });
     }
-    /// Move a node under `parent`, next to `anchor` (true = drawn above it) or on top; keeps its world pose.
     pub(super) fn place_node(&mut self, id: Id, parent: Option<Id>, anchor: Option<(Id, bool)>) {
         let Some(doc) = self.doc.as_mut() else { return };
         if doc.ext.scene.attach.contains_key(&id) && doc.nodes[id].parent != parent { doc.set_attach(&[id], None); }
@@ -96,14 +88,12 @@ impl Rig2d {
         let n = &mut doc.nodes[id]; n.parent = parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy;
         doc.sync_switches(); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Groups a node may move into: live, not itself, not one of its own descendants, not a camera.
     pub(super) fn group_targets(&self, id: Id) -> Vec<(Id, String)> {
         let Some(d) = &self.doc else { return vec![] };
         let inside = |g: Id| { let mut p = Some(g); let mut n = 0; while let Some(x) = p { if x == id { return true; } p = d.nodes.get(x).and_then(|n| n.parent); n += 1; if n > 256 { break; } } false };
         d.nodes.iter().enumerate().filter(|(i, n)| matches!(n.kind, Kind::Group { .. }) && d.is_live(*i) && !inside(*i) && !d.ext.scene.cameras.contains_key(i)).map(|(i, n)| (i, n.name.clone())).collect()
     }
 
-    /// Right-click menu shared by the layer tree and the bone list: everything applies to the whole selection.
     pub(super) fn row_menu(&mut self, ui: &mut egui::Ui) {
         let (nodes, bones) = self.sel_items(); let n = nodes.len() + bones.len();
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::BONE3));
@@ -153,7 +143,6 @@ impl Rig2d {
         if ui.button("Delete  (Del)").clicked() { self.request_delete(); ui.close(); }
     }
 
-    /// The whole inspector while several things are selected: what they have in common, bulk actions, and a way back to one item.
     pub(super) fn multi_inspector(&mut self, ui: &mut egui::Ui) {
         let (nodes, bones) = self.sel_items(); if nodes.len() + bones.len() < 2 { return; }
         let Some(doc) = &self.doc else { return };
@@ -202,7 +191,6 @@ impl Rig2d {
         }
     }
 
-    /// ANIMATE mode asks before deleting layers or bones (their keys go with them).
     pub(super) fn confirm_dialog(&mut self, ctx: &egui::Context) {
         if !self.multi.confirm { return; }
         let (n, b) = self.sel_items(); let mut act: Option<bool> = None;

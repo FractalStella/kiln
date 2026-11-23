@@ -1,4 +1,3 @@
-//! Inspector section for Liquid 2: mode (Pour / Jet), presets, gravity, jet, splatter and look settings, plus a live motion preview plot.
 use super::liquid2::{self, GlowBlend, Mode, Style};
 use super::*;
 
@@ -8,7 +7,6 @@ fn col3(ui: &mut egui::Ui, c: &mut [f32; 3], label: &str) -> bool {
     for v in c.iter_mut() { *v = v.clamp(0.0, 1.0); } ch
 }
 fn c32(c: [f32; 3], k: f32, a: u8) -> Color32 { Color32::from_rgba_unmultiplied((c[0] * k * 255.0).clamp(0.0, 255.0) as u8, (c[1] * k * 255.0).clamp(0.0, 255.0) as u8, (c[2] * k * 255.0).clamp(0.0, 255.0) as u8, a) }
-/// Painted thumbnail of a rendering style (a small capsule of liquid in the given colour): used by the Style dropdown.
 pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
     p.rect_filled(r, 3.0, Color32::from_gray(44));
     for i in 0..4 { let x = r.left() + 8.0 + i as f32 * 20.0; p.rect_filled(egui::Rect::from_min_max(pos2(x, r.top()), pos2(x + 8.0, r.bottom())), 0.0, Color32::from_white_alpha(10)); }
@@ -38,7 +36,6 @@ impl Rig2d {
             egui::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| { for n in liquid2::PRESETS { if ui.selectable_label(false, n).clicked() { liquid2::apply_preset(&mut lq, n); moved = true; done = true; } } });
         });
         if lq.v2.mode == Mode::Jet { ui.weak("Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below."); }
-        // ---- Style (distinct from the content presets): a dropdown with painted thumbnails
         ui.horizontal(|ui| {
             ui.label("Style");
             let cur = lq.v2.look.style; let col = lq.color;
@@ -143,7 +140,6 @@ impl Rig2d {
             egui::ComboBox::from_label("layer blend").selected_text(bl.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut bl, b, b.label()); } });
             if bl != b0 { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = bl; } self.dirty = true; self.commit(); }
         });
-        // live motion preview: where a droplet / the stream head goes, with 0.25 s ticks
         { let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover()); let p = ui.painter_at(rect); p.rect_filled(rect, 3.0, Color32::from_rgb(26, 21, 20));
           let g = liquid2::gdir(&lq); let gu = [g[0], -g[1]]; let gs = 900.0 * liquid2::gfac(&lq);
           let pts: Vec<V2> = if lq.v2.mode == Mode::Jet { liquid2::arc_points(&lq, 32) } else { (0..=24).map(|i| { let t = i as f32 * 0.05; let d = 0.25 * (gs / 17.0).sqrt() * t + 0.5 * gs * t * t * 0.5; [gu[0] * d, gu[1] * d] }).collect() };

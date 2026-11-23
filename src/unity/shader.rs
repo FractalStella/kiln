@@ -1,5 +1,3 @@
-//! Translates the Godot shader text Kiln generates into Unity ShaderLab / HLSL, so every effect is written once.
-//! Handles Kiln's own output plus code in the same style; hand-written Godot code that uses more of the language may need touching up in Unity.
 use super::Pipeline;
 
 enum Tok { Id(String), Other(String) }
@@ -19,7 +17,6 @@ fn vec_type(x: &str) -> Option<String> {
 }
 fn is(t: &Tok, s: &str) -> bool { matches!(t, Tok::Other(x) if x == s) }
 fn blank(t: &Tok) -> bool { matches!(t, Tok::Other(x) if x.trim().is_empty()) }
-/// Index of the bracket closing the one at `open`.
 fn close_of(t: &[Tok], open: usize) -> usize { let mut d = 0; for (i, x) in t.iter().enumerate().skip(open) { if is(x, "(") { d += 1; } else if is(x, ")") { d -= 1; if d == 0 { return i; } } } t.len().saturating_sub(1) }
 fn commas(t: &[Tok]) -> usize { let (mut d, mut n) = (0, 0); for x in t { if is(x, "(") { d += 1; } else if is(x, ")") { d -= 1; } else if d == 0 && is(x, ",") { n += 1; } } n }
 fn emit(t: &[Tok]) -> String {
@@ -33,7 +30,6 @@ fn emit(t: &[Tok]) -> String {
                 if call && (vec_type(x).is_some() || x == "atan") {
                     let k = close_of(t, j); let inner = &t[j + 1..k]; let n = commas(inner); let s = emit(inner);
                     if x == "atan" { o.push_str(if n == 1 { "atan2(" } else { "atan(" }); o.push_str(&s); o.push(')'); }
-                    // HLSL has no float3(x) splat: a cast does the same, and also shortens a longer vector
                     else if n == 0 { o.push_str(&format!("(({})({s}))", vec_type(x).unwrap())); } else { o.push_str(&format!("{}({s})", vec_type(x).unwrap())); }
                     i = k + 1; continue;
                 }
@@ -52,9 +48,7 @@ fn emit(t: &[Tok]) -> String {
 }
 pub fn translate(src: &str) -> String { emit(&lex(src)) }
 
-// URP's headers already define PI as a macro
 const HELPERS: &str = "#ifndef PI\n#define PI 3.14159265359\n#endif\n#ifndef TAU\n#define TAU 6.28318530718\n#endif\nfloat kiln_mod(float a, float b) { return a - b * floor(a / b); }\nfloat2 kiln_mod(float2 a, float2 b) { return a - b * floor(a / b); }\nfloat3 kiln_mod(float3 a, float3 b) { return a - b * floor(a / b); }\nfloat4 kiln_mod(float4 a, float4 b) { return a - b * floor(a / b); }\nfloat2 kiln_mod(float2 a, float b) { return a - b * floor(a / b); }\nfloat3 kiln_mod(float3 a, float b) { return a - b * floor(a / b); }\nfloat4 kiln_mod(float4 a, float b) { return a - b * floor(a / b); }\n";
-// Godot's UV origin is the top left, Unity's the bottom left. The shaders keep Godot's convention, only the texture read flips.
 const TEX_HELPERS: &str = "float4 kiln_tex(sampler2D s, float2 uv) { return tex2D(s, float2(uv.x, 1.0 - uv.y)); }\nfloat4 kiln_tex_lod(sampler2D s, float2 uv, float l) { return tex2Dlod(s, float4(uv.x, 1.0 - uv.y, 0.0, l)); }\n";
 
 struct Uniform { ty: String, name: String, hints: String, def: String }
@@ -67,7 +61,6 @@ fn parse(src: &str) -> Parsed {
         if c[i].is_whitespace() { i += 1; continue; }
         if c[i] == '/' && c.get(i + 1) == Some(&'/') { while i < c.len() && c[i] != '\n' { i += 1; } continue; }
         if c[i] == '#' { let st = i; while i < c.len() && c[i] != '\n' { i += 1; } let l: String = c[st..i].iter().collect(); p.globals.push_str(&l); p.globals.push('\n'); continue; }
-        // a statement ends at ';' or at the brace closing a block
         let st = i; let mut d = 0; let mut block = None;
         while i < c.len() { match c[i] { '{' => { if d == 0 { block = Some(i); } d += 1; } '}' => { d -= 1; if d == 0 { i += 1; break; } } ';' if d == 0 => { i += 1; break; } _ => {} } i += 1; }
         let text: String = c[st..i].iter().collect(); let head = text.trim();
@@ -100,14 +93,12 @@ fn properties(us: &[Uniform]) -> String {
     o
 }
 fn declarations(us: &[Uniform]) -> String { us.iter().map(|u| format!("{} {};\n", translate(&u.ty), translate(&u.name))).collect() }
-/// The few matrix products Kiln's shaders use: HLSL needs `mul`.
 fn matrices(s: &str) -> String {
     s.replace("PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0)", "mul(UNITY_MATRIX_VP, mul(unity_ObjectToWorld, float4(VERTEX, 1.0)))")
         .replace("MODEL_MATRIX * vec4(VERTEX, 1.0)", "mul(unity_ObjectToWorld, float4(VERTEX, 1.0))")
         .replace("mat3(MODEL_MATRIX) * NORMAL", "mul((float3x3)unity_ObjectToWorld, NORMAL)")
 }
 
-/// A Godot `spatial` shader as a Unity `.shader` for this pipeline.
 pub fn spatial(src: &str, name: &str, pipe: Pipeline) -> String {
     let p = parse(&matrices(src)); let has = |m: &str| p.modes.iter().any(|x| x == m); let unshaded = has("unshaded"); let frag = translate(&p.fragment); let vert = translate(&p.vertex);
     let cutout = frag.contains("ALPHA_SCISSOR_THRESHOLD"); let add = has("blend_add"); let blended = !cutout && (add || frag.contains("ALPHA ="));
@@ -188,7 +179,6 @@ float4 kiln_frag(kiln_v2f kiln_i) : SV_Target
 "#, pl = pipe.label(), props = properties(&p.uniforms), helpers = HELPERS, tex_helpers = TEX_HELPERS, decls = declarations(&p.uniforms), globals = translate(&p.globals))
 }
 
-/// A Kiln Screen FX `canvas_item` shader as a full-screen Unity shader: a material for URP's Full Screen Pass feature, or for `KilnScreenFx` on Built-in.
 pub fn screen_fx(src: &str, name: &str, pipe: Pipeline) -> String {
     let src = src.replace("vec2 fx_res() { return vec2(textureSize(fx_screen, 0)); }", "vec2 fx_res() { return _ScreenParams.xy; }")
         .replace("vec4 tex(vec2 uv) { vec4 c = textureLod(fx_screen, uv, 0.0); return vec4(c.rgb * c.a, c.a); }", "vec4 tex(vec2 uv) { vec4 c = kiln_screen(uv); return vec4(c.rgb * c.a, c.a); }");
@@ -234,7 +224,6 @@ float4 kiln_frag({input} kiln_i) : SV_Target
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// `KILN_UNITY_DUMP=/dir cargo test --release dump_unity -- --ignored` writes every generated Unity shader, for a syntax check outside Unity.
     #[test] #[ignore] fn dump_unity_shaders() {
         use crate::tabs::shaders::{generate_godot_shader, ShaderDef};
         let Ok(dir) = crate::dev_env("KILN_UNITY_DUMP") else { return };

@@ -1,5 +1,3 @@
-//! GPU pass of Liquid 2 (`liquid2.wgsl`): renders a liquid layer's colour texture and a companion refraction texture, and keeps the registries the compositor
-//! (refraction of what is below the liquid) and the pass (library texture overlay) read.
 use super::*;
 use crate::tabs::rig2d::liquid::Liquid;
 use crate::tabs::rig2d::liquid2;
@@ -7,13 +5,9 @@ use std::sync::{Mutex, OnceLock};
 
 pub struct Liq2 { pipe: wgpu::RenderPipeline, bgl: wgpu::BindGroupLayout, samp: wgpu::Sampler, dummy: GpuTex }
 static L2: OnceLock<Liq2> = OnceLock::new();
-/// Per liquid colour texture: its refraction texture, glow (emission) texture and compositing settings.
 pub struct LiqExtra { pub refr: Arc<GpuTex>, pub glow: Arc<GpuTex>, pub strength: f32, pub screen: bool }
-/// (colour texture, refraction, glow, refraction px, glow screen, tick of the last draw). Entries of replaced / dead layer textures are pruned (they hold the old texture alive:
-/// without this every resize of a liquid, e.g. a preset switch in Jet mode that changes the bounds, leaked three large textures until the GPU ran out of memory).
 static REFR: Mutex<Vec<(wgpu::Texture, Arc<GpuTex>, Arc<GpuTex>, f32, bool, u64)>> = Mutex::new(Vec::new());
 static TICK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Budget of pixels held by the registry (each entry holds two extra targets of the layer's size).
 const REFR_BUDGET_PX: u64 = 48_000_000;
 static OVL: Mutex<Vec<(u32, u32, Arc<GpuTex>)>> = Mutex::new(Vec::new());
 
@@ -35,13 +29,11 @@ fn get(g: &Gpu) -> &'static Liq2 {
     })
 }
 
-/// Make sure the library textures referenced by liquids are on the GPU (called every UI frame; cheap when nothing changed).
 pub fn sync_overlays(g: &Gpu, shared: &[crate::tabs::SharedTex], used: impl Iterator<Item = u32>) {
     let mut o = OVL.lock().unwrap_or_else(|e| e.into_inner());
     for id in used { let Some(t) = shared.iter().find(|t| t.id == id) else { continue };
         if o.iter().any(|e| e.0 == id && e.1 == t.rev) { continue; } o.retain(|e| e.0 != id); o.push((id, t.rev, Arc::new(GpuTex::rgba8(g, t.w.max(1), t.h.max(1), &t.rgba)))); }
 }
-/// Refraction + glow data of a liquid layer's colour texture (set by `draw`).
 pub fn refraction_for(color: &GpuTex) -> Option<LiqExtra> { REFR.lock().ok()?.iter().find(|e| e.0 == color.tex).map(|e| LiqExtra { refr: e.1.clone(), glow: e.2.clone(), strength: e.3, screen: e.4 }) }
 
 fn block_on<F: std::future::Future>(f: F) -> Option<F::Output> {
@@ -54,8 +46,6 @@ fn block_on<F: std::future::Future>(f: F) -> Option<F::Output> {
     None
 }
 
-/// Render liquid `lq` at time `t` into `color` (a render target of the liquid's size). Never panics and never raises a wgpu validation error into the app:
-/// parameters are sanitised first, the pass runs inside a validation error scope and a panic in the solver is caught (the layer then just keeps its last image).
 pub fn draw(g: &Gpu, color: &GpuTex, lq: &Liquid, t: f32) {
     let mut lq = lq.clone(); liquid2::sanitize(&mut lq); let t = if t.is_finite() { t.clamp(-1000.0, 100000.0) } else { 0.0 };
     let oom = g.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
@@ -76,7 +66,6 @@ fn draw_inner(g: &Gpu, color: &GpuTex, lq: &Liquid, t: f32) {
         let tick = TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         let out = match r.iter().position(|e| e.0 == color.tex) { Some(i) if r[i].1.w == color.w && r[i].1.h == color.h => { r[i].3 = strength; r[i].4 = screen; r[i].5 = tick; (r[i].1.clone(), r[i].2.clone()) }
             other => { if let Some(i) = other { r.remove(i); } let nt = Arc::new(super::procs::rgba_target(g, color.w, color.h)); let ng = Arc::new(super::procs::rgba_target(g, color.w, color.h)); r.push((color.tex.clone(), nt.clone(), ng.clone(), strength, screen, tick)); (nt, ng) } };
-        // drop layers that have not been drawn for a while, then the oldest ones while over the pixel budget (never the one just drawn)
         r.retain(|e| tick - e.5 < 600 || e.0 == color.tex);
         while r.len() > 1 && r.iter().map(|e| e.1.w as u64 * e.1.h as u64 * 2).sum::<u64>() > REFR_BUDGET_PX { let Some(i) = (0..r.len()).filter(|i| r[*i].0 != color.tex).min_by_key(|i| r[*i].5) else { break }; r.remove(i); }
         out };
@@ -94,9 +83,7 @@ fn draw_inner(g: &Gpu, color: &GpuTex, lq: &Liquid, t: f32) {
 mod tests {
     use super::*;
     use crate::tabs::rig2d::liquid2::{self, Mode};
-    /// The pass keeps pipelines in process-wide statics, so the tests of this module must share one device.
     fn shared_gpu() -> Option<Gpu> { super::blend_test::test_gpu() }
-    /// Contact sheet through the real compositor (refraction, glow): `KILN_SHEET_DIR=dir [KILN_SHEET_NAMES=Water,Milk] cargo test --release contact_sheet -- --ignored`.
     #[test] #[ignore] fn contact_sheet() {
         let Some(g) = shared_gpu() else { return }; let Ok(dir) = crate::dev_env("KILN_SHEET_DIR") else { return };
         let names: Vec<String> = crate::dev_env("KILN_SHEET_NAMES").map(|s| s.split(',').map(|x| x.to_string()).collect()).unwrap_or_else(|_| liquid2::PRESETS.iter().map(|s| s.to_string()).collect());
@@ -124,7 +111,6 @@ mod tests {
             image::save_buffer(format!("{dir}/sheet_{mode:?}.png"), &sheet, sw as u32, sh as u32, image::ColorType::Rgba8).unwrap();
         }
     }
-    /// Every style x mode through the GPU pass; the glow target holds the chosen colour (custom vs follow) and is empty without glow; an extreme liquid never raises a GPU error.
     #[test] fn every_style_renders_and_glow_uses_the_chosen_colour() {
         let Some(g) = shared_gpu() else { return };
         for mode in [Mode::Pour, Mode::Jet] { for st in liquid2::Style::ALL {
@@ -138,11 +124,9 @@ mod tests {
             let (mut r, mut b) = (0u64, 0u64); for p in gl.chunks(4) { r += p[0] as u64; b += p[2] as u64; } assert!(r > b * 2, "{st:?} {mode:?}: follow color (red) expected");
             l.v2.look.glow = 0.0; draw(&g, &tex, &l, l.settled_t()); assert!(g.read_tex(&refraction_for(&tex).unwrap().glow, 4).chunks(4).all(|p| p[0] < 6 && p[2] < 6), "no glow expected");
         } }
-        // garbage parameters are sanitised, never a GPU / panic
         let mut l = Liquid::new(vec![[-100.0, 0.0], [100.0, 0.0]], 1.0); l.viscosity = f32::NAN; l.thickness = 0.0; l.v2.look.spec_pow = 0.0; l.v2.look.edge_soft = 0.0; l.v2.look.glow = 5.0e9; l.v2.look.bulge = 0.0; l.recenter();
         let tex = super::procs::rgba_target(&g, 300, 200); draw(&g, &tex, &l, f32::NAN); draw(&g, &tex, &l, 1.0e30);
     }
-    /// Every preset x mode x several times through the real GPU pass (validation errors panic in tests).
     #[test] fn every_preset_renders_in_both_modes() {
         let Some(g) = shared_gpu() else { eprintln!("no GPU adapter: skipped"); return };
         for mode in [Mode::Pour, Mode::Jet] { for name in liquid2::PRESETS.iter() {

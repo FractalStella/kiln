@@ -1,7 +1,3 @@
-//! Non-destructive modifier stack per mesh object (Blender's Modifiers tab): Mirror, Subdivision Surface, Solidify, Bevel, Array,
-//! Decimate, Triangulate, Weld, Smooth and Smooth by Angle. The object keeps its base mesh; the viewport, picker and exporters show
-//! the *evaluated* mesh, computed once per (mesh revision, stack, shape-key weights) and cached here, never per frame.
-//! Order: shape keys -> modifiers -> skinning (weights are transferred to the evaluated vertices by position).
 use super::{emesh::*, meshtools, model::*};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -14,7 +10,6 @@ fn d_angle() -> f32 { 5.0 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Modifier {
     pub kind: ModKind,
-    /// Shown in the viewport / used by exports (Blender's "render") / shown while editing the mesh.
     #[serde(default = "yes")] pub viewport: bool, #[serde(default = "yes")] pub render: bool, #[serde(default = "yes")] pub edit: bool,
     #[serde(default)] pub collapsed: bool,
 }
@@ -32,7 +27,6 @@ pub enum ModKind {
     Smooth { factor: f32, repeat: u32 },
     SmoothByAngle { angle: f32 },
 }
-/// (key, label, group, tooltip) for the Add Modifier menu.
 pub const KINDS: [(&str, &str, &str, &str); 10] = [
     ("mirror", "Mirror", "Generate", "Model one half: the other half is drawn and exported mirrored. Clipping keeps the middle vertices on the mirror plane"),
     ("subsurf", "Subdivision Surface", "Generate", "Rounds the mesh by splitting every face (Catmull-Clark). Separate levels for the view and the export"),
@@ -63,25 +57,19 @@ impl ModKind {
 }
 impl Modifier { pub fn new(kind: ModKind) -> Modifier { Modifier { kind, viewport: true, render: true, edit: true, collapsed: false } } }
 
-/// The modifiers that apply: for the export (`render`), or the viewport (while editing the mesh only those shown in edit mode).
 pub fn active(o: &Object, render: bool, edit: bool) -> Vec<&Modifier> { o.mods.iter().filter(|m| if render { m.render } else { m.viewport && (!edit || m.edit) }).collect() }
-/// Cache key part for the stack: 0 when nothing applies.
 pub fn sig(o: &Object, render: bool, edit: bool) -> u64 {
     if o.mods.is_empty() || !o.is_mesh() { return 0; } let act = active(o, render, edit); if act.is_empty() { return 0; }
     let mut h = std::collections::hash_map::DefaultHasher::new(); format!("{act:?}").hash(&mut h); render.hash(&mut h); h.finish() | 1
 }
-/// Mirror axes with clipping on (vertex moves keep the middle vertices on those planes).
 pub fn clip_axes(o: &Object) -> [bool; 3] {
     let mut c = [false; 3]; for m in o.mods.iter().filter(|m| m.viewport) { if let ModKind::Mirror { axis, clip: true, .. } = m.kind { for k in 0..3 { c[k] |= axis[k]; } } } c
 }
 
-// ---------------------------------------------------------------- the algorithms
-/// Run one modifier on `m`. `smooth`: set by Smooth by Angle (degrees).
 pub fn apply_kind(m: &mut EMesh, k: &ModKind, render: bool, smooth: &mut Option<f32>) {
     if m.faces.is_empty() { return; }
     match *k {
         ModKind::Mirror { axis, merge, merge_dist, .. } => for ax in 0..3 { if !axis[ax] { continue; }
-            // faces lying in the mirror plane would be doubled inside the model: the copy leaves them out
             let src = EMesh { verts: m.verts.clone(), faces: m.faces.iter().filter(|f| !f.v.iter().all(|&i| m.verts[i as usize][ax].abs() < 1e-5)).cloned().collect() };
             append_mesh(m, &src, &|p| { let mut q = p; q[ax] = -q[ax]; q }, true);
             if merge { let d = merge_dist.max(1e-6); let only: HashSet<u32> = (0..m.verts.len() as u32).filter(|&i| m.verts[i as usize][ax].abs() <= d).collect(); if !only.is_empty() { merge_verts(m, d, Some(&only)); } } },
@@ -120,13 +108,11 @@ fn solidify(m: &mut EMesh, t: f32, off: f32, even: bool, rim: bool) {
     for fi in 0..nf { let mut f = m.faces[fi].clone(); for v in f.v.iter_mut() { *v += nn; } f.v.reverse(); f.uv.reverse(); if let Some(c) = &mut f.c { c.reverse(); } m.faces.push(f); }
     if rim { for (a, b, fi) in border { let s = &m.faces[fi]; let mut q = Face::new(vec![b, a, a + nn, b + nn], s.m); q.tag = s.tag; m.faces.push(q); } }
 }
-/// Decimate "planar": dissolves edges between faces less than `angle` degrees apart.
 fn planar_dissolve(m: &mut EMesh, angle: f32) {
     let et = EdgeTable::build(m); let c = angle.clamp(0.0, 90.0).to_radians().cos(); let fnr: Vec<Vec3> = m.faces.iter().map(|f| m.face_normal(f).normalize_or_zero()).collect();
     let edges: Vec<Edge> = et.edges.iter().zip(&et.faces).filter(|(_, f)| f[1] != u32::MAX && fnr[f[0] as usize].dot(fnr[f[1] as usize]) >= c && m.faces[f[0] as usize].m == m.faces[f[1] as usize].m).map(|(e, _)| *e).collect();
     meshtools::dissolve(m, &edges, &[]);
 }
-/// Decimate "collapse": quadric-error edge collapse down to `ratio` of the triangles. Open borders are kept in place.
 pub fn decimate(m: &mut EMesh, ratio: f32) {
     let ratio = ratio.clamp(0.01, 1.0); if ratio >= 0.999 || m.faces.len() < 4 { return; }
     meshtools::triangulate(m, &HashSet::new());
@@ -138,7 +124,6 @@ pub fn decimate(m: &mut EMesh, ratio: f32) {
     let mut q = vec![[0f64; 10]; nv]; let mut vf: Vec<Vec<usize>> = vec![vec![]; nv];
     for (fi, f) in m.faces.iter().enumerate() { let (a, b, c) = (v3(m.verts[f.v[0] as usize]), v3(m.verts[f.v[1] as usize]), v3(m.verts[f.v[2] as usize])); let cr = (b - a).cross(c - a); let area = cr.length() as f64 * 0.5; let n = cr.normalize_or_zero();
         let pq = plane_q(n, a, area.max(1e-9)); for &v in &f.v { add(&mut q[v as usize], &pq); vf[v as usize].push(fi); } }
-    // open borders: a steep plane through each border edge keeps the outline
     let et = EdgeTable::build(m);
     for (e, f) in et.edges.iter().zip(&et.faces) { if f[1] != u32::MAX { continue; } let fa = &m.faces[f[0] as usize]; let (a, b) = (v3(m.verts[e.0 as usize]), v3(m.verts[e.1 as usize])); let fnr = m.face_normal(fa).normalize_or_zero(); let n = (b - a).cross(fnr).normalize_or_zero();
         let pq = plane_q(n, a, ((b - a).length_squared() as f64) * 100.0); add(&mut q[e.0 as usize], &pq); add(&mut q[e.1 as usize], &pq); }
@@ -151,7 +136,6 @@ pub fn decimate(m: &mut EMesh, ratio: f32) {
     while live > target { let Some(Reverse((_, a, b, va, vb, p))) = heap.pop() else { break };
         if dead_v[a as usize] || dead_v[b as usize] || ver[a as usize] != va || ver[b as usize] != vb { continue; }
         let p = Vec3::from(p.map(f32::from_bits));
-        // refuse collapses that flip a neighbouring triangle
         let flips = [a, b].iter().any(|&v| vf[v as usize].iter().filter(|&&fi| alive[fi] && !(m.faces[fi].v.contains(&a) && m.faces[fi].v.contains(&b))).any(|&fi| { let f = &m.faces[fi];
             let pt = |i: u32| if i == a || i == b { p } else { v3(m.verts[i as usize]) }; let (x, y, z) = (v3(m.verts[f.v[0] as usize]), v3(m.verts[f.v[1] as usize]), v3(m.verts[f.v[2] as usize]));
             let n0 = (y - x).cross(z - x); let n1 = (pt(f.v[1]) - pt(f.v[0])).cross(pt(f.v[2]) - pt(f.v[0])); n0.dot(n1) <= n0.length() * n1.length() * 0.2 }));
@@ -166,19 +150,16 @@ pub fn decimate(m: &mut EMesh, ratio: f32) {
     let mut i = 0; m.faces.retain(|_| { let k = alive[i]; i += 1; k }); remove_degenerate(m); compact(m);
 }
 
-/// Evaluate a stack on a copy of `base`. Returns the mesh and the Smooth by Angle angle, if any.
 pub fn evaluate(base: &EMesh, mods: &[&Modifier], render: bool) -> (EMesh, Option<f32>) {
     let mut m = base.clone(); let mut sm = None; for md in mods { apply_kind(&mut m, &md.kind, render, &mut sm); } (m, sm)
 }
 
-// ---------------------------------------------------------------- cache
 pub struct Eval { pub mesh: Arc<EMesh>, pub smooth: Option<f32>, pub skin: Option<Skin> }
 static CACHE: Mutex<Option<(u64, HashMap<u64, (u64, Arc<Eval>)>)>> = Mutex::new(None);
 fn key_of(o: &Object, render: bool, edit: bool) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new(); (o.rev, o.mesh.verts.len(), o.mesh.faces.len(), sig(o, render, edit), edit, o.skin.is_some()).hash(&mut h);
     for (i, k) in o.active_morphs().enumerate() { (i, k.weight.to_bits()).hash(&mut h); } h.finish()
 }
-/// The evaluated mesh of `o` (cached), or None when no modifier applies.
 pub fn eval(o: &Object, render: bool, edit: bool) -> Option<Arc<Eval>> {
     if sig(o, render, edit) == 0 { return None; }
     let key = key_of(o, render, edit);
@@ -191,7 +172,6 @@ pub fn eval(o: &Object, render: bool, edit: bool) -> Option<Arc<Eval>> {
     if c.1.len() > 48 { let mut ages: Vec<u64> = c.1.values().map(|v| v.0).collect(); ages.sort_unstable(); let cut = ages[ages.len() - 24]; c.1.retain(|_, v| v.0 >= cut); }
     Some(e)
 }
-/// `o` as it is shown / exported: the evaluated mesh with shape keys baked in, skin weights transferred, no modifiers left.
 pub fn shown(o: &Object, render: bool, edit: bool) -> Cow<'_, Object> {
     let Some(e) = eval(o, render, edit) else { return Cow::Borrowed(o) };
     let mut d = o.clone_light(); d.mesh = e.mesh.clone(); d.skin = e.skin.clone(); d.mods.clear();
@@ -199,16 +179,12 @@ pub fn shown(o: &Object, render: bool, edit: bool) -> Cow<'_, Object> {
     Cow::Owned(d)
 }
 impl BuildScene {
-    /// A copy with every modifier applied (for exports), or None when no object has one that applies.
     pub fn with_modifiers(&self, render: bool) -> Option<BuildScene> {
         if !self.objects.iter().any(|o| sig(o, render, false) != 0) { return None; }
         let mut s = self.clone(); for o in s.objects.iter_mut() { if sig(o, render, false) != 0 { let d = with_morphs(o, render).0; *o = d; } } Some(s)
     }
-    /// Names of objects whose shape keys cannot go through their modifier stack (they export baked at their current weights).
     pub fn morphs_lost(&self, render: bool) -> Vec<String> { self.objects.iter().filter(|o| sig(o, render, false) != 0 && o.morphs.iter().any(|k| k.verts.len() == o.mesh.verts.len())).filter(|o| !with_morphs(o, render).1).map(|o| o.name.clone()).collect() }
 }
-/// `o` with its modifiers applied for export, keeping shape keys: each key's shape goes through the same stack. When a key's result
-/// has a different topology (position-dependent modifiers such as Weld or Decimate), all keys are baked at their weights instead; `.1` = keys kept.
 pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
     let keys: Vec<&Morph> = o.morphs.iter().filter(|k| k.verts.len() == o.mesh.verts.len()).collect();
     if keys.is_empty() { return (shown(o, render, false).into_owned(), true); }
@@ -222,7 +198,6 @@ pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
     if let Some(a) = smooth { d.smooth = true; d.smooth_cos = Some(a.clamp(0.0, 180.0).to_radians().cos()); }
     (d, true)
 }
-/// Bake one modifier (`idx`) into the base mesh and remove it (Blender's Apply). `None` = the whole viewport stack.
 pub fn apply(o: &mut Object, idx: Option<usize>) -> Result<(), String> {
     let mods: Vec<Modifier> = match idx { Some(i) => vec![o.mods.get(i).cloned().ok_or("No such modifier")?], None => o.mods.iter().filter(|m| m.viewport).cloned().collect() };
     let mut base = (*o.mesh).clone(); if let Some(v) = deformed_verts(o, None) { base.verts = v; }

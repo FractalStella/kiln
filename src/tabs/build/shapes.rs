@@ -1,17 +1,11 @@
-//! Shape library (ProBuilder's shapes): arch, cylinder, ramp, stairs, curved stairs, spiral stairs, pipe and door frame, each with
-//! settings you can keep changing in the inspector until you press Finish (it then becomes a plain brush). And the Poly shape tool:
-//! click an outline of any shape on the floor and it is raised into a solid, a platform or a room.
 use super::*;
 use emesh::{EMesh, Face};
 use serde::{Deserialize, Serialize};
 
-/// Settings of a library shape kept on its object (`Object::shape`); `sig` fingerprints the mesh they made, to tell hand edits apart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShapeParams { pub kind: String, pub v: Vec<f32>, pub sig: u64 }
 
-/// key, shelf label
 pub const LIBRARY: &[(&str, &str)] = &[("arch", "Arch"), ("cyl", "Column"), ("ramp", "Ramp"), ("stairs", "Stairs"), ("curved", "Curved stairs"), ("spiral", "Spiral stairs"), ("pipe", "Pipe"), ("frame", "Door frame")];
-/// Each setting: label, default, min, max, whole number.
 type P = (&'static str, f32, f32, f32, bool);
 pub fn params(kind: &str) -> &'static [P] {
     match kind {
@@ -26,7 +20,6 @@ pub fn params(kind: &str) -> &'static [P] {
         _ => &[],
     }
 }
-/// A solid with 8 corners (bottom 4 then top 4, each ring in order round the side): 6 quads, wound to face outwards.
 fn hexa(m: &mut EMesh, c: [Vec3; 8]) {
     let b = m.verts.len() as u32; for p in c { m.verts.push(p.to_array()); } let mid = c.iter().copied().sum::<Vec3>() / 8.0;
     for q in [[0u32, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]] {
@@ -34,12 +27,10 @@ fn hexa(m: &mut EMesh, c: [Vec3; 8]) {
         let mut v: Vec<u32> = q.iter().map(|&i| b + i).collect(); if n.dot(fc - mid) < 0.0 { v.reverse(); } if n.length_squared() > 1e-12 { m.faces.push(Face::new(v, None)); } }
 }
 fn cube(m: &mut EMesh, mn: Vec3, mx: Vec3) { hexa(m, [Vec3::new(mn.x, mn.y, mn.z), Vec3::new(mx.x, mn.y, mn.z), Vec3::new(mx.x, mn.y, mx.z), Vec3::new(mn.x, mn.y, mx.z), Vec3::new(mn.x, mx.y, mn.z), Vec3::new(mx.x, mx.y, mn.z), Vec3::new(mx.x, mx.y, mx.z), Vec3::new(mn.x, mx.y, mx.z)]); }
-/// The mesh of a library shape, standing on y = 0 and centred on x / z.
 pub fn build(kind: &str, v: &[f32]) -> Option<EMesh> {
     let g = |i: usize| v.get(i).copied().unwrap_or_else(|| params(kind).get(i).map(|p| p.1).unwrap_or(1.0)); let mut m = EMesh::default();
     match kind {
         "arch" => { let (w, h, t, d, seg) = (g(0), g(1), g(2), g(3), g(4).max(2.0) as usize); let ro = w * 0.5; let ri = (ro - t).max(0.01); let rise = (h - ro).max(0.0);
-            // legs up to the spring line, then a half ring
             if rise > 0.0 { cube(&mut m, Vec3::new(-ro, 0.0, -d * 0.5), Vec3::new(-ri, rise, d * 0.5)); cube(&mut m, Vec3::new(ri, 0.0, -d * 0.5), Vec3::new(ro, rise, d * 0.5)); }
             for k in 0..seg { let (a0, a1) = (std::f32::consts::PI * k as f32 / seg as f32, std::f32::consts::PI * (k + 1) as f32 / seg as f32); let p = |r: f32, a: f32, z: f32| Vec3::new(-r * a.cos(), rise + r * a.sin(), z);
                 hexa(&mut m, [p(ri, a0, -d * 0.5), p(ro, a0, -d * 0.5), p(ro, a1, -d * 0.5), p(ri, a1, -d * 0.5), p(ri, a0, d * 0.5), p(ro, a0, d * 0.5), p(ro, a1, d * 0.5), p(ri, a1, d * 0.5)]); } }
@@ -47,7 +38,6 @@ pub fn build(kind: &str, v: &[f32]) -> Option<EMesh> {
         "ramp" => { let (w, h, l) = (g(0), g(1), g(2)); let (x, z) = (w * 0.5, l * 0.5);
             let vs = vec![[-x, 0.0, z], [x, 0.0, z], [x, 0.0, -z], [-x, 0.0, -z], [-x, h, -z], [x, h, -z]]; m.verts = vs;
             for f in [vec![0u32, 3, 2, 1], vec![3, 4, 5, 2], vec![0, 1, 5, 4], vec![0, 4, 3], vec![1, 2, 5]] { m.faces.push(Face::new(f, None)); }
-            // wind every face outwards
             let mid = Vec3::new(0.0, h / 3.0, -z / 3.0); for f in m.faces.iter_mut() { let p: Vec<Vec3> = f.v.iter().map(|&i| Vec3::from(m.verts[i as usize])).collect(); let n = (p[1] - p[0]).cross(p[2] - p[0]); let fc = p.iter().copied().sum::<Vec3>() / p.len() as f32; if n.dot(fc - mid) < 0.0 { f.v.reverse(); } } }
         "stairs" => { let (w, h, l, n) = (g(0), g(1), g(2), g(3).max(1.0) as usize); let (rise, run) = (h / n as f32, l / n as f32);
             for k in 0..n { let z0 = l * 0.5 - run * (k + 1) as f32; cube(&mut m, Vec3::new(-w * 0.5, 0.0, z0), Vec3::new(w * 0.5, rise * (k + 1) as f32, z0 + run)); } }
@@ -58,7 +48,7 @@ pub fn build(kind: &str, v: &[f32]) -> Option<EMesh> {
             for k in 0..n { let (a0, a1) = (da * k as f32, da * (k as f32 + 1.0)); let y1 = rise * (k + 1) as f32; let y0 = (y1 - t).max(0.0); let p = |r: f32, a: f32, y: f32| Vec3::new(r * a.cos(), y, -r * a.sin()); let r0 = rc.max(0.01);
                 hexa(&mut m, [p(r0, a0, y0), p(ro, a0, y0), p(ro, a1, y0), p(r0, a1, y0), p(r0, a0, y1), p(ro, a0, y1), p(ro, a1, y1), p(r0, a1, y1)]); }
             if rc > 0.0 { let c = emesh::make_cylinder(rc, h, 12, true, true, None); let b = c.bounds(); let base = m.verts.len() as u32; for p in &c.verts { m.verts.push([p[0], p[1] - b.min.y, p[2]]); } for f in &c.faces { m.faces.push(Face::new(f.v.iter().map(|i| i + base).collect(), None)); } } }
-        "pipe" => { let (r, wall, l, s) = (g(0), g(1), g(2), g(3).max(3.0) as u32); let mut c = emesh::make_tube(r, (r - wall).max(0.01), l, s); // lie it along z, resting on the floor
+        "pipe" => { let (r, wall, l, s) = (g(0), g(1), g(2), g(3).max(3.0) as u32); let mut c = emesh::make_tube(r, (r - wall).max(0.01), l, s);
             for p in c.verts.iter_mut() { let (y, z) = (p[1], p[2]); p[1] = -z; p[2] = y; } let b = c.bounds(); for p in c.verts.iter_mut() { p[1] -= b.min.y; } m = c; }
         "frame" => { let (w, h, f, d) = (g(0), g(1), g(2), g(3)); let x = w * 0.5;
             cube(&mut m, Vec3::new(-x - f, 0.0, -d * 0.5), Vec3::new(-x, h, d * 0.5)); cube(&mut m, Vec3::new(x, 0.0, -d * 0.5), Vec3::new(x + f, h, d * 0.5)); cube(&mut m, Vec3::new(-x - f, h, -d * 0.5), Vec3::new(x + f, h + f, d * 0.5)); }
@@ -75,7 +65,6 @@ pub fn add_shape(scene: &mut BuildScene, sel: &mut Sel, kind: &str, pl: &ops::Pl
 }
 
 impl BuildTab {
-    /// Inspector section of a library shape: its settings (rebuilding the mesh as they change) and Finish.
     pub(super) fn shape_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active() else { return }; let Some(sp) = scene.obj(id).and_then(|o| o.shape.clone()) else { return };
         let edited = scene.obj(id).is_some_and(|o| sig(&o.mesh) != sp.sig);
@@ -91,8 +80,6 @@ impl BuildTab {
     }
 }
 
-// ---------------------------------------------------------------- poly shape
-/// Ear-clipping triangulation of a simple polygon (any winding). Indices into `p`.
 pub fn triangulate(p: &[Vec2]) -> Vec<[usize; 3]> {
     let n = p.len(); if n < 3 { return vec![]; } let area: f32 = (0..n).map(|i| { let (a, b) = (p[i], p[(i + 1) % n]); a.x * b.y - b.x * a.y }).sum::<f32>() * 0.5;
     let mut idx: Vec<usize> = (0..n).collect(); if area < 0.0 { idx.reverse(); } let mut out = vec![]; let mut guard = 0;
@@ -104,7 +91,6 @@ pub fn triangulate(p: &[Vec2]) -> Vec<[usize; 3]> {
         match cut { Some(i) => { idx.remove(i); } None => { let (a, b, c) = (idx[0], idx[1], idx[2]); out.push([a, b, c]); idx.remove(1); } } }
     if idx.len() == 3 { out.push([idx[0], idx[1], idx[2]]); } out
 }
-/// The outline (world points on one level) raised by `h`: a solid, or a room (faces inwards) with or without a lid.
 pub fn poly_mesh(pts: &[Vec3], h: f32, room: bool, top: bool) -> Option<(EMesh, Vec3)> {
     if pts.len() < 3 { return None; } let y0 = pts[0].y; let c = pts.iter().copied().sum::<Vec3>() / pts.len() as f32; let base = Vec3::new(c.x, y0, c.z);
     let p2: Vec<Vec2> = pts.iter().map(|p| Vec2::new(p.x - base.x, p.z - base.z)).collect(); let n = p2.len();

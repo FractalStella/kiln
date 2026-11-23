@@ -1,5 +1,3 @@
-//! Procedural GPU passes used by Rig 2D's Liquid layers, runtime vector masks and tiled fills. Every pass is one fullscreen triangle into a render-target texture,
-//! so the cost is the number of primitives (not texture-sized CPU work). The compositor then treats the result like any other layer / mask texture.
 use super::*;
 use eframe::wgpu;
 use std::sync::OnceLock;
@@ -9,23 +7,18 @@ pub const MAX_PRIMS: usize = 384;
 pub const MAX_MASKS: usize = 8;
 pub const MAX_PTS: usize = 512;
 
-/// One tapered capsule of the liquid field, in target pixels (y down).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg(test)] pub struct Prim { pub a: [f32; 2], pub b: [f32; 2], pub r0: f32, pub r1: f32, pub k: f32 }
-/// Liquid look: base colour, opacity, specular strength, rim darkening, smooth-union width in px.
 #[derive(Clone, Copy, Debug)]
 #[cfg(test)] pub struct LiquidStyle { pub color: [f32; 3], pub opacity: f32, pub gloss: f32, pub edge_dark: f32, pub blend: f32 }
-/// One mask shape in target pixels. `kind` 0 = closed polygon, 1 = brush strokes (points flagged `brk` start a new stroke).
 #[derive(Clone, Debug)]
 pub struct MaskShape { pub pts: Vec<([f32; 2], bool)>, pub kind: u8, pub radius: f32, pub feather: f32, pub mode: u8, pub invert: bool, pub new_stack: bool }
 
 pub struct Procs { pub g: Gpu, liquid: wgpu::RenderPipeline, mask: wgpu::RenderPipeline, pattern: wgpu::RenderPipeline, bgl_u: wgpu::BindGroupLayout, bgl_pat: wgpu::BindGroupLayout, samp: wgpu::Sampler }
 static PROCS: OnceLock<Procs> = OnceLock::new();
-/// Create the passes once (called by the Rig 2D tab at start-up). Safe to call again.
 pub fn init(g: &Gpu) { PROCS.get_or_init(|| Procs::new(g)); }
 pub fn get() -> Option<&'static Procs> { PROCS.get() }
 
-/// A texture that can be rendered into (and then sampled / read back like any other layer texture).
 pub fn target(g: &Gpu, w: u32, h: u32, format: wgpu::TextureFormat) -> GpuTex {
     let tex = g.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
@@ -68,7 +61,6 @@ impl Procs {
     }
     fn ubuf(&self, bytes: &[u8]) -> wgpu::Buffer { self.g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytes, usage: wgpu::BufferUsages::UNIFORM }) }
 
-    /// Render the liquid field (`prims`, target px) into `t` (must be a render target).
     #[cfg(test)] pub fn render_liquid(&self, t: &GpuTex, prims: &[Prim], st: &LiquidStyle) {
         let n = prims.len().min(MAX_PRIMS); let mut b = Vec::with_capacity(48 + 768 * 16);
         f32b(&mut b, &[t.w as f32, t.h as f32]); u32b(&mut b, &[n as u32, 0]);
@@ -79,7 +71,6 @@ impl Procs {
         let bg = self.g.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl_u, entries: &[wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }] });
         self.pass(&self.liquid, &bg, &t.view);
     }
-    /// Render a stack of mask shapes (target px, relative to the texture's top-left) into the R8 target `t`.
     pub fn render_mask(&self, t: &GpuTex, shapes: &[MaskShape]) {
         let mut heads: Vec<[f32; 4]> = vec![]; let mut heads2: Vec<[f32; 4]> = vec![]; let mut pts: Vec<[f32; 4]> = vec![];
         for s in shapes.iter().take(MAX_MASKS) {
@@ -96,7 +87,6 @@ impl Procs {
         let bg = self.g.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl_u, entries: &[wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() }] });
         self.pass(&self.mask, &bg, &t.view);
     }
-    /// Tile `src` over the whole target: scale (1 = texture pixel size), rotation (degrees), offset (target px), tint, opacity.
     pub fn render_pattern(&self, t: &GpuTex, src: &GpuTex, scale: f32, rot_deg: f32, off: [f32; 2], tint: [f32; 3], opacity: f32) {
         let mut b = Vec::with_capacity(64);
         f32b(&mut b, &[t.w as f32, t.h as f32, src.w as f32, src.h as f32, scale, rot_deg.to_radians(), off[0], off[1], tint[0], tint[1], tint[2], opacity]);

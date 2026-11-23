@@ -1,5 +1,3 @@
-//! CPU pixel buffer with tile-based copy-on-write undo. Edits only touch (and save) the 64x64 tiles they hit, so undo memory and
-//! GPU uploads scale with what was painted, never with the canvas size.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Rect { pub x: i32, pub y: i32, pub w: i32, pub h: i32 }
@@ -21,11 +19,8 @@ struct Stroke { tiles: Vec<(i32, i32, Vec<u8>)>, seen: Vec<bool> }
 
 pub struct PixBuf {
     pub w: i32, pub h: i32, pub px: Vec<u8>,
-    /// Region changed since the last GPU upload.
     pub dirty: Option<Rect>,
-    /// Size changed since the last GPU upload (texture must be recreated).
     pub resized: bool,
-    /// Bumped on every content change (cheap change detection for thumbnails / shared publishing).
     pub version: u64,
     undo: Vec<Entry>, redo: Vec<Entry>, undo_bytes: usize, stroke: Option<Stroke>,
 }
@@ -49,27 +44,23 @@ impl PixBuf {
         let data = self.read_region(self.tile_rect(tx, ty));
         let s = self.stroke.as_mut().unwrap(); s.seen[idx] = true; s.tiles.push((tx, ty, data));
     }
-    /// Save every tile overlapping `r` (call before bulk-writing into `r`) and mark it dirty.
     pub fn touch(&mut self, r: Rect) {
         let r = r.clip(self.w, self.h); if r.is_empty() { return; }
         for ty in r.y / TILE..=(r.y + r.h - 1) / TILE { for tx in r.x / TILE..=(r.x + r.w - 1) / TILE { self.save_tile(tx, ty); } }
         self.mark(r);
     }
-    /// Write one pixel (must be inside the canvas); the tile is saved on first touch.
     #[inline] pub fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
         self.save_tile(x / TILE, y / TILE);
         let i = ((y * self.w + x) * 4) as usize; self.px[i..i + 4].copy_from_slice(&c);
         let d = self.dirty.get_or_insert(Rect::new(x, y, 1, 1)); let (x1, y1) = (d.x + d.w, d.y + d.h);
         d.x = d.x.min(x); d.y = d.y.min(y); d.w = x1.max(x + 1) - d.x; d.h = y1.max(y + 1) - d.y; self.version += 1;
     }
-    /// Finish the current stroke; returns whether anything was recorded.
     pub fn end(&mut self) -> bool {
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() { return false; }
         self.redo.clear(); let e = Entry::Tiles(s.tiles); self.undo_bytes += e.bytes(); self.undo.push(e); self.trim(); true
     }
     fn trim(&mut self) { while self.undo.len() > 1 && (self.undo_bytes > UNDO_BUDGET || self.undo.len() > 100) { let e = self.undo.remove(0); self.undo_bytes -= e.bytes(); } }
-    /// Roll back everything painted in the current stroke (used to redraw shape previews); saved tiles are kept.
     pub fn revert(&mut self) {
         let Some(s) = self.stroke.take() else { return };
         for (tx, ty, d) in &s.tiles { let r = self.tile_rect(*tx, *ty); self.write_region(r, d); self.mark(r); }
@@ -85,15 +76,12 @@ impl PixBuf {
     pub fn redo(&mut self) -> bool { self.end(); let Some(e) = self.redo.pop() else { return false }; let r = self.apply(e); self.undo_bytes += r.bytes(); self.undo.push(r); true }
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
     pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
-    /// Replace the whole image (possibly with a new size) as one undo step.
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end(); let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
         self.w = w; self.h = h; self.resized = true; self.dirty = Some(self.full()); self.version += 1;
         self.redo.clear(); self.undo_bytes += old.bytes(); self.undo.push(old); self.trim();
     }
-    /// Copy a region out.
     pub fn crop(&self, r: Rect) -> super::ops::Img { let r = r.clip(self.w, self.h); super::ops::Img { w: r.w, h: r.h, d: self.read_region(r) } }
-    /// Write an image of the same footprint back into the canvas (tiles saved first).
     pub fn write_img(&mut self, x: i32, y: i32, img: &super::ops::Img) { let r = Rect::new(x, y, img.w, img.h); self.touch(r); self.write_region(r, &img.d); }
 }
 

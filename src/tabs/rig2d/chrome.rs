@@ -1,9 +1,7 @@
-//! Rig 2D chrome: the icon toolbar (clustered and labelled), collapsible inspector sections with an ember marker, the coach line, the empty state and the Export menu.
 use super::*;
 use crate::theme;
 use egui::{Align2, FontId, RichText, Sense};
 
-/// Collapsible section header: ember marker bar, chevron, title. Returns whether the body should be drawn (state is remembered per id).
 pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool {
     let key = ui.make_persistent_id(("rig2d_sec", id)); let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click()); let p = ui.painter();
@@ -15,9 +13,7 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
     if resp.clicked() { open = !open; ui.data_mut(|d| d.insert_persisted(key, open)); }
     ui.add_space(2.0); open
 }
-/// Small glyph inside a row (16px).
 pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) { let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover()); theme::glyph(ui.painter(), id, r.center(), col); }
-/// Full-width menu row with an icon.
 pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 24.0), Sense::click()); let p = ui.painter(); let hot = resp.hovered();
     if hot { p.rect_filled(rect, 2.0, theme::INK3); p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside); }
@@ -37,9 +33,7 @@ fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0)
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));   // narrow window: labelled buttons become icons (tooltips keep the names), very narrow: no cluster titles
-        // one row: on narrow windows the labelled buttons turn into icons, cluster titles go and the row scrolls sideways if it still does not fit
-        // Export is the one ember button, pinned right-most outside the scrolling row so it never slides out of sight
+        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));
         ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
         egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
@@ -144,7 +138,6 @@ impl Rig2d {
         });
     }
 
-    /// One line telling what the active tool does and what to do next.
     pub(super) fn coach(&self) -> String {
         if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait…".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
         let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "Animate: edits record keys at the playhead (I keys the selection). " } else { "" };
@@ -163,7 +156,6 @@ impl Rig2d {
         };
         format!("{mode}{tool}")
     }
-    /// One line: the latest notice (fades back to the tool tip after a few seconds), the selection count and the GPU.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         let now = ui.ctx().input(|i| i.time); let key = egui::Id::unique("rig2d_notice");
         let (last, since): (String, f64) = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
@@ -177,10 +169,8 @@ impl Rig2d {
             });
         });
     }
-    /// Shown in the canvas while no file is loaded.
     pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect(); let loading = self.loading.as_ref().map(|l| l.0.clone());
-        // centred, but never above the top of the canvas when the window is short
         let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0); let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {

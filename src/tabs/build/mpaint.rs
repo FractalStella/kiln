@@ -1,5 +1,3 @@
-//! The "Paint on model" tool: pointer input, brush path sampling, mirror, fill-face, colour picker, undo, and the side panel.
-//! Heavy work is on the GPU (`modelpaint::PaintCanvas`); per dab the CPU does one BVH raycast and one UV lookup.
 use super::*;
 use modelpaint::{Dab, TexHit};
 
@@ -23,7 +21,7 @@ impl BuildTab {
         self.hud = format!("paint {} {:.0}px{}{}{}", if self.mp.erase { "erase" } else { "brush" }, self.mp.size, if self.mp.mirror { " mirror-X" } else { "" }, if self.mp.fill { " fill-face" } else { "" }, if self.mp.round { " round" } else { "" });
         if pressed && hovered { if let Some(p) = inr {
             let world = scene.world_matrices(); let vis = scene.effective_visible();
-            if mods.alt { // colour picker
+            if mods.alt {
                 let ray = self.ray(rect, p); let st = Stroke { world, vis, last: None, before: HashMap::new(), pivot_x: 0.0 };
                 if let Some((_, th)) = self.mp_hit(scene, cx.shared, &st, ray) { if let Some(t) = cx.shared.texture(th.tex) { let (x, y) = ((th.x as u32).min(t.w - 1), (th.y as u32).min(t.h - 1)); let i = ((y * t.w + x) * 4) as usize; self.paint_color = [t.rgba[i] as f32 / 255.0, t.rgba[i + 1] as f32 / 255.0, t.rgba[i + 2] as f32 / 255.0]; } }
                 return;
@@ -61,14 +59,12 @@ impl BuildTab {
         } else { self.mp.stroke = Some(st); }
     }
 
-    /// Ctrl+Z while the paint tool is active: restore the textures of the last stroke.
     pub(super) fn paint_undo(&mut self, cx: &mut TabCtx) -> bool {
         let Some(list) = self.mp.undo.pop() else { return false };
         for (id, px) in list { if let Some(t) = cx.shared.texture(id).cloned() { cx.shared.update_texture(id, t.w, t.h, (*px).clone()); } }
         self.toast("Undid paint stroke"); true
     }
 
-    /// "Paint on model" section of the LOOK tab.
     pub(super) fn paint_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.separator(); ui.collapsing("Paint on model (3D)", |ui| {
             ui.small("1. Select parts  2. Make paintable (unique UVs, one texture)  3. press M and drag on the model.");
@@ -84,7 +80,6 @@ impl BuildTab {
             ui.horizontal(|ui| { ui.label("brush px"); ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0)); });
             ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.mp.erase, "erase"); ui.checkbox(&mut self.mp.mirror, "mirror X"); ui.checkbox(&mut self.mp.round, "round"); ui.checkbox(&mut self.mp.fill, "fill face"); });
             ui.small("Alt+click picks a color. [ ] change brush size. Ctrl+Z undoes a stroke.");
-            // texture + UV layout of the active material
             let tex = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex);
             if let Some(t) = tex { if ui.button("Fill texture with color").clicked() { if let Some(st) = cx.shared.texture(t).cloned() { let c = self.paint_color.map(|v| (v * 255.0).round() as u8); let mut px = (*st.rgba).clone(); for p in px.chunks_exact_mut(4) { p.copy_from_slice(&[c[0], c[1], c[2], 255]); } self.mp.undo.push(vec![(t, st.rgba.clone())]); cx.shared.update_texture(t, st.w, st.h, px); } }
                 if let Some(tid) = self.thumb(ui.ctx(), cx.shared, t) { let side = ui.available_width().min(220.0); let (r, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());

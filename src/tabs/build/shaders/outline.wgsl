@@ -1,7 +1,4 @@
-// Selection outlines for ANY number of selected objects in one draw call: all edges of all selected meshes live in one storage buffer
-// (two vec4 per edge: local position + instance index bit-cast in .w), expanded to screen-space quads and transformed by the shared instance matrices,
-// so dragging a selection of thousands of objects only rewrites the instance buffer.
-struct OL { p0: vec4<f32>, ids: vec4<u32> }; // p0: line width px, depth bias, 0, 0 | ids.x = active object (instance) index
+struct OL { p0: vec4<f32>, ids: vec4<u32> };
 @group(1) @binding(0) var<uniform> ol: OL;
 @group(1) @binding(1) var<storage, read> oe: array<vec4<f32>>;
 struct OOut { @builtin(position) p: vec4<f32>, @location(0) col: vec4<f32> };

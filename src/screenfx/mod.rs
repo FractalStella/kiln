@@ -1,5 +1,3 @@
-//! Screen FX: Wallpaper-Engine-style post-effect templates (god rays, bloom, rain, fog, CRT...), composable stacks, a GPU renderer,
-//! Godot 4 export, the Shaders-tab UI (`ui`) and the pass descriptor the Rig 2D compositor consumes (`FxPass`).
 pub mod lang;
 pub mod lib;
 pub mod render;
@@ -11,26 +9,21 @@ pub mod filter;
 pub use stack::{FxItem, FxStack};
 use std::sync::{Arc, Mutex};
 
-/// How the compositor applies a stack.
 #[derive(Clone, Debug, PartialEq)]
-pub enum PassKind { /// adjustment layer over everything composited so far
-    Adjust { alpha_mask: bool }, /// pre-process a single layer's pixels
+pub enum PassKind {
+    Adjust { alpha_mask: bool },
     Layer }
-/// One resolved effect application handed to `gpu::Compositor` through `DrawLayer::fx`.
 #[derive(Clone, Debug)]
 pub struct FxPass { pub stack: FxStack, pub time: f32, pub kind: PassKind }
 
 thread_local! { static CLOCK: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) }; }
-/// Live preview clock override for effect time (None = use the animation time).
 pub fn set_clock(t: Option<f32>) { CLOCK.with(|c| c.set(t)); }
 pub fn clock(default: f32) -> f32 { CLOCK.with(|c| c.get()).unwrap_or(default) }
 
-// ---------------------------------------------------------------- registry of stacks defined in the SHADERS tab
 static PUBLISHED: Mutex<(u64, Option<Arc<Vec<FxStack>>>)> = Mutex::new((0, None));
 pub fn published_stacks() -> (u64, Arc<Vec<FxStack>>) { let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); (g.0, g.1.clone().unwrap_or_default()) }
 pub fn publish_stacks(list: &[FxStack]) { let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec())); }
 
-/// Convert a Shaders-tab `ShaderDef` into a 2D stack (tint, emission, tile/scroll, wave, snap -> pixelate, colour depth -> posterize, toon -> posterize).
 pub fn stack_from_shader_def(def: &crate::tabs::shaders::ShaderDef) -> FxStack {
     let r = def.resolve(); let mut s = FxStack::new(&def.name);
     let on = |k: &str| r[k].on;
@@ -47,11 +40,8 @@ pub fn stack_from_shader_def(def: &crate::tabs::shaders::ShaderDef) -> FxStack {
 
 fn hex3(h: &str) -> [f32; 3] { let h = h.trim_start_matches('#'); let g = |i: usize| h.get(i..i + 2).and_then(|x| u8::from_str_radix(x, 16).ok()).unwrap_or(255) as f32 / 255.0; [g(0), g(2), g(4)] }
 
-// ---------------------------------------------------------------- Godot export
 fn slug(s: &str) -> String { let o: String = s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect(); if o.is_empty() { "fx".into() } else { o } }
 fn gv(v: f32) -> String { if v.fract() == 0.0 { format!("{v:.1}") } else { format!("{v}") } }
-/// Files for a stack: one `.gdshader` + `.tres` ShaderMaterial per active effect and a `.tscn` with a CanvasLayer of full-rect ColorRects in order.
-/// Paths inside the files assume everything is copied to `res://<dir>/`.
 pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
     let base = slug(&stack.name); let mut files: Vec<(String, Vec<u8>)> = vec![]; let mut ext = String::new(); let mut subs = String::new(); let mut nodes = String::new();
     let act: Vec<&FxItem> = stack.items.iter().filter(|i| i.active()).collect();
@@ -65,7 +55,6 @@ pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
         files.push((format!("{name}.tres"), format!("[gd_resource type=\"ShaderMaterial\" load_steps=2 format=3]\n\n[ext_resource type=\"Shader\" path=\"res://{dir}/{name}.gdshader\" id=\"1\"]\n\n[resource]\nshader = ExtResource(\"1\")\n{params}").into_bytes()));
         ext.push_str(&format!("[ext_resource type=\"Shader\" path=\"res://{dir}/{name}.gdshader\" id=\"s{n}\"]\n"));
         subs.push_str(&format!("[sub_resource type=\"ShaderMaterial\" id=\"m{n}\"]\nshader = ExtResource(\"s{n}\")\n{params}\n"));
-        // Godot copies the screen once per canvas layer: re-copy it so this effect reads the previous one's result
         if n > 0 { nodes.push_str(&format!("[node name=\"Copy{:02}\" type=\"BackBufferCopy\" parent=\".\"]\ncopy_mode = 2\n\n", n + 1)); }
         nodes.push_str(&format!("[node name=\"{name}\" type=\"ColorRect\" parent=\".\"]\nmaterial = SubResource(\"m{n}\")\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nmouse_filter = 2\n\n"));
     }
@@ -75,8 +64,6 @@ pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// Files for a stack in Unity: one full-screen `.shader` per active effect, and a data file Kiln's editor scripts turn into materials
-/// (URP: added as Full Screen Pass features; Built-in: a prefab with `KilnScreenFx`).
 pub fn unity_files(stack: &FxStack, pipe: crate::unity::Pipeline) -> Vec<(String, Vec<u8>)> {
     let base = slug(&stack.name); let mut files = vec![]; let mut passes = vec![];
     for (n, it) in stack.items.iter().filter(|i| i.active()).enumerate() {
@@ -89,7 +76,6 @@ pub fn unity_files(stack: &FxStack, pipe: crate::unity::Pipeline) -> Vec<(String
     files
 }
 
-// ---------------------------------------------------------------- built-in demo scene (CPU generated)
 pub fn demo_scene(w: u32, h: u32) -> Vec<u8> {
     let mut px = vec![0u8; (w * h * 4) as usize];
     let (wf, hf) = (w as f32, h as f32);
@@ -100,7 +86,6 @@ pub fn demo_scene(w: u32, h: u32) -> Vec<u8> {
         let mut c = [sky[0] + sun, sky[1] + sun * 0.9, sky[2] + sun * 0.7];
         let ridge = 0.62 + 0.07 * (u * 9.0).sin() + 0.04 * (u * 23.0 + 1.0).sin(); if v > ridge { c = [0.10, 0.16, 0.16]; }
         let ridge2 = 0.74 + 0.05 * (u * 6.0 + 2.0).sin(); if v > ridge2 { c = [0.05, 0.09, 0.09]; }
-        // a tree trunk + canopy and a small figure for occlusion
         let tx = (u - 0.3) * wf / hf; if tx.abs() < 0.012 && v > 0.35 && v < 0.8 { c = [0.04, 0.03, 0.03]; }
         let (cx, cy) = (tx, v - 0.33); if (cx * cx / 0.05 + cy * cy / 0.02) < 0.012 * 4.0 { c = [0.05, 0.12, 0.07]; }
         let fx = (u - 0.55) * wf / hf; let body = fx.abs() < 0.03 && v > 0.58 && v < 0.78; let head = (fx * fx + (v - 0.54) * (v - 0.54)) < 0.0004; if body || head { c = [0.03, 0.03, 0.05]; }

@@ -1,6 +1,3 @@
-//! A 3D preview of the shared Build scene rendered through Build's own `render::Renderer` (no second renderer implementation).
-//! One renderer instance is shared by the WORLD and ANIMATE tabs (thread-local, created lazily on first use) so mesh / material caches are reused
-//! between them. Also holds the small camera-navigation helper both tabs use.
 use crate::tabs::{build::{camera::Cam, helpers::HelperGeo, model::*, render, sel::Sel}, Shared};
 use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
@@ -10,7 +7,6 @@ use std::cell::RefCell;
 
 thread_local! { static RENDERER: RefCell<Option<render::Renderer>> = const { RefCell::new(None) }; }
 
-/// Render `scene` into the shared offscreen target and paint it into `rect`.
 pub fn paint(ui: &egui::Ui, rect: Rect, gpu: &Gpu, rs: &egui_wgpu::RenderState, scene: &BuildScene, shared: &Shared, cam: &Cam, view: &render::ViewOpts, sel: &Sel, transient: &HelperGeo) {
     let ppp = ui.ctx().pixels_per_point(); let px = ((rect.width() * ppp) as u32, (rect.height() * ppp) as u32);
     let tex = RENDERER.with(|r| { let mut r = r.borrow_mut(); let r = r.get_or_insert_with(|| render::Renderer::new(gpu, rs));
@@ -18,7 +14,6 @@ pub fn paint(ui: &egui::Ui, rect: Rect, gpu: &Gpu, rs: &egui_wgpu::RenderState, 
     if let Some(t) = tex { ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 }
 
-/// Camera navigation shared by both tabs: RMB orbit (+WASDQE fly), MMB pan, wheel zoom, Home frames the scene.
 pub fn navigate(ui: &egui::Ui, resp: &egui::Response, cam: &mut Cam, scene: &BuildScene, dt: f32) {
     let ctx = ui.ctx(); let h = resp.rect.height().max(1.0);
     if resp.dragged_by(PointerButton::Secondary) {
@@ -39,8 +34,6 @@ pub fn frame_all(cam: &mut Cam, scene: &BuildScene) {
     cam.frame(mn, mx);
 }
 
-/// Test / demo content for the headless scenarios: a lit room with props, a posable humanoid and a short bone chain.
-/// Returns (humanoid root id, first bone id).
 pub fn demo_scene(scene: &mut BuildScene, shared: &mut Shared) -> (ObjId, ObjId) {
     use crate::tabs::build::{emesh, ops};
     let mut sel = Sel::default();

@@ -1,6 +1,3 @@
-//! Cut's panels: timeline (video layers V1.., two sound tracks, titles; keyframe diamonds, effect badges, drop targets), the bin
-//! (Media / Effects / Transitions / Animate, drag an item onto a clip), the inspector (only for the selection) and the viewer
-//! with its on-canvas tools (Move, Crop, Mask, Zoom in on…, Pick key colour).
 use super::*;
 use egui::{Pos2, Stroke};
 
@@ -12,12 +9,10 @@ fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: 
 fn head(ui: &mut egui::Ui, t: &str) { ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).truncate()); ui.add_space(4.0); }
 
 impl Cut {
-    /// The selected video clip and its start time.
     pub(super) fn sel_active(&self) -> Option<(usize, f32)> { match self.sel { Sel::Clip(i) if self.doc.clips.get(i).is_some_and(|c| c.track == 0) => Some((i, self.doc.clips[i].start)), _ => None } }
     fn snap(&self) -> f32 { 0.5 / self.doc.fps.max(1) as f32 }
     fn drop_item(&mut self, i: usize, item: &str) { match self.doc.clips[i].apply(item) { Ok(()) => { self.sel = Sel::Clip(i); self.insp = match item.split(':').next() { Some("fx") => 1, Some("anim") => 2, Some("key") => 3, Some("mask") => 4, _ => 0 }; if item == "anim:zoomon" { self.tool = Tool::Zoom; self.kb_start = None; } } Err(e) => notify(Level::Warn, e.to_string()) } }
 
-    // ---------------------------------------------------------------- timeline
     pub(super) fn timeline(&mut self, ui: &mut egui::Ui) {
         let th = (ui.available_height() * 0.36).clamp(200.0, 380.0);
         egui::Panel::bottom("cut_timeline").default_size(th).size_range(170.0..=560.0).resizable(true).frame(theme::card()).show(ui, |ui| {
@@ -30,7 +25,7 @@ impl Cut {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().slider_width = 120.0; ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)).on_hover_text("Zoom the timeline"); ui.label(egui::RichText::new("Zoom").color(theme::BONE3)); });
             });
             ui.add_space(4.0);
-            let nl = self.doc.layers() + 1; // one empty video row on top to drop a clip onto a new layer
+            let nl = self.doc.layers() + 1;
             let rows: Vec<(String, u8, u8)> = (0..nl).rev().map(|l| (format!("V{}", l + 1), 0u8, l as u8)).chain([("Sound 1".to_string(), 1, 0), ("Sound 2".to_string(), 2, 0), ("Titles".to_string(), 3, 0)]).collect();
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                 let (lab, ruler) = (64.0, 20.0); let row = ((ui.available_height() - ruler - 8.0) / rows.len() as f32).clamp(28.0, 56.0);
@@ -73,14 +68,12 @@ impl Cut {
         });
     }
 
-    // ---------------------------------------------------------------- bin
     pub(super) fn bin(&mut self, ui: &mut egui::Ui) {
         let bw = (ui.available_width() * 0.2).clamp(210.0, 300.0); let bmax = (ui.available_width() * 0.3).max(210.0);
         egui::Panel::left("cut_bin").default_size(bw).size_range(190.0..=bmax).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             theme::segmented(ui, &mut self.bin_tab, &[(0, "Media", "Your video, sound and pictures"), (1, "Effects", "Looks, keying and masks: drag onto a clip"), (2, "Transitions", "Drag onto the second of two clips"), (3, "Animate", "Zooms and pans: drag onto a clip")]);
             ui.add_space(6.0);
             let target = self.sel_active().map(|s| s.0);
-            // one draggable row; double-click applies to the selected clip
             let mut apply: Option<String> = None;
             let mut row = |ui: &mut egui::Ui, id: String, label: &str, tip: &str, col: Color32| {
                 let r = ui.dnd_drag_source(egui::Id::unique(("cut_item", id.as_str())), Item(id.clone()), |ui| {
@@ -119,7 +112,6 @@ impl Cut {
         }));
     }
 
-    // ---------------------------------------------------------------- inspector (only while something is selected)
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui) {
         if matches!(self.sel, Sel::None) { return; }
         let iw = (ui.available_width() * 0.24).clamp(230.0, 320.0);
@@ -202,7 +194,6 @@ impl Cut {
         }));
     }
 
-    // ---------------------------------------------------------------- viewer
     pub(super) fn viewer(&mut self, ui: &mut egui::Ui) {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let full = ui.max_rect(); let (bar_h, tools_h) = (40.0, 34.0);
@@ -212,7 +203,6 @@ impl Cut {
             match &self.frame { Some(t) => { let s = t.size_vec2(); let k = (r.width() / s.x).min(r.height() / s.y); ui.painter().image(t.id(), Rect::from_center_size(r.center(), s * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 None => { ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, if self.doc.clips.is_empty() { "Add media, then put clips on the timeline" } else { "Nothing on the video tracks here" }, egui::FontId::proportional(13.0), theme::BONE3); } }
             for t in self.doc.titles.iter().filter(|t| self.head >= t.start && self.head < t.start + t.len) { ui.painter().text(pos2(r.center().x, r.top() + r.height() * t.y.clamp(0.0, 1.0)), egui::Align2::CENTER_CENTER, &t.text, egui::FontId::new(t.size * r.height() / 1080.0, theme::semibold()), Color32::WHITE); }
-            // floating tool strip above the picture (Resolve's viewer controls)
             let strip = Rect::from_min_size(pos2(full.center().x - 210.0, full.min.y + 4.0), vec2(420.0, tools_h - 6.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(strip).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 let en = self.sel_active().is_some();
@@ -222,7 +212,6 @@ impl Cut {
             });
             if self.sel_active().is_none() && self.tool != Tool::Off { self.tool = Tool::Off; }
             self.viewer_tools(ui, r);
-            // transport
             let tr = Rect::from_min_max(pos2(full.min.x + 12.0, full.max.y - bar_h), full.max - vec2(12.0, 4.0)); let fps = self.doc.fps.max(1) as f32; let end = self.doc.end();
             ui.scope_builder(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 let cw = 4.0 * 36.0 + 190.0; ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
@@ -236,12 +225,10 @@ impl Cut {
         });
     }
 
-    /// On-viewer tools for the selected clip. `r` is the frame on screen.
     fn viewer_tools(&mut self, ui: &mut egui::Ui, r: Rect) {
         let Some((i, start)) = self.sel_active() else { return };
         let snap = self.snap(); let local = (self.head - start).clamp(0.0, self.doc.clips[i].len);
         let plane = self.doc.plane(i); let xf = self.doc.clips[i].xf_at(local);
-        // the clip's picture on screen (ignoring turn): plane scaled about the frame centre, then moved
         let to_frame = |u: [f32; 2]| -> [f32; 2] { let fx = plane[0] + u[0] * plane[2]; let fy = plane[1] + u[1] * plane[3]; [0.5 + (fx - 0.5) * xf.s + xf.x, 0.5 + (fy - 0.5) * xf.s + xf.y] };
         let to_screen = |f: [f32; 2]| pos2(r.left() + f[0] * r.width(), r.top() + f[1] * r.height());
         let from_screen_pic = |p: Pos2| -> [f32; 2] { let f = [(p.x - r.left()) / r.width(), (p.y - r.top()) / r.height()]; let fx = (f[0] - 0.5 - xf.x) / xf.s.max(0.01) + 0.5; let fy = (f[1] - 0.5 - xf.y) / xf.s.max(0.01) + 0.5; [((fx - plane[0]) / plane[2].max(1e-3)).clamp(-0.5, 1.5), ((fy - plane[1]) / plane[3].max(1e-3)).clamp(-0.5, 1.5)] };
@@ -272,7 +259,6 @@ impl Cut {
                 let c = &mut self.doc.clips[i];
                 for (k, m) in c.masks.iter().enumerate() { let pts = Mask::poly(m.shape, &m.pts_at(local)); let sp: Vec<Pos2> = pts.iter().map(|u| to_screen(to_frame(*u))).collect(); if sp.len() > 1 { p.add(egui::Shape::closed_line(sp, Stroke::new(if self.mask_sel == Some(k) { 2.0 } else { 1.0 }, if self.mask_sel == Some(k) { theme::EMBER_HI } else { theme::BONE2 }))); } }
                 if let Some(shape) = self.new_mask {
-                    // drawing a new mask: drag for rectangle/ellipse, click points for freehand (Enter or double-click closes)
                     if shape < 2 { if resp.drag_started() && let Some(q) = pointer { self.draft = vec![from_screen_pic(q), from_screen_pic(q)]; } if resp.dragged() && let Some(q) = pointer && self.draft.len() == 2 { self.draft[1] = from_screen_pic(q); }
                         if !self.draft.is_empty() { let d = Mask::poly(shape, &self.draft); p.add(egui::Shape::closed_line(d.iter().map(|u| to_screen(to_frame(*u))).collect(), ember)); }
                         if resp.drag_stopped() && self.draft.len() == 2 { c.masks.push(Mask { shape, pts: std::mem::take(&mut self.draft), ..Mask::default() }); self.mask_sel = Some(c.masks.len() - 1); self.new_mask = None; } }
@@ -288,7 +274,6 @@ impl Cut {
                 }
             }
             Tool::Zoom => {
-                // Ken Burns: the viewer shows the unmoved picture; draw the start framing, then the end framing (frame-shaped boxes)
                 let fr = |a: Pos2, b: Pos2| -> [f32; 4] { let (x0, y0) = ((a.x.min(b.x) - r.left()) / r.width(), (a.y.min(b.y) - r.top()) / r.height()); let w = ((a.x - b.x).abs() / r.width()).max((a.y - b.y).abs() / r.height()).clamp(0.05, 1.0); [x0.clamp(0.0, 1.0 - w), y0.clamp(0.0, 1.0 - w), w, w] };
                 let show = |f: [f32; 4], col: Color32, t: &str| { let rr = Rect::from_min_size(pos2(r.left() + f[0] * r.width(), r.top() + f[1] * r.height()), vec2(f[2] * r.width(), f[3] * r.height())); p.rect_stroke(rr, 0.0, Stroke::new(2.0, col), egui::StrokeKind::Inside); p.text(rr.left_top() + vec2(4.0, 4.0), egui::Align2::LEFT_TOP, t, egui::FontId::proportional(12.0), col); };
                 if let Some(s) = self.kb_start { show(s, theme::MOSS, "Start"); }

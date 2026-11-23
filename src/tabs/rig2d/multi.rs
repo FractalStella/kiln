@@ -1,31 +1,24 @@
-//! Multi-selection tooling: deform groups (meshes that share one bone binding), layer merging (rasterise to one layer), bulk bind targets and bound-layer helpers for the lists.
 use super::{selection::top_level, *};
 
 impl Rig2d {
-    /// Every plain layer under the given nodes (groups contribute their layers; effect layers are skipped), each once.
     pub(super) fn layers_under(&self, nodes: &[Id]) -> Vec<Id> {
         let Some(doc) = &self.doc else { return vec![] }; let mut out: Vec<Id> = vec![]; let mut stack: Vec<Id> = nodes.to_vec();
         while let Some(i) = stack.pop() { if i >= doc.nodes.len() { continue; } match &doc.nodes[i].kind { Kind::Layer(_) => if !out.contains(&i) && !doc.fx.is_effect(i) { out.push(i) }, Kind::Group { children } => stack.extend(children.iter().copied()) } }
         out.sort(); out
     }
-    /// Layers a bind / unbind action applies to: the whole selection when `id` is part of it, else just `id`.
     pub(super) fn bind_targets(&self, id: Id) -> Vec<Id> {
         let sn = self.sel_items().0; if sn.len() > 1 && sn.contains(&id) { let l = self.layers_under(&sn); if !l.is_empty() { return l; } } vec![id]
     }
-    /// Bone names a layer is skinned to (empty = not bound).
     #[cfg(test)] pub(super) fn bound_bone_names(&self, id: Id) -> Vec<String> {
         let Some(bd) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()) else { return vec![] };
         bd.used().iter().map(|b| self.bone_name(*b)).collect()
     }
-    /// Live layers skinned to bone `b`.
     pub(super) fn bound_count(&self, b: u32) -> usize {
         let Some(doc) = &self.doc else { return 0 };
         (0..doc.nodes.len()).filter(|i| doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) && doc.is_live(*i)).count()
     }
-    /// Small bone icon for a bound layer; the tooltip names the bones.
     pub(super) fn bound_icon(&self, ui: &mut egui::Ui, id: Id, tint: Color32) {
         let Some(bones) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()).map(|b| b.used()) else { return }; if bones.is_empty() { return; }
-        // one colour chip per bone (the bone's colour on the canvas and in the bone list), up to four, then "+n"
         let n = bones.len().min(4); let more = bones.len() - n; let w = 6.0 + n as f32 * 7.0 + if more > 0 { 16.0 } else { 0.0 };
         let (r, resp) = ui.allocate_exact_size(vec2(w, 18.0), egui::Sense::hover()); let p = ui.painter();
         for (k, b) in bones.iter().take(n).enumerate() { let c = pos2(r.min.x + 6.0 + k as f32 * 7.0, r.center().y); p.circle_filled(c, 4.6, Color32::from_rgb(17, 13, 12)); p.circle_filled(c, 3.6, super::images::bone_color(*b)); }
@@ -34,7 +27,6 @@ impl Rig2d {
         resp.on_hover_text(format!("Skinned to {} bone{}: {}\n(each dot is the bone's color on the canvas and in the bone list)", names.len(), if names.len() == 1 { "" } else { "s" }, names.join(", ")));
     }
 
-    /// Group the selected layers into one deform group: a group whose layers all skin to the same bone set (selected bones, else the bones they already use, else every bone) so they bend together.
     pub(super) fn group_meshes(&mut self) {
         let (nodes, sbones) = self.sel_items(); let layers = self.layers_under(&nodes);
         if nodes.len() < 2 || layers.len() < 2 { self.status = "Group meshes: select two or more layers".into(); return; }
@@ -49,17 +41,12 @@ impl Rig2d {
         self.status = if set.is_empty() { format!("Deform group of {} layers (no bones yet: bind the group once bones exist)", layers.len()) } else { crate::pl(format!("Deform group: {n} layers share a binding to {} bone(s)", set.len())) };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Keep deform groups bound after the skeleton changes: a new bone joins every group it belongs to (the group had no bones yet,
-    /// its parent is already in the group's set, or it lies over the group's layers) and the group is re-skinned; groups whose bones
-    /// were deleted re-skin to what is left.
     pub(super) fn refresh_deform_groups(&mut self, added: Option<u32>) -> usize { let sharp = self.sharp; self.doc.as_mut().map_or(0, |d| d.reskin_deform_groups(added, sharp)) }
     pub(super) fn is_deform_group(&self, id: Id) -> bool { self.doc.as_ref().is_some_and(|d| d.ext.deform.contains(&id) && matches!(d.nodes.get(id).map(|n| &n.kind), Some(Kind::Group { .. }))) }
-    /// Dissolve a deform group: layers go back to the parent and keep their individual skin weights.
     pub(super) fn ungroup_meshes(&mut self, id: Id) {
         if let Some(d) = self.doc.as_mut() { d.ext.deform.remove(&id); } self.ungroup(id); self.status = "Deform group dissolved (layers keep their weights)".into();
     }
 
-    /// Merge the selected visible layers into one new layer: composited at 1:1 in the current setup pose (blend modes, opacity, masks, skin / mesh deformation) into a single texture.
     pub(super) fn merge_selection(&mut self) {
         let (nodes, _) = self.sel_items(); let order = self.paint_order(); let g = self.gpu.clone();
         let Some(doc) = self.doc.as_ref() else { return };
@@ -73,14 +60,13 @@ impl Rig2d {
         let (x0, y0, x1, y1) = (x0.floor(), y0.floor(), x1.ceil(), y1.ceil());
         let (w, h) = ((x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32);
         if w > 4096 || h > 4096 { self.status = format!("Merge: result would be {w}x{h}, over the 4096 px limit"); return; }
-        // render only the chosen layers (everything else hidden for the moment)
         let mut keep: HashSet<Id> = layers.iter().copied().collect(); for l in &layers { let mut p = doc.nodes[*l].parent; while let Some(x) = p { keep.insert(x); p = doc.nodes[x].parent; } }
         let Some(doc) = self.doc.as_mut() else { return };
         let saved: Vec<bool> = doc.nodes.iter().map(|n| n.hidden).collect(); for (i, n) in doc.nodes.iter_mut().enumerate() { if !keep.contains(&i) { n.hidden = true; } }
         let mut c = Compositor::new(&g); c.resize(w, h);
         let mut px = { let (list, _) = doc.draw_list(None, 1e-5, false, &|p| [p[0] - x0, y1 - p[1]]); c.compose(&list, [0.0; 3], true); c.read_display() };
         for (n, s) in doc.nodes.iter_mut().zip(saved) { n.hidden = s; }
-        for p in px.chunks_mut(4) { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } }   // premultiplied -> straight
+        for p in px.chunks_mut(4) { let al = p[3] as f32 / 255.0; if al > 0.0 { for k in 0..3 { p[k] = ((p[k] as f32 / al).min(255.0)) as u8; } } }
         let top = *layers.last().unwrap(); let mut root = top; while let Some(p) = doc.nodes[root].parent { root = p; }
         let name = format!("Merged {}", doc.nodes[top].name);
         let node = self.blank_layer(&name, None, Xf { x: (x0 + x1) / 2.0, y: (y0 + y1) / 2.0, ..Default::default() }, w, h, GpuTex::rgba8(&g, w, h, &px), Some(&px));
@@ -90,7 +76,6 @@ impl Rig2d {
         self.sel_only(Sel::Node(id)); self.status = format!("Merged {} layers into '{name}' ({w}x{h}); Ctrl+Z undoes", layers.len());
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Inspector controls for a layer's soft mesh shading (applies to the layer being inspected only).
     pub(super) fn shade_ui(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut s) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.mesh.shade) else { return }; let old = s; let mut done = false;
         ui.horizontal(|ui| { let r = ui.checkbox(&mut s.on, "Soft shading").on_hover_text("Smooth lighting across the deformed mesh, derived from a blurred height of the layer's alpha. Rendered by the preview and by every compositor export (PNG / GIF / video / sprite sheet); glTF ignores it."); done |= r.changed(); });
@@ -102,7 +87,6 @@ impl Rig2d {
         }
         if s != old { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.shade = s; } bump_rev(); self.dirty = true; if done { self.commit(); } }
     }
-    /// Right-click menu entries for several selected nodes; `true` when one was used.
     pub(super) fn multi_actions_menu(&mut self, ui: &mut egui::Ui, nodes: &[Id]) -> bool {
         let tops = { let Some(d) = &self.doc else { return false }; top_level(nodes, |i| d.nodes.get(i).and_then(|n| n.parent)) };
         if nodes.len() > 1 && ui.button("Group meshes (deform group)").on_hover_text("Group the selected layers and skin them all to the same bones (the selected bones, else the bones they already use) so they deform together").clicked() { self.group_meshes(); return true; }

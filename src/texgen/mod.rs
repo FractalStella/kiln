@@ -1,4 +1,3 @@
-//! Shared "texture lab" for the GENERATE, PATTERNS and NODES workspaces: GPU generators/filters, animated-preview + node-graph compiler, and the egui UI toolkit.
 pub mod anim;
 pub mod cube;
 pub mod animenc;

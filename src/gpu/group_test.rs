@@ -1,13 +1,12 @@
-//! Isolated groups through the real `Compositor` (headless): opacity / blend mode apply to the group result as a whole, children's blend modes only see the group.
 use super::blend_test::{composite, test_gpu};
 use super::*;
 use crate::model::Blend;
 
 const N: u32 = 64;
 const BGC: [u8; 3] = [40, 160, 90]; const AC: [u8; 3] = [220, 60, 30]; const BC: [u8; 3] = [30, 80, 230];
-const A_R: [f32; 4] = [4.0, 4.0, 40.0, 40.0]; const B_R: [f32; 4] = [24.0, 24.0, 60.0, 60.0];   // x0 y0 x1 y1
+const A_R: [f32; 4] = [4.0, 4.0, 40.0, 40.0]; const B_R: [f32; 4] = [24.0, 24.0, 60.0, 60.0];
 
-struct Fix { bg: GpuTex, a: GpuTex, b: GpuTex, geo: LayerGeo, geo_a: LayerGeo, geo_b: LayerGeo }   // one mesh per layer: vertex positions are written per frame
+struct Fix { bg: GpuTex, a: GpuTex, b: GpuTex, geo: LayerGeo, geo_a: LayerGeo, geo_b: LayerGeo }
 fn fix(g: &Gpu) -> Fix {
     let solid = |c: [u8; 3], w: u32, h: u32| GpuTex::rgba8(g, w, h, &[c[0], c[1], c[2], 255].repeat((w * h) as usize));
     Fix { bg: solid(BGC, N, N), a: solid(AC, 36, 36), b: solid(BC, 36, 36), geo: LayerGeo::new(g, 1, 1), geo_a: LayerGeo::new(g, 1, 1), geo_b: LayerGeo::new(g, 1, 1) }
@@ -36,11 +35,9 @@ fn isolated_half_opacity_group_does_not_stack_its_children() {
     let bgl = || rect(&fx, &fx.bg, [0.0, 0.0, N as f32, N as f32], Blend::Normal);
     let px = run(&mut c, &[bgl(), marker(&fx, true, 0.5, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal), rect(&fx, &fx.b, B_R, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal)]);
     let mix = |s: [u8; 3]| { let (b, s) = (f(BGC), f(s)); [0.5 * s[0] + 0.5 * b[0], 0.5 * s[1] + 0.5 * b[1], 0.5 * s[2] + 0.5 * b[2]] };
-    check(&px, "isolated 50%", &|ia, ib| if ib { mix(BC) } else if ia { mix(AC) } else { f(BGC) });   // overlap shows B at 50%, not B over A over the backdrop
-    // the flat (non-isolated) result differs in the overlap: that is the bug being fixed
+    check(&px, "isolated 50%", &|ia, ib| if ib { mix(BC) } else if ia { mix(AC) } else { f(BGC) });
     let flat = run(&mut c, &[bgl(), { let mut l = rect(&fx, &fx.a, A_R, Blend::Normal); l.opacity = 0.5; l }, { let mut l = rect(&fx, &fx.b, B_R, Blend::Normal); l.opacity = 0.5; l }]);
     let i = ((30 * N + 30) * 4) as usize; assert!((flat[i] as i32 - px[i] as i32).abs() > 20, "flat and isolated should differ in the overlap");
-    // a reused compositor / pool gives the same picture a second time
     let again = run(&mut c, &[bgl(), marker(&fx, true, 0.5, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal), rect(&fx, &fx.b, B_R, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal)]);
     assert_eq!(again, px);
 }
@@ -62,14 +59,11 @@ fn children_blend_modes_only_see_the_group_and_nested_groups_work() {
     let Some(g) = test_gpu() else { eprintln!("no GPU adapter: skipping"); return };
     let mut c = Compositor::new(&g); c.resize(N, N); let fx = fix(&g);
     let bgl = || rect(&fx, &fx.bg, [0.0, 0.0, N as f32, N as f32], Blend::Normal);
-    // isolated Normal group at full opacity holding A and a Multiply layer B: B multiplies A where they overlap, but not the backdrop where it does not
     let px = run(&mut c, &[bgl(), marker(&fx, true, 1.0, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal), rect(&fx, &fx.b, B_R, Blend::Multiply), marker(&fx, false, 1.0, Blend::Normal)]);
     check(&px, "multiply child", &|ia, ib| { let (a, b) = (f(AC), f(BC)); if ia && ib { [a[0] * b[0], a[1] * b[1], a[2] * b[2]] } else if ib { b } else if ia { a } else { f(BGC) } });
-    // nested: outer 50% group containing an inner 100% isolated group (A, B) -> same as one 50% group
     let nested = run(&mut c, &[bgl(), marker(&fx, true, 0.5, Blend::Normal), marker(&fx, true, 1.0, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal), rect(&fx, &fx.b, B_R, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal)]);
     let flat = run(&mut c, &[bgl(), marker(&fx, true, 0.5, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal), rect(&fx, &fx.b, B_R, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal)]);
     assert_eq!(nested, flat);
-    // an empty group draws nothing and does not disturb what follows
     let empty = run(&mut c, &[bgl(), marker(&fx, true, 0.5, Blend::Normal), marker(&fx, false, 1.0, Blend::Normal), rect(&fx, &fx.a, A_R, Blend::Normal)]);
     check(&empty, "empty group", &|ia, _| if ia { f(AC) } else { f(BGC) });
 }

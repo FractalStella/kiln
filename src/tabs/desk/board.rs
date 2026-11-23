@@ -1,8 +1,3 @@
-//! Board: several task boards in one file, opened as tabs (two side by side with Split). Ideas taken from Jira, Azure Boards and
-//! Plane: card types with icons and keys (KEY-12), five priorities, estimates, start/due dates, sub-tasks under a parent (epic),
-//! "blocks" links, comments and an activity log, archive; columns with a colour, a state (done columns finish their cards) and a WIP
-//! limit; swimlanes (group by owner, priority, type, epic or label), quick filters, display options; board, list, calendar and
-//! archive views; multi-select with Ctrl/Shift and a right-click menu; CSV export and moving cards between boards.
 use crate::{tabs::{fd, notify, office::{csv::write_csv, md}, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use serde::{Deserialize, Serialize};
@@ -13,19 +8,18 @@ struct Comment { date: String, text: String }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Card {
-    id: u32, title: String, text: String, /** index into KINDS */ kind: u8, /** an emoji shown instead of the type badge */ icon: String,
-    labels: Vec<usize>, start: String, due: String, who: String, /** 0 none, 1 low, 2 medium, 3 high, 4 urgent */ priority: u8, points: u32,
-    checks: Vec<(bool, String)>, /** pictures, by id (saved as img/ID.png) */ images: Vec<u32>, /** parent card (epic) id, 0 = none */ parent: u32,
-    /** ids of the cards this one blocks */ blocks: Vec<u32>, comments: Vec<Comment>, /** (date, what happened) */ log: Vec<(String, String)>,
+    id: u32, title: String, text: String,  kind: u8,  icon: String,
+    labels: Vec<usize>, start: String, due: String, who: String,  priority: u8, points: u32,
+    checks: Vec<(bool, String)>,  images: Vec<u32>,  parent: u32,
+     blocks: Vec<u32>, comments: Vec<Comment>,  log: Vec<(String, String)>,
     cover: Option<[u8; 3]>, archived: bool, created: String,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Column { name: String, cards: Vec<Card>, color: [u8; 3], /** 0 = no limit */ wip: u32, /** index into STATES */ state: u8, folded: bool }
+struct Column { name: String, cards: Vec<Card>, color: [u8; 3],  wip: u32,  state: u8, folded: bool }
 impl Default for Column { fn default() -> Self { Column { name: "New column".into(), cards: vec![], color: [130, 120, 112], wip: 0, state: 1, folded: false } } }
 
-/// One board: its own columns, labels and card numbering.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Bd { name: String, /** key prefix: cards are KEY-1, KEY-2 … */ key: String, icon: String, color: [u8; 3], columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_id: u32 }
+struct Bd { name: String,  key: String, icon: String, color: [u8; 3], columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_id: u32 }
 impl Default for Bd { fn default() -> Self { Bd { name: "Board".into(), key: "KLN".into(), icon: "📋".into(), color: [232, 132, 72],
     columns: [("Backlog", 0, [130, 120, 112]), ("To do", 1, [92, 160, 232]), ("Doing", 2, [232, 180, 80]), ("Review", 2, [168, 120, 220]), ("Done", 3, [130, 196, 100])].iter().map(|(n, s, c)| Column { name: n.to_string(), state: *s, color: *c, ..Column::default() }).collect(),
     labels: vec![("Art".into(), [214, 96, 150]), ("Code".into(), [92, 160, 232]), ("Audio".into(), [150, 204, 110]), ("Writing".into(), [232, 180, 80]), ("Bug".into(), [232, 92, 80])], next_id: 0 } } }
@@ -33,10 +27,8 @@ impl Default for Bd { fn default() -> Self { Bd { name: "Board".into(), key: "KL
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Doc { v: u32, boards: Vec<Bd>, next_img: u32 }
 impl Default for Doc { fn default() -> Self { Doc { v: 2, boards: vec![Bd::default()], next_img: 0 } } }
-/// Which boards are open as tabs; saved beside the boards but switching tabs does not count as a change.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
 struct Open { open: Vec<usize>, active: usize, split: Option<usize> }
-/// The one-board file from before boards had tabs (board.json).
 #[derive(Deserialize, Default)] #[serde(default)]
 struct Legacy { columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_img: u32 }
 
@@ -50,11 +42,9 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 
 struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 #[derive(Clone, Copy, PartialEq)] enum View { Board, List, Calendar, Archive }
-#[derive(Clone, PartialEq, Default)] struct Quick { overdue: bool, soon: bool, high: bool, blocked: bool, hide_done: bool, who: String, /** bit per KINDS entry, 0 = every type */ kinds: u8 }
+#[derive(Clone, PartialEq, Default)] struct Quick { overdue: bool, soon: bool, high: bool, blocked: bool, hide_done: bool, who: String,  kinds: u8 }
 #[derive(Clone, Copy)] struct Show { key: bool, labels: bool, dates: bool, who: bool, points: bool, checks: bool, pics: bool }
-/// Somewhere a dragged card can land: a column cell (optionally in a swimlane) or a calendar day.
 struct Zone { b: usize, col: usize, lane: Option<String>, day: Option<String>, rect: Rect, cards: Vec<(f32, u32)> }
-/// Things the UI asks for while it is drawing; applied once drawing is done.
 enum Act { Pick(usize, u32, egui::Modifiers, Vec<u32>), PickIfNot(usize, u32), Drag(usize, u32), Open(usize, u32), Move { b: usize, ids: Vec<u32>, to: usize, col: usize, before: Option<u32>, lane: Option<String> },
     New { b: usize, col: usize, title: String, parent: u32, lane: Option<String> }, Each(Edit), Link(usize, u32, u32, bool), ColOp(usize, usize, ColOp), Cmd(&'static str), Due(usize, Vec<u32>, String) }
 #[derive(Clone)] enum Edit { Prio(u8), Kind(u8), Archive(bool), Who(String), Due(String), Points(u32), Parent(u32), Label(usize, bool) }
@@ -62,14 +52,13 @@ enum Act { Pick(usize, u32, egui::Modifiers, Vec<u32>), PickIfNot(usize, u32), D
 
 pub struct Board {
     doc: Doc, seen: Doc, rev: u64, open: Vec<usize>, active: usize, split: Option<usize>,
-    /** board of the picked cards */ pb: usize, /** picked card ids, last = the one shown in the card panel */ picked: Vec<u32>, drag: Option<(usize, u32)>,
+     pb: usize,  picked: Vec<u32>, drag: Option<(usize, u32)>,
     filter: String, quick: Quick, view: View, group: u8, show: Show, sort: (usize, bool), month: (i32, u32), folded_lanes: HashSet<String>,
     new_check: String, new_label: String, new_sub: String, new_comment: String, quick_add: Option<(usize, usize, Option<String>, String)>, edit_md: bool,
     bulk_who: String, bulk_due: String, imgs: HashMap<u32, Img>, pic: Option<u32>, settings: Option<usize>, confirm_del: Option<usize>, todo: Vec<&'static str>,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Board::fresh()) }
 
-// ---- small helpers
 fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
 fn key(bd: &Bd, id: u32) -> String { format!("{}-{id}", bd.key) }
 fn today_s() -> String { let (y, m, d) = super::today(); format!("{y:04}-{m:02}-{d:02}") }
@@ -81,7 +70,6 @@ fn find(bd: &Bd, id: u32) -> Option<(usize, usize)> { bd.columns.iter().enumerat
 fn card(bd: &Bd, id: u32) -> Option<&Card> { find(bd, id).map(|(c, i)| &bd.columns[c].cards[i]) }
 fn card_mut(bd: &mut Bd, id: u32) -> Option<&mut Card> { find(bd, id).map(|(c, i)| &mut bd.columns[c].cards[i]) }
 fn is_done(bd: &Bd, id: u32) -> bool { find(bd, id).is_some_and(|(c, _)| bd.columns[c].state >= 3) }
-/// Cards held up by an open card that blocks them.
 fn blocked_set(bd: &Bd) -> HashSet<u32> { bd.columns.iter().filter(|c| c.state < 3).flat_map(|c| c.cards.iter()).filter(|c| !c.archived).flat_map(|c| c.blocks.iter().copied()).collect() }
 fn label_text(bd: &Bd, c: &Card) -> String { c.labels.iter().filter_map(|l| bd.labels.get(*l).map(|x| x.0.clone())).collect::<Vec<_>>().join(" ") }
 fn state_for(name: &str) -> u8 { match name.to_lowercase().as_str() { "backlog" | "ideas" => 0, "doing" | "in progress" | "review" | "testing" => 2, "done" | "finished" | "shipped" => 3, "cancelled" | "canceled" | "dropped" => 4, _ => 1 } }
@@ -95,7 +83,6 @@ fn shows(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bo
         || q.hide_done && !open || !q.who.is_empty() && !c.who.eq_ignore_ascii_case(&q.who) || q.kinds != 0 && q.kinds & (1 << c.kind.min(7)) == 0)
 }
 
-// ---- swimlanes: a lane is a value of the grouped property, as text
 fn lane_val(c: &Card, g: u8) -> String { match g { 1 => c.who.trim().to_string(), 2 => c.priority.to_string(), 3 => c.kind.to_string(), 4 => c.parent.to_string(), 5 => c.labels.first().map_or(String::new(), |l| l.to_string()), _ => String::new() } }
 fn lane_name(bd: &Bd, g: u8, v: &str) -> String {
     let n = v.parse::<usize>().unwrap_or(0);
@@ -109,7 +96,6 @@ fn set_lane(c: &mut Card, g: u8, v: &str) {
         5 => match v.parse::<usize>() { Ok(k) => { c.labels.retain(|x| *x != k); c.labels.insert(0, k); } Err(_) => c.labels.clear() }, _ => {} }
 }
 
-// ---- painted icons
 fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
     let k = (kind as usize).min(KINDS.len() - 1); let col = rgb(KINDS[k].1); p.rect_filled(r.shrink(0.5), 3.5, col);
     let c = r.center(); let w = Stroke::new(1.5, Color32::WHITE); let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
@@ -157,7 +143,6 @@ fn date_edit(ui: &mut egui::Ui, s: &mut String, id: &str, today: &str) {
     ui.push_id(id, |ui| crate::theme::icon_menu(ui, "down", "", |ui| { for (t, n) in [("Today", 0), ("Tomorrow", 1), ("In a week", 7), ("In two weeks", 14), ("In a month", 30)] { if ui.button(t).clicked() { *s = shift(today, n); ui.close(); } } ui.separator(); if ui.button("Clear").clicked() { s.clear(); ui.close(); } }));
 }
 
-/// A card as drawn on the board. `id` keeps its click/drag area apart in each pane.
 fn card_ui(ui: &mut egui::Ui, s: &Show, imgs: &HashMap<u32, Img>, bd: &Bd, c: &Card, done: bool, picked: bool, blocked: bool, kids: (usize, usize), today: &str, id: egui::Id) -> egui::Response {
     let out = egui::Frame::new().fill(if picked { theme::CARD_SEL } else { theme::INK2 }).corner_radius(6.0).stroke(if picked { Stroke::new(1.0, theme::EMBER_DIM) } else { Stroke::new(1.0, theme::INK3) })
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 }).show(ui, |ui| {
@@ -180,7 +165,6 @@ fn card_ui(ui: &mut egui::Ui, s: &Show, imgs: &HashMap<u32, Img>, bd: &Bd, c: &C
     if let Some(col) = c.cover { let r = out.rect; ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 4.0)), egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, rgb(col)); }
     ui.interact(out.rect, id, egui::Sense::click_and_drag())
 }
-/// Right-click menu for the picked cards.
 fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     let bd = &boards[b];
     if ui.button("Open").clicked() { acts.push(Act::Cmd("open")); ui.close(); }
@@ -207,7 +191,6 @@ impl Board {
     fn bd(&self) -> &Bd { &self.doc.boards[self.active.min(self.doc.boards.len() - 1)] }
     fn focus(&self) -> Option<(usize, u32)> { self.picked.last().map(|id| (self.pb, *id)) }
     fn picked_ids(&self) -> Vec<u32> { let Some(bd) = self.doc.boards.get(self.pb) else { return vec![] }; self.picked.iter().copied().filter(|id| find(bd, *id).is_some()).collect() }
-    /// Click on a card: alone picks it; Ctrl adds or removes it; Shift picks the run from the last picked card (in `order`).
     fn click(&mut self, b: usize, id: u32, m: egui::Modifiers, order: &[u32]) {
         if b != self.pb { self.pb = b; self.picked.clear(); }
         if m.command { if let Some(k) = self.picked.iter().position(|x| *x == id) { self.picked.remove(k); } else { self.picked.push(id); } }
@@ -227,7 +210,6 @@ impl Board {
         bd.next_id += 1; let id = bd.next_id; let t = today_s(); let mut c = Card { id, title: title.to_string(), parent, created: t.clone(), log: vec![(t, "Created".into())], ..Card::default() };
         if let Some(l) = lane { set_lane(&mut c, g, l); } bd.columns[col].cards.push(c); id
     }
-    /// Move cards (in board order) into `col` of board `to`, before card `before` (or at the end), putting them in `lane`.
     fn move_cards(&mut self, b: usize, ids: &[u32], to: usize, col: usize, before: Option<u32>, lane: Option<&str>) {
         if b >= self.doc.boards.len() || to >= self.doc.boards.len() || col >= self.doc.boards[to].columns.len() { return; }
         let order: Vec<u32> = self.doc.boards[b].columns.iter().flat_map(|c| c.cards.iter().map(|x| x.id)).filter(|id| ids.contains(id)).collect(); if order.is_empty() { return; }
@@ -240,7 +222,6 @@ impl Board {
             if b != to { card.log.push((t.clone(), format!("Moved from board {} to {}", self.doc.boards[b].name, self.doc.boards[to].name))); } else if c != col { card.log.push((t.clone(), format!("{from_name} → {to_name}"))); }
             if let Some(l) = lane { set_lane(&mut card, g, l); } moving.push(card); }
         if b != to {
-            // new numbers in the new board; labels follow by name; links to the old board are dropped
             let names: Vec<(String, [u8; 3])> = self.doc.boards[b].labels.clone();
             for bd in [b] { for colm in &mut self.doc.boards[bd].columns { for c in &mut colm.cards { if order.contains(&c.parent) { c.parent = 0; } c.blocks.retain(|x| !order.contains(x)); } } }
             for card in &mut moving { let tb = &mut self.doc.boards[to]; tb.next_id += 1; card.id = tb.next_id; card.parent = 0; card.blocks.clear();
@@ -344,8 +325,6 @@ impl Board {
         } }
     }
 
-    // ---- views
-    /// Kanban columns for board `b`, with swimlanes when grouping is on.
     fn board_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
         let (w, fw) = (264.0f32, 42.0f32); let g = self.group; let full_h = ui.available_height();
         let bd = &self.doc.boards[b]; let bl = blocked_set(bd);
@@ -355,7 +334,6 @@ impl Board {
         let mut order = vec![];
         egui::ScrollArea::both().id_salt(("board_scroll", pane, b)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
-            // column headers
             ui.horizontal_top(|ui| {
                 let n = self.doc.boards[b].columns.len();
                 for ci in 0..n {
@@ -410,7 +388,6 @@ impl Board {
                 });
             }
         });
-        // shift-click order: as drawn
         for a in acts.iter_mut() { if let Act::Pick(_, _, _, o) = a { if o.is_empty() { *o = order.clone(); } } }
     }
     fn list_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
@@ -483,7 +460,6 @@ impl Board {
         }); });
     }
 
-    // ---- side panels
     fn card_panel(&mut self, ui: &mut egui::Ui, b: usize, id: u32, today: &str, acts: &mut Vec<Act>) {
         let Some((ci, i)) = find(&self.doc.boards[b], id) else { return };
         let bd = &self.doc.boards[b]; let k = key(bd, id); let col_names: Vec<String> = bd.columns.iter().map(|c| c.name.clone()).collect(); let labels = bd.labels.clone();
@@ -546,7 +522,6 @@ impl Board {
         }); }));
         if add_label { let n = std::mem::take(&mut self.new_label); let bd = &mut self.doc.boards[b]; if let Some(l) = Board::add_label(bd, &n) { let c = &mut bd.columns[ci].cards[i]; if !c.labels.contains(&l) { c.labels.push(l); } } }
     }
-    /// Several cards picked: change them together.
     fn bulk_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let b = self.pb; let all = self.picked_ids(); let n = all.len();
         egui::Panel::right("board_bulk").default_size(310.0).size_range(250.0..=460.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -620,7 +595,6 @@ fn migrate(l: Legacy) -> Doc {
         for c in &mut col.cards { n += 1; c.id = n; c.priority = (c.priority + 1).min(3); } }
     bd.next_id = n; Doc { v: 2, boards: vec![bd], next_img: l.next_img }
 }
-/// Give every card a unique id (files from other tools or hand edits).
 fn repair(doc: &mut Doc) {
     if doc.boards.is_empty() { doc.boards.push(Bd::default()); }
     for bd in &mut doc.boards { let mut seen = HashSet::new(); let mut next = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.id).max().unwrap_or(0).max(bd.next_id);
@@ -644,17 +618,14 @@ impl Tab for Board {
     fn title(&self) -> &'static str { "BOARD" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        // cards sent from other modules (Playtest reports) land in the first column of the board in front
         for (kind, payload) in crate::tabs::mailbox::take("board") { if kind != "card" { continue; } let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
             let b = self.active.min(self.doc.boards.len() - 1); let label = v["label"].as_str().unwrap_or("").to_string(); let id = self.new_card(b, 0, v["title"].as_str().unwrap_or("Card"), 0, None);
             let bd = &mut self.doc.boards[b]; let l = bd.labels.iter().position(|l| !label.is_empty() && l.0 == label); if let Some(c) = card_mut(bd, id) { c.text = v["text"].as_str().unwrap_or("").to_string(); c.labels = l.into_iter().collect(); c.priority = match v["priority"].as_u64().unwrap_or(1) { 0 => 1, 1 => 2, _ => 3 }; if label == "Bug" { c.kind = 1; } if let Some(d) = v["due"].as_str().filter(|d| super::is_date(d)) { c.due = d.to_string(); } if let Some(k) = v["kind"].as_u64() { c.kind = (k as u8).min(KINDS.len() as u8 - 1); } c.log = vec![(today_s(), format!("Sent from {}", v["from"].as_str().unwrap_or("Playtest")))]; } }
         if let Some(ps) = fd::take_many("board_imgs") { for p in ps { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => self.add_image(w, h, px), None => notify(Level::Warn, format!("Couldn't read {}", p.display())) } } }
         if let Some(ps) = fd::take_many("board_import") { for p in ps { match crate::project::read_zip(&p) { Ok(e) => { let n = self.import(&e); if n == 0 { notify(Level::Warn, format!("No boards in {}", p.display())); } else { notify(Level::Success, format!("Opened {n} board{} from {}", if n == 1 { "" } else { "s" }, p.display())); } } Err(e) => notify(Level::Error, format!("Couldn't open {}: {e}", p.display())) } } }
         let ids: Vec<u32> = self.imgs.keys().copied().collect(); for id in ids { self.tex(&ctx, id); }
-        // keep tabs and picks valid
         let nb = self.doc.boards.len(); self.open.retain(|b| *b < nb); self.open.dedup(); if self.open.is_empty() { self.open.push(0); } if !self.open.contains(&self.active) { self.active = self.open[0]; }
         self.split = self.split.filter(|s| *s < nb && *s != self.active && self.open.contains(s)); if self.pb >= nb { self.pb = 0; self.picked.clear(); } self.picked = self.picked_ids();
-        // pictures: Ctrl+V when not typing, or a pasted picture event, go on the picked card
         let (paste_img, paste_key) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::PasteImage(_))), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
         let typing = ctx.memory(|m| m.focused().is_some());
         if self.picked.len() == 1 && (paste_img || paste_key && !typing) && arboard::Clipboard::new().and_then(|mut c| c.get_image()).is_ok() { self.todo.push("paste"); }
@@ -668,7 +639,6 @@ impl Tab for Board {
         if let Some(id) = self.pic { let mut open = true; if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } else { open = false; } if !open { self.pic = None; } }
         self.settings_window(&ctx);
         egui::Panel::top("board_tabs").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 })).show(ui, |ui| self.tab_strip(ui, &mut acts));
-        // top bar (Linear / Jira): view switch, search and one Filter menu on the left; New card (the one primary) right-most
         let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
         let can_split = self.open.len() > 1; let mut split_click = false; let view = self.view; let mut new_card = false; let mut more: Option<&'static str> = None;
         theme::top_bar(ui, "board", |ui| {
@@ -712,7 +682,6 @@ impl Tab for Board {
                 if k == 0 && panes.len() > 1 { ui.painter().line_segment([pos2(r.max.x + gap / 2.0, r.min.y), pos2(r.max.x + gap / 2.0, r.max.y)], Stroke::new(1.0, theme::INK3)); }
             }
         });
-        // dragging: a ghost under the pointer, then drop into a column cell or a calendar day
         let (pointer, released) = ctx.input(|i| (i.pointer.interact_pos(), i.pointer.any_released()));
         if let (Some((fb, id)), Some(pos)) = (self.drag, pointer) {
             let ids = if self.pb == fb && self.picked.contains(&id) { self.picked_ids() } else { vec![id] };
@@ -764,7 +733,6 @@ mod tests {
         let csv = b.csv(0); assert!(csv.contains("KLN-3,Task,c,Review,High,,Bug,,,,1/2,,,"), "{csv}");
         b.filter = "bug".into(); let f = b.flt(); let bd = &b.doc.boards[0]; let bl = blocked_set(bd); assert!(shows(&f, bd, &bd.columns[3], &bd.columns[3].cards[0], &bl) && !shows(&f, bd, &bd.columns[0], &bd.columns[0].cards[0], &bl));
         b.picked = vec![ids[2]]; b.run("delete"); assert!(b.doc.boards[0].columns[3].cards.is_empty());
-        // pick several, move them together; pictures only with one card picked
         let mut b = Board::fresh(); let ids: Vec<u32> = (0..4).map(|i| b.new_card(0, 0, &i.to_string(), 0, None)).collect();
         b.click(0, ids[0], egui::Modifiers::NONE, &ids); b.click(0, ids[2], egui::Modifiers::SHIFT, &ids); assert_eq!(b.picked.len(), 3);
         b.click(0, ids[1], egui::Modifiers::COMMAND, &ids); assert_eq!(b.picked.len(), 2); b.add_image(2, 2, vec![255; 16]); assert!(b.imgs.is_empty());
@@ -778,7 +746,6 @@ mod tests {
         let moved = &b.doc.boards[1].columns[0].cards[0]; assert_eq!((moved.id, moved.title.as_str(), moved.labels.clone()), (1, "art", vec![0])); assert_eq!(b.doc.boards[1].labels[0].0, "Art");
         assert_eq!(card(&b.doc.boards[0], kid).unwrap().parent, 0, "link to a card on another board is dropped");
         b.delete_board(0); assert_eq!((b.doc.boards.len(), b.open.clone(), b.active), (1, vec![0], 0));
-        // saving and loading keeps boards and open tabs
         let mut b = Board::fresh(); b.run("board"); b.new_card(1, 0, "x", 0, None);
         let e: HashMap<String, Vec<u8>> = b.board_entries(&[0, 1]).into_iter().chain([("view.json".to_string(), serde_json::to_vec(&Open { open: vec![1, 0], active: 1, split: Some(0) }).unwrap())]).collect();
         let mut c = Board::fresh(); let n = c.import(&e); assert_eq!((n, c.doc.boards.len()), (2, 3));

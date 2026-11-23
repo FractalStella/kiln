@@ -3,6 +3,8 @@
 Obsidian vault for whoever works on Kiln (people or Claude). Read the note you need instead of re-reading the code.
 Keep notes short and current: when you change a module, update its note in the same commit.
 
+- [[Brain]] — working memory: Now, Decisions, Gotchas, Why, Log (read Now first)
+- [[Engine]] — plan: Kiln as a full game engine
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
 - Modules (one note each, with code map, reference app and layout): see `Modules/`
@@ -14,7 +16,7 @@ Keep notes short and current: when you change a module, update its note in the s
 - Game: [[UI]] · [[Scenes]]
 - Sound: [[Audio]] · [[Foley]] · [[Cut]]
 - Writing: [[Story]] · [[Scribe]] · [[Present]]
-- Planning: [[Board]] · [[Notes]] · [[Mind]] · [[Playtest]] · [[Jams]] · [[Database]]
+- Planning: [[Projects]] · [[Board]] · [[Notes]] · [[Mind]] · [[Playtest]] · [[Jams]] · [[Database]]
 
 ## Code at a glance
 Rust, eframe/egui 0.37 + wgpu, one crate `kiln-rs`. Each workspace is a `Tab` (`src/tabs/mod.rs`); a module ([[Kiln]] "brick")

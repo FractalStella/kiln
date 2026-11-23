@@ -1,5 +1,3 @@
-//! Library data model: asset kinds, the flat item list (rebuilt only when the project changes), filtering / sorting, and the public "provider" registry
-//! that other tabs can use to publish assets the Library cannot reach on its own (songs, shaders, dialogues, rigs...).
 use crate::tabs::{build::model::*, build::emesh::EMesh, Shared};
 use glam::Mat4;
 use std::{
@@ -21,23 +19,19 @@ impl Kind {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Key { Tex(u32), Mat(u32), Model(u32), File(u32), Prov(u32) }
 
-/// An imported file kept inside the Library (and the `.kiln` project).
 #[derive(Clone)]
 pub struct FileAsset { pub id: u32, pub name: String, pub ext: String, pub bytes: Arc<Vec<u8>> }
 
-/// Asset published by another tab through [`provide`]. `files` produces `(relative path, bytes)` lazily (only when exported).
 #[derive(Clone)]
 pub struct Provided { pub source: String, pub kind: Kind, pub name: String, pub detail: String, pub files: Arc<dyn Fn() -> Vec<(String, Vec<u8>)> + Send + Sync> }
 static PROVIDED: Mutex<Vec<Provided>> = Mutex::new(Vec::new());
 static PGEN: AtomicU64 = AtomicU64::new(0);
-/// Replace everything `source` previously published (pass an empty list to withdraw).
 pub fn provide(source: &str, list: Vec<Provided>) {
     if let Ok(mut p) = PROVIDED.lock() { p.retain(|x| x.source != source); p.extend(list); PGEN.fetch_add(1, Ordering::Relaxed); }
 }
 pub fn provided_snapshot() -> (u64, Vec<Provided>) { (PGEN.load(Ordering::Relaxed), PROVIDED.lock().map(|p| p.clone()).unwrap_or_default()) }
 pub fn provided_gen() -> u64 { PGEN.load(Ordering::Relaxed) }
 
-/// Asset kind guessed from a file extension. `None` = an image (becomes a shared texture).
 pub fn classify(ext: &str) -> Option<Kind> {
     match ext.to_ascii_lowercase().as_str() {
         "png" | "jpg" | "jpeg" => None,
@@ -56,18 +50,14 @@ pub type Parts = Arc<Vec<(Arc<EMesh>, Mat4)>>;
 pub struct Item {
     pub key: Key, pub kind: Kind, pub name: String, pub lname: String,
     pub w: u32, pub h: u32, pub rev: u32,
-    /// Shared texture shown as the thumbnail (textures, textured materials).
     pub tex: Option<u32>, pub animated: bool, pub color: [f32; 3],
     pub parts: Option<Parts>, pub sub: String, pub info: Vec<(String, String)>, pub order: u32,
     pub root: Option<ObjId>, pub prov: Option<Arc<Provided>>, pub bytes: usize,
-    /// stable key for the organiser metadata, the workspace it was made in, and the user's organisation
     pub uid: String, pub origin: String, pub folder: String, pub category: String, pub tags: Vec<String>,
 }
 
-/// User organisation of one asset (kept in the project as `library/meta.json`, keyed by `Item::uid`).
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default, PartialEq, Debug)] #[serde(default)]
 pub struct Meta { pub folder: String, pub category: String, pub tags: Vec<String>, pub origin: String }
-/// Fill uid / origin / folder / category / tags of freshly built items. Sound-bank sounds without Library metadata take their bank folder + tags.
 pub fn apply_meta(items: &mut [Item], meta: &mut HashMap<String, Meta>) {
     let bank: Vec<(String, String, Vec<String>, String)> = { let b = crate::sfx::bank(); b.sounds.iter().map(|s| (s.name.clone(), s.folder.clone(), s.tags.clone(), s.origin.clone())).collect() };
     for it in items.iter_mut() {
@@ -81,7 +71,6 @@ pub fn apply_meta(items: &mut [Item], meta: &mut HashMap<String, Meta>) {
 
 fn hash_u32<T: Hash>(t: &T) -> u32 { let mut h = std::collections::hash_map::DefaultHasher::new(); t.hash(&mut h); h.finish() as u32 }
 
-/// Cheap change signature: textures (id/rev/name), scene generation, imported files, provided generation, animated ids.
 pub fn signature(shared: &Shared, scene_gen: u64, files: &[FileAsset], pgen: u64, anim_ids: &[(u32, String)]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     shared.textures.len().hash(&mut h);
@@ -94,7 +83,6 @@ pub fn signature(shared: &Shared, scene_gen: u64, files: &[FileAsset], pgen: u64
 
 fn fmt_bytes(n: usize) -> String { if n >= 1 << 20 { format!("{:.1} MB", n as f64 / 1048576.0) } else if n >= 1024 { format!("{:.0} KB", n as f64 / 1024.0) } else { format!("{n} B") } }
 
-/// Flatten the whole project into items. O(textures + objects + materials); called only when the signature changed.
 pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, String>, files: &[FileAsset], provided: &[Provided]) -> Vec<Item> {
     let mut out: Vec<Item> = Vec::with_capacity(shared.textures.len() + scene.materials.len() + scene.objects.len() / 4 + files.len() + provided.len());
     let mut mats_of: HashMap<u32, Vec<&str>> = HashMap::new();
@@ -118,7 +106,6 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
         it.info.push(("surface".into(), format!("{:?}, roughness {:.2}, metallic {:.2}{}", m.alpha, m.roughness, m.metallic, if m.unlit { ", unlit" } else { "" })));
         out.push(it);
     }
-    // models: parentless objects whose subtree contains geometry
     if !scene.objects.is_empty() {
         let world = scene.world_matrices();
         let mut kids: HashMap<ObjId, Vec<usize>> = HashMap::new(); let mut roots = vec![];
@@ -153,12 +140,10 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Sort { Name, Kind, Size, Newest }
 #[derive(Clone)]
-/// `folder`: Some("") = unfiled only, Some("a/b") = that folder and its sub-folders.
 pub struct Filter { pub kind: Option<Kind>, pub q: String, pub anim_only: bool, pub sort: Sort, pub folder: Option<String>, pub category: Option<String>, pub origin: Option<String>, pub tag: Option<String> }
 impl Default for Filter { fn default() -> Self { Filter { kind: None, q: String::new(), anim_only: false, sort: Sort::Name, folder: None, category: None, origin: None, tag: None } } }
 pub fn in_folder(item_folder: &str, f: &str) -> bool { if f.is_empty() { item_folder.is_empty() } else { item_folder == f || (item_folder.starts_with(f) && item_folder[f.len()..].starts_with('/')) } }
 
-/// Indices of the items passing the filter, in display order.
 pub fn apply(items: &[Item], f: &Filter) -> Vec<usize> {
     let q = f.q.trim().to_lowercase();
     let mut v: Vec<usize> = (0..items.len()).filter(|&i| { let it = &items[i]; f.kind.is_none_or(|k| it.kind == k) && (!f.anim_only || it.animated)

@@ -1,5 +1,3 @@
-//! Painting the board: every object, connector and frame becomes egui shapes through a `View` (board -> screen), so the canvas and
-//! the PNG export draw the very same thing. Also the SVG writer.
 use super::model::*;
 use crate::theme;
 use eframe::egui::{self, epaint, pos2, vec2, Align, Color32, FontFamily, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2};
@@ -14,13 +12,11 @@ impl View {
 }
 pub fn c32(c: Col) -> Color32 { Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]) }
 const DARK_INK: Color32 = Color32::from_rgb(42, 32, 29);
-/// Text colour: the object's own, or dark on light fills and light on dark ones.
 pub fn ink(o: &Obj) -> Color32 { if o.ink[3] > 0 { c32(o.ink) } else if o.fill[3] < 60 { c32(BONE) } else if luminance(o.fill) > 0.55 { DARK_INK } else { c32(BONE) } }
 pub fn family(bold: bool) -> FontFamily { if bold { theme::medium() } else { FontFamily::Proportional } }
 pub fn job(text: &str, size: f32, bold: bool, col: Color32, wrap: f32, align: u8) -> egui::text::LayoutJob {
     let mut j = egui::text::LayoutJob::simple(text.to_owned(), FontId::new(size.max(1.0), family(bold)), col, wrap.max(4.0)); j.halign = [Align::LEFT, Align::Center, Align::RIGHT][(align as usize).min(2)]; j
 }
-/// The box text sits in: (centre offset from the object's centre, size), in board units.
 pub fn text_box(o: &Obj) -> (Vec2, Vec2) {
     let (w, h) = (o.w, o.h);
     match o.kind {
@@ -33,17 +29,15 @@ pub fn text_box(o: &Obj) -> (Vec2, Vec2) {
     }
 }
 const FIT: [f32; 12] = [48.0, 40.0, 34.0, 29.0, 25.0, 22.0, 19.0, 16.5, 14.5, 12.5, 10.5, 8.5];
-/// The text laid out at screen scale, and its font size in board units. Stickies with font 0 pick the largest size that fits.
 pub fn layout(p: &Painter, o: &Obj, zoom: f32) -> Option<(Arc<egui::Galley>, f32)> {
     if o.text.is_empty() || !o.has_text() || o.kind == Kind::Frame { return None; }
     let (_, sz) = text_box(o); let (iw, ih) = ((sz.x * zoom).max(4.0), (sz.y * zoom).max(4.0)); let col = ink(o);
     let lay = |size: f32| p.layout_job(job(&o.text, size * zoom, o.bold, col, iw, o.align));
     if o.font > 0.0 { return Some((lay(o.font), o.font)); }
-    let (mut lo, mut hi) = (0usize, FIT.len() - 1); // find the first (largest) size that fits
+    let (mut lo, mut hi) = (0usize, FIT.len() - 1);
     while lo < hi { let m = (lo + hi) / 2; let g = lay(FIT[m]); if g.size().y <= ih && g.size().x <= iw + 1.0 { hi = m; } else { lo = m + 1; } }
     Some((lay(FIT[lo]), FIT[lo]))
 }
-/// Where to put a galley so it sits in the object's text box (turned with the object): returns the galley origin on screen.
 pub fn text_pos(o: &Obj, v: &View, g: &egui::Galley) -> Pos2 {
     let (c, sz) = text_box(o); let top = if o.kind == Kind::Text { -sz.y * 0.5 * v.zoom } else { -g.size().y * 0.5 };
     let x = [-sz.x * 0.5, 0.0, sz.x * 0.5][(o.align as usize).min(2)] * v.zoom; v.s(o.center()) + egui::emath::Rot2::from_angle(o.rot) * (c * v.zoom + vec2(x, top))
@@ -55,7 +49,6 @@ fn poly(out: &mut Vec<Shape>, pts: Vec<Pos2>, fill: Color32, stroke: Stroke, con
         for p in &pts { m.colored_vertex(*p, fill); } let n = pts.len() as u32; for i in 0..n { m.add_triangle(0, 1 + i, 1 + (i + 1) % n); } out.push(Shape::mesh(m)); }
     let st = if stroke.width > 0.0 && stroke.color.a() > 0 { stroke } else { Stroke::new(1.0, fill) }; if st.color.a() > 0 { out.push(Shape::closed_line(pts, st)); }
 }
-/// One object (frames are drawn by `frame`). `tex` = the picture for images; `hide_text` while it is being typed in.
 pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egui::TextureId>, hide_text: bool) {
     let z = v.zoom; let fill = c32(o.fill); let stroke = if o.stroke[3] > 0 && o.stroke_w > 0.0 { Stroke::new((o.stroke_w * z).max(1.0), c32(o.stroke)) } else { Stroke::NONE };
     let world = |pts: Vec<Vec2>| -> Vec<Pos2> { pts.into_iter().map(|q| v.s(o.world(q))).collect() };
@@ -72,26 +65,23 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
             out.push(Shape::Text(epaint::TextShape::new(c + egui::emath::Rot2::from_angle(o.rot) * (-g.size() * 0.5), g, col).with_angle(o.rot))); return; }
         Kind::Sticky => { let sh = world(outline(Form::Rect, o.w, o.h)).into_iter().map(|q| q + vec2(0.0, 3.0 * z)).collect(); poly(out, sh, Color32::from_black_alpha(80), Stroke::NONE, true);
             poly(out, world(outline(Form::Rect, o.w, o.h)), fill, stroke, true);
-            // a lit top edge: paper catching the forge light
             let c = o.corners().map(|q| v.s(q)); out.push(Shape::line_segment([c[0], c[1]], Stroke::new((1.5 * z).max(0.6), Color32::from_white_alpha(70)))); }
         Kind::Node => { let r = v.r(o.rect()); out.push(Shape::rect_filled(r, r.height() * 0.5, fill)); if stroke.width > 0.0 { out.push(Shape::rect_stroke(r, r.height() * 0.5, stroke, egui::StrokeKind::Inside)); } }
         Kind::Text => { if o.fill[3] > 0 { poly(out, world(outline(Form::Rect, o.w, o.h)), fill, stroke, true); } }
         Kind::Shape => { poly(out, world(outline(o.form, o.w, o.h)), fill, stroke, convex(o.form)); }
     }
     if hide_text { return; }
-    if z * o.font.max(14.0) < 3.0 { // too small to read: grey bars instead of text
+    if z * o.font.max(14.0) < 3.0 {
         if !o.text.is_empty() { let (c, sz) = text_box(o); let cc = v.s(o.world(c)); out.push(Shape::rect_filled(Rect::from_center_size(cc, vec2(sz.x * z * 0.6, (sz.y * z * 0.3).max(1.0))), 1.0, ink(o).gamma_multiply(0.35))); } return;
     }
     if let Some((g, _)) = layout(p, o, z) { let at = text_pos(o, v, &g); out.push(Shape::Text(epaint::TextShape::new(at, g, ink(o)).with_angle(o.rot))); }
 }
-/// A frame: its panel and its name above the top-left corner (`title` = name size on screen).
 pub fn frame(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, title: f32, sel: bool) {
     let r = v.r(o.rect()); out.push(Shape::rect_filled(r.translate(vec2(0.0, 3.0)), 6.0 * v.zoom.min(1.0), Color32::from_black_alpha(60)));
     out.push(Shape::rect_filled(r, 6.0 * v.zoom.min(1.0), c32(o.fill))); out.push(Shape::rect_stroke(r, 6.0 * v.zoom.min(1.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 22)), egui::StrokeKind::Inside));
     let name = if o.text.is_empty() { "Frame".to_string() } else { o.text.clone() }; let g = p.layout(name, FontId::new(title, theme::medium()), if sel { theme::EMBER_HI } else { theme::BONE2 }, r.width().max(40.0));
     out.push(Shape::galley(r.min - vec2(0.0, g.size().y + title * 0.35), g, theme::BONE2));
 }
-/// The frame's name strip (for clicking it), on screen.
 pub fn frame_title_rect(o: &Obj, v: &View, title: f32) -> Rect { let r = v.r(o.rect()); Rect::from_min_max(r.min - vec2(0.0, title * 1.6), pos2(r.min.x + (o.text.chars().count().max(5) as f32 * title * 0.62 + 12.0).min(r.width().max(60.0)), r.min.y)) }
 fn head(out: &mut Vec<Shape>, tip: Pos2, dir: Vec2, h: Head, size: f32, col: Color32, w: f32) {
     let n = vec2(-dir.y, dir.x); let back = tip - dir * size;
@@ -99,7 +89,6 @@ fn head(out: &mut Vec<Shape>, tip: Pos2, dir: Vec2, h: Head, size: f32, col: Col
         Head::Triangle => out.push(Shape::convex_polygon(vec![tip, back + n * size * 0.5, back - n * size * 0.5], col, Stroke::NONE)),
         Head::Dot => out.push(Shape::circle_filled(tip - dir * size * 0.35, size * 0.38, col)), Head::Bar => out.push(Shape::line_segment([tip + n * size * 0.5, tip - n * size * 0.5], Stroke::new(w * 1.2, col))) }
 }
-/// A connector with its heads and label. `pts` = its path on screen.
 pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, sel: bool, hide_label: bool) {
     if pts.len() < 2 { return; } let col = c32(c.color); let w = (c.width * z).max(1.0);
     if sel { out.push(Shape::line(pts.to_vec(), Stroke::new(w + 6.0, theme::EMBER.gamma_multiply(0.35)))); }
@@ -109,7 +98,6 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
     if !c.label.is_empty() && !hide_label { let (m, _) = along(pts, 0.5); let g = p.layout(c.label.clone(), FontId::proportional(13.0 * z), theme::BONE, 220.0 * z); let r = Rect::from_center_size(m, g.size()).expand(4.0 * z);
         out.push(Shape::rect_filled(r, 4.0 * z, theme::INK1)); out.push(Shape::rect_stroke(r, 4.0 * z, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Inside)); out.push(Shape::galley(r.min + vec2(4.0, 4.0) * z, g, theme::BONE)); }
 }
-/// The dot grid behind the board (coarser as you zoom out).
 pub fn grid(out: &mut Vec<Shape>, rect: Rect, v: &View) {
     let mut step = 24.0; while step * v.zoom < 14.0 { step *= 4.0; } let s = step * v.zoom; let a = v.b(rect.min); let (x0, y0) = ((a.x / step).floor() * step, (a.y / step).floor() * step);
     let mut m = egui::Mesh::default(); let col = Color32::from_rgba_unmultiplied(246, 236, 224, 26); let r = (1.1 * v.zoom.clamp(0.8, 1.4)).max(0.8);
@@ -117,7 +105,6 @@ pub fn grid(out: &mut Vec<Shape>, rect: Rect, v: &View) {
     out.push(Shape::mesh(m));
 }
 
-// ---- SVG -----------------------------------------------------------------------------------------------------------------------------
 fn hex(c: Col) -> String { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 fn paint(attr: &str, c: Col) -> String { if c[3] == 0 { format!(" {attr}=\"none\"") } else if c[3] == 255 { format!(" {attr}=\"{}\"", hex(c)) } else { format!(" {attr}=\"{}\" {attr}-opacity=\"{:.3}\"", hex(c), c[3] as f32 / 255.0) } }
 fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
@@ -131,7 +118,6 @@ fn svg_text(s: &mut String, p: &Painter, o: &Obj) {
     let (x, anchor) = [(cc.x - sz.x * 0.5, "start"), (cc.x, "middle"), (cc.x + sz.x * 0.5, "end")][(o.align as usize).min(2)]; let col = ink(o).to_srgba_unmultiplied();
     for r in &g.rows { let t = r.row.text(); if t.trim().is_empty() { continue; } let rr = r.rect(); s.push_str(&format!("<text x=\"{x:.1}\" y=\"{:.1}\" font-size=\"{size}\" text-anchor=\"{anchor}\"{}{}>{}</text>\n", top + rr.min.y + rr.height() * 0.78, if o.bold { " font-weight=\"600\"" } else { "" }, paint("fill", col), esc(&t))); }
 }
-/// The board (or the part inside `area`) as SVG. `only` limits it to some objects; `png(img)` gives a picture's PNG bytes.
 pub fn svg(d: &Doc, p: &Painter, area: Rect, only: Option<&HashSet<u32>>, bg: Option<Col>, png: &dyn Fn(u32) -> Option<Arc<Vec<u8>>>) -> String {
     let keep = |id: u32| only.is_none_or(|s| s.contains(&id));
     let mut s = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" width=\"{:.0}\" height=\"{:.0}\" font-family=\"Inter,Helvetica,Arial,sans-serif\">\n", area.min.x, area.min.y, area.width(), area.height(), area.width(), area.height());

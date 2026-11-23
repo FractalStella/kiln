@@ -1,19 +1,14 @@
-//! Brush tools from TrenchBroom / Hammer: Clip (slice brushes along a plane through 2 or 3 points, keep one side or both), Hollow
-//! (a solid brush becomes a room with walls of a set thickness), Subtract (carve one brush out of others), a Measure tape, and Layers
-//! (named groups of brushes you hide, lock and select together).
 use super::*;
 use egui::Align2;
 use emesh::EMesh;
 
-pub struct ClipTool { pub pts: Vec<Vec3>, /** 0 keep the front (arrow side), 1 the back, 2 both as separate brushes */ pub keep: u8, pub wall: f32 }
+pub struct ClipTool { pub pts: Vec<Vec3>,  pub keep: u8, pub wall: f32 }
 impl Default for ClipTool { fn default() -> Self { ClipTool { pts: vec![], keep: 0, wall: 0.25 } } }
 
-/// A box much bigger than `size`, covering the half-space on the `-n` side of the plane through `p` (as a mesh in world space).
 fn half_space(p: Vec3, n: Vec3, size: f32) -> (EMesh, Mat4) {
     let l = size * 4.0 + 50.0; let m = emesh::make_box(l, l, l); let r = Quat::from_rotation_arc(Vec3::Y, n.normalize());
     (m, Mat4::from_rotation_translation(r, p - n.normalize() * (l * 0.5)))
 }
-/// The clip plane of the points so far (with the view direction when only two are set). Normal points to the "front" side.
 pub fn clip_plane(pts: &[Vec3], view_dir: Vec3) -> Option<(Vec3, Vec3)> {
     match pts.len() { 2 => { let n = (pts[1] - pts[0]).cross(view_dir).try_normalize()?; Some((pts[0], n)) }
         3.. => { let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).try_normalize()?; Some((pts[0], n)) } _ => None }
@@ -58,7 +53,6 @@ impl BuildTab {
         self.hud = "Measure: click two points (snaps to the grid); a third click starts again".into(); let _ = Align2::LEFT_TOP;
     }
 
-    /// Hollow: each selected brush becomes a shell with walls `t` thick (inside carved out), like Hammer / TrenchBroom's Hollow.
     pub(super) fn hollow(&mut self, scene: &mut BuildScene) {
         let t = self.lv.clip.wall.max(0.01); let ids = self.clip_targets(scene); if ids.is_empty() { self.toast("Select solid brushes to hollow"); return; }
         self.run(scene, |sc, sel| { let mut n = 0;
@@ -70,7 +64,6 @@ impl BuildTab {
     }
 }
 
-/// Slice the selected brushes along the plane (point `p`, normal `n`): keep the front, the back, or both as separate brushes.
 pub fn clip_brushes(scene: &mut BuildScene, sel: &mut Sel, p: Vec3, n: Vec3, keep: u8) -> ops::R {
     let ids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty() && !o.locked)).collect();
     let mut new_sel = vec![];
@@ -87,9 +80,7 @@ pub fn clip_brushes(scene: &mut BuildScene, sel: &mut Sel, p: Vec3, n: Vec3, kee
     sel.set_objs(new_sel, scene); scene.touch(); Ok("clip")
 }
 
-// ---------------------------------------------------------------- layers
 impl BuildTab {
-    /// Layers (Scene tab): named groups of objects; the eye hides / shows them all, the lock locks them, Select picks them.
     pub(super) fn layers_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         crate::theme::section(ui, "Layers");
         let mut changed = None; let names: Vec<String> = std::iter::once("Default".to_string()).chain(scene.layers.iter().cloned()).collect();

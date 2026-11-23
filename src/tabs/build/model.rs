@@ -1,13 +1,3 @@
-//! The Build data model: [`BuildScene`] is the 3D level / model scene that the World, Animate and Library tabs build on.
-//!
-//! * A scene is a flat list of [`Object`]s (meshes, lights, cameras, spawn markers, empties, bones) linked into a hierarchy by `parent`.
-//! * Meshes live in `Arc<EMesh>` so undo snapshots / clones of the whole scene are O(objects), never O(vertices).
-//!   Mutate with [`Object::mesh_mut`] (copy-on-write) which also bumps the object's `rev`.
-//! * Two generation counters drive every cache (GPU buffers, BVHs, render bundles): `BuildScene::gen` changes on any *structural*
-//!   change (objects added/removed/reparented, visibility, materials, mesh edits) and `xgen` on any transform change.
-//!   Anything that mutates the public fields directly must call [`BuildScene::touch`] (structure) or [`BuildScene::touch_xf`].
-//! * Materials point at textures of the shared library (`Shared::textures`, by id) - Build never owns pixels.
-//! * Rotation is Euler XYZ in radians (three.js / glTF convention, Y up, -Z forward for cameras and lights).
 use super::emesh::*;
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -17,7 +7,6 @@ pub type ObjId = u32;
 pub type MatId = u32;
 
 static GEN: AtomicU64 = AtomicU64::new(1);
-/// Process-wide monotonically increasing revision counter.
 pub fn next_gen() -> u64 { GEN.fetch_add(1, Ordering::Relaxed) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,99 +15,71 @@ impl ObjKind { pub fn label(self) -> &'static str { match self { ObjKind::Mesh =
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LightKind { Omni, Spot, Dir }
-/// Light parameters. `color` is sRGB 0..1. `angle` is the spot half-angle in degrees.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Light { pub kind: LightKind, pub color: [f32; 3], pub energy: f32, pub range: f32, pub angle: f32 }
 impl Default for Light { fn default() -> Self { Light { kind: LightKind::Omni, color: [1.0, 0.85, 0.63], energy: 1.5, range: 8.0, angle: 40.0 } } }
-/// Camera parameters (vertical fov in degrees). Cameras look down their local -Z axis.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CameraData { pub fov: f32, pub near: f32, pub far: f32 }
 impl Default for CameraData { fn default() -> Self { CameraData { fov: 50.0, near: 0.1, far: 100.0 } } }
 
-/// Collision flag, exported as a node-name suffix that Godot's importer understands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Collision { None, Trimesh, Convex, ColOnly, ConvColOnly }
 impl Collision {
     pub const ALL: [Collision; 5] = [Collision::None, Collision::Trimesh, Collision::Convex, Collision::ColOnly, Collision::ConvColOnly];
     pub fn suffix(self) -> &'static str { match self { Collision::None => "", Collision::Trimesh => "-col", Collision::Convex => "-convcol", Collision::ColOnly => "-colonly", Collision::ConvColOnly => "-convcolonly" } }
     pub fn label(self) -> &'static str { match self { Collision::None => "No collider", Collision::Trimesh => "Mesh + collider (-col)", Collision::Convex => "Mesh + convex collider (-convcol)", Collision::ColOnly => "Collider only (-colonly)", Collision::ConvColOnly => "Convex collider only (-convcolonly)" } }
-    /// 0 = no collider, 1 = visible mesh + collider, 2 = collider only (invisible in game).
     pub fn role(self) -> u8 { match self { Collision::None => 0, Collision::Trimesh | Collision::Convex => 1, Collision::ColOnly | Collision::ConvColOnly => 2 } }
     pub fn convex(self) -> bool { matches!(self, Collision::Convex | Collision::ConvColOnly) }
     fn parts(role: u8, convex: bool) -> Collision { match (role, convex) { (1, false) => Collision::Trimesh, (1, true) => Collision::Convex, (2, false) => Collision::ColOnly, (2, true) => Collision::ConvColOnly, _ => Collision::None } }
     pub fn with_role(self, role: u8) -> Collision { Self::parts(role, self.convex()) }
-    /// No effect while there is no collider.
     pub fn with_convex(self, convex: bool) -> Collision { Self::parts(self.role(), convex) }
 }
 
-/// A shape key (morph target): absolute vertex positions, must match the mesh's vertex count.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Morph { pub name: String, pub weight: f32, #[serde(skip)] pub verts: Vec<P3> }
 
-/// A mesh turned into a fog wall: exported to Godot as Area3D + FogVolume sized to the mesh's bounds, never as a model.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FogVol { pub color: [f32; 3], pub density: f32, pub edge: f32, pub ellipsoid: bool, pub blocks: bool,
     #[serde(default)] pub emission: [f32; 3], #[serde(default)] pub height_falloff: f32,
-    /// 0 box, 1 ellipsoid, 2 cylinder, 3 cone. Older projects only have `ellipsoid`.
     #[serde(default)] pub shape: u8,
-    /// Godot's density texture, as a generated 3D noise: frequency, 0 = none.
     #[serde(default)] pub noise: f32 }
 impl Default for FogVol { fn default() -> Self { FogVol { color: [0.8, 0.85, 0.9], density: 1.0, edge: 0.1, ellipsoid: false, blocks: false, emission: [0.0; 3], height_falloff: 0.0, shape: 0, noise: 0.0 } } }
 impl FogVol { pub fn kind(&self) -> u8 { if self.ellipsoid { 1 } else { self.shape } } }
 
-/// glTF-style skin of a mesh: per welded vertex up to four joints (indices into `joints`) with weights; `ibm[i]` = inverse bind matrix of `joints[i]` (column-major).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Skin { pub joints: Vec<ObjId>, pub ibm: Vec<[f32; 16]>, pub j: Vec<[u16; 4]>, pub w: Vec<[f32; 4]> }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Object {
     pub id: ObjId, pub name: String, pub kind: ObjKind,
-    /// Local transform (relative to `parent`). `rot` = Euler XYZ radians.
     pub pos: [f32; 3], pub rot: [f32; 3], pub scl: [f32; 3],
     pub parent: Option<ObjId>, pub visible: bool, pub locked: bool, pub collision: Collision,
-    /// Custom properties, exported as glTF `extras` (Godot reads them as node metadata).
     pub props: std::collections::BTreeMap<String, String>,
     #[serde(skip)] pub mesh: Arc<EMesh>,
     pub light: Option<Light>, pub cam: Option<CameraData>,
-    /// Bone length along local +Y (children start at the tail).
     pub length: f32,
-    /// Mirror-X editing for mesh vertex moves.
     pub sym_x: bool,
-    /// Smooth shading: corner normals averaged across faces within 60 degrees (hard edges stay hard).
     #[serde(default)] pub smooth: bool,
     pub morphs: Vec<Morph>,
-    /// Imported glTF skin (deformed on the GPU in the viewport by the joint objects' poses). Additive: absent in older projects.
     #[serde(default)] pub skin: Option<Skin>,
     #[serde(default)] pub fog: Option<FogVol>,
-    /// Hole shape: drawn as a red cage and never exported; "Cut holes" subtracts it from the meshes it touches.
     #[serde(default)] pub cutter: bool,
-    /// The only mesh this hole shape cuts. None = every visible, unlocked mesh it touches.
     #[serde(default)] pub cutter_target: Option<ObjId>,
-    /// A reference image to model over: drawn in the view, never exported.
     #[serde(default)] pub reference: bool,
-    /// Engine settings of this light, camera or mesh.
     #[serde(default)] pub engine: crate::unity::Opts,
     #[serde(default)] pub links: crate::unity::Links,
-    /// Geometry revision (not serialised): changes whenever `mesh`, materials of faces, colours or morphs change.
     #[serde(skip, default = "next_gen")] pub rev: u64,
-    /// Modifier stack (see `modifiers.rs`), applied for display and export; the mesh above stays the base. Additive: absent in older projects.
     #[serde(default)] pub mods: Vec<super::modifiers::Modifier>,
-    /// Smooth-shading angle limit as a cosine (None = 60 degrees). Set by Smooth by Angle.
     #[serde(default)] pub smooth_cos: Option<f32>,
-    /// A flat picture in the level: shown as a textured quad, exported as Sprite3D (image) or AnimatedSprite3D (Rig asset).
     #[serde(default)] pub sprite: Option<Sprite>,
-    /// Level layer (0 = Default, k = `BuildScene::layers[k - 1]`).
     #[serde(default)] pub layer: u16,
-    /// Library shape settings (Level), editable until Finish.
     #[serde(default)] pub shape: Option<super::shapes::ShapeParams>,
-    /// Terrain grid (Level): the mesh is (n+1)^2 vertices over size x size metres, sculpted by the Terrain tool.
     #[serde(default)] pub terrain: Option<super::terrain::TerrainInfo>,
 }
-/// Sprite settings (Godot's SpriteBase3D). The quad mesh is the sprite's size at `pixel_size`, centred like Godot's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Sprite { /** Rig asset name (AnimatedSprite3D); None = a still image */ pub rig: Option<String>, pub clip: String, pub autoplay: bool, pub speed: f32,
-    pub w: u32, pub h: u32, pub pixel_size: f32, /** 0 off, 1 always faces the camera, 2 turns round Y only */ pub billboard: u8, pub shaded: bool, pub double_sided: bool, /** 0 blend, 1 discard (cutout), 2 hash */ pub alpha: u8, pub flip_h: bool, pub tint: [f32; 4] }
+pub struct Sprite {  pub rig: Option<String>, pub clip: String, pub autoplay: bool, pub speed: f32,
+    pub w: u32, pub h: u32, pub pixel_size: f32,  pub billboard: u8, pub shaded: bool, pub double_sided: bool,  pub alpha: u8, pub flip_h: bool, pub tint: [f32; 4] }
 impl Default for Sprite { fn default() -> Self { Sprite { rig: None, clip: String::new(), autoplay: true, speed: 1.0, w: 1, h: 1, pixel_size: 0.01, billboard: 0, shaded: false, double_sided: true, alpha: 1, flip_h: false, tint: [1.0; 4] } } }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
@@ -126,7 +87,6 @@ impl Object {
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen(), mods: vec![], smooth_cos: None, sprite: None, layer: 0, shape: None, terrain: None }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
-    /// A copy without the per-vertex data (shape keys, skin weights) or modifiers: for inspectors and display copies.
     pub fn clone_light(&self) -> Object {
         Object { id: self.id, name: self.name.clone(), kind: self.kind, pos: self.pos, rot: self.rot, scl: self.scl, parent: self.parent, visible: self.visible, locked: self.locked, collision: self.collision, props: self.props.clone(), mesh: self.mesh.clone(),
             light: self.light.clone(), cam: self.cam.clone(), length: self.length, sym_x: self.sym_x, smooth: self.smooth, morphs: vec![], skin: None, fog: self.fog.clone(), cutter: self.cutter, cutter_target: self.cutter_target, reference: self.reference,
@@ -134,17 +94,13 @@ impl Object {
     }
     pub fn quat(&self) -> Quat { Quat::from_euler(EulerRot::XYZ, self.rot[0], self.rot[1], self.rot[2]) }
     pub fn local_matrix(&self) -> Mat4 { Mat4::from_scale_rotation_translation(Vec3::from(self.scl), self.quat(), Vec3::from(self.pos)) }
-    /// Copy-on-write access to the mesh; bumps `rev` so GPU/BVH caches rebuild.
     pub fn mesh_mut(&mut self) -> &mut EMesh { self.rev = next_gen(); Arc::make_mut(&mut self.mesh) }
     pub fn set_local(&mut self, m: Mat4) {
         let (s, q, t) = m.to_scale_rotation_translation(); let (x, y, z) = q.to_euler(EulerRot::XYZ);
         self.pos = t.to_array(); self.rot = [x, y, z]; self.scl = s.to_array();
     }
-    /// The mesh's skin when it matches the current vertex count (what the renderer / picker / exporter deform with).
     pub fn valid_skin(&self) -> Option<&Skin> { self.skin.as_ref().filter(|s| self.is_mesh() && !s.joints.is_empty() && s.j.len() == self.mesh.verts.len() && s.w.len() == s.j.len()) }
-    /// Shape keys that are active and match the mesh.
     pub fn active_morphs(&self) -> impl Iterator<Item = &Morph> { let n = self.mesh.verts.len(); self.morphs.iter().filter(move |k| k.weight != 0.0 && k.verts.len() == n) }
-    /// Drop shape keys whose vertex count no longer matches the mesh. Returns true if any were dropped.
     pub fn fix_morphs(&mut self) -> bool { let n = self.mesh.verts.len(); if self.morphs.iter().any(|m| m.verts.len() != n) { self.morphs.clear(); true } else { false } }
 }
 
@@ -152,16 +108,13 @@ impl Object {
 pub enum AlphaMode { Opaque, Cutout, Blend }
 impl AlphaMode { pub fn label(self) -> &'static str { match self { AlphaMode::Opaque => "Opaque", AlphaMode::Cutout => "Cutout (alpha test)", AlphaMode::Blend => "Blend" } } }
 
-/// Surface material. `tex` is a `Shared` texture id; `color` / `emissive` are sRGB 0..1.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Material {
     pub id: MatId, pub name: String, pub tex: Option<u32>, pub color: [f32; 3], pub shader: Option<u32>, pub unlit: bool, pub alpha: AlphaMode, pub cutoff: f32,
     pub double_sided: bool, pub emissive: [f32; 3], pub emissive_strength: f32, pub roughness: f32, pub metallic: f32, pub foliage_tag: Option<String>,
-    /// SHADERS tab shader (`ShaderDef::id`) rendered live and exported as `.gdshader` + `ShaderMaterial`. Additive: absent in older projects.
     #[serde(default)] pub shader_id: Option<String>,
     #[serde(default)] pub engine: crate::unity::Opts,
     #[serde(default)] pub links: crate::unity::Links,
-    /// Starred in the Level texture browser.
     #[serde(default)] pub fav: bool,
 }
 impl Material {
@@ -172,15 +125,12 @@ impl Material {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Fog { pub on: bool, pub color: [f32; 3], pub exp: bool, pub near: f32, pub far: f32, pub density: f32,
-    /// Unity's Exponential Squared (with `exp`). Godot has no such mode and gets plain exponential.
     #[serde(default)] pub exp2: bool,
     #[serde(default = "one")] pub light_energy: f32, #[serde(default)] pub sun_scatter: f32, #[serde(default)] pub aerial: f32, #[serde(default = "one")] pub sky_affect: f32,
     #[serde(default)] pub height: f32, #[serde(default)] pub height_density: f32, #[serde(default = "one")] pub curve: f32,
-    /// Strength reached at `far` in depth mode (Godot's fog_density there).
     #[serde(default = "one")] pub strength: f32 }
 fn one() -> f32 { 1.0 }
 impl Default for Fog { fn default() -> Self { Fog { on: false, color: [0.5; 3], exp: false, near: 10.0, far: 100.0, density: 0.01, exp2: false, light_energy: 1.0, sun_scatter: 0.0, aerial: 0.0, sky_affect: 1.0, height: 0.0, height_density: 0.0, curve: 1.0, strength: 1.0 } } }
-/// Godot's volumetric fog, with Godot's defaults. Fills the view up to `length`; fog walls need it on, which bundles do by themselves.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Vol { pub on: bool, pub density: f32, pub albedo: [f32; 3], pub emission: [f32; 3], pub emission_energy: f32, pub gi_inject: f32, pub anisotropy: f32, pub length: f32, pub detail_spread: f32, pub ambient_inject: f32, pub sky_affect: f32, pub temporal: bool, pub temporal_amount: f32 }
 impl Default for Vol { fn default() -> Self { Vol { on: false, density: 0.05, albedo: [1.0; 3], emission: [0.0; 3], emission_energy: 1.0, gi_inject: 1.0, anisotropy: 0.2, length: 64.0, detail_spread: 2.0, ambient_inject: 0.0, sky_affect: 1.0, temporal: true, temporal_amount: 0.9 } } }
@@ -188,9 +138,8 @@ impl Default for Vol { fn default() -> Self { Vol { on: false, density: 0.05, al
 pub struct Sky { pub top: [f32; 3], pub horizon: [f32; 3], pub ground: [f32; 3] }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Sun { pub on: bool, pub color: [f32; 3], pub energy: f32, pub yaw: f32, pub pitch: f32 }
-/// Level environment (sky, fog, ambient, sun) - exported to Godot as an Environment resource + DirectionalLight3D.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Env { /// Every other engine setting (see unity/mod.rs).
+pub struct Env {
     #[serde(default)] pub extra: crate::unity::Opts, #[serde(default)] pub sky_physical: bool, #[serde(default)] pub sky_panorama: bool, #[serde(default)] pub links: crate::unity::Links, #[serde(default)] pub vol: Vol, pub fog: Fog, pub sky: Sky, pub ambient: [f32; 3], pub ambient_energy: f32, pub sun: Sun, pub tonemap: String, pub glow: bool, pub glow_intensity: f32 }
 fn hex(h: u32) -> [f32; 3] { [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0] }
 impl Default for Env {
@@ -199,9 +148,7 @@ impl Default for Env {
             ambient: hex(0x8a7f70), ambient_energy: 0.6, sun: Sun { on: true, color: hex(0xffe2b8), energy: 0.9, yaw: 35.0, pitch: -50.0 }, tonemap: "filmic".into(), glow: false, glow_intensity: 0.6 }
     }
 }
-impl Env { /// Unit vector pointing *from the scene towards the sun*... negated: direction the light travels.
-    /// What Unity's single fog setting shows for this environment: (on, mode 0 linear 1 exponential 2 exponential squared, colour, density). Volumetric fog has no Unity equivalent:
-    /// with normal fog off it becomes exponential fog of the same density and colour.
+impl Env {
     pub fn unity_fog(&self) -> (bool, u8, [f32; 3], f32) {
         if self.fog.on { return (true, if !self.fog.exp { 0 } else if self.fog.exp2 { 2 } else { 1 }, self.fog.color, self.fog.density); }
         if self.vol.on { let v = &self.vol; let e = v.emission.map(|x| x * v.emission_energy); let c = [0, 1, 2].map(|k| (v.albedo[k] * self.ambient[k] * self.ambient_energy + e[k]).min(1.0)); return (true, 1, c, v.density); }
@@ -209,31 +156,21 @@ impl Env { /// Unit vector pointing *from the scene towards the sun*... negated:
     }
     pub fn sun_dir(&self) -> Vec3 { let (y, p) = (self.sun.yaw.to_radians(), self.sun.pitch.to_radians()); Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos()) } }
 
-/// The Build scene. See the module docs for the invariants.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BuildScene {
     pub name: String,
-    /// Snap grid in metres.
     pub grid: f32,
-    /// Texture density: texels per metre for the automatic box-UV projection.
     pub texel: f32,
     pub materials: Vec<Material>,
     pub objects: Vec<Object>,
     pub env: Env,
-    /// ANIMATE tab: animation clips (object / bone / shape-key tracks). Additive: absent in older projects.
     #[serde(default)] pub anims: Vec<crate::tabs::animate::clip::Anim>,
-    /// Folder of the last Godot bundle export, and whether saving the project re-exports into it. Not undoable (see `BuildTab::restore`).
     #[serde(default)] pub godot_dir: Option<std::path::PathBuf>,
     #[serde(default)] pub godot_sync: bool,
-    /// Whether bundles carry the sky, fog, ambient light and sun.
     #[serde(default = "yes")] pub export_env: bool,
-    /// Level texture lock: moving a brush carries its world-aligned textures along (off: object-aligned textures stay put in the world).
     #[serde(default = "yes")] pub tex_lock: bool,
-    /// Level layer names (layer 0 is "Default" and has no entry).
     #[serde(default)] pub layers: Vec<String>,
-    /// Level navigation mesh for AI (Godot NavigationRegion3D baked when the level starts).
     #[serde(default)] pub nav: Option<super::terrain::NavOpts>,
-    /// Baked lighting: Godot LightmapGI + lightmap UVs on import; Unity marks the level static for its lightmapper.
     #[serde(default)] pub bake_gi: bool,
     pub next_obj: ObjId, pub next_mat: MatId,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
@@ -248,9 +185,7 @@ impl Default for BuildScene {
 }
 
 impl BuildScene {
-    /// Mark a structural change (add/remove/visibility/material/mesh...). Invalidates GPU buffers & bundles.
     pub fn touch(&mut self) { self.sgen = next_gen(); self.xgen = self.sgen; }
-    /// Mark a pure transform change (cheap: only the instance matrices are re-uploaded).
     pub fn touch_xf(&mut self) { self.xgen = next_gen(); }
     pub fn reindex(&mut self) { self.index = self.objects.iter().enumerate().map(|(i, o)| (o.id, i)).collect(); self.names = self.objects.iter().map(|o| o.name.clone()).collect(); self.name_next.clear(); self.next_obj = self.next_obj.max(self.objects.iter().map(|o| o.id + 1).max().unwrap_or(1)); }
     pub fn idx(&self, id: ObjId) -> Option<usize> {
@@ -267,13 +202,11 @@ impl BuildScene {
         let id = self.next_mat.max(self.materials.iter().map(|m| m.id + 1).max().unwrap_or(1)); self.next_mat = id + 1;
         self.materials.push(Material::new(id, name, tex)); self.touch(); id
     }
-    /// Add a new object (name made unique). Returns its id.
     pub fn add_object(&mut self, name: &str, kind: ObjKind) -> ObjId {
         let id = self.alloc_obj_id(); let name = self.unique_name_fast(name);
         self.objects.push(Object::new(id, &name, kind)); self.index.insert(id, self.objects.len() - 1); self.touch(); id
     }
     pub fn add_mesh_object(&mut self, name: &str, mesh: EMesh) -> ObjId { let id = self.add_object(name, ObjKind::Mesh); self.obj_mut(id).unwrap().mesh = Arc::new(mesh); id }
-    /// O(1) amortised unique name using a cached name set (call `reindex()` after renaming objects directly).
     fn unique_name_fast(&mut self, base: &str) -> String {
         if self.names.len() != self.objects.len() { self.names = self.objects.iter().map(|o| o.name.clone()).collect(); self.name_next.clear(); }
         let n = if !self.names.contains(base) { base.to_string() } else {
@@ -293,7 +226,6 @@ impl BuildScene {
         while let Some(q) = p { if q.id == anc { return true; } n += 1; if n > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } false
     }
     pub fn depth_of(&self, o: &Object) -> usize { let (mut d, mut p) = (0, o.parent.and_then(|p| self.obj(p))); while let Some(q) = p { d += 1; if d > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } d }
-    /// Object indices in outliner order (parents before children, DFS) with their depth. Cycles/orphans are appended at depth 0.
     pub fn ordered(&self) -> Vec<(usize, usize)> {
         let mut kids: HashMap<Option<ObjId>, Vec<usize>> = HashMap::new();
         for (i, o) in self.objects.iter().enumerate() { let k = o.parent.filter(|p| self.idx(*p).is_some()); kids.entry(k).or_default().push(i); }
@@ -305,7 +237,6 @@ impl BuildScene {
         for i in 0..self.objects.len() { if seen.insert(i) { out.push((i, 0)); } }
         out
     }
-    /// World matrices aligned with `objects` (cycle-safe, memoised, O(n)).
     pub fn world_matrices(&self) -> Vec<Mat4> {
         let n = self.objects.len(); let mut w: Vec<Option<Mat4>> = vec![None; n];
         let par: Vec<Option<usize>> = self.objects.iter().map(|o| o.parent.and_then(|p| self.idx(p))).collect();
@@ -320,7 +251,6 @@ impl BuildScene {
         }
         w.into_iter().map(|m| m.unwrap_or(Mat4::IDENTITY)).collect()
     }
-    /// Local-space bounding box of a mesh object.
     pub fn local_bounds(o: &Object) -> (glam::Vec3, glam::Vec3) {
         o.mesh.verts.iter().map(|p| glam::Vec3::from(*p)).fold((glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN)), |(a, b), p| (a.min(p), b.max(p)))
     }
@@ -328,11 +258,9 @@ impl BuildScene {
         let mut m = Mat4::IDENTITY; let mut cur = self.obj(id); let mut n = 0;
         while let Some(o) = cur { m = o.local_matrix() * m; n += 1; if n > 64 { break; } cur = o.parent.and_then(|p| self.obj(p)); } m
     }
-    /// Visibility including ancestors, aligned with `objects`.
     pub fn effective_visible(&self) -> Vec<bool> {
         self.objects.iter().map(|o| { if !o.visible { return false; } let (mut p, mut n) = (o.parent.and_then(|p| self.obj(p)), 0); while let Some(q) = p { if !q.visible { return false; } n += 1; if n > 64 { break; } p = q.parent.and_then(|p| self.obj(p)); } true }).collect()
     }
-    /// Delete objects; their children keep their world transform and are re-parented to the deleted object's parent.
     pub fn delete_objects(&mut self, ids: &HashSet<ObjId>) {
         let world: HashMap<ObjId, Mat4> = self.objects.iter().filter(|o| o.parent.is_some_and(|p| ids.contains(&p)) && !ids.contains(&o.id)).map(|o| (o.id, self.world_of(o.id))).collect();
         let parents: HashMap<ObjId, Option<ObjId>> = self.objects.iter().map(|o| (o.id, o.parent)).collect();
@@ -343,13 +271,11 @@ impl BuildScene {
         }
         self.objects.retain(|o| !ids.contains(&o.id)); self.reindex(); self.touch();
     }
-    /// Re-parent keeping the world transform. Returns false if it would create a cycle.
     pub fn set_parent(&mut self, child: ObjId, parent: Option<ObjId>) -> bool {
         if let Some(p) = parent { if p == child { return false; } if let Some(po) = self.obj(p) { if self.is_descendant(po, child) { return false; } } }
         let w = self.world_of(child); let pm = parent.map(|p| self.world_of(p)).unwrap_or(Mat4::IDENTITY);
         if let Some(o) = self.obj_mut(child) { o.set_local(pm.inverse() * w); o.parent = parent; } self.touch(); true
     }
-    /// World-space bounding box of an object (mesh bounds transformed; markers get a small box).
     pub fn world_bounds(&self, i: usize, w: &Mat4) -> (Vec3, Vec3) {
         let o = &self.objects[i];
         let (mn, mx) = if o.is_mesh() && !o.mesh.verts.is_empty() { let b = o.mesh.bounds(); (b.min, b.max) } else if o.kind == ObjKind::Bone { (Vec3::new(-0.1, 0.0, -0.1) * o.length, Vec3::new(0.1, o.length, 0.1)) } else { (Vec3::splat(-0.3), Vec3::splat(0.3)) };
@@ -357,22 +283,16 @@ impl BuildScene {
         for k in 0..8 { let c = Vec3::new(if k & 1 == 0 { mn.x } else { mx.x }, if k & 2 == 0 { mn.y } else { mx.y }, if k & 4 == 0 { mn.z } else { mx.z }); let p = w.transform_point3(c); a = a.min(p); b = b.max(p); }
         (a, b)
     }
-    /// Joint matrices of a skinned mesh (index into `objects`): `inverse(mesh world) * joint world * inverse bind`, i.e. mesh-local skinning
-    /// (the mesh's own transform is then applied as usual). `world` is aligned with `objects`. `None` when the object has no valid skin.
     pub fn skin_matrices(&self, i: usize, world: &[Mat4]) -> Option<Vec<Mat4>> {
         let o = self.objects.get(i)?; let sk = o.valid_skin()?; let inv = world.get(i)?.inverse();
         Some(sk.joints.iter().enumerate().map(|(k, id)| { let jw = self.idx(*id).and_then(|ji| world.get(ji).copied()).unwrap_or(Mat4::IDENTITY); inv * jw * sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array) }).collect())
     }
-    /// One-line skin health for the inspector: `None` for unskinned objects.
     pub fn skin_status(&self, o: &Object) -> Option<String> {
         let sk = o.skin.as_ref()?; let missing = sk.joints.iter().filter(|j| self.idx(**j).is_none()).count();
         Some(if o.valid_skin().is_none() { format!("Skin: invalid ({} weights for {} vertices) - shown unskinned", sk.j.len(), o.mesh.verts.len()) }
             else if missing > 0 { format!("Skin: {} joints, {missing} missing", sk.joints.len()) } else { format!("Skin: {} joints OK", sk.joints.len()) })
     }
     pub fn tri_count(&self) -> usize { self.objects.iter().map(|o| o.mesh.tri_count()).sum() }
-    /// Keep skins valid after an edit, using the previous undo state: joints that were deleted hand their vertices to the nearest
-    /// surviving ancestor (or the mesh itself) with an inverse bind chosen so nothing moves, and a mesh whose vertex count changed
-    /// gets its weights transferred by position (exact copies for untouched vertices, blended neighbours for new ones).
     pub fn fix_skins(&mut self, prev: &BuildScene) -> bool {
         if !self.objects.iter().any(|o| o.skin.is_some()) { return false; }
         let (pw, nw) = (prev.world_matrices(), self.world_matrices()); let mut changed = false;
@@ -388,8 +308,6 @@ impl BuildScene {
                 let nb = tw.inverse() * pw[pi] * ibm; if k < sk.ibm.len() { sk.ibm[k] = nb.to_cols_array(); }
                 sk.joints[k] = tgt; dirty = true;
             }
-            // weights follow the vertices: a new vertex count transfers by position; the same count re-maps vertices that were reordered
-            // (moved vertices keep their own weights, a plain move must not re-skin them)
             let po = prev.obj(oid).filter(|po| !Arc::ptr_eq(&po.mesh, &self.objects[i].mesh) && po.skin.as_ref().is_some_and(|s| s.j.len() == po.mesh.verts.len() && s.w.len() == s.j.len()));
             if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
                 let ps = po.skin.as_ref().unwrap(); let nv = &self.objects[i].mesh.verts;
@@ -402,10 +320,7 @@ impl BuildScene {
     }
 }
 
-/// Per new vertex: the weights of the old vertex at the same place, else an inverse-distance blend of the 4 nearest old vertices.
-/// Never leaves a vertex unweighted while any old vertex is weighted (falls back to the nearest weighted old vertex, no search cap).
 #[cfg(test)] pub fn transfer_weights(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]]) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) { transfer_weights_ex(old, oj, ow, new, false) }
-/// `keep_index` (same vertex count): vertex `i` keeps old vertex `i`'s weights unless it now sits exactly on another old vertex (reordered).
 pub fn transfer_weights_ex(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], new: &[[f32; 3]], keep_index: bool) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
     use rayon::prelude::*;
     if old.is_empty() { return (vec![[0; 4]; new.len()], vec![[0.0; 4]; new.len()]); }
@@ -421,13 +336,12 @@ pub fn transfer_weights_ex(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], n
         for r in 0..48i32 {
             for x in -r..=r { for y in -r..=r { for z in -r..=r { if x.abs().max(y.abs()).max(z.abs()) != r { continue; }
                 if let Some(v) = grid.get(&(c.0 + x, c.1 + y, c.2 + z)) { for &i in v { best.push((Vec3::from(old[i as usize]).distance_squared(p), i)); } } } } }
-            // a ring of radius r only guarantees neighbours closer than (r) cells
             if best.len() >= 4 { best.sort_by(|a, b| a.0.total_cmp(&b.0)); if best[3].0.sqrt() <= r as f32 * cell { break; } }
         }
         let fallback = || nearest_weighted(p).map(|i| (oj[i], ow[i])).unwrap_or(([0; 4], [0.0; 4]));
         best.sort_by(|a, b| a.0.total_cmp(&b.0)); best.truncate(4);
         if let Some(&(d, i)) = best.first() { if d.sqrt() <= eps && weighted(i as usize) { return (oj[i as usize], ow[i as usize]); } }
-        if own { return (oj[vi], ow[vi]); } // same vertex count, moved: keep its own weights
+        if own { return (oj[vi], ow[vi]); }
         if best.is_empty() { return fallback(); }
         let mut acc: Vec<(u16, f32)> = vec![];
         for (d, i) in &best { let f = 1.0 / d.max(1e-12); for k in 0..4 { let (jj, ww) = (oj[*i as usize][k], ow[*i as usize][k]); if ww <= 0.0 { continue; } match acc.iter_mut().find(|e| e.0 == jj) { Some(e) => e.1 += ww * f, None => acc.push((jj, ww * f)) } } }
@@ -437,8 +351,6 @@ pub fn transfer_weights_ex(old: &[[f32; 3]], oj: &[[u16; 4]], ow: &[[f32; 4]], n
     res.into_iter().unzip()
 }
 
-/// Displayed vertex positions (mesh-local) of a mesh: shape keys blended, then linear-blend skinned with `mats` (from `skin_matrices`).
-/// `None` when neither applies (the rest positions are the displayed ones). Same maths as the renderer's GPU path.
 pub fn deformed_verts(o: &Object, mats: Option<&[Mat4]>) -> Option<Vec<P3>> {
     use rayon::prelude::*;
     let act: Vec<&Morph> = o.active_morphs().collect(); let sk = mats.and(o.valid_skin()); if act.is_empty() && sk.is_none() { return None; }
@@ -452,10 +364,8 @@ pub fn deformed_verts(o: &Object, mats: Option<&[Mat4]>) -> Option<Vec<P3>> {
     }).collect())
 }
 
-// ---------------------------------------------------------------- persistence
 fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
 fn put_f32s(o: &mut Vec<u8>, v: &[f32]) { o.extend_from_slice(bytemuck::cast_slice(v)); }
-/// Binary + zlib encoding of an object's mesh and shape keys (the JSON scene file keeps everything else).
 pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
     let mut raw = Vec::with_capacity(m.verts.len() * 12 + m.faces.len() * 64);
     put_u32(&mut raw, 0x4b4d4531); put_u32(&mut raw, m.verts.len() as u32); put_u32(&mut raw, m.faces.len() as u32);
@@ -493,7 +403,6 @@ pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
 }
 
 impl BuildScene {
-    /// Serialise to namespaced entries: `scene.json` plus one `mesh/<id>.bin` per mesh object (encoded in parallel).
     pub fn to_entries(&self) -> Vec<(String, Vec<u8>)> {
         use rayon::prelude::*;
         let mut out = vec![("scene.json".to_string(), serde_json::to_vec(self).unwrap_or_default())];

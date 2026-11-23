@@ -1,6 +1,3 @@
-//! Self-update. Builds are published by CI to the public release repo (`REPO`); this checks its latest release, downloads the binary for
-//! this platform next to the running one and swaps it in (Windows: the running .exe is renamed to .old, removed at the next start).
-//! The new version runs after a restart.
 use std::sync::{atomic::{AtomicBool, AtomicU32, Ordering}, Mutex};
 
 pub const REPO: &str = "FractalStella/kiln-releases";
@@ -9,21 +6,18 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Clone, PartialEq)]
 pub enum State { Idle, Checking, UpToDate, Available { ver: String, url: String, notes: String }, Downloading { ver: String }, Ready { ver: String }, Failed(String) }
 static STATE: Mutex<State> = Mutex::new(State::Idle);
-static PROGRESS: AtomicU32 = AtomicU32::new(0);   // per mille
+static PROGRESS: AtomicU32 = AtomicU32::new(0);
 static RELAUNCH: AtomicBool = AtomicBool::new(false);
 
 pub fn state() -> State { STATE.lock().map(|s| s.clone()).unwrap_or(State::Idle) }
 fn set(s: State) { if let Ok(mut g) = STATE.lock() { *g = s; } }
 pub fn progress() -> f32 { PROGRESS.load(Ordering::Relaxed) as f32 / 1000.0 }
 
-/// "v1.2.10" -> (1, 2, 10)
 fn parse(v: &str) -> (u32, u32, u32) { let mut it = v.trim().trim_start_matches('v').split(['.', '-', '+']).map(|x| x.parse::<u32>().unwrap_or(0)); (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0)) }
 pub fn newer(remote: &str, local: &str) -> bool { parse(remote) > parse(local) }
 
-/// Running from a cargo build tree: no automatic checks (the button still works).
 pub fn is_dev_build() -> bool { std::env::current_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true) }
 
-/// Ask GitHub for the latest release (background thread). `ctx` is repainted when the answer arrives.
 pub fn check(ctx: &eframe::egui::Context) {
     if matches!(state(), State::Checking | State::Downloading { .. }) { return; } set(State::Checking); let ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -40,7 +34,6 @@ pub fn check(ctx: &eframe::egui::Context) {
     });
 }
 
-/// Download the available update and put it in place of the running binary.
 pub fn install(ctx: &eframe::egui::Context) {
     let State::Available { ver, url, .. } = state() else { return }; set(State::Downloading { ver: ver.clone() }); PROGRESS.store(0, Ordering::Relaxed); let ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -61,10 +54,8 @@ pub fn install(ctx: &eframe::egui::Context) {
     });
 }
 
-/// Restart into the new version once the app closes (see `on_exit`).
 pub fn request_relaunch() { RELAUNCH.store(true, Ordering::Relaxed); }
 pub fn relaunch_if_requested() { if RELAUNCH.load(Ordering::Relaxed) { if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); } } }
-/// Remove the previous .exe left by a Windows update.
 pub fn cleanup() { if let Ok(exe) = std::env::current_exe() { let _ = std::fs::remove_file(exe.with_extension("old")); } }
 
 #[cfg(test)]

@@ -1,4 +1,3 @@
-//! Ready-made starting points (Miro's template picker): each builds a small board that is pasted at the middle of the view.
 use super::model::*;
 use eframe::egui::{pos2, vec2, Rect};
 

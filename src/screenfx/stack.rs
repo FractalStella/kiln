@@ -1,4 +1,3 @@
-//! Effect stack data model (serde-default everywhere so old projects load) and parameter animation resolution.
 use super::lib::{self, PKind, Template};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -16,7 +15,6 @@ pub struct FxItem {
     #[serde(default)] pub params: BTreeMap<String, f32>,
     #[serde(default)] pub colors: BTreeMap<String, [f32; 3]>,
     #[serde(default)] pub light: Option<[f32; 2]>,
-    /// Animation sub-section: play (false = hold the frame at `toffset`), speed multiplier, time offset (s), loop length (s, 0 = off).
     #[serde(default = "t")] pub play: bool,
     #[serde(default = "one")] pub tspeed: f32,
     #[serde(default)] pub toffset: f32,
@@ -28,7 +26,6 @@ impl FxItem {
     pub fn param(&self, key: &str) -> f32 { self.params.get(key).copied().or_else(|| self.template().and_then(|t| t.params.iter().find(|p| p.key == key)).map(|p| p.def)).unwrap_or(0.0) }
     pub fn color(&self, key: &str) -> [f32; 3] { self.colors.get(key).copied().or_else(|| self.template().and_then(|t| t.params.iter().find(|p| p.key == key)).map(|p| p.color)).unwrap_or([1.0; 3]) }
     pub fn light_pos(&self) -> [f32; 2] { self.light.unwrap_or_else(|| self.template().map_or([0.5, 0.5], |t| t.light)) }
-    /// The effect clock for playhead / wall time `t`: `t * speed + offset`, wrapped by the loop length (computed in f64 so hours of playhead time keep full precision).
     pub fn eff_time(&self, t: f32) -> f32 {
         let mut e = if self.play { t as f64 * self.tspeed as f64 } else { 0.0 } + self.toffset as f64;
         if self.tloop > 0.01 { e = e.rem_euclid(self.tloop as f64); }
@@ -47,9 +44,7 @@ impl FxStack {
     pub fn new(name: &str) -> Self { FxStack { name: name.into(), items: vec![], next_uid: 1 } }
     pub fn add(&mut self, tpl: &str) -> u32 { let uid = self.next_uid.max(self.items.iter().map(|i| i.uid + 1).max().unwrap_or(1)); self.next_uid = uid + 1; self.items.push(FxItem::new(uid, tpl)); uid }
     pub fn any_active(&self) -> bool { self.items.iter().any(|i| i.active()) }
-    /// Animatable parameter names of one item: `<prefix><uid>:<key>`; keys are template param keys plus `amount`, `lx`, `ly`.
     pub fn anim_name(prefix: &str, uid: u32, key: &str) -> String { format!("{prefix}{uid}:{key}") }
-    /// A copy with every animated value looked up through `get(name)` (name = `<prefix><uid>:<key>`).
     pub fn resolve(&self, prefix: &str, get: &dyn Fn(&str, f32) -> f32) -> FxStack {
         let mut s = self.clone();
         for it in &mut s.items {
@@ -63,9 +58,7 @@ impl FxStack {
         }
         s
     }
-    /// A stack with only the active items (what the renderer receives).
     pub fn active_only(&self) -> FxStack { FxStack { name: self.name.clone(), items: self.items.iter().filter(|i| i.active()).cloned().collect(), next_uid: self.next_uid } }
 }
 
-/// Whether an animation (track names) touches a given item.
 #[cfg(test)] pub fn is_animated(names: &dyn Fn(&str) -> bool, prefix: &str, it: &FxItem, key: &str) -> bool { names(&FxStack::anim_name(prefix, it.uid, key)) }

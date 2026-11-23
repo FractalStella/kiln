@@ -1,4 +1,3 @@
-// Unity's own settings. RenderSettings, Light, Camera and Renderer are set by property name; the rest are URP Volume overrides (field name on that component).
 use super::{P, T};
 macro_rules! p { ($c:literal, $n:literal, F, $d:expr) => { P { class: $c, name: $n, ty: T::Float, def: [$d, 0.0, 0.0, 0.0], labels: &[] } }; ($c:literal, $n:literal, I, $d:expr) => { P { class: $c, name: $n, ty: T::Int, def: [$d, 0.0, 0.0, 0.0], labels: &[] } };
     ($c:literal, $n:literal, B, $d:expr) => { P { class: $c, name: $n, ty: T::Bool, def: [$d, 0.0, 0.0, 0.0], labels: &[] } }; ($c:literal, $n:literal, C, $a:expr, $b:expr, $e:expr, $f:expr) => { P { class: $c, name: $n, ty: T::Color, def: [$a, $b, $e, $f], labels: &[] } };

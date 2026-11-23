@@ -1,4 +1,3 @@
-//! SoundFont 2 (.sf2) parser: presets -> resolved sample zones (port of sf2.js, plus filter generators). 16-bit samples only.
 use std::{collections::HashMap, sync::Arc};
 
 #[derive(Clone)]
@@ -14,7 +13,6 @@ pub struct Env { pub delay: f32, pub attack: f32, pub hold: f32, pub decay: f32,
 pub struct Zone {
     pub pcm: Pcm, pub start: usize, pub end: usize, pub loop_start: usize, pub loop_end: usize, pub rate: f32, pub root: i32, pub tune: f32, pub scale: f32,
     pub key_range: (u8, u8), pub vel_range: (u8, u8), pub looping: bool, pub attenuation_cb: f32, pub pan: f32, pub env: Env,
-    /// low-pass cutoff in Hz (0 = open) and resonance in dB
     pub fc: f32, pub q_db: f32,
 }
 
@@ -83,7 +81,6 @@ impl Sf2 {
         if !zs.is_empty() && !zs[0].contains_key(&SAMPLE_ID) { glob = zs.remove(0); }
         zs.into_iter().filter(|z| z.contains_key(&SAMPLE_ID)).map(|z| { let mut m = glob.clone(); m.extend(z); m }).collect()
     }
-    /// All playable zones of a preset, generators merged (instrument absolute + preset additive).
     pub fn preset_zones(&self, pi: usize) -> Vec<Zone> {
         let Some(p) = self.presets.get(pi) else { return vec![] }; let mut out = vec![];
         let mut pz = Self::zones_of(&self.pbag, &self.pgen, p.bag_from, p.bag_to); let mut pglob = HashMap::new();
@@ -112,7 +109,6 @@ impl Sf2 {
 
 #[cfg(test)]
 pub mod testing {
-    //! Tiny SF2 writer used by tests (port of buildSF2).
     pub struct ZoneSpec { pub pcm: Vec<i16>, pub rate: u32, pub root: u8, pub key_lo: u8, pub key_hi: u8, pub looped: Option<(usize, usize)>, pub attack: Option<f32>, pub release: Option<f32> }
     pub struct PresetSpec { pub name: String, pub bank: u16, pub preset: u16, pub zones: Vec<ZoneSpec> }
     fn chunk(id: &str, data: &[u8]) -> Vec<u8> { let mut o = id.as_bytes().to_vec(); o.extend((data.len() as u32).to_le_bytes()); o.extend(data); if data.len() & 1 == 1 { o.push(0); } o }
@@ -152,7 +148,6 @@ pub mod testing {
         let mut body = b"sfbk".to_vec(); body.extend(info); body.extend(sdta); body.extend(pdta);
         let mut out = b"RIFF".to_vec(); out.extend((body.len() as u32).to_le_bytes()); out.extend(body); out
     }
-    /// A looped sine "SoundFont" with two presets.
     pub fn sine_font() -> Vec<u8> {
         let sine: Vec<i16> = (0..441).map(|i| ((i as f32 / 441.0 * std::f32::consts::TAU * 4.0).sin() * 16000.0) as i16).collect();
         build(&[PresetSpec { name: "Sine Pad".into(), bank: 0, preset: 5, zones: vec![ZoneSpec { pcm: sine.clone(), rate: 44100, root: 69, key_lo: 0, key_hi: 127, looped: Some((0, 440)), attack: Some(0.01), release: Some(0.2) }] },

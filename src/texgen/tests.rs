@@ -1,4 +1,3 @@
-//! Headless GPU tests (Vulkan on the dev machine). `KILN_SHEET_DIR=<dir> cargo test --release texgen` also writes contact sheets for visual review.
 use super::{anim::{self, Graph, QuickOpts}, defs, ui::Vals, AnimDraw, Family, Lab, LabTex};
 use crate::gpu::Gpu;
 use eframe::wgpu;
@@ -22,7 +21,6 @@ fn render(lab: &Lab, fam: Family, i: usize, n: u32, vals: Option<&Vals>) -> Vec<
     let t = LabTex::new(&lab.gpu, n, n); lab.render_gen(fam, i as u32, 1, &v.p, &v.c, &t); t.read(&lab.gpu)
 }
 fn diff(a: &[u8], ia: usize, b: &[u8], ib: usize) -> f32 { (0..3).map(|k| (a[ia * 4 + k] as f32 - b[ib * 4 + k] as f32).abs()).sum::<f32>() / 3.0 }
-/// (mean |edge wrap difference|, mean |neighbour difference|) over rows and columns
 fn seam(px: &[u8], n: usize) -> (f32, f32) {
     let (mut e, mut m) = (0.0, 0.0);
     for y in 0..n { e += diff(px, y * n + n - 1, px, y * n); for x in 0..n - 1 { m += diff(px, y * n + x, px, y * n + x + 1); } }
@@ -82,7 +80,6 @@ fn sheet(name: &str, tiles: &[Vec<u8>], n: usize) {
     let lab = Lab::new_uncached(&gpu()); let g = &lab.gpu; let n = 64u32;
     for (k, _, _) in anim::EFFECTS.iter().skip(1) { let gr = anim::build_quick(&QuickOpts { kind: (*k).into(), ..Default::default() }).unwrap(); let s = LabTex::new(g, n, n); let d = LabTex::new(g, n, n);
         lab.draw_anim(&s, &d.view, &AnimDraw { rect: [0.0, 0.0, n as f32, n as f32], reps: 2.0, t: 0.7, layout: 0, rot: 0.0, raw: false, load: false }, Some(&gr)); lab.sync(); }
-    // horizontal scroll: output(x) == src(x + off_x*W), off_x = -0.25 * t
     let mut src = vec![255u8; (n * n * 4) as usize]; for y in 0..n { for x in 0..n { let i = ((y * n + x) * 4) as usize; src[i] = (x * 4) as u8; src[i + 1] = (y * 4) as u8; src[i + 2] = 40; } }
     let s = LabTex::from_rgba(g, n, n, &src); let d = LabTex::new(g, n, n);
     let gr = anim::build_quick(&QuickOpts { kind: "scroll".into(), dir_x: 1, dir_y: 0, ..Default::default() }).unwrap(); let t = 0.8f32; let o = gr.eval(t); assert!((o.off_x + 0.25 * t).abs() < 1e-5);
@@ -94,7 +91,6 @@ fn sheet(name: &str, tiles: &[Vec<u8>], n: usize) {
 #[test] fn flipbook_bake_layout() {
     let lab = Lab::new_uncached(&gpu()); let g = &lab.gpu; let s = LabTex::from_rgba(g, 32, 32, &vec![200u8; 32 * 32 * 4]);
     let gr = anim::Graph::preset("pulse"); let sheet = lab.bake_flipbook(&s, &gr, 4, 2, 16, 2.0); assert_eq!((sheet.w, sheet.h), (64, 32)); let px = sheet.read(g);
-    // pulse glow differs between frames (centre pixel of each cell)
     let c: Vec<u8> = (0..8).map(|i| px[(((i / 4) * 16 + 8) * 64 + (i % 4) * 16 + 8) * 4]).collect(); assert!(c.iter().any(|v| *v != c[0]), "frames identical: {c:?}");
     let _: Graph = gr;
 }

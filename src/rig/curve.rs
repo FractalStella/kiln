@@ -1,7 +1,5 @@
-//! Animation curves: Bezier segments between keys (Blender-style handles), automatic smooth tangents and easing presets.
 use super::{Ease, Hnd, Key};
 
-/// Smooth ("auto") handles of key `i`: tangent from the neighbours, flat at extremes and at the ends. Returns (incoming, outgoing) offsets (seconds, value).
 pub fn auto_handles(keys: &[Key], i: usize) -> ([f32; 2], [f32; 2]) {
     let k = &keys[i]; let prev = if i > 0 { keys.get(i - 1) } else { None }; let next = keys.get(i + 1);
     let m = match (prev, next) {
@@ -12,13 +10,11 @@ pub fn auto_handles(keys: &[Key], i: usize) -> ([f32; 2], [f32; 2]) {
     let hr = next.map_or([0.0; 2], |n| { let d = (n.t - k.t) / 3.0; [d, m * d] });
     (hl, hr)
 }
-/// Effective handles of key `i` (auto-computed or the stored free ones), x already clamped into the neighbouring segments.
 pub fn handles(keys: &[Key], i: usize) -> ([f32; 2], [f32; 2]) {
     let k = &keys[i]; let (mut hl, mut hr) = if k.ht == Hnd::Auto { auto_handles(keys, i) } else { (k.hl, k.hr) };
     let dp = if i > 0 { k.t - keys[i - 1].t } else { 0.0 }; let dn = keys.get(i + 1).map_or(0.0, |n| n.t - k.t);
     hl[0] = hl[0].clamp(-dp, 0.0); hr[0] = hr[0].clamp(0.0, dn); (hl, hr)
 }
-/// Value at time `t` of the Bezier segment from key `i` to key `i + 1`.
 pub fn bezier_seg(keys: &[Key], i: usize, t: f32) -> f32 {
     let (a, b) = (&keys[i], &keys[i + 1]); let dt = b.t - a.t; if dt <= 1e-9 { return b.v; }
     let (_, hr) = handles(keys, i); let (hl, _) = handles(keys, i + 1);
@@ -29,14 +25,11 @@ pub fn bezier_seg(keys: &[Key], i: usize, t: f32) -> f32 {
     let s = 0.5 * (lo + hi); let u = 1.0 - s;
     u * u * u * a.v + 3.0 * u * u * s * y1 + 3.0 * u * s * s * y2 + s * s * s * b.v
 }
-/// Reverse a segment's easing (for mirrored / ping-pong copies).
 pub fn reverse_ease(e: Ease) -> Ease { match e { Ease::In => Ease::Out, Ease::Out => Ease::In, o => o } }
 
-/// CSS-style normalised cubic-bezier presets: (x1, y1, x2, y2).
 pub const PRESETS: &[(&str, [f32; 4])] = &[
     ("Ease in", [0.42, 0.0, 1.0, 1.0]), ("Ease out", [0.0, 0.0, 0.58, 1.0]), ("Ease in-out", [0.42, 0.0, 0.58, 1.0]), ("Back (overshoot)", [0.34, 1.56, 0.64, 1.0]),
 ];
-/// Apply a normalised cubic-bezier to the segment leaving key `i` (both end keys become Free Bezier keys).
 pub fn apply_cubic(keys: &mut [Key], i: usize, c: [f32; 4]) {
     if i + 1 >= keys.len() { return; }
     let (dt, dv) = (keys[i + 1].t - keys[i].t, keys[i + 1].v - keys[i].v);
@@ -46,7 +39,6 @@ pub fn apply_cubic(keys: &mut [Key], i: usize, c: [f32; 4]) {
     keys[i + 1].ht = Hnd::Free; keys[i + 1].hr = cur_hr1; keys[i + 1].hl = [(c[2] - 1.0) * dt, (c[3] - 1.0) * dv];
     if keys[i + 1].e != Ease::Bezier { keys[i + 1].hr = [0.0; 2]; }
 }
-/// Bouncing / elastic motion is not a single cubic: replace the segment leaving key `i` by extra smooth keys sampling the motion. Returns the number of keys added.
 pub fn apply_motion(keys: &mut Vec<Key>, i: usize, bounce: bool) -> usize {
     if i + 1 >= keys.len() { return 0; }
     let (a, b) = (keys[i].clone(), keys[i + 1].clone()); let dt = b.t - a.t; if dt < 0.05 { return 0; }
@@ -55,7 +47,6 @@ pub fn apply_motion(keys: &mut Vec<Key>, i: usize, bounce: bool) -> usize {
     for k in 1..n { let u = k as f32 / n as f32; add.push(Key { t: a.t + dt * u, v: a.v + (b.v - a.v) * f(u), e: Ease::Bezier, hl: [0.0; 2], hr: [0.0; 2], ht: Hnd::Auto }); }
     keys[i].e = Ease::Bezier; keys[i].ht = Hnd::Auto;
     let at = i + 1; for (j, k) in add.iter().enumerate() { keys.insert(at + j, k.clone()); }
-    // the original end key keeps its own handles; its incoming handle follows the last sample
     n - 1
 }
 pub fn bounce_out(x: f32) -> f32 {

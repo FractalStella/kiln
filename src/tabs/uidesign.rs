@@ -1,8 +1,3 @@
-//! UI: design game menus (title screen, pause, options, HUD) and export them as Godot Control scenes. Layout after Figma / Godot's 2D
-//! editor: screens and the node tree left, the screen on the canvas, the selected control's properties right, Export to Godot top right.
-//! A project holds several screens; buttons can switch screen, open a scene, quit, or emit a signal, and the export writes one `.tscn`
-//! plus a small `.gd` per screen that wires those buttons, so a menu works the moment it is run. With the engine set to Unity the same
-//! button exports UI Toolkit files instead (see `unity.rs`). "Sizes" shows the screen at other window sizes under the canvas.
 mod unity;
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Sense, Stroke};
@@ -21,27 +16,24 @@ impl K {
     fn has_text(self) -> bool { matches!(self, K::Label | K::Button | K::Check) }
     fn unity(self) -> &'static str { match self { K::Label => "Label", K::Button => "Button", K::Check => "Toggle", K::Slider => "Slider", K::Progress => "ProgressBar", K::VBox => "VisualElement (column)", K::HBox => "VisualElement (row)", K::Center => "VisualElement (centred)", _ => "VisualElement" } }
 }
-/// What a button does when pressed.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub enum Action { #[default] None, Screen(u32), Scene(String), Quit, Signal(String) }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Node { pub id: u32, pub parent: Option<u32>, pub kind: K, pub name: String, /** px from the parent's top-left (ignored inside Column / Row / Centre) */ pub pos: [f32; 2], pub size: [f32; 2],
-    /** 0..8 = top-left, top, top-right, left, centre, right, bottom-left, bottom, bottom-right; 9 = fill the parent;
-        10..12 = full width at the top / middle / bottom; 13..15 = full height at the left / centre / right */ pub anchor: u8,
+pub struct Node { pub id: u32, pub parent: Option<u32>, pub kind: K, pub name: String,  pub pos: [f32; 2], pub size: [f32; 2],
+ pub anchor: u8,
     pub text: String, pub font: f32, pub fg: [f32; 4], pub bg: [f32; 4], pub hover: [f32; 4], pub radius: f32, pub border: f32, pub border_col: [f32; 4],
-    pub image: Option<u32>, /** text / children alignment: 0 start, 1 centre, 2 end */ pub align: u8, pub sep: f32, pub action: Action, pub value: f32, pub visible: bool }
+    pub image: Option<u32>,  pub align: u8, pub sep: f32, pub action: Action, pub value: f32, pub visible: bool }
 impl Default for Node { fn default() -> Self { Node { id: 0, parent: None, kind: K::Panel, name: String::new(), pos: [0.0; 2], size: [200.0, 60.0], anchor: 0, text: String::new(), font: 24.0, fg: [1.0; 4], bg: [0.15, 0.13, 0.12, 0.9], hover: [0.85, 0.42, 0.18, 1.0], radius: 8.0, border: 0.0, border_col: [1.0, 1.0, 1.0, 0.3], image: None, align: 1, sep: 12.0, action: Action::None, value: 50.0, visible: true } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Screen { pub id: u32, pub name: String, pub nodes: Vec<Node> }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Doc { pub screens: Vec<Screen>, pub w: f32, pub h: f32, pub next: u32, /** export folder inside the Godot project, as res:// (remembered) */ pub out: String,
-    /** window sizes shown side by side when "Sizes" is on */ pub sizes: Vec<[f32; 2]> }
+pub struct Doc { pub screens: Vec<Screen>, pub w: f32, pub h: f32, pub next: u32,  pub out: String,
+     pub sizes: Vec<[f32; 2]> }
 impl Default for Doc { fn default() -> Self { Doc { screens: vec![], w: 1920.0, h: 1080.0, next: 1, out: String::new(), sizes: vec![[1440.0, 1080.0], [2560.0, 1080.0], [1080.0, 1920.0]] } } }
-/// Window sizes offered under "Sizes" (name, w, h).
 const SIZE_PRESETS: [(&str, f32, f32); 6] = [("4:3", 1440.0, 1080.0), ("16:10", 1920.0, 1200.0), ("21:9", 2560.0, 1080.0), ("Phone", 1080.0, 1920.0), ("16:9", 1920.0, 1080.0), ("720p", 1280.0, 720.0)];
 fn size_label(sz: [f32; 2]) -> String { match SIZE_PRESETS.iter().find(|p| p.1 == sz[0] && p.2 == sz[1]) { Some(p) => format!("{} · {}x{}", p.0, sz[0], sz[1]), None => format!("{}x{}", sz[0], sz[1]) } }
 impl Doc { fn id(&mut self) -> u32 { self.next += 1; self.next } }
@@ -51,7 +43,6 @@ pub struct UiDesign { doc: Doc, imgs: HashMap<u32, Img>, scr: usize, sel: Option
 pub fn new() -> Box<dyn Tab> { Box::new(UiDesign::fresh()) }
 
 fn c32(c: [f32; 4]) -> Color32 { let t = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; Color32::from_rgba_unmultiplied(t(c[0]), t(c[1]), t(c[2]), t(c[3])) }
-/// Anchors per axis as (begin, end) fractions of the parent, like Godot's anchor_left/right and anchor_top/bottom.
 pub fn anchor_pairs(a: u8) -> ([f32; 2], [f32; 2]) {
     match a {
         0..=8 => { let (x, y) = ((a % 3) as f32 * 0.5, (a / 3) as f32 * 0.5); ([x, x], [y, y]) }
@@ -60,12 +51,9 @@ pub fn anchor_pairs(a: u8) -> ([f32; 2], [f32; 2]) {
         _ => ([0.0, 1.0], [0.0, 1.0]),
     }
 }
-/// Godot's LayoutPreset for an anchor (top wide 10, hcenter wide 14 = full-width band through the middle, bottom wide 12, left wide 9,
-/// vcenter wide 13 = full-height band through the centre, right wide 11, full rect 15).
 pub fn godot_preset(a: u8) -> u8 { match a { 0..=8 => [0, 5, 1, 4, 8, 6, 2, 7, 3][a as usize], 10 => 10, 11 => 14, 12 => 12, 13 => 9, 14 => 13, 15 => 11, _ => 15 } }
 const ANCHORS: [&str; 16] = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right", "Fill parent",
     "Full width, top", "Full width, middle", "Full width, bottom", "Full height, left", "Full height, centre", "Full height, right"];
-/// Where a free (not in a container) control lands in parent rect `pt`, given its parent's rect at design size `pd`: Godot's anchors + offsets.
 fn place(n: &Node, pd: Rect, pt: Rect) -> Rect {
     if n.anchor == 9 { return pt; }
     let (ax, ay) = anchor_pairs(n.anchor);
@@ -74,9 +62,7 @@ fn place(n: &Node, pd: Rect, pt: Rect) -> Rect {
     Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
 }
 
-/// Where every node sits on the screen (design pixels), the way Godot lays it out: containers stack or centre their visible children.
 pub fn layout(s: &Screen, w: f32, h: f32) -> HashMap<u32, Rect> { layout_in(s, None, w, h) }
-/// The screen designed at `design` (w, h) shown in a w x h window: anchors keep their offsets, stretched sides follow the window.
 pub fn layout_at(s: &Screen, design: [f32; 2], w: f32, h: f32) -> HashMap<u32, Rect> { let d = layout(s, design[0], design[1]); layout_in(s, Some((&d, design)), w, h) }
 fn layout_in(s: &Screen, design: Option<(&HashMap<u32, Rect>, [f32; 2])>, w: f32, h: f32) -> HashMap<u32, Rect> {
     fn go(s: &Screen, parent: Option<u32>, pr: Rect, pn: Option<&Node>, design: Option<(&HashMap<u32, Rect>, [f32; 2])>, out: &mut HashMap<u32, Rect>) {
@@ -98,7 +84,6 @@ fn layout_in(s: &Screen, design: Option<(&HashMap<u32, Rect>, [f32; 2])>, w: f32
     }
     let mut out = HashMap::new(); go(s, None, Rect::from_min_size(Pos2::ZERO, vec2(w, h)), None, design, &mut out); out
 }
-/// Nodes in draw order (parents before children) with their depth.
 fn order(s: &Screen) -> Vec<(usize, usize)> {
     fn go(s: &Screen, p: Option<u32>, d: usize, out: &mut Vec<(usize, usize)>) { for (i, n) in s.nodes.iter().enumerate() { if n.parent == p { out.push((i, d)); go(s, Some(n.id), d + 1, out); } } }
     let mut v = vec![]; go(s, None, 0, &mut v); v
@@ -111,7 +96,6 @@ impl UiDesign {
     fn node(&mut self, id: u32) -> Option<&mut Node> { self.screen()?.nodes.iter_mut().find(|n| n.id == id) }
     fn cur(&self) -> Option<&Node> { let id = self.sel?; self.doc.screens.get(self.scr)?.nodes.iter().find(|n| n.id == id) }
     fn add_screen(&mut self, name: &str) -> usize { let id = self.doc.id(); let n = self.doc.screens.len(); let name = if self.doc.screens.iter().any(|s| s.name == name) { format!("{name} {}", n + 1) } else { name.to_string() }; self.doc.screens.push(Screen { id, name, nodes: vec![] }); self.scr = n; self.sel = None; n }
-    /// Add a control inside the selection when it can hold one (else next to it), at a sensible spot.
     fn add(&mut self, kind: K) -> u32 {
         if self.doc.screens.is_empty() { self.add_screen("Main menu"); }
         let parent = self.cur().and_then(|n| if n.kind.holds() { Some(n.id) } else { n.parent });
@@ -142,7 +126,6 @@ impl UiDesign {
         if let Some(sc) = self.screen() { let at = sc.nodes.iter().rposition(|n| n.id == id).map_or(sc.nodes.len(), |i| i + 1); for (k, c) in copies.into_iter().enumerate() { sc.nodes.insert((at + k).min(sc.nodes.len()), c); } }
         self.sel = map.get(&id).copied();
     }
-    /// Starter screens: a title menu, a pause menu and an options screen, linked to each other.
     pub(crate) fn template(&mut self, which: &str) {
         let accent = [0.85, 0.42, 0.18, 1.0];
         let btn = |me: &mut UiDesign, t: &str, a: Action| { let id = me.add(K::Button); if let Some(n) = me.node(id) { n.text = t.into(); n.name = t.replace(' ', ""); n.action = a; } };
@@ -159,7 +142,6 @@ impl UiDesign {
                 let t = self.add(K::Label); if let Some(n) = self.node(t) { n.text = "Options".into(); } for l in ["Music volume", "Sound volume"] { self.sel = Some(v); let x = self.add(K::Label); if let Some(n) = self.node(x) { n.text = l.into(); n.font = 22.0; n.size = [520.0, 36.0]; n.align = 0; } self.sel = Some(v); let s = self.add(K::Slider); if let Some(n) = self.node(s) { n.name = l.replace(' ', ""); } }
                 self.sel = Some(v); let c = self.add(K::Check); if let Some(n) = self.node(c) { n.text = "Full screen".into(); n.name = "Fullscreen".into(); } self.sel = Some(v); btn(self, "Back", Action::None); }
         }
-        // link "Options" / "Main menu" / "Back" buttons to the matching screens when they exist
         let ids: Vec<(u32, String)> = self.doc.screens.iter().map(|s| (s.id, s.name.clone())).collect(); let find = |n: &str| ids.iter().find(|(_, m)| m == n).map(|(i, _)| *i);
         for s in self.doc.screens.iter_mut() { for n in s.nodes.iter_mut().filter(|n| n.kind == K::Button && n.action == Action::None) { let to = match n.text.as_str() { "Options" => find("Options"), "Main menu" | "Back" => find("Main menu"), _ => None }; if let Some(t) = to { n.action = Action::Screen(t); } } }
         self.sel = None;
@@ -167,8 +149,6 @@ impl UiDesign {
     fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let i = self.imgs.get_mut(&id)?; Some(i.tex.get_or_insert_with(|| ctx.load_texture(format!("ui_img_{id}"), egui::ColorImage::from_rgba_unmultiplied([i.w as usize, i.h as usize], &i.rgba), egui::TextureOptions::LINEAR)).clone()) }
     fn add_image_file(&mut self, p: &std::path::Path) -> Option<u32> { let b = std::fs::read(p).ok()?; let (w, h, rgba) = crate::project::decode_rgba(&b)?; let id = self.doc.id(); let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?; self.imgs.insert(id, Img { png, w, h, rgba, tex: None }); Some(id) }
 
-    // ------------------------------------------------------------------ export
-    /// Files for Godot (relative to the export folder) given that folder's res:// path.
     pub fn godot_files(&self, res: &str) -> Vec<(String, Vec<u8>)> {
         let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/".to_string() } else { r.to_string() } };
         let mut files = vec![]; let slug = |s: &str| crate::export::slug(s).to_lowercase(); let mut used_imgs = std::collections::HashSet::new();
@@ -176,7 +156,6 @@ impl UiDesign {
         for s in &self.doc.screens {
             let rects = layout(s, w, h); let base = slug(&s.name); let mut ext = vec![format!("[ext_resource type=\"Script\" path=\"{res}/{base}.gd\" id=\"script\"]")]; let mut subs = String::new(); let mut body = String::new();
             body += &format!("[node name=\"{}\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nscript = ExtResource(\"script\")\n", crate::export::slug(&s.name));
-            // unique names among siblings, and every node's path from the root
             let mut paths: HashMap<u32, String> = HashMap::new(); let mut taken: HashMap<(Option<u32>, String), u32> = HashMap::new(); let mut wires = String::new();
             for (i, _) in order(s) { let n = &s.nodes[i]; let mut nm = crate::export::slug(if n.name.is_empty() { n.kind.label() } else { &n.name }); let c = taken.entry((n.parent, nm.clone())).or_insert(0); *c += 1; if *c > 1 { nm = format!("{nm}{c}"); }
                 let ppath = n.parent.and_then(|p| paths.get(&p).cloned()); let parent = ppath.clone().unwrap_or_else(|| ".".into()); paths.insert(n.id, match &ppath { Some(p) => format!("{p}/{nm}"), None => nm.clone() });
@@ -214,7 +193,6 @@ impl UiDesign {
         }
         files
     }
-    /// Files for Unity (relative to the export folder): UXML per screen, shared USS, theme, pictures, KilnUI.cs, README.txt.
     pub fn unity_files(&self) -> Vec<(String, Vec<u8>)> { unity::files(self) }
     fn export_to(&mut self, dir: &std::path::Path) {
         if crate::unity::is_unity() {
@@ -228,7 +206,6 @@ impl UiDesign {
         self.doc.out = res.clone(); notify(Level::Success, format!("Wrote {n} files to {} (open a screen's .tscn in Godot, or set it as the main scene)", dir.display()));
     }
 
-    // ------------------------------------------------------------------ UI
     fn left(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Screens");
         let mut go = None; let mut del = None;
@@ -306,8 +283,6 @@ impl UiDesign {
         let sib: Vec<usize> = (0..s.nodes.len()).filter(|k| s.nodes[*k].parent == p).collect(); let Some(at) = sib.iter().position(|k| *k == i) else { return };
         let other = if up { at.checked_sub(1) } else { (at + 1 < sib.len()).then_some(at + 1) }; if let Some(o) = other { s.nodes.swap(i, sib[o]); } }
 
-    /// Draw a screen's controls: `rects` in design px, mapped to `origin + p * z`. With `live` (Preview) buttons light up under `ptr`;
-    /// returns the button under it.
     #[allow(clippy::too_many_arguments)]
     fn paint(&mut self, ctx: &egui::Context, p: &egui::Painter, s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, ptr: Option<Pos2>, live: bool) -> Option<u32> {
         let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
@@ -340,7 +315,6 @@ impl UiDesign {
         ui.horizontal(|ui| { ui.add(theme::drag_value(&mut self.custom[0]).range(160.0..=7680.0)); ui.label("x"); ui.add(theme::drag_value(&mut self.custom[1]).range(160.0..=7680.0));
             if ui.button("Add").on_hover_text("Add this window size").clicked() { let c = [self.custom[0].round(), self.custom[1].round()]; if !self.doc.sizes.contains(&c) { self.doc.sizes.push(c); } } });
     }
-    /// The strip of other window sizes under the canvas: same screen, laid out per size, one common scale so sizes compare. Click selects.
     fn size_strip(&mut self, ui: &mut egui::Ui, s: &Screen, area: Rect, sizes: &[[f32; 2]]) {
         let p = ui.painter_at(area); p.rect_filled(area, 0.0, theme::INK1); p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::LINE));
         let (pad, label_h, gap) = (10.0, 16.0, 14.0); let n = sizes.len() as f32;
@@ -377,7 +351,6 @@ impl UiDesign {
         painter.rect_filled(screen, 0.0, Color32::from_rgb(24, 22, 26)); painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
         let rects = layout(&s, w, h); let ptr = resp.hover_pos(); let p = painter.with_clip_rect(screen.intersect(area));
         let hovered_btn = self.paint(ui.ctx(), &p, &s, &rects, origin, z, ptr, self.preview);
-        // selection, anchor guides, handle and interaction
         let handle = |r: Rect| Rect::from_center_size(r.max, vec2(10.0, 10.0));
         if !self.preview { if let Some(n) = self.sel.and_then(|i| s.nodes.iter().find(|n| n.id == i)) { if let Some(r) = rects.get(&n.id).map(|r| tr(*r)) {
             let parent = n.parent.and_then(|pp| s.nodes.iter().find(|m| m.id == pp)); let pr = n.parent.and_then(|pp| rects.get(&pp)).map_or(screen, |r| tr(*r));
@@ -403,13 +376,9 @@ impl UiDesign {
         painter.text(screen.left_bottom() + vec2(0.0, 6.0), egui::Align2::LEFT_TOP, format!("{} x {}  ·  drag to move, corner to resize, Alt = no snap", w, h), egui::FontId::proportional(11.0), theme::BONE3);
     }
 }
-/// Top-most visible control under `q` (screen px) with `rects` mapped by origin + p * z.
 fn hit(s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, q: Pos2) -> Option<u32> {
     order(s).into_iter().rev().map(|(i, _)| &s.nodes[i]).find(|n| n.visible && rects.get(&n.id).is_some_and(|r| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z).contains(q))).map(|n| n.id)
 }
-/// Anchor guides for the selected control (`r`, screen px) in its parent `pr`: the parent outlined, a dot at each anchor point on the
-/// parent, a dashed line to the control's matching point, and the offset in design px (Godot's offset_*). Dark under-strokes keep it
-/// readable over any screen colour.
 fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr: Rect, z: f32) {
     let shadow = Color32::from_black_alpha(150);
     p.rect_stroke(pr, 0.0, Stroke::new(3.0, shadow), egui::StrokeKind::Middle); p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE2), egui::StrokeKind::Middle);
@@ -430,7 +399,6 @@ fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr
         p.galley(pill.min + vec2(5.0, 2.0), g, vis.strong_text_color());
     } }
 }
-/// Anchor picker: a 3x3 grid of points on a little parent box, then Fill and the six stretch bands. Returns true when it changed.
 fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
     let mut changed = false; let vis = ui.visuals().clone();
     ui.horizontal(|ui| {
@@ -458,7 +426,6 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
     ui.label(egui::RichText::new(ANCHORS[(*a).min(15) as usize]).small().color(theme::BONE3));
     changed
 }
-/// After the anchor changed from `old`: leaving Fill starts from the whole parent; a stretch band spans the parent along that axis.
 fn retarget(n: &mut Node, old: u8, ps: [f32; 2]) {
     if n.anchor == 9 { return; } if old == 9 { n.pos = [0.0, 0.0]; n.size = ps; }
     let (ax, ay) = anchor_pairs(n.anchor); if ax[0] != ax[1] { n.pos[0] = 0.0; n.size[0] = ps[0]; } if ay[0] != ay[1] { n.pos[1] = 0.0; n.size[1] = ps[1]; }
@@ -468,7 +435,6 @@ fn col(c: [f32; 4]) -> String { format!("Color({}, {}, {}, {})", f(c[0]), f(c[1]
 fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n") }
 
 impl Tab for UiDesign {
-    /// Screenshot / demo content: the title menu template.
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.template("title"); self.template("options"); self.scr = 0; }
     fn id(&self) -> &'static str { "uidesign" }
     fn title(&self) -> &'static str { "UI" }
@@ -476,7 +442,6 @@ impl Tab for UiDesign {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("ui_img") { if let Some(img) = self.add_image_file(&p) { if let Some(id) = self.img_for.take() { if let Some(n) = self.node(id) { n.image = Some(img); } } } else { notify(Level::Warn, "That file is not an image Kiln can read"); } }
         if let Some(d) = fd::take("ui_export") { self.export_to(&d); }
-        // keys
         let typing = ui.ctx().text_edit_focused();
         if !typing { let (undo, redo, dup, del, arrows) = ui.input(|i| (i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Z), i.modifiers.command && (i.key_pressed(egui::Key::Y) || (i.modifiers.shift && i.key_pressed(egui::Key::Z))), i.modifiers.command && i.key_pressed(egui::Key::D), i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
                 [(egui::Key::ArrowLeft, -1.0, 0.0), (egui::Key::ArrowRight, 1.0, 0.0), (egui::Key::ArrowUp, 0.0, -1.0), (egui::Key::ArrowDown, 0.0, 1.0)].iter().filter(|k| i.key_pressed(k.0)).map(|k| (k.1 * if i.modifiers.shift { 8.0 } else { 1.0 }, k.2 * if i.modifiers.shift { 8.0 } else { 1.0 })).fold((0.0f32, 0.0f32), |a, b| (a.0 + b.0, a.1 + b.1))));
@@ -498,7 +463,6 @@ impl Tab for UiDesign {
         egui::Panel::left("ui_left").default_size(250.0).min_size(210.0).max_size(340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.left(ui)));
         egui::Panel::right("ui_right").default_size(290.0).min_size(240.0).max_size(360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
-        // undo snapshots: one per finished edit (a drag counts once, when the mouse is let go)
         if self.doc != self.last && !ui.input(|i| i.pointer.any_down()) { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 200 { self.undo.remove(0); } self.redo.clear(); self.rev += 1; }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
@@ -525,8 +489,6 @@ mod tests {
         assert!(gd.contains("get_tree().quit()") && gd.contains("res://ui/options.tscn"), "{gd}");
         let r = layout(&u.doc.screens[0], 1920.0, 1080.0); assert!(r.values().all(|r| r.width() > 0.0));
     }
-    /// A bar stuck to the top at full width, a full-height band in the centre and a bottom-right badge: Godot anchors + offsets,
-    /// and the same rules in layout_at (what the Sizes strip shows).
     #[test] fn stretch_anchors_export_and_layout() {
         let mut u = UiDesign::fresh(); u.add_screen("HUD");
         let top = u.add(K::Panel); if let Some(n) = u.node(top) { n.name = "TopBar".into(); n.anchor = 10; n.pos = [0.0, 0.0]; n.size = [1920.0, 100.0]; }
@@ -538,7 +500,6 @@ mod tests {
         let bd = block("Band"); for want in ["anchors_preset = 13", "anchor_left = 0.5", "anchor_right = 0.5", "anchor_bottom = 1.0", "offset_left = -100.0", "offset_right = 100.0", "offset_top = 40.0", "offset_bottom = -40.0"] { assert!(bd.contains(want), "{want} in {bd}"); }
         let bb = block("Badge"); for want in ["anchors_preset = 3", "anchor_left = 1.0", "offset_left = -120.0", "offset_bottom = -20.0", "grow_horizontal = 0"] { assert!(bb.contains(want), "{want} in {bb}"); }
         assert_eq!([godot_preset(11), godot_preset(12), godot_preset(13), godot_preset(15), godot_preset(9)], [14, 12, 9, 11, 15]);
-        // old files: 0..9 mean what they always meant
         assert_eq!(anchor_pairs(4), ([0.5, 0.5], [0.5, 0.5])); assert_eq!(anchor_pairs(9), ([0.0, 1.0], [0.0, 1.0]));
         let s = &u.doc.screens[0]; let r = layout_at(s, [1920.0, 1080.0], 2560.0, 1080.0);
         assert_eq!((r[&top].min.x, r[&top].max.x), (0.0, 2560.0)); assert_eq!((r[&mid].min.x, r[&mid].max.x), (1180.0, 1380.0)); assert_eq!((r[&br].min.x, r[&br].max.x), (2440.0, 2540.0));

@@ -1,6 +1,3 @@
-//! Scribe: a word processor (Google Docs / Word). The document is edited on its pages: styles, fonts, colours, lists, tables,
-//! pictures, links, page setup, header/footer and page numbers. Saves inside the project; exports Word (.docx), a print-ready
-//! web page (print it to PDF), Markdown and plain text; opens .docx, Markdown and text files. Old Markdown documents convert on load.
 #[path = "rich/mod.rs"] pub mod rich;
 #[allow(unused_imports)] use super::md;
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
@@ -14,7 +11,6 @@ pub fn new() -> Box<dyn Tab> { Box::new(Scribe { ed: Editor::new(Doc::default())
 const COLOURS: [[u8; 3]; 12] = [[28, 28, 28], [96, 96, 96], [160, 160, 160], [196, 64, 40], [214, 120, 30], [196, 160, 20], [60, 140, 70], [30, 130, 140], [40, 90, 190], [110, 70, 180], [180, 60, 130], [255, 255, 255]];
 const MARKS: [[u8; 3]; 6] = [[255, 240, 120], [190, 240, 160], [170, 220, 255], [255, 200, 220], [255, 210, 160], [225, 210, 255]];
 
-/// Bring an older document up to date: Scribe used to keep Markdown text.
 fn upgrade(mut d: Doc) -> Doc {
     if !d.text.trim().is_empty() && d.blocks.iter().all(|b| matches!(b, Block::Para(p) if p.is_empty())) { d.blocks = convert::from_markdown(&std::mem::take(&mut d.text)); }
     d.text.clear(); d.normalize(); d
@@ -49,7 +45,6 @@ impl Scribe {
             Err(e) => { notify(Level::Error, format!("Could not open {}: {e}", p.display())); false } }
     }
 
-    // ---------------------------------------------------------------- the formatting bar (Google Docs)
     fn format_bar(&mut self, ui: &mut egui::Ui) {
         let ed = &mut self.ed; let st = ed.cur_style(); let pa = ed.cur_para();
         let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| ui.add(egui::Button::new(t).selected(on).frame_when_inactive(on).min_size(vec2(28.0, 26.0))).on_hover_text(tip).clicked();
@@ -60,7 +55,6 @@ impl Scribe {
         if ib(ui, RichText::new("↷").size(16.0), false, "Redo (Ctrl+Y)") { ed.redo(); }
         ui.menu_button(format!("{:.0}%", ed.zoom * 100.0), |ui| { for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] { if ui.button(format!("{:.0}%", z * 100.0)).clicked() { ed.zoom = z; ui.close(); } } }).response.on_hover_text("Zoom (Ctrl + wheel)");
         sep(ui);
-        // paragraph style
         egui::ComboBox::from_id_salt("scribe_kind").width(118.0).selected_text(pa.kind.label()).show_ui(ui, |ui| {
             for k in [Kind::Body, Kind::Title, Kind::Subtitle, Kind::H1, Kind::H2, Kind::H3, Kind::Quote, Kind::Code] {
                 let size = match k { Kind::Title => 20.0, Kind::Subtitle => 15.0, Kind::H1 => 17.0, Kind::H2 => 15.0, Kind::H3 => 14.0, _ => 13.0 };
@@ -68,12 +62,10 @@ impl Scribe {
                 if ui.selectable_label(pa.kind == k, t).clicked() { ed.set_kind(k); }
             }
         }).response.on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
-        // font
         let cur = st.font.unwrap_or(Font::Sans);
         egui::ComboBox::from_id_salt("scribe_font").width(110.0).selected_text(cur.label()).show_ui(ui, |ui| {
             for fo in [Font::Sans, Font::Serif, Font::Display, Font::Mono] { if ui.selectable_label(cur == fo, fo.label()).clicked() { ed.style(move |s| s.font = if fo == Font::Sans { None } else { Some(fo) }); } }
         }).response.on_hover_text("Font");
-        // size
         if ib(ui, RichText::new("−").size(15.0), false, "Smaller text (Ctrl+[)") { ed.size_step(-1); }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
         ui.menu_button(format!("{size:.0}"), |ui| { for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] { if ui.button(format!("{z:.0}")).clicked() { ed.style(move |s| s.size = Some(z)); ui.close(); } } }).response.on_hover_text("Text size (points)");
@@ -83,7 +75,6 @@ impl Scribe {
         if ib(ui, RichText::new("I").italics().size(14.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") { ed.toggle(|s| s.italic, |s, v| s.italic = v); }
         if ib(ui, RichText::new("U").underline().size(14.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") { ed.toggle(|s| s.underline, |s, v| s.underline = v); }
         if ib(ui, RichText::new("S").strikethrough().size(14.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") { ed.toggle(|s| s.strike, |s, v| s.strike = v); }
-        // text colour + highlight
         let col = st.color.map_or(theme::BONE, rich::layout::rgb);
         let r = ui.add(egui::Button::new(RichText::new("A").font(f(14.0)).color(col).underline()).min_size(vec2(28.0, 26.0)).frame_when_inactive(false)).on_hover_text("Text colour");
         egui::Popup::menu(&r).show(|ui| { ui.horizontal_wrapped(|ui| { ui.set_max_width(170.0);
@@ -161,7 +152,6 @@ impl Tab for Scribe {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("scribe_open") { self.load(&p); }
         if let Some(p) = fd::take("scribe_img") { match std::fs::read(&p) { Ok(b) => { if !self.ed.insert_image(b) { notify(Level::Error, "That picture could not be read".to_string()); } } Err(e) => notify(Level::Error, format!("Could not read {}: {e}", p.display())) } }
-        // pictures dropped on the window go in at the caret
         let drops: Vec<std::path::PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in drops { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { if let Ok(b) = std::fs::read(&p) { self.ed.insert_image(b); } } }
         let mut title = self.ed.doc.title.clone(); let mut title_changed = false; let (w, c) = self.ed.doc.word_count();
@@ -200,7 +190,6 @@ impl Tab for Scribe {
                 });
             }));
         }
-        // link dialog (Ctrl+K or the link button)
         if self.ed.want_link {
             self.ed.want_link = false; self.link = (if self.ed.has_sel() { let (a, b) = self.ed.sel(); self.ed.doc.plain(a, b) } else { String::new() }, self.ed.link_at_caret().unwrap_or_default());
             ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), true));
@@ -220,7 +209,6 @@ impl Tab for Scribe {
             theme::heat_lines(ui, ui.max_rect(), 0.35);
             self.ed.show(ui);
         });
-        // Ctrl+H opens replace, Ctrl+O opens a file
         if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::H)) { self.todo.push("replace"); }
         if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) { self.todo.push("open"); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }

@@ -1,4 +1,3 @@
-//! GPU layer compositor: every layer is drawn against a copy of the stage, so all blend modes, masks and clipping run on the GPU.
 use crate::model::Blend;
 use eframe::wgpu;
 use wgpu::util::DeviceExt;
@@ -25,20 +24,16 @@ impl GpuTex {
     }
 }
 
-/// A mask on the GPU, positioned in stage pixels.
 pub struct GpuMask { pub tex: GpuTex, pub x: i32, pub y: i32, pub init: f32 }
 
-/// Static geometry of a layer's grid mesh (uv + indices) and its per-frame vertex positions.
 pub struct LayerGeo { pub pos: wgpu::Buffer, pub uv: wgpu::Buffer, pub idx: wgpu::Buffer, pub n_idx: u32, pub n_vert: u32, pub cols: u32, pub rows: u32 }
 impl LayerGeo {
     pub fn new(g: &Gpu, cols: u32, rows: u32) -> Self { Self::with_cells(g, cols, rows, &[]) }
-    /// Arbitrary indexed triangle mesh: `uv` is 2 floats per vertex, `idx` a triangle list. `cols` / `rows` are only informational.
     pub fn from_mesh(g: &Gpu, uv: &[f32], idx: &[u32], cols: u32, rows: u32) -> Self {
         let nv = uv.len() / 2; let mk = |data: &[u8], usage| g.device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: data, usage });
         Self { pos: g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (nv.max(1) * 8) as u64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
             uv: mk(bytemuck::cast_slice(uv), wgpu::BufferUsages::VERTEX), idx: mk(bytemuck::cast_slice(if idx.is_empty() { &[0u32, 0, 0][..] } else { idx }), wgpu::BufferUsages::INDEX), n_idx: if idx.is_empty() { 0 } else { idx.len() as u32 }, n_vert: nv as u32, cols, rows }
     }
-    /// Grid mesh keeping only the cells where `keep[j * cols + i]` is true (empty slice = all cells; a mask that keeps nothing keeps everything).
     pub fn with_cells(g: &Gpu, cols: u32, rows: u32, keep: &[bool]) -> Self {
         let (cols, rows) = (cols.max(1), rows.max(1)); let keep = if keep.len() == (cols * rows) as usize && keep.iter().any(|k| *k) { keep } else { &[][..] }; let nv = ((cols + 1) * (rows + 1)) as usize;
         let mut uv: Vec<f32> = Vec::with_capacity(nv * 2); for j in 0..=rows { for i in 0..=cols { uv.push(i as f32 / cols as f32); uv.push(j as f32 / rows as f32); } }
@@ -51,15 +46,11 @@ impl LayerGeo {
 }
 pub const GRP_BEGIN: u8 = 1; pub const GRP_END: u8 = 2;
 pub struct DrawLayer<'a> {
-    /// soft mesh shading (strength, light x, light y, blur px); strength 0 = off
     pub shade: [f32; 4],
     pub color: &'a GpuTex, pub geo: &'a LayerGeo, pub positions: Vec<[f32; 2]>, pub src: [f32; 4], pub opacity: f32, pub blend: Blend, pub tint: [f32; 3],
     pub masks: Vec<&'a GpuMask>, pub clip: Option<(&'a GpuTex, [f32; 4])>,
-    /// Runtime (editable, vector) masks, already rasterised in TARGET pixels; applied after the imported `masks`.
     pub rt_masks: Vec<Arc<GpuMask>>,
-    /// Screen FX: `Adjust` = effect layer (positions empty), `Layer` = shader applied to `color` before drawing
     pub fx: Option<crate::screenfx::FxPass>,
-    /// 0 = ordinary layer; GRP_BEGIN / GRP_END bracket an isolated group (the begin marker's opacity / blend apply to the group result; its other fields are unused).
     pub grp: u8,
 }
 
@@ -70,7 +61,6 @@ struct LayerU { rect: [f32; 4], stage: [f32; 2], opacity: f32, mode: u32, tint: 
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct BgU { color: [f32; 4], transparent: u32, _p: [u32; 3] }
 
-/// A stage texture + the scratch copy of it that serves as the backdrop while drawing (index 0 = the stage, 1.. = isolated-group buffers, pooled across frames).
 struct Tgt { stage: GpuTex, scratch: wgpu::Texture, back_view: wgpu::TextureView, bg1: wgpu::BindGroup }
 pub struct Compositor {
     g: Gpu, pipe: wgpu::RenderPipeline, display_pipe: wgpu::RenderPipeline, bgl0: wgpu::BindGroupLayout, bgl1: wgpu::BindGroupLayout, bgl_disp: wgpu::BindGroupLayout,
@@ -115,12 +105,11 @@ impl Compositor {
     }
     pub fn resize(&mut self, w: u32, h: u32) -> bool {
         if self.size == (w, h) && !self.pool.is_empty() { return false; }
-        self.size = (w, h); self.pool.clear(); let t = self.new_tgt(); self.pool.push(t);   // group buffers are re-allocated lazily
+        self.size = (w, h); self.pool.clear(); let t = self.new_tgt(); self.pool.push(t);
         let disp = self.target(w, h, DISPLAY_FMT, wgpu::TextureUsages::empty()); self.display_view = Some(disp.create_view(&Default::default())); self.display = Some(disp);
         true
     }
 
-    /// Draw one layer onto target `t` inside box `bb`: copy the box to the scratch (the backdrop), then draw against it. `premul`: the colour texture is a premultiplied group result.
     fn draw_layer(&self, enc: &mut wgpu::CommandEncoder, fxr: &mut crate::screenfx::render::FxRenderer, t: &Tgt, l: &DrawLayer, bb: [u32; 4], premul: bool) {
         let (w, h) = self.size; let d = &self.g.device; let [x0, y0, x1, y1] = bb;
         self.g.queue.write_buffer(&l.geo.pos, 0, bytemuck::cast_slice(&l.positions));
@@ -159,7 +148,6 @@ impl Compositor {
         let bg1 = self.g.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.bgl1, entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&back_view) }] });
         Tgt { stage: GpuTex { tex, view, w, h }, scratch, back_view, bg1 }
     }
-    /// Stage-pixel box [x0, y0, x1, y1] a layer touches (None = draws nothing). Effect (Adjust) layers cover the whole stage.
     fn layer_bbox(&self, l: &DrawLayer) -> Option<[u32; 4]> {
         let (w, h) = self.size;
         if l.fx.as_ref().is_some_and(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) { return Some([0, 0, w, h]); }
@@ -170,7 +158,6 @@ impl Compositor {
         let (x1, y1) = ((mxx.ceil().min(w as f32)).max(0.0) as u32, (mxy.ceil().min(h as f32)).max(0.0) as u32);
         if x1 <= x0 || y1 <= y0 { None } else { Some([x0, y0, x1, y1]) }
     }
-    /// For every group-begin marker: (index of its end marker, union box of everything inside; None = the group draws nothing).
     fn group_info(&self, layers: &[DrawLayer]) -> Vec<(usize, Option<[u32; 4]>)> {
         let mut info = vec![(0usize, None); layers.len()]; let mut stack: Vec<usize> = vec![];
         let union = |a: Option<[u32; 4]>, b: Option<[u32; 4]>| match (a, b) { (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]), (a, None) => a, (None, b) => b };
@@ -187,9 +174,6 @@ impl Compositor {
         let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("clear"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
     }
 
-    /// Composite `layers` (bottom first) into the stage, then resolve to the display texture over `bg`.
-    /// Isolated groups arrive as GRP_BEGIN ... GRP_END marker pairs: their content is composited into a pooled transparent texture first, then that texture
-    /// is drawn onto the parent with the begin marker's opacity / blend mode.
     pub fn compose<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool) {
         let (w, h) = self.size;
         let mut pool = std::mem::take(&mut self.pool); if pool.is_empty() { pool.push(self.new_tgt()); }
@@ -203,7 +187,7 @@ impl Compositor {
             let l = &layers[i]; i += 1; let depth = open.len();
             match l.grp {
                 GRP_BEGIN => {
-                    let Some(_) = info[i - 1].1 else { i = info[i - 1].0 + 1; continue };   // empty group: skip it entirely
+                    let Some(_) = info[i - 1].1 else { i = info[i - 1].0 + 1; continue };
                     open.push(i - 1); while pool.len() <= open.len() { pool.push(self.new_tgt()); }
                     Self::clear_pass(&mut enc, &pool[open.len()].stage.view); continue;
                 }
@@ -218,7 +202,6 @@ impl Compositor {
             let t = &pool[depth];
             if let Some(fp) = l.fx.as_ref().filter(|f| matches!(f.kind, crate::screenfx::PassKind::Adjust { .. })) {
                 fxr.adjust(&mut enc, &t.stage.tex, &t.scratch, &t.stage.view, &t.back_view, fp, l.opacity, l.blend.index());
-                // masked effect layer: the effect only shows where the layer's (and its groups') runtime masks allow (`scratch` still holds the stage from before the effect)
                 if let Some(m) = l.rt_masks.first() { let g = self.g.clone(); self.mmix.get_or_insert_with(|| maskmix::MaskMix::new(&g)).apply(&g, &mut enc, &t.stage.tex, &t.scratch, m); }
                 continue;
             }
@@ -226,7 +209,6 @@ impl Compositor {
             self.draw_layer(&mut enc, &mut fxr, t, l, bb, false);
         }
         let sv = &pool[0].stage.view;
-        // resolve
         let disp = self.display.as_ref().unwrap().create_view(&Default::default());
         let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
         let bb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&bgu), usage: wgpu::BufferUsages::UNIFORM });
@@ -237,7 +219,6 @@ impl Compositor {
         self.fxr = Some(fxr); self.pool = pool;
     }
 
-    /// Read the display texture back as RGBA8 (for screenshots / export).
     pub fn read_display(&self) -> Vec<u8> {
         let (w, h) = self.size; let d = &self.g.device; let tex = self.display.as_ref().unwrap();
         let bpr = (w * 4 + 255) / 256 * 256;
@@ -257,7 +238,6 @@ impl Compositor {
 fn pick<'x>(m: Option<&'x GpuMask>, d: &'x wgpu::TextureView) -> &'x wgpu::TextureView { m.map(|m| &m.tex.view).unwrap_or(d) }
 
 impl Gpu {
-    /// Read an RGBA8 / R8 texture back to the CPU (tightly packed).
     pub fn read_tex(&self, t: &GpuTex, bpp: u32) -> Vec<u8> {
         let bpr = (t.w * bpp + 255) / 256 * 256;
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * t.h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });

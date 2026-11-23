@@ -1,15 +1,12 @@
-//! Mini preview: a resizable floating window that plays the current animation on its own loop, rendered clean (no bones, meshes or handles)
-//! through a second compositor, through the active camera when there is one (exactly what exports see).
 use super::*;
 
 pub struct Mini { pub on: bool, pub play: bool, pub cam: bool, pub follow: bool, t: f32, comp: Option<Compositor>, tex: Option<egui::TextureId>, size: (u32, u32), disp: egui::Vec2, last: Option<std::time::Instant>,
-    /// what the last render showed: (draw generation, time bits, size, camera, clip, fx) - unchanged = no re-render
     shown: Option<(u64, u32, (u32, u32), bool, Option<u32>, bool)> }
 impl Default for Mini { fn default() -> Self { Mini { on: false, play: false, cam: true, follow: true, t: 0.0, comp: None, tex: None, size: (0, 0), disp: vec2(320.0, 200.0), last: None, shown: None } } }
 
 impl Rig2d {
     pub(super) fn mini_preview(&mut self, ctx: &egui::Context, canvas: Rect) {
-        if !self.mini.on {   // closed: give the GPU memory back
+        if !self.mini.on {
             if let Some(id) = self.mini.tex.take() { self.rs.renderer.write().free_texture(&id); }
             self.mini.comp = None; self.mini.size = (0, 0); self.mini.shown = None; self.mini.last = None; return;
         }
@@ -21,7 +18,6 @@ impl Rig2d {
         let t = if anim.is_some() { self.mini.t.max(1e-5) } else { 1e-5 };
         let has_cam = doc.active_camera().is_some(); let camv = if self.mini.cam { doc.active_camera().and_then(|c| doc.camera_view(c, anim.as_ref(), t)) } else { None };
         let aspect = match &camv { Some(v) => v.w / v.h.max(1e-3), None => doc.width as f32 / doc.height.max(1) as f32 };
-        // fit the picture into the space the window gave last frame, rendered at that size (sharp at any window size)
         let d = self.mini.disp; let (dw_, dh_) = if d.x / d.y.max(1.0) > aspect { (d.y * aspect, d.y) } else { (d.x, d.x / aspect) };
         let ppp = ctx.pixels_per_point(); let (w, h) = (((dw_ * ppp) as u32).clamp(8, 2048), ((dh_ * ppp) as u32).clamp(8, 2048));
         let g = self.gpu.clone(); let comp = self.mini.comp.get_or_insert_with(|| Compositor::new(&g));
@@ -30,12 +26,10 @@ impl Rig2d {
             let mut r = self.rs.renderer.write(); if let Some(id) = self.mini.tex.take() { r.free_texture(&id); }
             self.mini.tex = Some(r.register_native_texture(&g.device, comp.display_view.as_ref().unwrap(), wgpu::FilterMode::Linear)); self.mini.size = (w, h); fresh = true;
         }
-        // re-render only when the document (a main-canvas redraw), the time, the size, the camera or the clip changed
         let key = (crate::doc::draw_generation(), t.to_bits(), (w, h), camv.is_some(), anim.as_ref().map(|a| a.id), self.fx_on);
         if fresh || self.mini.shown != Some(key) {
             let (dw, dh, k) = (doc.width as f32, doc.height as f32, w as f32 / doc.width.max(1) as f32);
             let to_px: Box<dyn Fn(V2) -> V2> = match camv { Some(v) => { let ow = w as f32; Box::new(move |p: V2| v.to_px(p, ow)) } None => Box::new(move |p: V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]) };
-            // frozen: the preview's own time must not re-render the live liquid textures the canvas shows
             let fz = doc.ext.frozen.swap(true, std::sync::atomic::Ordering::Relaxed);
             { let (list, _) = doc.draw_list(anim.as_ref(), t, self.fx_on, &*to_px); comp.compose(&list, BG, false); }
             doc.ext.frozen.store(fz, std::sync::atomic::Ordering::Relaxed); crate::screenfx::set_clock(None);
@@ -44,7 +38,6 @@ impl Rig2d {
         let Some(tex) = self.mini.tex else { return }; let (mut open, mut play, mut cam, mut follow, mut mt) = (true, self.mini.play, self.mini.cam, self.mini.follow, self.mini.t); let mut disp = self.mini.disp;
         egui::Window::new("Preview (P)").id(egui::Id::unique("rig2d_minipv")).open(&mut open).resizable(false).collapsible(true).fixed_size(vec2(disp.x, disp.y + 56.0))
             .default_pos(canvas.right_bottom() - vec2(370.0, 346.0)).show(ctx, |ui| {
-            // fixed size we own (a window that sizes itself from its content grows every frame); the corner grip resizes it
             let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover()); let r = Rect::from_center_size(rect.center(), vec2(dw_, dh_));
             ui.painter().rect_filled(rect, 0.0, Color32::from_gray(12)); ui.painter().image(tex, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             let grip = Rect::from_min_size(rect.right_bottom() - vec2(16.0, 16.0), vec2(16.0, 16.0)); let g = ui.interact(grip, egui::Id::unique("rig2d_minipv_grip"), egui::Sense::drag());

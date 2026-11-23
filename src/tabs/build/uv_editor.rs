@@ -1,26 +1,20 @@
-//! The UV editor: lay faces out on the texture by hand, the way picoCAD does, with Blender's unwrap and transform actions.
 use super::*;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Sense, Stroke};
 
-/// A corner of a face.
 pub type Corner = (usize, usize);
 pub struct UvState { pub open: bool, pub sel: HashSet<Corner>, zoom: f32, pan: egui::Vec2, pub canvas: Rect, drag: Option<(Pos2, Vec<(Corner, [f32; 2])>)>, boxing: Option<Pos2>, dragged: bool, pub pixel_snap: bool, tex: Option<(u32, u32, egui::TextureHandle)> }
 impl Default for UvState { fn default() -> Self { UvState { open: cfg!(test) && crate::dev_env("KILN_SHOT_UV").is_ok(), sel: HashSet::new(), zoom: 1.0, pan: egui::Vec2::ZERO, canvas: Rect::NOTHING, drag: None, boxing: None, dragged: false, pixel_snap: true, tex: None } } }
 
-/// The faces the editor shows: the selected ones, or the whole mesh.
 fn shown(o: &Object, sel: &Sel) -> Vec<usize> { if sel.mode == Mode::Face && !sel.faces.is_empty() { let mut v: Vec<usize> = sel.faces.iter().copied().filter(|f| *f < o.mesh.faces.len()).collect(); v.sort_unstable(); v } else { (0..o.mesh.faces.len()).collect() } }
-/// Faces still on automatic mapping get their current UVs written in, so the layout starts from what is on screen and stays where it is put.
 pub fn bake_auto(m: &mut emesh::EMesh, scl: [f32; 3], world: Option<&glam::Mat4>, faces: &[usize], size: (u32, u32), texel: f32) {
     for &i in faces { if m.faces[i].tx.auto { let f = m.faces[i].clone(); let uv = emesh::project_face_w(m, &f, scl, world, size.0, size.1, texel); let g = &mut m.faces[i]; g.uv = uv; g.tx = emesh::Tx { auto: false, ..Default::default() }; } }
 }
 fn bounds(uvs: impl Iterator<Item = [f32; 2]>) -> ([f32; 2], [f32; 2]) { uvs.fold(([f32::MAX; 2], [f32::MIN; 2]), |(a, b), u| ([a[0].min(u[0]), a[1].min(u[1])], [b[0].max(u[0]), b[1].max(u[1])])) }
-/// Flatten the faces as the camera sees them, scaled to fit the texture.
 pub fn project_view(m: &mut emesh::EMesh, faces: &[usize], right: Vec3, up: Vec3) {
     let raw: Vec<Vec<[f32; 2]>> = faces.iter().map(|i| m.faces[*i].v.iter().map(|v| { let p = emesh::v3(m.verts[*v as usize]); [p.dot(right), -p.dot(up)] }).collect()).collect();
     let (a, b) = bounds(raw.iter().flatten().copied()); let s = 1.0 / (b[0] - a[0]).max(b[1] - a[1]).max(1e-6);
     for (i, uv) in faces.iter().zip(raw) { let f = &mut m.faces[*i]; f.uv = uv.iter().map(|u| [(u[0] - a[0]) * s, (u[1] - a[1]) * s]).collect(); f.tx.auto = false; }
 }
-/// Each face flat and true to its shape in its own cell of a grid: nothing overlaps, ideal for painting pixel by pixel.
 pub fn unwrap_grid(m: &mut emesh::EMesh, faces: &[usize], padding: f32) {
     let n = faces.len().max(1); let cols = (n as f32).sqrt().ceil() as usize; let rows = n.div_ceil(cols); let (cw, ch) = (1.0 / cols as f32, 1.0 / rows as f32);
     for (k, &i) in faces.iter().enumerate() { let f = &m.faces[i]; let nrm = m.face_normal(f).normalize_or_zero(); let l = f.v.len(); if l < 3 || nrm == Vec3::ZERO { continue; }
@@ -28,7 +22,6 @@ pub fn unwrap_grid(m: &mut emesh::EMesh, faces: &[usize], padding: f32) {
         let raw: Vec<[f32; 2]> = f.v.iter().map(|v| { let d = emesh::v3(m.verts[*v as usize]) - p0; [d.dot(u), -d.dot(w)] }).collect(); let (a, b) = bounds(raw.iter().copied()); let s = ((cw - padding * 2.0) / (b[0] - a[0]).max(1e-6)).min((ch - padding * 2.0) / (b[1] - a[1]).max(1e-6));
         let (ox, oy) = ((k % cols) as f32 * cw + padding, (k / cols) as f32 * ch + padding); let g = &mut m.faces[i]; g.uv = raw.iter().map(|r| [ox + (r[0] - a[0]) * s, oy + (r[1] - a[1]) * s]).collect(); g.tx.auto = false; }
 }
-/// The -X side reuses the +X side's layout, so painting one side paints both. Returns how many faces were matched.
 pub fn share_mirrored(m: &mut emesh::EMesh, faces: &[usize]) -> usize {
     let mut n = 0;
     for &i in faces { if m.face_center(&m.faces[i]).x >= -1e-4 { continue; } let one: HashSet<usize> = [i].into(); let Some(&src) = meshtools::mirror_faces(m, &one).iter().next() else { continue }; let (a, b) = (m.faces[i].clone(), m.faces[src].clone());
@@ -36,13 +29,11 @@ pub fn share_mirrored(m: &mut emesh::EMesh, faces: &[usize]) -> usize {
         if let Some(uv) = uv { let g = &mut m.faces[i]; g.uv = uv; g.tx.auto = false; n += 1; } }
     n
 }
-/// Corners that sit on the same mesh vertex at the same spot move together; a seam is where they differ.
 fn welded(m: &emesh::EMesh, faces: &[usize], c: Corner) -> Vec<Corner> {
     let (v, uv) = (m.faces[c.0].v[c.1], m.faces[c.0].uv[c.1]); let mut out = vec![];
     for &i in faces { let f = &m.faces[i]; for k in 0..f.v.len() { if f.v[k] == v && (f.uv[k][0] - uv[0]).abs() < 1e-5 && (f.uv[k][1] - uv[1]).abs() < 1e-5 { out.push((i, k)); } } } out
 }
 fn point_in(p: Pos2, poly: &[Pos2]) -> bool { let mut c = false; let n = poly.len(); for i in 0..n { let (a, b) = (poly[i], poly[(i + n - 1) % n]); if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { c = !c; } } c }
-/// The layout as a PNG, to paint over elsewhere.
 pub fn layout_png(m: &emesh::EMesh, faces: &[usize], w: u32, h: u32) -> Vec<u8> {
     let mut px = vec![0u8; (w * h * 4) as usize];
     for &i in faces { let f = &m.faces[i]; let l = f.v.len(); for k in 0..l { let (a, b) = (f.uv[k], f.uv[(k + 1) % l]); let (x0, y0, x1, y1) = (a[0] * w as f32, a[1] * h as f32, b[0] * w as f32, b[1] * h as f32); let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as u32;
@@ -59,7 +50,6 @@ impl BuildTab {
     fn uv_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else { ui.weak("Select a mesh to lay out its faces."); return };
         let (faces, scl) = { let o = scene.obj(id).unwrap(); (shown(o, &self.sel), o.scl) };
-        // every face here belongs on one texture: the first shown face's, as picoCAD works
         let mat = scene.obj(id).unwrap().mesh.faces.get(faces[0]).and_then(|f| f.m); let tex = mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex).and_then(|t| cx.shared.texture(t)).map(|t| (t.id, t.rev, t.w, t.h, t.rgba.clone()));
         let size = tex.as_ref().map_or((64, 64), |t| (t.2, t.3));
         let mut act: Option<u8> = None; let mut xf: Option<u8> = None;
@@ -80,7 +70,6 @@ impl BuildTab {
             let (a, b) = bounds(valid.iter().map(|c| m.faces[c.0].uv[c.1])); let c = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5]; let fit = 1.0 / (b[0] - a[0]).max(b[1] - a[1]).max(1e-6);
             for (fi, ci) in valid { let u = &mut m.faces[fi].uv[ci]; let d = [u[0] - c[0], u[1] - c[1]]; *u = match k { 0 => [c[0] - d[1], c[1] + d[0]], 1 => [c[0] - d[0], u[1]], 2 => [u[0], c[1] - d[1]], 3 => [c[0] + d[0] * 1.25, c[1] + d[1] * 1.25], 4 => [c[0] + d[0] * 0.8, c[1] + d[1] * 0.8], _ => [(u[0] - a[0]) * fit, (u[1] - a[1]) * fit] }; }
             scene.touch(); self.commit(scene, "uv transform"); }
-        // the canvas
         ui.small(format!("{} faces on {}x{}. Click a face or point, drag to move, drag empty space for a box. Scroll zooms, middle mouse pans.", faces.len(), size.0, size.1));
         let avail = ui.available_size().max(vec2(200.0, 200.0)); let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag()); self.uv.canvas = rect; let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, crate::theme::INK0);
         if resp.hovered() { let sc = ui.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { self.uv.zoom = (self.uv.zoom * (sc * 0.002).exp()).clamp(0.2, 32.0); } }
@@ -91,7 +80,6 @@ impl BuildTab {
         let m: emesh::EMesh = { let o = scene.obj(id).unwrap(); let mut c = (*o.mesh).clone(); bake_auto(&mut c, scl, Some(&wmx), &faces, size, scene.texel); c };
         let polys: Vec<Vec<Pos2>> = faces.iter().map(|i| m.faces[*i].uv.iter().map(|u| to(*u)).collect()).collect();
         let ptr = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p)); let (pressed, down, released, shift) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.modifiers.shift));
-        // what is under the pointer: a point within reach, else a face
         let near = ptr.and_then(|p| faces.iter().enumerate().flat_map(|(n, i)| polys[n].iter().enumerate().map(move |(k, q)| ((*i, k), *q))).map(|(c, q)| (c, q.distance(p))).filter(|x| x.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0));
         let over = ptr.filter(|_| near.is_none()).and_then(|p| faces.iter().enumerate().rev().find(|(n, _)| point_in(p, &polys[*n])).map(|x| *x.1));
         if pressed && resp.hovered() { if let Some(p) = ptr {
@@ -102,7 +90,6 @@ impl BuildTab {
             for (c, u0) in start { let mut u = [u0[0] + d[0], u0[1] + d[1]]; if snap { u = [(u[0] * w).round() / w, (u[1] * h).round() / h]; } mm.faces[c.0].uv[c.1] = u; } self.uv.dragged = true; scene.touch(); self.painting = true; } }
         if released { if self.uv.drag.take().is_some() && self.uv.dragged { self.uv.dragged = false; self.painting = false; self.commit(scene, "move uv"); }
             if let (Some(s), Some(p)) = (self.uv.boxing.take(), ptr) { let r = Rect::from_two_pos(s, p); for (n, i) in faces.iter().enumerate() { for (k, q) in polys[n].iter().enumerate() { if r.contains(*q) { self.uv.sel.insert((*i, k)); } } } } }
-        // draw: quiet wires, selected in bright, hovered lifted
         for (n, i) in faces.iter().enumerate() { let selected = (0..polys[n].len()).all(|k| self.uv.sel.contains(&(*i, k))); let p = &polys[n]; if over == Some(*i) || selected { painter.add(egui::Shape::convex_polygon(p.clone(), Color32::from_rgba_unmultiplied(255, 170, 70, if selected { 56 } else { 28 }), Stroke::NONE)); }
             for k in 0..p.len() { painter.line_segment([p[k], p[(k + 1) % p.len()]], Stroke::new(1.0, if selected { crate::theme::EMBER_HI } else { Color32::from_rgba_unmultiplied(232, 222, 196, 170) })); } }
         for c in &self.uv.sel { if let Some(q) = faces.iter().position(|f| *f == c.0).and_then(|n| polys[n].get(c.1)) { painter.circle_filled(*q, 3.0, crate::theme::EMBER_HI); } }

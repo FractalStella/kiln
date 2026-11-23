@@ -1,6 +1,3 @@
-//! Liquid 2: the look (colours, gradient, subsurface, fresnel, specular, refraction, foam, streaks, noise, outline, texture, glow, presets), gravity-driven
-//! Pour mode (ballistic drips along any gravity direction, viscosity resists) and Jet mode (a stream shot from the path's first vertex, the SOURCE, to its last
-//! vertex, the TARGET, along a ballistic arc, with an impact splash, puddle, stains and ambient splatter). Pure functions of the parameters and the time `t`.
 use super::liquid::Liquid;
 use crate::rig::V2;
 use serde::{Deserialize, Serialize};
@@ -14,20 +11,16 @@ impl Mode { pub fn label(self) -> &'static str { match self { Mode::Pour => "Pou
 #[serde(default)]
 pub struct Look {
     pub edge_col: [f32; 3], pub edge_mix: f32, pub hl_col: [f32; 3], pub drip_col: [f32; 3], pub drip_mix: f32,
-    /// opacity at the thickest part relative to the rim (0 = uniform, 0.42 = classic)
     pub falloff: f32,
     pub sss_col: [f32; 3], pub sss: f32, pub fresnel: f32, pub fresnel_pow: f32,
     pub spec_pow: f32, pub light_dir: f32, pub light_h: f32, pub refract: f32,
     pub foam: f32, pub streaks: f32, pub noise: f32, pub noise_scale: f32, pub edge_soft: f32, pub profile: f32,
     pub outline: f32, pub outline_col: [f32; 3],
-    /// Glow: strength, colour (used when `glow_follow` is off, else the liquid's own colour), halo radius px, falloff (higher = tighter), blend over the backdrop
     pub glow: f32, pub glow_col: [f32; 3], pub glow_follow: bool, pub glow_radius: f32, pub glow_falloff: f32, pub glow_blend: GlowBlend,
     pub tex: Option<u32>, pub tex_scale: f32, pub tex_strength: f32,
     pub style: Style,
-    /// contact shadow, broad sheen, environment reflection, diffuse wrap, meniscus rim, cartoon bands, bulge (surface steepness), shine size, painterly grain
     pub shadow: f32, pub sheen: f32, pub env: f32, pub wrap: f32, pub meniscus: f32, pub bands: f32, pub bulge: f32, pub shine: f32, pub grain: f32,
 }
-/// Rendering style of the liquid surface (distinct from the content presets, which pick a style plus colours and parameters).
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
 pub enum Style { #[default] Gel, Water, Milky, Cartoon, Anime, Ink, Glow }
 impl Style {
@@ -36,7 +29,6 @@ impl Style {
     pub fn hint(self) -> &'static str { match self { Style::Gel => "Thickness-based shading: fresnel, soft diffuse, tight specular + sheen, subsurface tint, reflection, meniscus rim, contact shadow, refraction", Style::Water => "Mostly transparent: refraction, caustic highlights, fresnel rim", Style::Milky => "Creamy and opaque: soft shading, strong subsurface, no refraction", Style::Cartoon => "Flat color in 2-4 bands, bold outline, crisp shine blobs and streaks", Style::Anime => "Flat base, sharp white specular shapes, soft gradient and rim light", Style::Ink => "Matte opaque paint with a painterly edge and grain", Style::Glow => "Emissive core with a soft bloom" } }
     pub fn index(self) -> u32 { Style::ALL.iter().position(|s| *s == self).unwrap_or(0) as u32 }
 }
-/// How the glow is laid over what is below the liquid.
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq, Default)]
 pub enum GlowBlend { #[default] Add, Screen }
 impl Default for Look {
@@ -48,16 +40,11 @@ impl Default for Look {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Jet {
-    /// seconds the head needs from SOURCE to TARGET, seconds the jet keeps emitting
     pub travel: f32, pub duration: f32,
-    /// bursts instead of one continuous stream: bursts per second and the length of each (s)
     pub pulses: bool, pub rate: f32, pub burst: f32,
-    /// extra arc height (px, + bulges against gravity); `gravity_arc` adds the height a ballistic shot needs under the current gravity
     pub arc_height: f32, pub gravity_arc: bool,
-    /// radius at the head relative to the source (0 = same, 1 = a point); head bulb size
     pub taper: f32, pub bulb: f32,
     pub turbulence: f32, pub turb_freq: f32, pub breakup: f32,
-    /// droplets thrown off along the stream per second and their sideways speed
     pub ambient: f32, pub ambient_speed: f32,
 }
 impl Default for Jet { fn default() -> Self { Jet { travel: 0.7, duration: 2.0, pulses: false, rate: 1.6, burst: 0.3, arc_height: 0.0, gravity_arc: true, taper: 0.3, bulb: 1.2, turbulence: 0.3, turb_freq: 2.0, breakup: 0.0, ambient: 0.0, ambient_speed: 60.0 } } }
@@ -66,7 +53,6 @@ impl Default for Jet { fn default() -> Self { Jet { travel: 0.7, duration: 2.0, 
 pub struct Splat {
     pub on: bool, pub count: u32, pub spread: f32, pub speed: f32, pub size: f32, pub size_var: f32, pub life: f32, pub dir_offset: f32,
     pub puddle: f32, pub puddle_r: f32, pub puddle_drips: u32, pub puddle_fade: f32,
-    /// stains left behind by landing droplets (max per impact), seconds until they fade (0 = permanent), distance of the landing line past the target along gravity
     pub stains: u32, pub stain_fade: f32, pub floor: f32, pub seed: u32,
 }
 impl Default for Splat { fn default() -> Self { Splat { on: true, count: 16, spread: 120.0, speed: 260.0, size: 6.0, size_var: 0.6, life: 1.1, dir_offset: 0.0, puddle: 90.0, puddle_r: 9.0, puddle_drips: 2, puddle_fade: 0.0, stains: 4, stain_fade: 0.0, floor: 30.0, seed: 3 } } }
@@ -75,24 +61,18 @@ impl Default for Splat { fn default() -> Self { Splat { on: true, count: 16, spr
 #[serde(default)]
 pub struct LiquidV2 {
     pub mode: Mode, pub look: Look, pub jet: Jet, pub splat: Splat,
-    /// gravity direction in degrees (layer space, y up; -90 = down)
     pub gravity_dir: f32,
-    /// drip length multiplier
     pub stretch: f32,
 }
 impl Default for LiquidV2 { fn default() -> Self { LiquidV2 { mode: Mode::Pour, look: Look::default(), jet: Jet::default(), splat: Splat::default(), gravity_dir: -90.0, stretch: 1.0 } } }
 impl LiquidV2 {
-    /// Pixel-size parameters scaled to the document.
     pub fn scaled(scale: f32) -> Self { let mut v = LiquidV2::default(); v.splat.speed *= scale; v.splat.size *= scale; v.splat.puddle *= scale; v.splat.puddle_r *= scale; v.splat.floor *= scale; v.jet.ambient_speed *= scale; v }
 }
 
-/// Content presets: each picks a style plus colours and parameters (see `set_style` for the style defaults).
 pub const PRESETS: [&str; 12] = ["Classic", "Water", "Milk", "Honey", "Slime", "Blood", "Oil", "Glow-goo", "Cartoon", "Anime", "Paint", "Ink"];
 fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] }
 fn mul3(a: [f32; 3], k: f32) -> [f32; 3] { [a[0] * k, a[1] * k, a[2] * k] }
 fn sat3(a: [f32; 3]) -> [f32; 3] { [a[0].clamp(0.0, 1.0), a[1].clamp(0.0, 1.0), a[2].clamp(0.0, 1.0)] }
-/// Switch the rendering style and load its good defaults: the base colour, texture overlay and the geometry / motion settings are kept, every other
-/// look parameter (and the derived edge / subsurface / outline / glow colours) is reset for the style.
 pub fn set_style(l: &mut Liquid, st: Style) {
     let c = l.color; let old = l.v2.look.clone();
     let mut k = Look::default(); k.tex = old.tex; k.tex_scale = old.tex_scale; k.tex_strength = old.tex_strength; k.style = st;
@@ -141,7 +121,6 @@ pub fn apply_preset(l: &mut Liquid, name: &str) {
     k.drip_col = if k.drip_mix > 0.0 { k.drip_col } else { col };
 }
 
-// ------------------------------------------------------------------ small helpers
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct P { pub a: V2, pub b: V2, pub r0: f32, pub r1: f32, pub k: f32, pub kind: f32 }
 fn smooth(x: f32) -> f32 { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }
@@ -150,9 +129,7 @@ pub fn h(seed: u32, a: u32, b: u32, c: u32) -> f32 {
 }
 fn add(a: V2, b: V2) -> V2 { [a[0] + b[0], a[1] + b[1]] } fn mul(a: V2, k: f32) -> V2 { [a[0] * k, a[1] * k] } fn sub(a: V2, b: V2) -> V2 { [a[0] - b[0], a[1] - b[1]] }
 fn dot(a: V2, b: V2) -> f32 { a[0] * b[0] + a[1] * b[1] } fn lerp(a: V2, b: V2, t: f32) -> V2 { add(a, mul(sub(b, a), t)) }
-/// Gravity unit vector in texture pixels (y down).
 pub fn gdir(l: &Liquid) -> V2 { let a = l.v2.gravity_dir.to_radians(); [a.cos(), -a.sin()] }
-/// Effective gravity relative to the classic look (1 = gravity 1 at viscosity 0.55): strength divided by the viscous resistance.
 pub fn gfac(l: &Liquid) -> f32 { l.gravity.clamp(0.05, 6.0) / ((0.35 + 1.4 * l.viscosity.clamp(0.0, 1.0)) / 1.12) }
 fn rot(v: V2, deg: f32) -> V2 { let (s, c) = deg.to_radians().sin_cos(); [v[0] * c - v[1] * s, v[0] * s + v[1] * c] }
 
@@ -168,9 +145,7 @@ impl Poly {
 }
 fn noise_u(x: f32, seed: u32) -> f32 { let i = x.floor(); let f = x - i; let u = f * f * (3.0 - 2.0 * f); let a = h(seed, i as i32 as u32, 1, 0); let b = h(seed, (i + 1.0) as i32 as u32, 1, 0); a * (1.0 - u) + b * u }
 
-// ------------------------------------------------------------------ bounds / timing
 fn union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] { [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] }
-/// (x0, y0, x1, y1) in layer-local pixels, y up.
 pub fn bounds(l: &Liquid) -> [f32; 4] {
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for p in &l.path { x0 = x0.min(p[0]); x1 = x1.max(p[0]); y0 = y0.min(p[1]); y1 = y1.max(p[1]); }
@@ -193,22 +168,17 @@ pub fn bounds(l: &Liquid) -> [f32; 4] {
     union(b, moved)
 }
 fn glow_pad(k: &Look) -> f32 { if k.glow > 0.0 { k.glow_radius.clamp(1.0, 400.0) * 1.3 } else { 0.0 } }
-/// A time at which the effect is well developed (still preview / baked frame of formats without animation).
 pub fn settled_t(l: &Liquid) -> f32 { if l.v2.mode == Mode::Jet { l.start + l.v2.jet.travel + 0.55 } else { l.start + l.grow.max(0.0) + 2.4 } }
-/// Length of the preview scrubber.
 pub fn preview_len(l: &Liquid) -> f32 { if l.v2.mode == Mode::Jet { l.start + l.v2.jet.duration + l.v2.jet.travel + 6.0 } else { l.start + l.grow + 12.0 } }
 
-// ------------------------------------------------------------------ Jet geometry
 fn gj(l: &Liquid) -> f32 { 900.0 * gfac(l) }
 fn arc_height(l: &Liquid) -> f32 { let j = &l.v2.jet; j.arc_height + if j.gravity_arc { 0.125 * gj(l) * j.travel * j.travel } else { 0.0 } }
-/// Jet centre line (layer-local px, y up) sampled `n + 1` times from the SOURCE to the TARGET.
 pub fn arc_points(l: &Liquid, n: usize) -> Vec<V2> {
     if l.path.len() < 2 { return vec![]; }
     let (s, t) = (l.path[0], *l.path.last().unwrap()); let g = gdir(l); let gu = [g[0], -g[1]]; let hh = arc_height(l);
     (0..=n).map(|i| { let u = i as f32 / n as f32; let p = lerp(s, t, u); add(p, mul(gu, -hh * 4.0 * u * (1.0 - u))) }).collect()
 }
 
-/// Drip helper shared by the Pour ribbon and the puddle: a viscous drip forming at `c` (surface point) and falling along gravity.
 struct Dr { gd: V2, pd: V2, g_px: f32, visc: f32, amt: f32, r0: f32, wob: f32, seed: u32, stretch: f32, ram: f32, w: f32, h: f32 }
 fn drip(d: &Dr, out: &mut Vec<P>, c: V2, ra: f32, tau: f32, per0: f32, ncyc: u32, iu: u32) {
     if tau < 0.0 { return; }
@@ -244,7 +214,6 @@ fn dr_ctx(l: &Liquid, w: f32, hh: f32) -> Dr {
 
 pub fn prims(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> { let mut v = match l.v2.mode { Mode::Pour => pour(l, t, w, hh), Mode::Jet => jet(l, t, w, hh) }; v.truncate(MAX_P); v }
 
-// ------------------------------------------------------------------ Pour
 fn pour(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
     let mut out: Vec<P> = vec![]; if l.path.len() < 2 { return out; }
     let tx = |p: V2| -> V2 { [p[0] + w / 2.0, hh / 2.0 - p[1]] };
@@ -278,12 +247,10 @@ fn pour(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
     out
 }
 
-// ------------------------------------------------------------------ Jet
 fn slugs(l: &Liquid) -> Vec<(f32, f32)> {
     let j = &l.v2.jet; if !j.pulses { return vec![(l.start, j.duration.max(0.05))]; }
     let rate = j.rate.max(0.05); let n = ((j.duration * rate).floor() as usize + 1).min(40); (0..n).map(|k| (l.start + k as f32 / rate, j.burst.max(0.03))).collect()
 }
-/// Impact events (time, droplet count scale) at the target.
 fn impacts(l: &Liquid) -> Vec<(f32, f32)> {
     let j = &l.v2.jet; let tt = j.travel.max(0.05);
     if j.pulses { slugs(l).into_iter().map(|(s, _)| (s + tt, 1.0)).collect() }
@@ -309,7 +276,6 @@ fn jet(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
         let mut prev = (cen(stl), rad(stl));
         for q in 1..=nseg { let u = stl + (sh - stl) * q as f32 / nseg as f32; let cur = (cen(u), rad(u)); out.push(P { a: prev.0, b: cur.0, r0: prev.1, r1: cur.1, k: if j.breakup > 0.0 && u > 1.0 - j.breakup { 0.35 } else { 1.0 }, kind: 0.0 }); prev = cur; }
         if sh < 1.0 { out.push(P { a: prev.0, b: prev.0, r0: prev.1 * j.bulb.max(0.5), r1: prev.1 * j.bulb.max(0.5), k: 1.0, kind: 0.0 }); }
-        // ambient droplets thrown off this slug
         if j.ambient > 0.0 && out.len() < MAX_P - 40 {
             let dt = 1.0 / j.ambient.max(0.1); let total = ((dur + tt * 0.5) / dt) as i32 + 1; let first = (((age - 1.0) / dt).floor() as i32).max(0); let last = ((age / dt).floor() as i32).min(total);
             for q in first..=last.min(first + 30) {
@@ -324,7 +290,6 @@ fn jet(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
     }
     if emitting { out.push(P { a: s, b: s, r0: r0 * 1.15, r1: r0 * 1.15, k: 1.0, kind: 0.0 }); }
     if !sp.on { return out; }
-    // ---- impact: puddle, droplets, stains
     let ev = impacts(l); let end_emit = sl.last().map_or(0.0, |(a, d)| a + d) + tt;
     if let Some((t0, _)) = ev.first().copied() { if t > t0 {
         let spread = 1.0 - (-(t - t0) / 0.4).exp(); let f = if sp.puddle_fade > 0.0 && t > end_emit { 1.0 - smooth((t - end_emit) / sp.puddle_fade) } else { 1.0 };
@@ -359,10 +324,8 @@ fn jet(l: &Liquid, t: f32, w: f32, hh: f32) -> Vec<P> {
     out
 }
 
-// ------------------------------------------------------------------ robustness
 fn cl(x: &mut f32, lo: f32, hi: f32, def: f32) { if !x.is_finite() { *x = def; } *x = x.clamp(lo, hi); }
 fn cl3(c: &mut [f32; 3]) { for v in c.iter_mut() { cl(v, 0.0, 1.0, 0.5); } }
-/// Force every parameter into a range the solver and the shader handle (no NaN / inf, no zero divisors, bounded sizes). Called before rendering and after loading.
 pub fn sanitize(l: &mut Liquid) {
     l.path.retain(|p| p[0].is_finite() && p[1].is_finite()); for p in &mut l.path { p[0] = p[0].clamp(-20000.0, 20000.0); p[1] = p[1].clamp(-20000.0, 20000.0); }
     cl3(&mut l.color); cl(&mut l.opacity, 0.0, 1.0, 0.85); cl(&mut l.gloss, 0.0, 4.0, 1.0); cl(&mut l.edge_dark, 0.0, 1.0, 0.3);
@@ -382,9 +345,7 @@ pub fn sanitize(l: &mut Liquid) {
     cl(&mut s.puddle, 0.0, 1000.0, 90.0); cl(&mut s.puddle_r, 0.5, 200.0, 9.0); s.puddle_drips = s.puddle_drips.min(8); cl(&mut s.puddle_fade, 0.0, 60.0, 0.0); s.stains = s.stains.min(30); cl(&mut s.stain_fade, 0.0, 120.0, 0.0); cl(&mut s.floor, -500.0, 2000.0, 30.0);
 }
 
-// ------------------------------------------------------------------ GPU packing
 pub const HEADER_VEC4: usize = 24;
-/// Uniform block for `liquid2.wgsl`: header of 24 vec4, then 2 vec4 per primitive. `refr_px` is the refraction strength in pixels.
 pub fn pack(l: &Liquid, pr: &[P], size: (f32, f32), t: f32, blend_px: f32) -> Vec<f32> {
     let k = &l.v2.look; let n = pr.len().min(MAX_P); let mut v: Vec<f32> = Vec::with_capacity((HEADER_VEC4 + 2 * MAX_P) * 4);
     let g = gdir(l); let ld = k.light_dir.to_radians();
@@ -410,7 +371,6 @@ pub fn pack(l: &Liquid, pr: &[P], size: (f32, f32), t: f32, blend_px: f32) -> Ve
     v.resize((HEADER_VEC4 + 2 * MAX_P) * 4, 0.0); v
 }
 
-/// CPU distance (px, negative inside) of the plain union of the primitives, for coarse picking.
 pub fn sdf(prims: &[P], p: V2) -> f32 {
     let mut d = f32::MAX;
     for q in prims { let (ba, pa) = ([q.b[0] - q.a[0], q.b[1] - q.a[1]], [p[0] - q.a[0], p[1] - q.a[1]]); let hh = ((pa[0] * ba[0] + pa[1] * ba[1]) / (ba[0] * ba[0] + ba[1] * ba[1]).max(1e-6)).clamp(0.0, 1.0);
@@ -429,7 +389,6 @@ mod tests {
     #[test] fn gravity_strength_changes_pour_motion() {
         let (mut lo, mut hi) = (pourl(), pourl()); lo.gravity = 0.3; hi.gravity = 3.0; lo.sag = 40.0; hi.sag = 40.0;
         let reach = |l: &Liquid| (0..120).map(|k| lowest(l, k as f32 * 0.05)).fold(f32::MIN, f32::max);
-        // both are measured in a common frame: same texture, so compare the lowest drop in the same instants
         let (w, h) = size(&lo); let at = |l: &Liquid, t: f32| prims(l, t, w, h).iter().map(|p| p.b[1]).fold(f32::MIN, f32::max);
         let early: f32 = (0..60).map(|k| at(&hi, 1.0 + k as f32 * 0.05) - at(&lo, 1.0 + k as f32 * 0.05)).sum(); assert!(early > 0.0, "stronger gravity must drop further early on: {early}"); let _ = reach;
     }
@@ -464,7 +423,6 @@ mod tests {
         let mut seen = vec![]; for n in PRESETS { let mut x = pourl(); apply_preset(&mut x, n); assert!(!seen.contains(&(x.color, x.v2.look.clone())), "{n}"); seen.push((x.color, x.v2.look.clone())); }
         assert_eq!(serde_json::from_str::<Liquid>(&serde_json::to_string(&jetl()).unwrap()).unwrap(), jetl());
     }
-    /// Every preset x mode x extreme parameters (zero viscosity, zero drops, zero length, extreme gravity ...) must neither panic nor produce NaN / inf.
     #[test] fn fuzz_presets_and_extremes_never_panic_or_nan() {
         let paths: [Vec<V2>; 3] = [vec![[-200.0, 60.0], [200.0, -40.0]], vec![[5.0, 5.0], [5.0, 5.0]], vec![[0.0, 0.0], [0.5, 0.0], [90.0, 80.0], [-40.0, 200.0]]];
         for mode in [Mode::Pour, Mode::Jet] { for name in PRESETS { for (pi, path) in paths.iter().enumerate() { for variant in 0..9u32 {
@@ -488,8 +446,6 @@ mod tests {
             let (sw, sh) = l.size(); let _ = crate::tabs::rig2d::liquid::pick_alpha(&l, sw.min(300), sh.min(300)); let _ = (l.settled_t(), preview_len(&l), arc_points(&l, 24));
         } } } }
     }
-    /// Regression for "app crashed when changing liquid preset": cycle every preset, style and mode on one live liquid (as the inspector does, resizing between each change)
-    /// and run the solver + packing + sanitiser each time; nothing may panic and sizes must stay inside texture limits.
     #[test] fn cycling_presets_styles_and_modes_on_one_liquid() {
         let mut l = pourl();
         for round in 0..3 { for name in PRESETS { for mode in [Mode::Pour, Mode::Jet] {

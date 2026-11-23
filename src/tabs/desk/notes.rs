@@ -1,4 +1,3 @@
-//! Notes: a notebook of Markdown notes that link to each other with [[Note name]], with backlinks, #tags and full-text search.
 use crate::{tabs::{fd, notify, office::md, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, vec2};
 use serde::{Deserialize, Serialize};
@@ -9,9 +8,7 @@ struct Note { title: String, folder: String, text: String, pinned: bool }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Doc { notes: Vec<Note> }
 
-/// Names inside [[ ]] in a text, in order, without repeats.
 pub fn links(text: &str) -> Vec<String> { let mut out: Vec<String> = vec![]; let mut rest = text; while let Some(a) = rest.find("[[") { let Some(b) = rest[a + 2..].find("]]") else { break }; let n = rest[a + 2..a + 2 + b].trim(); if !n.is_empty() && !n.contains('\n') && !out.iter().any(|x| x.eq_ignore_ascii_case(n)) { out.push(n.to_string()); } rest = &rest[a + 2 + b + 2..]; } out }
-/// #tags in a text (a # followed directly by letters or digits; "# Heading" is not a tag).
 pub fn tags(text: &str) -> Vec<String> { let mut out: Vec<String> = vec![]; for w in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '.' | ';' | '(' | ')')) { if let Some(t) = w.strip_prefix('#') { let t = t.to_lowercase(); if !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') && !t.chars().all(|c| c.is_ascii_digit()) && !out.contains(&t) { out.push(t); } } } out }
 
 pub struct Notes { doc: Doc, seen: Doc, rev: u64, cur: usize, search: String, tag: Option<String>, view: u8, todo: Vec<&'static str> }
@@ -19,7 +16,6 @@ pub fn new() -> Box<dyn Tab> { Box::new(Notes::fresh()) }
 impl Notes {
     fn fresh() -> Notes { Notes { doc: Doc::default(), seen: Doc::default(), rev: 0, cur: 0, search: String::new(), tag: None, view: 1, todo: vec![] } }
     fn find(&self, title: &str) -> Option<usize> { self.doc.notes.iter().position(|n| n.title.trim().eq_ignore_ascii_case(title.trim())) }
-    /// Open the note with this title, making it first if there is none.
     fn open(&mut self, title: &str) { self.cur = match self.find(title) { Some(i) => i, None => { let folder = self.doc.notes.get(self.cur).map_or_else(String::new, |n| n.folder.clone()); self.doc.notes.push(Note { title: title.trim().to_string(), folder, ..Note::default() }); self.doc.notes.len() - 1 } }; }
     fn backlinks(&self, i: usize) -> Vec<usize> { let Some(t) = self.doc.notes.get(i).map(|n| n.title.clone()) else { return vec![] }; (0..self.doc.notes.len()).filter(|k| *k != i && links(&self.doc.notes[*k].text).iter().any(|l| l.eq_ignore_ascii_case(t.trim()))).collect() }
     fn shown(&self) -> Vec<usize> {
@@ -60,7 +56,6 @@ impl Tab for Notes {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(d) = fd::take("notes_dir") { self.import_dir(&d); }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1)); let mut go: Option<String> = None; let has = !self.doc.notes.is_empty();
-        // top bar: Write / Split / Read on the left; New note (the one primary) right-most, notebook actions in ⋯
         theme::top_bar(ui, "notes", |ui| {
             if has { theme::segmented(ui, &mut self.view, &[(0, "Write", "Only the Markdown"), (1, "Split", "Markdown beside the finished note"), (2, "Read", "Only the finished note; links are bold")]); }
         }, |ui| {

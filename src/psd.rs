@@ -1,10 +1,6 @@
-//! Layered PSD writer (8-bit RGB, raw channels, folders via `lsct`, Unicode names via `luni`). Clip Studio, Photoshop, Krita
-//! and Kiln's own importer open it with layers, folders, opacity, visibility and blend modes intact.
 use crate::model::Blend;
 
-/// One entry of the layer tree, listed top to bottom like a Layers panel.
 pub enum Node {
-    /// `rgba` is `w * h * 4` straight-alpha pixels placed at canvas (`x`, `y`); `w == 0` makes an empty layer to draw on.
     Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend },
     Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend> },
 }
@@ -14,7 +10,6 @@ impl Node {
     pub fn group(name: &str, children: Vec<Node>) -> Self { Node::Group { name: name.into(), children, open: true, hidden: false, opacity: 1.0, blend: None } }
 }
 
-/// The PSD blend key for a Kiln blend mode (the inverse of the importer's table).
 pub fn blend_key(b: Blend) -> &'static [u8; 4] {
     use Blend::*;
     match b { Normal => b"norm", Darken => b"dark", Multiply => b"mul ", ColorBurn => b"idiv", LinearBurn => b"lbrn", Lighten => b"lite", Screen => b"scrn", ColorDodge => b"div ",
@@ -36,7 +31,6 @@ fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
 fn op(o: f32) -> u8 { (o.clamp(0.0, 1.0) * 255.0).round() as u8 }
 fn block(out: &mut Vec<u8>, key: &[u8; 4], mut data: Vec<u8>) { if data.len() % 2 == 1 { data.push(0); } out.extend_from_slice(b"8BIM"); out.extend_from_slice(key); out.extend_from_slice(&(data.len() as u32).to_be_bytes()); out.extend(data); }
 
-/// Write a layered PSD of `w` x `h`. `composite` (RGBA, `w * h * 4`) is the flattened preview other apps show; None = white.
 pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8> {
     let mut recs = vec![]; flatten(items, &mut recs);
     let (mut rb, mut cb): (Vec<u8>, Vec<u8>) = (vec![], vec![]);
@@ -51,7 +45,7 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
         rb.extend_from_slice(b"8BIM"); rb.extend_from_slice(&r.blend);
         let mut flags = if r.hidden { 0x02u8 } else { 0 }; if r.divider.is_some() { flags |= 0x18; }
         rb.extend_from_slice(&[r.opacity, 0, flags, 0]);
-        let mut extra = vec![0u8; 8];   // no mask, no blending ranges
+        let mut extra = vec![0u8; 8];
         let nb: Vec<u8> = r.name.chars().map(|c| if c.is_ascii() { c as u8 } else { b'_' }).take(255).collect();
         let mut pas = vec![nb.len() as u8]; pas.extend(&nb); while pas.len() % 4 != 0 { pas.push(0); } extra.extend(pas);
         let u: Vec<u16> = r.name.encode_utf16().collect(); let mut lu = (u.len() as u32).to_be_bytes().to_vec(); for c in u { lu.extend_from_slice(&c.to_be_bytes()); } block(&mut extra, b"luni", lu);

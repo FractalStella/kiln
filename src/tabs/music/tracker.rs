@@ -1,4 +1,3 @@
-//! Tracker editor: pattern grid (painted, keyboard driven, virtualised) + order list.
 use super::model::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Key, Rect, Sense, Stroke};
 
@@ -45,7 +44,6 @@ impl TrackerUi {
     pub fn play_from_cursor(&self) -> (usize, usize) { (self.ord, self.row) }
 }
 
-/// Repair data a hand-edited / old file can carry: no channels, no patterns, an empty order list.
 fn sanitize(t: &mut TrackerData) {
     if t.chan.is_empty() { t.chan.push(Mix::default()); }
     if t.patterns.is_empty() { t.patterns.push(Pattern::blank(64, t.chan.len())); }
@@ -55,23 +53,19 @@ fn sanitize(t: &mut TrackerData) {
 fn cell_mut<'a>(st: &TrackerUi, t: &'a mut TrackerData) -> Option<&'a mut Cell> { let pi = *t.order.get(st.ord)?; t.patterns.get_mut(pi)?.ch.get_mut(st.ch)?.get_mut(st.row) }
 fn set_nibble(cur: u32, hi: bool, d: u32, max: u32) -> u32 { let (mut h, mut l) = ((cur >> 4) & 15, cur & 15); if hi { h = d } else { l = d } ((h << 4) | l).min(max) }
 
-/// Draw the grid. `play` = (order position, row) of the playhead.
 pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song, n_insts: usize, inst_names: &[String], play: Option<(usize, usize)>, out: &mut Out) {
     let Some(t) = song.tr.as_mut() else { return };
     sanitize(t); for p in t.patterns.iter_mut() { p.fit(t.chan.len()); } st.clamp(t);
     let font = FontId::monospace(13.0); let cw = ui.painter().layout_no_wrap("0".into(), font.clone(), TEXT).size().x; let chw = (cw * 13.0 + 22.0).ceil();
-    // playhead follows into the right pattern
     if let Some((po, _)) = play { if st.last_play_ord != Some(po) { st.last_play_ord = Some(po); st.ord = po.min(t.order.len().saturating_sub(1)); } } else { st.last_play_ord = None; }
     let rows = st.pat(t).map_or(64, |p| p.rows); let n = t.chan.len();
     let (w, h) = (ROWW + n as f32 * chw + 20.0, HEAD + rows as f32 * RH + 16.0);
-    // keyboard
     let focused = ui.memory(|m| m.has_focus(id));
     if focused { handle_keys(ui, st, t, n_insts, out); }
     let (cur_ch, cur_row, cur_sub) = (st.ch, st.row, st.sub); let want_scroll = std::mem::take(&mut st.scroll_to);
     let sub_x = |ch: usize, sub: usize| ROWW + ch as f32 * chw + 8.0 + SUB_X[sub] * cw;
     egui::ScrollArea::both().auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
         let (rect, _) = ui.allocate_exact_size(vec2(w.max(ui.available_width()), h), Sense::hover());
-        // the widget must be registered under `id` (not the allocator's auto id) or egui drops keyboard focus at the end of the frame
         let resp = ui.interact(rect, id, Sense::click());
         if resp.clicked() || resp.is_pointer_button_down_on() {
             if let Some(p) = resp.interact_pointer_pos().or(resp.hover_pos()) {
@@ -103,13 +97,11 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut TrackerUi, song: &mut Song
                 }
             }
             for c in 0..=n { let x = rect.min.x + ROWW + c as f32 * chw - 4.5; painter.line_segment([pos2(x, rect.min.y + HEAD), pos2(x, rect.min.y + HEAD + rows as f32 * RH)], Stroke::new(1.0, LINE)); }
-            // cursor
             let cx = rect.min.x + sub_x(cur_ch, cur_sub) - 1.0; let cy = rect.min.y + HEAD + cur_row as f32 * RH; let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
             painter.rect_filled(cr, 0.0, if focused { CUR } else { Color32::from_rgb(120, 60, 30) });
             if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) { painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, sub_text(ce, cur_sub), font.clone(), Color32::BLACK); }
             if want_scroll { ui.scroll_to_rect(Rect::from_min_size(pos2(rect.min.x + sub_x(cur_ch, 0) - 40.0, cy - RH * 2.0), vec2(chw + 80.0, RH * 5.0)), None); }
         }
-        // sticky channel header
         let hy = rect.min.y + vp.min.y; let hp = ui.painter_at(Rect::from_min_size(pos2(rect.min.x + vp.min.x, hy), vec2(vp.width(), HEAD)));
         hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, Color32::from_rgb(37, 29, 27));
         for c in 0..n {
@@ -183,7 +175,6 @@ fn handle_keys(ui: &mut egui::Ui, st: &mut TrackerUi, t: &mut TrackerData, n_ins
     }
 }
 
-/// Order list + pattern settings (left of the grid).
 pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: &mut Out) {
     let Some(t) = song.tr.as_mut() else { return };
     sanitize(t); st.clamp(t);

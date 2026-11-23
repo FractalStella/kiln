@@ -1,8 +1,4 @@
-//! Kiln's engine: everything except `main`. Built as a normal library for the all-in-one program, and as a shared library that
-//! module files (`modules/*`) link against when modules are downloaded separately (see `plugins.rs`).
-// Internal helpers kept for scripted checks and upcoming features are not all reachable from the app.
 #![allow(dead_code)]
-// no console window behind the app on Windows release builds
 pub mod doc;
 pub mod inject;
 pub mod shell;
@@ -28,7 +24,6 @@ pub mod plugins;
 pub mod ffmpeg;
 use eframe::wgpu;
 
-/// Headless render of a document to a PNG — used for testing (`--shot in.clip out.png`).
 pub fn shot(input: &str, out: &str) -> anyhow::Result<()> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster_block(instance.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, ..Default::default() }))?;
@@ -61,11 +56,9 @@ pub fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     loop { if let Poll::Ready(v) = f.as_mut().poll(&mut cx) { return v; } std::thread::yield_now(); }
 }
 
-/// Test and scripting hooks (KILN_* variables). Only cargo test and `--features dev` builds read them, so a shipped build ignores them.
 pub fn dev_env(name: &str) -> Result<String, std::env::VarError> { if cfg!(any(test, feature = "dev")) { std::env::var(name) } else { Err(std::env::VarError::NotPresent) } }
 pub fn dev_env_os(name: &str) -> Option<std::ffi::OsString> { if cfg!(any(test, feature = "dev")) { std::env::var_os(name) } else { None } }
 
-/// Resolves "3 key(s)" to "3 keys" and "1 key(s)" to "1 key" in a message: the count is the nearest number within the three words before.
 pub fn pl(text: String) -> String {
     if !text.contains("(s)") { return text; }
     let mut out = String::with_capacity(text.len()); let mut rest = text.as_str();

@@ -1,7 +1,3 @@
-//! Pose: a posing stage for character art. Several scenes per file (a white corner with a grid floor, an open grid, a white void,
-//! a plain room), a wooden mannequin with ball joints (drag a part to swing it, drag a hand or foot to reach with the whole limb),
-//! boxes and simple furniture to sit or lean on, and meshes from files or Model. Move freely: hold the right button to look round
-//! and fly with WASD. Shaded or line art, with perspective guides, saved as PNG. The preview is the render itself, as in Rooms.
 use crate::{tabs::{fd, notify, rooms::{self, Cam, Mesh}, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, PointerButton, Rect};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
@@ -12,8 +8,6 @@ const SIZES: [(u32, u32); 5] = [(1280, 720), (1920, 1080), (2560, 1440), (1200, 
 const SETS: [&str; 4] = ["Posing corner", "Grid floor", "White void", "Room"];
 const PROPS: [&str; 12] = ["Mannequin", "Box", "Cylinder", "Ball", "Ramp", "Stairs", "Wall", "Chair", "Stool", "Table", "Bed", "Sofa"];
 const JN: [&str; 17] = ["Hips", "Waist", "Chest", "Neck", "Head", "Left upper arm", "Left forearm", "Left hand", "Right upper arm", "Right forearm", "Right hand", "Left thigh", "Left shin", "Left foot", "Right thigh", "Right shin", "Right foot"];
-/// The mannequin, 1.75 m tall, facing +z with its left at +x: parent, offset from the parent's joint, the body part (centre and
-/// radii of an egg shape, in the joint's frame) and the ball at the joint.
 const J: [(i8, [f32; 3], [f32; 3], [f32; 3], f32); 17] = [
     (-1, [0.0, 0.95, 0.0], [0.0, -0.02, 0.0], [0.17, 0.11, 0.11], 0.0),
     (0, [0.0, 0.06, 0.0], [0.0, 0.09, 0.0], [0.13, 0.11, 0.095], 0.0),
@@ -33,10 +27,8 @@ const J: [(i8, [f32; 3], [f32; 3], [f32; 3], f32); 17] = [
     (14, [0.0, -0.42, 0.0], [0.0, -0.2, 0.0], [0.056, 0.215, 0.056], 0.055),
     (15, [0.0, -0.4, 0.0], [0.0, -0.035, 0.06], [0.045, 0.035, 0.12], 0.045),
 ];
-/// Hands and feet: dragging one moves the whole arm or leg.
 const ENDS: [usize; 4] = [7, 10, 13, 16];
 const PRESETS: [&str; 12] = ["Stand", "Relaxed", "T-pose", "A-pose", "Walk", "Run", "Sit", "Kneel", "Lie down", "Reach up", "Hands on hips", "Think"];
-/// Joint angles of each preset: bend, twist, side (degrees). Bend leans the spine forward and swings a hanging limb back.
 fn preset(i: usize) -> Vec<(usize, [f32; 3])> {
     match i {
         0 => vec![(5, [0.0, 0.0, 6.0]), (8, [0.0, 0.0, -6.0]), (6, [-8.0, 0.0, 0.0]), (9, [-8.0, 0.0, 0.0])],
@@ -54,7 +46,6 @@ fn preset(i: usize) -> Vec<(usize, [f32; 3])> {
     }
 }
 
-/// Mannequin proportions, 1 = average (bust and groin 0 = none). Lengths move the joints; the rest reshape the parts.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Body { head: f32, neck: f32, shoulders: f32, chest: f32, bust: f32, waist: f32, belly: f32, hips: f32, glutes: f32, groin: f32, arms: f32, upper_arms: f32, legs: f32, thighs: f32, calves: f32, hands: f32, feet: f32 }
 impl Default for Body { fn default() -> Self { Body { head: 1.0, neck: 1.0, shoulders: 1.0, chest: 1.0, bust: 0.0, waist: 1.0, belly: 1.0, hips: 1.0, glutes: 1.0, groin: 0.0, arms: 1.0, upper_arms: 1.0, legs: 1.0, thighs: 1.0, calves: 1.0, hands: 1.0, feet: 1.0 } } }
@@ -66,13 +57,13 @@ fn body_preset(i: usize) -> Body { let d = Body::default(); match i {
     4 => Body { head: 0.9, shoulders: 1.25, chest: 1.2, waist: 0.95, hips: 0.95, groin: 1.0, upper_arms: 1.25, thighs: 1.15, calves: 1.15, neck: 1.2, legs: 1.06, arms: 1.03, hands: 1.1, feet: 1.05, ..d },
     _ => d } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Prop { kind: u8, mesh: Option<usize>, pos: [f32; 3], /** turn, tilt, roll in degrees */ rot: [f32; 3], size: [f32; 3], color: [u8; 3], height: f32, build: f32, body: Body, pose: Vec<[f32; 3]>, /** 0 wooden mannequin, 1.. a human body (FIGS), 9 imported */ figure: u8, custom: u64 }
+struct Prop { kind: u8, mesh: Option<usize>, pos: [f32; 3],  rot: [f32; 3], size: [f32; 3], color: [u8; 3], height: f32, build: f32, body: Body, pose: Vec<[f32; 3]>,  figure: u8, custom: u64 }
 impl Default for Prop { fn default() -> Self { Prop { kind: 1, mesh: None, pos: [0.0; 3], rot: [0.0; 3], size: [1.0; 3], color: [205, 205, 205], height: 1.75, build: 1.0, body: Body::default(), pose: vec![], figure: 0, custom: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct View { pos: [f32; 3], yaw: f32, pitch: f32, fov: f32 }
 impl Default for View { fn default() -> Self { look(Vec3::new(2.4, 1.45, 3.3), Vec3::new(0.0, 0.9, 0.0)) } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Scene { name: String, set: u8, props: Vec<Prop>, view: View, floor: [u8; 3], walls: [u8; 3], grid: bool, /** sun turn and height, degrees */ sun: [f32; 2], shadows: bool, /** 0 shaded, 1 line art */ style: u8, guides: bool, guides_file: bool }
+struct Scene { name: String, set: u8, props: Vec<Prop>, view: View, floor: [u8; 3], walls: [u8; 3], grid: bool,  sun: [f32; 2], shadows: bool,  style: u8, guides: bool, guides_file: bool }
 impl Default for Scene { fn default() -> Self { Scene::new(0) } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Doc { scenes: Vec<Scene>, cur: usize, size: u8 }
@@ -89,30 +80,25 @@ fn figure_prop(f: u8, x: f32, z: f32) -> Prop { let mut p = mannequin(x, z); if 
 fn mannequin(x: f32, z: f32) -> Prop { let mut p = Prop { kind: 0, pos: [x, 0.0, z], color: [214, 184, 146], pose: vec![[0.0; 3]; 17], ..Prop::default() }; apply_preset(&mut p, 0); let lo = lowest(&p); p.pos[1] -= lo; p }
 fn is_mann(p: &Prop) -> bool { p.kind == 0 && p.mesh.is_none() }
 
-// ---------------------------------------------------------------------------------------------------------------- the skeleton
 fn prop_rot(p: &Prop) -> Quat { Quat::from_euler(EulerRot::YXZ, p.rot[0].to_radians(), p.rot[1].to_radians(), p.rot[2].to_radians()) }
 fn natural(p: &Prop) -> f32 { body_of(p).map_or(1.75, |h| h.h) }
 fn base_mat(p: &Prop) -> Mat4 { let k = if is_mann(p) { Vec3::splat(p.height.clamp(0.5, 2.5) / natural(p)) } else { Vec3::from(p.size).max(Vec3::splat(0.01)) }; Mat4::from_scale_rotation_translation(k, prop_rot(p), Vec3::from(p.pos)) }
 fn jq(p: &Prop, j: usize) -> Quat { let e = p.pose.get(j).copied().unwrap_or([0.0; 3]); Quat::from_euler(EulerRot::YXZ, e[1].to_radians(), e[0].to_radians(), e[2].to_radians()) }
 fn set_jq(p: &mut Prop, j: usize, q: Quat) { if p.pose.len() < 17 { p.pose.resize(17, [0.0; 3]); } let (y, x, z) = q.normalize().to_euler(EulerRot::YXZ); p.pose[j] = [x.to_degrees(), y.to_degrees(), z.to_degrees()]; }
-/// Each joint's frame in the world.
 fn fk(p: &Prop) -> [Mat4; 17] { if p.figure > 0 { if let Some(h) = body_of(p) { return human_mats(p, h).0; } } let m = base_mat(p); let mut w = [Mat4::IDENTITY; 17]; for j in 0..17 { let par = if J[j].0 < 0 { m } else { w[J[j].0 as usize] }; w[j] = par * Mat4::from_translation(offset(p, j)) * Mat4::from_quat(jq(p, j)); } w }
 fn offset(p: &Prop, j: usize) -> Vec3 { let b = &p.body; let o = Vec3::from(J[j].1); match j {
     0 => Vec3::new(0.0, 0.13 + 0.82 * b.legs.clamp(0.6, 1.5), 0.0), 3 => o * b.neck.clamp(0.5, 2.0), 4 => o * b.neck.clamp(0.5, 2.0).sqrt(),
     5 | 8 => Vec3::new(o.x * b.shoulders.clamp(0.6, 1.6), o.y, o.z), 6 | 7 | 9 | 10 => o * b.arms.clamp(0.6, 1.5), 12 | 13 | 15 | 16 => o * b.legs.clamp(0.6, 1.5),
     11 | 14 => Vec3::new(o.x * b.hips.clamp(0.6, 1.8).sqrt(), o.y, o.z), _ => o } }
 fn parent_rot(p: &Prop, w: &[Mat4; 17], j: usize) -> Quat { if J[j].0 < 0 { prop_rot(p) } else { w[J[j].0 as usize].to_scale_rotation_translation().1 } }
-/// Width, length and depth factors of a body part from the proportions (the build widens all but the head).
 fn kfac(p: &Prop, j: usize) -> Vec3 {
     let (b, y) = (p.build.clamp(0.6, 1.6), &p.body); let cl = |v: f32| v.clamp(0.3, 2.5);
-    // (width, length, depth) factors for each part
     let (kx, ky, kz) = match j { 0 => (cl(y.hips), 1.0, cl(y.hips).sqrt()), 1 => (cl(y.waist), 1.0, cl(y.waist) * cl(y.belly)), 2 => (cl(y.chest) * cl(y.shoulders).sqrt(), 1.0, cl(y.chest)), 3 => (cl(y.neck), cl(y.neck), cl(y.neck)), 4 => (cl(y.head), cl(y.head), cl(y.head)),
         5 | 8 => (cl(y.upper_arms), cl(y.arms), cl(y.upper_arms)), 6 | 9 => (cl(y.upper_arms).sqrt(), cl(y.arms), cl(y.upper_arms).sqrt()), 7 | 10 => (cl(y.hands), cl(y.hands), cl(y.hands)),
         11 | 14 => (cl(y.thighs), cl(y.legs), cl(y.thighs)), 12 | 15 => (cl(y.calves), cl(y.legs), cl(y.calves)), 13 | 16 => (cl(y.feet), 1.0, cl(y.feet)), _ => (1.0, 1.0, 1.0) };
     Vec3::new(kx, ky, kz) * if j == 4 { Vec3::ONE } else { Vec3::new(b, 1.0, b) }
 }
 fn shape(p: &Prop, j: usize) -> (Vec3, Vec3) { let k = kfac(p, j); let (r, c) = (Vec3::from(J[j].3), Vec3::from(J[j].2)); (c * Vec3::new(1.0, k.y, if j == 13 || j == 16 { k.z } else { 1.0 }), r * k) }
-/// Extra shapes on a joint: breasts on the chest, buttocks and groin on the hips (centre, radii), each sized by its slider.
 fn extras(p: &Prop, j: usize) -> Vec<(Vec3, Vec3)> {
     let y = &p.body; let mut v = vec![]; let b = p.build.clamp(0.6, 1.6).sqrt();
     match j {
@@ -124,12 +110,10 @@ fn extras(p: &Prop, j: usize) -> Vec<(Vec3, Vec3)> {
     v
 }
 fn joint_pos(w: &[Mat4; 17], j: usize) -> Vec3 { w[j].w_axis.truncate() }
-/// Turn joint `j` so that a direction of its part, `from` in the world, points along `to` instead.
 fn aim(p: &mut Prop, j: usize, from: Vec3, to: Vec3) {
     let (a, b) = (from.normalize_or_zero(), to.normalize_or_zero()); if a == Vec3::ZERO || b == Vec3::ZERO { return; }
     let w = fk(p); let pw = parent_rot(p, &w, j); let q = (pw.inverse() * Quat::from_rotation_arc(a, b) * pw) * jq(p, j); set_jq(p, j, q);
 }
-/// Two-bone reach: put the wrist or ankle `end` at `target`, bending the elbow or knee the way it already bends.
 fn reach(p: &mut Prop, end: usize, target: Vec3) {
     let lo = J[end].0 as usize; let up = J[lo].0 as usize; let w = fk(p); let (s, e, t) = (joint_pos(&w, up), joint_pos(&w, lo), joint_pos(&w, end));
     let (la, lb) = ((e - s).length(), (t - e).length()); let d = target - s; let dir = d.normalize_or_zero(); if la < 1e-4 || lb < 1e-4 || dir == Vec3::ZERO { return; }
@@ -140,23 +124,15 @@ fn reach(p: &mut Prop, end: usize, target: Vec3) {
     let (e2, t2) = (s + dir * la * ca + perp * la * sa, s + dir * dist);
     aim(p, up, e - s, e2 - s); let w = fk(p); let (e, t) = (joint_pos(&w, lo), joint_pos(&w, end)); aim(p, lo, t - e, t2 - e);
 }
-/// The lowest point of a mannequin (or the base of anything else).
 fn lowest(p: &Prop) -> f32 {
     if !is_mann(p) { return p.pos[1]; } if p.figure > 0 { if let Some(h) = body_of(p) { return skin(p, h).0.iter().step_by(7).fold(f32::MAX, |m, v| m.min(v.y)); } } let w = fk(p); let mut lo = f32::MAX;
     for j in 0..17 { let (c, r) = shape(p, j); for t in unit_sphere() { for u in t { lo = lo.min(w[j].transform_point3(c + *u * r).y); } } } lo
 }
-/// Set a preset pose, keeping the feet (or whatever is lowest) where they were.
 fn apply_preset(p: &mut Prop, i: usize) { let before = lowest(p); p.pose = vec![[0.0; 3]; 17]; for (j, e) in preset(i) { p.pose[j] = e; } let after = lowest(p); p.pos[1] += before - after; }
 fn mirror(p: &mut Prop) { p.pose.resize(17, [0.0; 3]); let o = p.pose.clone(); for j in 0..17 { let s = match j { 5..=7 | 11..=13 => j + 3, 8..=10 | 14..=16 => j - 3, _ => j }; p.pose[j] = [o[s][0], -o[s][1], -o[s][2]]; } }
 
-// ---------------------------------------------------------------------------------------------------------------- human bodies
-// Blender Studio's Human Base Meshes (CC0), base level, as quantised zlib meshes (see docs/HANDOFF.md). The skeleton is fitted to
-// each mesh from its landmarks at load, posed into the mesh's A-pose ("bind"), and the skin follows the joints by distance weights.
 const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman (rigged)", "Stylised man (rigged)"];
-/// figure 9: one the user imported (Prop.custom names it)
 const SKIN: [u8; 3] = [226, 190, 165];
-// Woman / Man: Blender Studio's Human Base Meshes (CC0), fitted at load. Stylised: Quaternius' Universal Base Characters (CC0), with
-// their own skeletons, baked to rigs (zlib JSON).
 const KHM: [&[u8]; 2] = [include_bytes!("../../assets/humans/female_realistic.khm"), include_bytes!("../../assets/humans/male_realistic.khm")];
 const RIGS: [&[u8]; 2] = [include_bytes!("../../assets/humans/stylized_female.rig"), include_bytes!("../../assets/humans/stylized_male.rig")];
 fn load_rig(z: &[u8]) -> Option<Human> { use std::io::Read; let mut b = vec![]; flate2::read::ZlibDecoder::new(z).read_to_end(&mut b).ok()?; build_human(&serde_json::from_slice::<Rig>(&b).ok()?) }
@@ -165,23 +141,19 @@ fn human(f: u8) -> Option<&'static Human> {
     static H: [OnceLock<Option<Human>>; 4] = [const { OnceLock::new() }; 4];
     let i = (f as usize).checked_sub(1).filter(|i| *i < 4)?; H[i].get_or_init(|| if i < 2 { load_human(KHM[i]) } else { load_rig(RIGS[i - 2]) }).as_ref()
 }
-/// Figures imported by the user, by a hash of their mesh; kept for the whole session (a few at most).
 static CUSTOM: std::sync::Mutex<Option<HashMap<u64, &'static Human>>> = std::sync::Mutex::new(None);
 fn body_of(p: &Prop) -> Option<&'static Human> { if p.figure == 9 { CUSTOM.lock().ok()?.as_ref()?.get(&p.custom).copied() } else { human(p.figure) } }
 fn rig_key(r: &Rig) -> u64 { use std::hash::{Hash, Hasher}; let mut s = std::collections::hash_map::DefaultHasher::new(); r.v.len().hash(&mut s); r.t.len().hash(&mut s); for q in r.v.iter().step_by((r.v.len() / 512).max(1)) { for f in q { f.to_bits().hash(&mut s); } } s.finish().max(1) }
-/// Build a rig's working figure and keep it for the session; its key.
 fn register(r: &Rig) -> Option<u64> {
     let key = rig_key(r); if CUSTOM.lock().ok()?.as_ref().is_some_and(|c| c.contains_key(&key)) { return Some(key); }
     let hm = build_human(r)?; let leaked: &'static Human = Box::leak(Box::new(hm)); CUSTOM.lock().ok()?.get_or_insert_with(HashMap::new).insert(key, leaked); Some(key)
 }
-/// Weld a triangle soup into shared vertices (for smooth normals and weights).
 fn weld(m: &Mesh) -> (Vec<Vec3>, Vec<[u32; 3]>, Vec<[u8; 3]>) {
     let mut idx: HashMap<(i32, i32, i32), u32> = HashMap::new(); let (mut v, mut t, mut cols) = (vec![], vec![], vec![]);
     for (tr, c) in m.tris.iter().zip(&m.cols) { let f = [0, 1, 2].map(|k| { let p = Vec3::new(tr[k * 3], tr[k * 3 + 1], tr[k * 3 + 2]); *idx.entry(((p.x * 1e4) as i32, (p.y * 1e4) as i32, (p.z * 1e4) as i32)).or_insert_with(|| { v.push(p); v.len() as u32 - 1 }) });
         if f[0] != f[1] && f[1] != f[2] && f[0] != f[2] { t.push(f); cols.push(*c); } }
     (v, t, cols)
 }
-/// Words of a bone name: "mixamorig:LeftUpLeg" -> mixamorig left up leg, "ValveBiped.Bip01_L_Calf" -> valve biped bip01 l calf, "LThigh" -> l thigh.
 fn bone_words(name: &str) -> Vec<String> {
     let cs: Vec<char> = name.chars().collect(); let mut out = vec![]; let mut cur = String::new();
     for (i, ch) in cs.iter().enumerate() { if !ch.is_alphanumeric() { if !cur.is_empty() { out.push(std::mem::take(&mut cur)); } continue; }
@@ -190,8 +162,6 @@ fn bone_words(name: &str) -> Vec<String> {
     const BODY: [&str; 15] = ["thigh", "upperarm", "forearm", "hand", "foot", "calf", "clavicle", "shin", "arm", "leg", "upleg", "toe", "shoulder", "knee", "elbow"];
     out.into_iter().flat_map(|t| { for pre in ["l", "r"] { if let Some(rest) = t.strip_prefix(pre) { if BODY.contains(&rest) { return vec![pre.to_string(), rest.to_string()]; } } } vec![t] }).collect()
 }
-/// What a bone is, from its name: 0 hips, 1 spine, 2 neck, 3 head, 4 upper arm, 5 forearm, 6 hand, 7 thigh, 8 shin, 9 foot, 10 toe, 11 clavicle;
-/// and its side (1 left, -1 right). Twist, IK, finger, face, hair and jiggle bones are not body joints.
 fn bone_role(name: &str) -> Option<(u8, i8)> {
     let tk = bone_words(name); let has = |w: &str| tk.iter().any(|t| t == w); let pre = |w: &str| tk.iter().any(|t| t.starts_with(w));
     for bad in ["twist", "roll", "ik", "pole", "target", "end", "nub", "ctrl", "mch", "helper", "jiggle", "tweak", "socket", "adjust", "null", "offset", "weapon", "prop", "breast", "boob", "butt", "hair", "skirt", "tail", "thumb", "index", "middle", "ring", "pinky", "finger", "eye", "jaw", "tongue", "lip", "brow", "cheek", "ear", "nose", "teeth", "corrective", "piston", "dummy", "attach", "carpal", "metacarpal", "physics", "dyn", "cloth"] { if tk.iter().any(|t| t == bad || (bad.len() > 3 && t.starts_with(bad))) { return None; } }
@@ -208,8 +178,6 @@ fn bone_role(name: &str) -> Option<(u8, i8)> {
     if pre("spine") || pre("chest") || has("abdomen") || has("torso") || has("waist") || has("belly") || has("stomach") { return Some((1, 0)); }
     None
 }
-/// A rigged character: its own skeleton and weights, mapped onto the 17 joints by bone name (every other bone, such as fingers,
-/// twist or breast bones, moves with the nearest mapped bone above it). `None` when there's no skin or the limbs can't be named.
 fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::tabs::Shared, name: &str) -> Option<Rig> {
     use crate::tabs::build::import::srgb_enc;
     let skinned: Vec<usize> = (0..sc.objects.len()).filter(|i| sc.objects[*i].visible && sc.objects[*i].valid_skin().is_some()).collect(); if skinned.is_empty() { return None; }
@@ -222,14 +190,12 @@ fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::ta
             raw.push(std::array::from_fn(|k| { let id = sk.joints.get(jj[k] as usize).copied().unwrap_or(0); if ww[k] > 0.0 { *wsum.entry(id).or_default() += ww[k]; } (id, ww[k]) })); }
         for f in &o.mesh.faces { if f.v.len() < 3 { continue; } let col = match f.m.and_then(|id| sc.mat(id)) { Some(mt) => { let tx = mt.tex.map_or([1.0; 3], avg); [0, 1, 2].map(|k| (srgb_enc(mt.color[k]) * tx[k] * 255.0) as u8) } None => [225, 200, 180] };
             for k in 1..f.v.len() - 1 { t.push([base + f.v[0], base + f.v[k], base + f.v[k + 1]]); cols.push(col); } } }
-    // bones nobody weights still have a place: their parent's bind pose times their own offset
     fn bind_of(sc: &crate::tabs::build::model::BuildScene, bind: &mut HashMap<u32, Mat4>, id: u32, depth: u32) -> Mat4 {
         if let Some(m) = bind.get(&id) { return *m; } let me = sc.world_of(id);
         let m = match sc.objects.iter().find(|o| o.id == id).and_then(|o| o.parent) { Some(pid) if depth < 64 => { let pb = bind_of(sc, bind, pid, depth + 1); pb * sc.world_of(pid).inverse() * me } _ => me }; bind.insert(id, m); m
     }
     let parent = |id: u32| sc.objects.iter().find(|o| o.id == id).and_then(|o| o.parent);
     let depth = |mut id: u32| { let mut d = 0; while let Some(p) = parent(id) { id = p; d += 1; if d > 200 { break; } } d };
-    // name the bones; per role and side the most weighted (then the highest in the tree) wins
     let mut best: HashMap<(u8, i8), (u32, f32, i32)> = HashMap::new();
     for o in sc.objects.iter().filter(|o| matches!(o.kind, crate::tabs::build::model::ObjKind::Bone | crate::tabs::build::model::ObjKind::Empty)) { if let Some(rs) = bone_role(&o.name) { let ws = wsum.get(&o.id).copied().unwrap_or(0.0); let d = -(depth(o.id) as i32);
         let e = best.entry(rs).or_insert((o.id, ws, d)); if (ws > 0.0) as u8 > (e.1 > 0.0) as u8 || ((ws > 0.0) == (e.1 > 0.0) && d > e.2) { *e = (o.id, ws, d); } } }
@@ -238,7 +204,6 @@ fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::ta
     for (sd, base) in [(1i8, 0usize), (-1, 3)] { j[5 + base] = get(4, sd); j[6 + base] = get(5, sd); j[7 + base] = get(6, sd); j[11 + base] = get(7, sd); j[12 + base] = get(8, sd); j[13 + base] = get(9, sd); }
     j[4] = get(3, 0); j[3] = get(2, 0); j[0] = get(0, 0).or_else(|| j[11].and_then(parent));
     if [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].iter().any(|k| j[*k].is_none()) { return None; }
-    // the spine between the hips and the neck (or the arms): lowest is the waist, highest the chest
     let top = j[3].or(j[4]).and_then(parent).or_else(|| j[5].and_then(parent)); let mut chain = vec![]; let mut cur = top;
     while let Some(c) = cur { if Some(c) == j[0] || chain.len() > 32 { break; } let nm = &sc.objects.iter().find(|o| o.id == c)?.name; if bone_role(nm).is_none_or(|r| r.0 != 11) { chain.push(c); } cur = parent(c); }
     if cur != j[0] { chain.clear(); } j[2] = chain.first().copied().or(j[0]); j[1] = chain.last().copied().or(j[0]);
@@ -246,16 +211,13 @@ fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::ta
     if j[3].is_none() { pts[3] = pts[2].lerp(pts[4], 0.6); }
     let toes = [get(10, 1), get(10, -1)]; for tid in toes { pts.push(tid.map_or(Vec3::NAN, |id| bind_of(sc, &mut bind, id, 0).w_axis.truncate())); }
     let h = normalize(&mut v, &mut pts)?;
-    // named left / right from the viewer's side: swap so left is at +x
     if pts[5].x < pts[8].x { for (a, b) in [(5, 8), (6, 9), (7, 10), (11, 14), (12, 15), (13, 16), (17, 18)] { pts.swap(a, b); j.swap(a.min(16), b.min(16)); } }
-    // each bone moves with its nearest named ancestor (or itself)
     let mut owner: HashMap<u32, u8> = HashMap::new(); for (k, id) in j.iter().enumerate() { if let Some(id) = id { owner.entry(*id).or_insert(k as u8); } }
     let joint_of = |mut id: u32| -> u8 { for _ in 0..200 { if let Some(k) = owner.get(&id) { return *k; } match parent(id) { Some(p) => id = p, None => break } } 0 };
     let mut cache: HashMap<u32, u8> = HashMap::new();
     let w: Vec<[(u8, f32); 3]> = raw.iter().map(|r| { let mut acc = [0f32; 17]; for (id, wt) in r { if *wt > 0.0 { let k = *cache.entry(*id).or_insert_with(|| joint_of(*id)); acc[k as usize] += wt; } }
         let mut c: Vec<(u8, f32)> = acc.iter().enumerate().map(|(k, w)| (k as u8, *w)).collect(); c.sort_by(|a, b| b.1.total_cmp(&a.1)); let s: f32 = c.iter().take(3).map(|q| q.1).sum();
         if s <= 0.0 { [(0, 1.0), (0, 0.0), (0, 0.0)] } else { std::array::from_fn(|i| (c[i].0, c[i].1 / s)) } }).collect();
-    // ends of the parts: fingertips and toes from the skin they carry
     let far_of = |jt: u8, from: Vec3| v.iter().zip(&w).filter(|(_, ww)| ww[0].0 == jt && ww[0].1 > 0.5).map(|(q, _)| *q).max_by(|a, b| (*a - from).length_squared().total_cmp(&(*b - from).length_squared()));
     let p: [Vec3; 17] = std::array::from_fn(|k| pts[k]); let mut ends = [Vec3::ZERO; 17];
     ends[0] = Vec3::new(p[0].x, (p[11].y + p[14].y) * 0.5 - 0.03 * h, p[0].z); ends[1] = p[2]; ends[2] = p[3]; ends[3] = p[4]; ends[4] = Vec3::new(p[4].x, h, p[4].z);
@@ -275,11 +237,8 @@ fn load_human(z: &[u8]) -> Option<Human> {
     if t.iter().any(|f| f.iter().any(|i| *i as usize >= nv)) { return None; } let _ = &mut v; build_human(&fit_rig(v, t, vec![], String::new())?)
 }
 fn nz(v: Vec3, fb: Vec3) -> Vec3 { let n = v.normalize_or_zero(); if n == Vec3::ZERO { fb } else { n } }
-/// A posable figure as kept in a file: the skin in its rest pose (feet on the floor, facing +z, left at +x), a colour per triangle,
-/// each vertex's three strongest joints, and where the 17 joints and their ends are. `rigged`: from the model's own skeleton.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)] #[serde(default)]
 pub struct Rig { pub name: String, v: Vec<[f32; 3]>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, w: Vec<[(u8, f32); 3]>, p: Vec<[f32; 3]>, ends: Vec<[f32; 3]>, rigged: bool }
-/// Stand a body on the floor, centred, facing +z (its feet point forward), at a sane size; `pts` get the same treatment. Its height.
 fn normalize(v: &mut [Vec3], pts: &mut [Vec3]) -> Option<f32> {
     if v.len() < 100 { return None; } let (lo, hi) = v.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |a, q| (a.0.min(*q), a.1.max(*q)));
     let mut h = hi.y - lo.y; if h <= 1e-6 { return None; } let k = if !(0.05..=12.0).contains(&h) { 1.7 / h } else { 1.0 }; let c = Vec3::new((lo.x + hi.x) * 0.5, lo.y, 0.0);
@@ -290,22 +249,17 @@ fn normalize(v: &mut [Vec3], pts: &mut [Vec3]) -> Option<f32> {
     let (feet, shins) = (cen(band(v, 0.0, 0.025, &|_| true)), cen(band(v, 0.1, 0.14, &|_| true))); if feet.z < shins.z { for q in v.iter_mut().chain(pts.iter_mut()) { q.x = -q.x; q.z = -q.z; } }
     Some(h)
 }
-/// Fit the skeleton to a standing body in a T- or A-pose (facing +z, y up) and work out its skin weights.
-/// Fit the skeleton to a standing body without one (best in a T- or A-pose) and work out skin weights by distance.
 fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String) -> Option<Rig> {
     if t.is_empty() { return None; } let h = normalize(&mut v, &mut [])?;
     let cen = |s: &[Vec3]| if s.is_empty() { Vec3::ZERO } else { s.iter().copied().sum::<Vec3>() / s.len() as f32 };
     let band = |v: &[Vec3], y0: f32, y1: f32, f: &dyn Fn(&Vec3) -> bool| -> Vec<Vec3> { v.iter().filter(|p| p.y >= y0 * h && p.y <= y1 * h && f(p)).copied().collect() };
     let zc = |y: f32| cen(&band(&v, y - 0.01, y + 0.01, &|p| p.x.abs() < 0.07 * h)).z;
     let leg = |y: f32| cen(&band(&v, y - 0.008, y + 0.008, &|p| p.x > 0.008 * h && p.x < 0.15 * h));
-    // the arm, from the fingertips up: a slice across it at wrist and at elbow level (in the A-pose it hangs clear of the body),
-    // then the shoulder up along that line by the usual upper arm / forearm ratio
     let tip = v.iter().copied().filter(|p| p.y > 0.3 * h).max_by(|a, b| a.x.total_cmp(&b.x))?;
     let slice = |yc: f32| -> Option<Vec3> { let mut s: Vec<Vec3> = band(&v, yc / h - 0.008, yc / h + 0.008, &|p| p.x > 0.0); s.sort_by(|a, b| a.x.total_cmp(&b.x));
         let mut cut = None; let mut best = 0.0; for w in s.windows(2) { if w[0].x > 0.04 * h && w[1].x - w[0].x > best { best = w[1].x - w[0].x; cut = Some(w[1].x); } }
         let c = cut.filter(|_| best > 0.006 * h)?; Some(cen(&s.into_iter().filter(|p| p.x >= c).collect::<Vec<_>>())) };
     let (wrist, elbow, sh) = if tip.y > 0.7 * h {
-        // T-pose (arms out level): slabs across the arm along the line from a usual shoulder to the fingertips
         let sh = Vec3::new(0.105 * h, 0.815 * h, 0.0); let (dir, len) = ((tip - sh).normalize_or_zero(), (tip - sh).length());
         let slab = |t: f32| { let s: Vec<Vec3> = v.iter().copied().filter(|p| p.x > 0.09 * h && ((*p - sh).dot(dir) - t).abs() < 0.01 * h && (*p - (sh + dir * t)).length() < 0.08 * h).collect(); if s.is_empty() { sh + dir * t } else { cen(&s) } };
         (slab(0.755 * len), slab(0.43 * len), sh)
@@ -318,17 +272,12 @@ fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String)
     p[5] = sh; p[6] = elbow; p[7] = wrist; p[11] = hipj; p[12] = knee; p[13] = ankle; let mx = |q: Vec3| Vec3::new(-q.x, q.y, q.z); for (l, r) in [(5, 8), (6, 9), (7, 10), (11, 14), (12, 15), (13, 16)] { p[r] = mx(p[l]); }
     let mut ends = [Vec3::ZERO; 17]; ends[0] = Vec3::new(0.0, 0.47 * h, zc(0.48)); ends[1] = p[2]; ends[2] = p[3]; ends[3] = p[4]; ends[4] = Vec3::new(0.0, h, zc(0.95)); ends[5] = p[6]; ends[6] = p[7]; ends[7] = tip; ends[11] = p[12]; ends[12] = p[13]; ends[13] = toe;
     for (l, r) in [(5, 8), (6, 9), (7, 10), (11, 14), (12, 15), (13, 16)] { ends[r] = mx(ends[l]); }
-    // skin weights: nearest bones by distance to each bone's segment; a side's limbs never take the other side
     let seg = |x: Vec3, a: Vec3, b: Vec3| { let ab = b - a; let t = ((x - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0); (a + ab * t - x).length() };
     let left = [5, 6, 7, 11, 12, 13]; let right = [8, 9, 10, 14, 15, 16]; let e2 = (0.012 * h).powi(2);
     let w: Vec<[(u8, f32); 3]> = v.iter().map(|x| { let mut c: Vec<(u8, f32)> = (0..17).filter(|j| !(x.x > 0.02 * h && right.contains(j)) && !(x.x < -0.02 * h && left.contains(j))).map(|j| { let mut wt = 1.0 / (seg(*x, p[j], ends[j]).powi(2) + e2).powi(2);
-            // the torso stays with the chest: the upper arm only takes skin from the shoulder ball outwards, blended over a few cm
             if j == 5 || j == 8 { let k = ((x.x.abs() - (sh.x - 0.035 * h)) / (0.045 * h)).clamp(0.0, 1.0); wt *= k * k * (3.0 - 2.0 * k) + 1e-4;
-                // and not the side of the ribs under the armpit (the A-pose arm hangs well out from there)
                 if x.y < sh.y - 0.06 * h && x.x.abs() < sh.x + 0.02 * h { wt *= 1e-3; } } (j as u8, wt) }).collect();
         c.sort_by(|a, b| b.1.total_cmp(&a.1)); let s: f32 = c.iter().take(3).map(|q| q.1).sum(); let g = |i: usize| c.get(i).map_or((0, 0.0), |q| (q.0, q.1 / s)); [g(0), g(1), g(2)] }).collect();
-    // smooth the weights over the surface (a few Laplacian passes), so joints bend in soft bands instead of tearing where the nearest
-    // bone flips; each side's limbs still never take the other side's skin
     let w = { let n = v.len(); let mut dense: Vec<[f32; 17]> = w.iter().map(|q| { let mut d = [0.0f32; 17]; for (b, x) in q { d[*b as usize] += *x; } d }).collect();
         let mut nb: Vec<Vec<u32>> = vec![vec![]; n]; for f in &t { for k in 0..3 { let (a, b) = (f[k], f[(k + 1) % 3]); if !nb[a as usize].contains(&b) { nb[a as usize].push(b); } if !nb[b as usize].contains(&a) { nb[b as usize].push(a); } } }
         for _ in 0..10 { let prev = dense.clone(); for i in 0..n { if nb[i].is_empty() { continue; } let mut avg = [0.0f32; 17]; for j in &nb[i] { for b in 0..17 { avg[b] += prev[*j as usize][b]; } } let k = 1.0 / nb[i].len() as f32;
@@ -336,14 +285,12 @@ fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String)
         dense.iter().map(|d| { let mut c: Vec<(u8, f32)> = d.iter().enumerate().map(|(b, x)| (b as u8, *x)).collect(); c.sort_by(|a, b| b.1.total_cmp(&a.1)); let s: f32 = c.iter().take(3).map(|q| q.1).sum::<f32>().max(1e-6); let g = |i: usize| (c[i].0, c[i].1 / s); [g(0), g(1), g(2)] }).collect::<Vec<[(u8, f32); 3]>>() };
     let f3 = |q: Vec3| q.to_array(); Some(Rig { name, v: v.iter().map(|q| f3(*q)).collect(), t, cols, w, p: p.iter().map(|q| f3(*q)).collect(), ends: ends.iter().map(|q| f3(*q)).collect(), rigged: false })
 }
-/// The working figure from a rig: the skeleton posed into the skin's rest pose, normals, and where the sliders push the skin.
 fn build_human(r: &Rig) -> Option<Human> {
     if r.p.len() != 17 || r.ends.len() != 17 || r.w.len() != r.v.len() || r.v.len() < 100 || r.t.iter().any(|f| f.iter().any(|i| *i as usize >= r.v.len())) { return None; }
     let v: Vec<Vec3> = r.v.iter().map(|q| Vec3::from(*q)).collect(); let t = r.t.clone(); let w = r.w.clone(); let cols = (r.cols.len() == t.len()).then(|| r.cols.clone());
     let p: [Vec3; 17] = std::array::from_fn(|j| Vec3::from(r.p[j])); let ends: [Vec3; 17] = std::array::from_fn(|j| Vec3::from(r.ends[j])); let h = v.iter().fold(0.0f32, |m, q| m.max(q.y));
     let band = |v: &[Vec3], y0: f32, y1: f32, f: &dyn Fn(&Vec3) -> bool| -> Vec<Vec3> { v.iter().filter(|p| p.y >= y0 * h && p.y <= y1 * h && f(p)).copied().collect() };
     let mx = |q: Vec3| Vec3::new(-q.x, q.y, q.z); let tw = (p[5].x - 0.02 * h).max(0.05 * h);
-    // the skeleton: limb bones run down their own -y, as on the mannequin, and the bind pose turns them into the mesh's A-pose
     let mut off = [Vec3::ZERO; 17]; let mut q = [Quat::IDENTITY; 17];
     off[0] = p[0]; for j in [1, 2, 3, 4] { off[j] = p[j] - p[j - 1]; } off[5] = p[5] - p[2]; off[8] = p[8] - p[2]; off[11] = p[11] - p[0]; off[14] = p[14] - p[0];
     for (a, b2, c, e) in [(5, 6, 7, 10usize), (8, 9, 10, 7)] { let _ = e; off[b2] = Vec3::new(0.0, -(p[b2] - p[a]).length(), 0.0); off[c] = Vec3::new(0.0, -(p[c] - p[b2]).length(), 0.0);
@@ -352,7 +299,6 @@ fn build_human(r: &Rig) -> Option<Human> {
         q[a] = Quat::from_rotation_arc(-Vec3::Y, (p[b2] - p[a]).normalize_or(-Vec3::Y)); q[b2] = Quat::from_rotation_arc(-Vec3::Y, q[a].inverse() * (p[c] - p[b2]).normalize_or(-Vec3::Y)); q[c] = Quat::from_rotation_arc(Vec3::new(0.0, -0.3, 1.0).normalize_or(-Vec3::Y), (q[a] * q[b2]).inverse() * (ends[c] - p[c]).normalize_or(-Vec3::Y)); }
     let bind = fk_h(&off, Mat4::IDENTITY, |j| q[j], &[Vec3::ONE; 17]); let inv_bind = bind.map(|m| m.inverse());
     let dom = t.iter().map(|f| w[f[0] as usize][0].0).collect(); let n = normals(&v, &t);
-    // where the bust, buttock and groin sliders push the skin out: the most forward / backward points of those regions
     let far = |y0: f32, y1: f32, f: &dyn Fn(&Vec3) -> bool, front: bool| band(&v, y0, y1, f).into_iter().max_by(|a, b| if front { a.z.total_cmp(&b.z) } else { b.z.total_cmp(&a.z) });
     let mut bulges = vec![];
     if let Some(bp) = far(0.68, 0.78, &|q| q.x > 0.025 * h && q.x < tw, true) { for b in [bp, mx(bp)] { bulges.push((0u8, b, 0.055 * h)); } }
@@ -360,29 +306,23 @@ fn build_human(r: &Rig) -> Option<Human> {
     if let Some(cp) = far(0.44, 0.52, &|q| q.x.abs() < 0.025 * h, true) { bulges.push((2u8, cp - Vec3::Z * 0.01 * h - Vec3::Y * 0.005 * h, 0.032 * h)); }
     Some(Human { v, n, t, w, dom, h, off, inv_bind, ends, bulges, cols })
 }
-/// Forward kinematics on a fitted skeleton: a child's offset stretches with its parent's scale.
 fn fk_h(off: &[Vec3; 17], base: Mat4, q: impl Fn(usize) -> Quat, s: &[Vec3; 17]) -> [Mat4; 17] {
     let mut w = [Mat4::IDENTITY; 17]; for j in 0..17 { let (par, ps) = if J[j].0 < 0 { (base, Vec3::ONE) } else { (w[J[j].0 as usize], s[J[j].0 as usize]) }; w[j] = par * Mat4::from_translation(off[j] * ps) * Mat4::from_quat(q(j)); } w
 }
-/// The posed joints, and each bone's skinning matrix (bind pose to posed, with its proportions).
 fn human_mats(p: &Prop, h: &Human) -> ([Mat4; 17], [Mat4; 17]) {
     let s: [Vec3; 17] = std::array::from_fn(|j| kfac(p, j)); let wp = fk_h(&h.off, base_mat(p), |j| jq(p, j), &s); (wp, std::array::from_fn(|j| wp[j] * Mat4::from_scale(s[j]) * h.inv_bind[j]))
 }
-/// The skin, posed: positions and normals.
 fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {
     let (_, m) = human_mats(p, h); let y = &p.body; let amt = [y.bust.clamp(0.0, 3.0) * 0.045, (y.glutes.clamp(0.0, 3.0) - 1.0) * 0.045, y.groin.clamp(0.0, 3.0) * 0.02].map(|a| a * h.h / 1.7);
     let v: Vec<Vec3> = h.v.iter().enumerate().map(|(i, x)| {
         let mut x = *x; for (k, c, r) in &h.bulges { let a = amt[*k as usize]; if a == 0.0 { continue; } let d = x - *c;
             if *k == 2 { let d2 = d.length_squared(); if d2 < 9.0 * r * r { x += h.n[i] * a * (-d2 / (r * r)).exp(); } continue; }
-            // breasts and buttocks: a rounded mound on the front (back) of the body only, fuller underneath, pushed out along a blend
-            // of the skin's normal and straight forward (back), so the ribs and sides stay as they are
             let fwd = if *k == 0 { Vec3::Z } else { -Vec3::Z }; if d.dot(fwd) < -0.6 * r || h.n[i].dot(fwd) < -0.1 { continue; }
             let dy = if (*k == 0) == (d.y > 0.0) { d.y * 0.75 } else { d.y * 1.25 }; let q = (Vec2::new(d.x, dy).length() / r).powi(2); if q > 5.0 { continue; }
             let dir = (h.n[i] * 0.55 + fwd * 0.45 + if *k == 0 { -Vec3::Y * 0.12 } else { Vec3::ZERO }).normalize_or_zero(); x += dir * a * (-q * 1.2).exp(); }
         h.w[i].iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |acc, (b, wt)| acc + m[*b as usize].transform_point3(x) * *wt) }).collect();
     let n = normals(&v, &h.t); (v, n)
 }
-/// Read a character file (through Blender for .fbx / .blend / .dae): its own skeleton if it has one, else a fitted one.
 fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default(); let mut tmp = None; let name = p.file_stem().map_or_else(|| "Figure".into(), |s| s.to_string_lossy().to_string());
     let src = if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
@@ -400,10 +340,8 @@ fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let key = register(&rig).ok_or(NO_FIT)?; Ok((rig, key))
 }
 const NO_FIT: &str = "Couldn't find the arms and legs: a model without a skeleton should stand upright in a T- or A-pose, arms away from the body";
-/// The end of a body part in the world, for dragging it round its joint.
 fn tip_of(p: &Prop, w: &[Mat4; 17], j: usize) -> Vec3 { if p.figure > 0 { if let Some(h) = body_of(p) { return human_mats(p, h).1[j].transform_point3(h.ends[j]); } } w[j].transform_point3(Vec3::from(J[j].2) * 2.0) }
 
-// ---------------------------------------------------------------------------------------------------------------- geometry
 struct T { v: [Vec3; 3], n: [Vec3; 3], c: [f32; 3], id: u32, env: u8 }
 fn unit_sphere() -> &'static [[Vec3; 3]] {
     static S: OnceLock<Vec<[Vec3; 3]>> = OnceLock::new();
@@ -458,7 +396,6 @@ fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mesh>], sel_id
         _ => e.cuboid([-0.25, 0.0, -0.25], [0.25, 0.5, 0.25]),
     }
 }
-/// The set: floor and walls, one-sided (from behind a wall you see through it). env: 1 floor, 2.. walls.
 fn env_tris(sc: &Scene, out: &mut Vec<T>) {
     let (fc, wc) = (rgbf(sc.floor), rgbf(sc.walls));
     let mut q = |a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, env: u8, col: [f32; 3]| { out.push(T { v: [a, b, c], n: [n; 3], c: col, id: 0, env }); out.push(T { v: [a, c, d], n: [n; 3], c: col, id: 0, env }); };
@@ -478,7 +415,6 @@ fn cam_of(v: &View) -> Cam {
 }
 fn sun_dir(sc: &Scene) -> Vec3 { let (y, h) = (sc.sun[0].to_radians(), sc.sun[1].clamp(5.0, 89.0).to_radians()); Vec3::new(y.sin() * h.cos(), h.sin(), y.cos() * h.cos()) }
 
-/// A depth map seen from the sun, for the shadows the props cast.
 struct Smap { sx: Vec3, sy: Vec3, l: Vec3, lo: Vec2, k: f32, n: usize, d: Vec<f32> }
 impl Smap {
     fn new(tris: &[T], l: Vec3) -> Option<Smap> {
@@ -492,7 +428,6 @@ impl Smap {
                 if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 { continue; } let zz = w0 * z[0] + w1 * z[1] + w2 * z[2]; let i = y * n + x; if zz > d[i] { d[i] = zz; } } } }
         Some(Smap { sx, sy, l, lo, k, n, d })
     }
-    /// How much of the sun reaches `p` (0..1), softened over nine texels.
     fn lit(&self, p: Vec3) -> f32 {
         let q = (Vec2::new(p.dot(self.sx), p.dot(self.sy)) - self.lo) * self.k; let z = p.dot(self.l) + 0.03; let mut sum = 0.0;
         for dy in -1..=1 { for dx in -1..=1 { let (x, y) = (q.x as i32 + dx * 2, q.y as i32 + dy * 2); let lit = x < 0 || y < 0 || x >= self.n as i32 || y >= self.n as i32 || self.d[y as usize * self.n + x as usize] <= z; sum += lit as i32 as f32; } }
@@ -500,7 +435,6 @@ impl Smap {
     }
 }
 
-/// Render a scene: `w` x `h` RGBA and, per pixel, which prop part it shows ((prop + 1) << 5 | joint + 1; 0 = none).
 fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usize>, sel_id: u32) -> (Vec<u8>, Vec<u32>) {
     let cam = cam_of(&sc.view); let aspect = w as f32 / h as f32; let line = sc.style == 1; let mut tris = vec![]; env_tris(sc, &mut tris);
     for (i, p) in sc.props.iter().enumerate() { prop_tris(&mut tris, p, i, meshes, sel_id); }
@@ -509,7 +443,6 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
     let mut zbuf = vec![f32::MAX; w * h]; let mut out = vec![bg; w * h]; let mut ids = vec![0u32; w * h]; let mut surf = vec![0u32; w * h]; let mut nbuf = vec![Vec3::ZERO; w * h];
     let px_k = 1.0 / (cam.f * h as f32 * 0.5);
     let shade = |p: Vec3, n: Vec3, t: &T, z: f32| -> [f32; 3] {
-        // the grid: 50 cm lines, darker every metre, about a pixel wide at any distance
         let mut g = 1.0f32; if sc.grid && t.env > 0 { let pw = z * px_k * 0.8; let on = |v: f32, s: f32| { let r = v / s; (r - r.round()).abs() * s < pw };
             let (a, b) = match t.env { 1 => (p.x, p.z), 2 | 4 => (p.x, p.y), _ => (p.z, p.y) }; let fade = |s: f32| (1.0 - (pw / s - 0.03) / 0.06).clamp(0.0, 1.0) * (1.0 - (z - 9.0) / 9.0).clamp(0.0, 1.0); if on(a, 1.0) || on(b, 1.0) { g = 1.0 - (1.0 - if line { 0.62 } else { 0.68 }) * fade(1.0); } else if on(a, 0.5) || on(b, 0.5) { g = 1.0 - (1.0 - if line { 0.82 } else { 0.84 }) * fade(0.5); } }
         if line { return [g; 3]; }
@@ -520,7 +453,6 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
     for t in &tris {
         if t.env > 0 && (cam.eye - t.v[0]).dot(t.n[0]) < 0.0 { continue; }
         let vs: Vec<(Vec3, usize)> = (0..3).map(|i| (cam.view(t.v[i]), i)).collect();
-        // clip to the near plane; keep barycentric weights to carry world position and normal
         let mut poly: Vec<(Vec3, Vec3)> = vec![]; let bw = [Vec3::X, Vec3::Y, Vec3::Z];
         for i in 0..3 { let (a, b) = (vs[i], vs[(i + 1) % 3]); if a.0.z >= near { poly.push((a.0, bw[a.1])); } if (a.0.z >= near) != (b.0.z >= near) { let k = (near - a.0.z) / (b.0.z - a.0.z); poly.push((a.0 + (b.0 - a.0) * k, bw[a.1] + (bw[b.1] - bw[a.1]) * k)); } }
         if poly.len() < 3 { continue; }
@@ -549,13 +481,11 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
     (px, ids)
 }
 
-// ---------------------------------------------------------------------------------------------------------------- the tab
 #[derive(Clone, Copy, PartialEq)] enum Carry { Prop(u8), Mesh(usize), Figure(u8), Custom(usize) }
 #[derive(Clone, Copy, PartialEq)] enum Drag { GMove(usize, Vec3), GTurn(usize, Option<usize>, Vec3, f32), Move(usize, Vec2), Lift(usize), Turn(usize), Joint(usize, usize), Twist(usize, usize), Reach(usize, usize, Vec3), Orbit(Vec3), Pan }
-pub struct Pose { /** 0 move arrows, 1 turn rings, 2 none */ gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
-    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>), /** inspector tab for a figure: 0 pose, 1 body, 2 place */ insp: u8 }
+pub struct Pose {  gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
+    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>),  insp: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pose::fresh()) }
-/// The document without the cameras: moving round is not an undo step.
 fn still(d: &Doc) -> Doc { let mut d = d.clone(); for s in &mut d.scenes { s.view = View::default(); } d }
 impl Pose {
     fn fresh() -> Pose { Pose { gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None), insp: 0 } }
@@ -563,12 +493,10 @@ impl Pose {
     fn sc(&self) -> &Scene { &self.doc.scenes[self.cur()] }
     fn sc_mut(&mut self) -> &mut Scene { let c = self.cur(); &mut self.doc.scenes[c] }
     fn label(&self, p: &Prop) -> String { match p.mesh { Some(m) => self.meshes.get(m).map_or_else(|| "Missing mesh".into(), |m| m.name.clone()), None if is_mann(p) && p.figure == 9 => self.figures.iter().find(|f| f.0 == p.custom).map_or_else(|| "Missing figure".into(), |f| f.1.name.clone()), None if is_mann(p) => FIGS[p.figure as usize % FIGS.len()].into(), None => PROPS[p.kind as usize % PROPS.len()].into() } }
-    /// Where a new prop goes: on the floor where the middle of the view looks, or a little in front of the camera.
     fn spot(&self) -> Vec3 { let c = cam_of(&self.sc().view); if c.fwd.y < -0.05 { let t = -c.eye.y / c.fwd.y; if t < 8.0 { return c.eye + c.fwd * t; } } let p = c.eye + Vec3::new(c.fwd.x, 0.0, c.fwd.z).normalize_or_zero() * 2.5; Vec3::new(p.x, 0.0, p.z) }
     fn add(&mut self, c: Carry, at: Vec3) {
         let p = match c { Carry::Custom(k) => { let Some((key, _)) = self.figures.get(k) else { return }; let mut p = mannequin(at.x, at.z); p.figure = 9; p.custom = *key; p.color = [255, 255, 255]; p.height = natural(&p); p.pos[1] = 0.0; apply_preset(&mut p, 0); let lo = lowest(&p); p.pos[1] -= lo; p }
             Carry::Figure(f) => figure_prop(f, at.x, at.z), Carry::Prop(0) => mannequin(at.x, at.z), Carry::Prop(k) => Prop { kind: k, pos: [at.x, 0.0, at.z], ..Prop::default() }, Carry::Mesh(m) => Prop { kind: 1, mesh: Some(m), pos: [at.x, 0.0, at.z], color: [255, 255, 255], ..Prop::default() } };
-        // face the camera
         let cam = cam_of(&self.sc().view); let mut p = p; p.rot[0] = (-cam.fwd.x).atan2(-cam.fwd.z).to_degrees() + 180.0; p.rot[0] = (p.rot[0] / 15.0).round() * 15.0;
         let s = self.sc_mut(); s.props.push(p); self.sel = Some(s.props.len() - 1); self.joint = None;
     }
@@ -603,7 +531,6 @@ impl Pose {
     }
     fn fix_sel(&mut self) { let n = self.sc().props.len(); self.sel = self.sel.filter(|k| *k < n); if self.sel.is_none() { self.joint = None; } }
 
-    /// Left column (Magic Poser / Clip Studio): what is in this scene (click to pick), then what can be added.
     fn library(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         theme::section(ui, "In this scene"); let mut pick = None;
         let n = self.sc().props.len(); if n == 0 { ui.label(egui::RichText::new("Nothing yet: add a figure below").small().color(theme::BONE3)); }
@@ -640,7 +567,6 @@ impl Pose {
             if resp.drag_started() { self.carry = Some(Carry::Mesh(i)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Mesh(i), at); } }
     }
 
-    /// Right column: the picked figure (Pose / Body / Place tabs, like DesignDoll) or prop, or the scene when nothing is picked.
     fn props_panel(&mut self, ui: &mut egui::Ui) {
         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
         let dv = |ui: &mut egui::Ui, v: &mut f32, sp: f64, suf: &str| { ui.add(theme::drag_value(v).speed(sp).suffix(suf.to_string()).max_decimals(2)); };
@@ -688,7 +614,6 @@ impl Pose {
                     ui.label(egui::RichText::new("In the view: drag slides it on the floor, Shift+drag raises it, Ctrl+drag turns it").small().color(theme::BONE3));
                 }
                 if let Some(i) = preset_i { apply_preset(p, i); }
-                // longer or shorter legs keep the feet where they were
                 if mann && (p.body != lb.0 || p.height != lb.1) && lb.2 == Some(k) { let lo = lowest(p); if lo.abs() < 0.3 { p.pos[1] -= lo; } }
                 let p = &self.doc.scenes[self.cur()].props[k]; self.last_body = (p.body.clone(), p.height, Some(k));
                 if let Some(j) = pick_joint { self.joint = Some(j); } self.todo.extend(todo); if mann { self.insp = insp; }
@@ -721,7 +646,6 @@ impl Tab for Pose {
             Ok(Err(e)) => { self.pending = None; notify(Level::Error, e); } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None, Err(_) => {} } }
         if let Some(p) = fd::take("pose_mesh") { match rooms::mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); if self.doc.scenes.is_empty() { self.doc.scenes.push(Scene::new(0)); } self.fix_sel();
-        // top bar: scene switcher and what the view shows on the left; Render (the one ember button) on the right
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect(); let cur = self.cur(); let nsc = names.len();
         let (mut gizmo, mut style, mut guides, mut size, mut guides_file, mut speed) = (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file, self.speed);
         let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
@@ -768,12 +692,10 @@ impl Tab for Pose {
             let cam = cam_of(&self.sc().view); let painter = ui.painter_at(rect);
             if self.sc().guides { for (a, b, c) in rooms::guides_cam(&cam, rect.width(), rect.height()) { painter.line_segment([rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])], egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))); } }
             let to_screen = |p: Vec3| -> Option<egui::Pos2> { let v = cam.view(p); (v.z > 0.05).then(|| pos2(rect.left() + (v.x / v.z * cam.f / aspect * 0.5 + 0.5) * rect.width(), rect.top() + (0.5 - v.y / v.z * cam.f * 0.5) * rect.height())) };
-            // the joints of the picked mannequin, always on top so hidden ones can be grabbed too
             let mut dots: Vec<(usize, egui::Pos2)> = vec![];
             if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k)).filter(|p| is_mann(p)) { let w = fk(p);
                 for j in 0..17 { let at = if j == 4 { w[4].transform_point3(Vec3::new(0.0, 0.1, 0.0)) } else { joint_pos(&w, j) }; if let Some(q) = to_screen(at) { dots.push((j, q)); } }
                 for (j, q) in &dots { let on = self.joint == Some(*j); painter.circle(*q, if on { 6.0 } else if ENDS.contains(j) { 5.0 } else { 4.0 }, if on { theme::EMBER_HI } else if ENDS.contains(j) { Color32::from_rgb(120, 190, 230) } else { theme::BONE }, egui::Stroke::new(1.5, theme::INK0)); } }
-            // the gizmo: three arrows (move) or rings (turn) on the picked thing, red x, green y, blue z; a picked joint gets rings in its own frame
             let gframe = |s: &Pose| -> Option<(usize, Option<usize>, Vec3, [Vec3; 3])> { let si = s.sel?; let p = s.sc().props.get(si)?; if s.gizmo > 1 { return None; }
                 if s.gizmo == 1 && is_mann(p) { if let Some(j) = s.joint.filter(|j| *j > 0) { let w = fk(p); let r = w[j].to_scale_rotation_translation().1; return Some((si, Some(j), joint_pos(&w, j), [r * Vec3::X, r * Vec3::Y, r * Vec3::Z])); } }
                 Some((si, None, Vec3::from(p.pos) + Vec3::Y * 0.02, [Vec3::X, Vec3::Y, Vec3::Z])) };
@@ -798,7 +720,6 @@ impl Tab for Pose {
             let ray_y = |q: egui::Pos2, y: f32| -> Option<Vec3> { let d = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect); ((d.y.abs() > 1e-3) && ((y - cam.eye.y) / d.y) > 0.0).then(|| cam.eye + d * ((y - cam.eye.y) / d.y)) };
             let per_pt = |p: Vec3| cam.view(p).z.max(0.05) / (cam.f * rect.height() * 0.5);
             let (mods, dt) = ctx.input(|i| (i.modifiers, i.stable_dt.min(0.1)));
-            // fly: hold the right button to look round, WASD to move, Q / E down and up, Shift faster
             if resp.hovered() && ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary)) { self.flying = true; }
             if self.flying { if !ctx.input(|i| i.pointer.secondary_down()) { self.flying = false; } else {
                 let (d, keys, sc) = ctx.input(|i| { use egui::Key; (i.pointer.delta(), [Key::W, Key::S, Key::A, Key::D, Key::Q, Key::E].map(|k| i.key_down(k)), i.smooth_scroll_delta.y) });
@@ -853,7 +774,6 @@ impl Tab for Pose {
             if i.key_pressed(Key::M) { self.todo.push("mirror"); } if i.key_pressed(Key::F) { self.todo.push("frame"); } if i.key_pressed(Key::Home) { self.todo.push("home"); }
             if i.key_pressed(Key::Escape) { if self.joint.is_some_and(|j| j > 0) { self.joint = None; } else { self.sel = None; self.joint = None; } } }); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
-        // one undo step per finished change (a whole drag counts once); camera moves are not steps
         if !ctx.input(|i| i.pointer.any_down()) && still(&self.doc) != still(&self.last) { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
@@ -875,25 +795,17 @@ mod tests {
     use super::*;
     #[test] fn stage_renders_poses_and_reaches() {
         let sc = Scene::new(0); let (px, ids) = render(&sc, &[], 320, 200, None, 0); assert_eq!(px.len(), 320 * 200 * 4); assert!(ids.iter().any(|i| *i >> 5 == 1), "mannequin not visible");
-        // standing on the floor, about 1.75 m tall
         let wood = mannequin(0.0, 0.0); let m = &wood; assert!(lowest(m).abs() < 1e-3); let w = fk(m); let top = w[4].transform_point3(Vec3::new(0.0, 0.21, 0.012)).y; assert!((1.65..1.85).contains(&top), "{top}");
-        // the hand reaches a point in front of the chest
         let mut p = m.clone(); let target = Vec3::new(0.15, 1.3, 0.35); reach(&mut p, 7, target); let w = fk(&p); assert!((joint_pos(&w, 7) - target).length() < 0.02, "{:?}", joint_pos(&w, 7));
-        // sitting keeps the feet on the floor, so the seat is chair height
         let mut s = m.clone(); apply_preset(&mut s, 6); let w = fk(&s); let hip = joint_pos(&w, 0).y; assert!((0.4..0.65).contains(&hip), "{hip}"); assert!(lowest(&s).abs() < 0.01);
-        // mirroring twice gives the pose back
         let mut a = m.clone(); apply_preset(&mut a, 4); let b = a.pose.clone(); mirror(&mut a); assert_ne!(a.pose, b); mirror(&mut a); assert_eq!(a.pose, b);
-        // a joint follows a drag: the forearm tip moves where it's pulled
         let mut f = m.clone(); let w = fk(&f); let o = joint_pos(&w, 6); let tip = w[6].transform_point3(Vec3::new(0.0, -0.26, 0.0)); aim(&mut f, 6, tip - o, Vec3::new(0.0, 0.0, 1.0)); let w = fk(&f); let t2 = w[6].transform_point3(Vec3::new(0.0, -0.26, 0.0)); assert!((t2 - o).normalize().z > 0.99);
-        // line art and every set render; props render
         for set in 0..4 { let mut s = Scene::new(set); s.style = 1; for k in 1..12 { s.props.push(Prop { kind: k, pos: [k as f32 * 0.3 - 1.5, 0.0, -1.0], ..Prop::default() }); } let (px, _) = render(&s, &[], 160, 100, Some(0), 33); assert!(px.chunks(4).all(|c| c[0] == c[1] && c[1] == c[2] || c[0] == 255 && c[1] == 166)); }
     }
     #[test] fn human_bodies_load_pose_and_reach() {
         for f in 1..5u8 { let h = human(f).expect("body loads"); assert!(h.v.len() > 5000 && (1.5..1.9).contains(&h.h), "{f}: {} {}", h.v.len(), h.h);
-            // weights add up and the stand pose keeps it on the floor and upright
             assert!(h.w.iter().all(|w| (w.iter().map(|q| q.1).sum::<f32>() - 1.0).abs() < 1e-3));
             let p = figure_prop(f, 0.0, 0.0); assert!(lowest(&p).abs() < 0.01); let (v, _) = skin(&p, h); let top = v.iter().fold(f32::MIN, |m, q| m.max(q.y)); assert!((top - h.h).abs() < 0.08, "{f}: top {top}");
-            // standing, the hands hang by the thighs (not out in the A-pose)
             let w = fk(&p); assert!(joint_pos(&w, 7).x.abs() < 0.3 * h.h, "{f}: wrist {:?}", joint_pos(&w, 7));
             let mut r = p.clone(); let target = joint_pos(&w, 2) + Vec3::new(0.1, 0.1, 0.35); reach(&mut r, 7, target); assert!((joint_pos(&fk(&r), 7) - target).length() < 0.03);
             let sc = Scene { props: vec![p], ..Scene::new(0) }; let (_, ids) = render(&sc, &[], 200, 260, None, 0); assert!(ids.iter().any(|i| *i >> 5 == 1)); }

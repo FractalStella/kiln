@@ -1,19 +1,15 @@
-//! Level problem list (Hammer's Check for Problems / TrenchBroom's issue browser): no player spawn, a spawn in a wall or over nothing,
-//! nothing to collide with, missing textures, flickering overlapping faces, flat faces, uncut hole shapes, and leaks (the play area
-//! open to the outside, shown as a red line from the spawn to the gap). Click a problem to select it and fly the view there.
 use super::*;
 use super::play::{closest_on_tri, collision_tris, Tris};
 
 #[derive(Clone)]
-pub struct Problem { /** 0 note, 1 warning, 2 error */ pub level: u8, pub msg: String, pub obj: Option<ObjId>, pub at: Option<Vec3> }
+pub struct Problem {  pub level: u8, pub msg: String, pub obj: Option<ObjId>, pub at: Option<Vec3> }
 #[derive(Default)]
-pub struct Checker { pub open: bool, pub items: Vec<Problem>, pub leak: Vec<Vec3>, pub ran: bool, /** outdoor level: open to the sky on purpose, so no leak check */ pub outdoor: bool }
+pub struct Checker { pub open: bool, pub items: Vec<Problem>, pub leak: Vec<Vec3>, pub ran: bool,  pub outdoor: bool }
 
 pub fn run(scene: &BuildScene, shared: &Shared, outdoor: bool) -> (Vec<Problem>, Vec<Vec3>) {
     let mut out = vec![]; let mut leak = vec![]; let w = scene.world_matrices(); let vis = scene.effective_visible();
     let meshes: Vec<usize> = scene.objects.iter().enumerate().filter(|(i, o)| o.is_mesh() && vis[*i] && !o.mesh.faces.is_empty() && !o.cutter && !o.reference && o.sprite.is_none() && o.fog.is_none()).map(|(i, _)| i).collect();
     let p = |level: u8, msg: String, obj: Option<ObjId>, at: Option<Vec3>| Problem { level, msg, obj, at };
-    // spawn
     let spawns: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, _)| i).collect();
     let (tris, any_col) = collision_tris(scene); let tris = Tris::new(tris);
     if spawns.is_empty() { out.push(p(2, "No player spawn: drag Spawn from the Shapes shelf to where the player starts".into(), None, None)); }
@@ -24,7 +20,6 @@ pub fn run(scene: &BuildScene, shared: &Shared, outdoor: bool) -> (Vec<Problem>,
         match tris.ray(at + Vec3::Y * 0.3, Vec3::NEG_Y, 30.0) { None => out.push(p(2, format!("{} has no floor under it", o.name), Some(o.id), Some(at))), Some(d) if d > 3.0 => out.push(p(1, format!("{} is {:.1} m above the floor", o.name, d - 0.3), Some(o.id), Some(at))), _ => {} }
         let inside = [0.4f32, 0.9, 1.4].iter().any(|h| { let c = at + Vec3::Y * *h; tris.near(c - Vec3::splat(0.3), c + Vec3::splat(0.3)).iter().any(|&k| closest_on_tri(c, &tris.t[k as usize]).distance(c) < 0.25) });
         if inside { out.push(p(2, format!("{} is inside a wall or too close to one", o.name), Some(o.id), Some(at))); } }
-    // materials and faces
     let (mut no_tex, mut gone) = (0usize, HashSet::new()); let mut flat: Vec<(ObjId, Vec3)> = vec![];
     for &i in &meshes { let o = &scene.objects[i];
         for f in &o.mesh.faces { match f.m.and_then(|m| scene.mat(m)) { None => no_tex += 1, Some(m) => if let Some(t) = m.tex { if shared.texture(t).is_none() { gone.insert(m.id); } } }
@@ -32,9 +27,7 @@ pub fn run(scene: &BuildScene, shared: &Shared, outdoor: bool) -> (Vec<Problem>,
     if no_tex > 0 { out.push(p(0, crate::pl(format!("{no_tex} face(s) have no texture (they show the default grey)")), None, None)); }
     for m in gone { let name = scene.mat(m).map(|m| m.name.clone()).unwrap_or_default(); out.push(p(1, format!("Texture of material {name} is missing (deleted from the library?)"), None, None)); }
     for (id, at) in flat { out.push(p(1, format!("{}: a face with no area (collapsed); it can break colliders", scene.obj(id).map(|o| o.name.as_str()).unwrap_or("?")), Some(id), Some(at))); }
-    // uncut hole shapes
     for o in scene.objects.iter().filter(|o| o.cutter) { out.push(p(1, format!("{} is a hole shape that was never cut (select it, Enter cuts)", o.name), Some(o.id), Some(scene.world_of(o.id).transform_point3(Vec3::ZERO)))); }
-    // overlapping coplanar faces from different brushes: same plane, same facing, overlapping polygons (z-fighting)
     { let mut planes: HashMap<(i32, i32, i32, i32), Vec<(usize, usize, Vec<Vec3>, Vec3)>> = HashMap::new();
         for &i in &meshes { let o = &scene.objects[i]; let nt = w[i].inverse().transpose();
             for (fi, f) in o.mesh.faces.iter().enumerate() { if f.v.len() < 3 { continue; } let n = nt.transform_vector3(o.mesh.face_normal(f)).normalize_or_zero(); if n == Vec3::ZERO { continue; }
@@ -45,13 +38,11 @@ pub fn run(scene: &BuildScene, shared: &Shared, outdoor: bool) -> (Vec<Problem>,
             for a in 0..faces.len() { for b in a + 1..faces.len() { let (fa, fb) = (&faces[a], &faces[b]); if fa.0 == fb.0 || pairs.contains(&(fa.0.min(fb.0), fa.0.max(fb.0))) { continue; }
                 if overlap(&fa.2, &fb.2, fa.3) { pairs.insert((fa.0.min(fb.0), fa.0.max(fb.0))); if shown < 30 { shown += 1; let c = fa.2.iter().copied().sum::<Vec3>() / fa.2.len() as f32;
                     out.push(p(1, format!("{} and {} have faces on top of each other: they will flicker in the game", scene.objects[fa.0].name, scene.objects[fb.0].name), Some(scene.objects[fa.0].id), Some(c))); } } } } } }
-    // leak: flood the empty space from the spawn; reaching the edge of the level's box means there is a way out
     if !outdoor { if let (Some(&si), false) = (spawns.first(), tris.t.is_empty()) { let s = w[si].transform_point3(Vec3::ZERO) + Vec3::Y * 0.9;
         if let Some(path) = leak_path(&tris.t, s) { let at = path.last().copied(); leak = path; out.push(p(2, "Leak: the play area is open to the outside (follow the red line from the spawn to the gap). Tick Outdoor level if that is on purpose".into(), None, at)); } } }
     out.sort_by_key(|x| std::cmp::Reverse(x.level)); (out, leak)
 }
 
-/// Do two convex-ish polygons on the same plane overlap with some area? (separating axes in the plane, small margin so touching edges do not count)
 fn overlap(a: &[Vec3], b: &[Vec3], n: Vec3) -> bool {
     let u = n.any_orthonormal_vector(); let v = n.cross(u); let pa: Vec<Vec2> = a.iter().map(|p| Vec2::new(p.dot(u), p.dot(v))).collect(); let pb: Vec<Vec2> = b.iter().map(|p| Vec2::new(p.dot(u), p.dot(v))).collect();
     for poly in [&pa, &pb] { for k in 0..poly.len() { let e = poly[(k + 1) % poly.len()] - poly[k]; let ax = Vec2::new(-e.y, e.x).normalize_or_zero(); if ax == Vec2::ZERO { continue; }
@@ -60,7 +51,6 @@ fn overlap(a: &[Vec3], b: &[Vec3], n: Vec3) -> bool {
     true
 }
 
-/// Voxel flood from `start` through empty cells. Some(path to the box edge) when it gets out.
 pub fn leak_path(tris: &[[Vec3; 3]], start: Vec3) -> Option<Vec<Vec3>> {
     let (mut mn, mut mx) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)); for t in tris { for p in t { mn = mn.min(*p); mx = mx.max(*p); } }
     let ext = (mx - mn).max_element().max(1.0); let cell = (ext / 160.0).max(0.2); mn -= Vec3::splat(cell * 2.0); mx += Vec3::splat(cell * 2.0);
@@ -75,7 +65,6 @@ pub fn leak_path(tris: &[[Vec3; 3]], start: Vec3) -> Option<Vec<Vec3>> {
     while let Some(i) = q.pop_front() { let (x, y, z) = at(i);
         if x == 0 || y == 0 || z == 0 || x == nx - 1 || y == ny - 1 || z == nz - 1 {
             let mut path = vec![]; let mut c = i; loop { let (a, b, d) = at(c); path.push(mn + (Vec3::new(a as f32, b as f32, d as f32) + 0.5) * cell); if c == si { break; } c = prev[c] as usize; } path.reverse();
-            // keep it light: every few cells
             let k = (path.len() / 60).max(1); let mut out: Vec<Vec3> = path.iter().step_by(k).copied().collect(); if out.last() != path.last() { out.push(*path.last().unwrap()); } return Some(out); }
         for (dx, dy, dz) in [(1i32, 0i32, 0i32), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] { let (a, b, d) = (x as i32 + dx, y as i32 + dy, z as i32 + dz); let j = idx(a as usize, b as usize, d as usize); if !solid[j] && prev[j] == u32::MAX { prev[j] = i as u32; q.push_back(j); } } }
     None
@@ -85,7 +74,6 @@ impl BuildTab {
     pub(super) fn run_checks(&mut self, scene: &BuildScene, shared: &Shared) {
         let (items, leak) = run(scene, shared, self.lv.check.outdoor || scene.objects.iter().any(|o| o.props.get("outdoor").is_some())); self.lv.check.items = items; self.lv.check.leak = leak; self.lv.check.ran = true;
     }
-    /// The Problems window.
     pub(super) fn checker_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         if !self.lv.check.open { return; } let mut open = true; let mut go: Option<Problem> = None; let mut rerun = false;
         egui::Window::new("Problems").open(&mut open).default_size([420.0, 320.0]).resizable(true).show(ctx, |ui| {

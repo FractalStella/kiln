@@ -1,15 +1,11 @@
-//! Clip Studio Paint (.clip): "CSFCHUNK" container -> CHNKSQLi (an SQLite db describing layers) + CHNKExta (zlib pixel tiles).
-//! Colour tiles are 256x256 of [alpha plane | BGRX plane]; masks are 1 byte/pixel; tiles never stored take the offscreen's InitColor.
 use crate::model::*;
 use anyhow::{anyhow, bail, Context, Result};
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags};
 use std::{collections::HashMap, io::Read, path::Path, sync::Arc};
 
-// every read is bounds-checked: a truncated / hostile file yields None / an error, never a panic
 fn be32(b: &[u8], o: usize) -> Option<u32> { Some(u32::from_be_bytes(b.get(o..o.checked_add(4)?)?.try_into().ok()?)) }
 fn be64(b: &[u8], o: usize) -> Option<u64> { Some(u64::from_be_bytes(b.get(o..o.checked_add(8)?)?.try_into().ok()?)) }
-/// Largest pixel count we are willing to allocate for one layer / mask.
 const MAX_PIXELS: usize = 1 << 28;
 
 #[derive(Clone)]
@@ -23,7 +19,6 @@ fn find16(a: &[u8], s: &str) -> Option<usize> {
     a.windows(pat.len()).position(|w| w == &pat[..]).map(|i| i + pat.len())
 }
 
-/// Clip Studio's composite-mode list, in menu order -> Kiln blend (+ whether it is exact)
 fn blend_of(id: i64) -> (Blend, bool) {
     use Blend::*;
     match id {
@@ -47,7 +42,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         pos = end;
     }
     let sql = sql.ok_or_else(|| anyhow!("no layer database"))?;
-    // rusqlite opens files; the database is small, so go through a private temp file
     let tmp = std::env::temp_dir().join(format!("kiln-clip-{}-{}.db", std::process::id(), buf.len()));
     std::fs::write(&tmp, buf.get(sql).ok_or_else(|| anyhow!("layer database out of range"))?)?;
     let r = (|| -> Result<ImpDoc> {
@@ -85,7 +79,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                 let b = p.checked_add(8)?.checked_add(nm * 2)?;
                 let (idx, bw, bh, has) = (be32(&buf, b)? as usize, be32(&buf, b + 8)? as usize, be32(&buf, b + 12)? as usize, be32(&buf, b + 16)?);
                 if has != 0 {
-                    // tiles are at most 256x256; anything else is corrupt (and would size a huge allocation)
                     if bw == 0 || bh == 0 || bw > 256 || bh > 256 { return None; }
                     let zl = u32::from_le_bytes(buf.get(b + 24..b + 28)?.try_into().ok()?) as usize; let zend = (b + 28).checked_add(zl)?; if zend > buf.len() { return None; }
                     tiles.push(Tile { idx, bw, bh, z: b + 28..zend });
@@ -106,7 +99,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             let _ = o.eo;
             Some(Arc::new(Mask { x: 0, y: 0, w: o.w as u32, h: o.h as u32, a, init: o.init }))
         };
-        // -> (rgba, x, y, w, h) cropped to the tile bounding box
         let decode_color = |mip: i64| -> Option<(Vec<u8>, i32, i32, u32, u32)> {
             let o = offscreen(mip)?; if o.tiles.is_empty() { return None; }
             let (mut minx, mut miny, mut maxx, mut maxy) = (usize::MAX, usize::MAX, 0usize, 0usize);
@@ -114,7 +106,6 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             let (cx0, cy0) = (minx * 256, miny * 256);
             let (cw, chh) = (((maxx + 1) * 256).min(o.w).saturating_sub(cx0), ((maxy + 1) * 256).min(o.h).saturating_sub(cy0));
             if cw == 0 || chh == 0 || cw.checked_mul(chh).is_none_or(|n| n > MAX_PIXELS) { return None; }
-            // decode + swizzle each tile on its own thread: [alpha n][B G R X n*4] -> RGBA
             let tiles: Vec<(usize, Vec<u8>)> = o.tiles.par_iter().filter_map(|t| {
                 let n = t.bw * t.bh; let raw = inflate(&buf[t.z.clone()], n * 5)?; if raw.len() != n * 5 { return None; }
                 let (a, c) = raw.split_at(n); let mut out = vec![0u8; n * 4];
@@ -144,10 +135,8 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     if (hidden && !opts.hidden) || r.first_child == 0 || depth > 64 { base = None; continue; }
                     let mut sub = masks.to_vec(); if let Some(m) = own_mask { sub.push(m); }
                     let kids = walk(r.first_child, hidden, &sub, depth + 1, layers, opts, notes, decode_mask, decode_color);
-                    // a layer clipped to this folder takes the folder's combined coverage as its clip
                     let next_clipped = opts.clip && layers.get(&r.next).is_some_and(|n| n.clip != 0 && n.folder & 1 == 0);
                     let clip_node = if next_clipped { super::groupclip::union_alpha(&kids, &r.name) } else { None };
-                    // composite 30 is Clip Studio's "pass through" (flat); every other folder mode isolates the folder and blends it as a whole
                     let through = r.comp == 30; let (gb, exact) = if through { (Blend::Normal, true) } else { blend_of(r.comp) };
                     if !exact { notes.push(format!("{}: folder blend mode {} approximated", r.name, r.comp)); }
                     if !kids.is_empty() { out.push(ImpNode::Group { name: r.name.clone(), opacity: op, hidden: r.vis & 1 == 0, blend: gb, isolated: !through, children: kids }); }

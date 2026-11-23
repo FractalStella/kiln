@@ -1,17 +1,9 @@
-//! Microphone capture for the STUDIO (also used by the DAW's "record to track"). One input stream lives on its own thread (cpal streams are not
-//! Send everywhere); the audio callback only pushes raw samples into a lock-free ring. A second thread drains it every few ms, picks / mixes the
-//! input channel, applies the input gain, keeps the level meter and - while recording - appends to the take, so a recording keeps going while you
-//! look at another tab. Nothing is ever sent to the speakers (no monitoring latency / feedback).
-//! Every input buffer is stamped with when it was captured (`sfx::now_ns` minus the driver's reported capture delay), so a take knows the
-//! moment its first sample hit the microphone - the DAW uses that to line recordings up with the song (latency compensation).
-//! A small input buffer (256 frames) is asked for so the meter reacts quickly; the driver default is used when that is refused.
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::{collections::VecDeque, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering}, mpsc, Arc, Mutex}, time::Duration};
 
 #[derive(Clone, Debug)]
 pub struct Input { pub id: String, pub name: String, pub channels: u16, pub rate: u32 }
 
-/// Every capture device the system offers (id, readable name, default channel count / rate).
 pub fn list_inputs() -> Vec<Input> {
     if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return vec![]; }
     let host = cpal::default_host();
@@ -24,19 +16,14 @@ pub fn list_inputs() -> Vec<Input> {
 
 #[derive(Default)]
 pub struct Shared {
-    /// highest |sample| since the UI last read it (f32 bits; non-negative floats order like their bits, so `fetch_max` works)
     peak: AtomicU32, rms: AtomicU32, pub clipped: AtomicBool, pub recording: AtomicBool, stop: AtomicBool,
-    /// linear input gain (f32 bits)
     gain: AtomicU32, pub take: Mutex<Vec<f32>>, pre: Mutex<VecDeque<f32>>, pre_len: AtomicU32, pub frames: AtomicU64, pub error: Mutex<Option<String>>,
-    /// set by `start`; the drain thread then moves the pre-roll into the take and stamps it
     starting: AtomicBool,
-    /// capture time of the take's first sample (`sfx::now_ns`), valid when `t0_ok`
     t0_ns: AtomicU64, t0_ok: AtomicBool,
 }
 
 pub struct Recorder { pub sh: Arc<Shared>, pub name: String, pub id: String, pub rate: u32, pub channels: u16, pub chan: usize }
 impl Recorder {
-    /// Open a device (`None` / unknown id = the system default). `chan` 0 = mix every channel to mono, n = only channel n.
     pub fn open(dev_id: Option<&str>, chan: usize, gain_db: f32, pre_secs: f32) -> Result<Recorder, String> {
         if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return Err("Audio is turned off".into()); }
         let sh = Arc::new(Shared::default()); sh.gain.store(10f32.powf(gain_db / 20.0).to_bits(), Ordering::Relaxed);
@@ -56,7 +43,6 @@ impl Recorder {
             let _ = tx.send(Ok((id, name, rate, ch)));
             sh2.pre_len.store((pre_secs.max(0.0) * rate as f32) as u32, Ordering::Relaxed);
             let ch = ch as usize; let mut frame = vec![0f32; ch]; let mut fill = 0; let mut mono: Vec<f32> = Vec::with_capacity(4096);
-            // `done` = frames handed on so far (index of the next one); `stamp` = (frame index, capture ns) of the newest input buffer
             let mut done: u64 = 0; let mut stamp: Option<(u64, u64)> = None; let ns_per = 1e9 / rate.max(1) as f64;
             while !sh2.stop.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(4));
@@ -85,17 +71,12 @@ impl Recorder {
     pub fn set_gain_db(&self, db: f32) { self.sh.gain.store(10f32.powf(db / 20.0).to_bits(), Ordering::Relaxed); }
     pub fn set_chan(&self, c: usize) { CHAN.store(c as u32, Ordering::Relaxed); }
     pub fn set_preroll(&self, secs: f32) { self.sh.pre_len.store((secs.max(0.0) * self.rate as f32) as u32, Ordering::Relaxed); }
-    /// Start a take; the pre-roll (audio from just before the key press) is kept at its start.
     pub fn start(&self) { if let Ok(mut t) = self.sh.take.lock() { t.clear(); } self.sh.t0_ok.store(false, Ordering::Relaxed); self.sh.clipped.store(false, Ordering::Relaxed); self.sh.starting.store(true, Ordering::Relaxed); self.sh.recording.store(true, Ordering::Relaxed); }
-    /// When the take's first sample reached the microphone (`sfx::now_ns`); `None` until the first audio after `start` arrived.
     pub fn take_t0_ns(&self) -> Option<u64> { self.sh.t0_ok.load(Ordering::Relaxed).then(|| self.sh.t0_ns.load(Ordering::Relaxed)) }
-    /// Stop and hand over the take.
     pub fn stop(&self) -> Vec<f32> { self.sh.recording.store(false, Ordering::Relaxed); self.sh.starting.store(false, Ordering::Relaxed); self.sh.take.lock().map(|mut t| std::mem::take(&mut *t)).unwrap_or_default() }
     pub fn recording(&self) -> bool { self.sh.recording.load(Ordering::Relaxed) }
     pub fn take_secs(&self) -> f32 { self.sh.take.lock().map_or(0.0, |t| t.len() as f32) / self.rate.max(1) as f32 }
-    /// (peak since last call, current RMS), linear.
     pub fn level(&self) -> (f32, f32) { (f32::from_bits(self.sh.peak.swap(0, Ordering::Relaxed)), f32::from_bits(self.sh.rms.load(Ordering::Relaxed))) }
-    /// The last `n` samples of the running take (live waveform).
     pub fn tail(&self, n: usize) -> Vec<f32> { self.sh.take.lock().map(|t| t[t.len().saturating_sub(n)..].to_vec()).unwrap_or_default() }
     pub fn take_error(&self) -> Option<String> { self.sh.error.lock().ok().and_then(|mut e| e.take()) }
 }
@@ -119,10 +100,8 @@ fn build<T: cpal::SizedSample + Send + 'static>(dev: &cpal::Device, sc: cpal::St
 where f32: cpal::FromSample<T> {
     let ch = sc.channels.max(1) as u64; let mut frames: u64 = 0;
     dev.build_input_stream(sc, move |data: &[T], info: &cpal::InputCallbackInfo| {
-        // when the first frame of this buffer was captured: now minus the delay the driver reports
         let ts = info.timestamp(); let delay = ts.callback.checked_duration_since(ts.capture).map_or(0, |d| d.as_nanos() as u64);
         let _ = stamps.push((frames, crate::sfx::now_ns().saturating_sub(delay)));
-        // frames that do not fit (drain thread stalled) are dropped whole, so the frame count stays true to what was kept
         let n = data.len() as u64 / ch; if prod.slots() < data.len() { return; }
         for &x in data { let _ = prod.push(<f32 as cpal::FromSample<T>>::from_sample_(x)); } frames += n;
     }, on_err, None).map_err(|e| e.to_string())

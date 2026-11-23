@@ -1,15 +1,8 @@
-//! Gameplay entities (TrenchBroom's entity definitions / Hammer's FGD, kept small): point entities (enemy spawn, pickup, checkpoint,
-//! sound, teleport target, relay) and brush entities (trigger, kill zone, teleport, ladder volumes; doors, moving platforms and
-//! buttons that are real brushes). Each is an object with `props["class"]` plus its fields as props; `target` names other entities
-//! (comma separated) so a button opens a door, a trigger starts a sound, and so on. Links are drawn in the view.
-//! Godot: one `KilnEntities` node with `kiln_entities.gd` builds Area3Ds, tweens and sounds from the data when the level starts and
-//! emits `kiln_event(name, source)` for your own scripts. Unity: the same data in the .kiln.json, run by `KilnEntity`.
 use super::*;
 use serde_json::{json, Value};
 
 #[derive(Clone, Copy, PartialEq)] pub enum FK { Text, Num, Bool, Vec3, Target, File }
 pub struct Field { pub key: &'static str, pub label: &'static str, pub kind: FK, pub default: &'static str, pub tip: &'static str }
-/// 0 point (a marker), 1 invisible volume (the brush only gives its box), 2 visible brush that moves or is pressed
 pub struct Class { pub id: &'static str, pub label: &'static str, pub kind: u8, pub tip: &'static str, pub fields: &'static [Field] }
 const fn f(key: &'static str, label: &'static str, kind: FK, default: &'static str, tip: &'static str) -> Field { Field { key, label, kind, default, tip } }
 const TARGET: Field = f("target", "Target", FK::Target, "", "What this sets off: names of other entities, comma separated");
@@ -30,17 +23,14 @@ pub const CLASSES: &[Class] = &[
 ];
 pub fn class(id: &str) -> Option<&'static Class> { CLASSES.iter().find(|c| c.id == id) }
 pub fn class_of(o: &Object) -> Option<&'static Class> { o.props.get("class").and_then(|c| class(c)) }
-/// Invisible volume entity (its mesh is never exported or collided with).
 pub fn is_volume(o: &Object) -> bool { class_of(o).is_some_and(|c| c.kind == 1) }
 fn targets(o: &Object) -> Vec<String> { o.props.get("target").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default() }
 
-/// The see-through orange material trigger volumes are drawn with (made on first use).
 pub fn volume_material(scene: &mut BuildScene, shared: &mut Shared) -> MatId {
     if let Some(m) = scene.materials.iter().find(|m| m.name == "kiln_trigger") { return m.id; }
     let mut px = vec![0u8; 16 * 16 * 4]; for y in 0..16 { for x in 0..16 { let i = (y * 16 + x) * 4; let stripe = (x + y) % 8 < 4; px[i..i + 4].copy_from_slice(&if stripe { [255, 140, 40, 120] } else { [255, 170, 60, 70] }); } }
     let t = shared.add_texture("kiln_trigger", 16, 16, px); let id = scene.new_material("kiln_trigger", Some(t)); if let Some(m) = scene.mat_mut(id) { m.alpha = AlphaMode::Blend; m.unlit = true; m.double_sided = true; } id
 }
-/// Set a class on an object: defaults for its fields; volumes get the trigger look and lose any collider.
 pub fn set_class(scene: &mut BuildScene, shared: &mut Shared, id: ObjId, cls: Option<&str>) {
     let vm = cls.and_then(class).filter(|c| c.kind == 1).map(|_| volume_material(scene, shared));
     let Some(o) = scene.obj_mut(id) else { return };
@@ -50,7 +40,6 @@ pub fn set_class(scene: &mut BuildScene, shared: &mut Shared, id: ObjId, cls: Op
             if let Some(m) = vm { o.collision = Collision::None; if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(m); } } } } }
     scene.touch();
 }
-/// A new point entity at `at`, or a 2 m trigger-style brush for volume classes.
 pub fn add(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, cls: &str, at: &ops::Place) -> Option<ObjId> {
     let c = class(cls)?; let g = scene.grid; let p = [ops::snap(at.x, g, at.snap), at.y, ops::snap(at.z, g, at.snap)];
     let id = if c.kind == 0 { let id = scene.add_object(c.id, ObjKind::Empty); if let Some(o) = scene.obj_mut(id) { o.pos = [p[0], p[1] + 0.5, p[2]]; } id }
@@ -59,7 +48,6 @@ pub fn add(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, cls: &str
 }
 
 impl BuildTab {
-    /// Entity section of the inspector (Level): class, its fields, and target pickers.
     pub(super) fn entity_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx, o: &mut Object) -> (bool, bool) {
         let (mut changed, mut done) = (false, false); let id = o.id;
         if matches!(o.kind, ObjKind::Light | ObjKind::Camera | ObjKind::Bone | ObjKind::Spawn) { return (false, false); }
@@ -92,11 +80,9 @@ impl BuildTab {
         if c.kind == 2 && o.collision == Collision::None { ui.label(egui::RichText::new("Tip: give it a collider (Collider tool) so the player can stand on it or be blocked").small().color(crate::theme::EMBER_HI)); }
         (changed, done)
     }
-    /// A picked sound file lands in the field that asked for it.
     pub(super) fn poll_entity_files(&mut self, scene: &mut BuildScene) {
         if let Some(p) = crate::tabs::fd::take("ent_sound") { if let Some((id, key)) = self.lv.ent_file.take() { if let Some(o) = scene.obj_mut(id) { o.props.insert(key.into(), p.display().to_string()); } self.commit(scene, "entity sound"); } }
     }
-    /// Lines from each entity to what it targets (selected ones always; all of them with Show links on).
     pub(super) fn draw_links(&mut self, scene: &BuildScene) {
         let w = scene.world_matrices(); let by_name: HashMap<&str, usize> = scene.objects.iter().enumerate().map(|(i, o)| (o.name.as_str(), i)).collect();
         let center = |i: usize| { let o = &scene.objects[i]; if o.is_mesh() && !o.mesh.verts.is_empty() { let (a, b) = BuildScene::local_bounds(o); w[i].transform_point3((a + b) * 0.5) } else { w[i].transform_point3(Vec3::ZERO) } };
@@ -105,7 +91,6 @@ impl BuildTab {
     }
 }
 
-/// Entity data for the engines: one record per entity, world transform as basis columns + origin (12 numbers).
 pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, sounds: &mut Vec<(String, Vec<u8>)>) -> Vec<Value> {
     let w = scene.world_matrices(); let vis = scene.effective_visible(); let names = glb::export_names(scene); let mut out = vec![]; let mut used_snd: HashSet<String> = HashSet::new();
     let xf = |m: Mat4| { let c = m.to_cols_array(); json!([c[0], c[1], c[2], c[4], c[5], c[6], c[8], c[9], c[10], c[12], c[13], c[14]]) };
@@ -121,7 +106,6 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
         out.push(r); }
     out
 }
-/// The Godot side: (ext resource lines, node text, files). Empty when the level has no entities.
 pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Option<String>, String, Vec<(String, Vec<u8>)>) {
     if !scene.objects.iter().any(|o| class_of(o).is_some()) { return (None, String::new(), vec![]); }
     let paths = glb::godot_paths(scene); let mut files = vec![];
@@ -132,7 +116,6 @@ pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Option<String>, St
     (Some(format!("[ext_resource type=\"Script\" path=\"{res}/kiln_entities.gd\" id=\"{ext_id}\"]")), format!("\n[node name=\"KilnEntities\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"{ext_id}\")\ndata = \"{data}\"\n"), files)
 }
 
-/// Runtime for Godot 4: builds every entity from `data` when the level starts.
 pub const ENTITIES_GD: &str = r#"extends Node3D
 ## Kiln level entities: triggers, kill zones, teleports, ladders, doors, moving platforms, buttons, pickups, checkpoints,
 ## sounds, enemy spawns and relays, built from `data` (written by Kiln on export) when the level starts.
@@ -148,7 +131,6 @@ var _checkpoint: Variant = null
 var _start: Variant = null
 var _buttons: Array = []
 
-
 func _ready() -> void:
 	var list: Variant = JSON.parse_string(data)
 	if typeof(list) != TYPE_ARRAY:
@@ -163,13 +145,11 @@ func _ready() -> void:
 	if p != null:
 		_start = p.global_position
 
-
 func _player() -> Node3D:
 	var g := get_tree().get_nodes_in_group("player")
 	if g.size() > 0 and g[0] is Node3D:
 		return g[0]
 	return _find_body(get_tree().current_scene)
-
 
 func _find_body(n: Node) -> Node3D:
 	if n == null:
@@ -182,26 +162,21 @@ func _find_body(n: Node) -> Node3D:
 			return r
 	return null
 
-
 func _xf(e: Dictionary) -> Transform3D:
 	var m: Array = e["xf"]
 	return Transform3D(Vector3(m[0], m[1], m[2]), Vector3(m[3], m[4], m[5]), Vector3(m[6], m[7], m[8]), Vector3(m[9], m[10], m[11]))
 
-
 func _p(e: Dictionary, k: String, d: Variant = null) -> Variant:
 	var p: Dictionary = e.get("p", {})
 	return p.get(k, d)
-
 
 func _v3(a: Variant) -> Vector3:
 	if a is Array and a.size() >= 3:
 		return Vector3(a[0], a[1], a[2])
 	return Vector3.ZERO
 
-
 func _is_player(b: Node) -> bool:
 	return b.is_in_group("player") or b is CharacterBody3D
-
 
 func _area(e: Dictionary, grow: Vector3 = Vector3.ZERO) -> Area3D:
 	var a := Area3D.new()
@@ -219,7 +194,6 @@ func _area(e: Dictionary, grow: Vector3 = Vector3.ZERO) -> Area3D:
 	add_child(a)
 	a.global_transform = _xf(e)
 	return a
-
 
 func _build(e: Dictionary) -> void:
 	var cls: String = e["cls"]
@@ -290,7 +264,6 @@ func _build(e: Dictionary) -> void:
 			m.global_transform = _xf(e)
 			e["node"] = m
 
-
 func _enter(e: Dictionary, b: Node3D) -> void:
 	if not _is_player(b):
 		return
@@ -333,18 +306,15 @@ func _enter(e: Dictionary, b: Node3D) -> void:
 				a.visible = true
 				a.set_deferred("monitoring", true)
 
-
 func _exit(e: Dictionary, b: Node3D) -> void:
 	if String(e["cls"]) == "Ladder" and b.has_meta("kiln_ladder"):
 		b.remove_meta("kiln_ladder")
-
 
 func _first_target(e: Dictionary) -> Variant:
 	for n in e["targets"]:
 		if _by_name.has(n):
 			return _by_name[n]
 	return null
-
 
 func _respawn(b: Node3D) -> void:
 	var at: Variant = _checkpoint if _checkpoint != null else _start
@@ -354,12 +324,10 @@ func _respawn(b: Node3D) -> void:
 		b.set("velocity", Vector3.ZERO)
 	kiln_event.emit("died", b)
 
-
 func _fire(names: Array) -> void:
 	for n in names:
 		if _by_name.has(n):
 			_activate(_by_name[n])
-
 
 func _activate(t: Dictionary) -> void:
 	match String(t["cls"]):
@@ -386,7 +354,6 @@ func _activate(t: Dictionary) -> void:
 		_:
 			kiln_event.emit("activate:" + String(t["name"]), t.get("node"))
 
-
 func _door(e: Dictionary, open: bool) -> void:
 	var n: Node3D = e.get("node")
 	if n == null or e.get("open", false) == open:
@@ -402,7 +369,6 @@ func _door(e: Dictionary, open: bool) -> void:
 		await get_tree().create_timer(wait).timeout
 		_door(e, false)
 
-
 func _platform(e: Dictionary) -> void:
 	var n: Node3D = e["node"]
 	var speed: float = max(float(_p(e, "speed", 2.0)), 0.01)
@@ -417,7 +383,6 @@ func _platform(e: Dictionary) -> void:
 			await tw.finished
 			if wait > 0.0:
 				await get_tree().create_timer(wait).timeout
-
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_E):
@@ -441,14 +406,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 "#;
 
 impl BuildTab {
-    /// Level-only shelf items (entities, library shapes, decals): placed at `pl`. Returns false for keys it does not know.
     pub(super) fn level_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, pl: &ops::Place) -> bool {
         if let Some(c) = key.strip_prefix("ent:").filter(|c| class(c).is_some()) { if add(scene, &mut self.sel, cx.shared, c, pl).is_some() { self.commit(scene, "add entity"); } return true; }
         if let Some(k) = key.strip_prefix("shape:") { if let Some(id) = super::shapes::add_shape(scene, &mut self.sel, k, pl, self.active_mat) { let _ = id; self.commit(scene, "add shape"); } return true; }
         if key == "decal" { if self.add_decal(scene, cx, pl) { self.commit(scene, "add decal"); } return true; }
         false
     }
-    /// Shelf tiles for the Level's entities, library shapes and decal.
     pub(super) fn level_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.separator(); for (k, l) in super::shapes::LIBRARY { self.tile(ui, scene, cx, &format!("shape:{k}"), l, None, Some("shape")); }
         ui.separator(); self.tile(ui, scene, cx, "decal", "Decal", None, Some("decal"));
@@ -456,7 +419,6 @@ impl BuildTab {
     }
 }
 
-/// Unity's form of the records (left-handed positions and rotations, settings as key / value lists for JsonUtility).
 pub fn unity_records(scene: &BuildScene, names: &HashMap<ObjId, String>, files: &mut Vec<(String, Vec<u8>)>) -> Vec<Value> {
     use crate::unity::{to_unity_pos, to_unity_rot};
     let by_name: HashMap<&str, ObjId> = scene.objects.iter().map(|o| (o.name.as_str(), o.id)).collect();
@@ -475,7 +437,6 @@ pub fn unity_records(scene: &BuildScene, names: &HashMap<ObjId, String>, files: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// A level with every kind of new export (entities, decal, navigation, baked lighting) written to KILN_LEVEL_OUT for a Godot check.
     #[test] #[ignore] fn level_extras_bundle() {
         let Ok(out) = std::env::var("KILN_LEVEL_OUT") else { return };
         let mut s = BuildScene::default(); s.name = "extras".into(); let mut sh = Shared::default(); let mut sel = Sel::default();

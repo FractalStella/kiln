@@ -1,17 +1,12 @@
-//! The ffmpeg filter graph behind both the export and the viewer: every video clip becomes a see-through frame-sized layer
-//! (effects → key → mask → crop → opacity → fades → transform), clips joined by transitions are `xfade`d into runs, runs are
-//! `overlay`ed on black from V1 upwards, titles drawn last. The viewer renders one frame of the same graph at a small size.
 use super::model::*;
 use rayon::prelude::*;
 
-pub struct Opts { pub w: u32, pub h: u32, /** viewer: render the frame at this time */ pub at: Option<f32>, pub audio: bool, pub titles: bool, /** (clip, 1 = unmoved, 2 = unkeyed, 4 = unmasked) */ pub raw: Option<(usize, u8)>, /** folder for mask pictures */ pub dir: String }
-/// Mask pictures to write before ffmpeg runs: one PNG (`n == 1`) or a numbered sequence (`path` holds `%05d`).
+pub struct Opts { pub w: u32, pub h: u32,  pub at: Option<f32>, pub audio: bool, pub titles: bool,  pub raw: Option<(usize, u8)>,  pub dir: String }
 #[derive(Debug)] pub struct MaskJob { pub clip: usize, pub path: String, pub t0: f32, pub n: usize, pub w: u32, pub h: u32, pub masks: bool, pub fps: f32 }
 pub struct Graph { pub inputs: Vec<String>, pub filter: String, pub audio: bool, pub masks: Vec<MaskJob>, pub dur: f32 }
 
 fn f3(v: f32) -> String { format!("{v:.3}") }
 fn f4(v: f32) -> String { format!("{v:.4}") }
-/// One transform channel as an ffmpeg expression of time `t` (piecewise eased keyframes, held before the first and after the last).
 pub fn chan(keys: &[Key], base: f32, get: impl Fn(&Xf) -> f32, t: &str) -> String {
     if keys.is_empty() { return f4(base); } let v: Vec<f32> = keys.iter().map(|k| get(&k.xf)).collect();
     if v.iter().all(|x| (x - v[0]).abs() < 1e-5) { return f4(v[0]); }
@@ -23,7 +18,6 @@ pub fn chan(keys: &[Key], base: f32, get: impl Fn(&Xf) -> f32, t: &str) -> Strin
     }
     format!("if(lt({t},{}),{},{e})", f4(keys[0].t), f4(v[0]))
 }
-/// A look effect as a filter chain for a picture `pw`x`ph` (`px` = output height / 1080, so sizes look the same at any size).
 pub fn fx_filter(fx: &Fx, px: f32, pw: u32, ph: u32) -> Option<String> {
     let a = fx.val(0); let s = |v: f32| f4(v);
     Some(match fx.kind.as_str() {
@@ -53,10 +47,8 @@ pub fn fx_filter(fx: &Fx, px: f32, pw: u32, ph: u32) -> Option<String> {
         _ => return None,
     })
 }
-/// `atempo` steps for a speed (each step must stay within 0.5..2).
 fn atempo(mut sp: f32) -> Vec<String> { let mut v = vec![]; while sp > 2.0 { v.push("atempo=2".to_string()); sp /= 2.0; } while sp < 0.5 { v.push("atempo=0.5".to_string()); sp /= 0.5; } if (sp - 1.0).abs() > 1e-3 { v.push(format!("atempo={}", f4(sp))); } v }
 
-/// A run of clips on one track joined by transitions: (clip, real start, seconds of transition into it).
 type Run = Vec<(usize, f32, f32)>;
 impl Doc {
     pub fn runs(&self, layer: u8) -> Vec<Run> {
@@ -83,7 +75,6 @@ impl Doc {
                 let (i, s, d) = run[j]; let c = &self.clips[i]; let m = self.media.get(c.media).ok_or("A clip points at a file that is no longer in the bin")?;
                 let tau = (w0 - s).max(0.0); let full = c.len + ext(j); let l = (if n + 1 == inc.len() { full.min(w1 - s) } else { full } - tau).max(1.0 / fr);
                 let raw = o.raw.filter(|r| r.0 == i).map_or(0, |r| r.1); let sp = c.speed(); let span = l * sp;
-                // the picture, timed: input range, reverse, speed, frame rate
                 let (k, short) = if m.still { (add_input(&mut inputs, vec!["-loop".into(), "1".into(), "-framerate".into(), fps.to_string(), "-t".into(), f3(l), "-i".into(), m.path.clone()]), false) }
                     else if !c.reverse { let a = c.off + tau * sp; (add_input(&mut inputs, vec!["-ss".into(), f3(a), "-t".into(), f3(span), "-i".into(), m.path.clone()]), m.dur <= 0.0 || a + span > m.dur - 0.01) }
                     else { let b = c.off + (c.len - tau) * sp; let a = (b - span).max(0.0); (add_input(&mut inputs, vec!["-ss".into(), f3(a), "-t".into(), f3(b - a), "-i".into(), m.path.clone()]), b - a < span - 0.01) };
@@ -139,7 +130,6 @@ impl Doc {
             let text = ti.text.replace('\\', "\\\\").replace('\'', "\u{2019}").replace(':', "\\:").replace('%', "\\%").replace('\n', " ");
             f.push(format!("[{last}]drawtext=text='{text}':fontcolor=white:fontsize={:.0}:borderw=3:bordercolor=black@0.7:x=(w-text_w)/2:y=(h-text_h)*{:.3}:enable='between(t,{:.3},{:.3})'[t{k}]", ti.size * ch as f32 / 1080.0, ti.y.clamp(0.0, 1.0), ti.start, ti.start + ti.len)); last = format!("t{k}"); } }
         f.push(format!("[{last}]{}format=yuv420p[vout]", o.at.map_or(String::new(), |t| format!("trim=start={},", f3((t - 0.5 / fr).max(0.0))))));
-        // sound: each clip with audio gets its own input (only the sound is read)
         let mut amix = String::new(); let mut n_a = 0;
         if o.audio { let starts: Vec<(usize, f32)> = runs.iter().flatten().map(|&(i, s, _)| (i, s)).chain((0..self.clips.len()).filter(|i| self.clips[*i].track > 0).map(|i| (i, self.clips[i].start))).collect();
             for (i, start) in starts { let c = &self.clips[i]; let Some(m) = self.media.get(c.media) else { continue }; if !m.audio || c.mute || m.still { continue; }
@@ -150,7 +140,6 @@ impl Doc {
             if n_a > 0 { f.push(format!("{amix}amix=inputs={n_a}:normalize=0:duration=longest[aout]")); } }
         Ok(Graph { inputs, filter: f.join(";"), audio: n_a > 0, masks, dur: total })
     }
-    /// The ffmpeg arguments that render the timeline to `out`, and the mask pictures to write first (into `dir`).
     pub fn export_plan(&self, out: &str, dir: &str) -> Result<(Vec<String>, Vec<MaskJob>), String> {
         let g = self.graph(&Opts { w: self.w, h: self.h, at: None, audio: true, titles: true, raw: None, dir: dir.into() })?;
         let mut args: Vec<String> = ["-y", "-hide_banner", "-loglevel", "error"].map(String::from).to_vec(); args.extend(g.inputs); args.extend(["-filter_complex".into(), g.filter, "-map".into(), "[vout]".into()]);
@@ -159,13 +148,11 @@ impl Doc {
         Ok((args, g.masks))
     }
     pub fn ffmpeg_args(&self, out: &str) -> Result<Vec<String>, String> { Ok(self.export_plan(out, &mask_dir("export"))?.0) }
-    /// One viewer frame at time `t`, `w` pixels wide, as PNG on stdout.
     pub fn preview_plan(&self, t: f32, w: u32, raw: Option<(usize, u8)>, dir: &str) -> Result<(Vec<String>, Vec<MaskJob>), String> {
         let h = ((w as f32 * self.h as f32 / self.w.max(1) as f32 / 2.0).round() as u32 * 2).max(2);
         let g = self.graph(&Opts { w, h, at: Some(t), audio: false, titles: false, raw, dir: dir.into() })?;
         let mut args: Vec<String> = ["-v", "error"].map(String::from).to_vec(); args.extend(g.inputs); args.extend(["-filter_complex", &g.filter, "-map", "[vout]", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"].map(String::from)); Ok((args, g.masks))
     }
-    /// Write the mask pictures a graph needs.
     pub fn write_masks(&self, jobs: &[MaskJob]) -> Result<(), String> {
         for j in jobs { let Some(c) = self.clips.get(j.clip) else { continue }; if let Some(d) = std::path::Path::new(&j.path).parent() { std::fs::create_dir_all(d).map_err(|e| format!("Could not make a folder for masks: {e}"))?; }
             (0..j.n).into_par_iter().try_for_each(|n| { let px = mask_alpha(c, j.t0 + n as f32 / j.fps, j.w, j.h, j.masks); let p = if j.n == 1 { j.path.clone() } else { j.path.replace("%05d", &format!("{n:05}")) };
@@ -173,17 +160,13 @@ impl Doc {
         Ok(())
     }
 }
-/// A per-run folder for mask pictures.
 pub fn mask_dir(what: &str) -> String { std::env::temp_dir().join(format!("kiln-cut-{what}-{}", std::process::id())).display().to_string() }
-/// Coverage of a polygon (pixel coordinates) at a pixel centre, soft over `f` pixels across the edge.
 fn cover(poly: &[[f32; 2]], x: f32, y: f32, f: f32) -> f32 {
     if poly.len() < 3 { return 0.0; } let (mut inside, mut d) = (false, f32::MAX); let n = poly.len();
     for a in 0..n { let (p, q) = (poly[a], poly[(a + 1) % n]); if (p[1] > y) != (q[1] > y) && x < (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) + p[0] { inside = !inside; }
         let (ex, ey) = (q[0] - p[0], q[1] - p[1]); let l2 = ex * ex + ey * ey; let u = if l2 > 0.0 { (((x - p[0]) * ex + (y - p[1]) * ey) / l2).clamp(0.0, 1.0) } else { 0.0 }; let (dx, dy) = (x - p[0] - u * ex, y - p[1] - u * ey); d = d.min(dx * dx + dy * dy); }
     let sd = if inside { d.sqrt() } else { -d.sqrt() }; ((sd + f * 0.5) / f).clamp(0.0, 1.0)
 }
-/// The see-through mask of clip `c` at clip time `t` as a `w`x`h` grey picture: its masks (normal ones add, inverted ones cut out)
-/// times its moving crop.
 pub fn mask_alpha(c: &Clip, t: f32, w: u32, h: u32, masks: bool) -> Vec<u8> {
     let (wf, hf) = (w as f32, h as f32); let shapes: Vec<(Vec<[f32; 2]>, f32, bool)> = if masks { c.masks.iter().map(|m| (Mask::poly(m.shape, &m.pts_at(t)).into_iter().map(|p| [p[0] * wf, p[1] * hf]).collect(), (m.feather * hf).max(0.75), m.invert)).collect() } else { vec![] };
     let any_normal = shapes.iter().any(|s| !s.2); let cr = if c.crop_moves() { c.xf_at(t).crop } else { [0.0; 4] }; let crop = [cr[0] * wf, cr[1] * hf, wf - cr[2] * wf, hf - cr[3] * hf];
@@ -216,9 +199,7 @@ mod tests {
         assert!(f.contains("atempo=2.0000") || f.contains("atempo=2,"), "{f}"); assert!(f.contains("afade=t=in:st=0:d=1.000") && f.contains("amix=inputs="), "{f}");
         assert_eq!(masks.len(), 1); assert_eq!((masks[0].clip, masks[0].n, masks[0].path.as_str()), (2, 1, "/tmp/m/m2.png"));
         assert!(a.windows(2).any(|w| w == ["-loop", "1"]) && a.last().unwrap() == "out.mp4");
-        // the clip before a transition keeps playing under it (real footage after its end)
         assert!(a.windows(4).any(|w| w == ["-ss", "0.000", "-t", "5.000"]), "{a:?}");
-        // preview inside the transition starts the window at the cut and keeps only the asked frame
         let (p, _) = d.preview_plan(4.5, 640, None, "/tmp/m").unwrap(); let pf = &p[p.iter().position(|x| x == "-filter_complex").unwrap() + 1];
         assert!(pf.contains("xfade=transition=wipeleft:duration=1.000:offset=0.000") && pf.contains("trim=start=4.483") && pf.contains("s=640x360"), "{pf}");
         assert!(Doc::default().ffmpeg_args("x").is_err());
@@ -232,7 +213,6 @@ mod tests {
         assert_eq!((a[0], a[3 * 8 + 3]), (0, 255));
         let inv = Clip { masks: vec![Mask { invert: true, ..m.masks[0].clone() }], ..Clip::default() }; assert_eq!(mask_alpha(&inv, 0.0, 8, 8, true)[0], 255);
     }
-    /// Renders generated footage through the real graph (needs ffmpeg; run with --ignored).
     #[test] #[ignore] fn ffmpeg_runs_the_graph() {
         let dir = std::env::temp_dir().join(format!("kiln-cut-test-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap(); let p = |n: &str| dir.join(n).display().to_string();
         let ok = |a: &[String]| std::process::Command::new("ffmpeg").args(a).output().map(|o| { if !o.status.success() { eprintln!("{}", String::from_utf8_lossy(&o.stderr)); } o.status.success() }).unwrap_or(false);

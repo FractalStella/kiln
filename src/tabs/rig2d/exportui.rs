@@ -1,23 +1,19 @@
-//! The Export window: every output format on the left, its settings on the right (GIF edges / colours / dither / frame rate, video quality and
-//! background, ffmpeg status with a one-click download on Windows), and exports that render on a worker with progress, Cancel and no double runs.
 use super::*;
 use crate::texgen::animenc::{Edge, GifOpts, VideoOpts};
 use egui::{Align2, FontId, RichText, Sense};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-/// Settings remembered between runs (rig2d.json, next to Simple mode).
 #[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-pub struct Saved { pub kind: u8, pub gif: GifOpts, pub vid: VideoOpts, /** 0 = the clip's own rate */ pub fps: f32 }
+pub struct Saved { pub kind: u8, pub gif: GifOpts, pub vid: VideoOpts,  pub fps: f32 }
 impl Default for Saved { fn default() -> Self { Saved { kind: 3, gif: GifOpts::default(), vid: VideoOpts::default(), fps: 0.0 } } }
 
 pub struct Job { label: String, prog: Arc<export::Progress>, picking: Arc<AtomicBool>, rx: mpsc::Receiver<Result<String, String>> }
-pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job>, /** name of the Kiln asset (kind 10) */ pub asset: String,
-    /** destination for the next export instead of asking (re-export after save) */ pub forced: Option<std::path::PathBuf>, /** what the last finished export wrote to: (kind, path) */ pub rec: Arc<std::sync::Mutex<Option<(u8, std::path::PathBuf)>>> }
+pub struct ExportUi { pub open: bool, pub s: Saved, saved: Saved, job: Option<Job>,  pub asset: String,
+     pub forced: Option<std::path::PathBuf>,  pub rec: Arc<std::sync::Mutex<Option<(u8, std::path::PathBuf)>>> }
 impl Default for ExportUi { fn default() -> Self { let s = load(); ExportUi { open: false, s, saved: s, job: None, asset: String::new(), forced: None, rec: Default::default() } } }
 fn load() -> Saved { qa::prefs_json().and_then(|v| v.get("export").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default() }
 
-// kind ids (shared with run_export): 0 engine model, 8 glTF, 1 sheet, 2 PNG frames, 3 GIF, 4 APNG, 5 MP4, 6 WebM, 7 MOV
 const LIST: [(&str, &[(u8, &str)]); 5] = [
     ("GAME ENGINE", &[(0, "export"), (8, "export")]),
     ("KILN", &[(10, "assets")]),
@@ -66,7 +62,6 @@ impl Rig2d {
         let _ = std::fs::write(p, serde_json::json!({ "simple": self.qa.simple, "export": self.ex.s }).to_string());
     }
 
-    /// Draw the window (when open) and follow a running export.
     pub(super) fn export_window(&mut self, ctx: &egui::Context) {
         self.poll_export();
         if !self.ex.open { return; }
@@ -93,7 +88,6 @@ impl Rig2d {
         ui.label(RichText::new(name(k)).font(FontId::new(17.0, theme::semibold())).color(theme::BONE));
         ui.label(RichText::new(about(k)).color(theme::BONE2)); ui.add_space(4.0);
         let Some(doc) = &self.doc else { tip(ui, "Open a file first."); return };
-        // clip, size, frame rate
         let anims: Vec<(u32, String)> = doc.anims.iter().map(|a| (a.id, a.name.clone())).collect();
         if !matches!(k, 0 | 8) {
             if anims.is_empty() { tip(ui, "No animation yet: switch to Animate (Tab) and move something first."); return; }
@@ -204,7 +198,6 @@ impl Rig2d {
         if ui.add_enabled(ok, egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(200.0, 30.0))).clicked() { self.run_export(k); }
     }
 
-    /// Sheets, frames, GIF, APNG and video: pick the file first, then render and encode on a worker (the window stays responsive; one export at a time).
     pub(super) fn start_export(&mut self, kind: u8) {
         if self.ex.job.is_some() { self.status = "An export is already running".into(); self.ex.open = true; return; }
         let Some(doc) = &self.doc else { return };
@@ -242,15 +235,12 @@ impl Rig2d {
             let _ = tx.send(r); if let Some(c) = &ctx { c.request_repaint(); }
         });
     }
-    /// After an export finished: remember it on the rig so saving repeats it (changes the doc only when it differs).
     pub(super) fn record_export(&mut self) {
         let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return }; let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save); let t = super::ext::ExportTo { kind, dest: p.display().to_string(), unity: crate::unity::is_unity(), on_save: on };
         remember_export(&t); if d.ext.export_to.as_ref() != Some(&t) { d.ext.export_to = Some(t); self.commit(); }
     }
-    /// Saving the rig: do its last export again, to the same place, without asking.
     pub(super) fn reexport_after_save(&mut self) {
-        // the rig's own record, else the one kept per file (an export done after the last save is not in the file yet)
         if let Some(d) = self.doc.as_mut() { if d.ext.export_to.is_none() { d.ext.export_to = remembered_export(); } }
         let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
         if self.ex.job.is_some() || self.export_rx.is_some() { return; }
@@ -272,7 +262,6 @@ impl Rig2d {
     }
 }
 
-/// Last export per project file, kept in Kiln's data folder (rig_exports.json) as soon as an export finishes.
 fn exports_file() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test)).map(|d| d.join("rig_exports.json")) }
 fn remember_export(t: &super::ext::ExportTo) {
     let (Some(f), Some(p)) = (exports_file(), crate::tabs::project_path()) else { return };

@@ -1,5 +1,3 @@
-//! DIALOGUE workspace: conversation graphs, characters + portraits, variables, custom functions, playtest, Godot addon export.
-//! Port of js/dialogue.js + js/dialogue_ui.js + js/godot_dialogue_addon.js.
 use super::*;
 use egui::{pos2, vec2, Color32, RichText};
 use std::collections::HashSet;
@@ -18,8 +16,7 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(
 use crate::theme::{ACTION_FILL, BONE, BONE2 as DIM, DANGER as RED, FRAME, WELL};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
-// ------------------------------------------------------------ portrait images
-pub struct Img { pub id: u32, pub name: String, pub w: u32, pub h: u32, pub rgba: std::sync::Arc<Vec<u8>>, tex: Option<egui::TextureHandle>, /// shared-library texture mirrored by this image (set when it was added from / sent to PAINT)
+pub struct Img { pub id: u32, pub name: String, pub w: u32, pub h: u32, pub rgba: std::sync::Arc<Vec<u8>>, tex: Option<egui::TextureHandle>,
     pub shared: Option<u32>, pub rev: u32 }
 #[derive(Default)]
 pub struct Images { pub list: Vec<Img>, pub next: u32 }
@@ -35,7 +32,6 @@ impl Images {
     pub fn png(&self, id: u32) -> Option<Vec<u8>> { let i = self.get(id)?; crate::project::png(i.w, i.h, &i.rgba, image::ExtendedColorType::Rgba8).ok() }
 }
 
-// ------------------------------------------------------------ small helpers
 fn b64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let mut o = String::new();
     for c in data.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; for i in 0..4 { if i <= c.len() { o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char); } else { o.push('='); } } }
@@ -60,7 +56,7 @@ pub struct DialogueTab {
     undo: Vec<String>, redo: Vec<String>, dirty: bool,
     runner: Option<Runner>, stage: Stage, rlog: Vec<String>, seed: u64,
     status: String, export: Option<String>, prompt: Option<Prompt>, pick: Option<PickTex>, canvas_ms: f32, test_result: String, want_size: Option<egui::Vec2>, hide_left: bool, hide_right: bool, ev_cursor: u64,
-    /** right panel: 0 the selected node, 1 the selected character, 2 play test */ side: u8, /** node selection last frame (a new pick shows the node) */ last_sel: String,
+     side: u8,  last_sel: String,
 }
 
 impl DialogueTab {
@@ -81,7 +77,6 @@ impl DialogueTab {
         if let Some(gi) = self.gi() { if !self.sel.is_empty() && self.d.graphs[gi].node(&self.sel).is_none() { self.sel.clear(); } } else { self.sel.clear(); }
         self.runner = None; self.stage = Stage::default(); self.cv.rev += 1;
     }
-    // ---- undo
     fn flush_undo(&mut self, ctx: &egui::Context) {
         if !self.dirty || ctx.input(|i| i.pointer.any_down()) || ctx.text_edit_focused() { return; }
         self.dirty = false; let s = serde_json::to_string(&self.d).unwrap_or_default();
@@ -92,7 +87,6 @@ impl DialogueTab {
     fn do_redo(&mut self) { if let Some(s) = self.redo.pop() { self.restore(&s); self.undo.push(s); self.dirty = false; } }
     fn commit_now(&mut self) { self.dirty = false; let s = serde_json::to_string(&self.d).unwrap_or_default(); if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); } }
 
-    // ---- editing actions
     fn add_node_toolbar(&mut self, ty: Ty) {
         let Some(gi) = self.gi() else { self.status = "Create or pick a conversation first".into(); return };
         let g = &self.d.graphs[gi]; let k = (g.nodes.len() % 5) as f32 * 18.0;
@@ -137,7 +131,6 @@ impl DialogueTab {
         let c = speaker?; c.portraits.iter().find(|p| p.name == expr && p.tex.is_some()).or_else(|| c.portraits.iter().find(|p| p.tex.is_some())).and_then(|p| p.tex)
     }
 
-    // ---- playtest
     fn start_test(&mut self, from_sel: bool) {
         let Some(gi) = self.gi() else { self.status = "Pick a conversation first".into(); return };
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -176,14 +169,12 @@ impl DialogueTab {
         if let Some(w) = &mut self.stage.wait { *w -= dt; ctx.request_repaint(); if *w <= 0.0 { self.stage.wait = None; if let Some(mut r) = self.runner.take() { r.advance(&self.d); self.runner = Some(r); self.pump(); } } }
     }
 
-    // ---- export
     fn files(&self, name: &str) -> Vec<(String, Vec<u8>)> { addon::build_files(&self.d, name, &|t| self.images.png(t)) }
     fn json_doc(&self) -> serde_json::Value {
         let used: HashSet<u32> = self.d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).collect();
         let imgs: Vec<_> = self.images.list.iter().filter(|i| used.contains(&i.id)).filter_map(|i| Some(serde_json::json!({"id": i.id, "name": i.name, "png": b64(&self.images.png(i.id)?)}))).collect();
         serde_json::json!({"format": "kiln_dialogue_graphs", "version": 1, "dialogue": self.d, "images": imgs})
     }
-    /// Merge an exported graphs file: same-id graphs/characters are replaced, variables/functions merge by name.
     fn import_json(&mut self, bytes: &[u8]) -> Result<String, String> {
         let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         if v["format"] != "kiln_dialogue_graphs" { return Err("not a KILN dialogue graphs file".into()); }
@@ -204,13 +195,11 @@ impl DialogueTab {
         Ok(crate::pl(format!("Imported {ng} conversation(s), {nc} character(s)")))
     }
 
-    /// Send a portrait to PAINT: make sure a shared texture mirrors it, select it there and switch tab.
     fn edit_in_paint(&mut self, img_id: u32, cx: &mut TabCtx) {
         let Some(im) = self.images.list.iter_mut().find(|i| i.id == img_id) else { return };
         let sid = match im.shared.filter(|s| cx.shared.texture(*s).is_some()) { Some(s) => s, None => { let s = cx.shared.add_texture(&im.name, im.w, im.h, (*im.rgba).clone()); im.shared = Some(s); im.rev = 1; s } };
         cx.shared.request_focus(sid); request_tab("paint"); self.status = format!("Editing \"{}\" in Paint - changes come back here automatically", im.name);
     }
-    /// Pull pixels back for portraits whose shared texture was edited elsewhere (PAINT), and forget deleted ones.
     fn sync_shared(&mut self, cx: &mut TabCtx) {
         for ev in cx.shared.poll(&mut self.ev_cursor) { match ev {
             SharedEvent::Updated(id) => { if let (Some(im), Some(t)) = (self.images.list.iter_mut().find(|i| i.shared == Some(id)), cx.shared.texture(id)) { if t.rev != im.rev { im.w = t.w; im.h = t.h; im.rgba = t.rgba.clone(); im.rev = t.rev; im.tex = None; self.cv.rev += 1; } } }
@@ -219,8 +208,6 @@ impl DialogueTab {
             _ => {}
         } }
     }
-    /// Import a `.kdlg` file as written by the exporter: characters (portraits loaded from the paths next to the file when present), variables, functions and graphs.
-    /// Ids that clash with existing graphs / characters are renamed and every reference is remapped. Node positions are not stored in `.kdlg`, so graphs are auto-laid-out.
     fn import_kdlg(&mut self, p: &Path, cx: &mut TabCtx) -> Result<String, String> {
         let bytes = std::fs::read(p).map_err(|e| e.to_string())?; let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "dialogue".into());
@@ -257,8 +244,6 @@ impl DialogueTab {
         Ok(crate::pl(format!("Imported {stem}.kdlg: {} conversation(s), {} node(s), {} character(s)", gmap.len(), n_nodes, cmap.len())))
     }
 
-    // ------------------------------------------------------------ UI
-    /// Top bar (Twine / articy): Add node, undo, tidy on the left; Play test, then Export (the one primary) on the right.
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2;
         crate::theme::top_bar(ui, "dialogue", |ui| {
@@ -377,7 +362,6 @@ impl DialogueTab {
         if remove_char {
             self.d.characters.remove(ci); for g in &mut self.d.graphs { for n in &mut g.nodes { if n.speaker == cid { n.speaker.clear(); } } } self.fix_refs(); self.mark_struct(); self.commit_now();
         } else if ch { self.dirty = true; }
-        // texture picker
         if self.pick.is_some() {
             let mut open = true; let mut add = false; let mut close = false;
             egui::Window::new("Add expression").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
@@ -428,7 +412,6 @@ impl DialogueTab {
                             if ui.selectable_value(&mut n.speaker, String::new(), "(narrator)").changed() { ch = true; }
                             for (id, nm) in &chars { if ui.selectable_value(&mut n.speaker, id.clone(), nm).changed() { ch = true; } } }); });
                         let exprs: Vec<String> = speaker_ch.as_ref().map(|c| c.portraits.iter().map(|p| p.name.clone()).collect()).unwrap_or_else(|| vec!["neutral".into()]);
-                        // an expression the speaker lacks is shown as such (and flagged) but not rewritten: only an explicit pick changes the node
                         let missing = !exprs.contains(&n.expression);
                         ui.horizontal_wrapped(|ui| { ui.label("face"); if missing { ui.label(RichText::new("!").color(RED)).on_hover_text("This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it."); } egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| { for e in &exprs { if ui.selectable_value(&mut n.expression, e.clone(), e).changed() { ch = true; } } }); });
                         ui.horizontal_wrapped(|ui| { ui.label("side"); egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| { for s in ["left", "right"] { if ui.selectable_value(&mut n.side, s.to_string(), s).changed() { ch = true; } } }); });
@@ -598,9 +581,7 @@ impl Tab for DialogueTab {
         if self.sel != self.last_sel { if !self.sel.is_empty() && self.side != 2 { self.side = 0; } self.last_sel = self.sel.clone(); }
         self.top_bar(ui, cx);
         let aw = ui.available_width();
-        // story navigator (articy / Twine): conversations, characters, variables
         if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(230.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))); }
-        // inspector: what is selected (a node or a character), or the play test
         if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.25).clamp(260.0, 340.0)).size_range(220.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             crate::theme::segmented(ui, &mut self.side, &[(0, "Node", "The selected node"), (1, "Character", "The selected character: name, colour, portraits"), (2, "Play test", "Play the conversation as the player sees it")]);
             ui.add_space(6.0);
@@ -652,13 +633,13 @@ impl Tab for DialogueTab {
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let id = im["id"].as_u64().unwrap_or(0) as u32;
             if !e.get(&format!("img/{id}.png")).is_some_and(|b| crate::project::decode_rgba(b).is_some()) { crate::project::note_damage(format!("portrait {id}")); }
-            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) { // relink to the shared-library texture this portrait mirrored (shared textures are loaded before the tabs), so PAINT edits still flow back
+            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) {
                 let link = im["shared"].as_u64().map(|s| s as u32).and_then(|s| cx.shared.texture(s).map(|t| (s, t.rev)));
                 images.list.push(Img { id, name: im["name"].as_str().unwrap_or("portrait").into(), w, h, rgba: std::sync::Arc::new(px), tex: None, shared: link.map(|l| l.0), rev: link.map_or(0, |l| l.1) }); images.next = images.next.max(id); }
         }
         self.d = d; self.images = images; self.gid = v["gid"].as_str().unwrap_or("").into(); self.charid = v["charid"].as_str().unwrap_or("").into(); self.sel.clear();
         self.undo = vec![serde_json::to_string(&self.d).unwrap_or_default()]; self.redo.clear(); self.dirty = false; self.cv.fit_next = true; self.fix_refs();
-        self.ev_cursor = cx.shared.cursor(); // history from before the load is irrelevant (its `Reset` must not unlink what we just relinked)
+        self.ev_cursor = cx.shared.cursor();
     }
     fn reset(&mut self, cx: &mut TabCtx) -> bool {
         let d = Dialogue::default(); self.undo = vec![serde_json::to_string(&d).unwrap_or_default()]; self.redo.clear(); self.d = d; self.images = Images::default(); self.gid.clear(); self.sel.clear(); self.charid.clear();
@@ -666,7 +647,6 @@ impl Tab for DialogueTab {
         self.ev_cursor = cx.shared.cursor(); true
     }
     fn revision(&self) -> Option<u64> {
-        // the undo stack's top is the committed JSON of `d` (pending edits commit within a frame of the pointer / text field being released)
         let mut h = 0xcbf29ce484222325u64; if let Some(t) = self.undo.last() { for b in t.bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } }
         for i in &self.images.list { h = (h ^ i.id as u64 ^ ((i.rev as u64) << 32) ^ ((i.rgba.len() as u64) << 8)).wrapping_mul(0x100000001b3); }
         Some(h)
@@ -675,32 +655,26 @@ impl Tab for DialogueTab {
 }
 
 impl DialogueTab {
-    /// Headless scripted session: sample story, interactive playtest, kdlg + addon export, JSON roundtrip, optional stress graph.
     fn scenario(&mut self, cx: &mut TabCtx) {
         let mut report: Vec<String> = vec![];
         if let Ok(w) = crate::dev_env("KILN_DLG_WINDOW") { if let Some((a, b)) = w.split_once('x') { if let (Ok(a), Ok(b)) = (a.parse::<f32>(), b.parse::<f32>()) { self.want_size = Some(vec2(a, b)); } } }
         self.hide_left = crate::dev_env("KILN_DLG_HIDE").is_ok_and(|v| v.contains('l')); self.hide_right = crate::dev_env("KILN_DLG_HIDE").is_ok_and(|v| v.contains('r'));
         self.load_sample(cx);
-        // pure-logic playthrough through the runner (bribe route)
         let mut r = Runner::new(&self.d, 99); r.start(&self.d, "Sample: The Gatekeeper", ""); r.advance(&self.d); r.choose(&self.d, 0);
         let lines = r.events.iter().filter(|e| matches!(e, Event::Line { .. })).count(); r.advance(&self.d);
         assert_eq!(r.vars.get("gold"), Some(&expr::V::Int(5)), "bribe should cost 5 gold");
         report.push(format!("playtest ok ({lines} lines, gold={})", r.vars.get("gold").map(|v| v.display()).unwrap_or_default()));
-        // kdlg + addon files
         let files = self.files("story"); let kdlg = files.iter().find(|f| f.0.ends_with(".kdlg")).map(|f| f.1.len()).unwrap_or(0);
         report.push(format!("export {} files ({} byte kdlg)", files.len(), kdlg));
         if let Ok(dir) = crate::dev_env("KILN_DLG_EXPORT") { match addon::write_dir(Path::new(&dir), &files) { Ok(_) => report.push(format!("wrote addon to {dir}")), Err(e) => report.push(format!("export failed: {e}")) } }
-        // JSON roundtrip
         let before = self.d.clone(); let js = serde_json::to_vec(&self.json_doc()).unwrap_or_default(); let ok = self.import_json(&js).is_ok() && self.d.graphs.len() == before.graphs.len() && self.d.graphs[0].nodes == before.graphs[0].nodes;
         report.push(format!("json roundtrip {}", if ok { "ok" } else { "FAILED" }));
-        // optional stress graph for the 60fps check
         if let Some(n) = crate::dev_env("KILN_DLG_STRESS").ok().and_then(|s| s.parse::<usize>().ok()) {
             let mut g = Graph::new("Stress"); let mut prev = g.start.clone(); let spk = self.d.characters[0].id.clone();
             for i in 0..n { let mut nd = Node::new(if i % 7 == 3 { Ty::Choice } else { Ty::Line }, 300.0 + (i % 30) as f32 * 290.0, 40.0 + (i / 30) as f32 * 190.0); nd.speaker = spk.clone(); nd.text = format!("Stress line number {i} with some words to wrap onto several rows of text."); let id = nd.id.clone();
                 if let Some(p) = g.node_mut(&prev) { let pid = p.port_id(0); p.set_port(&pid, &id); } g.nodes.push(nd); prev = id; }
             self.gid = g.id.clone(); self.d.graphs.push(g); if crate::dev_env("KILN_DLG_FITALL").is_ok() { self.cv.fit_next = true; } else { self.cv.fit_next = false; self.cv.zoom = 0.8; self.cv.pan = vec2(-3000.0, -400.0); } self.mark_struct(); report.push(format!("stress graph {n} nodes"));
         } else {
-            // select the choice node and leave the playtest on the choice
             if let Some(gi) = self.gi() { if let Some(n) = self.d.graphs[gi].nodes.iter().find(|n| n.ty == Ty::Choice) { self.sel = n.id.clone(); } }
             self.start_test(false); self.advance(); self.advance(); self.stage.shown = 1e9;
         }
@@ -721,7 +695,6 @@ mod tests {
         assert!(u.import_json(b"{\"format\":\"nope\"}").is_err());
     }
     #[test] fn kdlg_roundtrip() {
-        // export -> files on disk -> import into a fresh tab: graphs, nodes and portraits survive (positions are re-laid-out)
         let mut t = DialogueTab::new(); let mut d = Dialogue::default(); let mut imgs = Images::default();
         make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px)); t.d = d; t.images = imgs;
         let files = t.files("story"); let dir = std::env::temp_dir().join(format!("kdlg_rt_{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); addon::write_dir(&dir, &files).unwrap();

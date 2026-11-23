@@ -1,6 +1,3 @@
-//! Rig assets: a Rig 2D character baked into sprite sheets (one per clip, all the same frame size so clips line up) and kept in Kiln's
-//! data folder (`rig_assets/<name>/asset.json` + `<clip>.png`). Level places them as animated Sprite3D props (moving trees, flags...),
-//! Scenes plays them as the characters of a scene viewer. Both export them to Godot as SpriteFrames (`sprite_frames`).
 use crate::{doc::Doc, export, gpu::Compositor};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
@@ -8,40 +5,33 @@ use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
-pub struct Clip { pub name: String, /** sheet file next to asset.json */ pub file: String, pub frames: usize, pub cols: usize, pub fps: f32, pub looping: bool }
+pub struct Clip { pub name: String,  pub file: String, pub frames: usize, pub cols: usize, pub fps: f32, pub looping: bool }
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
-pub struct Asset { pub name: String, /** frame size in px */ pub fw: u32, pub fh: u32, /** where the rig's origin sits in a frame, px from the top-left */ pub origin: [f32; 2], pub clips: Vec<Clip> }
+pub struct Asset { pub name: String,  pub fw: u32, pub fh: u32,  pub origin: [f32; 2], pub clips: Vec<Clip> }
 impl Asset {
     pub fn clip(&self, name: &str) -> Option<&Clip> { self.clips.iter().find(|c| c.name == name) }
     pub fn dir(&self) -> Option<PathBuf> { root().map(|r| r.join(export::slug(&self.name))) }
 }
 
-/// The folder holding every rig asset.
 pub fn root() -> Option<PathBuf> { crate::shell::data_dir(false).map(|d| d.join("rig_assets")) }
-/// Every saved rig asset, by name.
 pub fn list() -> Vec<Asset> {
     let Some(r) = root() else { return vec![] }; let Ok(rd) = std::fs::read_dir(r) else { return vec![] };
     let mut v: Vec<Asset> = rd.flatten().filter_map(|e| std::fs::read(e.path().join("asset.json")).ok()).filter_map(|b| serde_json::from_slice(&b).ok()).collect();
     v.sort_by_key(|a| a.name.to_lowercase()); v
 }
 pub fn load(name: &str) -> Option<Asset> { let d = root()?.join(export::slug(name)); serde_json::from_slice(&std::fs::read(d.join("asset.json")).ok()?).ok() }
-/// A clip's sheet as RGBA.
 pub fn sheet(a: &Asset, clip: &Clip) -> Option<(u32, u32, Vec<u8>)> { crate::project::decode_rgba(&std::fs::read(a.dir()?.join(&clip.file)).ok()?) }
-/// One frame of a clip (straight RGBA, `fw x fh`).
 pub fn frame(a: &Asset, clip: &Clip, f: usize) -> Option<(u32, u32, Vec<u8>)> {
     let (sw, _, px) = sheet(a, clip)?; let cols = clip.cols.max(1); let (cx, cy) = ((f % cols) as u32 * a.fw, (f / cols) as u32 * a.fh);
     let mut out = vec![0u8; (a.fw * a.fh * 4) as usize];
     for y in 0..a.fh { let s = (((cy + y) * sw + cx) * 4) as usize; let d = (y * a.fw * 4) as usize; if s + (a.fw * 4) as usize <= px.len() { out[d..d + (a.fw * 4) as usize].copy_from_slice(&px[s..s + (a.fw * 4) as usize]); } }
     Some((a.fw, a.fh, out))
 }
-/// The first frame of the first clip: the asset's thumbnail and its still in the Level view.
 pub fn thumb(a: &Asset) -> Option<(u32, u32, Vec<u8>)> { frame(a, a.clips.first()?, 0) }
 
-/// Bake every clip of a rig into sheets at `scale` (lowered so no sheet passes 8192 px) and save it as the asset `name`.
 pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<&export::Progress>) -> Result<Asset> {
     if doc.anims.is_empty() { bail!("the rig has no animation clips yet"); }
-    // one rectangle for every clip, so switching clips never makes the character jump
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for a in &doc.anims { if let Some(b) = export::anim_bounds(doc, a) { x0 = x0.min(b.0); y0 = y0.min(b.1); x1 = x1.max(b.2); y1 = y1.max(b.3); } }
     if x0 > x1 { bail!("nothing to render"); }
@@ -66,8 +56,6 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
     std::fs::write(dir.join("asset.json"), serde_json::to_vec_pretty(&asset)?)?; Ok(asset)
 }
 
-/// Godot files for an asset placed under `rel` (a folder relative to the export root, e.g. "rigs/tree") whose res path is `res`:
-/// the sheets and `<rel>/<slug>.tres`, a SpriteFrames with one animation per clip. Returns the files and the .tres res path.
 pub fn sprite_frames(a: &Asset, rel: &str, res: &str) -> Result<(Vec<(String, Vec<u8>)>, String)> {
     let Some(dir) = a.dir() else { bail!("no data folder") }; let rel = rel.trim_end_matches('/'); let res = res.trim_end_matches('/');
     let mut files = vec![]; let (mut ext, mut subs, mut anims) = (String::new(), String::new(), vec![]); let mut n = 1usize;

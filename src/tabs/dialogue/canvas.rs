@@ -1,4 +1,3 @@
-//! Node-graph canvas: pan/zoom, culled drawing of nodes and wires, dragging, wiring, add menu.
 use super::model::*;
 use super::{DialogueTab, Images};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, PointerButton, Pos2, Rect, Sense, Stroke, Vec2};
@@ -53,7 +52,6 @@ impl DialogueTab {
         let z = ((size.x - 60.0) / r.width().max(1.0)).min((size.y - 60.0) / r.height().max(1.0)).clamp(0.2, 1.0);
         self.cv.zoom = z; self.cv.pan = (size - r.size() * z) * 0.5 - r.min.to_vec2() * z;
     }
-    /// Index lookup that survives stale caches (verifies, falls back to a scan).
     fn find(&self, g: &Graph, id: &str) -> Option<usize> {
         if let Some(&i) = self.cv.idx.get(id) { if g.nodes.get(i).is_some_and(|n| n.id == id) { return Some(i); } }
         g.nodes.iter().position(|n| n.id == id)
@@ -76,7 +74,6 @@ impl DialogueTab {
         }
         Hit::None
     }
-    /// Node whose input dot is under `p` (ignoring `exclude`), for wire drops that land on the dot's outer half.
     fn input_port_at(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32, exclude: &str) -> Option<usize> {
         let wp = ((p - origin) / z).to_pos2(); let pr = 10.0 / z.min(1.0);
         g.nodes.iter().position(|n| n.id != exclude && n.ty.has_input() && (in_pos(n) - wp).length() <= pr)
@@ -111,14 +108,12 @@ impl DialogueTab {
         if self.cv.fit_next { self.fit(gi, rect.size()); self.cv.fit_next = false; }
         { let g = &self.d.graphs[gi]; let st = (self.gid.clone(), g.nodes.len(), self.cv.rev); if self.cv.idx_stamp != st { self.cv.idx = g.nodes.iter().enumerate().map(|(i, n)| (n.id.clone(), i)).collect(); self.cv.idx_stamp = st; } }
 
-        // ---- zoom (scroll / pinch) keeps the point under the cursor fixed
         if resp.hovered() {
             let sc = ctx.input(|i| i.smooth_scroll_delta.y); let pinch = ctx.input(|i| i.zoom_delta());
             let f = (sc * 0.0015).exp() * pinch;
             if (f - 1.0).abs() > 1e-4 { if let Some(m) = resp.hover_pos() { let before = (m - rect.min - self.cv.pan) / self.cv.zoom; self.cv.zoom = (self.cv.zoom * f).clamp(0.12, 2.5); self.cv.pan = m - rect.min - before * self.cv.zoom; } }
         }
         let z = self.cv.zoom;
-        // ---- input
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let origin = rect.min + self.cv.pan;
         let s2w = |p: Pos2| ((p - origin) / z).to_pos2();
         if resp.drag_started_by(PointerButton::Primary) {
@@ -148,7 +143,6 @@ impl DialogueTab {
                 let g = &self.d.graphs[gi];
                 match self.hit(g, p, origin, z) {
                     Hit::Node(i) | Hit::Close(i) => { let t = g.nodes[i].clone(); if t.id != node && t.ty.has_input() { let g = &mut self.d.graphs[gi]; if let Some(f) = g.node_mut(&node) { let pid = f.port_id(port); f.set_port(&pid, &t.id); } self.dirty = true; } }
-                    // the input dot is centred on the node's left edge, so its left half is outside the node rectangle
                     Hit::None if self.input_port_at(g, p, origin, z, &node).is_some() => { let ti = self.input_port_at(g, p, origin, z, &node).unwrap(); let tid = g.nodes[ti].id.clone(); let g = &mut self.d.graphs[gi]; if let Some(f) = g.node_mut(&node) { let pid = f.port_id(port); f.set_port(&pid, &tid); } self.dirty = true; }
                     Hit::None if rect.contains(p) => self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: Some((node, port)) }),
                     _ => {}
@@ -179,7 +173,6 @@ impl DialogueTab {
         if resp.double_clicked() { if let Some(p) = resp.interact_pointer_pos() { if matches!(self.hit(&self.d.graphs[gi], p, origin, z), Hit::None) && self.cut_wire_at(gi, p, origin, z) { self.dirty = true; } } }
         if !ctx.text_edit_focused() && !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { let id = self.sel.clone(); self.remove_node(&id); }
 
-        // ---- drawing (everything below is culled to the viewport)
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
         let g = &self.d.graphs[gi]; let painter = painter.with_clip_rect(rect);
         let w2s = |p: Pos2| origin + p.to_vec2() * z;
@@ -209,12 +202,10 @@ impl DialogueTab {
         }
         if let Some(i) = sel_idx { let n = &g.nodes[i]; let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z); draw_node(&painter, &ctx, images, &self.d, n, r, z, true); drawn += 1; }
         self.cv.drawn = (drawn, wires);
-        // port hover highlight + temp wire
         if let Some(p) = ptr { if rect.contains(p) { if let Hit::Port(i, k) = self.hit(g, p, origin, z) { painter.circle_filled(w2s(port_pos(&g.nodes[i], k)), 9.0 * z.max(0.6), Color32::from_rgba_unmultiplied(255, 138, 42, 110)); } } }
         if let (Drag::Wire { node, port }, Some(p)) = (&self.cv.drag, ptr) {
             if let Some(n) = g.node(node) { painter.add(egui::epaint::CubicBezierShape::from_points_stroke(Self::wire_pts(w2s(port_pos(n, *port)), p, z), false, Color32::TRANSPARENT, Stroke::new(2.2 * z.max(0.6), EMBER))); }
         }
-        // ---- add menu
         if let Some(m) = &self.cv.menu {
             let (pos, world, from) = (m.pos, m.world, m.from.clone()); let mut pick = None; let mut close = false;
             let area = egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
@@ -238,7 +229,6 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z)); painter.rect_filled(hdr, 0.0, col);
     painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), NODE_LINE), egui::StrokeKind::Inside);
     if sel { painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, MOSS), egui::StrokeKind::Outside); }
-    // ports
     let pr = 6.0 * z.max(0.5);
     if n.ty.has_input() { painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, BG, Stroke::new(2.0, NODE_LINE)); }
     for i in 0..n.port_count() { let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z; painter.circle(c, pr, if n.targets().any(|(k, _)| k == i) { MOSS } else { Color32::from_rgb(70, 130, 76) }, Stroke::new(2.0, NODE_LINE)); }

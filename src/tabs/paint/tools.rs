@@ -1,4 +1,3 @@
-//! Drawing tools operating on a `PixBuf` (symmetry, wrap, selection clipping, brush shapes, dither patterns, shapes, gradient, fill).
 use super::buf::{PixBuf, Rect};
 use super::ops::{self, Img};
 use rayon::prelude::*;
@@ -56,8 +55,6 @@ pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8;
         _ => {}
     }
 }
-/// Interpolated brush stroke between two pointer samples (no gaps however fast the pointer moves).
-/// Pencil / eraser / dither give the same pixels however often a dab repeats, so big brushes space dabs a quarter brush apart (always dabbing the end point).
 pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4], o: [u8; 4]) {
     let mut pts = vec![]; ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
     let sp = if tool == Tool::Spray { 1 } else { (c.o.size / 4).max(1) as usize }; let last = pts.len() - 1;
@@ -78,7 +75,6 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         _ => {}
     }
 }
-/// Gradient over the selection (or whole canvas), written row-parallel.
 pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: [u8; 4], o: [u8; 4]) {
     let r = c.sel.unwrap_or(b.full()).clip(b.w, b.h); if r.is_empty() { return; }
     b.touch(r); let w = b.w as usize; let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32); let l2 = (dx * dx + dy * dy).max(1.0); let dith = c.o.gdither;
@@ -99,7 +95,6 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
     b.touch(Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1));
     for (sy, a, z) in spans { for sx in a..=z { let i = ((sy * b.w + sx) * 4) as usize; b.px[i..i + 4].copy_from_slice(&col); } }
 }
-/// Copy `img` into the canvas at (x0,y0). `blend` skips transparent source pixels (paste); `wrap` tiles around the edges.
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
     if wrap {
         for j in 0..img.h { for i in 0..img.w { let q = ((j * img.w + i) * 4) as usize; if blend && img.d[q + 3] == 0 { continue; } b.put((x0 + i).rem_euclid(b.w), (y0 + j).rem_euclid(b.h), [img.d[q], img.d[q + 1], img.d[q + 2], img.d[q + 3]]); } }

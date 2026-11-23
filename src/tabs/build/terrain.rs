@@ -1,10 +1,6 @@
-//! Outdoor level tools: Terrain (a height grid you raise, lower, smooth, flatten, roughen and paint textures onto), Scatter (paint
-//! copies of an object - rocks, grass, trees - over surfaces), Decals (pictures laid on surfaces: Godot Decal nodes), and the
-//! level-wide Navigation (AI walk mesh) and Baked lighting settings, with a walkable-surface preview.
 use super::*;
 use emesh::{EMesh, Face};
 use serde::{Deserialize, Serialize};
-
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TerrainInfo { pub n: u32, pub size: f32 }
@@ -72,7 +68,6 @@ impl BuildTab {
             if ui.button("New terrain").on_hover_text("A flat ground grid at the work height; then drag over it").clicked() { let (sz, n) = (self.lv.terrain.new_size, self.lv.terrain.new_cells.clamp(4, 256)); let mut m = make_terrain(n, sz); for f in m.faces.iter_mut() { f.m = self.active_mat; }
                 let id = scene.add_mesh_object("Terrain", m); if let Some(o) = scene.obj_mut(id) { o.pos = [0.0, self.work_y, 0.0]; o.collision = Collision::Trimesh; o.terrain = Some(TerrainInfo { n, size: sz }); } self.sel.set_objs(vec![id], scene); self.commit(scene, "new terrain"); } });
     }
-    /// Inspector part for a terrain: one-click hills, flatten, and how big it is.
     pub(super) fn terrain_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else { return }; let Some(t) = scene.obj(id).and_then(|o| o.terrain.clone()) else { return };
         crate::theme::section(ui, "Terrain"); ui.label(egui::RichText::new(format!("{} m, {} x {} cells. Sculpt with the Terrain tool (Shift+T)", t.size, t.n, t.n)).small().color(crate::theme::BONE3));
@@ -119,7 +114,6 @@ impl BuildTab {
             ui.checkbox(&mut self.lv.scatter.align, "Lean with the slope"); });
     }
 
-    /// A decal of the active texture on the surface under the drop point (Godot Decal; a flat picture in Kiln and Unity).
     pub(super) fn add_decal(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, pl: &ops::Place) -> bool {
         let Some(tex) = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex) else { self.toast("Pick a texture in the Textures shelf first: the decal uses it"); return false };
         let (tw, th, tname) = cx.shared.texture(tex).map(|t| (t.w, t.h, t.name.clone())).unwrap_or((64, 64, "decal".into()));
@@ -131,7 +125,6 @@ impl BuildTab {
         self.sel.mode = Mode::Object; self.sel.set_objs(vec![id], scene); true
     }
 
-    /// Level part of the Scene tab: links, navigation, baked lighting.
     pub(super) fn level_scene_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
         crate::theme::section(ui, "Gameplay");
         ui.checkbox(&mut self.lv.links_shown, "Show all entity links").on_hover_text("Lines from triggers and buttons to what they set off (the selected ones always show)");
@@ -142,7 +135,6 @@ impl BuildTab {
         if ui.checkbox(&mut scene.bake_gi, "Baked lighting").on_hover_text("Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps. Unity: the level is marked static for Window > Rendering > Lighting > Generate").changed() { ch = true; }
         if ch { self.commit(scene, "level settings"); }
     }
-    /// Walkable faces of colliders (flatter than the slope limit) as outlines.
     pub(super) fn draw_walkable(&mut self, scene: &BuildScene) {
         let Some(nav) = &scene.nav else { return }; if !self.lv.walkable { return; }
         let key = (scene.sgen, scene.xgen, (nav.slope * 100.0) as i32);
@@ -155,7 +147,6 @@ impl BuildTab {
 }
 impl ScatterBrush { pub fn rnd_seed(&mut self) -> f32 { self.rnd() } }
 
-/// Godot extras: decals, navigation region, LightmapGI. (sub resources, nodes, sub resource count, files, ext resources)
 pub fn godot_extras(scene: &BuildScene, shared: &Shared, res: &str) -> (String, String, usize, Vec<(String, Vec<u8>)>, Vec<String>) {
     let (mut subs, mut nodes, mut n, mut files, mut ext) = (String::new(), String::new(), 0usize, vec![], vec![]);
     let num = |v: f32| format!("{}", (v * 100000.0).round() / 100000.0); let (w, vis) = (scene.world_matrices(), scene.effective_visible()); let mut seen = HashSet::new(); let mut used: HashSet<String> = HashSet::new();
@@ -174,5 +165,4 @@ pub fn godot_extras(scene: &BuildScene, shared: &Shared, res: &str) -> (String, 
     if scene.bake_gi { nodes += "\n[node name=\"LightmapGI\" type=\"LightmapGI\" parent=\".\"]\n"; }
     (subs, nodes, n, files, ext)
 }
-/// Bakes the navigation mesh from the level's colliders when the level starts (on a thread).
 pub const NAV_GD: &str = "extends NavigationRegion3D\n## Kiln: bakes this navigation mesh from the level's colliders when the level starts.\n## For a fixed one, bake it in the editor (Bake NavigationMesh) and remove this script.\n\n\nfunc _ready() -> void:\n\tawait get_tree().process_frame\n\tif navigation_mesh != null and navigation_mesh.get_polygon_count() == 0:\n\t\tbake_navigation_mesh(true)\n";

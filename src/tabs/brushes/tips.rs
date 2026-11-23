@@ -1,11 +1,8 @@
-//! Brush pictures: built-in tips and paper grains made in code, plus pictures the user imports. A `Mask` is coverage
-//! (255 = paint), the way Procreate wants it and the way Photoshop stores a sampled tip.
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mask { pub w: usize, pub h: usize, pub a: Vec<u8> }
 impl Mask {
-    /// Bilinear sample at u, v in 0..1 (outside = 0, or wrapped for grains).
     pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
         let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5); let (x0, y0) = (x.floor(), y.floor()); let (fx, fy) = (x - x0, y - y0);
         let at = |xi: i32, yi: i32| -> f32 {
@@ -17,14 +14,11 @@ impl Mask {
     }
     pub fn from_png(b: &[u8]) -> Option<Mask> {
         let (w, h, px) = crate::project::decode_rgba(b)?;
-        // a picture with transparency: alpha is the paint. An opaque one: dark is paint (artists draw tips black on white)
         let has_alpha = px.chunks_exact(4).any(|c| c[3] < 250);
         let a = px.chunks_exact(4).map(|c| if has_alpha { c[3] } else { 255 - ((c[0] as u32 * 3 + c[1] as u32 * 6 + c[2] as u32) / 10) as u8 }).collect();
         Some(Mask { w: w as usize, h: h as usize, a })
     }
-    /// Grey PNG, white = paint (Procreate), or `invert` for black-on-white.
     pub fn png(&self, invert: bool) -> Vec<u8> { let px: Vec<u8> = self.a.iter().map(|v| if invert { 255 - v } else { *v }).collect(); crate::project::png(self.w as u32, self.h as u32, &px, image::ExtendedColorType::L8).unwrap_or_default() }
-    /// Rotated (degrees) and mirrored copy on a square canvas, for apps that only take the picture.
     pub fn baked(&self, angle: f32, fx: bool, fy: bool) -> Mask {
         if angle.abs() < 0.01 && !fx && !fy { return self.clone(); }
         let n = ((self.w * self.w + self.h * self.h) as f32).sqrt().ceil() as usize; let (s, c) = (-angle.to_radians()).sin_cos(); let mut a = vec![0u8; n * n];
@@ -34,7 +28,6 @@ impl Mask {
     }
 }
 
-/// A picture slot: a built-in by name, or the user's own PNG.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Pic { pub builtin: String, #[serde(skip)] pub png: Vec<u8> }
@@ -43,7 +36,6 @@ pub const TIPS: &[&str] = &["Round", "Soft round", "Pencil", "Chalk", "Ink blob"
 pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough"];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 { let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35); v ^= v >> 15; v = v.wrapping_mul(0x2C1B_3C6D); v ^= v >> 13; (v >> 8) as f32 / 16_777_216.0 }
-/// Smooth value noise that tiles every `per` cells.
 fn vnoise(x: f32, y: f32, per: i32, s: u32) -> f32 {
     let (x0, y0) = (x.floor() as i32, y.floor() as i32); let (fx, fy) = (x - x0 as f32, y - y0 as f32); let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
     let h = |a: i32, b: i32| hash(a.rem_euclid(per), b.rem_euclid(per), s);
@@ -91,7 +83,6 @@ pub fn builtin_grain(name: &str) -> Mask {
     Mask { w: n, h: n, a }
 }
 
-/// The mask for a slot (0 tip, 1 grain, 2 dual tip).
 pub fn resolve(p: &Pic, slot: u8) -> Mask {
     if !p.png.is_empty() { if let Some(m) = Mask::from_png(&p.png) { return m; } }
     if slot == 1 { builtin_grain(if p.builtin.is_empty() { "Paper" } else { &p.builtin }) } else { builtin_tip(if p.builtin.is_empty() { "Round" } else { &p.builtin }) }

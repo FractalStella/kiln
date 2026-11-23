@@ -1,8 +1,3 @@
-//! Jams: keep track of the game jams you are in. Paste an itch.io jam link and the page is read for the title, host, banner,
-//! start / submission deadline / voting end, how many joined and the rules text; the theme and whether NSFW is allowed are guessed
-//! from the rules (marked as a guess until you set them). A timeline shows overlapping jams, "Focus" says which running jam needs
-//! you most (priority, then the nearest deadline), and each jam keeps your status, team, game page, submission time, result, a
-//! submission checklist and notes. Export the dates as a calendar (.ics) or send a deadline to the Board.
 use crate::{tabs::{desk::{civil, days}, fd, mailbox, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use serde::{Deserialize, Serialize};
@@ -11,12 +6,12 @@ mod browse;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Jam {
-    id: u32, url: String, title: String, host: String, /** picture id, 0 = none */ banner: u32,
-    /** UTC seconds since 1970, 0 = not set */ start: i64, end: i64, voting: i64, joined: u32,
-    theme: String, /** the jam says following the theme is up to you */ theme_optional: bool, /** index into NSFW */ nsfw: u8, /** the sentence of the rules that mentions it */ nsfw_hint: String, /** theme / nsfw were filled in by a guess */ guessed: bool,
-    /** index into PRIORITY */ priority: u8, /** index into STATUS */ status: u8,
-    game: String, game_url: String, /** when you submitted (UTC seconds) */ submitted: i64, result: String, team: String, engine: String,
-    /** rules / description text read from the jam page */ rules: String, notes: String, checks: Vec<(bool, String)>, fetched: i64,
+    id: u32, url: String, title: String, host: String,  banner: u32,
+     start: i64, end: i64, voting: i64, joined: u32,
+    theme: String,  theme_optional: bool,  nsfw: u8,  nsfw_hint: String,  guessed: bool,
+     priority: u8,  status: u8,
+    game: String, game_url: String,  submitted: i64, result: String, team: String, engine: String,
+     rules: String, notes: String, checks: Vec<(bool, String)>, fetched: i64,
 }
 impl Default for Jam { fn default() -> Self { Jam { id: 0, url: String::new(), title: "New jam".into(), host: String::new(), banner: 0, start: 0, end: 0, voting: 0, joined: 0, theme: String::new(), theme_optional: false, nsfw: 0, nsfw_hint: String::new(), guessed: false,
     priority: 2, status: 0, game: String::new(), game_url: String::new(), submitted: 0, result: String::new(), team: String::new(), engine: String::new(), rules: String::new(), notes: String::new(),
@@ -32,42 +27,33 @@ const CHECKS: [&str; 8] = ["Join the jam on itch.io", "Read the rules", "Playabl
 #[derive(Clone, Copy, PartialEq)] enum Show { Active, Upcoming, Past, All }
 
 struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
-/// What reading a jam page gives.
 #[derive(Default, Debug)]
 struct Page { url: String, title: String, host: String, start: i64, end: i64, voting: i64, joined: u32, rules: String, theme: Option<String>, theme_optional: bool, nsfw: Option<(u8, String)>, banner: Option<(u32, u32, Vec<u8>, Vec<u8>)> }
 
-pub struct Jams { /** 0 My jams, 1 Browse */ page: u8, browse: browse::Browse, doc: Doc, seen: Doc, rev: u64, /** when the last change happened, for saving a moment later */ dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>,
-    /** local-time text for start / deadline / voting of the selected jam */ buf: [String; 4], buf_for: Option<u32>, new_check: String, confirm: bool, todo: Vec<&'static str> }
+pub struct Jams {  page: u8, browse: browse::Browse, doc: Doc, seen: Doc, rev: u64,  dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>,
+     buf: [String; 4], buf_for: Option<u32>, new_check: String, confirm: bool, todo: Vec<&'static str> }
 pub fn new() -> Box<dyn Tab> { let mut j = Jams::fresh(); j.load(); Box::new(j) }
-/// Jams are kept in Kiln's data folder, not in project files: `<data>/jams/jams.json` and `<data>/jams/img/N.png`.
 fn store() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("jams")) }
 
-// ---- time
 fn now() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
-/// The computer's offset from UTC in seconds (asked once).
 fn offset() -> i64 {
     static O: OnceLock<i64> = OnceLock::new();
     *O.get_or_init(|| { #[cfg(unix)] { if let Some(s) = std::process::Command::new("date").arg("+%z").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| s.len() == 5) {
         let sign = if s.starts_with('-') { -1 } else { 1 }; let h: i64 = s[1..3].parse().unwrap_or(0); let m: i64 = s[3..5].parse().unwrap_or(0); return sign * (h * 3600 + m * 60); } } 0 })
 }
-/// "YYYY-MM-DD[ HH:MM[:SS]]" read as UTC seconds.
 fn parse_dt(s: &str) -> Option<i64> {
     let s = s.trim(); let d = days(s.get(0..10)?)?; let rest = s.get(10..).unwrap_or("").trim().trim_start_matches('T'); if rest.is_empty() { return Some(d * 86400); } let mut hms = rest.trim_end_matches('Z').split(':').map(|x| x.trim().parse::<i64>());
     let h = hms.next().map_or(Some(0), |x| x.ok())?; let m = hms.next().map_or(Some(0), |x| x.ok())?; let sec = hms.next().map_or(Some(0), |x| x.ok())?; if h > 23 || m > 59 || sec > 60 { return None; }
     Some(d * 86400 + h * 3600 + m * 60 + sec)
 }
-/// Local-time text for editing.
 fn local_text(t: i64) -> String { if t == 0 { return String::new(); } let l = t + offset(); let (y, m, d) = civil(l.div_euclid(86400)); let s = l.rem_euclid(86400); format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", s / 3600, s / 60 % 60) }
 fn from_local(s: &str) -> Option<i64> { if s.trim().is_empty() { return Some(0); } parse_dt(s).map(|t| t - offset()) }
-/// "Sat 22 Nov, 21:00" in local time.
 fn nice(t: i64) -> String {
     if t == 0 { return "not set".into(); } let l = t + offset(); let d = l.div_euclid(86400); let (y, m, dd) = civil(d); let s = l.rem_euclid(86400);
     let wd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][(d + 3).rem_euclid(7) as usize]; let mo = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize).clamp(1, 12) - 1];
     let (cy, _, _) = civil((now() + offset()).div_euclid(86400)); if y == cy { format!("{wd} {dd} {mo}, {:02}:{:02}", s / 3600, s / 60 % 60) } else { format!("{wd} {dd} {mo} {y}, {:02}:{:02}", s / 3600, s / 60 % 60) }
 }
-/// "2d 5h", "5h 12m", "12m".
 fn span(s: i64) -> String { let s = s.max(0); let (d, h, m) = (s / 86400, s / 3600 % 24, s / 60 % 60); if d > 0 { format!("{d}d {h}h") } else if h > 0 { format!("{h}h {m}m") } else { format!("{m}m") } }
-/// Where the jam is on its own calendar: (text, colour, urgency 0..3).
 fn phase(j: &Jam, t: i64) -> (String, Color32, u8) {
     if j.start > 0 && t < j.start { return (format!("Starts in {}", span(j.start - t)), theme::BONE2, 0); }
     if j.end > 0 && t < j.end { let left = j.end - t; let done = j.submitted > 0 || j.status >= 3; return (if done { format!("Submitted · {} left", span(left)) } else { format!("{} left to submit", span(left)) }, if done { theme::MOSS } else if left < 86400 { theme::DANGER } else if left < 3 * 86400 { theme::EMBER_HI } else { theme::GOLD }, if done { 0 } else if left < 86400 { 3 } else if left < 3 * 86400 { 2 } else { 1 }); }
@@ -77,26 +63,20 @@ fn phase(j: &Jam, t: i64) -> (String, Color32, u8) {
 }
 fn running(j: &Jam, t: i64) -> bool { j.end > 0 && t < j.end && (j.start == 0 || t >= j.start) }
 fn past(j: &Jam, t: i64) -> bool { let last = j.voting.max(j.end); last > 0 && t >= last || j.status >= 5 }
-/// Each jam's own colour: its timeline bar and the edge of its card.
 fn hue(id: u32) -> Color32 { const C: [[u8; 3]; 8] = [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]]; rgb(C[(id as usize).wrapping_sub(1) % C.len()]) }
-/// Cut `t` with "…" so it fits `w` points at `font`.
 fn elide(ui: &egui::Ui, t: &str, font: &egui::FontId, w: f32) -> String {
     let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x <= w; if fits(t) { return t.to_string(); }
     let cs: Vec<char> = t.chars().collect(); let (mut lo, mut hi) = (0, cs.len()); while lo < hi { let m = (lo + hi + 1) / 2; if fits(&(cs[..m].iter().collect::<String>() + "…")) { lo = m; } else { hi = m - 1; } }
     cs[..lo].iter().collect::<String>().trim_end().to_string() + "…"
 }
-/// A one-line rounded tag that never wraps its text: in a wrapped row it moves to the next line as a whole.
 fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
     let font = egui::FontId::proportional(11.0); let t = elide(ui, text, &font, ui.max_rect().width() - 16.0); let g = ui.painter().layout_no_wrap(t.clone(), font, c);
     let (r, resp) = ui.allocate_exact_size(g.size() + vec2(14.0, 6.0), egui::Sense::hover()); ui.painter().rect_filled(r, 9.0, c.gamma_multiply(0.18)); ui.painter().galley(r.min + vec2(7.0, 3.0), g, c);
     let tip = if t != text { format!("{text}\n{tip}") } else { tip.to_string() }; resp.on_hover_text(tip);
 }
 fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
-/// Which running jam needs you most: highest priority, then nearest deadline; skips submitted and dropped ones.
 fn focus(jams: &[Jam], t: i64) -> Option<&Jam> { jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).max_by_key(|j| (j.priority, -j.end)) }
 
-// ---- reading itch.io jam pages
-/// "itch.io/jam/foo/entries", "https://itch.io/jam/foo" or just "foo" -> "https://itch.io/jam/foo".
 fn jam_url(s: &str) -> Option<String> {
     let s = s.trim(); if s.is_empty() { return None; }
     let slug = match s.find("/jam/") { Some(k) => &s[k + 5..], None if !s.contains('/') && !s.contains('.') => s, None => return None };
@@ -107,7 +87,6 @@ fn meta(html: &str, prop: &str) -> Option<String> {
     for tag in html.split("<meta").skip(1) { let tag = &tag[..tag.find('>').unwrap_or(tag.len())]; if tag.contains(&format!("\"{prop}\"")) { return between(tag, "content=\"", "\"").map(unescape); } } None
 }
 fn unescape(s: &str) -> String { s.replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&") }
-/// The page text with tags removed; block ends become new lines.
 fn text_of(html: &str) -> String {
     let mut out = String::new(); let mut rest = html;
     while let Some(k) = rest.find('<') { out.push_str(&rest[..k]); let Some(e) = rest[k..].find('>') else { break }; let tag = rest[k + 1..k + e].to_lowercase();
@@ -115,7 +94,6 @@ fn text_of(html: &str) -> String {
         rest = &rest[k + e + 1..]; }
     out.push_str(rest); let t = unescape(&out); let mut lines: Vec<&str> = t.lines().map(|l| l.trim()).collect(); lines.dedup_by(|a, b| a.is_empty() && b.is_empty()); lines.join("\n").trim().to_string()
 }
-/// A theme named in the rules ("Theme: Roots", "The theme is …"), unless it is still secret.
 fn guess_theme(text: &str) -> Option<String> {
     for line in text.lines() { let l = line.to_lowercase(); let Some(k) = l.find("theme") else { continue };
         let after = line[k + 5..].replacen("(optional)", "", 1).replacen("(Optional)", "", 1); let after = after.trim_start_matches(|c: char| c == 's' || c == ' '); let v = if let Some(r) = after.strip_prefix(':') { r } else if after.to_lowercase().starts_with("is ") { &after[3..] } else { continue };
@@ -124,9 +102,7 @@ fn guess_theme(text: &str) -> Option<String> {
         return Some(v.to_string()); }
     None
 }
-/// The rules say the theme is optional ("Optional theme: …", "the theme is optional", "Theme (optional)").
 fn optional_theme(text: &str) -> bool { let l = text.to_lowercase(); ["optional theme", "theme is optional", "theme (optional)", "theme: optional", "themes are optional", "theme is not mandatory", "theme isn't mandatory", "theme is not required", "theme isn't required", "don't have to follow the theme", "don't need to follow the theme", "do not have to follow the theme", "following the theme is optional"].iter().any(|p| l.contains(p)) }
-/// What the rules say about adult content: (index into NSFW, the sentence).
 fn guess_nsfw(text: &str) -> Option<(u8, String)> {
     let low = text.to_lowercase();
     let sentence = |k: usize| -> String { let a = low[..k].rfind(['.', '\n', '!']).map_or(0, |x| x + 1); let b = low[k..].find(['.', '\n', '!']).map_or(low.len(), |x| k + x + 1); text.get(a..b).unwrap_or("").trim().chars().take(240).collect() };
@@ -146,7 +122,6 @@ fn parse_page(url: &str, html: &str) -> Page {
     let rules: String = body.chars().take(12000).collect();
     Page { url: url.to_string(), title, host, start: field("start_date"), end: field("end_date"), voting: field("voting_end_date"), joined, theme: guess_theme(&rules), theme_optional: optional_theme(&rules), nsfw: guess_nsfw(&rules), rules, banner: None }
 }
-/// GET with itch.io manners: one request at a time, a short pause after each, and waits + retries when it says "too many requests" (429).
 fn get(url: &str) -> Result<Vec<u8>, String> {
     static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(()); let _g = GATE.lock();
     let mut wait = 4;
@@ -177,7 +152,6 @@ impl Jams {
         for j in &doc.jams { if j.banner == 0 { continue; } if let Some(png) = std::fs::read(dir.join(format!("img/{}.png", j.banner))).ok() { if let Some((w, h, px)) = crate::project::decode_rgba(&png) { self.imgs.insert(j.banner, Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None }); } } }
         self.doc = doc; self.seen = self.doc.clone();
     }
-    /// Write the jams (and any new banners) to the data folder; old banners are removed.
     fn save(&self) {
         let Some(dir) = store() else { return }; let img = dir.join("img"); if std::fs::create_dir_all(&img).is_err() { notify(Level::Error, format!("Couldn't create {}", img.display())); return; }
         let keep: std::collections::HashSet<String> = self.doc.jams.iter().filter(|j| j.banner > 0).map(|j| format!("{}.png", j.banner)).collect();
@@ -186,12 +160,10 @@ impl Jams {
         let tmp = dir.join("jams.json.tmp"); let ok = std::fs::write(&tmp, serde_json::to_vec_pretty(&self.doc).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, dir.join("jams.json")));
         if let Err(e) = ok { notify(Level::Error, format!("Couldn't save the jams: {e}")); }
     }
-    /// Save a moment after the last change (longer while typing).
     fn autosave(&mut self, ctx: &egui::Context) {
         if self.doc != self.seen { self.seen = self.doc.clone(); self.dirty_at = Some(std::time::Instant::now()); }
         if let Some(at) = self.dirty_at { let typing = ctx.memory(|m| m.focused().is_some()); if at.elapsed().as_secs_f32() > if typing { 2.0 } else { 0.4 } { self.save(); self.dirty_at = None; } else { ctx.request_repaint_after(std::time::Duration::from_millis(400)); } }
     }
-    /// A jam chosen in Browse goes into My jams with what Browse already knows; its page is read again for the full banner.
     fn add_pick(&mut self, p: browse::Pick) {
         if self.doc.jams.iter().any(|j| j.url == p.l.url) { return; }
         self.doc.next += 1; let id = self.doc.next; let mut j = Jam { id, url: p.l.url.clone(), title: p.l.title.clone(), start: p.l.start, end: p.l.end, voting: p.l.voting, joined: p.l.joined, ..Jam::default() };
@@ -239,7 +211,6 @@ impl Jams {
         let (lo, hi) = (lo.max(t - 20 * 86400), hi.min(t + 90 * 86400)); let w = ui.available_width(); let rh = 22.0; let name_w = 170.0f32.min(w * 0.3);
         let (r, _) = ui.allocate_exact_size(vec2(w, 36.0 + rh * list.len() as f32), egui::Sense::hover()); let p = ui.painter_at(r); p.rect_filled(r, 8.0, theme::INK1);
         let x = |s: i64| r.min.x + name_w + (s - lo) as f32 / (hi - lo).max(1) as f32 * (r.width() - name_w - 10.0);
-        // day ticks, labelled weekly
         let first = (lo + offset()).div_euclid(86400) + 1; for d in first..=(hi + offset()).div_euclid(86400) { let s = d * 86400 - offset(); let xx = x(s); let monday = (d + 3).rem_euclid(7) == 0;
             p.line_segment([pos2(xx, r.min.y + (if monday { 16.0 } else { 19.0 })), pos2(xx, r.max.y - 4.0)], Stroke::new(1.0, if monday { theme::INK3 } else { theme::INK2 }));
             if monday { let (_, m, dd) = civil(d); p.text(pos2(xx + 3.0, r.min.y + 4.0), egui::Align2::LEFT_TOP, format!("{dd}/{m}"), egui::FontId::proportional(10.0), theme::BONE3); } }
@@ -263,7 +234,6 @@ impl Jams {
             let (br, _) = ui.allocate_exact_size(vec2(290.0, 96.0), egui::Sense::hover()); let p = ui.painter();
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.as_ref()) { let sz = tex.size_vec2(); let a = sz.x / sz.y.max(1.0); let uv = if a > br.width() / br.height() { let f = (br.width() / br.height()) / a; Rect::from_min_max(pos2(0.5 - f / 2.0, 0.0), pos2(0.5 + f / 2.0, 1.0)) } else { let f = a / (br.width() / br.height()); Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0)) };
                 p.image(tex.id(), br, uv, Color32::WHITE); } else { p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::INK2); p.text(br.center(), egui::Align2::CENTER_CENTER, if loading { "Reading itch.io…" } else { "🎮" }, egui::FontId::proportional(if loading { 13.0 } else { 26.0 }), theme::BONE3); }
-            // status ribbon
             let st = STATUS[j.status as usize % 7]; let g = p.layout_no_wrap(st.to_string(), egui::FontId::new(11.0, theme::semibold()), Color32::WHITE); let rr = Rect::from_min_size(br.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0)); p.rect_filled(rr, 5.0, rgb(STATUS_COL[j.status as usize % 7])); p.galley(rr.min + vec2(6.0, 3.0), g, Color32::WHITE);
             if j.priority >= 3 { let g = p.layout_no_wrap(PRIORITY[j.priority as usize].to_uppercase(), egui::FontId::new(10.5, theme::semibold()), Color32::WHITE); let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0)); p.rect_filled(rr, 5.0, if j.priority == 4 { theme::DANGER } else { theme::EMBER }); p.galley(rr.min + vec2(6.0, 3.0), g, Color32::WHITE); }
             egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| { ui.set_width(270.0);
@@ -347,7 +317,6 @@ impl Tab for Jams {
         let ctx = ui.ctx().clone(); self.receive(); let t = now(); ctx.request_repaint_after(std::time::Duration::from_secs(30));
         for (k, m) in self.imgs.iter_mut() { if m.tex.is_none() { m.tex = Some(ctx.load_texture(format!("jam_{k}"), egui::ColorImage::from_rgba_unmultiplied([m.w as usize, m.h as usize], &m.rgba), egui::TextureOptions::LINEAR)); } }
         if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel = None; self.browse.sel = None; }
-        // top bar (itch.io): My jams / Browse on the left with the list filters; paste a link + Add jam (the one primary) right-most
         let mine_n = self.doc.jams.iter().filter(|j| !past(j, t)).count(); let mut add: Option<String> = None; let mut more: Option<&'static str> = None; let has = !self.doc.jams.is_empty(); let browse = self.page == 1;
         theme::top_bar(ui, "jams", |ui| {
             let m = format!("My jams ({mine_n})"); theme::segmented(ui, &mut self.page, &[(0, m.as_str(), "The jams you follow, with deadlines and your entry"), (1, "Browse jams", "Every jam on itch.io's calendar")]);
@@ -371,7 +340,6 @@ impl Tab for Jams {
         let rows = self.visible(t);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if self.doc.jams.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(18.0, theme::semibold())).color(theme::BONE2)); ui.label(egui::RichText::new("Paste a jam link from itch.io in the box at the top right and press Add jam (for example https://itch.io/jam/godot-wild-jam-99).\nKiln reads its dates, host, banner and rules, and guesses the theme and whether NSFW games are allowed. Or pick one in Browse jams.").color(theme::BONE3)); }); return; }
-            // what to work on now
             let live: Vec<&Jam> = self.doc.jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).collect();
             if let Some(f) = focus(&self.doc.jams, t) { let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority); let others = live.len() - 1;
                 let r = egui::Frame::new().fill(theme::INK1).corner_radius(8.0).stroke(Stroke::new(1.0, theme::EMBER_DIM)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.horizontal(|ui| {
@@ -390,10 +358,8 @@ impl Tab for Jams {
         self.autosave(&ctx);
     }
     fn help(&self) -> &'static str { "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Board sends a card to the Board\nRefresh reads the jam page again (hosts often extend deadlines)" }
-    // Jams live in the data folder (see `store`), so they never go into project files and never count as unsaved.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![] }
     fn revision(&self) -> Option<u64> { Some(0) }
-    /// Jams from before they moved to the data folder (a project file or recovered autosave) are taken over once.
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let Some(doc) = e.get("jams.json").and_then(|b| crate::project::parse::<Doc>(b)) else { return }; let mut added = 0;
         for mut j in doc.jams { if self.doc.jams.iter().any(|x| !j.url.is_empty() && x.url == j.url || x.title == j.title && x.end == j.end) { continue; }

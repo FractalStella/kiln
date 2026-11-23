@@ -1,9 +1,7 @@
-//! Post-processing stack run on the GPU after a generator: HSB, levels, blur, sharpen, posterize, dither, 15-bit colour, palette map, noise, seamless.
 use super::{defs::{self, FilterDef}, lab::{Lab, LabTex}, ui::{self, Change, Vals}};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-/// Order of the stack (ids into `defs::FILTERS`).
 const STACK: &[&str] = &["hsb", "levels", "blur", "sharpen", "posterize", "dither", "psx15", "palette", "noise", "seamless"];
 fn fdef(id: &str) -> &'static FilterDef { defs::FILTERS.iter().find(|f| f.id == id).unwrap() }
 
@@ -15,7 +13,6 @@ impl Default for PostFx { fn default() -> Self { PostFx { steps: STACK.iter().ma
 impl PostFx {
     #[cfg(test)] pub fn any(&self) -> bool { self.steps.iter().any(|s| s.on) }
     pub fn fix(&mut self) { let d = PostFx::default(); for (i, s) in d.steps.into_iter().enumerate() { match self.steps.iter_mut().find(|x| x.id == s.id) { Some(x) => x.vals.fit(fdef(&x.id).params, fdef(&x.id).colors), None => self.steps.insert(i.min(self.steps.len()), s) } } }
-    /// Runs the enabled steps. `bufs` = [src, a, b] (same size). Returns the index of the buffer holding the result.
     pub fn apply(&self, lab: &Lab, bufs: [&LabTex; 3]) -> usize {
         let mut cur = 0usize;
         for s in self.steps.iter().filter(|s| s.on) {

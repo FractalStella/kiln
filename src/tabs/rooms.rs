@@ -1,6 +1,3 @@
-//! Rooms: furnish an interior and render it as a visual novel background. A room (size, floor, walls) and furniture from a
-//! library of pieces built from shaded blocks; camera angles and day / evening / night light with lamps. The preview is the
-//! render itself (a small software rasterizer), so what you see is what you export.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect};
 use glam::{Vec2, Vec3};
@@ -11,7 +8,6 @@ const PATTERNS: [&str; 5] = ["Plain", "Planks", "Tiles", "Stripes", "Checker"];
 const CAMS: [&str; 6] = ["Front", "Corner left", "Corner right", "Low", "High", "Free"];
 const LIGHTS: [&str; 3] = ["Day", "Evening", "Night"];
 const SIZES: [(u32, u32); 3] = [(1280, 720), (1920, 1080), (2560, 1440)];
-/// The furniture library: name, shelf in the list, hangs on a wall, default colours.
 const KINDS: [(&str, &str, bool, [u8; 3], [u8; 3]); 19] = [
     ("Bed", "Bedroom", false, [120, 150, 200], [150, 105, 70]), ("Nightstand", "Bedroom", false, [150, 105, 70], [60, 50, 45]), ("Wardrobe", "Bedroom", false, [160, 118, 80], [60, 50, 45]),
     ("Sofa", "Living", false, [170, 80, 70], [90, 70, 60]), ("Armchair", "Living", false, [90, 120, 100], [90, 70, 60]), ("TV", "Living", false, [40, 40, 44], [110, 80, 60]), ("Rug", "Living", false, [170, 120, 90], [120, 70, 50]),
@@ -23,20 +19,17 @@ const KINDS: [(&str, &str, bool, [u8; 3], [u8; 3]); 19] = [
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Surface { color: [u8; 3], pattern: u8 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32, /** raised off the floor (or lowered from the ceiling), metres */ lift: f32, /** height stretch, 1 = as designed */ tall: f32, color: [u8; 3], color2: [u8; 3], on: bool, /** an imported mesh (index into the file's meshes) instead of a library piece */ mesh: Option<usize> }
+struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32,  lift: f32,  tall: f32, color: [u8; 3], color2: [u8; 3], on: bool,  mesh: Option<usize> }
 impl Default for Item { fn default() -> Self { Item { kind: 0, x: 2.0, z: 2.0, rot: 0.0, scale: 1.0, lift: 0.0, tall: 1.0, color: [200, 200, 200], color2: [120, 90, 60], on: true, mesh: None } } }
 impl Default for Surface { fn default() -> Self { Surface { color: [180, 170, 150], pattern: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8, /** free camera: turn and tilt in degrees, distance */ orbit: [f32; 3], /** free camera: height of the point it circles, metres above 1 m */ #[serde(default)] lift: f32, snap: bool, /** 0 shaded, 1 line art (white with black outlines) */ style: u8, /** perspective guides over the view; also saved as their own PNG */ guides: bool, guides_file: bool }
+struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8,  orbit: [f32; 3],  #[serde(default)] lift: f32, snap: bool,  style: u8,  guides: bool, guides_file: bool }
 impl Default for Doc { fn default() -> Self { Doc { w: 5.0, d: 4.0, h: 2.7, floor: Surface { color: [150, 108, 74], pattern: 1 }, walls: Surface { color: [214, 200, 178], pattern: 0 }, ceiling: true, items: starter(), cam: 1, fov: 60.0, light: 1, size: 1, orbit: [-30.0, 28.0, 1.25], lift: 0.0, snap: true, style: 0, guides: false, guides_file: true } } }
-/// A furnished bedroom to start from.
 fn starter() -> Vec<Item> {
     let it = |kind: u8, x: f32, z: f32, rot: f32| { let k = KINDS[kind as usize]; Item { kind, x, z, rot, color: k.3, color2: k.4, ..Item::default() } };
     vec![it(0, 1.4, 3.1, 0.0), it(1, 2.65, 3.6, 0.0), it(13, 3.7, 4.0, 0.0), it(6, 1.9, 2.0, 0.0), it(8, 4.6, 2.4, -90.0), it(17, 4.4, 3.6, 0.0), it(15, 1.4, 4.0, 0.0), it(7, 0.35, 0.9, 0.0)]
 }
 
-/// One block of a piece of furniture, in its own space (metres, x across, y up, z towards the wall it faces away from).
-/// `slot`: 0 main colour, 1 second colour, 2 cloth white, 3 dark, 4 glass / glowing.
 struct Part { lo: Vec3, hi: Vec3, slot: u8 }
 fn b(lo: [f32; 3], hi: [f32; 3], slot: u8) -> Part { Part { lo: Vec3::from(lo), hi: Vec3::from(hi), slot } }
 fn parts(kind: u8) -> Vec<Part> {
@@ -63,7 +56,6 @@ fn parts(kind: u8) -> Vec<Part> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------- the renderer
 #[derive(Clone, Copy)] enum Mat { Floor, Back, Left, Right, Ceil, Solid { c: [f32; 3], glow: f32, item: u32 } }
 struct Tri { v: [Vec3; 3], n: Vec3, mat: Mat }
 pub(crate) struct Cam { pub(crate) eye: Vec3, pub(crate) fwd: Vec3, pub(crate) right: Vec3, pub(crate) up: Vec3, pub(crate) f: f32 }
@@ -72,28 +64,22 @@ impl Cam {
         let (w, d, h) = (doc.w, doc.d, doc.h);
         let (eye, at) = match doc.cam { 1 => (Vec3::new(w * 0.08, 1.65, d * 0.05), Vec3::new(w * 0.65, 1.0, d * 0.8)), 2 => (Vec3::new(w * 0.92, 1.65, d * 0.05), Vec3::new(w * 0.35, 1.0, d * 0.8)), 3 => (Vec3::new(w * 0.5, 0.55, -d * 0.1), Vec3::new(w * 0.5, 1.25, d)),
             4 => (Vec3::new(w * 0.5, h * 0.94, -d * 0.05), Vec3::new(w * 0.5, 0.2, d * 0.7)),
-            // free: orbit round the middle of the room; walls between the camera and the room are left out, like a doll's house
             5 => { let c = Vec3::new(w * 0.5, (1.0 + doc.lift).clamp(-2.0, doc.h.max(1.0) * 3.0), d * 0.5); let (yaw, pitch) = (doc.orbit[0].to_radians(), doc.orbit[1].clamp(-60.0, 89.0).to_radians()); (c + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * doc.orbit[2].clamp(0.3, 4.0) * w.max(d), c) }
             _ => (Vec3::new(w * 0.5, 1.5, -d * 0.18), Vec3::new(w * 0.5, 1.15, d)) };
-        // x runs from the left wall to the right one as seen from the open side, so "right" is up x forward
         let fwd = (at - eye).normalize(); let right = Vec3::Y.cross(fwd).normalize(); let up = fwd.cross(right); Cam { eye, fwd, right, up, f: 1.0 / (doc.fov.clamp(25.0, 110.0).to_radians() * 0.5).tan() }
     }
     pub(crate) fn view(&self, p: Vec3) -> Vec3 { let q = p - self.eye; Vec3::new(q.dot(self.right), q.dot(self.up), q.dot(self.fwd)) }
-    /// The ray through a point of the picture (0..1 across and down).
     pub(crate) fn ray(&self, u: f32, v: f32, aspect: f32) -> Vec3 { (self.fwd + self.right * ((u * 2.0 - 1.0) * aspect / self.f) - self.up * ((v * 2.0 - 1.0) / self.f)).normalize() }
 }
-/// Furniture imported from a file or from Model: triangles in metres, standing on y = 0 and centred, with a colour each.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct Mesh { pub name: String, pub(crate) tris: Vec<[f32; 9]>, pub(crate) cols: Vec<[u8; 3]>, pub(crate) lo: [f32; 3], pub(crate) hi: [f32; 3] }
 impl Mesh {
     fn bounds(&mut self) { let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)); for t in &self.tris { for k in 0..3 { let q = Vec3::new(t[k * 3], t[k * 3 + 1], t[k * 3 + 2]); lo = lo.min(q); hi = hi.max(q); } } if lo.x > hi.x { lo = Vec3::ZERO; hi = Vec3::ZERO; } self.lo = lo.into(); self.hi = hi.into(); }
-    /// Stand it on the floor, centre it, and bring it to room size if its units were far off (centimetres, kilometres).
     fn settle(mut self) -> Mesh {
         self.bounds(); let (lo, hi) = (Vec3::from(self.lo), Vec3::from(self.hi)); let size = (hi - lo).max_element(); let k = if size > 12.0 || (size < 0.05 && size > 0.0) { 1.5 / size } else { 1.0 };
         let shift = Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5); for t in &mut self.tris { for i in 0..3 { for a in 0..3 { t[i * 3 + a] = (t[i * 3 + a] - shift[a]) * k; } } } self.bounds(); self
     }
 }
-/// Model objects (with world transforms) to a mesh; face colours from material colour times its texture's average.
 pub(crate) fn mesh_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::tabs::Shared, ids: Option<&[u32]>, name: &str) -> Mesh {
     use crate::tabs::build::import::srgb_enc;
     let avg = |t: u32| shared.textures.iter().find(|x| x.id == t).map(|x| { let n = (x.rgba.len() / 4).max(1); let st = (n / 4096).max(1); let (mut a, mut c) = ([0f32; 3], 0f32); for i in (0..n).step_by(st) { for k in 0..3 { a[k] += x.rgba[i * 4 + k] as f32; } c += 1.0; } a.map(|v| v / c.max(1.0) / 255.0) }).unwrap_or([1.0; 3]);
@@ -106,7 +92,6 @@ pub(crate) fn mesh_from_scene(sc: &crate::tabs::build::model::BuildScene, shared
             for k in 1..f.v.len() - 1 { let (a, b, c) = (p(f.v[0]), p(f.v[k]), p(f.v[k + 1])); m.tris.push([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]); m.cols.push(col); } } }
     m.settle()
 }
-/// A Wavefront OBJ with colours from its .mtl (Kd).
 fn mesh_from_obj(p: &std::path::Path) -> Result<Mesh, String> {
     let txt = std::fs::read_to_string(p).map_err(|e| e.to_string())?; let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
     let mut kd: HashMap<String, [u8; 3]> = HashMap::new(); let mut v: Vec<Vec3> = vec![]; let mut m = Mesh { name: p.file_stem().map_or_else(|| "Mesh".into(), |s| s.to_string_lossy().to_string()), ..Mesh::default() }; let mut col = [210u8, 210, 210];
@@ -126,13 +111,10 @@ pub(crate) fn mesh_from_file(p: &std::path::Path) -> Result<Mesh, String> {
     crate::tabs::build::import::import_file(&mut sc, &mut sh, p).map_err(|e| e.to_string())?;
     Ok(mesh_from_scene(&sc, &sh, None, &p.file_stem().map_or_else(|| "Mesh".into(), |s| s.to_string_lossy().to_string())))
 }
-/// An item's blocks placed in the room: each block's eight corners (bit 0 = x high, bit 1 = y high, bit 2 = z high), turned with the
-/// item, and its colour slot. Wall pieces are pushed against the wall they face away from.
 fn placed(doc: &Doc, it: &Item) -> (Vec<([Vec3; 8], u8)>, f32) {
     let (s, c) = it.rot.to_radians().sin_cos(); let sc = it.scale.clamp(0.3, 3.0); let y0 = if it.kind == 18 && it.mesh.is_none() { doc.h } else { 0.0 };
     (parts(it.kind).iter().map(|p| { let q = std::array::from_fn(|i| { let (x, y, z) = (if i & 1 != 0 { p.hi.x } else { p.lo.x }, if i & 2 != 0 { p.hi.y } else { p.lo.y }, if i & 4 != 0 { p.hi.z } else { p.lo.z }); Vec3::new((x * c - z * s) * sc + it.x, y0 + it.lift + y * sc * it.tall.clamp(0.1, 10.0), (x * s + z * c) * sc + it.z) }); (q, p.slot) }).collect(), sc)
 }
-/// Turn and place an imported mesh's point.
 fn mesh_point(it: &Item, x: f32, y: f32, z: f32) -> Vec3 { let (s, c) = it.rot.to_radians().sin_cos(); let sc = it.scale.clamp(0.05, 20.0); let x = -x; Vec3::new((x * c - z * s) * sc + it.x, it.lift + y * sc * it.tall.clamp(0.1, 10.0), (x * s + z * c) * sc + it.z) }
 fn is_wall(it: &Item) -> bool { it.mesh.is_none() && KINDS[it.kind as usize % KINDS.len()].2 }
 fn rgbf(c: [u8; 3]) -> [f32; 3] { [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0] }
@@ -163,7 +145,6 @@ fn scene(doc: &Doc, meshes: &[Arc<Mesh>]) -> (Vec<Tri>, Vec<(Vec3, f32)>) {
     }
     drop(quad); tris.extend(more); (tris, lights)
 }
-/// Pattern brightness on a floor or wall (1 = the plain colour); seams come out below 0.75.
 fn pattern_k(s: &Surface, a: f32, b: f32) -> f32 {
     let h = |i: i32, j: i32| { let mut v = (i as u32).wrapping_mul(0x9E37_79B1) ^ (j as u32).wrapping_mul(0x85EB_CA77); v ^= v >> 15; v = v.wrapping_mul(0x2C1B_3C6D); v ^= v >> 13; (v >> 8) as f32 / 16_777_216.0 };
     match s.pattern {
@@ -176,22 +157,17 @@ fn pattern_k(s: &Surface, a: f32, b: f32) -> f32 {
 }
 fn pattern(s: &Surface, a: f32, b: f32) -> [f32; 3] { let c = rgbf(s.color); let k = pattern_k(s, a, b); [c[0] * k, c[1] * k, c[2] * k] }
 
-/// Render the room: `w` x `h` RGBA, and which item each pixel shows (0 = none) for picking.
 fn render(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize) -> (Vec<u8>, Vec<u32>) { render_sel(doc, meshes, w, h, 0) }
-/// As `render`, with an ember outline round item `sel` (1-based; 0 = none), for the preview.
 fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> (Vec<u8>, Vec<u32>) {
     let cam = Cam::new(doc); let (tris, lights) = scene(doc, meshes); let aspect = w as f32 / h as f32; let line_art = doc.style == 1;
     let mut zbuf = vec![f32::MAX; w * h]; let mut out = vec![[0f32; 3]; w * h]; let mut ids = vec![0u32; w * h]; let mut surf = vec![0u32; w * h]; let mut nbuf = vec![Vec3::ZERO; w * h];
     let (amb, sun_c, sun_d, sky) = match doc.light { 0 => ([0.55, 0.56, 0.6], [0.55, 0.53, 0.48], Vec3::new(0.45, -0.75, 0.5).normalize(), [0.75, 0.88, 1.0]), 1 => ([0.3, 0.25, 0.26], [0.55, 0.32, 0.16], Vec3::new(0.8, -0.35, 0.45).normalize(), [1.0, 0.62, 0.38]), _ => ([0.06, 0.07, 0.11], [0.05, 0.07, 0.12], Vec3::new(0.3, -0.8, 0.5).normalize(), [0.1, 0.13, 0.25]) };
-    // footprints of what stands on the floor, for the soft shadows under it
     let foot: Vec<(Vec2, Vec2)> = doc.items.iter().filter(|it| !is_wall(it) && (it.mesh.is_some() || (it.kind != 18 && it.kind != 6))).map(|it| { let fp = footprint(doc, meshes, it); (fp.iter().fold(Vec2::splat(f32::MAX), |m, q| m.min(*q)), fp.iter().fold(Vec2::splat(f32::MIN), |m, q| m.max(*q))) }).collect();
     let shade = |p: Vec3, n: Vec3, mat: Mat| -> [f32; 3] {
-        if line_art { // white paper with grey seams on patterned floors and walls, to colour in
+        if line_art {
             let k = match mat { Mat::Floor => pattern_k(&doc.floor, p.x, p.z), Mat::Back => pattern_k(&doc.walls, p.x, p.y), Mat::Left | Mat::Right => pattern_k(&doc.walls, p.z, p.y), _ => 1.0 }; let v = if k < 0.75 && matches!(mat, Mat::Floor | Mat::Back | Mat::Left | Mat::Right) { 0.72 } else { 1.0 }; return [v, v, v]; }
         let (base, glow) = match mat { Mat::Floor => (pattern(&doc.floor, p.x, p.z), 0.0), Mat::Back => (pattern(&doc.walls, p.x, p.y), 0.0), Mat::Left | Mat::Right => (pattern(&doc.walls, p.z, p.y), 0.0), Mat::Ceil => (rgbf([236, 232, 224]), 0.0), Mat::Solid { c, glow, .. } => (c, glow) };
-        // glass shows the sky, a lit lamp shade glows warm
         if glow > 0.0 { let tint = if base[2] > base[0] { sky } else { [1.0, 0.92, 0.75] }; return [0, 1, 2].map(|i| base[i] * (1.0 - glow) + tint[i] * glow * 1.15); }
-        // soft darkening where surfaces meet, and under furniture standing on the floor
         let mut ao = 1.0f32;
         match mat { Mat::Floor => { let edge = p.x.min(doc.w - p.x).min(doc.d - p.z).max(0.0); ao *= 1.0 - 0.32 * (-edge / 0.3).exp(); let mut occ = 0.0f32; for (lo, hi) in &foot { let dx = (lo.x - p.x).max(p.x - hi.x).max(0.0); let dz = (lo.y - p.z).max(p.z - hi.y).max(0.0); occ += (1.0 - (dx * dx + dz * dz).sqrt() / 0.4).max(0.0) * 0.38; } ao *= 1.0 - occ.min(0.55); }
             Mat::Back | Mat::Left | Mat::Right => { let side = match mat { Mat::Back => p.x.min(doc.w - p.x), _ => doc.d - p.z }; ao *= (1.0 - 0.3 * (-p.y / 0.35).exp()) * (1.0 - 0.25 * (-side.max(0.0) / 0.3).exp()) * (1.0 - 0.2 * (-(doc.h - p.y).max(0.0) / 0.3).exp()); }
@@ -202,7 +178,6 @@ fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> 
     };
     let near = 0.05;
     for t in &tris {
-        // clip to the near plane in camera space, then fan into triangles
         let vs: Vec<(Vec3, Vec3)> = t.v.iter().map(|p| (cam.view(*p), *p)).collect(); let mut poly: Vec<(Vec3, Vec3)> = vec![];
         for i in 0..3 { let (a, b) = (vs[i], vs[(i + 1) % 3]); if a.0.z >= near { poly.push(a); } if (a.0.z >= near) != (b.0.z >= near) { let k = (near - a.0.z) / (b.0.z - a.0.z); poly.push((a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k)); } }
         if poly.len() < 3 { continue; } if (cam.eye - t.v[0]).dot(t.n) < 0.0 && !matches!(t.mat, Mat::Solid { .. }) { continue; }
@@ -223,7 +198,6 @@ fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> 
     let mut px = vec![0u8; w * h * 4]; let r = if line_art { ((w as f32 / 1100.0).round() as i32).max(1) } else { 1 };
     for y in 0..h { for x in 0..w { let i = y * w + x; let z = zbuf[i]; let mut edge = 0.0f32;
         if line_art {
-            // ink where one surface meets another, where depth jumps, and on creases between faces of the same thing
             'nb: for dy in -r..=r { for dx in -r..=r { if dx == 0 && dy == 0 { continue; } let (nx, ny) = (x as i32 + dx, y as i32 + dy); if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 { continue; } let j = ny as usize * w + nx as usize;
                 if surf[i] != surf[j] || (zbuf[j] - z).abs() > 0.03 * z.min(zbuf[j]) || nbuf[i].dot(nbuf[j]) < 0.8 { edge = 1.0; break 'nb; } } }
         } else {
@@ -235,8 +209,6 @@ fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> 
     (px, ids)
 }
 
-/// Perspective guides for lining the picture up in a painting program: the horizon, and lines running to the vanishing points of
-/// the room's width (red), depth (blue) and height (green). In pixels of a `w` x `h` picture.
 fn guide_lines(doc: &Doc, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], [u8; 4])> { guides_cam(&Cam::new(doc), w, h) }
 pub(crate) fn guides_cam(cam: &Cam, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], [u8; 4])> {
     let aspect = w / h; let big = w.max(h) * 6.0; let mut out = vec![];
@@ -244,24 +216,20 @@ pub(crate) fn guides_cam(cam: &Cam, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], 
     let vp = |d: Vec3| -> Option<[f32; 2]> { let mut v = cam.view(cam.eye + d); if v.z.abs() < 1e-3 { return None; } if v.z < 0.0 { v = -v; } let p = screen(v); (p[0].abs() < big && p[1].abs() < big).then_some(p) };
     let dir2 = |d: Vec3| -> [f32; 2] { let c = cam.view(cam.eye + cam.fwd * 4.0); let e = cam.view(cam.eye + cam.fwd * 4.0 + d * 0.5); let (a, b) = (screen(c), screen(e)); let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l = (dx * dx + dy * dy).sqrt().max(1e-6); [dx / l, dy / l] };
     let (vx, vz) = (vp(Vec3::X), vp(Vec3::Z));
-    // the horizon: eye level, through the vanishing points of everything level
     let hz = match (vx, vz) { (Some(a), Some(b)) if (a[0] - b[0]).abs() > 1.0 => Some((a, b)), (Some(a), _) | (_, Some(a)) => { let d = dir2(Vec3::X); Some((a, [a[0] + d[0] * 100.0, a[1] + d[1] * 100.0])) } _ => None };
     if let Some((a, b)) = hz { let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l = (dx * dx + dy * dy).sqrt().max(1e-6); let (ux, uy) = (dx / l * big, dy / l * big); out.push(([a[0] - ux, a[1] - uy], [a[0] + ux, a[1] + uy], [250, 210, 70, 230])); }
     for (d, col) in [(Vec3::X, [235u8, 80, 70, 170]), (Vec3::Z, [80, 140, 240, 170]), (Vec3::Y, [90, 200, 120, 150])] {
         match vp(d) {
             Some(c) => for k in 0..36 { let a = k as f32 / 36.0 * std::f32::consts::TAU; out.push((c, [c[0] + a.cos() * big, c[1] + a.sin() * big], col)); },
-            // parallel to the picture (or very nearly): parallel lines across it
             None => { let dd = dir2(d); let nrm = [-dd[1], dd[0]]; for k in -8..=8 { let o = [w * 0.5 + nrm[0] * k as f32 * w / 14.0, h * 0.5 + nrm[1] * k as f32 * w / 14.0]; out.push(([o[0] - dd[0] * big, o[1] - dd[1] * big], [o[0] + dd[0] * big, o[1] + dd[1] * big], col)); } }
         }
     }
     out
 }
-/// The guides drawn on a transparent picture, for a layer in another program.
 fn guide_png(doc: &Doc, w: usize, h: usize) -> Vec<u8> { lines_png(guide_lines(doc, w as f32, h as f32), w, h) }
 pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: usize) -> Vec<u8> {
     let mut px = vec![0u8; w * h * 4]; let lw = ((w as f32 / 900.0).round() as i32).max(1);
     for (a, b, c) in lines {
-        // clip the long line to the picture, then step along it
         let (mut t0, mut t1) = (0.0f32, 1.0f32); let d = [b[0] - a[0], b[1] - a[1]];
         for (p, q) in [(-d[0], a[0]), (d[0], w as f32 - 1.0 - a[0]), (-d[1], a[1]), (d[1], h as f32 - 1.0 - a[1])] { if p.abs() < 1e-9 { if q < 0.0 { t1 = -1.0; } } else { let r = q / p; if p < 0.0 { t0 = t0.max(r); } else { t1 = t1.min(r); } } }
         if t0 > t1 { continue; } let (sx, sy, ex, ey) = (a[0] + d[0] * t0, a[1] + d[1] * t0, a[0] + d[0] * t1, a[1] + d[1] * t1); let n = ((ex - sx).abs().max((ey - sy).abs()).ceil() as usize).max(1);
@@ -271,11 +239,9 @@ pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: 
     px
 }
 
-pub struct Rooms { /** plan share of the split view */ split: f32, doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>, /** catalogue pictures, one per library piece */ thumbs: Vec<egui::TextureHandle> }
-/// What the pointer is holding: an item (and where on it it was grabbed), its rotate handle, or the free camera.
+pub struct Rooms {  split: f32, doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
 #[derive(Clone, Copy, PartialEq)] enum Drag { Item(usize, f32, f32), Turn(usize), Orbit }
 pub fn new() -> Box<dyn Tab> { Box::new(Rooms::fresh()) }
-/// Footprint corners of an item on the floor (x, z), from its blocks.
 fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
     let (lo, hi, k) = match it.mesh.and_then(|i| meshes.get(i)) { Some(m) => (Vec2::new(-m.hi[0], m.lo[2]), Vec2::new(-m.lo[0], m.hi[2]), it.scale.clamp(0.05, 20.0)),
         None => { let ps = parts(it.kind); let (lo, hi) = ps.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |a, p| (a.0.min(Vec2::new(p.lo.x, p.lo.z)), a.1.max(Vec2::new(p.hi.x, p.hi.z)))); (lo, hi, it.scale.clamp(0.3, 3.0)) } };
@@ -285,7 +251,6 @@ fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
 fn inside(pt: Vec2, poly: &[Vec2; 4]) -> bool { (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) >= 0.0 }) || (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) <= 0.0 }) }
 impl Rooms {
     fn fresh() -> Rooms { Rooms { split: 0.4, meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
-    /// Keep a wall piece on the wall nearest to where it is put, facing into the room; keep floor pieces inside the room.
     fn snap(doc: &Doc, it: &mut Item) {
         if !is_wall(it) { it.x = it.x.clamp(0.1, doc.w - 0.1); it.z = it.z.clamp(0.1, doc.d - 0.1); return; }
         let (dl, dr, db) = (it.x, doc.w - it.x, doc.d - it.z);
@@ -301,10 +266,8 @@ impl Rooms {
         match what {
             "render" => { let (w, h) = SIZES[self.doc.size as usize % 3]; let doc = self.doc.clone(); let meshes = self.meshes.clone();
                 fd::save(|| rfd::FileDialog::new().set_title("Save the background").add_filter("PNG", &["png"]).set_file_name("room.png"), move |path| {
-                    // drawn at twice the size and scaled down, for smooth edges
                     let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2); let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                     let b = crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?; std::fs::write(path, b).map_err(|e| e.to_string())?;
-                    // the perspective guides as their own transparent picture, for a layer on top in another program
                     let extra = if doc.guides_file { let g = guide_png(&doc, w as usize, h as usize); let gp = path.with_file_name(format!("{}_guides.png", path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string()))); std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; format!(" and the guides to {}", gp.display()) } else { String::new() };
                     Ok(format!("Rendered {}x{} to {}{extra}", w, h, path.display())) }); }
             "dup" => if let Some(k) = self.sel { let mut it = self.doc.items[k].clone(); it.x += 0.4; it.z -= 0.3; Rooms::snap(&self.doc, &mut it); self.doc.items.push(it); self.sel = Some(self.doc.items.len() - 1); },
@@ -316,7 +279,6 @@ impl Rooms {
             _ => {}
         }
     }
-    /// One small picture per library piece for the catalogue, rendered once with the room's own renderer.
     fn make_thumbs(&mut self, ctx: &egui::Context) {
         if self.thumbs.len() == KINDS.len() { return; }
         self.thumbs = (0..KINDS.len() as u8).map(|k| {
@@ -328,7 +290,6 @@ impl Rooms {
             ctx.load_texture(format!("rooms_thumb_{k}"), egui::ColorImage::from_rgba_unmultiplied([tw, th], &px), egui::TextureOptions::LINEAR)
         }).collect();
     }
-    /// The catalogue (Sims build mode): pictures of every piece by room, then your own meshes. Click adds, drag places.
     fn catalogue(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         ui.label(egui::RichText::new("Click to add, or drag onto the plan or the 3D view").small().color(theme::BONE3));
         let mut shelf = ""; let gap = 6.0; let tw = ((ui.available_width() - gap) / 2.0).floor(); let th = (tw * 0.75).round();
@@ -361,7 +322,6 @@ impl Rooms {
             if resp.drag_started() { self.carry_mesh = Some(i); } if resp.clicked() { let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.55); self.add_mesh_at(i, x, z); }
             resp.on_hover_text(format!("{} triangles", self.meshes[i].tris.len())).on_hover_cursor(egui::CursorIcon::Grab); }
     }
-    /// The inspector: the picked piece, or the room itself when nothing is picked (as in Sweet Home 3D).
     fn inspector(&mut self, ui: &mut egui::Ui) {
         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
         match self.sel { Some(k) => { let (w, d) = (self.doc.w, self.doc.d); let name = self.label(&self.doc.items[k]); let mut todo = vec![];
@@ -397,7 +357,6 @@ impl Rooms {
                 ui.checkbox(&mut d.snap, "Snap to 5 cm").on_hover_text("Moving pieces steps in 5 cm; turning steps in 15° (hold Shift for 1°)"); }
         }
     }
-    /// The floor plan: the room from above, front (the open side) at the bottom. Drag furniture to move it, its handle to turn it.
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let p = ui.painter_at(rect); p.rect_filled(rect, 6.0, theme::INK1); let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d); let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
@@ -407,7 +366,6 @@ impl Rooms {
         let wall = egui::Stroke::new(5.0, theme::BONE2); p.line_segment([room.left_bottom(), room.left_top()], wall); p.line_segment([room.left_top(), room.right_top()], wall); p.line_segment([room.right_top(), room.right_bottom()], wall);
         p.extend(egui::Shape::dashed_line(&[room.left_bottom(), room.right_bottom()], egui::Stroke::new(1.5, theme::BONE3), 6.0, 5.0)); p.text(room.center_bottom() + vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, "open side (the camera looks in from here)", egui::FontId::proportional(11.0), theme::BONE3);
         let resp = ui.interact(rect, ui.scope_id().with("rooms_plan"), egui::Sense::click_and_drag()); let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
-        // rugs first, wall pieces last, so the plan reads like a real one
         let mut order: Vec<usize> = (0..self.doc.items.len()).collect(); order.sort_by_key(|i| { let it = &self.doc.items[*i]; if it.mesh.is_some() { 1 } else { match it.kind { 6 => 0, 18 => 3, k if KINDS[k as usize % KINDS.len()].2 => 2, _ => 1 } } });
         let mut hit = None; let mut handle = None;
         for &i in &order { let it = &self.doc.items[i]; let kind = KINDS[it.kind as usize % KINDS.len()]; let name = self.label(it); let wall = is_wall(it); let fp = footprint(&self.doc, &self.meshes, it); let pts: Vec<egui::Pos2> = fp.iter().map(|q| to(*q)).collect();
@@ -416,7 +374,7 @@ impl Rooms {
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0); let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());
             if box_w > 46.0 { p.text(ctr, egui::Align2::CENTER_CENTER, &name, egui::FontId::proportional(10.5), crate::hearth::INK); }
             if let Some(q) = ptr { if inside(from(q), &fp) { hit = Some(i); } }
-            let _ = kind; if on && !wall { // the rotate handle sits in front of the piece
+            let _ = kind; if on && !wall {
                 let (s, c2) = it.rot.to_radians().sin_cos(); let lo_z = match it.mesh.and_then(|m| self.meshes.get(m)) { Some(m) => m.lo[2] * it.scale, None => parts(it.kind).iter().map(|p| p.lo.z).fold(f32::MAX, f32::min) * it.scale } - 0.35;
                 let hp = to(Vec2::new(it.x - lo_z * s, it.z + lo_z * c2)); p.line_segment([ctr, hp], egui::Stroke::new(1.5, theme::EMBER_HI)); p.circle_filled(hp, 6.0, theme::EMBER_HI); p.circle_stroke(hp, 6.0, egui::Stroke::new(1.5, theme::INK0));
                 if let Some(q) = ptr { if q.distance(hp) < 10.0 { handle = Some(i); } } } }
@@ -426,7 +384,6 @@ impl Rooms {
             match self.drag { Some(Drag::Item(i, ox, oz)) if resp.dragged() => { let f = from(q); let (x, z) = (self.grid(f.x + ox), self.grid(f.y + oz)); let doc = self.doc.clone(); let it = &mut self.doc.items[i]; it.x = x; it.z = z; Rooms::snap(&doc, it); ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing); }
                 Some(Drag::Turn(i)) if resp.dragged() => { let it = &mut self.doc.items[i]; let v = from(q) - Vec2::new(it.x, it.z); let a = v.x.atan2(-v.y).to_degrees(); let step = if ui.input(|i| i.modifiers.shift) { 1.0 } else { 15.0 }; it.rot = ((a / step).round() * step).rem_euclid(360.0); }
                 _ => {} }
-            // dropped from the library
             if let Some(kind) = self.carry { if ui.input(|i| i.pointer.any_released()) && rect.contains(q) { let f = from(q); let (x, z) = (self.grid(f.x), self.grid(f.y)); self.add_at(kind, x, z); self.carry = None; } }
             if let Some(m) = self.carry_mesh { if ui.input(|i| i.pointer.any_released()) && rect.contains(q) { let f = from(q); let (x, z) = (self.grid(f.x), self.grid(f.y)); self.add_mesh_at(m, x, z); self.carry_mesh = None; } } }
         if resp.drag_stopped() { self.drag = None; }
@@ -440,7 +397,6 @@ impl Tab for Rooms {
         if let Some(p) = fd::take("rooms_mesh") { match mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); self.sel = self.sel.filter(|k| *k < self.doc.items.len());
         let ctx2 = ctx.clone(); self.make_thumbs(&ctx2);
-        // top bar (Sweet Home 3D / Sims build mode): what you look at on the left, Render on the right
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) = (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
         let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         theme::top_bar(ui, "rooms", |ui| {
@@ -480,7 +436,6 @@ impl Tab for Rooms {
             if let Some(r) = plan_r { self.plan(ui, r); }
             if let Some(area) = view_r {
                 let (sw, sh) = SIZES[self.doc.size as usize % 3]; let aspect = sw as f32 / sh as f32; let vw = area.width().min(area.height() * aspect); let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
-                // while something is being dragged the view renders at half size, so it keeps up with the pointer
                 let busy = self.drag.is_some() || ctx.input(|i| i.pointer.any_down()); let ppp = ctx.pixels_per_point(); let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400); let ph = (pw as f32 / aspect) as usize;
                 let key = (self.rev, pw, self.sel); if self.tex.as_ref().is_none_or(|t| t.1 != key) { let (px, ids) = render_sel(&self.doc, &self.meshes, pw, ph, self.sel.map_or(0, |k| k as u32 + 1)); self.ids = ids; let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
                     match &mut self.tex { Some(t) => { t.0.set(img, egui::TextureOptions::LINEAR); t.1 = key; } None => self.tex = Some((ctx.load_texture("rooms_view", img, egui::TextureOptions::LINEAR), key)) } }
@@ -503,7 +458,6 @@ impl Tab for Rooms {
                 if resp.drag_stopped() { self.drag = None; }
                 resp.on_hover_text("Click a piece to pick it, drag it to move it; drag empty space to turn round the room, scroll to zoom");
             }
-            // the piece being carried from the library
             if let (Some(kind), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) { ui.painter().text(q + vec2(14.0, 4.0), egui::Align2::LEFT_CENTER, KINDS[kind as usize].0, egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI); ctx.set_cursor_icon(egui::CursorIcon::Grabbing); }
             if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.hover_pos())) { if let Some(mm) = self.meshes.get(m) { ui.painter().text(q + vec2(14.0, 4.0), egui::Align2::LEFT_CENTER, &mm.name, egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI); ctx.set_cursor_icon(egui::CursorIcon::Grabbing); } }
             if ctx.input(|i| i.pointer.any_released()) { self.carry = None; self.carry_mesh = None; }
@@ -511,11 +465,9 @@ impl Tab for Rooms {
         if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers};
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); } if i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("dup"); }
             if i.key_pressed(Key::Delete) { self.todo.push("delete"); } if i.key_pressed(Key::Escape) { self.sel = None; } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
-            // arrow keys nudge the picked piece (5 cm, 25 cm with Shift); up is towards the back wall
             if let Some(k) = self.sel { let step = if i.modifiers.shift { 0.25 } else { 0.05 }; let (dx, dz) = (i.key_pressed(Key::ArrowRight) as i32 - i.key_pressed(Key::ArrowLeft) as i32, i.key_pressed(Key::ArrowUp) as i32 - i.key_pressed(Key::ArrowDown) as i32);
                 if dx != 0 || dz != 0 { let doc = self.doc.clone(); let it = &mut self.doc.items[k]; it.x += dx as f32 * step; it.z += dz as f32 * step; Rooms::snap(&doc, it); } } }); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
-        // one undo step per finished change (a whole drag counts once)
         if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
@@ -538,17 +490,14 @@ mod tests {
         for cam in 0..5 { for light in 0..3 { let d = Doc { cam, light, ..Doc::default() }; let (p, _) = render(&d, &[], 80, 45); assert!(p.chunks_exact(4).any(|c| c[0] > 10)); } }
         let mut it = Item { kind: 13, x: 4.9, z: 1.5, ..Item::default() }; Rooms::snap(&doc, &mut it); assert_eq!((it.x, it.rot), (doc.w, -90.0)); let mut f = Item { kind: 0, x: 9.0, z: -1.0, ..Item::default() }; Rooms::snap(&doc, &mut f); assert!(f.x < doc.w && f.z > 0.0);
         for k in 0..KINDS.len() as u8 { assert!(!parts(k).is_empty()); }
-        // the plan's footprints: a bed turned a quarter is long across x, and its middle is inside it
         let bed = Item { kind: 0, x: 2.0, z: 2.0, rot: 90.0, ..Item::default() }; let fp = footprint(&doc, &[], &bed); let (lo, hi) = fp.iter().fold((Vec2::splat(9.0), Vec2::splat(-9.0)), |a, q| (a.0.min(*q), a.1.max(*q)));
         assert!((hi.x - lo.x) > (hi.y - lo.y)); assert!(inside(Vec2::new(2.0, 2.0), &fp)); assert!(!inside(Vec2::new(4.5, 2.0), &fp));
         let mut r = Rooms::fresh(); r.add_at(3, 2.0, 2.0); r.run("turn"); assert_eq!(r.doc.items.last().unwrap().rot, 90.0); r.run("dup"); assert_eq!(r.doc.items.len(), doc.items.len() + 2);
     }
     #[test] fn odd_turns_meshes_line_art_guides() {
-        // a 45° bed turns its blocks (not a box around them): its footprint corners leave the axes
         let mut doc = Doc { items: vec![Item { kind: 0, x: 2.5, z: 2.5, rot: 45.0, ..Item::default() }], ..Doc::default() };
         let fp = footprint(&doc, &[], &doc.items[0]); assert!(fp.iter().all(|q| (q.x - 2.5).abs() > 0.05 && (q.y - 2.5).abs() > 0.05), "{fp:?}");
         let (blocks, _) = placed(&doc, &doc.items[0]); let c = blocks[0].0; assert!((c[1].z - c[0].z).abs() > 0.1, "x edge should run diagonally");
-        // OBJ import with a .mtl colour, settled on the floor; it renders and picks
         let dir = std::env::temp_dir().join(format!("kiln_rooms_{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("c.mtl"), "newmtl red\nKd 1 0 0\n").unwrap();
         std::fs::write(dir.join("c.obj"), "mtllib c.mtl\nusemtl red\nv 0 5 0\nv 1 5 0\nv 1 6 0\nv 0 6 0\nv 0 5 1\nv 1 5 1\nv 1 6 1\nv 0 6 1\nf 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 4 3 7 8\nf 1 4 8 5\nf 2 6 7 3\n").unwrap();
@@ -556,9 +505,7 @@ mod tests {
         let mut r = Rooms::fresh(); r.doc.items.clear(); r.add_mesh(m); let k = r.doc.items.len() - 1; r.doc.items[k].rot = 30.0;
         let (_, ids) = render(&r.doc, &r.meshes, 320, 180); assert!(ids.iter().any(|i| *i == k as u32 + 1), "mesh not visible");
         let b = serde_json::to_vec(&*r.meshes[0]).unwrap(); let back: Mesh = crate::project::parse(&b).unwrap(); assert_eq!(back.tris.len(), 12);
-        // line art: only white, greys and black
         doc.style = 1; let (px, _) = render(&doc, &[], 320, 180); assert!(px.chunks(4).all(|p| p[0] == p[1] && p[1] == p[2]), "line art has colour"); assert!(px.chunks(4).any(|p| p[0] < 40)); assert!(px.chunks(4).filter(|p| p[0] > 240).count() > 320 * 180 / 3);
-        // guides: lines exist and the PNG is see-through except the lines
         doc.cam = 1; let g = guide_lines(&doc, 320.0, 180.0); assert!(g.len() > 20); let png = guide_png(&doc, 320, 180); assert_eq!(png.len(), 320 * 180 * 4); assert!(png.chunks(4).filter(|p| p[3] == 0).count() > 320 * 180 / 2);
     }
 }

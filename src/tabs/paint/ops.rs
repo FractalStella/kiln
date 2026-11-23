@@ -1,4 +1,3 @@
-//! Pure pixel operations: colour helpers, rasterisers, flood fill (span search) and whole-image filters (rayon over rows).
 use super::buf::Rect;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -23,18 +22,15 @@ pub fn palette_presets() -> Vec<(&'static str, Vec<&'static str>)> { vec![
     ("Earthy dungeon", vec!["#0d0b09", "#241c15", "#3b2d20", "#5a4631", "#7d6547", "#a58c66", "#c9b78c", "#3a3d36", "#5c6256", "#80876f", "#4b2a22", "#7e3b2c", "#b25a3d", "#2c3a2a", "#46633a", "#a8a090"]),
 ] }
 
-// ---------------------------------------------------------------- rasterisers (emit integer points)
 pub fn bresenham(mut x0: i32, mut y0: i32, x1: i32, y1: i32, mut cb: impl FnMut(i32, i32)) {
     let dx = (x1 - x0).abs(); let dy = -(y1 - y0).abs(); let sx = if x0 < x1 { 1 } else { -1 }; let sy = if y0 < y1 { 1 } else { -1 }; let mut e = dx + dy;
     loop { cb(x0, y0); if x0 == x1 && y0 == y1 { break; } let e2 = 2 * e; if e2 >= dy { e += dy; x0 += sx; } if e2 <= dx { e += dx; y0 += sy; } }
 }
-/// Shift constraint: 45 degree snap for lines, square/circle for the others.
 pub fn constrain(tool_line: bool, x0: i32, y0: i32, x1: i32, y1: i32) -> (i32, i32) {
     let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
     if tool_line { let a = dy.atan2(dx); let q = (a / (std::f32::consts::PI / 4.0)).round() * std::f32::consts::PI / 4.0; let l = dx.hypot(dy); (x0 + (q.cos() * l).round() as i32, y0 + (q.sin() * l).round() as i32) }
     else { let m = dx.abs().max(dy.abs()) as i32; (x0 + if dx < 0.0 { -m } else { m }, y0 + if dy < 0.0 { -m } else { m }) }
 }
-/// Ellipse inscribed in the box, `t` = ring thickness when not filled.
 pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, mut cb: impl FnMut(i32, i32)) {
     let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
     let cx = (ax + bx + 1) as f32 / 2.0; let cy = (ay + by + 1) as f32 / 2.0; let rx = (bx - ax + 1) as f32 / 2.0; let ry = (by - ay + 1) as f32 / 2.0; let t = t as f32;
@@ -42,8 +38,6 @@ pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, 
     for y in ay..=by { for x in ax..=bx { if inside(x, y, rx, ry) && (filled || !inside(x, y, rx - t, ry - t)) { cb(x, y); } } }
 }
 
-// ---------------------------------------------------------------- flood fill
-/// Scanline flood fill over the read-only pixels; returns the filled spans (y, x_left, x_right inclusive).
 pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, sel: Option<Rect>) -> Vec<(i32, i32, i32)> {
     if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h { return vec![]; }
     let ti = ((y0 * w + x0) * 4) as usize; let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32]; let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
@@ -61,7 +55,6 @@ pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, se
     out
 }
 
-// ---------------------------------------------------------------- filters (rows in parallel)
 fn rows_mut(img: &mut Img) -> impl IndexedParallelIterator<Item = &mut [u8]> { let n = (img.w * 4).max(4) as usize; img.d.par_chunks_mut(n) }
 pub fn invert(img: &mut Img) { img.d.par_chunks_mut(4).for_each(|p| { p[0] = 255 - p[0]; p[1] = 255 - p[1]; p[2] = 255 - p[2]; }); }
 pub fn psx15(img: &mut Img) { img.d.par_chunks_mut(4).for_each(|p| for k in 0..3 { let v = p[k] >> 3; p[k] = (v << 3) | (v >> 2); }); }
@@ -113,7 +106,6 @@ pub fn crop_pad(img: &Img, w: i32, h: i32) -> Img {
     let mut o = Img::new(w, h); let cw = w.min(img.w) as usize * 4;
     for y in 0..h.min(img.h) { let s = (y * img.w * 4) as usize; let d = (y * w * 4) as usize; o.d[d..d + cw].copy_from_slice(&img.d[s..s + cw]); } o
 }
-/// HSL-based hue / saturation / brightness / contrast, same maths as the web version (and the live GPU preview).
 pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {
     let f = (100.0 + con) / 100.0; let cf = f * f;
     img.d.par_chunks_mut(4).for_each(|p| {
@@ -127,7 +119,6 @@ pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {
         for k in 0..3 { p[k] = (((o[k] * 255.0 + bri * 2.55) - 128.0) * cf + 128.0).round().clamp(0.0, 255.0) as u8; }
     });
 }
-/// Median-cut palette extraction (samples at most ~20k opaque pixels).
 pub fn extract_palette(img: &Img, n: usize) -> Vec<[u8; 3]> {
     let step = ((img.d.len() / 4) / 20000).max(1); let mut px: Vec<[u8; 3]> = vec![];
     for i in (0..img.d.len() / 4).step_by(step) { let p = &img.d[i * 4..i * 4 + 4]; if p[3] > 8 { px.push([p[0], p[1], p[2]]); } }

@@ -1,15 +1,10 @@
-//! Contour-fitted ("tight") mesh generation for a layer: alpha field -> marching-squares outline -> simplification -> boundary + interior points ->
-//! Delaunay triangulation clipped to the outline. Everything is CPU work parallelised with rayon; no GPU readback beyond the layer's own alpha.
 use rayon::prelude::*;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Params {
-    /// outline simplification tolerance in pixels (also the sampling step of the alpha field)
     pub detail: f32,
-    /// spacing of the interior points / boundary subdivision in pixels (<= 0 = automatic)
     pub density: f32,
-    /// grow (>0) or shrink (<0) the outline in pixels
     pub margin: f32,
 }
 impl Default for Params { fn default() -> Self { Params { detail: 3.0, density: 0.0, margin: 2.0 } } }
@@ -17,7 +12,6 @@ pub struct Gen { pub pts: Vec<[f32; 2]>, pub tris: Vec<u32>, pub outline: usize 
 const THR: i32 = 28;
 const MAX_POINTS: usize = 3600;
 
-/// `alpha` is w*h bytes, row 0 = top. Result points are in image pixels (x right, y DOWN, clamped to the image); triangles are counter-clockwise in y-UP space.
 pub fn generate(alpha: &[u8], w: usize, h: usize, p: &Params) -> Gen {
     let empty = Gen { pts: vec![], tris: vec![], outline: 0 };
     if w == 0 || h == 0 || alpha.len() < w * h { return empty; }
@@ -30,11 +24,9 @@ pub fn generate(alpha: &[u8], w: usize, h: usize, p: &Params) -> Gen {
     let mut spacing = if p.density > 1.0 { p.density as f64 } else { ((x1 - x0).max(y1 - y0) / 9.0).max(6.0) };
     let total_area: f64 = loops.iter().map(|l| area(l).abs()).sum();
     while total_area / (spacing * spacing) > (MAX_POINTS as f64) * 0.8 { spacing *= 1.2; }
-    // boundary points: subdivide long edges
     let mut pts: Vec<[f64; 2]> = vec![]; let max_edge = spacing * 1.15;
     for l in &loops { let n = l.len(); for i in 0..n { let (a, b) = (l[i], l[(i + 1) % n]); let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt(); let k = (d / max_edge).ceil().max(1.0) as usize; for j in 0..k { let u = j as f64 / k as f64; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); } } }
     let outline = pts.len();
-    // interior points on a jittered grid, away from the boundary
     let segs: Vec<([f64; 2], [f64; 2])> = loops.iter().flat_map(|l| (0..l.len()).map(move |i| (l[i], l[(i + 1) % l.len()]))).collect();
     let (nx, ny) = (((x1 - x0) / spacing).ceil() as usize + 1, ((y1 - y0) / spacing).ceil() as usize + 1);
     let inner: Vec<[f64; 2]> = (0..nx * ny).into_par_iter().filter_map(|k| {
@@ -45,31 +37,27 @@ pub fn generate(alpha: &[u8], w: usize, h: usize, p: &Params) -> Gen {
     }).collect();
     pts.extend(inner);
     let tris = delaunay(&pts);
-    // keep triangles inside the outline (centroid and the three edge midpoints, nudged inwards)
     let keep: Vec<[u32; 3]> = tris.into_par_iter().filter(|t| {
         let (a, b, c) = (pts[t[0] as usize], pts[t[1] as usize], pts[t[2] as usize]);
         if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() < 1e-6 { return false; }
         let g = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0]; if !inside(&segs, g) { return false; }
         [(a, b), (b, c), (c, a)].iter().all(|(p, q)| { let m = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0]; inside(&segs, [m[0] + (g[0] - m[0]) * 0.12, m[1] + (g[1] - m[1]) * 0.12]) })
     }).collect();
-    // compact vertices (boundary vertices first so `outline` stays meaningful), orient counter-clockwise in y-up space
     let mut remap = vec![u32::MAX; pts.len()]; let mut out_pts: Vec<[f32; 2]> = vec![]; let mut out_tris: Vec<u32> = vec![]; let mut out_outline = 0;
     let used: Vec<bool> = { let mut u = vec![false; pts.len()]; for t in &keep { for &v in t { u[v as usize] = true; } } u };
     for (i, q) in pts.iter().enumerate() { if used[i] { remap[i] = out_pts.len() as u32; out_pts.push([q[0].clamp(0.0, w as f64) as f32, q[1].clamp(0.0, h as f64) as f32]); if i < outline { out_outline += 1; } } }
     for t in &keep { let (a, b, c) = (t[0], t[1], t[2]); let (pa, pb, pc) = (pts[a as usize], pts[b as usize], pts[c as usize]);
-        let cr = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);   // y-down cross: negative = counter-clockwise in y-up
+        let cr = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
         let (b, c) = if cr > 0.0 { (c, b) } else { (b, c) }; out_tris.extend_from_slice(&[remap[a as usize], remap[b as usize], remap[c as usize]]); }
     Gen { pts: out_pts, tris: out_tris, outline: out_outline }
 }
 
 fn area(l: &[[f64; 2]]) -> f64 { let n = l.len(); (0..n).map(|i| { let (a, b) = (l[i], l[(i + 1) % n]); a[0] * b[1] - b[0] * a[1] }).sum::<f64>() / 2.0 }
 fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 { let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l2 = (dx * dx + dy * dy).max(1e-12); let u = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0); ((a[0] + dx * u - p[0]).powi(2) + (a[1] + dy * u - p[1]).powi(2)).sqrt() }
-/// even-odd point in polygon test over every loop (holes fall out naturally)
 fn inside(segs: &[([f64; 2], [f64; 2])], q: [f64; 2]) -> bool {
     let mut c = false; for (a, b) in segs { if (a[1] > q[1]) != (b[1] > q[1]) && q[0] < (b[0] - a[0]) * (q[1] - a[1]) / (b[1] - a[1]) + a[0] { c = !c; } } c
 }
 
-/// Douglas-Peucker on a closed loop (anchored at the point farthest from point 0).
 fn simplify_closed(l: &[[f64; 2]], eps: f64) -> Vec<[f64; 2]> {
     if l.len() < 4 { return l.to_vec(); }
     let far = (1..l.len()).max_by(|&a, &b| { let d = |i: usize| (l[i][0] - l[0][0]).powi(2) + (l[i][1] - l[0][1]).powi(2); d(a).partial_cmp(&d(b)).unwrap() }).unwrap();
@@ -87,7 +75,6 @@ fn dp(p: &[[f64; 2]], eps: f64) -> Vec<[f64; 2]> {
     p.iter().zip(keep).filter(|(_, k)| *k).map(|(q, _)| *q).collect()
 }
 
-/// Marching squares on the max-pooled alpha field (step `s` px, dilated / eroded by `margin`). Loops are in image px.
 fn outline_loops(alpha: &[u8], w: usize, h: usize, s: usize, margin: f32) -> Vec<Vec<[f64; 2]>> {
     let (gw, gh) = (w.div_ceil(s) + 2, h.div_ceil(s) + 2);
     let mut f: Vec<i16> = vec![0; gw * gh];
@@ -97,7 +84,6 @@ fn outline_loops(alpha: &[u8], w: usize, h: usize, s: usize, margin: f32) -> Vec
             for y in py0..py1 { let r = &alpha[y * w + px0..y * w + px1]; for &a in r { if a > m { m = a; } } } row[gx] = m as i16; } });
     let r = (margin.abs() / s as f32).round() as usize;
     if r > 0 { let grow = margin > 0.0; f = box_filter(&f, gw, gh, r, grow); }
-    // segments between edge ids: horizontal edge (x, y) -> id 2*(y*gw+x), vertical -> 2*(..)+1
     let val = |x: usize, y: usize| f[y * gw + x] as i32 - THR;
     let rows: Vec<Vec<(u64, u64)>> = (0..gh - 1).into_par_iter().map(|y| { let mut v = vec![];
         for x in 0..gw - 1 { let (a, b, c, d) = (val(x, y), val(x + 1, y), val(x + 1, y + 1), val(x, y + 1));
@@ -137,7 +123,6 @@ fn box_filter(f: &[i16], gw: usize, gh: usize, r: usize, grow: bool) -> Vec<i16>
     out
 }
 
-/// Bowyer-Watson Delaunay triangulation (f64). Duplicate points are skipped. Returns index triples into `pts`.
 pub fn delaunay(pts: &[[f64; 2]]) -> Vec<[u32; 3]> {
     let n = pts.len(); if n < 3 { return vec![]; }
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);

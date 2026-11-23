@@ -1,4 +1,3 @@
-//! Scene / mesh editing operations (ports of editor.js). Each returns the undo label, or an error message for a toast.
 use super::{csg, emesh::*, foliage, meshtools, model::*, sel::*};
 use crate::tabs::Shared;
 use glam::{Mat4, Vec3};
@@ -12,7 +11,6 @@ fn with_mesh(scene: &mut BuildScene, sel: &mut Sel, label: &'static str, f: impl
     let o = scene.obj_mut(id).unwrap(); f(o, sel); o.fix_morphs(); sel.touch(); scene.touch(); Ok(label)
 }
 
-// ---------------------------------------------------------------- selection
 pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> Result<(), String> {
     if m == sel.mode { return Ok(()); }
     let o = active_mesh(scene, sel);
@@ -51,7 +49,6 @@ pub fn select_children(scene: &BuildScene, sel: &mut Sel) {
     let mut out: Vec<ObjId> = sel.objs.clone(); for o in &scene.objects { if !out.contains(&o.id) && sel.objs.iter().any(|a| scene.is_descendant(o, *a)) { out.push(o.id); } } sel.set_objs(out, scene);
 }
 
-// ---------------------------------------------------------------- object ops
 pub fn delete_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode == Mode::Object { if sel.objs.is_empty() { return Err("Nothing selected".into()); } let ids: HashSet<ObjId> = sel.objs.iter().copied().collect(); scene.delete_objects(&ids); sel.objs.clear(); sel.touch(); return Ok("delete"); }
     with_mesh(scene, sel, "delete elements", |o, s| { let m = o.mesh_mut(); match s.mode { Mode::Face => delete_faces(m, &s.faces), Mode::Vertex => delete_verts(m, &s.verts), _ => delete_verts(m, &verts_of_edges(&s.edges)) } s.clear_sub(); })
@@ -70,10 +67,6 @@ pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
         for fi in fs { let f = m.faces[fi].clone(); let v = f.v.iter().map(|&i| *map.entry(i).or_insert_with(|| { m.verts.push(m.verts[i as usize]); m.verts.len() as u32 - 1 })).collect(); m.faces.push(Face { v, ..f }); }
         s.clear_sub(); for i in base..m.faces.len() { s.faces.insert(i); } })
 }
-/// Skinned copies (`ids`, `map` = original -> copy) must not share bones with their originals: the skin cancels the mesh transform, so a copy
-/// driven by the original skeleton would sit on it and could not be moved. Joints not copied yet are duplicated with their bone ancestors
-/// (up to the skeleton root), offset by `offset` (world) and remapped. Returns the copied skeleton roots (selected with the copy, so moving
-/// the selection moves the copy).
 pub fn dup_skeletons(scene: &mut BuildScene, ids: &[ObjId], map: &mut HashMap<ObjId, ObjId>, offset: Vec3) -> Vec<ObjId> {
     let mut need: Vec<ObjId> = vec![];
     for &id in ids { if let Some(sk) = scene.obj(id).and_then(|o| o.skin.as_ref()) { for &j in &sk.joints { if map.contains_key(&j) || scene.obj(j).is_none() { continue; }
@@ -127,13 +120,11 @@ pub fn parent_to_active(scene: &mut BuildScene, sel: &mut Sel) -> R {
 }
 pub fn clear_parent(scene: &mut BuildScene, sel: &mut Sel) -> R { for id in sel.objs.clone() { if scene.obj(id).is_some_and(|o| o.parent.is_some()) { scene.set_parent(id, None); } } sel.touch(); Ok("unparent") }
 
-// ---------------------------------------------------------------- mesh ops
 pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude needs selected faces (press 3)".into()); }
     with_mesh(scene, sel, "extrude", |o, s| { let f = s.faces.clone(); extrude_faces(o.mesh_mut(), &f, dist); })
 }
 pub fn inset(scene: &mut BuildScene, sel: &mut Sel, t: f32) -> R { if sel.mode != Mode::Face { return Err("Inset needs faces".into()); } with_mesh(scene, sel, "inset", |o, s| { let f = s.faces.clone(); inset_faces(o.mesh_mut(), &f, t); }) }
-/// Selected faces in face mode; otherwise the whole mesh (every selected mesh in object mode). Smooth always works on the whole mesh.
 pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
     let label = if smooth { "smooth subdivide" } else { "subdivide" };
     let part = !smooth && sel.mode == Mode::Face && !sel.faces.is_empty(); let faces = sel.faces.clone();
@@ -146,13 +137,10 @@ pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
 pub fn world_box(o: &Object, w: Mat4) -> (Vec3, Vec3) {
     let (a, b) = BuildScene::local_bounds(o); (0..8).map(|k| w.transform_point3(Vec3::new(if k & 1 == 0 { a.x } else { b.x }, if k & 2 == 0 { a.y } else { b.y }, if k & 4 == 0 { a.z } else { b.z }))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(p, q), v| (p.min(v), q.max(v)))
 }
-/// Turn the selected meshes into hole shapes, or back into normal meshes.
 pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
     let mut any = false; for id in &sel.objs { if let Some(o) = scene.obj_mut(*id) { if o.is_mesh() { o.cutter = on; any = true; if on { o.fog = None; o.collision = Collision::None; } } } }
     if !any { return Err("Select a mesh first".into()); } scene.touch(); Ok(if on { "make hole shape" } else { "hole shape back to mesh" })
 }
-/// Cut the selected hole shapes (all visible ones if none is selected) out of every visible, unlocked mesh they touch. Each hole's walls take the
-/// material the cut mesh uses most. A shape that cut something is removed.
 pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let (world, vis) = (scene.world_matrices(), scene.effective_visible());
     let picked: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.cutter)).collect();
@@ -169,7 +157,6 @@ pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if cut.is_empty() { return Err(err.unwrap_or("The hole shape does not touch a visible, unlocked mesh".into())); }
     scene.delete_objects(&used); sel.set_objs(cut, scene); sel.touch(); scene.touch(); Ok("cut hole")
 }
-/// Object mode: the last selected mesh acts on the others, then is hidden.
 pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
     let label = match op { csg::BoolOp::Subtract => "cut with object", csg::BoolOp::Union => "merge objects", csg::BoolOp::Intersect => "keep overlap" };
     let cutter = active_mesh(scene, sel).map(|o| o.id).ok_or("Click the target, then Shift-click the cutter")?;
@@ -179,11 +166,9 @@ pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
     for (id, m) in targets.iter().zip(res) { let o = scene.obj_mut(*id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); }
     scene.obj_mut(cutter).unwrap().visible = false; sel.set_objs(targets, scene); sel.touch(); scene.touch(); Ok(label)
 }
-/// Move these vertices onto `to` and fuse them with it.
 pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to: u32) -> R {
     with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); compact(m); s.clear_sub(); })
 }
-/// Blender's Merge > At Center (`islands` false) or Collapse (each connected group of selected vertices to its own centre).
 pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
     let vs = { let o = active_mesh(scene, sel).ok_or("Select a mesh")?; sel.sel_verts(&o.mesh) }; if vs.len() < 2 { return Err("Select two or more vertices".into()); }
     with_mesh(scene, sel, if islands { "collapse" } else { "merge at center" }, |o, s| { let m = o.mesh_mut();
@@ -194,7 +179,6 @@ pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
         merge_verts(m, 1e-6, Some(&vs)); s.clear_sub(); })
 }
 pub fn symmetrize_axis(scene: &mut BuildScene, sel: &mut Sel, axis: usize, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, axis); s.clear_sub(); }) }
-/// A plane showing an image, standing behind where a model goes. `axis`: 0 front, 1 side, 2 top.
 pub fn add_reference(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, name: &str, w: u32, h: u32, mut rgba: Vec<u8>, axis: u8, opacity: f32) -> ObjId {
     for p in rgba.chunks_exact_mut(4) { p[3] = (p[3] as f32 * opacity) as u8; }
     let tex = shared.add_texture(&format!("ref_{name}"), w, h, rgba); let mat = scene.new_material(&format!("ref_{name}"), Some(tex)); if let Some(m) = scene.mat_mut(mat) { m.unlit = true; m.alpha = AlphaMode::Blend; m.double_sided = true; }
@@ -202,9 +186,7 @@ pub fn add_reference(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared,
     let mut f = Face::new(vec![0, 1, 2, 3], Some(mat)); f.uv = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; f.tx.auto = false; let id = scene.add_mesh_object(&format!("Reference {}", ["front", "side", "top"][axis as usize]), EMesh { verts: v, faces: vec![f] });
     if let Some(o) = scene.obj_mut(id) { o.reference = true; o.locked = true; } scene.touch(); let _ = sel; id
 }
-/// How strongly every reference image shows.
 pub fn set_reference_opacity(scene: &BuildScene, shared: &mut Shared, opacity: f32) { let ids: Vec<u32> = scene.objects.iter().filter(|o| o.reference).flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).filter_map(|m| scene.mat(m).and_then(|m| m.tex)).collect(); for t in shared.textures.iter_mut().filter(|t| ids.contains(&t.id)) { let mut px = (*t.rgba).clone(); for p in px.chunks_exact_mut(4) { p[3] = (opacity * 255.0) as u8; } t.rgba = Arc::new(px); t.rev += 1; } }
-/// Skin the selected meshes to every bone in the scene, weights from distance.
 pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
     let bones: Vec<ObjId> = scene.objects.iter().filter(|o| o.kind == ObjKind::Bone).map(|o| o.id).collect(); if bones.is_empty() { return Err("Draw bones first with the Bone tool".into()); }
     let meshes: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.verts.is_empty() && !o.reference)).collect(); if meshes.is_empty() { return Err("Select a mesh to skin".into()); }
@@ -245,8 +227,6 @@ pub fn make_face_from_verts(scene: &mut BuildScene, sel: &mut Sel, mat: Option<M
 }
 pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { mirror_mesh(o.mesh_mut(), axis); o.morphs.clear(); } } } scene.touch(); Ok("mirror") }
 
-/// Bevel (one segment, width `w`) the selected edges; face mode bevels the border of the selection, vertex mode all edges at the selected vertices,
-/// object mode every edge. Needs closed manifold geometry around the edges (see `bevel.rs`).
 pub fn bevel(scene: &mut BuildScene, sel: &mut Sel, w: f32) -> R {
     let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).ok_or("Select a mesh object first")?;
     let o = scene.obj_mut(id).unwrap(); let et = EdgeTable::build(&o.mesh);
@@ -260,13 +240,11 @@ pub fn bevel(scene: &mut BuildScene, sel: &mut Sel, w: f32) -> R {
     o.mesh = Arc::new(mesh); o.rev = next_gen(); o.morphs.clear(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("bevel")
 }
 
-// ---------------------------------------------------------------- materials / uv / colour
 pub fn assign_material(scene: &mut BuildScene, sel: &Sel, mat: MatId) -> R {
     if sel.mode == Mode::Object { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.m = Some(mat); } } } } scene.touch(); return Ok("assign material"); }
     let id = sel.active().ok_or("no object")?; let o = scene.obj_mut(id).ok_or("no object")?; let fs = if sel.mode == Mode::Face { sel.faces.clone() } else { faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
     let m = o.mesh_mut(); for fi in fs { if let Some(f) = m.faces.get_mut(fi) { f.m = Some(mat); } } scene.touch(); Ok("assign material")
 }
-/// Faces the UV / material inspector acts on: all (object mode), selected faces, or faces fully inside the vertex/edge selection.
 pub fn target_faces(scene: &BuildScene, sel: &Sel) -> Option<(ObjId, Vec<usize>)> {
     let o = active_mesh(scene, sel)?;
     Some((o.id, match sel.mode { Mode::Object => (0..o.mesh.faces.len()).collect(), Mode::Face => sel.faces.iter().copied().collect(), _ => faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true).into_iter().collect() }))
@@ -286,7 +264,6 @@ pub fn apply_vertex_color(scene: &mut BuildScene, sel: &mut Sel, rgb: [f32; 3]) 
     if sel.mode == Mode::Object { for &id in &sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { for f in o.mesh_mut().faces.iter_mut() { f.c = Some(vec![rgb; f.v.len()]); } } } } scene.touch(); return Ok("vertex color"); }
     with_mesh(scene, sel, "vertex color", |o, s| { if s.mode == Mode::Face { let f = s.faces.clone(); set_face_colors(o.mesh_mut(), &f, rgb); } else { let v = s.sel_verts(&o.mesh); set_vert_colors(o.mesh_mut(), &v, rgb); } })
 }
-/// Vertex-colour brush stamp at a world point. `st` in 0..1, `target` is the colour painted towards.
 pub fn paint_at(scene: &mut BuildScene, id: ObjId, world_pt: Vec3, radius: f32, target: [f32; 3], st: f32) {
     let w = scene.world_of(id); let lp = w.inverse().transform_point3(world_pt); let Some(o) = scene.obj_mut(id) else { return };
     let rad = radius / (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3); let m = o.mesh_mut(); let (verts, faces) = (&m.verts, &mut m.faces);
@@ -304,7 +281,6 @@ pub fn bake_light(scene: &mut BuildScene, sel: &Sel, gradient: bool) -> R {
     scene.touch(); Ok(if gradient { "height gradient" } else { "bake light" })
 }
 
-// ---------------------------------------------------------------- creating things
 pub fn foliage_mat(scene: &mut BuildScene, shared: &mut Shared, tag: u8) -> MatId {
     let name = tag::name(tag); if let Some(m) = scene.materials.iter().find(|m| m.foliage_tag.as_deref() == Some(name)) { if m.tex.is_none_or(|t| shared.texture(t).is_some()) { return m.id; } }
     let (px, alpha) = foliage::generate(name, 64); let tid = shared.add_texture(foliage::label(name), 64, 64, px); let id = scene.new_material(name, Some(tid));

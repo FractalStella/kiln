@@ -1,6 +1,3 @@
-//! Multi-selection for Rig 2D. `Rig2d::sel` stays the *primary* item (so every existing tool and inspector keeps working); `Multi` holds the full set
-//! (layers, groups and bones). If other code assigns `sel` directly the set collapses to that item, so nothing can get out of step.
-//! Also here: box (marquee) select, group move / rotate / scale around the common pivot, lock state, delete / group / duplicate for whole selections.
 use super::*;
 use crate::theme;
 
@@ -16,34 +13,23 @@ pub struct Band { pub origin: Pos2, pub from: Pos2, pub to: Pos2, pub add: bool,
 #[derive(Default)]
 pub struct Multi {
     pub nodes: Vec<Id>, pub bones: Vec<u32>, seen: Option<Sel>, pub anchor: Option<Sel>, pub band: Option<Band>,
-    /// ANIMATE-mode delete is confirmed in a small dialog.
     pub confirm: bool, pub tl_hover: bool, pub scene_hover: bool, pub mods: egui::Modifiers,
-    /// screen position of the last plain canvas click (a repeat on the same spot digs to the layer below)
     pub last_click: std::cell::Cell<Option<Pos2>>,
-    /// layer-row drop waiting to be applied after the tree is drawn: (dragged, onto, 0 into / 1 above / -1 below)
     pub drop: Option<(Id, Id, i8)>,
-    /// "Import images" file dialog running on its own thread
     pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
-    /// world position at the middle of the canvas view (where imported pictures land)
     pub view_mid: crate::rig::V2,
-    /// bumped whenever the undo history changes the document (cheap change token for the Library export closures)
     pub undo_rev: u64,
-    /// bone list filter text
     pub bone_q: String,
 }
 
-// ------------------------------------------------------------------------------------------------ pure helpers (unit tested)
 pub fn toggle_in<T: PartialEq + Copy>(v: &mut Vec<T>, x: T) -> bool { if let Some(p) = v.iter().position(|y| *y == x) { v.remove(p); false } else { v.push(x); true } }
-/// Items of `order` between `a` and `b` inclusive (either way round); just `[b]` when `a` is not in the list.
 pub fn range_between<T: PartialEq + Copy>(order: &[T], a: T, b: T) -> Vec<T> {
     let (Some(i), Some(j)) = (order.iter().position(|x| *x == a), order.iter().position(|x| *x == b)) else { return vec![b] };
     order[i.min(j)..=i.max(j)].to_vec()
 }
-/// Drop every id that has an ancestor in `ids` (moving a group already moves its children).
 pub fn top_level(ids: &[usize], parent: impl Fn(usize) -> Option<usize>) -> Vec<usize> {
     ids.iter().copied().filter(|&i| { let mut p = parent(i); let mut n = 0; while let Some(x) = p { if ids.contains(&x) { return false; } p = parent(x); n += 1; if n > 256 { break; } } true }).collect()
 }
-/// Does the segment a-b touch the rectangle (Liang-Barsky)?
 pub fn seg_hits_rect(a: Pos2, b: Pos2, r: Rect) -> bool {
     let (mut t0, mut t1) = (0.0f32, 1.0f32); let d = b - a;
     for (p, q) in [(-d.x, a.x - r.min.x), (d.x, r.max.x - a.x), (-d.y, a.y - r.min.y), (d.y, r.max.y - a.y)] {
@@ -51,20 +37,15 @@ pub fn seg_hits_rect(a: Pos2, b: Pos2, r: Rect) -> bool {
     }
     true
 }
-/// Rotate `p` around `c` by `deg` degrees (counter-clockwise, y up).
 pub fn rot_about(p: V2, c: V2, deg: f32) -> V2 { let (s, k) = deg.to_radians().sin_cos(); let (dx, dy) = (p[0] - c[0], p[1] - c[1]); [c[0] + dx * k - dy * s, c[1] + dx * s + dy * k] }
-/// Screen-space bounds of a vertex cloud.
 pub fn bounds_of(pts: impl Iterator<Item = Pos2>) -> Option<Rect> { let mut r: Option<Rect> = None; for p in pts { r = Some(match r { Some(b) => b.union(Rect::from_min_max(p, p)), None => Rect::from_min_max(p, p) }); } r }
 
 impl Rig2d {
-    // ------------------------------------------------------------------------------------------------ the selection set
-    /// (layers + groups, bones) currently selected; the primary is always a member.
     pub(super) fn sel_items(&self) -> (Vec<Id>, Vec<u32>) {
         if self.multi.seen == Some(self.sel) { return (self.multi.nodes.clone(), self.multi.bones.clone()); }
         match self.sel { Sel::Node(i) => (vec![i], vec![]), Sel::Bone(b) => (vec![], vec![b]), Sel::None => (vec![], vec![]) }
     }
     pub(super) fn sel_count(&self) -> usize { let (n, b) = self.sel_items(); n.len() + b.len() }
-    /// Replace the selection. `prefer` (else the current primary, else the last item) becomes the primary.
     pub(super) fn set_items(&mut self, nodes: Vec<Id>, bones: Vec<u32>, prefer: Option<Sel>) {
         let has = |s: Sel| match s { Sel::Node(i) => nodes.contains(&i), Sel::Bone(b) => bones.contains(&b), Sel::None => false };
         let primary = [prefer, Some(self.sel)].into_iter().flatten().find(|s| has(*s)).or_else(|| nodes.last().map(|i| Sel::Node(*i))).or_else(|| bones.last().map(|b| Sel::Bone(*b))).unwrap_or(Sel::None);
@@ -74,13 +55,11 @@ impl Rig2d {
     pub(super) fn sel_add(&mut self, it: Sel) { let (mut n, mut b) = self.sel_items(); match it { Sel::Node(i) => if !n.contains(&i) { n.push(i) }, Sel::Bone(x) => if !b.contains(&x) { b.push(x) }, Sel::None => {} } self.set_items(n, b, Some(it)); }
     pub(super) fn sel_toggle(&mut self, it: Sel) { let (mut n, mut b) = self.sel_items(); let on = match it { Sel::Node(i) => toggle_in(&mut n, i), Sel::Bone(x) => toggle_in(&mut b, x), Sel::None => false }; self.set_items(n, b, if on { Some(it) } else { None }); }
     pub(super) fn is_node_sel(&self, id: Id) -> bool { self.sel_items().0.contains(&id) }
-    /// Forget ids that no longer exist (undo / redo).
     pub(super) fn prune_multi(&mut self) {
         let Some(d) = &self.doc else { return }; let (n, b) = self.sel_items();
         let n2: Vec<Id> = n.iter().copied().filter(|i| *i < d.nodes.len()).collect(); let b2: Vec<u32> = b.iter().copied().filter(|x| d.bones.iter().any(|y| y.id == *x)).collect();
         if n2.len() != n.len() || b2.len() != b.len() { self.set_items(n2, b2, None); }
     }
-    /// Click in a list (layer tree or bone list): plain = only, Ctrl = toggle, Shift = range from the anchor. `order` is the list's display order.
     pub(super) fn list_click(&mut self, it: Sel, order: &[Sel]) {
         let m = self.multi.mods;
         if m.command { self.sel_toggle(it); self.multi.anchor = Some(it); }
@@ -96,18 +75,15 @@ impl Rig2d {
         while let Some(i) = stack.pop() { if i >= d.nodes.len() { continue; } match &d.nodes[i].kind { Kind::Layer(_) => if !self.node_locked(i) { out.push(i) }, Kind::Group { children } => stack.extend(children.iter().rev().copied()) } }
         let n = out.len(); self.set_items(out, vec![], None); self.status = format!("{n} layers selected (Ctrl+click to toggle, Del deletes)");
     }
-    /// Layers and groups in paint order (bottom to top) over the live tree.
     pub(super) fn paint_order(&self) -> Vec<Id> {
         let Some(d) = &self.doc else { return vec![] }; let mut out = vec![]; fn walk(d: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { if i >= d.nodes.len() { continue; } out.push(i); if let Kind::Group { children } = &d.nodes[i].kind { walk(d, children, out); } } }
         walk(d, &d.roots, &mut out); out
     }
-    /// Display order of the layer tree (top of the list first).
     pub(super) fn tree_order(&self) -> Vec<Sel> {
         let Some(d) = &self.doc else { return vec![] }; let mut out = vec![]; fn walk(d: &Doc, ids: &[Id], out: &mut Vec<Sel>) { for &i in ids.iter().rev() { if i >= d.nodes.len() { continue; } out.push(Sel::Node(i)); if let Kind::Group { children } = &d.nodes[i].kind { walk(d, children, out); } } }
         walk(d, &d.roots, &mut out); out
     }
 
-    // ------------------------------------------------------------------------------------------------ locks
     pub(super) fn node_locked(&self, id: Id) -> bool {
         let Some(d) = &self.doc else { return false }; let mut p = Some(id); let mut n = 0;
         while let Some(x) = p { if d.ext.locked.contains(&x) { return true; } p = d.nodes.get(x).and_then(|n| n.parent); n += 1; if n > 256 { break; } } false
@@ -119,7 +95,6 @@ impl Rig2d {
         for b in bones { if on { d.ext.locked_bones.insert(*b); } else { d.ext.locked_bones.remove(b); } }
         self.commit();
     }
-    /// Click on a row's padlock: applies to the whole selection when the row is part of a multi-selection.
     pub(super) fn toggle_lock_row(&mut self, it: Sel) {
         let (n, b) = self.sel_items(); let member = match it { Sel::Node(i) => n.contains(&i), Sel::Bone(x) => b.contains(&x), Sel::None => false };
         let on = match it { Sel::Node(i) => !self.doc.as_ref().is_some_and(|d| d.ext.locked.contains(&i)), Sel::Bone(x) => !self.bone_locked(x), Sel::None => return };
@@ -133,13 +108,11 @@ impl Rig2d {
     }
     pub(super) fn unlock_all(&mut self) { if let Some(d) = self.doc.as_mut() { d.ext.locked.clear(); d.ext.locked_bones.clear(); } self.commit(); self.status = "Everything unlocked".into(); }
 
-    // ------------------------------------------------------------------------------------------------ canvas picking
     pub(super) fn hit_item(&self, origin: Pos2, p: Pos2, w: V2) -> Option<Sel> {
         if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { return Some(Sel::Bone(b)); } }
         if let Some(c) = self.camera_hit(origin, p) { return Some(Sel::Node(c)); }
         let hit = self.smart_pick(p, w); self.multi.last_click.set(Some(p)); hit.map(Sel::Node)
     }
-    /// Plain click on the canvas: select / Shift or Ctrl add / Ctrl toggle.
     pub(super) fn canvas_select(&mut self, hit: Option<Sel>) {
         let m = self.multi.mods;
         match hit {
@@ -161,9 +134,7 @@ impl Rig2d {
         v
     }
     fn group_pivot(items: &[GItem]) -> V2 { let n = items.len().max(1) as f32; [items.iter().map(|i| i.o0[0]).sum::<f32>() / n, items.iter().map(|i| i.o0[1]).sum::<f32>() / n] }
-    /// (screen pivot, world pivot, items) of the multi-selection gizmo.
     fn group_gizmo(&self, origin: Pos2) -> Option<(Pos2, V2, Vec<GItem>)> { let items = self.group_items(); if items.is_empty() { return None; } let wp = Self::group_pivot(&items); Some((self.w2s(origin, wp), wp, items)) }
-    /// Called first by `drag_begin` for the Select tool. Returns true when it consumed the press.
     pub(super) fn multi_drag_begin(&mut self, origin: Pos2, p: Pos2, w: V2) -> bool {
         if self.tool != Tool::Select { return false; }
         let m = self.multi.mods; let additive = m.shift || m.command; let n = self.sel_count();
@@ -200,13 +171,11 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose();
     }
 
-    // ------------------------------------------------------------------------------------------------ box select
     pub(super) fn band_begin(&mut self, origin: Pos2, p: Pos2) {
         let m = self.multi.mods; let add = m.shift || m.command; let base = if add { self.sel_items() } else { (vec![], vec![]) };
         self.multi.band = Some(Band { origin, from: p, to: p, add, inside: m.alt, base }); self.drag = Some(Drag::Band);
     }
     pub(super) fn band_update(&mut self, p: Pos2) { let alt = self.multi.mods.alt; if let Some(b) = &mut self.multi.band { b.to = p; b.inside = alt; } }
-    /// Layers (and bones while the bones overlay is on) inside / touching the screen rectangle; locked and hidden ones are skipped.
     pub(super) fn band_pick(&self, origin: Pos2, r: Rect, inside: bool) -> (Vec<Id>, Vec<u32>) {
         let mut nodes = vec![]; let mut bones = vec![]; let Some(doc) = &self.doc else { return (nodes, bones) };
         for (id, verts) in &self.layer_world { if self.node_locked(*id) { continue; }
@@ -226,7 +195,6 @@ impl Rig2d {
         self.status = if cnt == 0 { "Nothing inside the box".into() } else { format!("{cnt} selected{}", if b.inside { " (fully inside the box)" } else { " (touching the box; hold Alt for fully inside)" }) };
     }
 
-    // ------------------------------------------------------------------------------------------------ overlays
     pub(super) fn node_screen_bounds(&self, origin: Pos2, id: Id) -> Option<Rect> {
         let doc = self.doc.as_ref()?; let mut stack = vec![id]; let mut pts: Vec<Pos2> = vec![];
         while let Some(i) = stack.pop() { if i >= doc.nodes.len() { continue; } match &doc.nodes[i].kind { Kind::Group { children } => stack.extend(children.iter().copied()), Kind::Layer(_) => if let Some((_, v)) = self.layer_world.iter().find(|(x, _)| *x == i) { pts.extend(v.iter().map(|q| self.w2s(origin, *q))); } } }
@@ -253,10 +221,7 @@ impl Rig2d {
             painter.text(r.right_bottom() + vec2(6.0, 4.0), egui::Align2::LEFT_TOP, if b.inside { "fully inside" } else { "touching (Alt: inside)" }, egui::FontId::proportional(10.5), theme::EMBER_HI); }
     }
 
-    // ------------------------------------------------------------------------------------------------ delete / group / duplicate
-    /// Delete key (canvas, trees, lists): keys win while the timeline is hovered (or the pointer is off the scene); otherwise the whole selection.
     pub(super) fn delete_pressed(&mut self) {
-        // over the timeline Del only ever deletes keys (effect keys are handled by fx_tracks in the same frame): never the selected layers
         if self.multi.tl_hover { if !self.x.ksel.is_empty() || !self.x.frames.is_empty() { self.delete_key(); } return; }
         if (!self.x.ksel.is_empty() || !self.x.frames.is_empty()) && !self.multi.scene_hover { self.delete_key(); return; }
         self.request_delete();
@@ -277,19 +242,17 @@ impl Rig2d {
             let mut stack = vec![i]; while let Some(x) = stack.pop() { gone.push(x); if let Kind::Group { children } = &doc.nodes[x].kind { stack.extend(children.iter().copied()); } }
         }
         let mut gone_b: Vec<u32> = bones.clone(); loop { let more: Vec<u32> = doc.bones.iter().filter(|x| x.parent.is_some_and(|p| gone_b.contains(&p)) && !gone_b.contains(&x.id)).map(|x| x.id).collect(); if more.is_empty() { break; } gone_b.extend(more); }
-        { let orphans: Vec<Id> = doc.ext.scene.attach.iter().filter(|(k, a)| gone_b.contains(&a.bone) && !gone.contains(k)).map(|(k, _)| *k).collect(); if !orphans.is_empty() { doc.set_attach(&orphans, None); } }   // layers riding a deleted bone stay where they are
+        { let orphans: Vec<Id> = doc.ext.scene.attach.iter().filter(|(k, a)| gone_b.contains(&a.bone) && !gone.contains(k)).map(|(k, _)| *k).collect(); if !orphans.is_empty() { doc.set_attach(&orphans, None); } }
         doc.bones.retain(|x| !gone_b.contains(&x.id));
         for a in &mut doc.anims { for g in &gone { a.nodes.remove(g); } for g in &gone_b { a.bones.remove(g); } }
-        // layers skinned to a deleted bone re-skin to the bones they still have (unbound only when none are left)
         let mut rebind: Vec<(Id, Vec<u32>)> = vec![];
         for (i, n) in doc.nodes.iter_mut().enumerate() { if let Kind::Layer(l) = &mut n.kind { if let Some(bd) = l.bind.as_ref().filter(|bd| bd.bones.iter().any(|x| gone_b.contains(x))) { let left: Vec<u32> = bd.bones.iter().copied().filter(|x| !gone_b.contains(x)).collect(); if left.is_empty() { l.bind = None; } else { rebind.push((i, left)); } } if l.clip.is_some_and(|c| gone.contains(&c)) { l.clip = None; } } }
         let sharp = self.sharp; for (i, left) in &rebind { if !gone.contains(i) { doc.auto_bind(*i, left, sharp); } }
         for g in &gone { doc.ext.scene.attach.remove(g); doc.ext.scene.cameras.remove(g); }
-        if doc.ext.scene.active_cam.is_some_and(|c| gone.contains(&c)) { doc.ext.scene.active_cam = doc.ext.scene.cameras.keys().copied().find(|c| *c < doc.nodes.len() && doc.is_live(*c)); }   // another camera takes over
+        if doc.ext.scene.active_cam.is_some_and(|c| gone.contains(&c)) { doc.ext.scene.active_cam = doc.ext.scene.cameras.keys().copied().find(|c| *c < doc.nodes.len() && doc.is_live(*c)); }
         for g in &gone { doc.ext.texts.remove(g); doc.ext.liquids.remove(g); doc.ext.fills.remove(g); doc.ext.locked.remove(g); doc.ext.groups.remove(g); doc.ext.deform.remove(g); doc.ext.rigx.switches.remove(g); doc.fx.effect_layers.remove(g); doc.fx.layer_stacks.remove(g); }
         for g in &gone_b { doc.ext.locked_bones.remove(g); }
         if doc.ext.filter_layer.is_some_and(|f| gone.contains(&f)) { doc.ext.filter_layer = None; }
-        // no dangling references: bends on deleted nodes (and their hide masks), portal surfaces, mask / camera follow targets, mirror links
         let dead_bend_masks: Vec<u32> = doc.ext.bends.iter().filter(|b| gone.contains(&b.target)).filter_map(|b| b.mask_id).collect();
         doc.ext.bends.retain(|b| !gone.contains(&b.target));
         for b in &mut doc.ext.bends { if let Some(p) = &mut b.portal { if p.body.is_some_and(|x| gone.contains(&x)) { p.body = None; } if p.anchor.is_some_and(|x| gone.contains(&x)) { p.anchor = None; } } }
@@ -327,13 +290,11 @@ impl Rig2d {
         if made.is_empty() { self.status = "Nothing to duplicate (effect layers cannot be duplicated)".into(); return; }
         let n = made.len(); self.set_items(made, vec![], None); self.status = crate::pl(format!("Duplicated {n} item(s), offset a little so the copy is visible")); bump_rev(); self.dirty = true; self.commit();
     }
-    /// Show / hide several nodes in one undo step (ANIMATE: stepped visibility keys, like the eye).
     pub(super) fn selection_set_hidden(&mut self, ids: &[Id], hidden: bool) { self.set_visible_many(ids, !hidden); }
     pub(super) fn selection_set_blend(&mut self, b: Blend) { let ids = self.sel_items().0; if let Some(d) = self.doc.as_mut() { for i in ids { if let Some(l) = d.layer_mut(i) { l.blend = b; } } } self.commit(); }
 }
 
 impl Doc {
-    /// Copy of a layer or whole group (textures, mesh, skin, effects, keys, liquid / fill / mask data), placed after `after` in `parent`.
     pub fn duplicate_node(&mut self, g: &Gpu, id: Id, parent: Option<Id>, after: Option<Id>, top: bool) -> Option<Id> {
         if id >= self.nodes.len() { return None; }
         let n = &self.nodes[id]; let name = if top { format!("{} copy", n.name) } else { n.name.clone() }; let mut xf = n.xf; let hidden = n.hidden;
@@ -356,7 +317,7 @@ impl Doc {
         if let Some(l) = self.ext.liquids.get(&id).cloned() { self.ext.liquids.insert(new_id, l); } if let Some(f) = self.ext.fills.get(&id).cloned() { self.ext.fills.insert(new_id, f); }
         if let Some(t) = self.ext.texts.get(&id).cloned() { self.ext.texts.insert(new_id, t); } if let Some(gp) = self.ext.groups.get(&id).copied() { self.ext.groups.insert(new_id, gp); }
         if self.ext.deform.contains(&id) { self.ext.deform.insert(new_id); } if let Some(st) = self.fx.layer_stacks.get(&id).cloned() { self.fx.layer_stacks.insert(new_id, st); }
-        let portal_masks: Vec<u32> = self.ext.bends.iter().filter_map(|b| b.mask_id).collect();   // a hole's hide mask belongs to its bend, not to the copy
+        let portal_masks: Vec<u32> = self.ext.bends.iter().filter_map(|b| b.mask_id).collect();
         let ms: Vec<_> = self.ext.masks.iter().filter(|m| m.target == id && !portal_masks.contains(&m.id)).cloned().collect(); for mut m in ms { m.id = self.ext.next_mask_id(); m.target = new_id; self.ext.masks.push(m); }
         for a in &mut self.anims { if let Some(t) = a.nodes.get(&id).cloned() { a.nodes.insert(new_id, t); } }
         if self.ext.liquids.contains_key(&new_id) || self.ext.fills.contains_key(&new_id) { self.fix_procedural(g); self.update_src(new_id); }

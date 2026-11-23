@@ -1,8 +1,3 @@
-//! Scenes: assemble small click-through games ("scene viewers") fast. A main menu lists the scenes; in a scene a Rig character (a Rig
-//! asset, see `rigasset`) plays one clip per step, Next / Back move between steps, a step can show a dialogue line and play sounds at
-//! given seconds. Layout after storyboard / visual-novel tools: scenes left, the stage centre, the steps strip under it, the selected
-//! thing's settings right, Export Godot project top right. The export is a ready-to-run Godot 4 project (or a folder inside an existing
-//! one): data in `scenes.json`, a menu and a viewer whose scripts build their UI from it, the rigs as SpriteFrames, pictures and sounds.
 use crate::{rigasset, tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Stroke};
 use serde::{Deserialize, Serialize};
@@ -10,14 +5,14 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
-pub struct Sound { pub file: String, /** seconds after the step starts */ pub at: f32, pub volume: f32 }
+pub struct Sound { pub file: String,  pub at: f32, pub volume: f32 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Step { pub clip: String, pub looping: bool, /** go on by itself when the clip ends (non-looping) */ pub auto: bool, pub speaker: String, pub text: String, pub sounds: Vec<Sound> }
+pub struct Step { pub clip: String, pub looping: bool,  pub auto: bool, pub speaker: String, pub text: String, pub sounds: Vec<Sound> }
 impl Default for Step { fn default() -> Self { Step { clip: String::new(), looping: true, auto: false, speaker: String::new(), text: String::new(), sounds: vec![] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Scene { pub name: String, pub bg: String, pub bg_col: [f32; 3], pub rig: String, /** character centre as a fraction of the screen */ pub x: f32, pub y: f32, pub scale: f32, pub flip: bool, pub music: String, /** 0 back to the menu, 1 the next scene */ pub end: u8, pub thumb: String, pub steps: Vec<Step> }
+pub struct Scene { pub name: String, pub bg: String, pub bg_col: [f32; 3], pub rig: String,  pub x: f32, pub y: f32, pub scale: f32, pub flip: bool, pub music: String,  pub end: u8, pub thumb: String, pub steps: Vec<Step> }
 impl Default for Scene { fn default() -> Self { Scene { name: "Scene".into(), bg: String::new(), bg_col: [0.09, 0.08, 0.1], rig: String::new(), x: 0.5, y: 0.55, scale: 1.0, flip: false, music: String::new(), end: 0, thumb: String::new(), steps: vec![Step::default()] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -26,12 +21,11 @@ pub struct Game { pub title: String, pub w: u32, pub h: u32, pub menu_bg: String
 impl Default for Game { fn default() -> Self { Game { title: "My Game".into(), w: 1920, h: 1080, menu_bg: String::new(), menu_col: [0.07, 0.06, 0.08], menu_music: String::new(), accent: [0.92, 0.45, 0.2], text_col: [0.96, 0.94, 0.9], font: 30.0, box_col: [0.05, 0.04, 0.05, 0.82], typewriter: 40.0,
     next_label: "Next ›".into(), back_label: "‹ Back".into(), menu_label: "Menu".into(), scenes: vec![] } } }
 
-/// What the right panel edits.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Sel { Menu, Scene(usize), Step(usize, usize) }
 struct Sheet { asset: rigasset::Asset, clips: HashMap<String, egui::TextureHandle> }
 
-pub struct Scenes { g: Game, last: Game, undo: Vec<Game>, rev: u64, sel: Sel, play: bool, /** step started (preview clock) */ t0: f64, fired: Vec<bool>,
+pub struct Scenes { g: Game, last: Game, undo: Vec<Game>, rev: u64, sel: Sel, play: bool,  t0: f64, fired: Vec<bool>,
     sheets: HashMap<String, Option<Sheet>>, imgs: HashMap<String, Option<egui::TextureHandle>>, pcm: HashMap<String, Option<Arc<crate::sfx::bank::Pcm>>>, pick_for: Option<(String, Sel, usize)> }
 pub fn new() -> Box<dyn Tab> { Box::new(Scenes::fresh()) }
 fn c3(c: [f32; 3]) -> Color32 { let t = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; Color32::from_rgb(t(c[0]), t(c[1]), t(c[2])) }
@@ -55,7 +49,6 @@ impl Scenes {
     }
     fn play_sound(&mut self, path: &str, vol: f32) { let p = self.pcm.entry(path.to_string()).or_insert_with(|| std::fs::read(path).ok().and_then(|b| crate::sfx::bank::decode(&b).ok()).map(Arc::new)).clone(); if let Some(p) = p { crate::sfx::play::pcm(p, vol.max(0.0), 1.0, 0); } }
     fn goto_step(&mut self, si: usize, k: usize, now: f64) { self.sel = Sel::Step(si, k); self.t0 = now; self.fired.clear(); crate::sfx::play::stop(); }
-    /// Next in the preview: the next step, then the scene's end (menu or the next scene).
     fn next(&mut self, now: f64) { let Some(si) = self.scene_i() else { return }; let k = self.step_i(); let n = self.g.scenes[si].steps.len();
         if k + 1 < n { self.goto_step(si, k + 1, now); } else if self.g.scenes[si].end == 1 && si + 1 < self.g.scenes.len() { self.goto_step(si + 1, 0, now); } else { self.sel = Sel::Menu; crate::sfx::play::stop(); } }
     fn pick(&mut self, key: &str, what: &str, sel: Sel, idx: usize) {
@@ -74,8 +67,6 @@ impl Scenes {
         }
     }
 
-    // ------------------------------------------------------------------ export
-    /// Every file of the Godot export, relative to the folder written. `sub` = "" for a new project, else the subfolder inside an existing one.
     pub fn godot_files(&self, sub: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
         let base = if sub.is_empty() { "res://".to_string() } else { format!("res://{sub}/") }; let pre = if sub.is_empty() { String::new() } else { format!("{sub}/") };
         let mut files: Vec<(String, Vec<u8>)> = vec![]; let mut copied: HashMap<String, String> = HashMap::new();
@@ -112,7 +103,6 @@ impl Scenes {
         }
     }
 
-    // ------------------------------------------------------------------ panels
     fn left(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Game");
         if ui.selectable_label(self.sel == Sel::Menu, "◧  Main menu").on_hover_text("The title screen: one button per scene").clicked() { self.sel = Sel::Menu; }
@@ -188,7 +178,6 @@ impl Scenes {
         if let Some(n) = drop_snd { st.sounds.remove(n); }
         if let Some(n) = pick_snd { self.pick("sc_pick", "sound", Sel::Step(i, k), n); } else if add { let n = st.sounds.len(); self.pick("sc_pick", "sound", Sel::Step(i, k), n); }
     }
-    /// The step cards under the stage.
     fn steps_strip(&mut self, ui: &mut egui::Ui, now: f64) {
         let Some(i) = self.scene_i() else { ui.label(egui::RichText::new("The menu lists your scenes. Pick or add a scene on the left to lay out its steps.").color(theme::BONE3)); return };
         let mut act: Option<(u8, usize)> = None; let cur = self.step_i(); let on_step = matches!(self.sel, Sel::Step(..));
@@ -211,7 +200,6 @@ impl Scenes {
             Some((4, k)) => { steps.remove(k); if steps.is_empty() { steps.push(Step::default()); } self.sel = Sel::Step(i, k.min(steps.len() - 1)); }
             Some((5, k)) => { let clip = steps.get(k).map(|s| s.clip.clone()).unwrap_or_default(); let at = if on_step { k + 1 } else { steps.len() }; steps.insert(at.min(steps.len()), Step { clip, ..Default::default() }); let to = at.min(steps.len() - 1); self.goto_step(i, to, now); } _ => {} }
     }
-    /// The stage: what the player sees, with the clip playing and working Next / Back buttons.
     fn stage(&mut self, ui: &mut egui::Ui, now: f64) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag()); let area = resp.rect; painter.rect_filled(area, 0.0, theme::INK0);
         if self.g.scenes.is_empty() && self.sel == Sel::Menu {
@@ -235,7 +223,6 @@ impl Scenes {
             Sel::Scene(i) | Sel::Step(i, _) => {
                 let Some(s) = self.g.scenes.get(i).cloned() else { return }; let k = self.step_i().min(s.steps.len().saturating_sub(1)); let st = s.steps.get(k).cloned().unwrap_or_default();
                 p.rect_filled(scr, 0.0, c3(s.bg_col)); if let Some(t) = self.img(ui.ctx(), &s.bg) { cover(&p, &t, scr); }
-                // the clip: the step's own, or the last one set before it
                 let clip = s.steps[..=k.min(s.steps.len().saturating_sub(1))].iter().rev().find(|x| !x.clip.is_empty()).map(|x| x.clip.clone()).unwrap_or_default();
                 let el = (now - self.t0).max(0.0) as f32; let mut ended = false; let mut char_rect = None;
                 if !s.rig.is_empty() { if let Some(sh) = self.sheet(ui.ctx(), &s.rig) { if let (Some(c), Some(tex)) = (sh.asset.clip(&clip).or(sh.asset.clips.first()), sh.asset.clip(&clip).or(sh.asset.clips.first()).and_then(|c| sh.clips.get(&c.name))) {
@@ -256,13 +243,11 @@ impl Scenes {
                 button(&p, Rect::from_min_size(pos2(scr.max.x - 260.0 * z, scr.max.y - 100.0 * z), vec2(200.0, 64.0) * z), if last { if s.end == 1 { "Next scene ›" } else { "Finish" } } else { &self.g.next_label }, "next");
                 button(&p, Rect::from_min_size(pos2(scr.min.x + 30.0 * z, scr.min.y + 30.0 * z), vec2(140.0, 54.0) * z), &self.g.menu_label, "menu");
                 p.text(scr.right_top() + vec2(-20.0, 20.0) * z, egui::Align2::RIGHT_TOP, format!("{}  ·  step {} / {}", s.name, k + 1, s.steps.len()), fnt(20.0), txt.gamma_multiply(0.6));
-                // sounds due by now, and auto-advance (preview plays only in Play mode)
                 if self.play && matches!(self.sel, Sel::Step(..)) {
                     if self.fired.len() != st.sounds.len() { self.fired = vec![false; st.sounds.len()]; }
                     for (n, snd) in st.sounds.iter().enumerate() { if !self.fired[n] && el >= snd.at && !snd.file.is_empty() { self.fired[n] = true; self.play_sound(&snd.file, snd.volume); } }
                     if ended && st.auto && !st.looping { self.next(now); }
                 }
-                // drag the character to place it (Edit mode)
                 if !self.play { if let (Some(r), true) = (char_rect, resp.dragged()) { if resp.interact_pointer_pos().is_some_and(|q| r.expand(40.0).contains(q)) { let d = resp.drag_delta() / z; if let Some(sc) = self.g.scenes.get_mut(i) { sc.x += d.x / w; sc.y += d.y / h; } } } }
                 match clicked { Some("next") => { if matches!(self.sel, Sel::Scene(_)) { self.goto_step(i, 0, now); } self.next(now); } Some("back") => { if k > 0 { self.goto_step(i, k - 1, now); } } Some("menu") => { self.sel = Sel::Menu; crate::sfx::play::stop(); } _ => {} }
             }
@@ -270,11 +255,9 @@ impl Scenes {
         ui.ctx().request_repaint();
     }
 }
-/// Draw a picture covering `r` (cropped, keeps its aspect), like TextureRect's Keep Aspect Covered.
 fn cover(p: &egui::Painter, t: &egui::TextureHandle, r: Rect) { let s = t.size_vec2(); let k = (r.width() / s.x).max(r.height() / s.y); let shown = vec2(r.width() / (s.x * k), r.height() / (s.y * k)); let uv = Rect::from_center_size(pos2(0.5, 0.5), shown); p.image(t.id(), r, uv, Color32::WHITE); }
 
 impl Tab for Scenes {
-    /// Screenshot / demo content: a menu with two scenes and some dialogue.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         for (name, lines, col) in [("Meeting Ember", [("Ember", "Welcome to the forge! Everything you make here ends up in your game."), ("You", "Even the menus?")], [0.16, 0.08, 0.05]), ("The workshop", [("Ember", "Rig a character, give it clips, and string them into scenes."), ("Ember", "Then export a Godot project and press Play.")], [0.05, 0.08, 0.12])] {
             self.add_scene(); if let Some(s) = self.g.scenes.last_mut() { s.name = name.into(); s.bg_col = col; s.steps = lines.iter().map(|(who, t)| Step { speaker: (*who).into(), text: (*t).into(), ..Default::default() }).collect(); } }
@@ -307,7 +290,6 @@ impl Tab for Scenes {
     fn revision(&self) -> Option<u64> { Some(self.rev) }
 }
 
-/// Shared by the menu and the viewer: loads scenes.json once, plays music across scene changes.
 const COMMON_GD: &str = r#"extends Node
 ## Kiln Scenes runtime helpers (made by Kiln, safe to edit).
 class_name KilnScenes
@@ -510,7 +492,6 @@ mod tests {
         if let Ok(r) = std::env::var("KILN_SCENES_RIG") { s.g.scenes[0].rig = r; s.g.scenes[0].steps[0].clip = "sway".into(); }
         let f = s.godot_files("").unwrap(); let names: Vec<&str> = f.iter().map(|x| x.0.as_str()).collect();
         for n in ["project.godot", "menu.tscn", "viewer.tscn", "menu.gd", "viewer.gd", "kiln_scenes.gd", "scenes.json"] { assert!(names.contains(&n), "{n}"); }
-        // KILN_SCENES_DUMP=dir: write this project plus the UI templates (ui/) for a headless Godot check
         if let Ok(d) = std::env::var("KILN_SCENES_DUMP") { let mut u = crate::tabs::uidesign::UiDesign::test_new(); u.template("title"); u.template("pause"); u.template("options");
             let mut all = f.clone(); all.extend(u.godot_files("res://ui").into_iter().map(|(n, b)| (format!("ui/{n}"), b)));
             for (n, b) in all { let p = Path::new(&d).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); } }

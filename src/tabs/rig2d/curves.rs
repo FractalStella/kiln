@@ -1,4 +1,3 @@
-//! Curve (graph) editor: value-vs-time of the selected target's channels with Bezier handles, handle types, presets and pan / zoom on both axes.
 use super::{keyops::*, timeline::TlDrag, *};
 use crate::{rig::curve, theme};
 
@@ -48,7 +47,6 @@ impl Rig2d {
         let (cv_t0, cv_pps, cv_vc, cv_ppv) = (self.x.cv.t0, self.x.cv.pps, self.x.cv.vc, self.x.cv.ppv);
         let t2x = |t: f32| plot.min.x + (t - cv_t0) * cv_pps; let x2t = |x: f32| cv_t0 + (x - plot.min.x) / cv_pps; let v2y = |v: f32| plot.center().y - (v - cv_vc) * cv_ppv; let y2v = |y: f32| cv_vc - (y - plot.center().y) / cv_ppv;
         let pa = painter.with_clip_rect(plot);
-        // grid
         let nice = |span: f32| { let raw = span / 6.0; let p = 10f32.powf(raw.log10().floor()); let m = raw / p; p * if m < 1.5 { 1.0 } else if m < 3.5 { 2.0 } else if m < 7.5 { 5.0 } else { 10.0 } };
         let ts = nice((plot.width() / cv_pps).max(1e-3)); let mut t = (x2t(plot.min.x) / ts).floor() * ts; while t <= x2t(plot.max.x) { let x = t2x(t); pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::INK3)); pa.text(pos2(x + 3.0, plot.max.y - 8.0), egui::Align2::LEFT_CENTER, format!("{t:.2}"), egui::FontId::proportional(9.0), theme::BONE3); t += ts; }
         let vs = nice((plot.height() / cv_ppv).max(1e-6)); let mut v = (y2v(plot.max.y) / vs).floor() * vs; while v <= y2v(plot.min.y) { let y = v2y(v); painter.line_segment([pos2(plot.min.x, y), pos2(plot.max.x, y)], Stroke::new(1.0, if v.abs() < vs * 0.01 { theme::LINE } else { theme::INK3 })); painter.text(pos2(rect.min.x + 4.0, y), egui::Align2::LEFT_CENTER, format!("{v:.1}"), egui::FontId::proportional(9.0), theme::BONE3); v += vs; }
@@ -63,7 +61,6 @@ impl Rig2d {
                     if k.e == Ease::Bezier && i + 1 < keys.len() { let h = pos2(t2x(k.t + hr[0]), v2y(k.v + hr[1])); pa.line_segment([p, h], Stroke::new(1.0, col)); pa.circle(h, 3.5, theme::INK1, Stroke::new(1.5, col)); hpts.push((h, ks, true)); } }
                 pa.circle(p, if on { 5.0 } else { 3.5 }, if on { theme::EMBER_HI } else { col }, Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK })); pts.push((p, ks)); } } }
         let px = t2x(self.t); pa.line_segment([pos2(px, plot.min.y), pos2(px, plot.max.y)], Stroke::new(1.5, theme::EMBER));
-        // ---- interaction
         let (mid, sec) = ui.input(|i| (i.pointer.middle_down(), i.pointer.secondary_down()));
         let fps = a.fps; let snap = |t: f32| (t * fps).round() / fps;
         let hit_pt = |p: Pos2| pts.iter().filter(|(k, _)| (*k - p).length() < 9.0).min_by(|a, b| (a.0 - p).length().partial_cmp(&(b.0 - p).length()).unwrap()).map(|(_, s)| *s);

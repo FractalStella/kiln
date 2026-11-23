@@ -1,6 +1,3 @@
-//! Scripted input for headless interaction tests: `KILN_INPUT=script.json kiln-rs --tab paint --auto-shot out.png`.
-//! The script is a JSON list of `{"frame": N, "event": {...}}`; see README.md ("Interaction test harness") for the format.
-//! Events are pushed into egui's raw input in `eframe::App::raw_input_hook`, i.e. exactly where winit events would arrive.
 use eframe::egui::{self, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, TouchPhase, Vec2};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -22,11 +19,9 @@ impl Script {
         let t = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
         Script::parse(&serde_json::from_str::<Value>(&t).map_err(|e| format!("{path}: {e}"))?)
     }
-    /// `v` is the list (or `{"events": [...]}`).
     pub fn parse(v: &Value) -> Result<Script, String> {
         let list = v.get("events").unwrap_or(v).as_array().ok_or("script must be a JSON list of {frame, event}")?;
         let mut s = Script { events: vec![], shots: vec![], end_frame: 0, next: 0, last_pos: Pos2::new(100.0, 100.0), cur_mods: Modifiers::default(), frac: v.get("coords").and_then(|c| c.as_str()) == Some("fraction") };
-        // the position state is tracked at parse time so `pointer_down` without x/y reuses the last known position
         let mut pos = s.last_pos;
         for (n, e) in list.iter().enumerate() {
             let frame = e.get("frame").and_then(|x| x.as_u64()).ok_or(format!("entry {n}: missing frame"))?; let ev = e.get("event").ok_or(format!("entry {n}: missing event"))?;
@@ -37,13 +32,10 @@ impl Script {
                 "pointer_move" => { at(&mut pos, ev); push(frame, Event::PointerMoved(pos), m, &mut s); }
                 "pointer_down" | "pointer_up" => { let before = pos; at(&mut pos, ev); if pos != before { push(frame, Event::PointerMoved(pos), m, &mut s); }
                     push(frame, Event::PointerButton { pos, button: button(ev.get("button").unwrap_or(&Value::Null)), pressed: ty == "pointer_down", modifiers: m }, m, &mut s); }
-                // macro: move, press next frame, release the frame after
                 "click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
                     push(frame + 1, Event::PointerButton { pos, button: b, pressed: true, modifiers: m }, m, &mut s); push(frame + 2, Event::PointerButton { pos, button: b, pressed: false, modifiers: m }, m, &mut s); }
-                // macro: two clicks 2 frames apart (press +1, release +2, press +3, release +4): egui reports `double_clicked`
                 "double_click" => { at(&mut pos, ev); let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(pos), m, &mut s);
                     for (k, pressed) in [(1, true), (2, false), (3, true), (4, false)] { push(frame + k, Event::PointerButton { pos, button: b, pressed, modifiers: m }, m, &mut s); } }
-                // macro: move to `from`, press, `steps` interpolated moves (one per frame), release on the frame after the last move
                 "drag" => { let from = pt(ev, "from").ok_or(format!("entry {n}: drag needs from"))?; let to = pt(ev, "to").ok_or(format!("entry {n}: drag needs to"))?; let steps = ev.get("steps").and_then(|x| x.as_u64()).unwrap_or(10).max(1);
                     let b = button(ev.get("button").unwrap_or(&Value::Null)); push(frame, Event::PointerMoved(from), m, &mut s);
                     push(frame + 1, Event::PointerButton { pos: from, button: b, pressed: true, modifiers: m }, m, &mut s);
@@ -65,11 +57,9 @@ impl Script {
         }
         s.events.sort_by_key(|e| e.0); s.last_pos = pos; Ok(s)
     }
-    /// Push every event scheduled for `frame` (call once per frame; events whose frame was skipped are flushed too).
     pub fn inject(&mut self, frame: u64, raw: &mut RawInput, screen: Vec2) {
         while self.next < self.events.len() && self.events[self.next].0 <= frame { let (_, mut e, m, rel) = self.events[self.next].clone(); if rel { let sc = |p: &mut Pos2| *p = Pos2::new(p.x * screen.x, p.y * screen.y); match &mut e { Event::PointerMoved(p) => sc(p), Event::PointerButton { pos, .. } => sc(pos), _ => {} } } if m != self.cur_mods { self.cur_mods = m; raw.events.push(Event::ModifiersChanged(m)); } raw.events.push(e); self.next += 1; }
     }
-    /// Mid-script screenshots due at `frame`.
     pub fn shots_at(&self, frame: u64) -> Vec<PathBuf> { self.shots.iter().filter(|(f, _)| *f == frame).map(|(_, p)| p.clone()).collect() }
     #[cfg(test)] pub fn done(&self) -> bool { self.next >= self.events.len() }
 }

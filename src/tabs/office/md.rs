@@ -1,10 +1,8 @@
-//! A small Markdown reader shared by Scribe and Present: headings, paragraphs, lists, quotes, code blocks and rules, with **bold**,
-//! *italic* and `code` inside a line. It can draw the result with egui or write it out as HTML.
 use crate::theme;
 use eframe::egui::{self, Color32};
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Block { Heading(u8, String), Para(String), /** indent level, text */ Bullet(u8, String), /** indent level, number, text */ Numbered(u8, String, String), Quote(String), Code(String), Rule }
+pub enum Block { Heading(u8, String), Para(String),  Bullet(u8, String),  Numbered(u8, String, String), Quote(String), Code(String), Rule }
 
 pub fn parse(src: &str) -> Vec<Block> {
     let (mut out, mut para, mut code): (Vec<Block>, String, Option<String>) = (vec![], String::new(), None);
@@ -27,7 +25,6 @@ pub fn parse(src: &str) -> Vec<Block> {
     if let Some(c) = code { out.push(Block::Code(c)); } flush(&mut para, &mut out);
     out
 }
-/// A line cut into runs: (text, 1 bold | 2 italic | 4 code).
 pub fn spans(text: &str) -> Vec<(String, u8)> {
     let c: Vec<char> = text.chars().collect(); let (mut out, mut cur, mut f, mut i) = (vec![], String::new(), 0u8, 0);
     while i < c.len() {
@@ -38,7 +35,6 @@ pub fn spans(text: &str) -> Vec<(String, u8)> {
     out
 }
 
-/// Sizes and colours to draw with.
 #[derive(Clone, Copy)]
 pub struct Look { pub size: f32, pub ink: Color32, pub soft: Color32, pub accent: Color32, pub panel: Color32 }
 fn job(text: &str, size: f32, strong: bool, slanted: bool, k: &Look, width: f32) -> egui::text::LayoutJob {
@@ -68,7 +64,7 @@ pub fn show(ui: &mut egui::Ui, blocks: &[Block], k: &Look) {
 pub fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
 fn inline_html(t: &str) -> String { spans(t).into_iter().map(|(t, f)| { let mut s = esc(&t); if f & 4 != 0 { s = format!("<code>{s}</code>"); } if f & 2 != 0 { s = format!("<i>{s}</i>"); } if f & 1 != 0 { s = format!("<b>{s}</b>"); } s }).collect() }
 pub fn to_html(blocks: &[Block]) -> String {
-    let (mut o, mut list) = (String::new(), ""); // the list tag that is open
+    let (mut o, mut list) = (String::new(), "");
     for b in blocks {
         let want = match b { Block::Bullet(..) => "ul", Block::Numbered(..) => "ol", _ => "" };
         if want != list { if !list.is_empty() { o += &format!("</{list}>\n"); } if !want.is_empty() { o += &format!("<{want}>\n"); } list = want; }

@@ -1,4 +1,3 @@
-//! Serializable music data: songs (tracker / piano roll), instruments, SFX library, assets. Also the starter content and demo songs.
 use super::sfx::{self, SfxParams};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -86,10 +85,8 @@ pub struct TrackerData { pub rpb: u32, pub patterns: Vec<Pattern>, pub order: Ve
 pub struct Note { pub t: f32, pub d: f32, pub p: i32, pub v: f32 }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RollTrack { pub id: String, pub name: String, pub inst: String, #[serde(flatten)] pub mix: Mix, pub notes: Vec<Note>,
-    /// DAW audio track (plays `clips` instead of notes)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub audio: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub clips: Vec<AClip> }
 fn one() -> f32 { 1.0 }
-/// A sound-bank sound placed on a DAW audio track: starts at beat `t`, plays `len` s (0 = to its end) from `off` s into the (processed) sound.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AClip { pub sound: u32, pub t: f32, #[serde(default)] pub off: f32, #[serde(default)] pub len: f32, #[serde(default = "one")] pub gain: f32, #[serde(default)] pub name: String }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)] #[serde(default)]
@@ -113,7 +110,6 @@ pub struct Asset { pub hash: String, pub name: String, pub size: usize, pub kind
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)] #[serde(default)]
 pub struct MusicData { pub songs: Vec<Song>, pub instruments: Vec<Instrument>, pub sfx: Vec<SfxEntry>, pub assets: Vec<Asset> }
 
-// ------------------------------------------------------------------ starter content
 pub fn starter_instruments() -> Vec<Instrument> {
     let mk = |ty, name: &str, id: &str, f: &dyn Fn(&mut Params)| { let mut i = default_inst(ty, Some(name)); i.id = id.into(); f(&mut i.p); i };
     vec![

@@ -1,4 +1,3 @@
-// GPU box-select: project every vertex of the mesh and flag those inside the screen rectangle.
 struct P { mvp: mat4x4<f32>, rect: vec4<f32>, n: vec4<u32> };
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> vpos: array<vec4<f32>>;

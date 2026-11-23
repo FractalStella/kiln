@@ -1,15 +1,14 @@
-// One layer composited over the accumulated stage (premultiplied, gamma-space like Photoshop). Reads a copy of the stage as `backdrop`.
 struct U {
-  rect: vec4<f32>,          // layer's ORIGINAL rect (x, y, w, h) in document px — masks / clip are looked up here, so they follow the layer
+  rect: vec4<f32>,
   stage: vec2<f32>,
   opacity: f32,
   mode: u32,
   tint: vec4<f32>,
-  m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,   // mask rect x,y,w,h
-  mi: vec4<f32>,            // init0, init1, init2, clip enabled
-  clip: vec4<f32>,          // clip base rect
-  flags: vec4<u32>,         // mask enabled bits (x), mask looked up in stage pixels instead of layer-original doc px (y: runtime masks), z: liquid bits (1 = refraction + glow textures, 2 = glow is screened instead of added), w: colour is a premultiplied group buffer
-  shade: vec4<f32>,         // soft shading: strength (x, 0 = off), light dir (y,z), blur radius (w)
+  m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,
+  mi: vec4<f32>,
+  clip: vec4<f32>,
+  flags: vec4<u32>,
+  shade: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var samp: sampler;
@@ -71,8 +70,8 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
 }
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
-  if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }   // isolated-group result: premultiplied -> straight
-  if (u.shade.x > 0.0 && c.a > 0.0) {   // soft shading: lighting from the gradient of a blurred alpha height field
+  if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }
+  if (u.shade.x > 0.0 && c.a > 0.0) {
     let dim = vec2<f32>(textureDimensions(color_tex)); let r = u.shade.w;
     var g = vec2<f32>(0.0);
     for (var j = -1; j <= 1; j = j + 1) { for (var i = -1; i <= 1; i = i + 1) {
@@ -96,7 +95,7 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
   }
   let a = c.a * am;
   var bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
-  if ((u.flags.z & 1u) != 0u) {   // liquid refraction: what is below the liquid is displaced along the surface normal
+  if ((u.flags.z & 1u) != 0u) {
     let rf = textureSample(refr_tex, samp, in.uv);
     if (rf.a > 0.0) {
       let off = (rf.xy * 2.0 - 1.0) * u.tint.w * (0.3 + rf.z);
@@ -111,7 +110,7 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
   let bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
   let cs2 = (1.0 - ab) * cs + ab * bl;
   var oc = a * cs2 + (1.0 - a) * bd.rgb; var oa = a + ab * (1.0 - a);
-  if ((u.flags.z & 1u) != 0u) {   // liquid glow: emission added (or screened) over everything below, masks and opacity apply
+  if ((u.flags.z & 1u) != 0u) {
     let ge = textureSample(glow_tex, samp, in.uv).rgb * am;
     if (max(ge.r, max(ge.g, ge.b)) > 0.0) {
       if ((u.flags.z & 2u) != 0u) { oc = oc + ge * (vec3<f32>(1.0) - min(oc, vec3<f32>(1.0))); } else { oc = oc + ge; }
@@ -121,7 +120,6 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
   return vec4<f32>(oc, oa);
 }
 
-// ---- stage -> display (over a solid background, opaque) ----
 struct BgU { color: vec4<f32>, transparent: u32, p0: u32, p1: u32, p2: u32 };
 @group(0) @binding(0) var stage_tex: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> bg: BgU;

@@ -1,9 +1,7 @@
-//! Bone list with drag-and-drop re-parenting, the Parent dropdown, and the bone physics inspector (jiggle / gravity / wind / chain / limits / presets).
 use super::*;
 use crate::{rig::phys, theme};
 
 impl Rig2d {
-    /// Re-parent a bone keeping its world position (rest pose). Refuses cycles. Existing keys of the bone are re-expressed in the new parent's frame.
     pub(super) fn reparent_bone(&mut self, id: u32, np: Option<u32>) -> bool {
         let Some(doc) = self.doc.as_mut() else { return false }; let Some(b) = doc.bones.iter().find(|b| b.id == id).cloned() else { return false };
         if np == Some(id) || b.parent == np { return false; }
@@ -22,7 +20,6 @@ impl Rig2d {
         self.status = format!("{} is now a child of {}", b.name, name(np));
         bump_rev(); self.refresh_pose(); self.dirty = true; self.commit(); true
     }
-    /// The bone linked to `b` by a mirror link (and the link).
     pub(super) fn mirror_of(&self, b: u32) -> Option<(u32, crate::rig::scene::MirrorLink)> { self.doc.as_ref()?.ext.scene.mirror.iter().find_map(|l| l.other(b).map(|o| (o, l.clone()))) }
     fn mirror_ui(&mut self, ui: &mut egui::Ui) {
         let sb = self.sel_items().1; if sb.len() != 2 { return; } let (a, b) = (sb[0], sb[1]);
@@ -49,7 +46,6 @@ impl Rig2d {
         let root = ui.add(egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3)).sense(egui::Sense::hover()));
         if root.dnd_hover_payload::<u32>().is_some() { ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); }
         if let Some(p) = root.dnd_release_payload::<u32>() { drop = Some((*p, None)); }
-        // bone groups by name: "penis", "penis_2", "penis_3" (or "tail1", "tail2") share a base name and get a folder with one-click select and skin
         { fn base(n: &str) -> String { let t = n.trim(); let t = match t.rsplit_once(['_', '.', ' ', '-']) { Some((b, d)) if !b.is_empty() && d.chars().all(|c| c.is_ascii_digit()) && !d.is_empty() => b, _ => t }; t.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches(['_', '.', ' ', '-']).to_lowercase() }
           let mut groups: Vec<(String, Vec<(u32, String)>)> = vec![];
           for (id, name, _, _) in &bones { let b = base(name); if b.is_empty() || b == "bone" { continue; } match groups.iter_mut().find(|g| g.0 == b) { Some(g) => g.1.push((*id, name.clone())), None => groups.push((b, vec![(*id, name.clone())])) } }
@@ -67,7 +63,6 @@ impl Rig2d {
             ui.separator(); } }
         fn walk(app: &mut Rig2d, ui: &mut egui::Ui, bones: &[(u32, String, Option<u32>, bool)], parent: Option<u32>, depth: usize, drop: &mut Option<(u32, Option<u32>)>, sb: &[u32], order: &[Sel]) {
             for (id, name, p, ph) in bones { if *p != parent { continue; }
-                // filtered: matching bones only, flat; deep chains stop indenting after 6 levels (the depth is written instead)
                 let q = ui.data(|d| d.get_temp::<String>(egui::Id::unique("rig2d_bone_q"))).unwrap_or_default(); let hit = q.is_empty() || name.to_lowercase().contains(&q);
                 if !hit { walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order); continue; }
                 ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::BONE3)); } ui.spacing_mut().item_spacing.x = 3.0;
@@ -93,7 +88,6 @@ impl Rig2d {
         walk(self, ui, &bones, None, 0, &mut drop, &sb, &order);
         if let Some((b, np)) = drop { self.reparent_bone(b, np); }
     }
-    /// Bone section: length and parent.
     pub(super) fn bone_section(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(doc) = &self.doc else { return }; let Some(bone) = doc.bones.iter().find(|x| x.id == b).cloned() else { return };
         if !chrome::sec(ui, "bone", "Bone", true) { return; }
@@ -109,7 +103,6 @@ impl Rig2d {
         ui.horizontal(|ui| { ui.add_space(82.0); if ui.small_button("Pick on canvas  (R)").on_hover_text("Then click the new parent bone; click empty space for no parent. You can also drag a bone onto another in the bone list").clicked() { self.begin_reparent(); } });
         ui.horizontal(|ui| { if theme::icon_text_button(ui, "bone", "Draw child bone", false, "Bone tool: drag from this bone's tip to add a child (keep dragging for a chain)").clicked() { self.set_tool(Tool::Bone); } });
     }
-    /// Physics section: on / off in the header line, presets first, sliders under Advanced.
     pub(super) fn bone_physics(&mut self, ui: &mut egui::Ui, b: u32) {
         let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
         if !chrome::sec(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) { return; }
@@ -136,7 +129,6 @@ impl Rig2d {
     pub(super) fn apply_phys_preset(&mut self, b: u32, name: &str) {
         let Some(doc) = self.doc.as_mut() else { return }; let mut list = vec![(b, 0usize)]; list.extend(doc.bone_descendants(b));
         for (id, depth) in &list { if let Some(x) = doc.bones.iter_mut().find(|x| x.id == *id) { x.phys = if name.is_empty() { Default::default() } else { phys::preset(name, *depth) }; } }
-        // a one-bone chain would have nothing to follow-through: the preset still works, it just reacts to the bone's own animation
         self.status = if name.is_empty() { "physics cleared".into() } else { crate::pl(format!("'{name}' applied to {} bone(s) - play the animation (Space) to see it", list.len())) };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }

@@ -1,6 +1,3 @@
-//! glTF / GLB 2D rigs (Moho and similar): joint nodes become bones, every textured mesh primitive a skinned contour-mesh layer, node animations bone clips.
-//! The picture is 2D, so only X / Y, the rotation about Z and the X / Y scale of each node are used. Layers keep their texture at native resolution;
-//! each vertex sits at its UV position in the image (`rest`) and the glTF position is stored as the rest offset (`off`), so any UV layout works.
 use crate::model::{ImpDoc, ImportOpts};
 use crate::rig::{Chan, Ease};
 use anyhow::{anyhow, bail, Result};
@@ -8,7 +5,6 @@ use glam::{Mat4, Quat, Vec3};
 use std::{collections::HashMap, path::Path};
 
 pub struct RigLayer { pub name: String, pub w: u32, pub h: u32, pub rgba: Vec<u8>, pub rest: Vec<f32>, pub off: Vec<f32>, pub tris: Vec<u32>, pub bind: Option<RigBind> }
-/// Per-vertex skin: `bones` index into `GltfRig::bones`; `idx` are indices into `bones` (4 per vertex).
 pub struct RigBind { pub bones: Vec<usize>, pub idx: Vec<u8>, pub wt: Vec<f32> }
 pub struct RigBone { pub name: String, pub parent: Option<usize>, pub x: f32, pub y: f32, pub rot: f32, pub sx: f32, pub sy: f32, pub len: f32 }
 pub struct RigClip { pub name: String, pub length: f32, pub tracks: Vec<(usize, Chan, Vec<(f32, f32, Ease)>)> }
@@ -32,13 +28,11 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     let g = gltf::Gltf::from_slice(bytes)?; let doc = &g.document; let mut rig = GltfRig::default();
     let mut bufs: Vec<Vec<u8>> = vec![];
     for b in doc.buffers() { bufs.push(match b.source() { gltf::buffer::Source::Bin => g.blob.clone().ok_or_else(|| anyhow!("missing BIN chunk"))?, gltf::buffer::Source::Uri(u) => crate::tabs::build::import::load_uri(u, base)? }); }
-    // node hierarchy + world matrices
     let n = doc.nodes().len(); let mut parent: Vec<Option<usize>> = vec![None; n]; let mut world = vec![Mat4::IDENTITY; n]; let mut order: Vec<usize> = vec![];
     fn walk(node: gltf::Node, par: Option<usize>, pm: Mat4, parent: &mut [Option<usize>], world: &mut [Mat4], order: &mut Vec<usize>) {
         let i = node.index(); parent[i] = par; world[i] = pm * Mat4::from_cols_array_2d(&node.transform().matrix()); order.push(i);
         for c in node.children() { walk(c, Some(i), world[i], parent, world, order); } }
     match doc.default_scene().or_else(|| doc.scenes().next()) { Some(sc) => for nd in sc.nodes() { walk(nd, None, Mat4::IDENTITY, &mut parent, &mut world, &mut order); }, None => bail!("the file has no scene") }
-    // primitives (images decoded once)
     let mut img_cache: HashMap<usize, Option<(u32, u32, Vec<u8>)>> = HashMap::new(); let mut prims: Vec<Prim> = vec![];
     for &ni in &order { let node = doc.nodes().nth(ni).unwrap(); let Some(mesh) = node.mesh() else { continue };
         for (pi, p) in mesh.primitives().enumerate() {
@@ -53,14 +47,11 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
             let (joints, weights): (Vec<[u16; 4]>, Vec<[f32; 4]>) = match (r.read_joints(0), r.read_weights(0)) { (Some(j), Some(w)) => (j.into_u16().collect(), w.into_f32().collect()), _ => (vec![], vec![]) };
             let name = match (node.name(), mesh.primitives().len()) { (Some(nm), 1) => nm.to_string(), (Some(nm), _) => format!("{nm} {pi}"), (None, _) => format!("{stem} layer {}", prims.len() + 1) };
             prims.push(Prim { node: ni, name, pos, uv, tris, image, color, joints, weights, skin: node.skin().map(|s| s.index()) }); } }
-    // px per glTF unit: the median of (image-pixel length / position length) over triangle edges
     let mut ratios: Vec<f32> = vec![];
     for p in &prims { let Some((w, h, _)) = &p.image else { continue }; for t in p.tris.chunks_exact(3).take(400) { for (a, b) in [(t[0], t[1]), (t[1], t[2])] { let (a, b) = (a as usize, b as usize); if a >= p.pos.len() || b >= p.pos.len() { continue; }
         let dp = (p.pos[a][0] - p.pos[b][0]).hypot(p.pos[a][1] - p.pos[b][1]); let du = ((p.uv[a][0] - p.uv[b][0]) * *w as f32).hypot((p.uv[a][1] - p.uv[b][1]) * *h as f32); if dp > 1e-6 && du > 1e-3 { ratios.push(du / dp); } } } }
     ratios.sort_by(|a, b| a.total_cmp(b)); let s = ratios.get(ratios.len() / 2).copied().filter(|v| v.is_finite() && *v > 1e-6).unwrap_or(100.0);
-    // bones: every joint node, parents first
     let mut is_joint = vec![false; n]; for sk in doc.skins() { for j in sk.joints() { is_joint[j.index()] = true; } }
-    // helper bones between skin joints (not in the skin, no weights) still carry transforms and animation: they become bones too, so the chain is exact
     { let skin_joints = is_joint.clone(); for j in 0..n { if !skin_joints[j] { continue; } let mut path = vec![]; let mut a = parent[j];
         while let Some(q) = a { if skin_joints[q] || is_joint[q] { for x in path.drain(..) { is_joint[x] = true; } break; } path.push(q); a = parent[q]; } } }
     let mut bone_of: HashMap<usize, usize> = HashMap::new(); let mut bone_nodes: Vec<usize> = vec![];
@@ -69,9 +60,8 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     let wpos = |ni: usize| [world[ni].w_axis.x * s, world[ni].w_axis.y * s];
     let _wrot = |ni: usize| z_deg(Quat::from_mat4(&world[ni]));
     let first_child: Vec<Option<usize>> = bone_nodes.iter().map(|&ni| bone_nodes.iter().copied().find(|&c| jparent(c) == Some(ni))).collect();
-    // bones keep the exported frames: re-aiming them at their children shears any bone that animates scale (Moho rigs do), so the animation would no longer match
     let aim: Vec<f32> = vec![0.0; bone_nodes.len()];
-    let mut pre: Vec<Mat4> = vec![Mat4::IDENTITY; bone_nodes.len()];   // transform of the non-joint ancestors above a root bone
+    let mut pre: Vec<Mat4> = vec![Mat4::IDENTITY; bone_nodes.len()];
     for (b, &ni) in bone_nodes.iter().enumerate() {
         let jp = jparent(ni).map(|q| bone_of[&q]); let ap = jp.map_or(0.0, |p| aim[p]);
         let (t, r, sc) = if jp.is_some() { let (sc, r, t) = Mat4::from_cols_array_2d(&doc.nodes().nth(ni).unwrap().transform().matrix()).to_scale_rotation_translation(); (t, r, sc) } else { let (sc, r, t) = world[ni].to_scale_rotation_translation(); pre[b] = parent[ni].map_or(Mat4::IDENTITY, |p| world[p]); (t, r, sc) };
@@ -81,11 +71,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     }
     let avg = { let v: Vec<f32> = rig.bones.iter().map(|b| b.len).filter(|l| *l > 1.0).collect(); if v.is_empty() { 40.0 } else { v.iter().sum::<f32>() / v.len() as f32 } };
     for b in rig.bones.iter_mut() { if b.len < 1.0 { b.len = (avg * 0.6).max(8.0); } }
-    // layers
     let (mut mx, mut my) = (64.0f32, 64.0f32);
-    // draw order (first = bottom): further back (lower z) first; at equal depth the file's node order decides - Moho lists layers front to back
-    // (node 0 = the top layer), whatever bone or group a layer is nested under, so a higher node index is drawn first. Not the tree walk: a layer
-    // parented to a bone would land wherever that bone's branch happens to be.
     let mut z_of: Vec<usize> = (0..prims.len()).collect();
     z_of.sort_by(|&a, &b| world[prims[a].node].w_axis.z.total_cmp(&world[prims[b].node].w_axis.z).then(prims[b].node.cmp(&prims[a].node)).then(a.cmp(&b)));
     for k in z_of { let p = &prims[k];
@@ -107,10 +93,8 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
             hit.map(|b| { let nv = p.pos.len(); RigBind { bones: vec![b], idx: vec![0; nv * 4], wt: (0..nv).flat_map(|_| [1.0, 0.0, 0.0, 0.0]).collect() } }) } else { None };
         rig.layers.push(RigLayer { name: p.name.clone(), w, h, rgba, rest, off, tris, bind });
     }
-    // animations on joint nodes
     for (ai, an) in doc.animations().enumerate() {
         let mut clip = RigClip { name: an.name().map(|s| s.to_string()).unwrap_or_else(|| format!("Anim {}", ai + 1)), length: 0.0, tracks: vec![] }; let mut skipped = 0;
-        // translation + rotation per bone are combined (a translation key needs the parent's aim to be re-expressed)
         for ch in an.channels() {
             let ni = ch.target().node().index(); let Some(&b) = bone_of.get(&ni) else { skipped += 1; continue };
             let r = ch.reader(|bf| bufs.get(bf.index()).map(|v| v.as_slice())); let Some(times) = r.read_inputs().map(|t| t.collect::<Vec<f32>>()) else { continue }; let Some(outs) = r.read_outputs() else { continue };
@@ -145,7 +129,6 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// Reference skinning exactly as glTF viewers do it (joint world x inverse bind x position), against the rig document built from the same file.
     #[test] fn matches_reference_skinning() {
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
         let Some(g) = crate::gpu::blend_test::test_gpu() else { return };
@@ -186,8 +169,6 @@ mod tests {
 #[cfg(test)]
 mod export_fixture {
     use super::*; use image::ImageEncoder;
-    /// `KILN_FX_OUT=/dir cargo test --release write_godot_fixture -- --ignored`: the witch rig with a few effect layers, exported like the Rig 2D export does (for checking in a real Godot).
-    /// Layers come in the source's stacking order even when one is nested under a bone (the witch's "Hand Back"): Moho names end in the PSD layer number.
     #[test] fn moho_layer_order() {
         let dir = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs");
         for f in ["cg_witch.gltf", "cg_ghost.gltf", "cg_voodoopriestess.gltf"] { let p = dir.join(f); if !p.exists() { continue; }
@@ -199,18 +180,15 @@ mod export_fixture {
         let Ok(out) = crate::dev_env("KILN_FX_OUT") else { return };
         let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf"); if !p.exists() { return; }
         let g = crate::gpu::blend_test::test_gpu().expect("gpu");
-        // KILN_DOC=<file.kiln>: a saved project's rig (with its own effect layers) instead of the witch
         let kdoc = crate::dev_env("KILN_DOC").ok().map(|f| { let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();
             let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
             let mine: std::collections::HashMap<String, Vec<u8>> = all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();
             crate::project::from_entries(&g, &mine).unwrap() });
         let from_kiln = kdoc.is_some();
         let mut doc = match kdoc { Some(d) => d, None => { let bytes = std::fs::read(p).unwrap(); let rig = read_bytes(&bytes, p.parent(), "w").unwrap(); crate::doc::Doc::from_gltf_rig(&g, rig) } };
-        // KILN_SFX=1: a short generated tone placed at 0.1 s on every clip (Godot sound playback check)
         if crate::dev_env("KILN_SFX").is_ok() { let pcm = crate::sfx::Pcm { data: (0..4410).map(|i| (i as f32 * 0.06).sin() * 0.5).collect(), rate: 44100.0 }; let sid = crate::sfx::bank().add_pcm("beep", &pcm);
             for a in doc.anims.iter_mut() { a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.1, sound: sid, vol: 1.0, pitch: 0.0, rand: 0.0 }); } }
         if crate::dev_env("KILN_SNAPTIME").is_ok() { let t = std::time::Instant::now(); let s = doc.snapshot(); let a = t.elapsed(); let t = std::time::Instant::now(); doc.restore(&g, &s); eprintln!("SNAP {} MB: snapshot {:?}, restore {:?}", s.len() / 1_000_000, a, t.elapsed()); return; }
-        // KILN_ONLY=<node id>: hide every other layer (debugging one layer)
         if let Some(only) = crate::dev_env("KILN_ONLY").ok().and_then(|v| v.parse::<usize>().ok()) { for i in 0..doc.nodes.len() { if i != only && doc.layer(i).is_some() { doc.nodes[i].hidden = true; } } }
         let tpls: Vec<&str> = crate::dev_env("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
         if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
@@ -220,13 +198,11 @@ mod export_fixture {
             let mut st = crate::screenfx::FxStack::new("fx"); for t in &tpls { st.add(t); } doc.fx.effect_layers.insert(id, crate::screenfx::rigdoc::EffectLayer { stack: st, alpha_mask: false });
         }
         let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
-        // KILN_NAME / KILN_RES: file stem and res:// folder (default rig, res://)
         let stem = crate::dev_env("KILN_NAME").unwrap_or("rig".into()); let res = crate::dev_env("KILN_RES").unwrap_or("res://".into());
         let fx = crate::export::glb_needs_script(&bytes); std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
         for (n, b) in crate::export::sfx_files(&doc) { let p = std::path::Path::new(&out).join(n); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); }
         if fx { std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap(); }
         std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res, fx)).unwrap();
-        // the same picture through Kiln's own compositor (effects included) at the Godot test window size, over Kiln's background colour
         { let (w, h) = (1130u32, 665u32); let k = w as f32 / doc.width as f32; let (dw, dh) = (doc.width as f32, doc.height as f32); let mut c = crate::gpu::Compositor::new(&g); c.resize(w, h);
           let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]); c.compose(&list, [0.078, 0.067, 0.055], false); let px = c.read_display();
           let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(&px, w, h, image::ExtendedColorType::Rgba8).unwrap(); std::fs::write(format!("{out}/kiln.png"), o).unwrap(); }

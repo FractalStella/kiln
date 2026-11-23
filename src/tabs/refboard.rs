@@ -1,23 +1,19 @@
-//! Ref: a board of reference images, in the style of PureRef. Import, drop or paste pictures; move, scale, flip, turn, grey them
-//! out; add notes; pick colours off them. "Keep Kiln on top" lets the board float over another program while drawing.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Item { id: u32, x: f32, y: f32, scale: f32, turn: u8, flip: bool, grey: bool, opacity: f32, locked: bool, /** a note when there is no picture */ text: String, w: u32, h: u32 }
+struct Item { id: u32, x: f32, y: f32, scale: f32, turn: u8, flip: bool, grey: bool, opacity: f32, locked: bool,  text: String, w: u32, h: u32 }
 impl Default for Item { fn default() -> Self { Item { id: 0, x: 0.0, y: 0.0, scale: 1.0, turn: 0, flip: false, grey: false, opacity: 1.0, locked: false, text: String::new(), w: 0, h: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Doc { items: Vec<Item>, next: u32, picks: Vec<[u8; 3]> }
-/// A picture's pixels (for colour picking) and its texture.
 struct Pic { rgba: Arc<Vec<u8>>, png: Arc<Vec<u8>>, tex: Option<egui::TextureHandle>, grey: Option<egui::TextureHandle> }
 
 pub struct RefBoard { doc: Doc, seen: Doc, rev: u64, pics: HashMap<u32, Pic>, pan: Vec2, zoom: f32, sel: Option<u32>, drag: Option<(u32, bool, Pos2)>, on_top: bool, editing: Option<u32>, todo: Vec<&'static str> }
 pub fn new() -> Box<dyn Tab> { Box::new(RefBoard::fresh()) }
 
 impl Item {
-    /// Size on the board, after the quarter turns.
     fn size(&self) -> Vec2 { let (w, h) = if self.text.is_empty() || self.w > 0 { (self.w as f32, self.h as f32) } else { (220.0, 90.0) }; let s = vec2(w, h) * self.scale; if self.turn % 2 == 1 { vec2(s.y, s.x) } else { s } }
     fn rect(&self) -> Rect { Rect::from_min_size(pos2(self.x, self.y), self.size()) }
 }
@@ -25,7 +21,6 @@ impl RefBoard {
     fn fresh() -> RefBoard { RefBoard { doc: Doc::default(), seen: Doc::default(), rev: 0, pics: HashMap::new(), pan: vec2(40.0, 40.0), zoom: 1.0, sel: None, drag: None, on_top: false, editing: None, todo: vec![] } }
     fn to_screen(&self, org: Pos2, p: Pos2) -> Pos2 { org + self.pan + p.to_vec2() * self.zoom }
     fn to_board(&self, org: Pos2, p: Pos2) -> Pos2 { ((p - org - self.pan) / self.zoom).to_pos2() }
-    /// Put a picture on the board next to the others, at a size that fits.
     fn add_picture(&mut self, w: u32, h: u32, rgba: Vec<u8>, png: Vec<u8>) {
         self.doc.next += 1; let id = self.doc.next; let right = self.doc.items.iter().map(|i| i.rect().right()).fold(0.0f32, f32::max);
         let scale = (420.0 / w.max(h) as f32).min(1.0);
@@ -43,14 +38,12 @@ impl RefBoard {
             Err(_) => notify(Level::Info, "There is no picture on the clipboard. Copy an image first (a screenshot, or Copy Image in a browser)"),
         }
     }
-    /// The colour of the picture under a board point.
     fn sample(&self, it: &Item, at: Pos2) -> Option<[u8; 3]> {
         let pic = self.pics.get(&it.id)?; let r = it.rect(); if !r.contains(at) { return None; }
         let (mut u, mut v) = ((at.x - r.left()) / r.width(), (at.y - r.top()) / r.height());
         for _ in 0..it.turn % 4 { (u, v) = (v, 1.0 - u); } if it.flip { u = 1.0 - u; }
         let (x, y) = (((u * it.w as f32) as u32).min(it.w - 1), ((v * it.h as f32) as u32).min(it.h - 1)); let i = ((y * it.w + x) * 4) as usize; pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
-    /// The right-click menu: the picture under the pointer first, then the board.
     fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
         let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, label: &str, key: &str, id: &'static str| {
             if ui.add(egui::Button::new(label).shortcut_text(key)).clicked() { todo.push(id); ui.close(); }
@@ -102,12 +95,10 @@ impl Tab for RefBoard {
         if let Some(paths) = fd::take_many("ref_import") { for p in paths { self.add_file(&p); } }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let org = rect.min;
-            // dotted board
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::INK3); x += step; } y += step; } }
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(14.0), theme::BONE3); }
             let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && ctx.memory(|m| m.focused().is_none())));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); let w = self.to_board(org, at); self.pan = at - org - w.to_vec2() * z; self.zoom = z; } } }
-            // pictures and notes, back to front
             let mut hit: Option<(u32, bool)> = None;
             for it in &self.doc.items {
                 let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)); if !r.intersects(rect) { continue; }
@@ -116,7 +107,6 @@ impl Tab for RefBoard {
                     let size = [it.w as usize, it.h as usize]; let rgba = pic.rgba.clone();
                     let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); ctx.load_texture(format!("ref_g{}", it.id), egui::ColorImage::from_rgba_unmultiplied(size, &g), egui::TextureOptions::LINEAR) }) }
                         else { pic.tex.get_or_insert_with(|| ctx.load_texture(format!("ref_{}", it.id), egui::ColorImage::from_rgba_unmultiplied(size, &rgba), egui::TextureOptions::LINEAR)) };
-                    // quarter turns and the flip are done by rotating the texture corners
                     let mut uv = [pos2(0.0, 0.0), pos2(1.0, 0.0), pos2(1.0, 1.0), pos2(0.0, 1.0)]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
                     let tint = Color32::WHITE.gamma_multiply(it.opacity);
                     let mut mesh = egui::Mesh::with_texture(tex.id()); let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
@@ -125,13 +115,11 @@ impl Tab for RefBoard {
                 if self.sel == Some(it.id) { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); if !it.locked { p.rect_filled(Rect::from_center_size(r.right_bottom(), vec2(10.0, 10.0)), 2.0, theme::EMBER_HI); } }
                 if let Some(q) = pointer { if r.contains(q) { hit = Some((it.id, false)); } if self.sel == Some(it.id) && Rect::from_center_size(r.right_bottom(), vec2(16.0, 16.0)).contains(q) && !it.locked { hit = Some((it.id, true)); } }
             }
-            // the colour picker
             if picking { if let Some(q) = pointer { let b = self.to_board(org, q); let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
                 if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::BONE));
                     p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(12.0), theme::BONE);
                     if ctx.input(|i| i.pointer.primary_clicked()) { ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])); self.doc.picks.retain(|x| *x != c); self.doc.picks.push(c); if self.doc.picks.len() > 16 { self.doc.picks.remove(0); } notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2])); } }
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair); } }
-            // moving, scaling, panning
             else if bg.drag_started() { self.drag = hit.and_then(|(id, corner)| self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))); if let Some((id, _)) = hit { self.sel = Some(id); } }
             if bg.dragged() && !picking { let d = bg.drag_delta();
                 match self.drag { Some((id, corner, _)) => if let Some(it) = self.doc.items.iter_mut().find(|i| i.id == id) { if corner { let s = it.size(); it.scale = (it.scale * (1.0 + (d.x + d.y) / self.zoom / (s.x + s.y).max(1.0))).clamp(0.02, 20.0); } else { it.x += d.x / self.zoom; it.y += d.y / self.zoom; } },
@@ -139,15 +127,12 @@ impl Tab for RefBoard {
             if bg.drag_stopped() { self.drag = None; }
             if bg.clicked() && !picking { self.sel = hit.map(|h| h.0); if self.editing.is_some() && self.editing != self.sel { self.editing = None; } }
             if bg.double_clicked() { if let Some((id, _)) = hit { if self.doc.items.iter().any(|i| i.id == id && i.w == 0) { self.editing = Some(id); } } }
-            // editing a note in place
             if let Some(id) = self.editing { if let Some(k) = self.doc.items.iter().position(|i| i.id == id) { let it = &self.doc.items[k]; let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)).shrink(8.0); let z = self.zoom * it.scale;
                 let e = ui.put(r, egui::TextEdit::multiline(&mut self.doc.items[k].text).frame(egui::Frame::NONE).text_color(hearth_ink()).font(egui::FontId::proportional(15.0 * z))); if e.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.editing = None; } } }
-            // ---- chrome (PureRef): no panels, just small floating pills over the board and a right-click menu for everything
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
             bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
             let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
-            // top right: the board's own actions, Add pictures right-most
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
             egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
@@ -160,7 +145,6 @@ impl Tab for RefBoard {
                     });
                 if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
             }));
-            // top left, only with a selection: what you can do to it
             if let Some(k) = k {
                 egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                     let it = &self.doc.items[k];
@@ -169,7 +153,6 @@ impl Tab for RefBoard {
                     if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
                 }));
             }
-            // bottom left: colours picked with I, click one to copy it
             if !self.doc.picks.is_empty() {
                 egui::Area::new(egui::Id::unique("ref_picks")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(pos2(rect.left() + 12.0, rect.bottom() - 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                     ui.label(egui::RichText::new("Picked").color(theme::BONE3));
@@ -177,7 +160,6 @@ impl Tab for RefBoard {
                 }));
             }
             if let Some(w) = want { self.todo.push(w); }
-            // keys
             if ctx.memory(|m| m.focused().is_none()) && self.editing.is_none() { let (del, f, h, r, g, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
                 if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if v { self.todo.push("paste"); } }
             for t in std::mem::take(&mut self.todo) { self.run(t, &ctx, rect); }
@@ -197,7 +179,6 @@ impl Tab for RefBoard {
         self.seen = self.doc.clone(); self.todo.push("fit");
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        // two made-up pictures and a note, the first selected, so screenshots show the floating bars
         for (w, h, a, b) in [(320u32, 220u32, [190u8, 120, 70], [60u8, 70, 110]), (220, 300, [90, 140, 90], [230, 210, 160])] {
             let px: Vec<u8> = (0..w * h).flat_map(|i| { let t = (i % w) as f32 / w as f32 * 0.6 + (i / w) as f32 / h as f32 * 0.4; [0, 1, 2].map(|k| (a[k] as f32 * (1.0 - t) + b[k] as f32 * t) as u8).into_iter().chain([255]) }).collect();
             self.add_picture(w, h, px, vec![]);

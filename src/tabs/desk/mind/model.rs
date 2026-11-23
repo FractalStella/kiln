@@ -1,12 +1,9 @@
-//! Mind board data: objects (stickies, text, shapes, mind-map nodes, pen strokes, images, frames, stamps), connectors that hang on
-//! object anchors, groups and frame membership; the geometry the canvas and the exports share; old-file migration. No UI in here.
 use eframe::egui::{pos2, vec2, Pos2, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 pub type Col = [u8; 4];
 pub const NONE: Col = [0, 0, 0, 0];
-/// The board palette: (name, colour). Index 0 is "no colour".
 pub const PALETTE: [(&str, Col); 14] = [("None", NONE), ("Paper", [248, 242, 232, 255]), ("Cream", [242, 227, 194, 255]), ("Amber", [246, 201, 110, 255]), ("Ember", [246, 160, 104, 255]),
     ("Rose", [236, 152, 146, 255]), ("Moss", [184, 214, 140, 255]), ("Teal", [138, 208, 194, 255]), ("Sky", [146, 186, 226, 255]), ("Lilac", [188, 166, 220, 255]),
     ("Ash", [196, 184, 176, 255]), ("Soot", [64, 50, 46, 255]), ("Char", [36, 28, 26, 255]), ("Forge", [255, 122, 46, 255])];
@@ -14,7 +11,6 @@ pub const BONE: Col = [246, 236, 224, 255];
 pub const BONE2: Col = [206, 189, 175, 255];
 pub const SOOT: Col = [64, 50, 46, 255];
 pub const FRAME_FILL: Col = [44, 35, 33, 255];
-/// Branch colours for mind-map children of a root, in order.
 pub const BRANCH: [Col; 6] = [[246, 201, 110, 255], [138, 208, 194, 255], [236, 152, 146, 255], [146, 186, 226, 255], [184, 214, 140, 255], [188, 166, 220, 255]];
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default, Hash)] #[serde(rename_all = "snake_case")]
@@ -32,27 +28,25 @@ pub enum Route { Straight, Elbow, #[default] Curved }
 pub enum Head { #[default] None, Arrow, Triangle, Dot, Bar }
 pub const HEADS: [(Head, &str); 5] = [(Head::None, "None"), (Head::Arrow, "Arrow"), (Head::Triangle, "Filled arrow"), (Head::Dot, "Dot"), (Head::Bar, "Bar")];
 
-/// One end of a connector: stuck to an object's side (`obj` != 0, `Side::Auto` = whichever side faces the other end) or a free point.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)] #[serde(default)]
 pub struct End { pub obj: u32, pub side: Side, pub x: f32, pub y: f32 }
 impl End { pub fn on(obj: u32, side: Side) -> End { End { obj, side, x: 0.0, y: 0.0 } } pub fn at(p: Pos2) -> End { End { obj: 0, side: Side::Auto, x: p.x, y: p.y } } }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Conn { pub id: u32, pub a: End, pub b: End, pub route: Route, pub head_a: Head, pub head_b: Head, pub color: Col, pub width: f32, pub dash: bool, pub label: String,
-    /** a mind-map branch (parent -> child): Tab / Enter, Tidy and the outline follow these */ pub tree: bool }
+     pub tree: bool }
 impl Default for Conn { fn default() -> Self { Conn { id: 0, a: End::default(), b: End::default(), route: Route::Curved, head_a: Head::None, head_b: Head::Arrow, color: BONE2, width: 2.0, dash: false, label: String::new(), tree: false } } }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Obj {
-    pub id: u32, pub kind: Kind, pub x: f32, pub y: f32, pub w: f32, pub h: f32, /** radians, about the centre */ pub rot: f32, pub text: String,
-    pub fill: Col, pub stroke: Col, /** text colour; alpha 0 = pick light or dark from the fill */ pub ink: Col, pub stroke_w: f32,
-    /** font size in board units; 0 = fit the text to the box (stickies) */ pub font: f32, pub bold: bool, /** 0 left, 1 centre, 2 right */ pub align: u8, pub form: Form,
-    /** pen points, 0..1 of the box so strokes scale with it */ pub pts: Vec<[f32; 2]>, /** highlighter stroke */ pub marker: bool,
-    /** picture id (pictures live beside the board) */ pub img: u32, pub group: u32, /** the frame this sits in (0 = none) */ pub frame: u32, pub locked: bool,
+    pub id: u32, pub kind: Kind, pub x: f32, pub y: f32, pub w: f32, pub h: f32,  pub rot: f32, pub text: String,
+    pub fill: Col, pub stroke: Col,  pub ink: Col, pub stroke_w: f32,
+     pub font: f32, pub bold: bool,  pub align: u8, pub form: Form,
+     pub pts: Vec<[f32; 2]>,  pub marker: bool,
+     pub img: u32, pub group: u32,  pub frame: u32, pub locked: bool,
 }
 impl Default for Obj { fn default() -> Self { Obj { id: 0, kind: Kind::Sticky, x: 0.0, y: 0.0, w: 160.0, h: 160.0, rot: 0.0, text: String::new(), fill: PALETTE[3].1, stroke: NONE, ink: NONE, stroke_w: 2.0, font: 0.0, bold: false, align: 1, form: Form::Rect, pts: vec![], marker: false, img: 0, group: 0, frame: 0, locked: false } } }
 
-/// The Mind files written before 2026-11-17 (`items` + `links`); read once and converted by `Doc::migrate`.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct OldItem { pub id: u32, pub x: f32, pub y: f32, pub w: f32, pub h: f32, pub text: String, pub kind: u8, pub color: u8 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
@@ -68,7 +62,6 @@ pub struct Doc {
 }
 
 pub fn rot(v: Vec2, a: f32) -> Vec2 { if a == 0.0 { v } else { let (s, c) = a.sin_cos(); vec2(v.x * c - v.y * s, v.x * s + v.y * c) } }
-/// A shape's outline around (0, 0), for a w x h box.
 pub fn outline(form: Form, w: f32, h: f32) -> Vec<Vec2> {
     let (hw, hh) = (w * 0.5, h * 0.5);
     let ell = |n: usize, cx: f32, cy: f32, rx: f32, ry: f32, a0: f32, a1: f32| -> Vec<Vec2> { (0..=n).map(|i| { let t = a0 + (a1 - a0) * i as f32 / n as f32; vec2(cx + rx * t.cos(), cy + ry * t.sin()) }).collect() };
@@ -87,7 +80,6 @@ pub fn outline(form: Form, w: f32, h: f32) -> Vec<Vec2> {
     }
 }
 pub fn convex(form: Form) -> bool { !matches!(form, Form::Star | Form::Bubble) }
-/// Where a ray from the centre along `dir` leaves the outline.
 fn ray_hit(poly: &[Vec2], dir: Vec2) -> Vec2 {
     let mut best = f32::MAX;
     for i in 0..poly.len() { let (a, b) = (poly[i], poly[(i + 1) % poly.len()]); let e = b - a; let den = dir.x * e.y - dir.y * e.x; if den.abs() < 1e-6 { continue; }
@@ -103,12 +95,9 @@ impl Obj {
     pub fn has_text(&self) -> bool { matches!(self.kind, Kind::Sticky | Kind::Text | Kind::Shape | Kind::Node | Kind::Frame) }
     pub fn local(&self, p: Pos2) -> Vec2 { rot(p - self.center(), -self.rot) }
     pub fn world(&self, v: Vec2) -> Pos2 { self.center() + rot(v, self.rot) }
-    /// The four corners in board space (turned with the object).
     pub fn corners(&self) -> [Pos2; 4] { let (hw, hh) = (self.w * 0.5, self.h * 0.5); [vec2(-hw, -hh), vec2(hw, -hh), vec2(hw, hh), vec2(-hw, hh)].map(|v| self.world(v)) }
-    /// Axis-aligned bounds after turning.
     pub fn aabb(&self) -> Rect { if self.rot == 0.0 { self.rect() } else { Rect::from_points(&self.corners()) } }
     pub fn form_of(&self) -> Form { match self.kind { Kind::Shape => self.form, Kind::Stamp => Form::Ellipse, Kind::Node => Form::Round, _ => Form::Rect } }
-    /// Pen points in board space.
     pub fn pen_points(&self) -> Vec<Pos2> { self.pts.iter().map(|p| pos2(self.x + p[0] * self.w, self.y + p[1] * self.h)).collect() }
     pub fn hit(&self, p: Pos2, tol: f32) -> bool {
         match self.kind {
@@ -117,17 +106,14 @@ impl Obj {
             _ => { let l = self.local(p); if self.form_of() == Form::Ellipse { let (a, b) = (self.w * 0.5 + tol, self.h * 0.5 + tol); (l.x / a).powi(2) + (l.y / b).powi(2) <= 1.0 } else { l.x.abs() <= self.w * 0.5 + tol && l.y.abs() <= self.h * 0.5 + tol } }
         }
     }
-    /// An anchor point on the outline and the outward direction there.
     pub fn anchor(&self, s: Side) -> (Pos2, Vec2) {
         let d = side_dir(s); let poly = outline(self.form_of(), self.w, self.h); let mut p = ray_hit(&poly, d); if p == Vec2::ZERO { p = d * vec2(self.w, self.h) * 0.5; }
         (self.world(p), rot(d, self.rot))
     }
-    /// The side facing `toward`.
     pub fn facing(&self, toward: Pos2) -> Side { let l = self.local(toward); if l.x.abs() / self.w.max(1.0) > l.y.abs() / self.h.max(1.0) { if l.x > 0.0 { Side::Right } else { Side::Left } } else if l.y > 0.0 { Side::Bottom } else { Side::Top } }
 }
 pub fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0); p.distance(a + ab * t) }
 pub fn poly_dist(p: Pos2, pts: &[Pos2]) -> f32 { pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min) }
-/// Point at fraction `t` of a polyline's length, and the direction there.
 pub fn along(pts: &[Pos2], t: f32) -> (Pos2, Vec2) {
     let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum(); let mut left = total * t;
     for w in pts.windows(2) { let l = w[0].distance(w[1]); if left <= l && l > 0.0 { return (w[0] + (w[1] - w[0]) * (left / l), (w[1] - w[0]) / l); } left -= l; }
@@ -142,12 +128,9 @@ impl Doc {
     pub fn get_mut(&mut self, id: u32) -> Option<&mut Obj> { self.objs.iter_mut().find(|o| o.id == id) }
     pub fn conn(&self, id: u32) -> Option<&Conn> { self.conns.iter().find(|c| c.id == id) }
     pub fn conn_mut(&mut self, id: u32) -> Option<&mut Conn> { self.conns.iter_mut().find(|c| c.id == id) }
-    /// Add an object (gets a fresh id and joins the frame under its centre). Returns the id.
     pub fn push(&mut self, mut o: Obj) -> u32 { o.id = self.new_id(); let id = o.id; if o.kind != Kind::Frame { o.frame = self.frame_at(o.center(), &[]).unwrap_or(0); } self.objs.push(o); id }
     pub fn link(&mut self, a: End, b: End, tree: bool) -> u32 { let id = self.new_id(); self.conns.push(Conn { id, a, b, tree, ..Conn::default() }); id }
 
-    /// Turn a pre-2026-11-17 file (`items` + `links`) into objects and connectors. Linked notes become mind-map nodes; the other notes
-    /// stickies; box / ellipse / diamond shapes; text stays text. Colours and arrows are kept. Safe to call on any doc.
     pub fn migrate(&mut self) {
         if self.items.is_empty() && self.links.is_empty() { self.version = VERSION; return; }
         let linked: HashSet<u32> = self.links.iter().flat_map(|l| [l.a, l.b]).collect();
@@ -164,35 +147,27 @@ impl Doc {
         for l in std::mem::take(&mut self.links) { let id = self.new_id(); self.conns.push(Conn { id, a: End::on(l.a, Side::Auto), b: End::on(l.b, Side::Auto), route: Route::Straight, tree: true, ..Conn::default() }); }
         self.version = VERSION;
     }
-    /// Read a saved board (any version).
     pub fn load(bytes: &[u8]) -> Option<Doc> { let mut d: Doc = crate::project::parse(bytes)?; d.migrate(); Some(d) }
 
-    // ---- connectors
-    /// Where an end sits and the direction it leaves in; `toward` picks the side for `Side::Auto`.
     pub fn end_point(&self, e: &End, toward: Pos2) -> (Pos2, Vec2) {
         match self.get(e.obj) { Some(o) if e.obj != 0 => { let s = if e.side == Side::Auto { o.facing(toward) } else { e.side }; o.anchor(s) } _ => (pos2(e.x, e.y), Vec2::ZERO) }
     }
     fn end_target(&self, e: &End) -> Pos2 { match self.get(e.obj) { Some(o) if e.obj != 0 => o.center(), _ => pos2(e.x, e.y) } }
-    /// The connector's path in board space (a polyline; curves are flattened).
     pub fn path(&self, c: &Conn) -> Vec<Pos2> {
         let (ta, tb) = (self.end_target(&c.a), self.end_target(&c.b));
         let (p0, mut d0) = self.end_point(&c.a, tb); let (p1, mut d1) = self.end_point(&c.b, ta);
         route(p0, &mut d0, p1, &mut d1, c.route)
     }
-    // ---- mind-map trees (connectors marked `tree`)
     pub fn children(&self, id: u32) -> Vec<u32> {
         let mut k: Vec<u32> = self.conns.iter().filter(|c| c.tree && c.a.obj == id && c.b.obj != 0 && self.get(c.b.obj).is_some()).map(|c| c.b.obj).collect();
         k.sort_by(|a, b| self.get(*a).map(|o| o.y).partial_cmp(&self.get(*b).map(|o| o.y)).unwrap_or(std::cmp::Ordering::Equal)); k
     }
     pub fn parent(&self, id: u32) -> Option<u32> { self.conns.iter().find(|c| c.tree && c.b.obj == id && c.a.obj != 0 && self.get(c.a.obj).is_some()).map(|c| c.a.obj) }
     pub fn root_of(&self, mut id: u32) -> u32 { let mut seen = HashSet::new(); while let Some(p) = self.parent(id) { if !seen.insert(id) { break; } id = p; } id }
-    /// Tree roots: things with no parent that have branches, plus lone mind-map nodes. Top to bottom.
     pub fn roots(&self) -> Vec<u32> {
         let mut r: Vec<&Obj> = self.objs.iter().filter(|o| self.parent(o.id).is_none() && (o.kind == Kind::Node || !self.children(o.id).is_empty())).collect();
         r.sort_by(|a, b| (a.y, a.x).partial_cmp(&(b.y, b.x)).unwrap_or(std::cmp::Ordering::Equal)); r.iter().map(|o| o.id).collect()
     }
-    /// Lay a tree out left to right: depth sets the column (after the parent's width), leaves stack downwards, a parent sits beside the
-    /// middle of its children. The root stays where it is. `None` = every tree.
     pub fn tidy(&mut self, root: Option<u32>) {
         fn place(d: &mut Doc, id: u32, x: f32, y: &mut f32, seen: &mut HashSet<u32>) -> f32 {
             if !seen.insert(id) { return *y; } let Some(i) = d.at(id) else { return *y }; let (w, h) = (d.objs[i].w, d.objs[i].h);
@@ -206,12 +181,10 @@ impl Doc {
             let after = self.get(r).map(|o| o.center()).unwrap_or(before); let dy = before.y - after.y; let ids = self.subtree(r); for id in ids { if let Some(o) = self.get_mut(id) { o.y += dy; } } }
     }
     pub fn subtree(&self, id: u32) -> Vec<u32> { let (mut out, mut stack, mut seen) = (vec![], vec![id], HashSet::new()); while let Some(i) = stack.pop() { if seen.insert(i) { out.push(i); stack.extend(self.children(i)); } } out }
-    /// Every tree as an indented Markdown list.
     pub fn outline(&self) -> String {
         fn walk(d: &Doc, id: u32, depth: usize, seen: &mut HashSet<u32>, out: &mut String) { if !seen.insert(id) { return; } if let Some(o) = d.get(id) { out.push_str(&format!("{}- {}\n", "  ".repeat(depth), o.text.replace('\n', " "))); } for k in d.children(id) { walk(d, k, depth + 1, seen, out); } }
         let (mut out, mut seen) = (String::new(), HashSet::new()); for r in self.roots() { walk(self, r, 0, &mut seen, &mut out); } out
     }
-    /// Add an indented list as mind-map nodes with their top-left at `at`; returns the new ids (roots first in each tree).
     pub fn import_outline(&mut self, text: &str, at: Pos2) -> Vec<u32> {
         let mut stack: Vec<(usize, u32)> = vec![]; let mut ids = vec![]; let mut roots = 0usize;
         for line in text.lines() { let t = line.trim(); if t.is_empty() { continue; } let depth = (line.len() - line.trim_start().len()) / 2; let t = t.trim_start_matches(['-', '*', '+', '#']).trim(); if t.is_empty() { continue; }
@@ -224,22 +197,15 @@ impl Doc {
         ids
     }
 
-    // ---- frames, groups, selection helpers
-    /// The smallest frame whose box holds `p` (ignoring `skip`).
     pub fn frame_at(&self, p: Pos2, skip: &[u32]) -> Option<u32> { self.objs.iter().filter(|o| o.kind == Kind::Frame && !skip.contains(&o.id) && o.rect().contains(p)).min_by(|a, b| (a.w * a.h).partial_cmp(&(b.w * b.h)).unwrap_or(std::cmp::Ordering::Equal)).map(|o| o.id) }
-    /// After moving `ids`: each non-frame object joins the frame under its centre (or none). Frames moved this way keep their contents.
     pub fn reparent(&mut self, ids: &[u32]) { for id in ids { let Some(i) = self.at(*id) else { continue }; if self.objs[i].kind == Kind::Frame { continue; } let f = self.frame_at(self.objs[i].center(), &[]).unwrap_or(0); self.objs[i].frame = f; } }
-    /// After a frame is drawn or resized: it takes in what now sits inside it and lets go of what does not.
     pub fn adopt(&mut self, frame: u32) {
         let Some(r) = self.get(frame).map(|f| f.rect()) else { return }; let ids: Vec<u32> = self.objs.iter().filter(|o| o.kind != Kind::Frame && (o.frame == frame || r.contains(o.center()))).map(|o| o.id).collect();
         self.reparent(&ids);
     }
     pub fn members(&self, frame: u32) -> Vec<u32> { if frame == 0 { return vec![]; } self.objs.iter().filter(|o| o.frame == frame && o.kind != Kind::Frame).map(|o| o.id).collect() }
-    /// The ids plus the rest of their groups.
     pub fn with_groups(&self, ids: &[u32]) -> Vec<u32> { let gs: HashSet<u32> = ids.iter().filter_map(|i| self.get(*i)).map(|o| o.group).filter(|g| *g != 0).collect(); let mut out: Vec<u32> = ids.to_vec(); for o in &self.objs { if gs.contains(&o.group) && !out.contains(&o.id) { out.push(o.id); } } out }
-    /// What actually moves when `ids` move: frames carry their contents.
     pub fn carried(&self, ids: &[u32]) -> Vec<u32> { let mut out = self.with_groups(ids); let frames: Vec<u32> = out.iter().copied().filter(|i| self.get(*i).is_some_and(|o| o.kind == Kind::Frame)).collect(); for f in frames { for m in self.members(f) { if !out.contains(&m) { out.push(m); } } } out }
-    /// Move objects (no frame logic) and the free ends of connectors that hang only on moved things.
     pub fn translate(&mut self, ids: &[u32], d: Vec2) {
         let set: HashSet<u32> = ids.iter().copied().collect();
         for o in self.objs.iter_mut().filter(|o| set.contains(&o.id) && !o.locked) { o.x += d.x; o.y += d.y; }
@@ -247,14 +213,11 @@ impl Doc {
     }
     pub fn bounds(&self, ids: &[u32]) -> Option<Rect> { let r = self.objs.iter().filter(|o| ids.contains(&o.id)).fold(Rect::NOTHING, |r, o| r.union(o.aabb())); (r.min.x <= r.max.x).then_some(r) }
     pub fn all_bounds(&self) -> Option<Rect> { let mut r = self.objs.iter().fold(Rect::NOTHING, |r, o| r.union(o.aabb())); for c in &self.conns { for p in self.path(c) { r.extend_with(p); } } (r.min.x <= r.max.x).then_some(r) }
-    /// Remove objects (frames take their contents with them) and every connector touching them.
     pub fn remove(&mut self, ids: &[u32]) { let all: HashSet<u32> = self.carried(ids).into_iter().collect(); self.objs.retain(|o| !all.contains(&o.id)); self.conns.retain(|c| !all.contains(&c.a.obj) && !all.contains(&c.b.obj)); }
-    /// A copy of these objects (with frame contents and groups) and the connectors between them, for the clipboard.
     pub fn extract(&self, ids: &[u32]) -> Doc {
         let set: HashSet<u32> = self.carried(ids).into_iter().collect();
         Doc { version: VERSION, objs: self.objs.iter().filter(|o| set.contains(&o.id)).cloned().collect(), conns: self.conns.iter().filter(|c| (c.a.obj == 0 || set.contains(&c.a.obj)) && (c.b.obj == 0 || set.contains(&c.b.obj)) && (c.a.obj != 0 || c.b.obj != 0)).cloned().collect(), next: 0, ..Doc::default() }
     }
-    /// Paste a clipboard doc shifted by `d`: fresh ids, groups and frames remapped. Returns the new object ids.
     pub fn paste(&mut self, src: &Doc, d: Vec2) -> Vec<u32> {
         let mut map: HashMap<u32, u32> = HashMap::new(); let mut gmap: HashMap<u32, u32> = HashMap::new();
         for o in &src.objs { let n = self.new_id(); map.insert(o.id, n); }
@@ -268,7 +231,6 @@ impl Doc {
     }
     pub fn group(&mut self, ids: &[u32]) { let g = self.new_id(); for o in self.objs.iter_mut().filter(|o| ids.contains(&o.id)) { o.group = g; } }
     pub fn ungroup(&mut self, ids: &[u32]) { for o in self.objs.iter_mut().filter(|o| ids.contains(&o.id)) { o.group = 0; } }
-    /// Z-order: 2 front, 1 forward, -1 backward, -2 back.
     pub fn reorder(&mut self, ids: &[u32], how: i8) {
         let set: HashSet<u32> = ids.iter().copied().collect(); let n = self.objs.len();
         match how {
@@ -277,13 +239,11 @@ impl Doc {
             _ => { for i in 1..n { if set.contains(&self.objs[i].id) && !set.contains(&self.objs[i - 1].id) { self.objs.swap(i, i - 1); } } }
         }
     }
-    /// Line the objects up: 0 left, 1 centre, 2 right, 3 top, 4 middle, 5 bottom (on the selection's bounds).
     pub fn align(&mut self, ids: &[u32], how: u8) {
         let Some(b) = self.bounds(ids) else { return }; let moves: Vec<(u32, Vec2)> = self.objs.iter().filter(|o| ids.contains(&o.id) && !o.locked).map(|o| { let r = o.aabb();
             (o.id, match how { 0 => vec2(b.min.x - r.min.x, 0.0), 1 => vec2(b.center().x - r.center().x, 0.0), 2 => vec2(b.max.x - r.max.x, 0.0), 3 => vec2(0.0, b.min.y - r.min.y), 4 => vec2(0.0, b.center().y - r.center().y), _ => vec2(0.0, b.max.y - r.max.y) }) }).collect();
         for (id, d) in moves { let c = self.carried(&[id]); self.translate(&c, d); }
     }
-    /// Even gaps between the objects, left to right (or top to bottom).
     pub fn distribute(&mut self, ids: &[u32], vertical: bool) {
         let mut v: Vec<(u32, Rect)> = self.objs.iter().filter(|o| ids.contains(&o.id) && !o.locked).map(|o| (o.id, o.aabb())).collect(); if v.len() < 3 { return; }
         let k = |r: &Rect| if vertical { r.min.y } else { r.min.x }; let sz = |r: &Rect| if vertical { r.height() } else { r.width() };
@@ -293,7 +253,6 @@ impl Doc {
     }
 }
 
-/// Route between two anchors: straight, elbow (right angles, short stubs out of each side) or a curve.
 pub fn route(p0: Pos2, d0: &mut Vec2, p1: Pos2, d1: &mut Vec2, how: Route) -> Vec<Pos2> {
     let dir = |d: Vec2, from: Pos2, to: Pos2| if d != Vec2::ZERO { d } else { let v = to - from; if v.x.abs() > v.y.abs() { vec2(v.x.signum(), 0.0) } else { vec2(0.0, if v.y == 0.0 { 1.0 } else { v.y.signum() }) } };
     match how {
@@ -307,12 +266,10 @@ pub fn route(p0: Pos2, d0: &mut Vec2, p1: Pos2, d1: &mut Vec2, how: Route) -> Ve
         }
     }
 }
-/// Drop repeated and collinear points.
 fn simplify(v: Vec<Pos2>) -> Vec<Pos2> {
     let mut out: Vec<Pos2> = vec![]; for p in v { if out.last().is_some_and(|l| l.distance(p) < 0.01) { continue; } if out.len() >= 2 { let (a, b) = (out[out.len() - 2], out[out.len() - 1]); if ((b - a).x * (p - b).y - (b - a).y * (p - b).x).abs() < 0.01 && (b - a).dot(p - b) >= 0.0 { out.pop(); } } out.push(p); } out
 }
 
-// ---- object makers (default looks) ---------------------------------------------------------------------------------------------------
 pub fn sticky(at: Pos2, col: Col) -> Obj { Obj { kind: Kind::Sticky, x: at.x - 80.0, y: at.y - 80.0, w: 160.0, h: 160.0, fill: col, ..Obj::default() } }
 pub fn text(at: Pos2, t: &str) -> Obj { Obj { kind: Kind::Text, x: at.x - 10.0, y: at.y - 14.0, w: 240.0, h: 32.0, text: t.into(), fill: NONE, ink: BONE, font: 20.0, align: 0, ..Obj::default() } }
 pub fn shape(r: Rect, form: Form) -> Obj { Obj { kind: Kind::Shape, x: r.min.x, y: r.min.y, w: r.width(), h: r.height(), form, fill: SOOT, stroke: BONE2, ink: NONE, font: 16.0, ..Obj::default() } }
@@ -322,7 +279,6 @@ pub fn node(at: Pos2, t: &str, root: bool, col: Col) -> Obj {
 }
 pub fn frame(r: Rect, name: &str) -> Obj { Obj { kind: Kind::Frame, x: r.min.x, y: r.min.y, w: r.width(), h: r.height(), text: name.into(), fill: FRAME_FILL, ..Obj::default() } }
 pub fn stamp(at: Pos2, glyph: &str, col: Col) -> Obj { Obj { kind: Kind::Stamp, x: at.x - 24.0, y: at.y - 24.0, w: 48.0, h: 48.0, text: glyph.into(), fill: col, ..Obj::default() } }
-/// A pen stroke from board points.
 pub fn pen(points: &[Pos2], col: Col, width: f32, marker: bool) -> Option<Obj> {
     if points.is_empty() { return None; } let r = Rect::from_points(points); let (w, h) = (r.width().max(1.0), r.height().max(1.0));
     Some(Obj { kind: Kind::Pen, x: r.min.x, y: r.min.y, w, h, pts: points.iter().map(|p| [(p.x - r.min.x) / w, (p.y - r.min.y) / h]).collect(), stroke: col, stroke_w: width, marker, fill: NONE, ..Obj::default() })
@@ -335,15 +291,10 @@ mod tests {
         let mut d = Doc::default(); let a = d.push(shape(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 60.0)), Form::Rect)); let b = d.push(shape(Rect::from_min_size(pos2(300.0, 0.0), vec2(100.0, 60.0)), Form::Ellipse));
         let c = d.link(End::on(a, Side::Auto), End::on(b, Side::Auto), false); let c = d.conn(c).unwrap().clone();
         let p = d.path(&c); assert_eq!(p.first().copied().map(|p| (p.x.round(), p.y.round())), Some((100.0, 30.0))); assert_eq!(p.last().copied().map(|p| (p.x.round(), p.y.round())), Some((300.0, 30.0)));
-        // move b below a: the auto sides switch to bottom / top, and the path follows
         d.translate(&[b], vec2(-300.0, 200.0)); let p = d.path(&c); assert_eq!(p.first().map(|p| (p.x.round(), p.y.round())), Some((50.0, 60.0))); assert_eq!(p.last().map(|p| (p.x.round(), p.y.round())), Some((50.0, 200.0)));
-        // fixed side and a turned object: the anchor turns with it
         let mut c2 = c.clone(); c2.a.side = Side::Right; d.get_mut(a).unwrap().rot = std::f32::consts::FRAC_PI_2; let p = d.path(&c2); let s = p[0]; assert!((s.x - 50.0).abs() < 0.5 && (s.y - 80.0).abs() < 0.5, "{s:?}");
-        // a diamond's side anchor sits on its tip; a triangle's right anchor on the slanted edge
         let o = shape(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)), Form::Triangle); let (p, _) = o.anchor(Side::Right); assert!((p.x - 75.0).abs() < 0.5 && (p.y - 50.0).abs() < 0.5, "{p:?}");
-        // elbow routes only make right angles
         let mut e = c.clone(); e.route = Route::Elbow; d.translate(&[b], vec2(200.0, 0.0)); let p = d.path(&e); assert!(p.windows(2).all(|w| (w[0].x - w[1].x).abs() < 0.01 || (w[0].y - w[1].y).abs() < 0.01), "{p:?}");
-        // a free end follows only when everything it hangs on moves
         let f = d.link(End::on(a, Side::Auto), End::at(pos2(-200.0, 0.0)), false); d.translate(&[a], vec2(10.0, 0.0)); assert_eq!(d.conn(f).unwrap().b.x, -190.0);
         d.remove(&[a]); assert!(d.conn(f).is_none() && d.conns.len() == 0);
     }
@@ -351,11 +302,8 @@ mod tests {
         let mut d = Doc::default(); let f = d.push(frame(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0)), "Frame"));
         let s = d.push(sticky(pos2(100.0, 100.0), PALETTE[3].1)); let out = d.push(sticky(pos2(600.0, 100.0), PALETTE[3].1)); assert_eq!((d.get(s).unwrap().frame, d.get(out).unwrap().frame), (f, 0));
         let moving = d.carried(&[f]); assert!(moving.contains(&s) && !moving.contains(&out)); d.translate(&moving, vec2(50.0, 0.0)); assert_eq!(d.get(s).unwrap().x, 70.0);
-        // drag the outside sticky in, the inside one out
         d.translate(&[out], vec2(-450.0, 0.0)); d.translate(&[s], vec2(0.0, 900.0)); d.reparent(&[out, s]); assert_eq!((d.get(s).unwrap().frame, d.get(out).unwrap().frame), (0, f));
-        // grow the frame over the lost sticky
         d.get_mut(f).unwrap().h = 1200.0; d.adopt(f); assert_eq!(d.get(s).unwrap().frame, f);
-        // copy the frame: the copy holds copies of its contents
         let n = d.objs.len(); let clip = d.extract(&[f]); let new = d.paste(&clip, vec2(1000.0, 0.0)); assert_eq!(d.objs.len(), n * 2); let nf = new.iter().copied().find(|i| d.get(*i).unwrap().kind == Kind::Frame).unwrap(); assert_eq!(d.members(nf).len(), 2);
         d.remove(&[f]); assert_eq!(d.objs.len(), 3);
     }
@@ -364,7 +312,6 @@ mod tests {
         let d = Doc::load(old).unwrap(); assert_eq!(d.version, VERSION); assert!(d.items.is_empty() && d.links.is_empty());
         let k = |id: u32| d.get(id).unwrap().kind; assert_eq!((k(1), k(2), k(3), k(4)), (Kind::Shape, Kind::Node, Kind::Sticky, Kind::Text)); assert_eq!(d.get(2).unwrap().fill, [176, 122, 40, 255]);
         assert_eq!(d.conns.len(), 1); assert!(d.conns[0].tree && d.next > 4); assert_eq!(d.children(1), vec![2]); assert_eq!(d.outline(), "- Root\n  - Child\n");
-        // and the new format round-trips without the old fields
         let s = serde_json::to_string(&d).unwrap(); assert!(!s.contains("\"items\"")); assert_eq!(Doc::load(s.as_bytes()).unwrap(), d);
     }
     #[test] fn outline_round_trip_and_tidy() {

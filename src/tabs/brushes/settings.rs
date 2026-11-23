@@ -1,5 +1,3 @@
-//! Every brush setting of Clip Studio Paint, Photoshop and Procreate in one table. A setting that exists in several apps is one row
-//! tagged with each of them (the UI shows their badges); the previews and exporters only read the rows their app has.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -9,7 +7,6 @@ pub const PC: u8 = 4;
 pub const ALL: u8 = 7;
 pub const APPS: [(u8, &str); 3] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate")];
 
-/// Where a dynamic setting takes its value from (bits of `Dyn::src`).
 pub const PRESS: u8 = 1;
 pub const TILT: u8 = 2;
 pub const SPEED: u8 = 4;
@@ -18,7 +15,6 @@ pub const FADE: u8 = 16;
 pub const DIR: u8 = 32;
 pub const WHEEL: u8 = 64;
 pub const ROT: u8 = 128;
-/// Sources, their chip label, and the apps that offer each one.
 pub const SOURCES: [(u8, &str, &str, u8); 8] = [
     (PRESS, "Pressure", "Pen pressure", ALL), (TILT, "Tilt", "Pen tilt", ALL), (SPEED, "Speed", "How fast the pen moves", CSP | PC),
     (RAND, "Random", "A random amount per stamp (jitter)", ALL), (FADE, "Fade", "Fades out over a number of stamps (set Fade steps)", PS),
@@ -27,14 +23,10 @@ pub const SOURCES: [(u8, &str, &str, u8); 8] = [
 
 #[derive(Clone, Copy, Debug)]
 pub enum K {
-    /// number: low, high, default, unit
     N(f32, f32, f32, &'static str),
     B(bool),
-    /// choice: options, default index
     C(&'static [&'static str], u8),
-    /// dynamics: default sources, default minimum (0..1)
     D(u8, f32),
-    /// a picture slot (0 tip, 1 grain, 2 dual brush tip)
     Img(u8),
 }
 pub struct S { pub id: &'static str, pub sec: &'static str, pub label: &'static str, pub apps: u8, pub k: K, pub help: &'static str }
@@ -48,7 +40,6 @@ const fn n(lo: f32, hi: f32, d: f32, u: &'static str) -> K { K::N(lo, hi, d, u) 
 pub const SECTIONS: &[&str] = &["Brush", "Tip shape", "Size & opacity", "Angle & roundness", "Scatter & count", "Taper / start & end", "Grain & texture", "Dual brush", "Color dynamics", "Spray", "Wet paint & mixing", "Edges & effects", "Rendering", "Stabilization", "Pen & pose", "Limits & properties", "Materials"];
 
 pub const TABLE: &[S] = &[
-    // ---------------------------------------------------------------- Brush
     s("size", "Brush", "Size", ALL, n(1.0, 2000.0, 24.0, "px"), "Brush size (Procreate: maximum size)"),
     s("opacity", "Brush", "Opacity", ALL, n(0.0, 100.0, 100.0, "%"), "Most a single stroke can cover"),
     s("flow", "Brush", "Flow / density", ALL, n(1.0, 100.0, 100.0, "%"), "How much each stamp lays down (CSP: Brush density, Procreate: Flow)"),
@@ -58,7 +49,6 @@ pub const TABLE: &[S] = &[
     s("blend", "Brush", "Blend mode", ALL, K::C(BLENDS, 0), "How the stroke combines with the colours under it"),
     s("antialias", "Brush", "Anti-aliasing", CSP, K::C(&["None", "Weak", "Medium", "Strong"], 2), "Edge smoothing of the stroke"),
     s("build_up", "Brush", "Build-up (airbrush)", PS, K::B(false), "Keeps adding paint while the pen rests"),
-    // ---------------------------------------------------------------- Tip
     s("tip", "Tip shape", "Tip", ALL, K::Img(0), "The stamp: white is paint. Pick a built-in tip or import a picture"),
     s("tip_kind", "Tip shape", "Tip type", CSP | PS, K::C(&["Picture", "Round"], 0), "Round = a computed circle shaped by Hardness (CSP: Circle, Photoshop: computed tip)"),
     s("angle", "Tip shape", "Angle", ALL, n(-180.0, 180.0, 0.0, "°"), "Rotation of the tip"),
@@ -73,18 +63,15 @@ pub const TABLE: &[S] = &[
     s("pc_invert_shape", "Tip shape", "Invert shape", PC, K::B(false), "Swap paint and empty in the tip"),
     s("pc_shape_filter", "Tip shape", "Shape filtering", PC, K::C(&["No filtering", "Classic", "Improved"], 2), "How Procreate smooths the tip picture"),
     s("projection", "Tip shape", "Brush projection", PS, K::B(false), "Applies tilt and rotation to the tip shape"),
-    // ---------------------------------------------------------------- Size & opacity dynamics
     s("size_dyn", "Size & opacity", "Size dynamics", ALL, K::D(PRESS, 0.2), "What changes the size; Minimum is the smallest it gets"),
     s("opacity_dyn", "Size & opacity", "Opacity dynamics", ALL, K::D(0, 0.0), "What changes the opacity"),
     s("flow_dyn", "Size & opacity", "Flow / density dynamics", ALL, K::D(0, 0.0), "What changes the flow (CSP: density)"),
     s("fade_steps", "Size & opacity", "Fade steps", PS, n(1.0, 1000.0, 25.0, ""), "Stamps until a Fade control reaches its minimum"),
     s("tilt_scale", "Size & opacity", "Tilt scale", PS, n(0.0, 200.0, 0.0, "%"), "Photoshop: how much tilt scales the tip"),
-    // ---------------------------------------------------------------- Angle & roundness
     s("angle_dyn", "Angle & roundness", "Angle dynamics", CSP | PS, K::D(0, 0.0), "What turns the tip; Random is angle jitter"),
     s("roundness_dyn", "Angle & roundness", "Roundness dynamics", PS | PC, K::D(0, 0.25), "What squashes the tip"),
     s("flip_x_jit", "Angle & roundness", "Flip X jitter", PS, K::B(false), "Randomly mirrors stamps"),
     s("flip_y_jit", "Angle & roundness", "Flip Y jitter", PS, K::B(false), "Randomly flips stamps"),
-    // ---------------------------------------------------------------- Scatter
     s("scatter", "Scatter & count", "Scatter", PS | PC, n(0.0, 1000.0, 0.0, "%"), "Spreads stamps sideways from the line"),
     s("scatter_both", "Scatter & count", "Both axes", PS, K::B(false), "Scatter along the line too"),
     s("scatter_dyn", "Scatter & count", "Scatter dynamics", PS, K::D(0, 0.0), "What controls the scatter"),
@@ -92,7 +79,6 @@ pub const TABLE: &[S] = &[
     s("count_jitter", "Scatter & count", "Count jitter", PS | PC, n(0.0, 100.0, 0.0, "%"), "Random change of the count"),
     s("pc_jitter", "Scatter & count", "Stroke jitter", PC, n(0.0, 100.0, 0.0, "%"), "Procreate stroke path jitter"),
     s("pc_falloff", "Scatter & count", "Fall off", PC, n(0.0, 100.0, 0.0, "%"), "Stroke fades out over its length"),
-    // ---------------------------------------------------------------- Taper
     s("taper_start", "Taper / start & end", "Start", CSP | PC, n(0.0, 100.0, 0.0, "%"), "Thin in at the start of the stroke"),
     s("taper_end", "Taper / start & end", "End", CSP | PC, n(0.0, 100.0, 0.0, "%"), "Thin out at the end of the stroke"),
     s("taper_size", "Taper / start & end", "Taper size", CSP | PC, K::B(true), "Taper changes the size"),
@@ -108,7 +94,6 @@ pub const TABLE: &[S] = &[
     s("pc_classic_taper", "Taper / start & end", "Classic taper", PC, K::B(false), "Procreate's older taper"),
     s("pc_touch_start", "Taper / start & end", "Touch taper start", PC, n(0.0, 100.0, 0.0, "%"), "Taper when painting with a finger"),
     s("pc_touch_end", "Taper / start & end", "Touch taper end", PC, n(0.0, 100.0, 0.0, "%"), "Taper when painting with a finger"),
-    // ---------------------------------------------------------------- Grain
     s("grain_on", "Grain & texture", "Use grain / texture", ALL, K::B(false), "Breaks the stroke up with a paper texture"),
     s("grain", "Grain & texture", "Grain", ALL, K::Img(1), "The texture (CSP: Paper texture, Photoshop: Pattern)"),
     s("grain_moving", "Grain & texture", "Grain per stamp", ALL, K::B(false), "On: texture moves with every stamp (Procreate Moving, PS Texture each tip, CSP Apply to each tip). Off: fixed to the canvas"),
@@ -126,7 +111,6 @@ pub const TABLE: &[S] = &[
     s("pc_grain_offset", "Grain & texture", "Offset jitter", PC, K::B(false), "Procreate: random grain start per stroke"),
     s("pc_grain_filter", "Grain & texture", "Grain filtering", PC, K::C(&["No filtering", "Classic", "Improved"], 2), "How Procreate smooths the grain"),
     s("protect_tex", "Grain & texture", "Protect texture", PS, K::B(false), "Same texture for every brush that uses one"),
-    // ---------------------------------------------------------------- Dual brush
     s("dual_on", "Dual brush", "Dual brush", CSP | PS, K::B(false), "A second tip cuts into the first"),
     s("dual_tip", "Dual brush", "Second tip", CSP | PS, K::Img(2), "The tip of the second brush"),
     s("dual_blend", "Dual brush", "Mode", CSP | PS, K::C(&["Multiply", "Darken", "Overlay", "Color dodge", "Color burn", "Linear burn", "Hard mix", "Linear height"], 0), "How the two tips combine"),
@@ -136,7 +120,6 @@ pub const TABLE: &[S] = &[
     s("dual_both", "Dual brush", "Both axes", PS, K::B(false), "Scatter along the line too"),
     s("dual_count", "Dual brush", "Count", PS, n(1.0, 16.0, 1.0, ""), "Second tip count"),
     s("dual_flip", "Dual brush", "Flip", PS, K::B(false), "Randomly flips the second tip"),
-    // ---------------------------------------------------------------- Color dynamics
     s("color_per_tip", "Color dynamics", "Per stamp", CSP | PS, K::B(true), "Jitter each stamp; off = once per stroke"),
     s("fgbg_dyn", "Color dynamics", "Main / sub colour", ALL, K::D(0, 0.0), "Mixes towards the second colour (PS foreground/background, CSP sub colour, Procreate secondary)"),
     s("hue_jit", "Color dynamics", "Hue jitter", ALL, n(0.0, 100.0, 0.0, "%"), "Random hue change"),
@@ -157,7 +140,6 @@ pub const TABLE: &[S] = &[
     s("pc_tilt_sat", "Color dynamics", "Tilt saturation", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_bri", "Color dynamics", "Tilt brightness", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_sec", "Color dynamics", "Tilt secondary", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
-    // ---------------------------------------------------------------- Spray (Clip Studio)
     s("spray_on", "Spray", "Spraying effect", CSP, K::B(false), "Each stamp becomes a spray of particles"),
     s("spray_size", "Spray", "Particle size", CSP, n(1.0, 100.0, 10.0, "%"), "Particle size in percent of the brush"),
     s("spray_size_dyn", "Spray", "Particle size dynamics", CSP, K::D(0, 0.0), "What changes the particle size"),
@@ -165,7 +147,6 @@ pub const TABLE: &[S] = &[
     s("spray_density_dyn", "Spray", "Particle density dynamics", CSP, K::D(0, 0.0), "What changes the particle count"),
     s("spray_dev", "Spray", "Spray deviation", CSP, n(0.0, 100.0, 50.0, "%"), "How tightly the particles gather in the middle"),
     s("spray_dir", "Spray", "Particle direction", CSP, K::C(&["Fixed", "Random", "Follow line"], 1), "How each particle is turned"),
-    // ---------------------------------------------------------------- Wet paint
     s("mix_on", "Wet paint & mixing", "Color mixing", CSP | PS, K::B(false), "Paint picks up the colours under it (PS: Mixer brush)"),
     s("mix_mode", "Wet paint & mixing", "Mixing mode", CSP, K::C(&["Blend", "Running color"], 0), "Clip Studio colour mixing type"),
     s("paint_amount", "Wet paint & mixing", "Amount of paint / load", CSP | PS, n(0.0, 100.0, 100.0, "%"), "Paint on the brush; low runs out along the stroke"),
@@ -183,7 +164,6 @@ pub const TABLE: &[S] = &[
     s("pc_blur", "Wet paint & mixing", "Blur", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: softens the paint"),
     s("pc_blur_jit", "Wet paint & mixing", "Blur jitter", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_wet_jit", "Wet paint & mixing", "Wetness jitter", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
-    // ---------------------------------------------------------------- Edges
     s("ps_wet_edges", "Edges & effects", "Wet edges", PS, K::B(false), "Photoshop: paint gathers at the edges like watercolour"),
     s("noise", "Edges & effects", "Noise", PS, K::B(false), "Photoshop: grit on soft edges"),
     s("wc_on", "Edges & effects", "Watercolor edge", CSP, K::B(false), "Clip Studio: darker, pooled edges"),
@@ -196,9 +176,7 @@ pub const TABLE: &[S] = &[
     s("pc_burnt", "Edges & effects", "Burnt edges", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: darker burnt rim where strokes overlap"),
     s("pc_burnt_mode", "Edges & effects", "Burnt edges mode", PC, K::C(&["Multiply", "Linear burn", "Color burn"], 0), "Procreate"),
     s("pc_lum_blend", "Edges & effects", "Luminance blending", PC, K::B(false), "Procreate: blend light and dark more naturally"),
-    // ---------------------------------------------------------------- Rendering
     s("pc_render", "Rendering", "Rendering mode", PC, K::C(&["Light glaze", "Uniform glaze", "Intense glaze", "Heavy glaze", "Uniform blending", "Intense blending"], 0), "How Procreate builds up overlapping stamps"),
-    // ---------------------------------------------------------------- Stabilization
     s("stabilize", "Stabilization", "Stabilization / smoothing", ALL, n(0.0, 100.0, 0.0, ""), "CSP Stabilization, Photoshop Smoothing, Procreate StreamLine"),
     s("csp_speed_adj", "Stabilization", "Adjust by speed", CSP, K::B(false), "Clip Studio: stabilize more when slow"),
     s("csp_post", "Stabilization", "Post correction", CSP, n(0.0, 100.0, 0.0, ""), "Clip Studio: smooth after drawing"),
@@ -212,7 +190,6 @@ pub const TABLE: &[S] = &[
     s("pc_stabilization", "Stabilization", "Stabilization", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: speed-based stabilization"),
     s("pc_motion", "Stabilization", "Motion filtering", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: removes shake"),
     s("pc_motion_expr", "Stabilization", "Motion filtering expression", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
-    // ---------------------------------------------------------------- Pen & pose
     s("pc_press_bleed", "Pen & pose", "Pressure bleed", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: light pressure lets the grain through"),
     s("pc_press_smooth", "Pen & pose", "Pressure smoothing", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_angle", "Pen & pose", "Tilt angle", PC, n(0.0, 90.0, 30.0, "°"), "Procreate: tilt starts to count below this angle"),
@@ -226,7 +203,6 @@ pub const TABLE: &[S] = &[
     s("pose_rot", "Pen & pose", "Rotation", PS, n(0.0, 360.0, 0.0, "°"), "Brush pose"),
     s("pose_press_on", "Pen & pose", "Override pressure", PS, K::B(false), "Brush pose: ignore real pressure"),
     s("pose_press", "Pen & pose", "Pressure", PS, n(1.0, 100.0, 100.0, "%"), "Brush pose"),
-    // ---------------------------------------------------------------- Limits
     s("pc_size_min", "Limits & properties", "Min size", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: smallest size on the slider"),
     s("pc_size_max", "Limits & properties", "Max size", PC, n(1.0, 100.0, 100.0, "%"), "Procreate: largest size on the slider"),
     s("pc_op_min", "Limits & properties", "Min opacity", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
@@ -235,17 +211,15 @@ pub const TABLE: &[S] = &[
     s("pc_orient_screen", "Limits & properties", "Orient to screen", PC, K::B(false), "Procreate: tip follows the screen, not the canvas"),
     s("pc_preview_size", "Limits & properties", "Preview size", PC, n(0.0, 100.0, 50.0, "%"), "Procreate library preview"),
     s("pc_smudge", "Limits & properties", "Smudge", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: smudge strength with this brush"),
-    // ---------------------------------------------------------------- Materials (Procreate 3D)
     s("pc_metallic", "Materials", "Metallic", PC, n(0.0, 100.0, 0.0, "%"), "Procreate 3D painting"),
     s("pc_roughness", "Materials", "Roughness", PC, n(0.0, 100.0, 50.0, "%"), "Procreate 3D painting"),
 ];
 
 pub fn find(id: &str) -> Option<&'static S> { TABLE.iter().find(|s| s.id == id) }
 
-/// A dynamic control: what drives it, how low it can go, and how the input is curved.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(default)]
-pub struct Dyn { pub src: u8, /** the value at no input, 0..1 */ pub min: f32, /** 1 = straight line, below 1 reacts early, above late */ pub curve: f32, /** random amount 0..1 (only with RAND) */ pub jitter: f32 }
+pub struct Dyn { pub src: u8,  pub min: f32,  pub curve: f32,  pub jitter: f32 }
 impl Default for Dyn { fn default() -> Self { Dyn { src: 0, min: 0.0, curve: 1.0, jitter: 0.5 } } }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -260,7 +234,6 @@ impl Vals {
     pub fn pick(&self, id: &str) -> usize { self.num(id).max(0.0) as usize }
     pub fn dynm(&self, id: &str) -> Dyn { self.d.get(id).copied().unwrap_or_else(|| match find(id).map(|s| s.k) { Some(K::D(src, min)) => Dyn { src, min, ..Dyn::default() }, _ => Dyn::default() }) }
     pub fn set(&mut self, id: &str, v: f32) { self.n.insert(id.to_string(), v); }
-    /// Is this setting away from its default (for the "changed" dot and the "only changed" filter)?
     pub fn changed(&self, s: &S) -> bool { match s.k { K::D(..) => self.d.get(s.id).is_some_and(|d| *d != self.dynm_default(s)), K::Img(_) => false, _ => self.n.get(s.id).is_some_and(|v| (*v - Vals::default().num(s.id)).abs() > 1e-4) } }
     fn dynm_default(&self, s: &S) -> Dyn { match s.k { K::D(src, min) => Dyn { src, min, ..Dyn::default() }, _ => Dyn::default() } }
     pub fn reset(&mut self, id: &str) { self.n.remove(id); self.d.remove(id); }

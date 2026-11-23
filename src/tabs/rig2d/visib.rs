@@ -1,23 +1,18 @@
-//! Stepped visibility keys: the layer tree's eye (ANIMATE mode records a key, SETUP edits the base visibility), the extra dope-sheet rows
-//! (Visible / Switch / Drive values, with square step markers) and the small key editing ops for those rows.
 use super::{keyops::tq, *};
 use crate::{rig::drive::*, theme};
 
-/// What an extra dope-sheet row edits.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum XKind { Vis(Id), Sw(Id), Drv(u32, usize) }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct XSel { pub kind: XKind, pub t: i64 }
 pub struct XRow { pub label: String, pub kind: XKind, pub keys: Vec<(f32, Option<String>)> }
 
-/// the key list a row edits
 pub fn xkeys_mut(a: &mut Anim, k: XKind) -> Option<&mut Vec<Key>> {
     match k { XKind::Vis(i) => a.nodes.get_mut(&i).map(|t| &mut t.vis), XKind::Sw(i) => a.nodes.get_mut(&i).map(|t| &mut t.sw), XKind::Drv(d, ax) => a.params.get_mut(&param_name(d, ax)) }
 }
 #[cfg(test)] pub fn xkeys(a: &Anim, k: XKind) -> &[Key] {
     match k { XKind::Vis(i) => a.nodes.get(&i).map_or(&[][..], |t| &t.vis), XKind::Sw(i) => a.nodes.get(&i).map_or(&[][..], |t| &t.sw), XKind::Drv(d, ax) => a.params.get(&param_name(d, ax)).map_or(&[][..], |v| v) }
 }
-/// Move the selected extra keys by `dt` (clamped to the clip, keys landing on others replace them). Returns the shift applied.
 pub fn move_xkeys(a: &mut Anim, sel: &mut Vec<XSel>, dt: f32) -> f32 {
     if sel.is_empty() { return 0.0; }
     let (mn, mx) = sel.iter().fold((i64::MAX, i64::MIN), |(lo, hi), s| (lo.min(s.t), hi.max(s.t)));
@@ -31,14 +26,11 @@ pub fn move_xkeys(a: &mut Anim, sel: &mut Vec<XSel>, dt: f32) -> f32 {
 pub fn delete_xkeys(a: &mut Anim, sel: &[XSel]) -> usize { let mut n = 0; for s in sel { if let Some(v) = xkeys_mut(a, s.kind) { let b = v.len(); v.retain(|k| tq(k.t) != s.t); n += b - v.len(); } } n }
 
 impl Rig2d {
-    // ------------------------------------------------------------ eye / keys
-    /// visibility of the node itself (key at the playhead in ANIMATE mode / playback, base otherwise)
     pub(super) fn own_visible(&self, id: Id) -> bool {
         let Some(d) = &self.doc else { return true }; if id >= d.nodes.len() { return true; }
         let anim = if self.show_anim() { self.cur_anim() } else { None }; let drv = d.drive_eval(anim, self.t); !d.own_hidden(id, anim, self.t, &drv)
     }
     pub(super) fn has_vis_keys(&self, id: Id) -> bool { self.cur_anim().is_some_and(|a| a.nodes.get(&id).is_some_and(|t| !t.vis.is_empty())) }
-    /// Set a layer / group visible or hidden: records a stepped key at the playhead in ANIMATE mode, edits the base visibility in SETUP.
     pub(super) fn set_visible(&mut self, id: Id, visible: bool) {
         if self.mode == Mode::Animate {
             let Some(aid) = self.ensure_anim() else { return }; let t = self.t;
@@ -46,20 +38,17 @@ impl Rig2d {
         } else if let Some(d) = self.doc.as_mut() { d.nodes[id].hidden = !visible; }
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// `set_visible` for several nodes at once: one pose refresh, one undo step.
     pub(super) fn set_visible_many(&mut self, ids: &[Id], visible: bool) {
         let aid = if self.mode == Mode::Animate { self.ensure_anim() } else { None }; let t = self.t;
         if let Some(d) = self.doc.as_mut() { for &id in ids { if id >= d.nodes.len() { continue; }
             if self.mode == Mode::Animate { if let Some(a) = aid.and_then(|aid| d.anims.iter_mut().find(|a| a.id == aid)) { set_step_key(&mut a.nodes.entry(id).or_default().vis, t, if visible { 1.0 } else { 0.0 }); } } else { d.nodes[id].hidden = !visible; } } }
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// "Key visibility": record the current visibility of the selection at the playhead.
     #[cfg(test)] pub(super) fn key_visibility(&mut self) {
         let Sel::Node(id) = self.sel else { self.status = "Select a layer or group first".into(); return };
         if self.mode != Mode::Animate { self.set_mode(Mode::Animate); }
         let v = self.own_visible(id); self.set_visible(id, v); self.status = format!("visibility key at {:.2}s ({})", self.t, if v { "shown" } else { "hidden" });
     }
-    /// The eye of a layer-tree row. Options of a switch folder get a radio-style eye (shows / selects the active option).
     pub(super) fn tree_eye(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(d) = &self.doc else { return }; let parent_sw = d.nodes[id].parent.filter(|p| d.is_switch(*p));
         if let Some(p) = parent_sw {
@@ -72,7 +61,6 @@ impl Rig2d {
         if keyed { let c = r.rect.right_bottom() - vec2(3.0, 3.0); ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::EMBER_HI); }
         if r.on_hover_text(if self.mode == Mode::Animate { "Show / hide (records a step key at the playhead)" } else { "Show / hide (base visibility)" }).clicked() { self.set_visible(id, !on); }
     }
-    // ------------------------------------------------------------ dope-sheet rows
     pub(super) fn xrows(&self, a: &Anim) -> Vec<XRow> {
         let Some(d) = &self.doc else { return vec![] }; let mut rows: Vec<XRow> = vec![];
         let sw_label = |id: Id, v: f32| d.ext.rigx.switches.get(&id).and_then(|s| s.states.get(v.round().max(0.0) as usize)).and_then(|n| d.nodes.get(*n)).map(|n| n.name.clone());
@@ -92,7 +80,6 @@ impl Rig2d {
     pub(super) fn xkey_hit(&self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32) -> Option<XSel> {
         keys.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s)
     }
-    /// click on the dope sheet: true when it hit an extra-row key (selected; the playhead jumps to it)
     pub(super) fn xkey_click(&mut self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32, shift: bool) -> bool {
         match self.xkey_hit(p, keys, row_h) {
             Some(s) => { if shift { if let Some(i) = self.dr.xsel.iter().position(|x| *x == s) { self.dr.xsel.remove(i); } else { self.dr.xsel.push(s); } } else { self.dr.xsel = vec![s]; } self.x.ksel.clear(); self.t = s.t as f32 / 1e4; true }
@@ -106,14 +93,12 @@ impl Rig2d {
         self.dr.xdrag = Some(anchor + applied); self.t = (anchor + applied).max(0.0); bump_rev(); self.dirty = true; self.refresh_pose();
     }
     pub(super) fn xkey_end(&mut self) -> bool { if self.dr.xdrag.take().is_some() { bump_rev(); self.commit(); true } else { false } }
-    /// Delete key: removes the selected visibility / switch / drive keys. True when it handled the key.
     pub(super) fn xkey_delete(&mut self) -> bool {
         if self.dr.xsel.is_empty() { return false; } let sel = std::mem::take(&mut self.dr.xsel); let n = self.anim_mut().map_or(0, |a| delete_xkeys(a, &sel));
         if n > 0 { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); self.status = crate::pl(format!("{n} key(s) deleted")); } true
     }
 }
 
-/// Draw one extra row's keys (squares for step keys, diamonds for drive values) and collect their positions for hit-testing.
 pub fn draw_row(painter: &egui::Painter, row: &XRow, y: f32, row_h: f32, t2x: &dyn Fn(f32) -> f32, sel: &[XSel], out: &mut Vec<(Pos2, XSel)>) {
     for (t, label) in &row.keys {
         let p = pos2(t2x(*t), y + row_h / 2.0); let ks = XSel { kind: row.kind, t: tq(*t) }; let on = sel.contains(&ks); let step = !matches!(row.kind, XKind::Drv(..));

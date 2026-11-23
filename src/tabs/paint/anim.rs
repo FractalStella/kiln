@@ -1,6 +1,3 @@
-//! "Animate this texture": a handful of friendly effects (scroll / ripple / pulse / flicker / flipbook / spin / blink / breathe).
-//! Settings are stored per texture in the project (`paint/anims.json`) together with the equivalent node graph in the web NODES-tab
-//! format (`{nodes:[{id,type,x,y,p,in}], out:{cols,rows,glow}}`), so any other tab can consume either form.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -25,7 +22,6 @@ pub const KINDS: [(Kind, &str, &str); 9] = [
 pub struct QuickAnim { pub kind: Kind, pub speed: f32, pub strength: f32, pub dir_x: i32, pub dir_y: i32, pub cols: u32, pub rows: u32, pub fps: f32, pub spin: i32 }
 impl Default for QuickAnim { fn default() -> Self { Self { kind: Kind::None, speed: 1.0, strength: 0.5, dir_x: 1, dir_y: 0, cols: 4, rows: 4, fps: 8.0, spin: 1 } } }
 
-/// Output ports of the animation (same names as the OUTPUT node in the web NODES tab).
 #[derive(Clone, Copy, Debug)]
 pub struct Vals { pub off_x: f32, pub off_y: f32, pub scale: f32, pub rotate: f32, pub bright: f32, pub glow: f32, pub alpha: f32, pub frame: f32 }
 impl Default for Vals { fn default() -> Self { Self { off_x: 0.0, off_y: 0.0, scale: 1.0, rotate: 0.0, bright: 1.0, glow: 0.0, alpha: 1.0, frame: 0.0 } } }
@@ -35,7 +31,6 @@ fn hash(v: f64) -> f64 { fract((v * 127.1).sin() * 43758.5453) }
 fn vnoise(x: f64) -> f64 { let i = x.floor(); let mut f = fract(x); f = f * f * (3.0 - 2.0 * f); hash(i) + (hash(i + 1.0) - hash(i)) * f }
 #[derive(Clone, Copy)] enum Wave { Sine, Square, Noise }
 fn wave(kind: Wave, x: f64) -> f64 { match kind { Wave::Square => if fract(x) < 0.5 { 1.0 } else { -1.0 }, Wave::Noise => vnoise(x) * 2.0 - 1.0, Wave::Sine => (TAU * x).sin() } }
-/// Wave node: `wave(t * freq + phase) * amp + bias`.
 fn w(kind: Wave, t: f64, freq: f64, amp: f64, phase: f64, bias: f64) -> f32 { (wave(kind, t * freq + phase) * amp + bias) as f32 }
 
 impl QuickAnim {
@@ -56,7 +51,6 @@ impl QuickAnim {
     }
     pub fn grid(&self) -> (u32, u32) { if self.kind == Kind::Flipbook { (self.cols.max(1), self.rows.max(1)) } else { (1, 1) } }
 
-    /// Equivalent node graph in the web NODES-tab JSON format (None -> no graph).
     pub fn graph_json(&self) -> Option<Value> {
         let mut nodes: Vec<Value> = vec![]; let mut out = serde_json::Map::new(); let mut n = 0;
         let mut add = |ty: &str, x: i32, y: i32, p: Value, inp: Value| -> String { n += 1; let id = format!("n{n}"); nodes.push(json!({"id": id, "type": ty, "x": x, "y": y, "p": p, "in": inp})); id };

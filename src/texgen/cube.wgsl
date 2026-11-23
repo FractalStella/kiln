@@ -1,11 +1,10 @@
-// Rotating cube preview: one fullscreen triangle, an analytic ray / box hit per pixel (4 jittered rays for edge AA) and a repeat-sampled tile on every face.
 struct CU {
-    ro: vec4<f32>,      // camera origin in cube space
-    fw: vec4<f32>,      // forward
-    rt: vec4<f32>,      // right  * tan(fov/2) * aspect
-    up: vec4<f32>,      // up     * tan(fov/2)
-    p: vec4<f32>,       // reps, nearest (1) / linear (0), half size, 0
-    size: vec4<f32>,    // target w, h
+    ro: vec4<f32>,
+    fw: vec4<f32>,
+    rt: vec4<f32>,
+    up: vec4<f32>,
+    p: vec4<f32>,
+    size: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> U: CU;
 @group(0) @binding(1) var tile: texture_2d<f32>;
@@ -28,7 +27,6 @@ fn shade_ray(ndc: vec2<f32>, bg: vec3<f32>) -> vec3<f32> {
     if (tmax < max(tmin, 0.0)) { return bg; }
     let p = ro + rd * tmin;
     var uv = vec2<f32>(0.0); var shade = 1.0;
-    // face = axis of the latest entry plane
     if (tn.x >= tn.y && tn.x >= tn.z) { let s = sign(p.x); uv = vec2<f32>(-s * p.z, -p.y); shade = 0.86; }
     else if (tn.y >= tn.z) { let s = sign(p.y); uv = vec2<f32>(p.x, s * p.z); shade = select(0.62, 1.0, s > 0.0); }
     else { let s = sign(p.z); uv = vec2<f32>(s * p.x, -p.y); shade = 0.76; }

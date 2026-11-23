@@ -1,0 +1,311 @@
+use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
+use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
+use std::{path::{Path, PathBuf}, sync::mpsc};
+mod core;
+mod net;
+mod release;
+use core::{Kind, Project, Row};
+
+#[derive(Clone, Copy, PartialEq)] enum Filter { All, Godot, Web, Software, Other }
+#[derive(Clone, Copy, PartialEq)] enum Page { Changes, History, Branches, Issues, Tasks, Release }
+struct NewForm { name: String, template: usize }
+struct CloneForm { url: String, name: String }
+enum Msg { Line(String), Done(Result<String, String>) }
+enum After { None, Refresh, Login(String), Cloned(PathBuf), Built(String, PathBuf) }
+struct Job { rx: mpsc::Receiver<Msg>, after: After }
+enum Act { Open, Commit, Suggest, Pull, Push, Publish(bool), Init, Checkout(String), NewBranch, Build(usize), Itch(usize), Zip(usize), SteamPrep, SteamUp, Copy(String), Url(String) }
+
+pub struct Projects {
+    root: PathBuf, list: Vec<Project>, rx: Option<mpsc::Receiver<Vec<Project>>>, sel: Option<PathBuf>, search: String, filter: Filter, page: Page,
+    changes: Vec<(char, String)>, rows: Vec<Row>, msg: String, new: Option<NewForm>, presets: Vec<core::Preset>, shown: Option<(PathBuf, Page)>,
+    cfg: net::Cfg, job: Option<Job>, log: Vec<String>, clone: Option<CloneForm>, repos: Option<Result<Vec<net::Repo>, String>>, repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
+    account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
+    task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>),
+}
+
+fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join("Projects")).unwrap_or_else(|| PathBuf::from(".")) }
+
+pub fn new() -> Box<dyn Tab> {
+    let root = net::dir().and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir()).unwrap_or_else(default_root);
+    let mut p = Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
+        cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
+        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]) };
+    p.refresh(); Box::new(p)
+}
+
+fn open_url(u: &str) { let _ = if cfg!(windows) { std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(u).spawn() } else { std::process::Command::new("xdg-open").arg(u).spawn() }; }
+
+impl Projects {
+    fn refresh(&mut self) { let (tx, rx) = mpsc::channel(); let root = self.root.clone(); let ctx = fd::ctx(); self.rx = Some(rx); self.shown = None; std::thread::spawn(move || { let _ = tx.send(core::scan(&root)); if let Some(c) = ctx { c.request_repaint(); } }); }
+    fn set_root(&mut self, p: PathBuf) { if let Some(s) = net::dir() { let _ = std::fs::create_dir_all(&s); let _ = std::fs::write(s.join("root.txt"), p.to_string_lossy().as_bytes()); } self.root = p; self.refresh(); }
+    fn current(&self) -> Option<&Project> { self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s)) }
+    fn key(p: &Path) -> String { p.to_string_lossy().into_owned() }
+    fn pcfg(&self, p: &Path) -> net::ProjCfg { self.cfg.projects.get(&Self::key(p)).cloned().unwrap_or_default() }
+    fn load_detail(&mut self) {
+        let Some(p) = self.current().cloned() else { return };
+        if self.shown.as_ref() == Some(&(p.path.clone(), self.page)) { return; }
+        self.shown = Some((p.path.clone(), self.page));
+        match self.page {
+            Page::Changes => { self.changes = core::changes(&p.path); self.msg = core::suggest_message(&p.path); }
+            Page::History => self.rows = core::graph(&p.path, 300),
+            Page::Branches => self.branches = net::branches(&p.path),
+            Page::Release => { self.presets = core::godot_presets(&p.path); self.changelog = net::changelog(&p.path); }
+            Page::Issues => { self.issues = None; self.issues_rx = None; if let (Some(slug), false) = (net::github_slug(&p.remote), self.cfg.token.is_empty()) { let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.issues_rx = Some(rx); std::thread::spawn(move || { let _ = tx.send(net::issues(&t, &slug)); if let Some(c) = ctx { c.request_repaint(); } }); } }
+            Page::Tasks => {}
+        }
+    }
+    fn open(&self, p: &Project) {
+        let r = match p.kind { Kind::Godot => std::process::Command::new("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()), _ => { open_url(&p.path.to_string_lossy()); Ok(()) } };
+        if let Err(e) = r { notify(Level::Error, format!("Could not open {}: {e}", p.name())); }
+    }
+    fn spawn(&mut self, title: &str, after: After, f: impl FnOnce(&(dyn Fn(String) + Sync)) -> Result<String, String> + Send + 'static) {
+        if self.job.is_some() { notify(Level::Warn, "A task is already running"); return; }
+        self.log.clear(); self.log.push(title.to_string()); let (tx, rx) = mpsc::channel(); let ctx = fd::ctx(); self.job = Some(Job { rx, after });
+        std::thread::spawn(move || { let (t2, c2) = (tx.clone(), ctx.clone()); let log = move |l: String| { let _ = t2.send(Msg::Line(l)); if let Some(c) = &c2 { c.request_repaint(); } }; let r = f(&log); let _ = tx.send(Msg::Done(r)); if let Some(c) = &ctx { c.request_repaint(); } });
+    }
+    fn poll(&mut self, ui: &egui::Ui) {
+        let mut done = None;
+        if let Some(j) = &self.job { while let Ok(m) = j.rx.try_recv() { match m { Msg::Line(l) => self.log.push(l), Msg::Done(r) => done = Some(r) } } ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)); }
+        if let Some(r) = done {
+            let Some(j) = self.job.take() else { return };
+            match r { Ok(m) => { notify(Level::Success, &m); self.log.push(m.clone()); self.after_ok(j.after, m); } Err(e) => { notify(Level::Error, &e); self.log.push(format!("Failed: {e}")); } }
+        }
+        if let Some(rx) = &self.repos_rx { if let Ok(r) = rx.try_recv() { self.repos = Some(r); self.repos_rx = None; } }
+        if let Some(rx) = &self.issues_rx { if let Ok(r) = rx.try_recv() { self.issues = Some(r); self.issues_rx = None; } }
+    }
+    fn after_ok(&mut self, a: After, msg: String) {
+        match a {
+            After::None => {}
+            After::Refresh => { self.refresh_selected(); }
+            After::Login(t) => { self.cfg.token = t; self.cfg.login = msg; net::save(&self.cfg); self.account = None; }
+            After::Cloned(d) => { self.sel = Some(d); self.clone = None; self.refresh(); }
+            After::Built(slug, dir) => { if let Some(p) = self.sel.clone() { self.cfg.projects.entry(Self::key(&p)).or_default().last_build.insert(slug, dir.to_string_lossy().into_owned()); net::save(&self.cfg); } }
+        }
+    }
+    fn refresh_selected(&mut self) { if let Some(s) = self.sel.clone() { if let Some(pp) = self.list.iter_mut().find(|x| x.path == s) { pp.is_git = pp.path.join(".git").exists(); core::fill_git(pp); } } self.shown = None; }
+    fn load_repos(&mut self) { if self.cfg.token.is_empty() || self.repos_rx.is_some() { return; } let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.repos_rx = Some(rx); self.repos = None; std::thread::spawn(move || { let _ = tx.send(net::repos(&t)); if let Some(c) = ctx { c.request_repaint(); } }); }
+}
+
+fn kind_col(k: Kind) -> Color32 { match k { Kind::Godot => Color32::from_rgb(92, 160, 232), Kind::Web => Color32::from_rgb(130, 196, 100), Kind::Software => Color32::from_rgb(232, 180, 80), Kind::Blender => Color32::from_rgb(232, 140, 60), Kind::Other => theme::BONE3 } }
+fn lane_col(i: usize) -> Color32 { [theme::EMBER, Color32::from_rgb(92, 160, 232), Color32::from_rgb(130, 196, 100), Color32::from_rgb(168, 120, 220), Color32::from_rgb(232, 180, 80), Color32::from_rgb(110, 190, 190)][i % 6] }
+const RED: Color32 = Color32::from_rgb(220, 90, 80);
+
+impl Tab for Projects {
+    fn id(&self) -> &'static str { "projects" }
+    fn title(&self) -> &'static str { "Projects" }
+    fn help(&self) -> &'static str { "Your projects: git, GitHub, builds, itch.io and stores, tasks" }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if let Some(rx) = &self.rx { if let Ok(l) = rx.try_recv() { self.list = l; self.rx = None; if self.sel.is_none() { self.sel = self.list.first().map(|p| p.path.clone()); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); } }
+        self.poll(ui);
+        let (mut want_new, mut want_refresh, mut want_folder, mut want_clone, mut want_account, mut want_key) = (false, false, false, false, false, false);
+        theme::top_bar(ui, "projects", |ui| {
+            theme::segmented(ui, &mut self.filter, &[(Filter::All, "All", "Every project"), (Filter::Godot, "Godot", "Godot games"), (Filter::Web, "Web", "Websites"), (Filter::Software, "Software", "Programs"), (Filter::Other, "Other", "Everything else")]);
+            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
+        }, |ui| {
+            if theme::primary_button(ui, "plus", "New project", "Start a project from a template").clicked() { want_new = true; }
+            theme::more_menu(ui, "More", |ui| {
+                if ui.button("Clone from GitHub…").clicked() { want_clone = true; ui.close(); }
+                if ui.button(if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) }).clicked() { want_account = true; ui.close(); }
+                if ui.button("itch.io API key…").clicked() { want_key = true; ui.close(); }
+                ui.separator();
+                if ui.button("Refresh").clicked() { want_refresh = true; ui.close(); }
+                if ui.button("Change projects folder…").on_hover_text(self.root.to_string_lossy()).clicked() { want_folder = true; ui.close(); }
+            });
+        });
+        if want_new { self.new = Some(NewForm { name: String::new(), template: 0 }); }
+        if want_clone { self.clone = Some(CloneForm { url: String::new(), name: String::new() }); self.load_repos(); }
+        if want_account { self.account = Some(String::new()); }
+        if want_key { self.key_edit = Some(self.cfg.itch_key.clone()); }
+        if want_refresh { self.refresh(); }
+        if want_folder { let s = self.root.clone(); fd::pick_folder("projects_root", move || rfd::FileDialog::new().set_directory(s)); }
+        if let Some(mut v) = fd::take_many("projects_root") { if let Some(p) = v.pop() { self.set_root(p); } }
+        let q = self.search.to_lowercase(); let f = self.filter;
+        let shown: Vec<usize> = self.list.iter().enumerate().filter(|(_, p)| (match f { Filter::All => true, Filter::Godot => p.kind == Kind::Godot, Filter::Web => p.kind == Kind::Web, Filter::Software => p.kind == Kind::Software, Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender) }) && (q.is_empty() || p.name().to_lowercase().contains(&q))).map(|(i, _)| i).collect();
+        let mut pick: Option<PathBuf> = None;
+        egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+            theme::section(ui, &format!("{} projects", shown.len()));
+            if self.rx.is_some() { ui.label(egui::RichText::new("Scanning…").color(theme::BONE3)); }
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { for &i in &shown {
+                let p = &self.list[i]; let on = self.sel.as_ref() == Some(&p.path);
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click()); let pa = ui.painter();
+                if on || resp.hovered() { pa.rect_filled(rect, 4.0, if on { theme::INK3 } else { theme::INK2 }); }
+                pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
+                pa.text(rect.min + vec2(12.0, 14.0), egui::Align2::LEFT_CENTER, p.name(), egui::FontId::proportional(14.0), theme::BONE);
+                let st = if !p.is_git { theme::BONE3 } else if p.dirty > 0 { Color32::from_rgb(232, 180, 80) } else if p.ahead > 0 { theme::EMBER_HI } else { theme::BONE2 };
+                pa.text(rect.min + vec2(12.0, 32.0), egui::Align2::LEFT_CENTER, format!("{} · {}", p.label(), p.status()), egui::FontId::proportional(11.5), st);
+                if resp.clicked() { pick = Some(p.path.clone()); }
+            } });
+        }));
+        if let Some(p) = pick { self.sel = Some(p); self.shown = None; }
+        if !self.log.is_empty() {
+            let mut close = false;
+            egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+                ui.horizontal(|ui| { theme::section(ui, if self.job.is_some() { "Working…" } else { "Output" }); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() { close = true; } }); });
+                egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| { for l in self.log.iter().rev().take(400).rev() { ui.label(egui::RichText::new(l).monospace().size(11.5).color(theme::BONE2)); } });
+            }));
+            if close { self.log.clear(); }
+        }
+        self.load_detail();
+        let Some(p) = self.current().cloned() else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.rx.is_some() { "Scanning…" } else { "No projects found. Make one with New project, clone one in More, or change the projects folder." }).color(theme::BONE3)); }); self.windows(ui); return; };
+        let key = Self::key(&p.path); let mut pc = self.pcfg(&p.path); let before = serde_json::to_string(&pc).unwrap_or_default();
+        let mut page = self.page; let mut acts: Vec<Act> = vec![]; let busy = self.job.is_some();
+        egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
+            ui.horizontal(|ui| { ui.heading(p.name()); ui.label(egui::RichText::new(p.label()).color(kind_col(p.kind))); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() { acts.push(Act::Open); }
+                if p.is_git { ui.add_enabled_ui(!busy, |ui| {
+                    if p.remote.is_empty() { if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() { acts.push(Act::Publish(self.private)); } ui.checkbox(&mut self.private, "private"); }
+                    else { if theme::quiet_button(ui, "Push", "Send your commits to origin").clicked() { acts.push(Act::Push); } if theme::quiet_button(ui, "Pull", "Fetch and fast-forward from origin").clicked() { acts.push(Act::Pull); } }
+                }); }
+            }); });
+            ui.label(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(11.5));
+            if p.is_git { ui.label(egui::RichText::new(format!("{}  ·  {}{}", if p.branch.is_empty() { "—" } else { &p.branch }, p.status(), if p.remote.is_empty() { String::new() } else { format!("  ·  {}", p.remote) })).color(theme::BONE2)); }
+            ui.add_space(6.0);
+            let mut tabs = vec![(Page::Changes, "Changes", "Edited files and commit"), (Page::History, "History", "The commit graph"), (Page::Branches, "Branches", "Switch or start a branch")];
+            if net::github_slug(&p.remote).is_some() { tabs.push((Page::Issues, "Issues & PRs", "Open issues and pull requests on GitHub")); }
+            tabs.push((Page::Tasks, "Tasks", "To-dos and milestones")); if p.kind == Kind::Godot { tabs.push((Page::Release, "Release", "Build, itch.io, stores, changelog")); }
+            theme::segmented(ui, &mut page, &tabs); ui.add_space(8.0);
+            match self.page {
+                Page::Changes => {
+                    if !p.is_git { ui.label("Not a git repository yet."); if ui.button("Start tracking with git").clicked() { acts.push(Act::Init); } return; }
+                    theme::section(ui, &format!("{} changed files", self.changes.len()));
+                    for (c, f) in self.changes.iter().take(300) { ui.horizontal(|ui| { let col = match c { 'A' => Color32::from_rgb(130, 196, 100), 'D' => RED, _ => Color32::from_rgb(232, 180, 80) }; ui.label(egui::RichText::new(c.to_string()).monospace().color(col)); ui.label(egui::RichText::new(f).color(theme::BONE2)); }); }
+                    if self.changes.is_empty() { ui.label(egui::RichText::new("Everything is committed.").color(theme::BONE3)); }
+                    ui.add_space(8.0);
+                    ui.add(egui::TextEdit::multiline(&mut self.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text("Commit message"));
+                    ui.horizontal(|ui| { if theme::quiet_button(ui, "Suggest message", "Write a message from the changes").clicked() { acts.push(Act::Suggest); } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(!self.changes.is_empty() && !self.msg.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Commit all", "Stage everything and commit").clicked() { acts.push(Act::Commit); } }); }); });
+                }
+                Page::History => {
+                    if self.rows.is_empty() { ui.label(egui::RichText::new("No commits yet.").color(theme::BONE3)); return; }
+                    let lw = 14.0; let rh = 24.0; let gw = self.rows.iter().map(|r| r.below.iter().chain(&r.above).chain(&r.parents).copied().max().unwrap_or(0).max(r.col)).max().unwrap_or(0) as f32 * lw + 26.0;
+                    for r in &self.rows {
+                        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), rh), egui::Sense::hover()); if !ui.is_rect_visible(rect) { continue; } let pa = ui.painter(); let x = |c: usize| rect.left() + 10.0 + c as f32 * lw; let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
+                        for &c in &r.above { if c != r.col && !r.merges.contains(&c) && r.below.contains(&c) { pa.line_segment([pos2(x(c), top), pos2(x(c), bot)], Stroke::new(1.5, lane_col(c))); } }
+                        if r.above.contains(&r.col) { pa.line_segment([pos2(x(r.col), top), pos2(x(r.col), mid)], Stroke::new(1.5, lane_col(r.col))); }
+                        for &m in &r.merges { pa.line_segment([pos2(x(m), top), pos2(x(r.col), mid)], Stroke::new(1.5, lane_col(m))); }
+                        for &c in &r.parents { pa.line_segment([pos2(x(r.col), mid), pos2(x(c), bot)], Stroke::new(1.5, lane_col(c))); }
+                        pa.circle_filled(pos2(x(r.col), mid), 4.0, lane_col(r.col));
+                        let mut tx = rect.left() + gw;
+                        for n in &r.refs { let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(11.0), theme::BONE); let br = Rect::from_min_size(pos2(tx, mid - 9.0), g.size() + vec2(10.0, 4.0)); pa.rect_filled(br, 3.0, theme::EMBER_DIM); pa.galley(br.min + vec2(5.0, 2.0), g, theme::BONE); tx = br.right() + 5.0; }
+                        pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, &r.subject, egui::FontId::proportional(13.0), theme::BONE);
+                        pa.text(pos2(rect.right() - 6.0, mid), egui::Align2::RIGHT_CENTER, format!("{} · {} · {}", r.author, r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
+                    }
+                }
+                Page::Branches => {
+                    theme::section(ui, "Branches");
+                    for (b, cur) in &self.branches { ui.horizontal(|ui| { ui.label(egui::RichText::new(b).color(if *cur { theme::EMBER_HI } else { theme::BONE })); if *cur { ui.label(egui::RichText::new("current").color(theme::BONE3)); } else if theme::quiet_button(ui, "Switch", "Check this branch out").clicked() { acts.push(Act::Checkout(b.clone())); } }); }
+                    ui.add_space(8.0); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.branch_in).hint_text("New branch name").desired_width(200.0)); ui.add_enabled_ui(!self.branch_in.trim().is_empty(), |ui| { if theme::quiet_button(ui, "Create and switch", "").clicked() { acts.push(Act::NewBranch); } }); });
+                    ui.label(egui::RichText::new("Merging branches isn't in Kiln yet: do it on GitHub with a pull request.").color(theme::BONE3).size(11.5));
+                }
+                Page::Issues => {
+                    if self.cfg.token.is_empty() { ui.label("Sign in to GitHub (More) to see issues and pull requests."); return; }
+                    match &self.issues { None => { ui.label(egui::RichText::new("Loading…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); } Some(Ok(v)) => { if v.is_empty() { ui.label(egui::RichText::new("Nothing open.").color(theme::BONE3)); } for i in v { ui.horizontal(|ui| { ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr { Color32::from_rgb(168, 120, 220) } else { Color32::from_rgb(130, 196, 100) })); if ui.link(format!("#{} {}", i.number, i.title)).clicked() { acts.push(Act::Url(i.url.clone())); } ui.label(egui::RichText::new(&i.user).color(theme::BONE3)); }); } } }
+                }
+                Page::Tasks => {
+                    for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
+                        let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks }; let done = list.iter().filter(|t| t.done).count(); theme::section(ui, &format!("{title} ({done}/{})", list.len()));
+                        let mut del = None; for (i, t) in list.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(&mut t.done, ""); ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE })); if ui.small_button("x").clicked() { del = Some(i); } }); } if let Some(i) = del { list.remove(i); }
+                        let buf = if is_ms { &mut self.ms_in } else { &mut self.task_in }; let r = ui.add(egui::TextEdit::singleline(buf).hint_text(if is_ms { "Add a milestone (Enter)" } else { "Add a task (Enter)" }).desired_width(280.0));
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() { list.push(net::Task { text: std::mem::take(buf).trim().to_string(), done: false }); r.request_focus(); }
+                        ui.add_space(10.0);
+                    }
+                }
+                Page::Release => {
+                    theme::section(ui, "Build with Godot");
+                    if self.presets.is_empty() { ui.label(egui::RichText::new("No export presets in this project yet. Add them in Godot (Project > Export).").color(theme::BONE3)); }
+                    for (i, pr) in self.presets.iter().enumerate() { let slug = release::slug(&pr.name); let built = pc.last_build.get(&slug).cloned(); ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(&pr.name).color(theme::BONE)); ui.label(egui::RichText::new(&pr.platform).color(theme::BONE3));
+                        ui.add_enabled_ui(!busy, |ui| { if theme::quiet_button(ui, "Build", "Export this preset with Godot").clicked() { acts.push(Act::Build(i)); } let has = built.as_ref().is_some_and(|b| Path::new(b).exists()); ui.add_enabled_ui(has, |ui| { if theme::quiet_button(ui, "Push to itch", "Upload the last build with butler").clicked() { acts.push(Act::Itch(i)); } if theme::quiet_button(ui, "Zip", "Package the last build as a .zip (DLsite, Fanza, Patreon)").clicked() { acts.push(Act::Zip(i)); } }); });
+                        if let Some(b) = built { ui.label(egui::RichText::new(b).color(theme::BONE3).size(11.0)); } }); }
+                    ui.add_space(8.0); ui.horizontal(|ui| { ui.label("itch.io target"); ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0)); ui.label(egui::RichText::new("butler downloads itself on first push").color(theme::BONE3).size(11.0)); });
+                    ui.add_space(10.0); theme::section(ui, "Steam");
+                    ui.horizontal(|ui| { ui.label("App id"); ui.add(egui::TextEdit::singleline(&mut pc.steam_app).desired_width(90.0)); ui.label("Depot id"); ui.add(egui::TextEdit::singleline(&mut pc.steam_depot).desired_width(90.0)); ui.label("Account"); ui.add(egui::TextEdit::singleline(&mut self.steam_user).desired_width(120.0)); });
+                    ui.horizontal(|ui| { ui.add_enabled_ui(!busy, |ui| { if theme::quiet_button(ui, "Write build files", "Make the SteamPipe .vdf files for the last build").clicked() { acts.push(Act::SteamPrep); } if theme::quiet_button(ui, "Upload with steamcmd", "Needs steamcmd installed").clicked() { acts.push(Act::SteamUp); } }); });
+                    ui.add_space(10.0); theme::section(ui, &format!("Changelog since {}", if self.changelog.0.is_empty() { "the start" } else { &self.changelog.0 }));
+                    for l in self.changelog.1.iter().take(20) { ui.label(egui::RichText::new(l).color(theme::BONE2)); } if self.changelog.1.is_empty() { ui.label(egui::RichText::new("No commits yet.").color(theme::BONE3)); }
+                    let text = self.changelog.1.join("\n"); let ver = net::version(&p.path);
+                    ui.horizontal(|ui| { if theme::quiet_button(ui, "Copy changelog", "").clicked() { acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), ver))); } if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() { acts.push(Act::Copy(format!("{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)", p.name(), ver))); } });
+                }
+            }
+        }); });
+        self.page = page;
+        if serde_json::to_string(&pc).unwrap_or_default() != before { self.cfg.projects.insert(key, pc.clone()); net::save(&self.cfg); }
+        let tok = self.cfg.token.clone(); let path = p.path.clone();
+        for a in acts { match a {
+            Act::Open => self.open(&p),
+            Act::Suggest => self.msg = core::suggest_message(&path),
+            Act::Init => { match core::init_repo(&path) { Ok(_) => self.refresh_selected(), Err(e) => notify(Level::Error, e) } }
+            Act::Commit => match core::commit_all(&path, self.msg.trim()) { Ok(h) => { notify(Level::Success, format!("Committed {h}")); self.refresh_selected(); } Err(e) => notify(Level::Error, e) },
+            Act::Pull => { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa, &tk)); }
+            Act::Push => { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa, &tk)); }
+            Act::Publish(private) => { if tok.is_empty() { notify(Level::Warn, "Sign in to GitHub first (More)"); self.account = Some(String::new()); } else { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Creating the GitHub repository…", After::Refresh, move |_| net::create_repo(&tk, &pa, private).map(|u| format!("Published to {u}"))); } }
+            Act::Checkout(b) => match net::checkout(&path, &b) { Ok(_) => { self.refresh_selected(); } Err(e) => notify(Level::Error, e) },
+            Act::NewBranch => { let n = std::mem::take(&mut self.branch_in); match net::new_branch(&path, n.trim()) { Ok(_) => self.refresh_selected(), Err(e) => notify(Level::Error, e) } }
+            Act::Url(u) => open_url(&u),
+            Act::Copy(t) => { ui.ctx().copy_text(t); notify(Level::Success, "Copied"); }
+            Act::Build(i) => { let pr = self.presets[i].clone(); let pa = path.clone(); let slug = release::slug(&pr.name); self.spawn(&format!("Building {}…", pr.name), After::None, move |log| release::godot_build(&pa, &pr, log).map(|d| d.to_string_lossy().into_owned())); let _ = slug; }
+            Act::Itch(i) => { let pr = self.presets[i].clone(); let slug = release::slug(&pr.name); let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue }; let (t, k, v) = (self.pcfg(&path).itch, self.cfg.itch_key.clone(), net::version(&path)); self.spawn("Pushing to itch.io…", After::None, move |log| release::itch_push(Path::new(&dir), &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())); }
+            Act::Zip(i) => { let pr = self.presets[i].clone(); let slug = release::slug(&pr.name); let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue }; let out = Path::new(&dir).parent().unwrap_or(Path::new(".")).join(format!("{}-{}-{}.zip", p.name(), net::version(&path), release::channel(&pr))); self.spawn("Packaging…", After::None, move |log| release::package_zip(Path::new(&dir), &out, log).map(|o| format!("Wrote {}", o.display()))); }
+            Act::SteamPrep | Act::SteamUp => {
+                let Some((slug, dir)) = self.pcfg(&path).last_build.iter().next().map(|(a, b)| (a.clone(), b.clone())) else { notify(Level::Warn, "Build a preset first"); continue }; let _ = slug; let c = self.pcfg(&path);
+                match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) { Err(e) => notify(Level::Error, e), Ok(vdf) => if matches!(a, Act::SteamUp) { let u = self.steam_user.clone(); self.spawn("Uploading to Steam…", After::None, move |log| release::steam_push(&vdf, &u, log).map(|_| "Uploaded to Steam".into())); } else { notify(Level::Success, format!("Wrote {}", vdf.display())); self.log = vec![format!("Wrote {}", vdf.display()), "Run: steamcmd +login <account> +run_app_build <that file> +quit".into()]; } }
+            }
+        } }
+        self.windows(ui);
+    }
+}
+
+impl Projects {
+    fn windows(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if let Some(f) = &mut self.new {
+            let (mut create, mut cancel) = (false, false);
+            let err = core::valid_name(&f.name).err().or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
+            egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
+                egui::ComboBox::from_id_salt("proj_tpl").selected_text(core::TEMPLATES[f.template].1).width(300.0).show_ui(ui, |ui| { for (i, t) in core::TEMPLATES.iter().enumerate() { ui.selectable_value(&mut f.template, i, t.1); } });
+                ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(11.5));
+                if let (Some(e), false) = (&err, f.name.is_empty()) { ui.label(egui::RichText::new(e).color(RED)); }
+                ui.horizontal(|ui| { ui.add_enabled_ui(err.is_none(), |ui| { if theme::primary_button(ui, "", "Create", "Make the folder, starter files and a git repository").clicked() { create = true; } }); if ui.button("Cancel").clicked() { cancel = true; } });
+            });
+            if create { let dest = self.root.join(&f.name); let t = core::TEMPLATES[f.template].0; match core::scaffold(&dest, t) { Ok(_) => { notify(Level::Success, format!("Created {}", f.name)); self.sel = Some(dest); self.new = None; self.refresh(); } Err(e) => notify(Level::Error, e) } } else if cancel { self.new = None; }
+        }
+        if self.clone.is_some() {
+            let (mut go, mut cancel) = (false, false); let mut pick: Option<(String, String)> = None;
+            let busy = self.job.is_some();
+            egui::Window::new("Clone a repository").collapsible(false).resizable(true).default_width(480.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                match &self.repos { _ if self.cfg.token.is_empty() => { ui.label(egui::RichText::new("Sign in to GitHub (More) to pick from your repositories, or paste an https URL.").color(theme::BONE3)); } None => { ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); }
+                    Some(Ok(v)) => { egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for r in v { let exists = self.root.join(net::repo_name(&r.url)).exists(); let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated); if ui.add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::BONE)).frame(false)).on_hover_text(if r.desc.is_empty() { "" } else { &r.desc }).clicked() { pick = Some((r.url.clone(), net::repo_name(&r.url))); } } }); } }
+                if let Some(f) = &mut self.clone {
+                    if let Some((u, n)) = pick { f.url = u; f.name = n; }
+                    ui.add(egui::TextEdit::singleline(&mut f.url).hint_text("https://github.com/user/repo").desired_width(f32::INFINITY));
+                    if f.name.is_empty() && !f.url.is_empty() { f.name = net::repo_name(&f.url); }
+                    ui.horizontal(|ui| { ui.label("Folder"); ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(200.0)); });
+                    let err = if !net::clone_ok(&f.url) { Some("Paste an https:// URL".to_string()) } else { core::valid_name(&f.name).err().or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string())) };
+                    if let Some(e) = &err { if !f.url.is_empty() { ui.label(egui::RichText::new(e).color(RED)); } }
+                    ui.horizontal(|ui| { ui.add_enabled_ui(err.is_none() && !busy, |ui| { if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder").clicked() { go = true; } }); if ui.button("Cancel").clicked() { cancel = true; } });
+                }
+            });
+            if go { if let Some(f) = &self.clone { let (url, dest, tok) = (f.url.clone(), self.root.join(&f.name), self.cfg.token.clone()); let d2 = dest.clone(); self.spawn("Cloning…", After::Cloned(d2), move |_| net::clone(&url, &dest, &tok).map(|_| "Cloned".into())); } } else if cancel { self.clone = None; }
+        }
+        if let Some(t) = &mut self.account {
+            let (mut go, mut cancel) = (false, false);
+            egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                if !self.cfg.login.is_empty() { ui.label(format!("Signed in as {}", self.cfg.login)); }
+                ui.label(egui::RichText::new("Paste a personal access token (GitHub > Settings > Developer settings > Tokens). It needs the repo scope. Kiln keeps it in its data folder.").color(theme::BONE3).size(11.5));
+                ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
+                ui.horizontal(|ui| { ui.add_enabled_ui(!t.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() { go = true; } }); if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() { self.cfg.token.clear(); self.cfg.login.clear(); net::save(&self.cfg); cancel = true; } if ui.button("Close").clicked() { cancel = true; } });
+                if ui.link("Open the token page").clicked() { open_url("https://github.com/settings/tokens/new?scopes=repo&description=Kiln"); }
+            });
+            if go { let tok = t.trim().to_string(); let t2 = tok.clone(); self.spawn("Checking the token…", After::Login(tok), move |_| net::login(&t2)); } else if cancel { self.account = None; }
+        }
+        if let Some(k) = &mut self.key_edit {
+            let (mut save, mut cancel) = (false, false);
+            egui::Window::new("itch.io API key").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                ui.label(egui::RichText::new("Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.").color(theme::BONE3).size(11.5));
+                ui.add(egui::TextEdit::singleline(k).password(true).desired_width(320.0));
+                ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save", "").clicked() { save = true; } if ui.button("Cancel").clicked() { cancel = true; } if ui.link("Open the page").clicked() { open_url("https://itch.io/user/settings/api-keys"); } });
+            });
+            if save { self.cfg.itch_key = k.trim().to_string(); net::save(&self.cfg); self.key_edit = None; } else if cancel { self.key_edit = None; }
+        }
+    }
+}

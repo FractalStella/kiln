@@ -1,12 +1,10 @@
-// Brush-dab stamping into a texture-sized storage buffer (packed RGBA8, straight alpha, sRGB bytes like the CPU texture).
-// One thread per pixel of the batch's bounding box; the thread applies every dab of the batch in order, so overlapping dabs are deterministic (no read-modify-write races).
 struct P {
-  dims: vec4<u32>,   // texture w, h, row pitch in pixels, dab count
-  color: vec4<f32>,  // brush rgb (0..1, sRGB-encoded bytes / 255), unused
-  region: vec4<u32>, // x0, y0, x1, y1 (exclusive)
-  mode: vec4<u32>,   // x: 1 = erase
+  dims: vec4<u32>,
+  color: vec4<f32>,
+  region: vec4<u32>,
+  mode: vec4<u32>,
 };
-struct Dab { a: vec4<f32>, b: vec4<f32>, c: vec4<f32> }; // a: cx, cy, half-size, kind (0 square, 1 triangle, 2 round) | b: x0 y0 x1 y1 | c: x2 y2 strength 0
+struct Dab { a: vec4<f32>, b: vec4<f32>, c: vec4<f32> };
 @group(0) @binding(0) var<uniform> pu: P;
 @group(0) @binding(1) var<storage, read> dabs: array<Dab>;
 @group(0) @binding(2) var<storage, read_write> canvas: array<u32>;

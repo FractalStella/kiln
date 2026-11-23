@@ -1,8 +1,6 @@
-//! Plain text, Markdown and HTML in and out of the rich document.
 use super::doc::*;
 use super::super::md;
 
-/// Inline Markdown: **bold**, *italic*, `code`, ~~strike~~, [text](url).
 pub fn inline(t: &str) -> Vec<Run> {
     let c: Vec<char> = t.chars().collect(); let mut out: Vec<Run> = vec![]; let mut st = Style::default(); let mut cur = String::new(); let mut i = 0;
     let flush = |cur: &mut String, out: &mut Vec<Run>, st: &Style| if !cur.is_empty() { out.push(Run::new(std::mem::take(cur), st.clone())); };
@@ -28,7 +26,6 @@ fn para(kind: Kind, t: &str) -> Para { Para { kind, runs: inline(t), ..Default::
 pub fn from_markdown(src: &str) -> Vec<Block> {
     let mut out = vec![]; let lines: Vec<&str> = src.lines().collect(); let mut i = 0; let mut chunk = String::new();
     let flush = |chunk: &mut String, out: &mut Vec<Block>| { if !chunk.is_empty() { for b in md::parse(chunk) { out.push(block(b)); } chunk.clear(); } };
-    // tables, task items and images are handled here; the rest goes through the shared Markdown reader
     while i < lines.len() {
         let t = lines[i].trim();
         if t.starts_with('|') && lines.get(i + 1).is_some_and(|n| n.trim().starts_with('|') && n.contains("---")) {

@@ -1,4 +1,3 @@
-//! One brush: name, settings and its three pictures, saved as a small zip (`.kbrush`).
 use super::settings::{find, Vals};
 use super::tips::{resolve, Mask, Pic};
 use serde::{Deserialize, Serialize};
@@ -18,7 +17,6 @@ pub fn new_uuid() -> String {
 }
 
 impl Brush {
-    /// The value this app sees: its own setting, or the default where the app has no such setting.
     pub fn num(&self, app: u8, id: &str) -> f32 { if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) } }
     pub fn on(&self, app: u8, id: &str) -> bool { self.num(app, id) >= 0.5 }
     pub fn pick(&self, app: u8, id: &str) -> usize { self.num(app, id).max(0.0) as usize }
@@ -26,7 +24,6 @@ impl Brush {
         if find(id).is_some_and(|s| s.apps & app != 0) { let mut d = self.vals.dynm(id); d.src &= super::settings::SOURCES.iter().filter(|s| s.3 & app != 0).fold(0, |m, s| m | s.0); d } else { Vals::default().dynm(id) }
     }
     pub fn mask(&self, slot: u8) -> Mask { resolve(&self.pics[slot as usize], slot) }
-    /// The tip as a picture for apps that only take pictures: a "Round" tip is drawn from its hardness.
     pub fn tip_picture(&self) -> Mask {
         if self.vals.pick("tip_kind") != 1 { return self.mask(0); }
         let n = 128; let hard = self.vals.num("hardness") / 100.0;
@@ -49,7 +46,6 @@ impl Brush {
     }
 }
 
-/// Ready-made brushes to start from.
 pub fn preset(name: &str) -> Brush {
     let mut b = Brush { name: name.into(), ..Brush::default() }; let v = &mut b.vals;
     let dynp = |src, min| super::settings::Dyn { src, min, ..Default::default() };

@@ -1,31 +1,19 @@
-//! Stepped visibility keys, switch folders and drive controls ("drivers", like Live2D parameters).
-//!
-//! * `Track::vis` / `Track::sw` hold stepped keys (visibility 0/1, switch state index); sampled with hold semantics, no key before the first one = the base value.
-//! * A **switch folder** is a group whose children are alternatives; `Switch::states` lists the children (stable state indices) and exactly one is shown.
-//! * A **drive** is a named 1D slider or 2D handle. Its **bindings** map the drive value onto properties (additive deltas for numbers, absolute values for
-//!   switch index / visibility) through a grid of key positions (`kx` x `ky`, bilinear blending). `eval_pose` / `deform_local` apply them after animation
-//!   sampling, so every preview and export sees them. Drive values are animatable through `Anim::params` (`drv<id>` and `drv<id>y`).
 use super::*;
 use crate::doc::{Doc, Id, Kind};
 use serde::{Deserialize, Serialize};
 use std::{cell::Cell, collections::HashMap};
 
 thread_local! { static SKIP: Cell<Option<u32>> = const { Cell::new(None) }; }
-/// While authoring a drive its own bindings are left out of the pose (so the viewport shows the neutral pose plus the user's edits).
 pub fn set_skip(d: Option<u32>) { SKIP.with(|s| s.set(d)); }
 pub fn skipped() -> Option<u32> { SKIP.with(|s| s.get()) }
 
-// ---------------------------------------------------------------- stepped keys
-/// Hold-last sampling; None before the first key (the caller then uses the base value).
 pub fn step_value(keys: &[Key], t: f32) -> Option<f32> {
     if keys.is_empty() || t < keys[0].t - 1e-5 { return None; }
     let mut v = keys[0].v; for k in keys { if k.t <= t + 1e-5 { v = k.v } else { break } } Some(v)
 }
 pub fn set_step_key(keys: &mut Vec<Key>, t: f32, v: f32) { set_key(keys, t, v); if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.e = Ease::Step; } }
-/// Name of the animation parameter track holding a drive's value (`axis` 0 = X / the single value, 1 = Y).
 pub fn param_name(id: u32, axis: usize) -> String { if axis == 0 { format!("drv{id}") } else { format!("drv{id}y") } }
 
-// ---------------------------------------------------------------- data
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Switch { #[serde(default)] pub states: Vec<usize>, #[serde(default)] pub active: usize }
 
@@ -35,7 +23,6 @@ pub enum Interp { #[default] Linear, Bezier }
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 pub enum Prop { Node { id: usize, ch: Chan }, Bone { id: u32, ch: Chan }, Switch(usize), Visible(usize), Ffd(usize), Fx { node: usize, fx: u32, key: String }, Liquid { node: usize, key: String }, Effect(String) }
 impl Prop {
-    /// switch index and visibility are absolute (nearest key wins); everything else is an additive delta
     pub fn discrete(&self) -> bool { matches!(self, Prop::Switch(_) | Prop::Visible(_)) }
     pub fn node(&self) -> Option<usize> { match self { Prop::Node { id, .. } | Prop::Switch(id) | Prop::Visible(id) | Prop::Ffd(id) | Prop::Fx { node: id, .. } | Prop::Liquid { node: id, .. } => Some(*id), _ => None } }
     pub fn label(&self, d: &Doc) -> String {
@@ -47,7 +34,6 @@ impl Prop {
         }
     }
 }
-/// One keyform: the value (1 float for scalars, `2 * vertices` for mesh deform) at grid cell (`i`, `j`).
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Pt { pub i: usize, pub j: usize, pub v: Vec<f32> }
 #[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
@@ -57,9 +43,7 @@ pub struct Binding { pub prop: Prop, #[serde(default)] pub interp: Interp, #[ser
 #[serde(default)]
 pub struct Drive {
     pub id: u32, pub name: String, pub two_d: bool, pub min: [f32; 2], pub max: [f32; 2], pub def: [f32; 2], pub value: [f32; 2],
-    /// key positions along X (and Y for 2D drives), ascending
     pub kx: Vec<f32>, pub ky: Vec<f32>, pub binds: Vec<Binding>,
-    /// on-canvas handle: world position (an offset from the anchor layer's origin when `anchor` is set), half size in world px
     pub anchor: Option<usize>, pub pos: [f32; 2], pub on_canvas: bool, pub size: f32,
 }
 impl Default for Drive { fn default() -> Self { Drive { id: 0, name: "Drive".into(), two_d: false, min: [0.0; 2], max: [1.0; 2], def: [0.0; 2], value: [0.0; 2], kx: vec![0.0, 1.0], ky: vec![0.0], binds: vec![], anchor: None, pos: [0.0; 2], on_canvas: false, size: 90.0 } } }
@@ -67,7 +51,6 @@ impl Default for Drive { fn default() -> Self { Drive { id: 0, name: "Drive".int
 #[derive(Clone, Default, Serialize, Deserialize, Debug, PartialEq)]
 pub struct RigX { #[serde(default)] pub drives: Vec<Drive>, #[serde(default)] pub switches: HashMap<usize, Switch>, #[serde(default)] pub next_id: u32 }
 
-/// bracketing key positions and the blend factor (clamped at both ends)
 pub fn bracket(keys: &[f32], v: f32) -> (usize, usize, f32) {
     let n = keys.len(); if n <= 1 { return (0, 0, 0.0); }
     if v <= keys[0] { return (0, 0, 0.0); } if v >= keys[n - 1] { return (n - 1, n - 1, 0.0); }
@@ -81,23 +64,18 @@ impl Drive {
         d.kx = vec![min, def, max]; d.kx.dedup_by(|a, b| (*a - *b).abs() < 1e-6); d.ky = if two_d { d.kx.clone() } else { vec![0.0] }; d
     }
     pub fn clamp(&self, v: [f32; 2]) -> [f32; 2] { [v[0].clamp(self.min[0].min(self.max[0]), self.min[0].max(self.max[0])), v[1].clamp(self.min[1].min(self.max[1]), self.min[1].max(self.max[1]))] }
-    /// value of the drive at `t` (animation parameter tracks override the stored base value)
     pub fn value_at(&self, anim: Option<&Anim>, t: f32) -> [f32; 2] {
         let mut v = self.value;
         if let Some(a) = anim { for ax in 0..2 { if let Some(k) = a.params.get(&param_name(self.id, ax)).filter(|k| !k.is_empty()) { v[ax] = sample_keys(k, t, v[ax]); } } }
         self.clamp(v)
     }
-    /// 0..1 position of a value along an axis
     pub fn norm(&self, v: f32, ax: usize) -> f32 { ((v - self.min[ax]) / (self.max[ax] - self.min[ax]).abs().max(1e-9) * (self.max[ax] - self.min[ax]).signum()).clamp(0.0, 1.0) }
     pub fn denorm(&self, n: f32, ax: usize) -> f32 { self.min[ax] + (self.max[ax] - self.min[ax]) * n }
-    /// grid cell nearest to a value
     pub fn nearest_cell(&self, v: [f32; 2]) -> (usize, usize) {
         let near = |keys: &[f32], x: f32| keys.iter().enumerate().min_by(|a, b| (a.1 - x).abs().partial_cmp(&(b.1 - x).abs()).unwrap()).map_or(0, |(i, _)| i);
         (near(&self.kx, v[0]), if self.two_d { near(&self.ky, v[1]) } else { 0 })
     }
-    /// is the value on a key position (within a hair)?
     pub fn on_key(&self, v: [f32; 2]) -> bool { let (i, j) = self.nearest_cell(v); (self.kx[i] - v[0]).abs() < 1e-4 && (!self.two_d || (self.ky[j] - v[1]).abs() < 1e-4) }
-    /// insert a key position (keeping every binding's cell indices valid); returns its index
     pub fn add_key_pos(&mut self, ax: usize, v: f32) -> usize {
         let keys = if ax == 0 { &mut self.kx } else { &mut self.ky };
         if let Some(i) = keys.iter().position(|k| (*k - v).abs() < 1e-4) { return i; }
@@ -113,14 +91,12 @@ impl Drive {
         if let Some(i) = self.binds.iter().position(|b| &b.prop == prop) { return &mut self.binds[i]; }
         self.binds.push(Binding { prop: prop.clone(), interp: Interp::Linear, pts: vec![] }); self.binds.last_mut().unwrap()
     }
-    /// world position of the on-canvas handle centre
     pub fn handle_world(&self, doc: &Doc, pose: &Pose) -> V2 { match self.anchor.filter(|a| *a < pose.nodes.len() && *a < doc.nodes.len()) { Some(a) => { let w = &pose.nodes[a].world; [w[4] + self.pos[0], w[5] + self.pos[1]] } None => self.pos } }
 }
 impl Binding {
     pub fn pt(&self, i: usize, j: usize) -> Option<&Pt> { self.pts.iter().find(|p| p.i == i && p.j == j) }
     pub fn set_pt(&mut self, i: usize, j: usize, v: Vec<f32>) { if let Some(p) = self.pts.iter_mut().find(|p| p.i == i && p.j == j) { p.v = v; } else { self.pts.push(Pt { i, j, v }); self.pts.sort_by_key(|p| (p.j, p.i)); } }
     pub fn del_pt(&mut self, i: usize, j: usize) { self.pts.retain(|p| !(p.i == i && p.j == j)); }
-    /// Blend the keyforms at drive value (x, y). None = no keyform contributes (discrete props leave the animated value alone).
     pub fn eval(&self, d: &Drive, x: f32, y: f32) -> Option<Vec<f32>> {
         let (i0, i1, u) = bracket(&d.kx, x); let (j0, j1, v) = if d.two_d { bracket(&d.ky, y) } else { (0, 0, 0.0) };
         let (u, v) = (shape(self.interp, u), shape(self.interp, v));
@@ -136,7 +112,6 @@ impl Binding {
     }
 }
 
-// ---------------------------------------------------------------- evaluation
 #[derive(Default, Debug)]
 pub struct DriveEval {
     node: HashMap<(usize, u8), f32>, bone: HashMap<(u32, u8), f32>, pub vis: HashMap<usize, bool>, pub sw: HashMap<usize, usize>,
@@ -152,7 +127,6 @@ impl DriveEval {
             if key == "amount" { o.amount += dv; } else { let cur = o.param(key); o.p.insert(key.clone(), cur + dv); } }
         out
     }
-    /// apply liquid parameter deltas to a copy; false when nothing applies to this layer
     pub fn liquid_mod(&self, node: usize, lq: &mut crate::tabs::rig2d::liquid::Liquid) -> bool {
         let mut any = false;
         for ((n, key), dv) in &self.liquid { if *n != node { continue; } any = true;
@@ -170,7 +144,6 @@ impl RigX {
     pub fn drive(&self, id: u32) -> Option<&Drive> { self.drives.iter().find(|d| d.id == id) }
     pub fn drive_mut(&mut self, id: u32) -> Option<&mut Drive> { self.drives.iter_mut().find(|d| d.id == id) }
     pub fn new_id(&mut self) -> u32 { let m = self.drives.iter().map(|d| d.id).max().unwrap_or(0); self.next_id = self.next_id.max(m) + 1; self.next_id }
-    /// Evaluate every binding whose property passes `want`.
     pub fn eval(&self, anim: Option<&Anim>, t: f32, want: &dyn Fn(&Prop) -> bool) -> DriveEval {
         let mut e = DriveEval::default(); let skip = skipped();
         for d in &self.drives {
@@ -186,14 +159,12 @@ impl RigX {
         }
         e
     }
-    /// does any drive binding touch this bone / node (for exporters deciding what to bake)?
     pub fn touches_bone(&self, id: u32) -> bool { self.drives.iter().any(|d| d.binds.iter().any(|b| matches!(&b.prop, Prop::Bone { id: i, .. } if *i == id))) }
     pub fn touches_node(&self, id: usize) -> bool { self.drives.iter().any(|d| d.binds.iter().any(|b| b.prop.node() == Some(id))) }
     pub fn touches_deform(&self, id: usize) -> bool { self.drives.iter().any(|d| d.binds.iter().any(|b| matches!(&b.prop, Prop::Ffd(i) | Prop::Fx { node: i, .. } if *i == id))) }
 }
 
 impl Doc {
-    /// Drive effects at (`anim`, `t`). The rest pose (no animation, t == 0) is always the undriven setup pose (bind poses, pivots, exporters rely on it).
     pub fn drive_eval(&self, anim: Option<&Anim>, t: f32) -> DriveEval {
         if self.ext.rigx.drives.is_empty() || (anim.is_none() && t == 0.0) { return DriveEval::default(); }
         self.ext.rigx.eval(anim, t, &|_| true)
@@ -202,7 +173,6 @@ impl Doc {
         if self.ext.rigx.drives.is_empty() || (anim.is_none() && t == 0.0) { return DriveEval::default(); }
         self.ext.rigx.eval(anim, t, &|p| p.node() == Some(id) && !matches!(p, Prop::Node { .. } | Prop::Switch(_) | Prop::Visible(_)))
     }
-    /// A copy of `anim` whose Screen FX parameter tracks hold the drive-adjusted values for time `t` (None when no drive binds an effect parameter).
     pub fn drive_effect_anim(&self, anim: &Anim, t: f32) -> Option<Anim> {
         if self.ext.rigx.drives.is_empty() { return None; }
         let e = self.ext.rigx.eval(Some(anim), t, &|p| matches!(p, Prop::Effect(_))); if e.effect.is_empty() { return None; }
@@ -210,13 +180,11 @@ impl Doc {
         for (name, dv) in &e.effect { let base = anim.params.get(name).filter(|k| !k.is_empty()).map(|k| sample_keys(k, t, 0.0)).or_else(|| self.effect_base(name)).unwrap_or(0.0); a.params.insert(name.clone(), vec![Key::new(t, base + dv, Ease::Linear)]); }
         Some(a)
     }
-    /// stored value of a Screen FX parameter named `fx<node>.<uid>:<key>`
     pub fn effect_base(&self, name: &str) -> Option<f32> {
         let rest = name.strip_prefix("fx")?; let (node, rest) = rest.split_once('.')?; let (uid, key) = rest.split_once(':')?; let (node, uid): (usize, u32) = (node.parse().ok()?, uid.parse().ok()?);
         let stack = self.fx.effect_layers.get(&node).map(|e| &e.stack).or_else(|| self.fx.layer_stacks.get(&node))?; let it = stack.items.iter().find(|i| i.uid == uid)?;
         Some(match key { "amount" => it.amount, "lx" => it.light_pos()[0], "ly" => it.light_pos()[1], k => it.param(k) })
     }
-    // ---- visibility / switches
     pub fn own_hidden(&self, id: Id, anim: Option<&Anim>, t: f32, drv: &DriveEval) -> bool {
         let mut hidden = self.nodes[id].hidden;
         if let Some(v) = anim.and_then(|a| a.nodes.get(&id)).and_then(|tr| step_value(&tr.vis, t)) { hidden = v < 0.5; }
@@ -224,34 +192,28 @@ impl Doc {
         hidden
     }
     pub fn is_switch(&self, id: Id) -> bool { self.ext.rigx.switches.contains_key(&id) }
-    /// state index shown by switch folder `id` (animation key, else the base choice; drives override)
     pub fn switch_active(&self, id: Id, anim: Option<&Anim>, t: f32, drv: &DriveEval) -> usize {
         let Some(sw) = self.ext.rigx.switches.get(&id) else { return 0 }; let mut a = sw.active;
         if let Some(v) = anim.and_then(|an| an.nodes.get(&id)).and_then(|tr| step_value(&tr.sw, t)) { a = v.round().max(0.0) as usize; }
         if let Some(&v) = drv.sw.get(&id) { a = v }
         a.min(sw.states.len().saturating_sub(1))
     }
-    /// is `id` an inactive option of its parent switch folder?
     pub fn switch_hides(&self, id: Id, anim: Option<&Anim>, t: f32, drv: &DriveEval) -> bool {
         let Some(p) = self.nodes[id].parent else { return false }; let Some(sw) = self.ext.rigx.switches.get(&p) else { return false };
         sw.states.get(self.switch_active(p, anim, t, drv)).copied() != Some(id)
     }
-    /// the node id shown by the switch at (`anim`, `t`)
     pub fn switch_shown(&self, id: Id, anim: Option<&Anim>, t: f32) -> Option<Id> { let d = self.drive_eval(anim, t); self.ext.rigx.switches.get(&id)?.states.get(self.switch_active(id, anim, t, &d)).copied() }
-    /// Turn a group into a switch folder: every child becomes an option, the first one is active.
     pub fn make_switch(&mut self, id: Id) -> bool {
         if !matches!(self.nodes.get(id).map(|n| &n.kind), Some(Kind::Group { .. })) || self.is_switch(id) { return false; }
         self.ext.rigx.switches.insert(id, Switch { states: self.children(id).to_vec(), active: 0 }); true
     }
     pub fn unmake_switch(&mut self, id: Id) { self.ext.rigx.switches.remove(&id); for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { t.sw.clear(); } } for d in &mut self.ext.rigx.drives { d.binds.retain(|b| b.prop != Prop::Switch(id)); } }
-    /// Re-express switch indices after the option list changed (old order -> new order); options that vanished fall back to 0.
     fn remap_states(&mut self, id: Id, old: &[usize], new: &[usize]) {
         let map = |i: usize| old.get(i).and_then(|n| new.iter().position(|x| x == n)).unwrap_or(0);
         for a in &mut self.anims { if let Some(t) = a.nodes.get_mut(&id) { for k in &mut t.sw { k.v = map(k.v.round().max(0.0) as usize) as f32; } } }
         for d in &mut self.ext.rigx.drives { for b in &mut d.binds { if b.prop == Prop::Switch(id) { for p in &mut b.pts { if let Some(v) = p.v.first_mut() { *v = map(v.round().max(0.0) as usize) as f32; } } } } }
         if let Some(sw) = self.ext.rigx.switches.get_mut(&id) { sw.active = map(sw.active).min(new.len().saturating_sub(1)); }
     }
-    /// Reconcile every switch's option list with its group's children. True when something changed.
     pub fn sync_switches(&mut self) -> bool {
         let mut changed = false;
         for id in self.ext.rigx.switches.keys().copied().collect::<Vec<_>>() {
@@ -263,7 +225,6 @@ impl Doc {
         }
         changed
     }
-    /// reorder an option (state list only; keys follow their option)
     pub fn move_state(&mut self, id: Id, from: usize, to: usize) {
         let Some(sw) = self.ext.rigx.switches.get(&id) else { return }; if from >= sw.states.len() || to >= sw.states.len() || from == to { return; }
         let old = sw.states.clone(); let mut new = old.clone(); let x = new.remove(from); new.insert(to, x); self.remap_states(id, &old, &new);
@@ -272,7 +233,6 @@ impl Doc {
 }
 
 impl crate::tabs::rig2d::ext::Ext {
-    /// `prepare_liquid` with drive-adjusted liquid parameters
     pub fn prepare_liquid_driven(&self, l: &crate::doc::LayerData, id: usize, with_fx: bool, t: f32, drv: &DriveEval) {
         let Some(lq) = self.liquids.get(&id) else { return }; if self.frozen.load(std::sync::atomic::Ordering::Relaxed) { return; }
         let Some(p) = crate::gpu::procs::get() else { return }; if !crate::gpu::procs::is_target(&l.color) { return; }
@@ -280,13 +240,10 @@ impl crate::tabs::rig2d::ext::Ext {
     }
 }
 
-// ---------------------------------------------------------------- authoring: neutral snapshot, deltas
-/// Everything a drive binding can touch, captured in the neutral pose; `deltas` compares the current document against it.
 pub struct Neutral {
     xf: Vec<(Xf, bool)>, bones: Vec<Bone>, sw: HashMap<usize, usize>, off: HashMap<usize, Vec<f32>>, fx: HashMap<usize, Vec<Fx>>, fxdoc: crate::screenfx::rigdoc::FxDoc,
     liquids: HashMap<usize, crate::tabs::rig2d::liquid::Liquid>,
 }
-/// restrict `deltas` to one node or bone
 #[derive(Clone, Copy, Debug)]
 pub enum Only { Node(usize), Bone(u32) }
 fn full_off(l: &crate::doc::LayerData, n: usize) -> Vec<f32> { if l.mesh.off.len() == n * 2 { l.mesh.off.clone() } else { vec![0.0; n * 2] } }
@@ -296,7 +253,6 @@ impl Neutral {
         for (i, n) in d.nodes.iter().enumerate() { if let Kind::Layer(l) = &n.kind { off.insert(i, full_off(l, l.mesh.n_verts())); if !l.fx.is_empty() { fx.insert(i, l.fx.clone()); } } }
         Neutral { xf: d.nodes.iter().map(|n| (n.xf, n.hidden)).collect(), bones: d.bones.clone(), sw: d.ext.rigx.switches.iter().map(|(k, s)| (*k, s.active)).collect(), off, fx, fxdoc: d.fx.clone(), liquids: d.ext.liquids.clone() }
     }
-    /// put the document's base state back to the neutral pose
     pub fn restore(&self, d: &mut Doc) {
         for (i, (xf, h)) in self.xf.iter().enumerate() { if let Some(n) = d.nodes.get_mut(i) { n.xf = *xf; n.hidden = *h; } }
         for b in &self.bones { if let Some(x) = d.bones.iter_mut().find(|x| x.id == b.id) { x.x = b.x; x.y = b.y; x.rot = b.rot; x.sx = b.sx; x.sy = b.sy; } }
@@ -305,7 +261,6 @@ impl Neutral {
         for (i, f) in &self.fx { if let Some(l) = d.layer_mut(*i) { l.fx = f.clone(); } }
         d.fx = self.fxdoc.clone(); for (k, l) in &self.liquids { if let Some(x) = d.ext.liquids.get_mut(k) { *x = l.clone(); } }
     }
-    /// differences between the document's base state and the neutral pose, as (property, value) where the value is a delta (absolute for switch / visibility)
     pub fn deltas(&self, d: &Doc, only: Option<Only>) -> Vec<(Prop, Vec<f32>)> {
         let mut out: Vec<(Prop, Vec<f32>)> = vec![]; const EPS: f32 = 1e-4;
         let node_ok = |i: usize| match only { None => true, Some(Only::Node(n)) => n == i, Some(Only::Bone(_)) => false };
@@ -323,7 +278,6 @@ impl Neutral {
                 if let Some(def) = fx_def(&f.ty) { for p in def.params { let dv = f.param(p.key) - o.param(p.key); if dv.abs() > EPS { out.push((Prop::Fx { node: i, fx: f.id, key: p.key.into() }, vec![dv])); } } } } }
             if let (Some(a), Some(b)) = (d.ext.liquids.get(&i), self.liquids.get(&i)) { for key in LIQUID_KEYS { let g = |l: &crate::tabs::rig2d::liquid::Liquid| match key { "opacity" => l.opacity, "gloss" => l.gloss, "edge_dark" => l.edge_dark, "thickness" => l.thickness, "thick_var" => l.thick_var, "amount" => l.amount, "viscosity" => l.viscosity, "drip_speed" => l.drip_speed, "gravity" => l.gravity, "sag" => l.sag, _ => l.wobble };
                 let dv = g(a) - g(b); if dv.abs() > EPS { out.push((Prop::Liquid { node: i, key: key.into() }, vec![dv])); } } } }
-        // Screen FX effect parameters
         if only.is_none() {
             let both = |now: &crate::screenfx::stack::FxStack, was: Option<&crate::screenfx::stack::FxStack>, node: usize, out: &mut Vec<(Prop, Vec<f32>)>| { let Some(was) = was else { return };
                 let pre = crate::screenfx::rigdoc::prefix(node);
@@ -336,7 +290,6 @@ impl Neutral {
 }
 
 impl Drive {
-    /// Store `deltas` as keyforms at grid cell (`ci`, `cj`). Bindings in scope that now match the neutral pose lose their keyform there. Returns the number of properties recorded.
     pub fn record(&mut self, ci: usize, cj: usize, deltas: Vec<(Prop, Vec<f32>)>, in_scope: &dyn Fn(&Prop) -> bool) -> usize {
         let n = deltas.len();
         for b in &mut self.binds { if in_scope(&b.prop) && !deltas.iter().any(|(p, _)| p == &b.prop) { b.del_pt(ci, cj); } }
@@ -345,8 +298,6 @@ impl Drive {
     }
 }
 
-// ---------------------------------------------------------------- presets
-/// kind: "Blink", "Mouth open", "Head turn 2D". `target` = the selected layer / group (node id) the skeleton of bindings is built for.
 pub fn preset(doc: &mut Doc, kind: &str, target: Option<usize>) -> u32 {
     let id = doc.ext.rigx.new_id();
     let n_states = |d: &Doc, t: usize| d.ext.rigx.switches.get(&t).map_or(0, |s| s.states.len());
@@ -374,7 +325,6 @@ mod tests {
     use crate::doc::{Node, Kind};
     fn doc() -> Doc {
         let mut d = Doc { width: 100, height: 100, nodes: vec![], roots: vec![], notes: vec![], bones: vec![], anims: vec![], next_id: 100, ext: Default::default(), fx: Default::default() };
-        // 0: switch group with children 1, 2, 3 ; 4: plain group
         let g = |name: &str, parent: Option<usize>, kids: Vec<usize>| Node { name: name.into(), parent, hidden: false, xf: Xf::default(), kind: Kind::Group { children: kids } };
         d.nodes = vec![g("sw", None, vec![1, 2, 3]), g("a", Some(0), vec![]), g("b", Some(0), vec![]), g("c", Some(0), vec![]), g("plain", None, vec![])]; d.roots = vec![0, 4];
         d.bones.push(Bone { id: 1, name: "root".into(), parent: None, x: 0.0, y: 0.0, rot: 0.0, sx: 1.0, sy: 1.0, len: 10.0, phys: Default::default() }); d
@@ -395,16 +345,14 @@ mod tests {
         assert_eq!(shown(&d, None, 0.0), vec![1]); d.ext.rigx.switches.get_mut(&0).unwrap().active = 2; assert_eq!(shown(&d, None, 0.0), vec![3]);
         let mut a = Anim::new(1, "a"); { let t = a.nodes.entry(0).or_default(); set_step_key(&mut t.sw, 0.0, 0.0); set_step_key(&mut t.sw, 1.0, 1.0); } d.anims.push(a);
         let a = d.anims[0].clone(); assert_eq!(shown(&d, Some(&a), 0.5), vec![1]); assert_eq!(shown(&d, Some(&a), 1.2), vec![2]);
-        // reorder: option b moves to the front; the key at 1.0 still shows b
         d.move_state(0, 1, 0); assert_eq!(d.ext.rigx.switches[&0].states, vec![2, 1, 3]); let a = d.anims[0].clone(); assert_eq!(shown(&d, Some(&a), 1.2), vec![2]); assert_eq!(shown(&d, Some(&a), 0.5), vec![1]);
-        // a hidden switch hides its options; a new child is picked up by sync
         d.nodes[0].hidden = true; assert!(shown(&d, None, 0.0).is_empty()); d.nodes[0].hidden = false;
         d.nodes.push(Node { name: "d".into(), parent: Some(0), hidden: false, xf: Xf::default(), kind: Kind::Group { children: vec![] } }); if let Kind::Group { children } = &mut d.nodes[0].kind { children.push(5); }
         assert!(d.sync_switches()); assert_eq!(d.ext.rigx.switches[&0].states, vec![2, 1, 3, 5]); assert!(!d.sync_switches());
     }
     #[test] fn bracket_and_1d_blend_with_missing_neutral() {
         assert_eq!(bracket(&[0.0, 0.5, 1.0], -1.0), (0, 0, 0.0)); assert_eq!(bracket(&[0.0, 0.5, 1.0], 2.0), (2, 2, 0.0)); let (a, b, u) = bracket(&[0.0, 0.5, 1.0], 0.75); assert_eq!((a, b), (1, 2)); assert!((u - 0.5).abs() < 1e-6);
-        let mut dr = Drive::new(1, "m", false, 0.0, 0.0, 1.0); dr.bind_mut(&Prop::Node { id: 4, ch: Chan::X }).set_pt(1, 0, vec![10.0]);   // kx = [0, 1] after dedup of def == min
+        let mut dr = Drive::new(1, "m", false, 0.0, 0.0, 1.0); dr.bind_mut(&Prop::Node { id: 4, ch: Chan::X }).set_pt(1, 0, vec![10.0]);
         assert_eq!(dr.kx, vec![0.0, 1.0]); let b = &dr.binds[0]; assert_eq!(b.eval(&dr, 0.0, 0.0), None); assert!((b.eval(&dr, 0.25, 0.0).unwrap()[0] - 2.5).abs() < 1e-5); assert!((b.eval(&dr, 1.0, 0.0).unwrap()[0] - 10.0).abs() < 1e-5);
         let mut bz = b.clone(); bz.interp = Interp::Bezier; assert!((bz.eval(&dr, 0.5, 0.0).unwrap()[0] - 5.0).abs() < 1e-5); assert!(bz.eval(&dr, 0.25, 0.0).unwrap()[0] < 2.5);
     }
@@ -429,7 +377,6 @@ mod tests {
         let p = d.eval_pose(None, 0.3); assert_eq!(p.nodes[4].xf.x, 15.0); assert!((p.bones[&1].rot - 30.0).abs() < 1e-4); assert!(p.nodes[4].hidden, "visibility binding is absolute");
         let mut a = Anim::new(1, "a"); set_key(&mut a.nodes.entry(4).or_default().x, 0.0, 100.0); d.anims.push(a); let a = d.anims[0].clone();
         assert_eq!(d.eval_pose(Some(&a), 0.5).nodes[4].xf.x, 110.0, "additive on top of keys");
-        // the drive value itself is animatable
         let mut a2 = a.clone(); a2.params.insert(param_name(1, 0), vec![Key::new(0.0, 0.0, Ease::Linear), Key::new(1.0, 1.0, Ease::Linear)]); assert!((d.eval_pose(Some(&a2), 0.5).nodes[4].xf.x - 105.0).abs() < 1e-3);
         set_skip(Some(1)); assert_eq!(d.eval_pose(None, 0.3).nodes[4].xf.x, 5.0); set_skip(None);
     }
@@ -440,7 +387,6 @@ mod tests {
         let one = n.deltas(&d, Some(Only::Node(4))); assert_eq!(one.len(), 1);
         let mut dr = Drive::new(7, "x", false, 0.0, 0.0, 1.0); assert_eq!(dr.record(1, 0, all, &|_| true), 4 + 0); assert_eq!(dr.binds.len(), 4);
         n.restore(&mut d); assert_eq!(d.nodes[4].xf.rot, 0.0); assert!(!d.nodes[1].hidden && d.bones[0].x == 0.0 && d.ext.rigx.switches[&0].active == 0); assert!(n.deltas(&d, None).is_empty());
-        // re-recording a neutral pose at the same cell clears the keyforms
         assert_eq!(dr.record(1, 0, vec![], &|_| true), 0); assert!(dr.binds.is_empty());
         d.ext.rigx.drives.push(dr);
     }

@@ -1,5 +1,3 @@
-// Procedural texture generators. `uv` is the pixel centre in tile space (0..1). Every generator wraps its lattices, so output tiles.
-// Lengths written "in px" in the original (mortar, bars, highlights) are expressed on a 64-unit reference grid (Q = uv*64).
 
 fn hs(x: i32, y: i32, k: i32) -> f32 { return hash4(x, y, k, u.ids.x); }
 fn vn(x: f32, y: f32, px: i32, py: i32, k: i32) -> f32 { return vnoise4(x, y, px, py, k, u.ids.x); }
@@ -38,7 +36,6 @@ fn steps(t: f32, n: f32) -> f32 { if (n > 1.0) { return floor(t * n * 0.9999) / 
 fn fine_n() -> f32 { return min(f32(u.ids.z), 256.0); }
 fn fcell(uv: vec2<f32>) -> vec2<i32> { return vec2<i32>(floor(uv * fine_n())); }
 
-// ---------------------------------------------------------------- noise family
 fn g_clouds(uv: vec2<f32>) -> vec3<f32> { return ramp3(steps(ctr(fbm(uv, PI_(0), PI_(1), P(2), 3, false), P(3), P(4)), P(5))); }
 fn g_marble(uv: vec2<f32>) -> vec3<f32> {
     let n = fbm(uv, PI_(0), PI_(4), 0.55, 8, false);
@@ -128,7 +125,6 @@ fn g_bark(uv: vec2<f32>) -> vec3<f32> {
     return col;
 }
 
-// ---------------------------------------------------------------- foliage (alpha cutouts, drawn on a 64x64 card)
 fn over(acc: vec4<f32>, col: vec3<f32>, a: f32) -> vec4<f32> {
     let ao = a + acc.a * (1.0 - a);
     if (ao <= 0.0) { return acc; }
@@ -249,7 +245,6 @@ fn g_vine(uv: vec2<f32>) -> vec4<f32> {
     return acc;
 }
 
-// ---------------------------------------------------------------- surfaces
 fn g_brick(uv: vec2<f32>) -> vec3<f32> {
     let n0 = PI_(0); let rows = max(2, n0 - (n0 % 2)); let cols = max(1, PI_(1));
     let q = uv * 64.0; let bh = 64.0 / f32(rows); let bw = 64.0 / f32(cols); let mw = P(2);

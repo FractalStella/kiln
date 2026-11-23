@@ -1,15 +1,9 @@
-//! Timeline panel: transport, multi-key selection (click / shift / marquee / Ctrl+A), group move with frame snapping, copy / paste,
-//! time scale, ease, loop keys, and the Dope-sheet <-> Curves switch.
 use super::{keyops::*, *};
 use crate::theme;
 
-/// Drag-and-drop payload of a row in the clip dropdown (reorders clips).
 #[derive(Clone, Copy)] pub struct ClipDrag(pub u32);
 
-/// Rows of the clip dropdown. The list order is the clip order (timeline, exports): drag a clip above / below another to move it.
-/// Returns the clicked clip and a drop (dragged clip, gap 0..=len it was dropped into).
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
-    // tracks the drag by hand (the dropdown is a popup: egui's drag-and-drop payloads are unreliable there)
     let key = egui::Id::unique("rig2d_clip_drag"); let mut held: Option<u32> = ui.data(|d| d.get_temp(key));
     let (mut pick, mut drop) = (None, None); let mut rects = vec![];
     for (id, n) in anims { let sel = cur == Some(*id) || held == Some(*id);
@@ -28,21 +22,16 @@ pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<
     ui.data_mut(|d| match held { Some(h) => { d.insert_temp(key, h); } None => { d.remove::<u32>(key); } });
     (pick, drop)
 }
-/// Where an item at `from` lands when dropped into gap `slot` (0 = before the first, len = after the last).
 pub(super) fn slot_index(from: usize, slot: usize, len: usize) -> usize { if slot > from { slot - 1 } else { slot }.min(len.saturating_sub(1)) }
 
 #[derive(Clone, Debug)]
 pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: bool, base: Vec<KSel> } }
 pub struct Ext {
-    pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32, /** dope sheet zoom (1 = whole clip fits) and the time at its left edge */ pub tzoom: f32, pub tpan: f32,
+    pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32,  pub tzoom: f32, pub tpan: f32,
     pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
-    /// clip waiting for the delete confirmation
     pub del_clip: Option<u32>,
-    /// whole frames picked in the All keys row (every key at these times moves / copies / deletes together, incl. visibility, switch, drive and effect keys)
     pub frames: Vec<i64>,
-    /// extra keys copied with whole frames, and whether the clipboard came from frames (then it pastes onto the same targets)
     pub xclip: Vec<(XRef, f32, Key)>, pub clip_frames: bool,
-    /// the Sounds lane under the dope sheet
     pub sfx_lane: crate::sfx::ui::Lane,
 }
 impl Default for Ext {
@@ -54,7 +43,6 @@ impl Rig2d {
     pub(super) fn tl_targets(&self) -> Vec<Target> { if self.x.tl_all { self.cur_anim().map(all_targets).unwrap_or_default() } else { self.sel_target().into_iter().collect() } }
     pub(super) fn anim_mut(&mut self) -> Option<&mut Anim> { let id = self.anim?; self.doc.as_mut()?.anims.iter_mut().find(|a| a.id == id) }
     fn target_name(&self, t: Target) -> String { let Some(d) = &self.doc else { return String::new() }; match t { Target::Node(i) => d.nodes.get(i).map_or("?".into(), |n| n.name.clone()), Target::Bone(b) => d.bones.iter().find(|x| x.id == b).map_or("?".into(), |x| format!("/{}", x.name)) } }
-    /// run an edit on the current clip with the key selection; commits when `f` returns true
     pub(super) fn edit_keys(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>) -> bool) {
         let mut sel = std::mem::take(&mut self.x.ksel); let ok = self.anim_mut().map_or(false, |a| f(a, &mut sel)); self.x.ksel = sel;
         if ok { bump_rev(); self.commit(); self.dirty = true; self.refresh_pose(); }
@@ -77,13 +65,11 @@ impl Rig2d {
         self.status = if n > 0 { format!("{} keys added ({})", n, if pingpong { "ping-pong loop" } else { "loop first" }) } else { "nothing to loop: select a target with keys (or tick All targets)".into() };
     }
 
-    /// Drop a dragged clip into the gap `slot` of the clip list (0 = before the first clip, len = after the last); one undo step.
     pub(super) fn drop_clip(&mut self, aid: u32, slot: usize) {
         let Some(d) = self.doc.as_mut() else { return }; let Some(from) = d.anims.iter().position(|a| a.id == aid) else { return };
         let to = slot_index(from, slot, d.anims.len()); if to == from { return; }
         let a = d.anims.remove(from); d.anims.insert(to, a); self.commit(); self.status = format!("clip moved to position {}", to + 1);
     }
-    /// Clip menu: new / duplicate / rename / delete (delete asks first).
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
         if ui.button("New clip").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } ui.close(); }
         if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } ui.close(); }
@@ -92,7 +78,6 @@ impl Rig2d {
             if done { self.commit(); }
             ui.separator(); if ui.button("Delete clip…").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
     }
-    /// Key operations on the selected keys (Keys menu and right-click on the dope sheet).
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len(); ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::BONE3));
         if ui.button("Select all  (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); ui.close(); }
@@ -114,7 +99,6 @@ impl Rig2d {
         if ui.button("Loop: repeat the first key").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); ui.close(); }
         ui.checkbox(&mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
     }
-    /// Every key (all bones and layers) at the playhead's frame.
     pub(super) fn select_frame(&mut self) { let Some(a) = self.cur_anim() else { return }; let t = tq((self.t * a.fps).round() / a.fps);
         let g = key_groups(select_all(a, &all_targets(a)), &extra_times(a)).into_iter().find(|(x, _)| (*x - t).abs() < 5);
         let Some((ft, g)) = g else { self.status = "No keys at the playhead".into(); return }; self.status = format!("{} keys selected at {:.2} s", g.len(), self.t); self.x.ksel = g; self.x.frames = vec![ft]; }
@@ -175,13 +159,11 @@ impl Rig2d {
 
     fn dope(&mut self, ui: &mut egui::Ui) {
         let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet - switch to Animate (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
-        // rows
         struct Row { label: String, target: Target, ch: Option<Chan>, head: bool, fx: Option<String> }
         let mut rows: Vec<Row> = vec![];
         if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true, fx: None });
             let tr = track_of(&a, tg).unwrap(); for c in Chan::ALL { if !tr.chan(c).is_empty() { rows.push(Row { label: format!("  {}", c.label()), target: tg, ch: Some(c), head: false, fx: None }); } } if !tr.ffd.is_empty() { rows.push(Row { label: "  Deform".into(), target: tg, ch: None, head: false, fx: None }); } } }
         else if let Some(tg) = self.sel_target() { let chans: &[Chan] = if matches!(tg, Target::Bone(_)) { &Chan::ALL[..5] } else { &Chan::ALL }; for c in chans { rows.push(Row { label: if *c == Chan::Sx && matches!(tg, Target::Node(i) if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&i))) { "Zoom (1/ScaleX)".into() } else { c.label().into() }, target: tg, ch: Some(*c), head: false, fx: None }); } if matches!(tg, Target::Node(_)) { rows.push(Row { label: "Deform".into(), target: tg, ch: None, head: false, fx: None }); } }
-        // extra rows: stepped visibility / switch keys and drive values (see visib.rs)
         let nreal = rows.len(); let xr = self.xrows(&a); for x in &xr { rows.push(Row { label: x.label.clone(), target: Target::Node(usize::MAX), ch: None, head: false, fx: None }); }
         let fxr = fx_tracks::rows(self); let has_fx = !fxr.is_empty();
         rows.extend(fxr.into_iter().map(|r| Row { label: r.label, target: Target::Node(usize::MAX), ch: None, head: r.name.is_none(), fx: r.name }));
@@ -189,7 +171,6 @@ impl Rig2d {
         let rect = resp.rect; painter.rect_filled(rect, 0.0, theme::INK1); resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx { 190.0 } else if self.x.tl_all { 130.0 } else { 62.0 }; let (x0, ruler, row_h) = (rect.min.x + lw, 20.0, 18.0); let span = (rect.width() - lw - 14.0).max(20.0); let fit = (span / a.length.max(0.1)).max(10.0);
         let lane_h = crate::sfx::ui::LANE_H; let vis = ((rect.height() - ruler - row_h - lane_h - 38.0) / row_h).floor().max(1.0) as usize; let max_scroll = rows.len().saturating_sub(vis) as f32;
-        // wheel: zoom the time axis around the mouse (Ctrl+wheel / pinch too); Shift+wheel or sideways scrolling pans; over the row names it scrolls rows
         if resp.hovered() { let (d, z, mp) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
             if let Some(m) = mp {
                 if m.x < x0 { if d.y != 0.0 && max_scroll > 0.0 { self.x.tl_scroll = (self.x.tl_scroll - d.y / row_h / 2.0).clamp(0.0, max_scroll); } }
@@ -202,7 +183,6 @@ impl Rig2d {
         let pps = fit * self.x.tzoom; self.x.tpan = self.x.tpan.clamp(0.0, (a.length - span / pps).max(0.0)); let tpan = self.x.tpan;
         let t2x = |t: f32| x0 + (t - tpan) * pps; let x2t = |x: f32| ((x - x0) / pps + tpan).clamp(0.0, a.length);
         self.x.tl_scroll = self.x.tl_scroll.clamp(0.0, max_scroll);
-        // themed scrollbars (time along the bottom, rows on the right) with arrow buttons, and zoom buttons under the row names
         { let hb = Rect::from_min_max(pos2(x0, rect.max.y - lane_h - 11.0), pos2(rect.max.x - 14.0, rect.max.y - lane_h - 1.0));
           let mut tp = self.x.tpan; if theme::scrollbar(ui, "rig_tl_h", hb, false, &mut tp, span / pps, a.length) { self.x.tpan = tp; }
           if max_scroll > 0.0 { let vb = Rect::from_min_max(pos2(rect.max.x - 12.0, rect.min.y + ruler + row_h), pos2(rect.max.x - 2.0, rect.max.y - lane_h - 13.0)); let mut ts = self.x.tl_scroll; if theme::scrollbar(ui, "rig_tl_v", vb, true, &mut ts, vis as f32, rows.len() as f32) { self.x.tl_scroll = ts; } }
@@ -211,17 +191,14 @@ impl Rig2d {
             let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
             if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if zr.width() > 86.0 && ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
             if let Some(z) = z { self.x.tzoom = z.clamp(0.2, 80.0); let np = fit * self.x.tzoom; self.x.tpan = (mid - span / np * 0.5).max(0.0); } }); } }
-        let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));   // keys, ruler and playhead never cover the row names
+        let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));
         let first = self.x.tl_scroll.round() as usize;
-        // ruler step: the finest one whose labels still have room (about 44 px each)
         let step = [0.1f32, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 44.0).unwrap_or(120.0);
         let mut t = (tpan / step).floor() * step; while t <= a.length + 1e-4 { let x = t2x(t); if x > rect.max.x { break; } kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE)); kp.text(pos2(x + 3.0, rect.min.y + 9.0), egui::Align2::LEFT_CENTER, if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") }, egui::FontId::proportional(10.0), theme::BONE3); t += step; }
-        // frame ticks when zoomed in
         if pps / a.fps > 5.0 { for f in (tpan * a.fps) as usize..=(a.length * a.fps) as usize { let x = t2x(f as f32 / a.fps); if x > rect.max.x { break; } kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3)); } }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![]; let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![]; let mut xkeys_px: Vec<(Pos2, visib::XSel)> = vec![]; let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
-        // summary diamonds: one per time, standing for every key at that time (pinned "All keys" row; target header rows with All targets)
         let mut grp_px: Vec<(Pos2, i64, Vec<KSel>, bool)> = vec![];
         let frames = self.x.frames.clone();
         let draw_grp = |y: f32, g: Vec<(i64, Vec<KSel>)>, master: bool, out: &mut Vec<(Pos2, i64, Vec<KSel>, bool)>| { for (t, ks) in g { let p = pos2(t2x(t as f32 / 1e4), y + row_h / 2.0); let on = ks.iter().filter(|k| sel_set.contains(k)).count();
@@ -234,7 +211,6 @@ impl Rig2d {
         for (r, row) in rows.iter().enumerate().skip(first) {
             let y = rect.min.y + ruler + row_h + (r - first) as f32 * row_h; if y + row_h > rect.max.y - lane_h - 37.0 { break; }
             painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, if row.head { theme::INK3 } else if r % 2 == 1 { theme::INK1 } else { theme::INK2 });
-            // a folding header starts with \u{2} (open) or \u{3} (closed): drawn as the shared chevron
             let fold = row.label.chars().next().filter(|c| *c == '\u{2}' || *c == '\u{3}');
             if let Some(c) = fold { theme::glyph(&painter, if c == '\u{2}' { "down" } else { "right" }, pos2(rect.min.x + 12.0, y + row_h / 2.0), theme::EMBER_HI); }
             painter.text(pos2(rect.min.x + if fold.is_some() { 22.0 } else { 6.0 }, y + row_h / 2.0), egui::Align2::LEFT_CENTER, row.label.trim_start_matches(['\u{2}', '\u{3}']), egui::FontId::proportional(10.0), if row.head { theme::EMBER_HI } else { theme::BONE2 });
@@ -250,7 +226,6 @@ impl Rig2d {
         }
         let px = t2x(self.t);
         if self.mode == Mode::Setup {
-            // Setup: the timeline is read-only and teal-washed; any click explains why and offers Animate
             painter.rect_filled(rect, 0.0, theme::TEAL.gamma_multiply(0.08)); kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::BONE3.gamma_multiply(0.5)));
             painter.text(rect.center(), egui::Align2::CENTER_CENTER, "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate", egui::FontId::proportional(13.0), theme::TEAL);
             if resp.clicked() || resp.drag_started() { self.playhead_locked(); }
@@ -276,7 +251,6 @@ impl Rig2d {
             TlDrag::Scrub => { self.t = snap(x2t(p.x)); self.dirty = true; self.refresh_pose(); }
             TlDrag::Move { anchor } => { let want = snap(x2t(p.x)); let dt = want - anchor; if dt.abs() > 1e-5 { let mut applied = 0.0; let mut fr = std::mem::take(&mut self.x.frames);
                 self.edit_keys_quiet(|a, sel| { if fr.is_empty() { applied = move_keys(a, sel, dt); } else {
-                    // whole frames: clamp once over frames + keys so every list shifts by the same amount
                     let mn = fr.iter().chain(sel.iter().map(|k| &k.t)).copied().min().unwrap_or(0); let mx = fr.iter().chain(sel.iter().map(|k| &k.t)).copied().max().unwrap_or(0);
                     let dq = tq(dt).max(-mn).min(tq(a.length) - mx); if dq != 0 { move_keys(a, sel, dq as f32 / 10000.0); shift_extras(a, &fr, dq); for f in &mut fr { *f += dq; } } applied = dq as f32 / 10000.0; } });
                 self.x.frames = fr; self.x.tl_drag = TlDrag::Move { anchor: anchor + applied }; self.t = (anchor + applied).max(0.0); self.dirty = true; self.refresh_pose(); } }
@@ -296,12 +270,10 @@ impl Rig2d {
             else { if !shift { self.x.ksel.clear(); self.x.frames.clear(); } self.t = snap(x2t(p.x)); }
             self.dirty = true; self.refresh_pose(); } }
         if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }
-        // Sounds lane along the bottom (same time axis)
         let lane = Rect::from_min_max(pos2(rect.min.x, rect.max.y - lane_h), rect.max); let mut evs = a.sfx.clone();
         let o = crate::sfx::ui::lane(ui, lane, &t2x, &x2t, a.length, a.fps, &mut evs, &mut self.x.sfx_lane);
         if o.changed { if let Some(an) = self.anim_mut() { an.sfx = evs; } self.dirty = true; } if o.commit { self.commit(); }
     }
-    /// like `edit_keys` but without committing (used while dragging)
     pub(super) fn edit_keys_quiet(&mut self, f: impl FnOnce(&mut Anim, &mut Vec<KSel>)) { let mut sel = std::mem::take(&mut self.x.ksel); if let Some(a) = self.anim_mut() { f(a, &mut sel); } self.x.ksel = sel; bump_rev(); }
 }
 
@@ -311,7 +283,6 @@ mod clip_order_tests {
     #[test] fn slot_math() {
         assert_eq!(slot_index(0, 3, 3), 2); assert_eq!(slot_index(2, 0, 3), 0); assert_eq!(slot_index(1, 1, 3), 1); assert_eq!(slot_index(1, 2, 3), 1); assert_eq!(slot_index(0, 2, 3), 1);
     }
-    /// Drag the first clip of an open dropdown below the third one in a real (windowless) egui context.
     #[test] fn drag_in_dropdown() {
         let ctx = egui::Context::default(); let anims: Vec<(u32, String)> = vec![(1, "one".into()), (2, "two".into()), (3, "three".into())];
         let mut rows: Vec<egui::Rect> = vec![]; let mut got = None; let mut t = 0.0;
@@ -321,7 +292,6 @@ mod clip_order_tests {
                 rows.clear(); rows.push(ui.min_rect()); }); }); };
         let mv = |p: egui::Pos2| egui::Event::PointerMoved(p);
         let btn = |p: egui::Pos2, pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
-        // open the dropdown by clicking its button
         frame(vec![], &mut rows, &mut got); frame(vec![mv(egui::pos2(30.0, 12.0)), btn(egui::pos2(30.0, 12.0), true)], &mut rows, &mut got); frame(vec![btn(egui::pos2(30.0, 12.0), false)], &mut rows, &mut got); frame(vec![], &mut rows, &mut got);
         let list = *rows.first().expect("dropdown opened"); let row_h = list.height() / 3.0;
         let a = egui::pos2(list.center().x, list.min.y + row_h * 0.5); let b = egui::pos2(list.center().x, list.min.y + row_h * 2.8);

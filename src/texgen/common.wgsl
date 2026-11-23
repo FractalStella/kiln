@@ -1,9 +1,8 @@
-// Shared WGSL prelude for the texture lab (generators, patterns).
 struct U {
-    ids: vec4<u32>,            // seed, kind, width, height
-    f: vec4<f32>,              // unused, unused, unused, unused
-    p: array<vec4<f32>, 6>,    // up to 24 parameters
-    c: array<vec4<f32>, 5>,    // up to 5 colors (0..1)
+    ids: vec4<u32>,
+    f: vec4<f32>,
+    p: array<vec4<f32>, 6>,
+    c: array<vec4<f32>, 5>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -38,7 +37,6 @@ fn hash4(x: i32, y: i32, k: i32, seed: u32) -> f32 {
     h = h ^ (h >> 16u);
     return f32(h) * (1.0 / 4294967296.0);
 }
-// tileable value noise: lattice coordinates wrap with period (px,py)
 fn vnoise4(x: f32, y: f32, px: i32, py: i32, k: i32, seed: u32) -> f32 {
     let xi = floor(x); let yi = floor(y); let fx = x - xi; let fy = y - yi;
     let ux = fx * fx * (3.0 - 2.0 * fx); let uy = fy * fy * (3.0 - 2.0 * fy);

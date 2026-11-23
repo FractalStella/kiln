@@ -1,4 +1,3 @@
-//! Pixel-level GPU tests for time handling: every time-varying template must keep animating (and not degenerate) at t = 0.1, 100.1 and 10000.1.
 use super::tests::test_gpu;
 use super::*;
 use eframe::wgpu;
@@ -8,7 +7,6 @@ fn f16_to_f32(h: u16) -> f32 {
     let v = if e == 0 { (m as f32) * 2f32.powi(-24) } else if e == 31 { if m == 0 { f32::INFINITY } else { f32::NAN } } else { (1.0 + m as f32 / 1024.0) * 2f32.powi(e - 15) };
     if s == 1 { -v } else { v }
 }
-/// Read an Rgba16Float texture back as f32 RGBA.
 pub fn read_fx(g: &crate::gpu::Gpu, tex: &wgpu::Texture) -> Vec<f32> {
     let (w, h) = (tex.width(), tex.height()); let bpr = (w * 8 + 255) / 256 * 256;
     let buf = g.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -22,7 +20,6 @@ pub fn read_fx(g: &crate::gpu::Gpu, tex: &wgpu::Texture) -> Vec<f32> {
     drop(data); buf.unmap(); out
 }
 pub fn mad(a: &[f32], b: &[f32]) -> f32 { a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / a.len() as f32 }
-/// Opaque test picture (gradient + checker) so every effect has something to act on.
 pub fn test_scene(w: u32, h: u32) -> Vec<u8> {
     let mut px = vec![255u8; (w * h * 4) as usize];
     for y in 0..h { for x in 0..w { let i = ((y * w + x) * 4) as usize; let v = (60.0 + 90.0 * y as f32 / h as f32 + 20.0 * ((x / 16 + y / 16) % 2) as f32) as u8; px[i] = v; px[i + 1] = v; px[i + 2] = v.saturating_add(20); } }

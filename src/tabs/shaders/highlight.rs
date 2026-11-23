@@ -1,4 +1,3 @@
-//! Godot shading-language syntax highlighter (same token classes as the web app's regex).
 use eframe::egui::{self, text::{LayoutJob, TextFormat}, Color32, FontId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,7 +11,6 @@ const FN: &[&str] = &["texture", "floor", "fract", "sin", "cos", "pow", "abs", "
 
 fn is_word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
 
-/// Split source into (token class, byte range) runs covering the whole text.
 pub fn tokenize(src: &str) -> Vec<(Tok, std::ops::Range<usize>)> {
     let b = src.as_bytes(); let mut out: Vec<(Tok, std::ops::Range<usize>)> = vec![]; let mut i = 0; let mut plain = 0;
     let push = |out: &mut Vec<(Tok, std::ops::Range<usize>)>, plain: &mut usize, t: Tok, s: usize, e: usize| { if *plain < s { out.push((Tok::Plain, *plain..s)); } out.push((t, s..e)); *plain = e; };
@@ -22,7 +20,6 @@ pub fn tokenize(src: &str) -> Vec<(Tok, std::ops::Range<usize>)> {
             let s = i; while i < b.len() && is_word(b[i]) { i += 1; }
             let w = &src[s..i];
             if b[s].is_ascii_digit() {
-                // \d+\.?\d* (a word starting with a digit); include a fractional part
                 let mut e = s; while e < b.len() && b[e].is_ascii_digit() { e += 1; }
                 if e == i && b.get(e) == Some(&b'.') { e += 1; while e < b.len() && b[e].is_ascii_digit() { e += 1; } i = e; }
                 if e == i { push(&mut out, &mut plain, Tok::Number, s, i); }

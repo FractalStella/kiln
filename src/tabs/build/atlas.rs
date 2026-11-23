@@ -1,5 +1,3 @@
-//! UV atlas unwrap (port of `unwrapAtlas` in js/emesh.js): coplanar face groups become flat islands, shelf-packed into one `size` x `size` texture
-//! so every face owns unique texels (paint never bleeds between faces). Island building is parallel over meshes.
 use super::emesh::*;
 use glam::Vec3;
 use rayon::prelude::*;
@@ -7,7 +5,6 @@ use std::collections::HashMap;
 
 struct Island { item: usize, group: Vec<usize>, pts: HashMap<u32, [f32; 2]>, mnx: f32, mny: f32, w: f32, h: f32 }
 
-/// Assign `uv` (and manual `tx`) to every face of every item. `scl` is the object scale (islands are measured in world units). Returns the island count.
 pub fn unwrap_atlas(items: &mut [(&mut EMesh, P3)], size: u32, margin: f32) -> usize {
     let size_f = size as f32;
     let islands: Vec<Island> = items.par_iter().enumerate().flat_map_iter(|(ii, (mesh, scl))| {

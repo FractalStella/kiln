@@ -1,5 +1,3 @@
-//! Switch folders (like Moho): a group whose children are alternatives, exactly one shown. Creation, selection (inspector dropdown, thumbnail strip,
-//! radio eyes in the layer tree, number keys), stepped keying in ANIMATE mode, option reorder / rename / sync.
 use super::*;
 use crate::{rig::drive::*, theme};
 
@@ -9,7 +7,6 @@ fn first_layer(d: &Doc, id: Id, depth: usize) -> Option<Id> {
 }
 
 impl Rig2d {
-    /// New switch folder wrapping the selected layer / group (and, when `siblings`, everything next to it); with nothing selected an empty one.
     pub(super) fn new_switch(&mut self, siblings: bool) {
         let Some(doc) = self.doc.as_mut() else { return };
         let (parent, sel) = match self.sel { Sel::Node(i) if i < doc.nodes.len() => (doc.nodes[i].parent, Some(i)), _ => (None, None) };
@@ -24,7 +21,6 @@ impl Rig2d {
         self.sel = Sel::Node(id); self.dirty = true; bump_rev(); self.refresh_pose(); self.commit();
         self.status = if members.is_empty() { "Empty swap set: drag layers onto it in the layer list to add options".into() } else { crate::pl(format!("Swap set with {} option(s)", members.len())) };
     }
-    /// choose the shown option: a stepped key at the playhead in ANIMATE mode, else the base choice
     pub(super) fn set_switch(&mut self, sw: Id, idx: usize) {
         if self.mode == Mode::Animate {
             let Some(aid) = self.ensure_anim() else { return }; let t = self.t;
@@ -36,7 +32,6 @@ impl Rig2d {
     pub(super) fn switch_now(&self, sw: Id) -> usize {
         let Some(d) = &self.doc else { return 0 }; let anim = if self.show_anim() { self.cur_anim() } else { None }; let drv = d.drive_eval(anim, self.t); d.switch_active(sw, anim, self.t, &drv)
     }
-    /// number keys 1..9 while a switch folder (or one of its options) is selected
     pub(super) fn quick_switch(&mut self, n: usize) -> bool {
         let Sel::Node(id) = self.sel else { return false }; let Some(d) = &self.doc else { return false }; if id >= d.nodes.len() { return false; }
         let sw = if d.is_switch(id) { id } else { match d.nodes[id].parent.filter(|p| d.is_switch(*p)) { Some(p) => p, None => return false } };
@@ -49,7 +44,6 @@ impl Rig2d {
         let tid = match cached { Some(c) => c.0, None => { let t = self.rs.renderer.write().register_native_texture(&self.gpu.device, &l.color.view, wgpu::FilterMode::Linear); self.dr.thumbs.insert(id, (t, w, h)); t } };
         let k = (56.0 / w.max(1) as f32).min(56.0 / h.max(1) as f32); Some((tid, vec2(w as f32 * k, h as f32 * k)))
     }
-    /// "Option of swap set 'X'" line for the header card of a layer / group inside a swap set.
     pub(super) fn swap_option_row(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(d) = &self.doc else { return }; if id >= d.nodes.len() { return; } let Some(p) = d.nodes[id].parent.filter(|p| d.is_switch(*p)) else { return };
         let name = d.nodes[p].name.clone(); let shown = self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
@@ -57,12 +51,10 @@ impl Rig2d {
             if !shown && ui.small_button("Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() { self.set_switch_node(p, id); }
             if ui.small_button("Select set").clicked() { self.sel_only(Sel::Node(p)); } });
     }
-    /// Make a plain group a swap set (not cameras).
     pub(super) fn make_swap_set(&mut self, id: Id) {
         if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id) || d.is_switch(id) || !matches!(d.nodes.get(id).map(|n| &n.kind), Some(Kind::Group { .. }))) { return; }
         if let Some(d) = self.doc.as_mut() { d.make_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = "Swap set: every child is now an option, exactly one is shown (keys 1-9 pick)".into();
     }
-    /// The swap-set card of the inspector: options as thumbnails, reorder / rename, key, sync, back to a group.
     pub(super) fn swap_set_card(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(d) = &self.doc else { return }; if id >= d.nodes.len() || !d.is_switch(id) || d.ext.scene.cameras.contains_key(&id) { return; }
         if !chrome::sec(ui, "swapset", "Swap set", true) { return; }
@@ -91,7 +83,6 @@ impl Rig2d {
         });
         ui.label(egui::RichText::new("Keys 1-9 pick an option (Animate: records a step key).").small().color(theme::BONE3));
     }
-    /// give every option layer the same skin (so the folder follows the skeleton whichever option is shown)
     fn bind_switch_options(&mut self, sw: Id) {
         let set: Vec<u32> = match &self.doc { Some(d) => d.bones.iter().map(|b| b.id).filter(|b| self.bind_set.is_empty() || self.bind_set.contains(b)).collect(), None => return };
         if set.is_empty() { self.status = "Draw bones first".into(); return; } let sharp = self.sharp; let mut n = 0;

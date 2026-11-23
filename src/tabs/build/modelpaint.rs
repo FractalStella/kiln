@@ -1,10 +1,3 @@
-//! Paint on the 3D model (port of js/modelpaint.js).
-//!
-//! * [`make_paintable`] = "Make paintable": atlas-unwrap the chosen parts and give them ONE new shared texture + material.
-//! * [`uv_at`] turns a BVH ray hit into (texture, texel position) using the face's UVs (auto-projected faces included).
-//! * [`PaintCanvas`] is the GPU side: the texture being painted lives in a storage buffer; each frame's brush dabs are stamped by a
-//!   compute shader (`shaders/paint.wgsl`) and copied into a sampled texture the viewport shows immediately. The shared (CPU) texture is
-//!   read back and updated only at stroke end, so Paint / Library / export see it without per-dab CPU pixel work.
 use super::{atlas, emesh::*, model::*, picker::PickHit};
 use crate::{gpu::Gpu, tabs::{Shared, SharedTex}};
 use eframe::wgpu;
@@ -12,7 +5,6 @@ use glam::Vec3;
 use std::collections::HashSet;
 use wgpu::util::DeviceExt;
 
-/// "Make paintable": unwrap `ids` into one atlas and create the texture + material. Returns (material, texture) ids.
 pub fn make_paintable(scene: &mut BuildScene, shared: &mut Shared, ids: &[ObjId], size: u32, name: &str) -> Result<(MatId, u32), String> {
     let ids: HashSet<ObjId> = ids.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())).collect();
     if ids.is_empty() { return Err("Select one or more meshes first".into()); }
@@ -26,7 +18,6 @@ pub fn make_paintable(scene: &mut BuildScene, shared: &mut Shared, ids: &[ObjId]
     scene.touch(); let _ = n; Ok((mat, tex))
 }
 
-/// Where a pick hit lands in its texture: `(texture id, texel x, texel y, width, height)` (texel y counted from the top, like the JS canvas).
 #[derive(Clone, Copy, Debug)]
 pub struct TexHit { pub tex: u32, pub x: f32, pub y: f32, pub w: u32, pub h: u32, pub face: usize, pub obj: ObjId }
 
@@ -36,7 +27,6 @@ pub fn face_uvs(o: &Object, fi: usize, tex_dims: Option<(u32, u32)>, texel: f32)
 pub fn uv_at(scene: &BuildScene, shared: &Shared, hit: &PickHit) -> Option<TexHit> {
     let o = scene.obj(hit.id)?; let fi = hit.face? as usize; let f = o.mesh.faces.get(fi)?; let m = scene.mat(f.m?)?; let t = shared.texture(m.tex?)?;
     let lp = scene.world_of(hit.id).inverse().transform_point3(hit.point); let uv = face_uvs(o, fi, Some((t.w, t.h)), scene.texel);
-    // fan triangle containing (or nearest to) the point
     let (mut best, mut bb) = (f32::NEG_INFINITY, [1.0, 0.0, 0.0]); let mut tri = (0usize, 1usize, 2usize);
     for i in 1..f.v.len().saturating_sub(1) {
         let (a, b, c) = (v3(o.mesh.verts[f.v[0] as usize]), v3(o.mesh.verts[f.v[i] as usize]), v3(o.mesh.verts[f.v[i + 1] as usize]));
@@ -48,11 +38,9 @@ pub fn uv_at(scene: &BuildScene, shared: &Shared, hit: &PickHit) -> Option<TexHi
     Some(TexHit { tex: t.id, x: u * t.w as f32, y: (1.0 - v) * t.h as f32, w: t.w, h: t.h, face: fi, obj: hit.id })
 }
 
-/// One brush stamp. `kind`: 0 square (pixel brush, like the JS), 2 round, 1 = filled triangle `(p0, p1, p2)` in texel space (fill-face tool).
 #[repr(C)] #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Dab { a: [f32; 4], b: [f32; 4], c: [f32; 4] }
 impl Dab {
-    /// Brush of `size` px (diameter) centred on texel position (x, y); odd sizes snap to the pixel centre, even sizes to the pixel corner.
     pub fn brush(x: f32, y: f32, size: f32, strength: f32, round: bool) -> Dab {
         let n = size.max(1.0).round(); let (cx, cy) = if n as i32 % 2 == 1 { (x.floor() + 0.5, y.floor() + 0.5) } else { (x.round(), y.round()) };
         Dab { a: [cx, cy, n * 0.5 + 1e-3, if round { 2.0 } else { 0.0 }], b: [0.0; 4], c: [0.0, 0.0, strength, 0.0] }
@@ -80,7 +68,6 @@ impl PaintPipe {
     }
 }
 
-/// A texture being painted on the GPU.
 pub struct PaintCanvas { pub tex_id: u32, pub rev: u32, pub w: u32, pub h: u32, pitch: u32, buf: wgpu::Buffer, tex: wgpu::Texture, pub view: wgpu::TextureView, pub dabs_applied: u64 }
 impl PaintCanvas {
     pub fn new(g: &Gpu, t: &SharedTex) -> Self {
@@ -91,7 +78,6 @@ impl PaintCanvas {
         g.queue.write_texture(tex.as_image_copy(), &t.rgba, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
         let view = tex.create_view(&Default::default()); PaintCanvas { tex_id: t.id, rev: t.rev, w, h, pitch, buf, tex, view, dabs_applied: 0 }
     }
-    /// Stamp `dabs` (in order) with colour `rgb` (sRGB 0..1). One compute dispatch over the batch's bounding box + one region copy into the sampled texture.
     pub fn apply(&mut self, g: &Gpu, pp: &PaintPipe, dabs: &[Dab], rgb: [f32; 3], erase: bool) {
         if dabs.is_empty() { return; }
         let (mut x0, mut y0, mut x1, mut y1) = (1e9f32, 1e9f32, -1e9f32, -1e9f32); for d in dabs { let b = d.bbox(); x0 = x0.min(b[0]); y0 = y0.min(b[1]); x1 = x1.max(b[2]); y1 = y1.max(b[3]); }
@@ -106,7 +92,6 @@ impl PaintCanvas {
             wgpu::TexelCopyTextureInfo { texture: &self.tex, mip_level: 0, origin: wgpu::Origin3d { x: rx0, y: ry0, z: 0 }, aspect: wgpu::TextureAspect::All }, wgpu::Extent3d { width: rx1 - rx0, height: ry1 - ry0, depth_or_array_layers: 1 });
         g.queue.submit([enc.finish()]); self.dabs_applied += dabs.len() as u64;
     }
-    /// Read the painted pixels back (tightly packed RGBA8).
     pub fn read_back(&self, g: &Gpu) -> Vec<u8> {
         let d = &g.device; let size = (self.pitch * self.h * 4) as u64;
         let rb = d.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -118,7 +103,6 @@ impl PaintCanvas {
     }
 }
 
-/// World-space mirror (about the plane x = `cx`) of a hit: returns a ray that re-hits the mirrored surface point, as in the JS `mirrorHit`.
 pub fn mirror_ray(hit: &PickHit, cx: f32) -> (Vec3, Vec3) {
     let mut p = hit.point; let mut n = hit.normal; p.x = 2.0 * cx - p.x; n.x = -n.x; (p + n * 0.15, -n)
 }

@@ -1,10 +1,3 @@
-//! SHADERS workspace: effect-stack shader lab. Generates Godot 4 `.gdshader` text and previews the same stack live in wgpu.
-//!
-//! Public API for other tabs (e.g. the Build exporter):
-//! * [`ShaderDef`] - serde model of one shader (effect stack + optional hand-edited code).
-//! * [`generate_godot_shader`] - the `.gdshader` text for a `ShaderDef` (custom code wins when set).
-//! * [`godot_uniforms`] - the uniform values to push into a Godot `ShaderMaterial`.
-//! * [`shaders_from_entries`] - read the shaders back out of the `shaders/shaders.json` project entry.
 use super::*;
 use serde_json::json;
 
@@ -18,7 +11,6 @@ mod preview;
 mod wgsl;
 
 pub use def::{effects, Effect, Kind, ShaderDef, PRESETS};
-/// WGSL translation of a shader stack (used by Build's viewport to render shader materials).
 pub use wgsl::{build_wgsl, Alpha as WgslAlpha};
 #[allow(unused_imports)]
 pub use godot::{generate_godot_shader, godot_uniforms, GodotValue};
@@ -30,17 +22,13 @@ use crate::theme;
 const SHAPES: [&str; 4] = ["sphere", "cube", "plane", "torus"];
 const ENTRY: &str = "shaders.json";
 
-/// Parse the shader list from a project's `Tab::save_entries` payload (the entry named `shaders.json`, i.e. `shaders/shaders.json` in the zip).
 pub fn shaders_from_entries(entries: &HashMap<String, Vec<u8>>) -> Vec<ShaderDef> {
     entries.get(ENTRY).and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
         .and_then(|v| match serde_json::from_value::<Vec<ShaderDef>>(v.get("shaders").cloned().unwrap_or_default()) { Ok(x) => Some(x), Err(e) => { crate::project::note_damage(e.to_string()); None } }).unwrap_or_default()
 }
 
-/// Registry of the shaders currently defined in the SHADERS tab, for other tabs (Build renders / exports materials that reference a `ShaderDef::id`).
-/// Returns `(version, list)`; the version only changes when the list changes.
 pub fn published_shaders() -> (u64, Arc<Vec<ShaderDef>>) { let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); (g.0, g.1.clone().unwrap_or_default()) }
 static PUBLISHED: std::sync::Mutex<(u64, Option<Arc<Vec<ShaderDef>>>)> = std::sync::Mutex::new((0, None));
-/// Publish the current shader list (called by the SHADERS tab every frame it is visible and after loading a project; a no-op when unchanged).
 pub fn publish_shaders(list: &[ShaderDef]) {
     let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner()); if g.1.as_ref().is_some_and(|c| c.as_slice() == list) { return; } g.0 += 1; g.1 = Some(Arc::new(list.to_vec()));
 }
@@ -91,7 +79,6 @@ impl ShadersTab {
         super::fd::save_into(|| rfd::FileDialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .gdshader files to {}", dir.display())) });
     }
 
-    // ------------------------------------------------------------ panels
     fn list_panel(&mut self, ui: &mut egui::Ui) {
         let mut new: Option<(&str, &str)> = None; let mut act: Option<(usize, &str)> = None;
         ui.horizontal(|ui| { ui.label(RichText::new("SHADERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
@@ -203,7 +190,6 @@ impl ShadersTab {
     }
 }
 
-/// One effect card: header (enable checkbox + title) and parameter rows.
 fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
     let r = d.resolve(); let o = r[ef.key].clone(); let mut on = o.on;
     let id = ui.make_persistent_id(("sl_fx", ef.key));
@@ -248,7 +234,6 @@ impl Tab for ShadersTab {
     }
     fn id(&self) -> &'static str { "shaders" }
     fn shell_undo(&self) -> bool { true }
-    // ---- help overlay text (QA) ----
     fn help(&self) -> &'static str { "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders" }
     fn title(&self) -> &'static str { "SHADERS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -301,19 +286,16 @@ impl Tab for ShadersTab {
     }
     fn ready(&self) -> bool { self.drawn || self.fx.drawn }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // a procedural brick texture published to the shared library
         let (w, h) = (64u32, 64u32); let mut px = vec![255u8; (w * h * 4) as usize];
         for y in 0..h { for x in 0..w { let row = y / 16; let xo = (x + if row % 2 == 1 { 16 } else { 0 }) % 32; let mortar = y % 16 < 2 || xo < 2;
             let c: [u8; 3] = if mortar { [150, 140, 125] } else { [170 + ((x * 7 + y * 3) % 30) as u8, 80 + ((x * 5) % 20) as u8, 60] }; let o = ((y * w + x) * 4) as usize; px[o..o + 3].copy_from_slice(&c); } }
         let tex = cx.shared.add_texture("brick", w, h, px);
         self.shaders.clear();
         for (k, l) in [("psx", "PSX Unlit"), ("water", "Water"), ("toon", "Toon"), ("triplanar_stone", "Triplanar Stone"), ("glow_pulse", "Glow Pulse")] { self.shaders.push(ShaderDef::new(l, k)); }
-        // build a lava + wave + rim stack on top of the lava preset
         let mut lava = ShaderDef::new("Lava Rim", "lava"); lava.set("rim", "on", json!(true)); lava.set("rim", "color", json!("#ffcc66")); lava.set("wave", "amp", json!(0.1)); lava.set("wave", "freq", json!(4.0));
         self.shaders.push(lava); let n = self.shaders.len() - 1; self.select(Some(n));
         if let Ok(k) = crate::dev_env("KILN_SL_PRESET") { self.shaders.push(ShaderDef::new(&k, &k)); let n = self.shaders.len() - 1; self.select(Some(n)); }
         self.tex = Some(tex); self.shape = crate::dev_env("KILN_SL_SHAPE").ok().and_then(|s| s.parse().ok()).unwrap_or(3); self.fog = true; self.spin = false; self.angle = 0.9; self.time = 1.3;
-        // round-trip through the project entries
         let saved: HashMap<String, Vec<u8>> = self.save_entries(cx).into_iter().collect(); let before = self.shaders.clone();
         self.load_entries(&saved, cx);
         eprintln!("shaders scenario: roundtrip {} ({} shaders), code {} bytes, pipeline builds so far {}", if before == self.shaders { "ok" } else { "MISMATCH" }, self.shaders.len(), self.code().len(), self.preview.builds);

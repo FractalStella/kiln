@@ -1,4 +1,3 @@
-//! A masked effect (adjustment) layer only shows inside its runtime mask chain.
 use super::*;
 use crate::model::Blend;
 use crate::screenfx::{FxPass, FxStack, PassKind};
@@ -11,7 +10,6 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
     let quad = || vec![[0.0, 0.0], [64.0, 0.0], [0.0, 64.0], [64.0, 64.0]];
     let base = || DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: quad(), src: [0.0, 0.0, 64.0, 64.0], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: vec![], fx: None };
     let mut st = FxStack::new("t"); st.add("tint_emit"); st.items[0].colors.insert("tint".into(), [0.0, 0.0, 1.0]);
-    // mask: left half passes (coverage 1), right half blocks
     let m: Vec<u8> = (0..64 * 64).map(|i| if i % 64 < 32 { 255 } else { 0 }).collect();
     let mask = Arc::new(GpuMask { tex: GpuTex::r8(&g, 64, 64, &m), x: 0, y: 0, init: 0.0 });
     let adj = |rt: Vec<Arc<GpuMask>>| DrawLayer { shade: [0.0; 4], grp: 0, color: &tex, geo: &geo, positions: vec![], src: [0.0; 4], opacity: 1.0, blend: Blend::Normal, tint: [1.0; 3], masks: vec![], clip: None, rt_masks: rt, fx: Some(FxPass { stack: st.clone(), time: 0.0, kind: PassKind::Adjust { alpha_mask: false } }) };

@@ -1,5 +1,3 @@
-//! Preview meshes (three.js-compatible sphere / box / plane / torus knot) with a demo vertex-colour gradient.
-//! Vertex layout: position(3) normal(3) uv(2) color(3) = 11 floats.
 use std::f32::consts::PI;
 use glam::Vec3;
 
@@ -9,7 +7,6 @@ impl Mesh {
     fn new() -> Self { Self { verts: vec![], idx: vec![] } }
     fn v(&mut self, p: [f32; 3], n: [f32; 3], uv: [f32; 2]) { self.verts.extend_from_slice(&[p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], 1.0, 1.0, 1.0]); }
     fn tri(&mut self, a: u32, b: u32, c: u32) { self.idx.extend_from_slice(&[a, b, c]); }
-    /// Gradient colour from the bounding box (same formula as the web demo).
     fn demo_colors(mut self) -> Self {
         let n = self.verts.len() / STRIDE; let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for i in 0..n { for k in 0..3 { let x = self.verts[i * STRIDE + k]; lo[k] = lo[k].min(x); hi[k] = hi[k].max(x); } }
@@ -35,7 +32,6 @@ pub fn sphere() -> Mesh {
 
 pub fn cube() -> Mesh {
     let (wd, ht, dp, seg) = (1.5f32, 1.5f32, 1.5f32, 4u32); let mut m = Mesh::new();
-    // (u, v, w axes), udir, vdir, width, height, depth
     let planes: [([usize; 3], f32, f32, f32, f32, f32); 6] = [
         ([2, 1, 0], -1.0, -1.0, dp, ht, wd), ([2, 1, 0], 1.0, -1.0, dp, ht, -wd),
         ([0, 2, 1], 1.0, 1.0, wd, dp, ht), ([0, 2, 1], 1.0, -1.0, wd, dp, -ht),
@@ -53,12 +49,10 @@ pub fn cube() -> Mesh {
     m.demo_colors()
 }
 
-/// 3x3 plane in XZ (normal +Y), 24x24 segments.
 pub fn plane() -> Mesh { grid_plane(3.0, 24) }
 pub fn grid_plane(size: f32, seg: u32) -> Mesh {
     let mut m = Mesh::new(); let s = size / seg as f32;
     for iy in 0..=seg { let y = iy as f32 * s - size / 2.0; for ix in 0..=seg { let x = ix as f32 * s - size / 2.0;
-        // PlaneGeometry (x, -y, 0) then rotateX(-90deg) -> (x, 0, y)
         m.v([x, 0.0, y], [0.0, 1.0, 0.0], [ix as f32 / seg as f32, 1.0 - iy as f32 / seg as f32]); } }
     for iy in 0..seg { for ix in 0..seg {
         let g = seg + 1; let (a, b, c, d) = (ix + g * iy, ix + g * (iy + 1), ix + 1 + g * (iy + 1), ix + 1 + g * iy);

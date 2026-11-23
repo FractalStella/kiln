@@ -1,5 +1,3 @@
-//! Drive controls (like Live2D parameters): the "Drive controls" window (sliders / XY pads, key positions, binding tables, posing + recording),
-//! on-canvas handles, and the UI state shared with the switch / visibility code.
 use super::{visib::*, *};
 use crate::{rig::drive::*, theme};
 
@@ -8,7 +6,6 @@ pub enum DDrag { Value(u32), Move(u32) }
 #[derive(Default)]
 pub struct DriveUi {
     pub open: bool, pub overlay: bool, pub sel: Option<u32>, pub only_sel: bool, pub wrap_sibs: bool,
-    /// neutral pose captured when posing started: (drive id, node count, snapshot)
     pub neutral: Option<(u32, usize, Neutral)>,
     pub xsel: Vec<XSel>, pub xdrag: Option<f32>, pub thumbs: HashMap<Id, (egui::TextureId, u32, u32)>, pub drag: Option<DDrag>,
 }
@@ -17,7 +14,6 @@ impl DriveUi { pub fn on_restore(&mut self) { self.neutral = None; set_skip(None
 fn pad_col(on: bool) -> Color32 { if on { theme::EMBER_HI } else { theme::BONE2 } }
 
 impl Rig2d {
-    /// per-frame housekeeping: the drive being authored is left out of the pose; stale posing sessions end
     pub(super) fn drive_tick(&mut self) {
         if let Some((_, n, _)) = &self.dr.neutral { if self.doc.as_ref().map_or(true, |d| d.nodes.len() != *n) { self.dr.neutral = None; } }
         let want = self.dr.neutral.as_ref().map(|n| n.0); if skipped() != want { set_skip(want); self.dirty = true; }
@@ -25,7 +21,6 @@ impl Rig2d {
     pub(super) fn drive_value(&self, id: u32) -> [f32; 2] {
         let Some(d) = self.doc.as_ref().and_then(|d| d.ext.rigx.drive(id)) else { return [0.0; 2] }; d.value_at(if self.show_anim() { self.cur_anim() } else { None }, self.t)
     }
-    /// set one axis of a drive: a key at the playhead in ANIMATE mode, else the stored base value
     pub(super) fn set_drive_axis(&mut self, id: u32, ax: usize, v: f32) {
         if self.mode == Mode::Animate {
             let Some(aid) = self.ensure_anim() else { return }; let t = self.t;
@@ -46,7 +41,6 @@ impl Rig2d {
         let id = preset(doc, kind, target); self.dr.sel = Some(id); self.dr.open = true; self.dr.overlay = true; bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
         self.status = format!("{kind} drive added{}", if target.is_some() { " for the selected layer: edit its keyforms in the binding table" } else { " (select a layer first to get starter bindings)" });
     }
-    /// capture the neutral pose and hide the drive's own bindings from the viewport
     fn start_posing(&mut self, id: u32) {
         if self.mode == Mode::Animate { self.set_mode(Mode::Setup); }
         let Some(d) = &self.doc else { return }; self.dr.neutral = Some((id, d.nodes.len(), Neutral::capture(d))); set_skip(Some(id)); self.dirty = true; self.refresh_pose();
@@ -56,7 +50,6 @@ impl Rig2d {
         if let Some((_, _, n)) = self.dr.neutral.take() { if restore { if let Some(d) = self.doc.as_mut() { n.restore(d); } } }
         set_skip(None); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// store the edits made since posing started as keyforms at the drive's current key position
     fn record_binding(&mut self, id: u32, only_selected: bool) {
         let only = if only_selected { match self.sel { Sel::Node(i) => Some(Only::Node(i)), Sel::Bone(b) => Some(Only::Bone(b)), Sel::None => { self.status = "Select a layer or bone to record just that one".into(); return } } } else { None };
         let Some((_, _, neutral)) = &self.dr.neutral else { self.status = "Press 'Start posing' first".into(); return };
@@ -70,7 +63,6 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); self.status = if n == 0 { "Nothing changed since posing started: keyforms at this position were cleared".into() } else { crate::pl(format!("recorded {n} property delta(s) at the current key position")) };
     }
 
-    // ------------------------------------------------------------ window
     pub(super) fn drive_window(&mut self, ctx: &egui::Context) {
         if !self.dr.open { return; } let mut open = true;
         egui::Window::new("Drive controls").open(&mut open).default_pos(pos2(1500.0, 60.0)).default_width(380.0).default_height(560.0).show(ctx, |ui| { egui::ScrollArea::vertical().show(ui, |ui| self.drive_panel(ui)); });
@@ -145,7 +137,6 @@ impl Rig2d {
             for (ax, l) in ["dx", "dy"].iter().enumerate() { let r = ui.add(crate::theme::drag_value(&mut nd.pos[ax]).speed(1.0).prefix(format!("{l} "))); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
             let r = ui.add(crate::theme::drag_value(&mut nd.size).speed(1.0).range(20.0..=600.0).prefix("size ")); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); });
             ui.label(egui::RichText::new("Drag the title chip over the canvas to move the control; drag inside it to change the value.").small().color(theme::BONE3)); }
-        // key positions
         ui.add_space(2.0); ui.label(egui::RichText::new("Key positions").strong().small());
         let mut goto: Option<[f32; 2]> = None; let mut rm: Option<(usize, usize)> = None;
         for ax in 0..(if nd.two_d { 2 } else { 1 }) { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(if nd.two_d { if ax == 0 { "X:" } else { "Y:" } } else { "at:" }).small());
@@ -158,7 +149,6 @@ impl Rig2d {
             if ui.button("Grid 5x5").on_hover_text("Five key positions per axis (clears the bindings)").clicked() { let five = |lo: f32, hi: f32| (0..5).map(|i| lo + (hi - lo) * i as f32 / 4.0).collect::<Vec<f32>>(); nd.kx = five(nd.min[0], nd.max[0]); if nd.two_d { nd.ky = five(nd.min[1], nd.max[1]); } nd.binds.clear(); changed = true; committed = true; }
         });
         if let Some((ax, i)) = rm { nd.remove_key_pos(ax, i); changed = true; committed = true; }
-        // animation key + posing
         ui.add_space(2.0);
         ui.horizontal_wrapped(|ui| {
             if ui.button("Key drive value").on_hover_text("Record the current value at the playhead (the clip then animates this drive; keys appear as a row in the dope sheet)").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_drive_value(id, v); self.commit(); self.status = format!("drive '{}' keyed at {:.2}s", d.name, self.t); }
@@ -175,7 +165,6 @@ impl Rig2d {
                 if ui.button("Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() { self.stop_posing(true); } if ui.button("Finish").on_hover_text("Stop posing (keeps the current base pose)").clicked() { self.stop_posing(false); } });
             ui.label(egui::RichText::new(format!("posing at {}", if nd.two_d { format!("({:.2}, {:.2})", v[0], v[1]) } else { format!("{:.2}", v[0]) })).small().color(theme::EMBER_HI));
         }
-        // bindings table
         ui.separator(); ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Bindings ({})", nd.binds.len())).strong().small()); self.add_binding_menu(ui, &mut nd, &mut changed, &mut committed); });
         let mut kill: Option<usize> = None; let (ncell, two, kxs, kys) = (nd.nearest_cell(v), nd.two_d, nd.kx.clone(), nd.ky.clone());
         for (bi, b) in nd.binds.iter_mut().enumerate() {
@@ -225,7 +214,6 @@ impl Rig2d {
         });
     }
 
-    // ------------------------------------------------------------ canvas handles
     fn handle_geom(&self, origin: Pos2, d: &Drive) -> Option<(Rect, Rect)> {
         let (doc, pose) = (self.doc.as_ref()?, self.pose.as_ref()?); let c = self.w2s(origin, d.handle_world(doc, pose)); let r = d.size * self.zoom;
         let body = if d.two_d { Rect::from_center_size(c, vec2(r * 2.0, r * 2.0)) } else { Rect::from_center_size(c, vec2(r * 2.0, 22.0)) };
@@ -238,7 +226,6 @@ impl Rig2d {
         for ax in 0..(if d.two_d { 2 } else { 1 }) { let keys = if ax == 0 { &d.kx } else { &d.ky }; let span = (d.max[ax] - d.min[ax]).abs().max(1e-6); if let Some(k) = keys.iter().find(|k| (**k - v[ax]).abs() < span * 0.03) { v[ax] = *k; } }
         v
     }
-    /// returns true when a handle took the pointer (drag in progress or a click on a handle)
     pub(super) fn drive_canvas_interact(&mut self, ui: &egui::Ui, resp: &egui::Response, origin: Pos2) -> bool {
         if !self.dr.overlay { self.dr.drag = None; return false; }
         let drives: Vec<Drive> = self.doc.as_ref().map(|d| d.ext.rigx.drives.iter().filter(|d| d.on_canvas).cloned().collect()).unwrap_or_default(); if drives.is_empty() { self.dr.drag = None; return false; }
@@ -272,7 +259,6 @@ impl Rig2d {
 }
 impl Drive { fn nearest_cell_of(&self, v: [f32; 2]) -> (usize, usize) { self.nearest_cell(v) } }
 
-/// 2D pad widget: click / drag to set the value. Returns the new value when it changed.
 fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32; 2]>, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag()); let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::INK0); p.rect_stroke(rect, 0.0, Stroke::new(1.0, if resp.hovered() { theme::EMBER_DIM } else { theme::LINE }), egui::StrokeKind::Inside);

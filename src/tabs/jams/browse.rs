@@ -1,7 +1,3 @@
-//! Browse: every jam on itch.io's calendar in one fast list. itch.io/jams embeds the whole calendar as JSON (title, dates, joined,
-//! short text, ranked / no-AI flags), so the list is one request. What only a jam's own page says (host, banner, rules, theme, and
-//! whether NSFW is allowed) is read when you pick a jam, or for the jams showing with "Check shown"; those answers are cached in
-//! `<data>/jams/browse.json` (+ `browse_img/ID.png`) so each page is read once.
 use super::{elide, fetch, get, guess_nsfw, nice, now, open_url, parse_dt, span, store, Img, Page, NSFW};
 use crate::{tabs::{notify, Level}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
@@ -10,12 +6,10 @@ use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)] #[serde(default)]
 pub(super) struct Listed { pub id: u64, pub url: String, pub title: String, pub short: String, pub start: i64, pub end: i64, pub voting: i64, pub joined: u32, pub ranked: bool, pub no_ai: bool, pub featured: bool, pub hue: f32 }
-/// What a jam's own page told us.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)] #[serde(default)]
 pub(super) struct Info { pub host: String, pub nsfw: u8, pub nsfw_hint: String, pub theme: String, pub theme_optional: bool, pub rules: String, pub banner: bool, pub checked: i64 }
 #[derive(Serialize, Deserialize, Default)] #[serde(default)]
 struct Cache { list: Vec<Listed>, listed_at: i64, info: HashMap<String, Info> }
-/// A jam picked to go into "My jams".
 pub(super) struct Pick { pub l: Listed, pub info: Option<Info>, pub banner: Option<(u32, u32, Arc<Vec<u8>>, Arc<Vec<u8>>)> }
 
 const WHEN: [&str; 4] = ["Open to join", "Running now", "Starting this week", "Starting later"];
@@ -29,7 +23,6 @@ pub(super) struct Browse {
 }
 impl Default for Browse { fn default() -> Self { Browse { cache: Cache::default(), loaded: false, thumbs: HashMap::new(), q: String::new(), when: 0, len: 0, nsfw: 0, ranked: false, no_ai: false, hide_mine: false, sort: 0, sel: None, list_rx: None, check_rx: None, stop: Arc::new(AtomicBool::new(false)), checking: (0, 0), queue_one: vec![] } } }
 
-/// The calendar JSON inside itch.io/jams.
 fn parse_list(html: &str) -> Result<Vec<Listed>, String> {
     let k = html.find("FilteredJamCalendar(").ok_or("itch.io changed its jams page: no calendar found")? + "FilteredJamCalendar(".len();
     let v: serde_json::Value = serde_json::Deserializer::from_str(&html[k..]).into_iter::<serde_json::Value>().next().ok_or("empty calendar")?.map_err(|e| format!("couldn't read the calendar: {e}"))?;
@@ -40,7 +33,6 @@ fn parse_list(html: &str) -> Result<Vec<Listed>, String> {
 fn hue_col(h: f32) -> Color32 { egui::ecolor::Hsva::new((h / 360.0).rem_euclid(1.0), 0.55, 0.85, 1.0).into() }
 fn length(l: &Listed) -> i64 { if l.start > 0 && l.end > l.start { l.end - l.start } else { 0 } }
 fn length_text(s: i64) -> String { if s == 0 { "?".into() } else if s <= 4 * 86400 { format!("{}h", (s + 1800) / 3600) } else { format!("{} days", (s + 43200) / 86400) } }
-/// (badge text, colour, value for the filter: 1 allowed, 3 no, 0 unknown), from the checked page or else a guess from the title.
 fn nsfw_badge(l: &Listed, info: Option<&Info>) -> (String, Color32, u8) {
     let col = |v: u8| match v { 1 => theme::MOSS, 2 => theme::GOLD, 3 => theme::DANGER, _ => theme::BONE3 };
     match info.filter(|i| i.checked > 0) {
@@ -65,7 +57,6 @@ impl Browse {
         if self.list_rx.is_some() { return; } let (tx, rx) = mpsc::channel(); let ctx = crate::tabs::fd::ctx();
         std::thread::spawn(move || { let r = get("https://itch.io/jams").and_then(|b| parse_list(&String::from_utf8_lossy(&b))); let _ = tx.send(r); if let Some(c) = ctx { c.request_repaint(); } }); self.list_rx = Some(rx);
     }
-    /// Read these jams' pages one after another (politely, see `get`).
     fn check(&mut self, urls: Vec<String>) {
         if urls.is_empty() { return; } if self.check_rx.is_some() { self.queue_one.extend(urls); return; }
         self.stop = Arc::new(AtomicBool::new(false)); let stop = self.stop.clone(); let (tx, rx) = mpsc::channel(); let ctx = crate::tabs::fd::ctx(); self.checking = (0, urls.len());
@@ -99,7 +90,6 @@ impl Browse {
         v
     }
 
-    /// The whole Browse page. Returns a jam to add to "My jams".
     pub(super) fn ui(&mut self, ui: &mut egui::Ui, mine: &[String]) -> Option<Pick> {
         self.ensure_loaded(); self.receive(); let ctx = ui.ctx().clone(); let t = now(); let mut pick = None;
         if let Some(u) = self.sel.clone() { if !self.cache.info.contains_key(&u) && self.check_rx.is_none() { self.check(vec![u]); } }
@@ -117,7 +107,6 @@ impl Browse {
                     if ui.add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len()))).on_hover_text("Read the pages of the jams showing (up to 40) for NSFW rules, theme, host and banner. Takes a couple of seconds per jam; answers are kept").clicked() { self.check(todo); } }
             });
         }); });
-        // detail of the picked jam
         if let Some(u) = self.sel.clone() { if let Some(l) = self.cache.list.iter().find(|l| l.url == u).cloned() {
             let info = self.cache.info.get(&u).cloned(); let have = mine.contains(&u); let loading = info.is_none();
             egui::Panel::right("browse_detail").default_size(360.0).size_range(300.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -144,7 +133,6 @@ impl Browse {
                     if !i.rules.is_empty() { egui::CollapsingHeader::new(head("RULES FROM THE JAM PAGE")).id_salt("br_rules").default_open(true).show(ui, |ui| { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&i.rules).size(12.0).color(theme::BONE2)); }); }); } }
             }); }));
         } }
-        // the list
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
             if self.cache.list.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { if self.list_rx.is_some() { ui.spinner(); ui.label("Reading the jam calendar from itch.io…"); } else { ui.label(egui::RichText::new("No jams loaded. Press Reload.").color(theme::BONE3)); } }); return; }
             ui.label(egui::RichText::new(format!("{} jams  ·  bar = the next 4 weeks, orange line = now", rows.len())).small().color(theme::BONE3)); ui.add_space(4.0);
@@ -154,7 +142,6 @@ impl Browse {
                     let (r, resp) = ui.allocate_exact_size(vec2(w, rh - 6.0), egui::Sense::click()); let on = self.sel.as_deref() == Some(&l.url); let p = ui.painter_at(r);
                     p.rect_filled(r, 8.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); p.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, hue_col(l.hue));
                     let x0 = r.min.x + 14.0; let text_w = (w - span_w - 40.0 - 120.0).max(120.0);
-                    // thumbnail when checked
                     let mut tx = x0; if let Some(tex) = self.thumbs.get(&l.url).and_then(|m| m.tex.as_ref()) { let tr = Rect::from_min_size(pos2(x0, r.min.y + 7.0), vec2(88.0, rh - 20.0)); let sz = tex.size_vec2(); let a = sz.x / sz.y.max(1.0); let ta = tr.width() / tr.height();
                         let uv = if a > ta { let f = ta / a; Rect::from_min_max(pos2(0.5 - f / 2.0, 0.0), pos2(0.5 + f / 2.0, 1.0)) } else { let f = a / ta; Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0)) }; p.image(tex.id(), tr, uv, Color32::WHITE); tx += 98.0; }
                     let tw = text_w - (tx - x0); let tf = egui::FontId::new(14.0, theme::semibold());
@@ -166,7 +153,6 @@ impl Browse {
                     let (nt, nc, _) = nsfw_badge(l, info); cx += chip(&p, pos2(cx, cy), &nt, nc);
                     if let Some(i) = info { if !i.theme.is_empty() || i.theme_optional { let th = if i.theme.is_empty() { "Optional theme".to_string() } else { format!("{}{}", if i.theme_optional { "Optional: " } else { "Theme: " }, i.theme.chars().take(24).collect::<String>()) }; cx += chip(&p, pos2(cx, cy), &th, theme::TEAL); } }
                     if l.ranked { cx += chip(&p, pos2(cx, cy), "Ranked", theme::GOLD); } if l.no_ai { cx += chip(&p, pos2(cx, cy), "No AI", theme::BONE2); } if mine.contains(&l.url) { chip(&p, pos2(cx, cy), "In My jams ✓", theme::EMBER_HI); }
-                    // status + 4-week bar on the right
                     let sx = r.max.x - span_w - 14.0; let (st, sc) = if l.start > t { (format!("Starts in {}", span(l.start - t)), theme::BONE2) } else { let left = l.end - t; (format!("{} left", span(left)), if left < 86400 { theme::DANGER } else if left < 3 * 86400 { theme::EMBER_HI } else { theme::GOLD }) };
                     p.text(pos2(r.max.x - 14.0, r.min.y + 9.0), egui::Align2::RIGHT_TOP, &st, egui::FontId::new(13.0, theme::semibold()), sc);
                     p.text(pos2(r.max.x - 14.0, r.min.y + 27.0), egui::Align2::RIGHT_TOP, format!("ends {}", nice(l.end)), egui::FontId::proportional(11.0), theme::BONE3);

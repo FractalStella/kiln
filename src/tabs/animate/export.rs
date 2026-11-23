@@ -1,15 +1,10 @@
-//! Turn the scene's clips into neutral glTF animation channels (sampled times + values). `build/glb.rs` packs them into the GLB.
-//!
-//! glTF only interpolates linearly (or STEP per sampler), but our keys carry per-segment easing, so eased / stepped segments are
-//! baked: extra samples are inserted every frame (eased) or a hold sample just before the next key (step). The result plays back identically in Godot.
 use super::clip::*;
 use crate::tabs::build::model::*;
 
-pub struct ChanOut { pub obj: ObjId, pub path: &'static str, pub times: Vec<f32>, pub values: Vec<f32>, /// values per time (3 / 4 / number of shape keys)
+pub struct ChanOut { pub obj: ObjId, pub path: &'static str, pub times: Vec<f32>, pub values: Vec<f32>,
     pub stride: usize }
 pub struct ClipOut { pub name: String, pub channels: Vec<ChanOut> }
 
-/// Sample times for one channel: its key times, in-between frames for eased segments, hold samples for step segments, and the clip's 0 / length ends.
 pub fn sample_times(keys: &[Key], fps: f32, length: f32) -> Vec<f32> {
     let mut t: Vec<f32> = vec![]; if keys.is_empty() { return t; }
     let dt = 1.0 / fps.max(1.0);
@@ -30,7 +25,6 @@ fn merged_times(chs: &[&[Key]], fps: f32, length: f32) -> Vec<f32> {
     t.sort_by(|a, b| a.partial_cmp(b).unwrap()); t.dedup_by(|a, b| (*a - *b).abs() < 1e-5); t
 }
 
-/// `morph_names(obj)` lists the shape keys actually exported for the object (in glTF target order) with their static weights; objects without any are skipped.
 pub fn clips_out(scene: &BuildScene, morph_names: &dyn Fn(&Object) -> Vec<(String, f32)>) -> Vec<ClipOut> {
     let mut out = vec![];
     for a in &scene.anims {
@@ -55,7 +49,6 @@ pub fn clips_out(scene: &BuildScene, morph_names: &dyn Fn(&Object) -> Vec<(Strin
         }
         if !channels.is_empty() { out.push(ClipOut { name: a.export_name(), channels }); }
     }
-    // unique names
     let mut seen = std::collections::HashSet::new();
     for c in out.iter_mut() { let base = c.name.clone(); let mut n = base.clone(); let mut i = 1; while !seen.insert(n.clone()) { i += 1; n = format!("{base}_{i}"); } c.name = n; }
     out

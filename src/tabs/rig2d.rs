@@ -31,7 +31,6 @@ pub struct Rig2d {
 }
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
-/// Most memory the Rig 2D undo history may hold (snapshots are whole-document JSON).
 const UNDO_BUDGET: usize = 768 << 20;
 fn accent() -> Color32 { Color32::from_rgb(255, 138, 42) }
 
@@ -73,13 +72,11 @@ impl Rig2d {
         if let Some(d) = self.doc.as_mut() { d.sync_switches(); }
         let Some(d) = &self.doc else { return }; let s = d.snapshot();
         if self.undo.last() != Some(&s) { self.undo.push(s); self.redo.clear(); self.multi.undo_rev += 1;
-            // history is capped by steps and by memory: big rigs (tens of MB per snapshot) keep fewer steps instead of eating gigabytes
             let mut bytes: usize = self.undo.iter().map(|u| u.len()).sum(); while self.undo.len() > 2 && (self.undo.len() > 200 || bytes > UNDO_BUDGET) { bytes -= self.undo.remove(0).len(); } }
         self.dirty = true;
     }
     fn do_undo(&mut self) { self.cancel_drag(); self.multi.undo_rev += 1; if self.undo.len() > 1 { let cur = self.undo.pop().unwrap(); self.redo.push(cur); let s = self.undo.last().unwrap().clone(); if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.dirty = true; self.fix_sel(); } }
     fn do_redo(&mut self) { self.cancel_drag(); self.multi.undo_rev += 1; if let Some(s) = self.redo.pop() { if let Some(d) = &mut self.doc { d.restore(&self.gpu, &s); } self.undo.push(s); self.dirty = true; self.fix_sel(); } }
-    /// Undo / redo during a canvas drag: drop the drag so its stale start state is never committed on release.
     fn cancel_drag(&mut self) { self.drag = None; self.multi.band = None; }
     fn fix_sel(&mut self) {
         let Some(d) = &self.doc else { return };
@@ -87,14 +84,11 @@ impl Rig2d {
         if let Some(a) = self.anim { if !d.anims.iter().any(|x| x.id == a) { self.anim = d.anims.first().map(|a| a.id); } }
         self.x.ksel.clear(); self.dr.on_restore(); self.prune_multi();
     }
-    /// time used for posing: a negative time asks the engine for the weight-paint bend preview
-    fn pose_t(&self) -> f32 { if !self.show_anim() && self.tool == Tool::Weights && self.x.wp_bend != 0.0 && self.wp_bone.is_some() { -1.0 } else if !self.show_anim() && self.t <= 0.0 { 1e-5 } else { self.t } }   // (None, 0.0) is the undriven rest pose; the SETUP view must show drives
+    fn pose_t(&self) -> f32 { if !self.show_anim() && self.tool == Tool::Weights && self.x.wp_bend != 0.0 && self.wp_bone.is_some() { -1.0 } else if !self.show_anim() && self.t <= 0.0 { 1e-5 } else { self.t } }
 
-    // ------------------------------------------------------------ rendering
     fn recompose(&mut self) {
         let Some(doc) = &self.doc else { return };
         let show = self.show_anim(); let anim_owned = if show { self.anim.and_then(|id| doc.anims.iter().find(|a| a.id == id).cloned()) } else { None }; let anim = anim_owned.as_ref(); let pt = self.pose_t();
-        // Camera view: the scene is rendered through the active camera (a different world -> pixel mapping), at a preview size capped to 1600 px wide
         let camv = if self.sc.cam_view { doc.active_camera().and_then(|c| doc.camera_view(c, anim, pt)) } else { None };
         let (tw, th) = match &camv { Some(v) => { let ow = (v.res.0 as f32).min(1600.0); (ow as u32, (ow * v.h / v.w).round().max(1.0) as u32) } None => (doc.width, doc.height) };
         if self.comp.resize(tw, th) {
@@ -105,7 +99,6 @@ impl Rig2d {
         let (dw, dh) = (doc.width as f32, doc.height as f32);
         let to_px: Box<dyn Fn(V2) -> V2> = match camv { Some(v) => { let ow = tw as f32; Box::new(move |p: V2| v.to_px(p, ow)) } None => Box::new(move |p: V2| [p[0] + dw / 2.0, dh / 2.0 - p[1]]) };
         let (list, pose) = doc.draw_list(anim, pt, show && self.fx_on, &*to_px);
-        // onion skin: previous frames tinted red, next frames blue, drawn translucent underneath the current pose by the same compositor
         let mut ghosts: Vec<DrawLayer<'_>> = vec![]; doc.ext.frozen.store(true, std::sync::atomic::Ordering::Relaxed);
         if let (true, Some(a)) = (self.onion && self.mode == Mode::Animate && !self.playing, anim) {
             let step = (a.fps / 12.0).round().max(1.0) / a.fps.max(1.0);
@@ -117,9 +110,8 @@ impl Rig2d {
         doc.ext.frozen.store(false, std::sync::atomic::Ordering::Relaxed);
         let list: Vec<DrawLayer<'_>> = ghosts.into_iter().chain(list).collect();
         self.comp.compose(&list, BG, false); crate::screenfx::set_clock(None);
-        // world-space vertices of every layer for picking / overlays
         let mut lw: Vec<(Id, Vec<V2>)> = Vec::new();
-        let mut live = vec![false; doc.nodes.len()]; let mut stack: Vec<Id> = doc.roots.clone();   // deleted nodes stay in `nodes` but are unreachable from the roots
+        let mut live = vec![false; doc.nodes.len()]; let mut stack: Vec<Id> = doc.roots.clone();
         while let Some(i) = stack.pop() { if i < live.len() && !live[i] { live[i] = true; stack.extend_from_slice(doc.children(i)); } }
         for (id, n) in doc.nodes.iter().enumerate() { if live[id] && matches!(n.kind, Kind::Layer(_)) && !pose.nodes[id].hidden { let d = doc.deform(id, anim, pt, &pose, show && self.fx_on); lw.push((id, d.world)); } }
         self.layer_world = lw; self.pose = Some(pose); self.dirty = false;
@@ -130,10 +122,9 @@ impl Rig2d {
         self.pose = Some(doc.eval_pose(anim, self.pose_t()));
     }
 
-    // ------------------------------------------------------------ values & keys
     fn cur_val(&self, t: Target, c: Chan) -> f32 {
         let (Some(pose), Some(doc)) = (&self.pose, &self.doc) else { return 0.0 };
-        let drv = doc.drive_eval(if self.show_anim() { self.cur_anim() } else { None }, self.pose_t()); let dd = match t { Target::Node(i) => drv.node(i, c), Target::Bone(b) => drv.bone(b, c) };   // keys / base values never include drive deltas
+        let drv = doc.drive_eval(if self.show_anim() { self.cur_anim() } else { None }, self.pose_t()); let dd = match t { Target::Node(i) => drv.node(i, c), Target::Bone(b) => drv.bone(b, c) };
         dd * -1.0 + match t { Target::Node(i) => pose.nodes.get(i).map_or(0.0, |p| match c { Chan::X => p.xf.x, Chan::Y => p.xf.y, Chan::Rot => p.xf.rot, Chan::Sx => p.xf.sx, Chan::Sy => p.xf.sy, Chan::Alpha => p.xf.alpha }),
             Target::Bone(b) => pose.bones.get(&b).map_or(0.0, |p| match c { Chan::X => p.x, Chan::Y => p.y, Chan::Rot => p.prot, Chan::Sx => p.sx, Chan::Sy => p.sy, Chan::Alpha => 1.0 }) }.max(if let Target::Node(_) = t { f32::MIN } else { f32::MIN }).min(if doc.nodes.is_empty() && doc.bones.is_empty() { 0.0 } else { f32::MAX })
     }
@@ -141,9 +132,7 @@ impl Rig2d {
         if let Some(a) = self.anim { return Some(a); }
         let doc = self.doc.as_mut()?; let id = doc.new_id(); let n = doc.anims.len() + 1; doc.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); Some(id)
     }
-    /// Setup mode edits the rest pose; animate mode records a key at the playhead.
     fn set_chan(&mut self, t: Target, c: Chan, v: f32) -> bool { let ok = self.set_chan_nr(t, c, v); if ok { bump_rev(); self.dirty = true; self.refresh_pose(); } ok }
-    /// `set_chan` without the pose refresh (callers that set several channels refresh once).
     fn set_chan_nr(&mut self, t: Target, c: Chan, v: f32) -> bool {
         let ok = self.set_chan_one(t, c, v);
         if ok { if let Target::Bone(b) = t { if let Some((o, m)) = self.mirror_of(b).and_then(|(o, l)| l.value(c, v).map(|m| (o, m))) { self.set_chan_one(Target::Bone(o), c, m); } } }
@@ -156,7 +145,7 @@ impl Rig2d {
             let rest = if self.qa.rest_key && time > 1e-4 { self.rest_val(t, c) } else { None };
             let Some(doc) = self.doc.as_mut() else { return false }; let Some(a) = doc.anims.iter_mut().find(|a| a.id == aid) else { return false };
             let tr = match t { Target::Node(i) => a.nodes.entry(i).or_default(), Target::Bone(b) => a.bones.entry(b).or_default() };
-            let ch = tr.chan_mut(c); if ch.is_empty() { if let Some(r) = rest { set_key(ch, 0.0, r); } }   // Moho-style: the first key after 0 s also keys the rest pose at 0 s
+            let ch = tr.chan_mut(c); if ch.is_empty() { if let Some(r) = rest { set_key(ch, 0.0, r); } }
             set_key(ch, time, v);
         } else if let Some(doc) = self.doc.as_mut() {
             match t {
@@ -172,7 +161,6 @@ impl Rig2d {
         for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] { let v = self.cur_val(t, c); self.set_chan(t, c, v); }
         self.commit();
     }
-    // ------------------------------------------------------------ screen mapping
     fn w2s(&self, origin: Pos2, p: V2) -> Pos2 { let d = self.doc.as_ref().unwrap(); origin + vec2(p[0] + d.width as f32 / 2.0, d.height as f32 / 2.0 - p[1]) * self.zoom }
     fn s2w(&self, origin: Pos2, p: Pos2) -> V2 { let d = self.doc.as_ref().unwrap(); let q = (p - origin) / self.zoom; [q.x - d.width as f32 / 2.0, d.height as f32 / 2.0 - q.y] }
 
@@ -198,14 +186,12 @@ impl Rig2d {
         let pose = self.pose.as_ref()?; let b = self.doc.as_ref()?.bones.iter().find(|b| b.id == id)?; let w = pose.bones.get(&id)?.world;
         Some((apply(&w, 0.0, 0.0), apply(&w, b.len, 0.0), w))
     }
-    /// screen positions of origin / rotate handle / scale handle for a node
     fn node_handles(&self, origin: Pos2, id: Id) -> Option<(Pos2, Pos2, Pos2)> {
         if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) { return self.camera_handles(origin, id); }
         let p = self.pose.as_ref()?.nodes.get(id)?; let o = self.w2s(origin, [p.world[4], p.world[5]]); let r = p.world[1].atan2(p.world[0]);
         Some((o, o + vec2(-r.sin(), -r.cos()) * 64.0, o + vec2(r.cos(), -r.sin()) * 64.0))
     }
 
-    // ------------------------------------------------------------ editing actions
     fn add_group(&mut self) {
         let Some(doc) = self.doc.as_mut() else { return };
         let (parent, wrap) = match self.sel { Sel::Node(i) => (doc.nodes[i].parent, Some(i)), _ => (None, None) };
@@ -225,17 +211,16 @@ impl Rig2d {
     }
     #[cfg(test)] fn reparent(&mut self, id: Id, new_parent: Option<Id>) {
         let Some(doc) = self.doc.as_mut() else { return };
-        if doc.ext.scene.attach.contains_key(&id) { doc.set_attach(&[id], None); }   // detach first (keeps the position) so the move below starts from the real parent frame
-        let mut p = new_parent; while let Some(x) = p { if x == id { return; } p = doc.nodes[x].parent; }       // no cycles
+        if doc.ext.scene.attach.contains_key(&id) { doc.set_attach(&[id], None); }
+        let mut p = new_parent; while let Some(x) = p { if x == id { return; } p = doc.nodes[x].parent; }
         let rest = doc.eval_pose(None, 0.0); let old = rest.nodes[id].world;
         let pw = new_parent.map_or(IDENT, |p| rest.nodes[p].world); let d = decompose(&mul(&inv(&pw), &old));
         let oldp = doc.nodes[id].parent;
         let siblings = match oldp { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; siblings.retain(|x| *x != id);
         let target = match new_parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; target.push(id);
-        if doc.ext.scene.attach.contains_key(&id) { doc.ext.scene.attach.remove(&id); }   // moving a layer to another group ends its bone attachment (its position was already computed for the new parent)
+        if doc.ext.scene.attach.contains_key(&id) { doc.ext.scene.attach.remove(&id); }
         let n = &mut doc.nodes[id]; n.parent = new_parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy; self.commit();
     }
-    /// Dissolve a group: its children take its place in the parent (same draw order, same on-screen pose), only the group goes. One undo step.
     fn ungroup(&mut self, id: Id) {
         let Some(doc) = self.doc.as_mut() else { return }; if id >= doc.nodes.len() || doc.ext.scene.cameras.contains_key(&id) { return; }
         let Kind::Group { children } = &doc.nodes[id].kind else { return }; let kids = children.clone(); let parent = doc.nodes[id].parent;
@@ -252,8 +237,7 @@ impl Rig2d {
         let (Some(doc), Some(pose)) = (self.doc.as_mut(), self.pose.as_ref()) else { return };
         let pw = parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |b| b.world); let iv = inv(&pw);
         let lh = apply(&iv, head[0], head[1]); let dir = [tail[0] - head[0], tail[1] - head[1]]; let ld = [iv[0] * dir[0] + iv[2] * dir[1], iv[1] * dir[0] + iv[3] * dir[1]];
-        let id = doc.new_id(); let n = doc.bones.len() + 1; if !self.bind_set.is_empty() { self.bind_set.insert(id); }   // ticked bone sets keep up with new bones
-        // a child is named after its parent's chain: "arm" -> "arm_2" -> "arm_3"; a root bone is "boneN"
+        let id = doc.new_id(); let n = doc.bones.len() + 1; if !self.bind_set.is_empty() { self.bind_set.insert(id); }
         let name = { let taken = |s: &str| doc.bones.iter().any(|b| b.name == s);
             match parent.and_then(|p| doc.bones.iter().find(|b| b.id == p)).map(|b| b.name.clone()) {
                 Some(pn) => { let (base, k) = match pn.rsplit_once('_') { Some((b, d)) if !b.is_empty() && d.parse::<u32>().is_ok() => (b.to_string(), d.parse::<u32>().unwrap_or(1)), _ => (pn.clone(), 1) };
@@ -264,7 +248,6 @@ impl Rig2d {
         let g = self.refresh_deform_groups(Some(id)); if g > 0 { self.status = crate::pl(format!("New bone joined {g} deform group(s): re-skinned")); self.refresh_pose(); }
         self.commit();
     }
-    /// Move a layer's pivot to the world point `w` (Pivot tool click, Alt-drag of the origin cross).
     fn pivot_at_world(&mut self, id: Id, w: V2) {
         let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return }; let Some(l) = doc.layer(id) else { return }; if id >= pose.nodes.len() { return; }
         let loc = apply(&inv(&pose.nodes[id].world), w[0], w[1]); let (px, py, lw, lh) = (l.pivot[0], l.pivot[1], l.w as f32, l.h as f32);
@@ -274,10 +257,9 @@ impl Rig2d {
         let Some(doc) = self.doc.as_mut() else { return };
         if doc.anims.iter().any(|a| a.nodes.get(&id).is_some_and(|t| t.animates_trs())) { self.status = "Move the pivot before animating this layer (it has keys)".into(); return; }
         let Some(l) = doc.layer(id) else { return }; let (w, h, pv) = (l.w as f32, l.h as f32, l.pivot);
-        let (lx, ly) = ((nx - pv[0]) * w, (ny - pv[1]) * h);                         // new pivot in the old local frame
+        let (lx, ly) = ((nx - pv[0]) * w, (ny - pv[1]) * h);
         let rest = doc.eval_pose(None, 0.0); let np = &rest.nodes[id]; let wp = apply(&np.world, lx, ly); let lp = apply(&inv(&np.parent_world), wp[0], wp[1]);
         if let Some(l) = doc.layer_mut(id) { l.pivot = [nx, ny]; l.bind = None; } doc.nodes[id].xf.x = lp[0]; doc.nodes[id].xf.y = lp[1];
-        // existing mesh offsets / rest vertices stay in the same image position because only the origin moved
         self.refresh_pose(); self.commit();
     }
 }
@@ -290,9 +272,7 @@ impl Rig2d {
         if self.loading.is_some() { ctx.request_repaint(); }
         if self.playing { self.advance(dt); ctx.request_repaint(); self.dirty = true; }
         if let Some(doc) = self.doc.as_mut() { let want = if self.ext_ui.liq_preview && !(self.mode == Mode::Animate || self.playing) && !doc.ext.liquids.is_empty() { if self.ext_ui.liq_play { self.ext_ui.liq_t += dt; ctx.request_repaint(); } Some(self.ext_ui.liq_t) } else { None }; if doc.ext.preview_t != want { doc.ext.preview_t = want; self.dirty = true; } else if want.is_some() && self.ext_ui.liq_play { self.dirty = true; } }
-        // dropped files come through the shell (open_path): images join the open rig as new layers
         self.poll_images();
-        // only a text field counts as typing; a button that got focus through Tab must not swallow the shortcuts (or keep Space/Enter)
         let typing = ctx.text_edit_focused(); let modal = self.multi.confirm || !self.qa.open_ask.is_empty(); self.multi.mods = ctx.input(|i| i.modifiers);
         if !typing && !modal {
             if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::A)) && !self.multi.tl_hover { self.select_all_layers(); }
@@ -304,7 +284,6 @@ impl Rig2d {
             let k = |key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
             if k(egui::Key::Q) { self.tool = Tool::Select } if k(egui::Key::B) { self.set_tool(Tool::Bone) } if k(egui::Key::M) { self.tool = Tool::Mesh } if k(egui::Key::O) { self.tool = Tool::Pivot } if !self.qa.simple { if k(egui::Key::W) { self.set_tool(Tool::Weights) } if k(egui::Key::L) { self.set_tool(Tool::Liquid) } if k(egui::Key::K) { self.set_tool(Tool::Mask) } if k(egui::Key::J) { self.set_tool(Tool::Hole) } if k(egui::Key::T) { self.set_tool(Tool::Text) } } if k(egui::Key::H) && !self.multi.tl_hover { self.clean = !self.clean; } if k(egui::Key::P) { self.mini.on = !self.mini.on; }
             if k(egui::Key::Enter) && self.is_ext_tool() { self.ext_enter(); }
-            // egui's focus navigation consumes Tab from `events`; the raw event list still has it
             if ctx.input(|i| i.raw.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Tab, pressed: true, repeat: false, modifiers, .. } if !modifiers.command && !modifiers.alt))) { self.set_mode(if self.mode == Mode::Setup { Mode::Animate } else { Mode::Setup }); }
             for (n, key) in [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9].into_iter().enumerate() { if k(key) && self.quick_switch(n + 1) { break; } }
             if k(egui::Key::Space) { self.toggle_play(); } if k(egui::Key::F) { self.fit_next = true; } if k(egui::Key::I) { if ctx.input(|i| i.modifiers.shift) { self.key_all(); } else { self.key_selected(); } }
@@ -323,27 +302,22 @@ impl Rig2d {
         if self.pose.is_none() || self.dirty { if self.dirty { self.recompose(); } else { self.refresh_pose(); } }
 
         self.multi.tl_hover = false; self.multi.scene_hover = false;
-        // Forge 2: the stage (darkest) fills the workspace; toolbar, lists, inspector and timeline float on it as cards
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::INK0);
         egui::Panel::top("top").frame(theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))).show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() { egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui)); }
         self.status_bar(ui);
-        // the canvas keeps at least half the window: side panels and the timeline are capped relative to the window and resizable within that
         let (w, h) = (ui.available_width(), ui.available_height());
-        // mode colour coding: every card edge takes the mode's colour (Setup teal, Animate red) so the mode reads from anywhere on screen
         let mc = self.mode_col(); let mcard = || theme::card().stroke(egui::Stroke::new(1.5, mc.gamma_multiply(0.75)));
         egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).frame(mcard().inner_margin(egui::Margin::same(6))).show(ui, |ui| { self.timeline(ui); });
         egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx); self.confirm_dialog(ctx); self.open_ask_dialog(ctx); self.drive_window(ctx); self.export_window(ctx);
-        // an edit made by a panel above (mask invert / mode / feather / follow, ...) is drawn on the next frame: make sure one is scheduled
         if self.dirty { ctx.request_repaint(); }
     }
 }
 
 impl Rig2d {
-    /// Scripted editing session for headless testing: bones, skinning, effects, keys.
     fn scenario(&mut self) {
         let Some(doc) = &self.doc else { return }; let ids: Vec<Id> = doc.nodes.iter().enumerate().filter(|(_, n)| matches!(n.kind, Kind::Layer(_))).map(|(i, _)| i).collect();
         self.refresh_pose();
@@ -369,7 +343,6 @@ impl Rig2d {
             for frames in [false, true] { match export::sheet(&self.gpu, &mut self.comp, d, anim.as_ref(), 0.25, frames) { Ok((n, b, note)) => { let _ = std::fs::write(format!("{dir}/{n}"), &b); println!("{n}: {} bytes - {note}", b.len()); } Err(e) => println!("sheet failed: {e}") } }
         }
     }
-    /// Headless check of tight mesh + weight brush on the largest layer (prints the numbers).
     fn scenario_weights(&mut self, all: &[u32]) {
         let big = { let d = self.doc.as_ref().unwrap(); (0..d.nodes.len()).filter(|i| d.layer(*i).is_some()).max_by_key(|i| d.layer(*i).map_or(0, |l| l.w * l.h)).unwrap() };
         let g = self.gpu.clone();
@@ -384,7 +357,6 @@ impl Rig2d {
         println!("weight brush on bone {}: total weight before {:.2}, after add {:.2}, after subtract {:.2}, after smooth {:.2}, all vertices normalised: {}", all[1], s0, s1, s2, s3, normalised(self));
         self.wp_mode = 0; for _ in 0..4 { self.paint_weights(origin, c); } self.commit(); self.recompose();
         match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) { Ok((_, b, note)) => println!("glb with tight + painted layer: {} bytes - {note}", b.len()), Err(e) => println!("glb failed: {e}") }
-        // contour mesh + bone physics: the baked glb must still build, and the clip must contain the physics bones' channels
         let g = self.gpu.clone(); let r = self.doc.as_mut().unwrap().set_contour(&g, big, 3.0, 0.0, 2.0); println!("contour mesh: {:?}", r.as_ref().map(|c| *c).map_err(|e| e.to_string()));
         self.apply_phys_preset(all[0], "Hair / tail"); self.recompose();
         match export::glb(&self.gpu, self.doc.as_ref().unwrap(), 100.0, false) { Ok((_, b, note)) => println!("glb with contour mesh + physics: {} bytes - {note}", b.len()), Err(e) => println!("glb failed: {e}") }
@@ -399,9 +371,7 @@ impl Rig2d {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
         self.x.ksel.clear(); self.dirty = true; self.refresh_pose();
     }
-    /// Setup = teal, Animate = red: the colour of everything that says which mode is on.
     pub(super) fn mode_col(&self) -> egui::Color32 { if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::TEAL } }
-    /// Setup edits the rest pose, so the playhead stays put there: anything that would move it asks to switch to Animate instead.
     pub(super) fn playhead_locked(&mut self) -> bool { if self.mode == Mode::Setup { self.nudge("Setup edits the rest pose, so the playhead is locked. Switch to Animate (Tab) to scrub and key", Some(Mode::Animate)); true } else { false } }
     fn toggle_play(&mut self) { if !self.playing && self.mode == Mode::Setup { self.set_mode(Mode::Animate); self.nudge("Playing switched to Animate (Tab goes back to Setup)", Some(Mode::Setup)); }
         self.playing = !self.playing; if self.playing { if self.cur_anim().is_some_and(|a| self.t >= a.length - 1e-4) { self.t = 0.0; } if let Some(a) = self.cur_anim() { crate::sfx::trigger(&a.sfx, self.t - 1e-4, self.t, a.length); } } else { crate::sfx::play::stop(); } self.dirty = true; }
@@ -431,7 +401,6 @@ impl Rig2d {
     }
     fn layer_tree(&mut self, ui: &mut egui::Ui, ids: Vec<Id>) { let sn = self.sel_items().0; self.layer_tree_ui(ui, ids, &sn); }
 
-    // ------------------------------------------------------------ canvas
     fn canvas(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { self.empty_state(ui); return; }
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
@@ -445,7 +414,6 @@ impl Rig2d {
         let dr = Rect::from_min_size(origin, dsz * self.zoom);
         if let Some(id) = self.tex_id { painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
 
-        // ---- interaction
         let fx_took = fx_layers::light_interact(self, ui, &resp, origin) || self.drive_canvas_interact(ui, &resp, origin) || self.x2_interact(ui, &resp, origin) || self.text_interact(ui, &resp, origin);
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if fx_took {} else if resp.drag_started() {
@@ -457,16 +425,13 @@ impl Rig2d {
         if resp.drag_stopped() && !fx_took { self.drag_end(); }
 
         self.mini_preview(ui.ctx(), rect); self.mode_overlay(ui, rect);
-        // ---- overlays (H toggles a clean view: no bones, meshes, handles or gizmos)
         if self.clean { if let Some(a) = resp.dnd_release_payload::<assets::AssetDrag>() { if let Some(p) = ui.ctx().pointer_interact_pos().or(resp.hover_pos()) { let w = self.s2w(origin, p); if let Some(t) = self.ext_ui.shared.iter().find(|t| t.id == a.0).cloned() { self.asset_add_layer(&t, Some(w)); } } } return; }
         if self.doc.is_none() { return; } let Some(pose) = &self.pose else { return };
         let hov = resp.hover_pos(); self.mesh_overlay(&painter, origin, hov); if self.tool == Tool::Weights { self.weights_overlay(&painter, origin); }
         if self.doc.is_none() { return; }
         let bsel = self.sel_items().1;
-        // every bone in its own colour; with layers selected, the bones that move them stand out and the rest fade; a selected bone outlines the layers it moves
         if self.show_bones { let related = self.bones_of_selection();
             if self.tool != Tool::Weights && self.drag.is_none() { for &b in &bsel { let c = images::bone_color(b); for id in self.layers_of_bone(b) { if let Some(bb) = self.node_screen_bounds(origin, id) { painter.rect_filled(bb, 0.0, c.gamma_multiply(0.06)); painter.rect_stroke(bb, 0.0, Stroke::new(1.4, c.gamma_multiply(0.9)), egui::StrokeKind::Outside); } } } }
-            // outside the Bone / Weights tools bones are quiet outlines so the art stays readable; the hovered, selected and related ones stay solid
             let rig_tool = matches!(self.tool, Tool::Bone | Tool::Weights); let hb = resp.hover_pos().and_then(|p| self.hit_bone(origin, p));
             let Some(doc) = &self.doc else { return };
             for b in &doc.bones {
@@ -521,7 +486,6 @@ impl Rig2d {
         match self.tool {
             Tool::Liquid | Tool::Mask | Tool::Hole | Tool::Text => self.ext_drag_begin(origin, p),
             Tool::Bone => { if self.mode == Mode::Animate { self.nudge("Bones are drawn in Setup", Some(Mode::Setup)); return; }
-                // auto-parent: a bone drawn while another bone is selected becomes its child (head snaps to the parent's tail when the drag starts near it); Alt = unparented; Esc ends the chain
                 let (mut head, mut parent) = (w, None);
                 if !self.multi.mods.alt { if let Sel::Bone(b) = self.sel { if self.bone_ends(b).is_some() { parent = Some(b); } if let Some((_, t, _)) = self.bone_ends(b) { if (self.w2s(origin, t) - p).length() < 24.0 { head = t; } } } }
                 self.drag = Some(Drag::BoneDraw { head, tail: head, parent }); }
@@ -532,7 +496,6 @@ impl Rig2d {
             Tool::Mesh => self.mesh_drag_begin(origin, p),
             _ => {
                 if self.multi_drag_begin(origin, p, w) { return; }
-                // handles of the selection first
                 match if self.sel_count() < 2 { self.sel } else { Sel::None } {
                     Sel::Node(id) => if let Some((o, r, s)) = self.node_handles(origin, id) {
                         let t = Target::Node(id); let locked = self.node_locked(id) || (self.mode == Mode::Animate && self.doc.as_ref().is_some_and(|d| d.is_bound(id)));
@@ -550,7 +513,6 @@ impl Rig2d {
                     },
                     Sel::None => {}
                 }
-                // grab a bone anywhere along its body: drag rotates it around its base (Alt+drag moves it)
                 if self.show_bones { if let Some(b) = self.hit_bone(origin, p) { self.sel_only(Sel::Bone(b));
                     if let Some((h, _, _)) = self.bone_ends(b) { self.drag = Some(if self.multi.mods.alt { Drag::BoneHead { id: b } } else if self.qa.ik && self.mode == Mode::Animate { Drag::Ik { id: b } } else { Drag::BoneSpin { id: b, rot0: self.cur_val(Target::Bone(b), Chan::Rot), a0: (w[1] - h[1]).atan2(w[0] - h[0]) } }); }
                     return; } }
@@ -610,31 +572,28 @@ impl Rig2d {
         self.dirty = true;
     }
 
-    // ------------------------------------------------------------ inspector
     fn run_export(&mut self, kind: u8) {
         if (1..=7).contains(&kind) || kind == 9 || kind == 10 { return self.start_export(kind); }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {   // the Unity export: .glb + data file + sounds + Kiln's editor scripts. Live screen effects stay Godot only
+        if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {
             match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let stem = name.trim_end_matches(".glb").to_string(); let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))]; files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Unity export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         Some(match crate::unity::write_export(&dir, &files) { Ok(m) => format!("{m} - {note}"), Err(e) => format!("Export failed: {e}") }) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
-        if kind == 0 {   // the Godot export: pick a folder, save the .glb (and the kiln_fx.gd helper when it carries effects) straight into it
+        if kind == 0 {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
                         let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));
-                        // plain Alpha instead of Godot's depth pre-pass (deformed layers vanished with it): post-import script + the .glb.import entry that runs it
                         { let res = export::res_path(&dir); let script = format!("{}/kiln_rig_import.gd", res.trim_end_matches('/')).replace("res:/kiln", "res://kiln"); files.push(("kiln_rig_import.gd".to_string(), export::RIG_IMPORT_SCRIPT.as_bytes().to_vec()));
-                          let imp = dir.join(format!("{name}.import")); let cur = std::fs::read_to_string(&imp).ok(); if let Some(t) = export::rig_import_file(cur.as_deref(), &script) { files.push((format!("{name}.import"), t.into_bytes())); } }   // the model with the helper script attached: drag it into a scene
+                          let imp = dir.join(format!("{name}.import")); let cur = std::fs::read_to_string(&imp).ok(); if let Some(t) = export::rig_import_file(cur.as_deref(), &script) { files.push((format!("{name}.import"), t.into_bytes())); } }
                         let mut done = vec![]; for (n, b) in &files { if let Some(d) = dir.join(n).parent() { let _ = std::fs::create_dir_all(d); } match std::fs::write(dir.join(n), b) { Ok(_) => done.push(n.clone()), Err(e) => return Some(format!("Write failed for {n}: {e}")) } }
                         Some(format!("Exported {} to {} - {}", done.join(" + "), dir.display(), note)) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         let res = match kind { 0 => export::glb(&self.gpu, doc, self.ppu, self.cutout), 8 => export::glb_plain(&self.gpu, doc, self.ppu, self.cutout), 3 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Gif), 4 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Apng), 5 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mp4), 6 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Webm), 7 => export::anim_image(&mut self.comp, doc, anim.as_ref(), self.sheet_scale, Format::Mov), 1 => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, false), _ => export::sheet(&self.gpu, &mut self.comp, doc, anim.as_ref(), self.sheet_scale, true) };
         match res { Ok((name, bytes, note)) => {
-            // the save dialog and the write run on a worker (a blocking dialog freezes the window); the result arrives as a notification
             let ext = name.rsplit('.').next().unwrap_or("").to_string();
             let rec = self.ex.rec.clone();
             if let Some(p) = self.ex.forced.take() { match std::fs::write(&p, &bytes) { Ok(_) => { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.clone())); } crate::tabs::notify(crate::tabs::Level::Success, format!("Exported {} - {note}", p.display())); } Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("Write failed: {e}")) } }
@@ -644,12 +603,10 @@ impl Rig2d {
     }
 }
 
-/// blue -> cyan -> yellow -> red weight colour
 fn heat(w: f32) -> Color32 { let w = w.clamp(0.0, 1.0); let (r, g, b) = if w < 0.5 { (0.0, w * 2.0, 1.0 - w * 2.0) } else { ((w - 0.5) * 2.0, 1.0 - (w - 0.5) * 2.0, 0.0) }; Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8) }
 fn wrap_deg(a: f32) -> f32 { ((a + 540.0) % 360.0) - 180.0 }
 fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let d = b - a; let l2 = d.length_sq().max(1e-9); let t = (((p - a).x * d.x + (p - a).y * d.y) / l2).clamp(0.0, 1.0); (a + d * t - p).length() }
 
-/// Everything needed to rebuild the rig on a worker thread: the project JSON plus cloned GPU texture handles (cheap; pixels are read back lazily).
 pub struct RigSnap { gpu: Gpu, json: String, layers: Vec<(Id, GpuTex)>, masks: Vec<GpuTex>, doc: Mutex<Option<(Doc, Compositor)>> }
 fn clone_tex(t: &GpuTex) -> GpuTex { GpuTex { tex: t.tex.clone(), view: t.view.clone(), w: t.w, h: t.h } }
 impl RigSnap {
@@ -658,7 +615,6 @@ impl RigSnap {
         let layers = doc.nodes.iter().enumerate().filter_map(|(i, n)| if let Kind::Layer(l) = &n.kind { Some((i, clone_tex(&l.color))) } else { None }).collect();
         RigSnap { gpu: gpu.clone(), json, layers, masks: masks.iter().map(|m| clone_tex(&m.tex)).collect(), doc: Mutex::new(None) }
     }
-    /// Re-load the document (once, on first use) and run `f` with it and a compositor.
     fn with<R>(&self, f: impl FnOnce(&Gpu, &Doc, &mut Compositor) -> anyhow::Result<R>) -> anyhow::Result<R> {
         let mut g = self.doc.lock().map_err(|_| anyhow::anyhow!("rig snapshot poisoned"))?;
         if g.is_none() {
@@ -679,9 +635,7 @@ impl Tab for Rig2d {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
-    /// glTF / GLB rigs (Moho exports) open here only while this tab is showing; otherwise the Build tab keeps claiming them as 3D models
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
-        // an audio file dropped on an open rig: into the sound bank and onto the current clip at the playhead
         if self.doc.is_some() && crate::sfx::ui::is_audio(p) { let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let t = self.t;
             if !ids.is_empty() { if self.anim.is_none() { self.ensure_anim(); } if let Some(a) = self.anim_mut() { for id in ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } } self.commit(); self.dirty = true; }
             self.status = format!("{msg} - placed at {t:.2} s on the Sounds lane"); return true; }
@@ -690,11 +644,9 @@ impl Tab for Rig2d {
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ok = p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["clip", "psd", "psb", "png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str()));
-        // a rig is open: ask (add the picture as a layer, or replace the rig) instead of doing either silently
         if ok && self.doc.is_some() { self.ask_open(p.to_path_buf()); return true; }
         if ok { self.start_open(p.to_path_buf()); } ok
     }
-    /// Saving repeats the rig's last export (same format, same place) so the game always has the current version.
     fn after_save(&mut self, _cx: &mut TabCtx) { self.reexport_after_save(); }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
@@ -702,11 +654,9 @@ impl Tab for Rig2d {
         match project::from_entries(cx.gpu, e) { Ok(doc) => { self.multi.undo_rev += 1; self.undo.clear(); self.redo.clear(); self.undo.push(doc.snapshot()); self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; self.playing = false; bump_rev(); self.status = "Rig loaded".into(); } Err(er) => self.status = format!("Could not load rig: {er}") }
     }
     fn ready(&self) -> bool { self.doc.is_some() && self.loading.is_none() }
-    /// The rig as Library assets: .glb on demand, and per clip a sprite sheet + SpriteFrames .tres and an animated GIF. Cheap to poll (the committed undo snapshot is the change token);
-    /// the heavy work (GPU readback, re-load, render, encode) happens inside the closures, when the Library actually exports.
     fn assets(&self) -> Vec<library::Provided> {
         let Some(doc) = &self.doc else { return vec![] }; if self.undo.is_empty() { return vec![]; }
-        let h = self.multi.undo_rev;   // change token: bumped on every commit, undo, redo and load (hashing a big snapshot every poll was slow)
+        let h = self.multi.undo_rev;
         let snap = { let mut c = self.snap_cache.borrow_mut(); if c.as_ref().map_or(true, |(k, _)| *k != h) { *c = Some((h, Arc::new(RigSnap::new(&self.gpu, doc)))); } c.as_ref().unwrap().1.clone() };
         let tag = format!("#{:04x}", h & 0xffff); let src = "rig2d".to_string();
         let mut v = vec![]; let (ppu, cutout) = (self.ppu, self.cutout);
@@ -731,7 +681,6 @@ impl Tab for Rig2d {
     }
 }
 impl Rig2d {
-    /// Screenshot stages for demos (dev only): KILN_SHOT_FILE = a layered file, KILN_SHOT_STEP = open | bones | anim | export.
     fn shot_steps(&mut self, f: &std::path::Path) {
         let Ok(imp) = import::open(f, &self.opts) else { return }; let doc = Doc::from_import(&self.gpu, imp); self.undo.clear(); self.undo.push(doc.snapshot());
         self.anim = doc.anims.first().map(|a| a.id); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.t = 0.0; self.mode = Mode::Setup; bump_rev(); self.refresh_pose();

@@ -1,4 +1,3 @@
-//! Document extension data for Liquid layers, runtime masks and tiled fills, plus the hooks the compositor path uses (draw list, exports, undo).
 use super::liquid::{self, Liquid};
 use super::masks::{self, Follow, MaskDef};
 use crate::doc::*;
@@ -8,12 +7,10 @@ use crate::rig::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::{atomic::{AtomicBool, Ordering}, Arc}};
 
-/// A tiled-texture fill layer (rendered into the layer's own texture by the GPU; `target` = the layer it is clipped to, if any).
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Fill { pub tex: u32, pub target: Option<usize>, pub scale: f32, pub rot: f32, pub off: [f32; 2], pub opacity: f32, pub tint: [f32; 3] }
 impl Fill { pub fn new(tex: u32, target: Option<usize>) -> Self { Fill { tex, target, scale: 1.0, rot: 0.0, off: [0.0; 2], opacity: 1.0, tint: [1.0; 3] } } }
 
-/// The last export (format, file or folder, engine), done again after every save while `on_save` (see exportui.rs).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExportTo { pub kind: u8, pub dest: String, pub unity: bool, pub on_save: bool }
 
@@ -23,48 +20,32 @@ pub struct Ext {
     #[serde(default)] pub liquids: HashMap<usize, Liquid>,
     #[serde(default)] pub masks: Vec<MaskDef>,
     #[serde(default)] pub fills: HashMap<usize, Fill>,
-    /// Switch folders and drive controls (see rig/drive.rs)
     #[serde(default)] pub rigx: crate::rig::drive::RigX,
-    /// Locked layers / groups (cannot be picked, box-selected or moved on the canvas) and locked bones; sorted sets keep the undo snapshots stable.
     #[serde(default)] pub locked: std::collections::BTreeSet<usize>,
-    /// Deform groups: groups whose layers share one bone binding (see multi.rs)
     #[serde(default)] pub deform: std::collections::BTreeSet<usize>,
     #[serde(default)] pub locked_bones: std::collections::BTreeSet<u32>,
-    /// Spline bend deformers (+ portals), see bend.rs
     #[serde(default)] pub bends: Vec<super::bend::Bend>,
-    /// Text / speech-bubble layers (rasterised into the layer; kept so they stay editable), see text.rs
-    /// The whole-picture view filter (an effect layer kept on top), see fx_layers::set_filter
     #[serde(default)] pub filter_layer: Option<usize>,
     #[serde(default)] pub texts: std::collections::BTreeMap<usize, super::text::TextDef>,
-    /// Group compositing (isolation + blend mode); BTreeMap keeps undo snapshots stable. Missing = flat Normal.
     #[serde(default)] pub groups: std::collections::BTreeMap<usize, crate::model::GroupProps>,
-    /// Layer-to-bone attachments, global wind / gravity and cameras (see rig/scene.rs)
     #[serde(default)] pub scene: crate::rig::scene::Scene,
-    /// Live link to the .clip / .psd the rig was opened from (see sync.rs) and each imported node's path in that file
     #[serde(default)] pub source: Option<super::sync::Source>,
     #[serde(default)] pub src_keys: std::collections::BTreeMap<usize, String>,
-    /// paths in the source file that are not wanted in the rig (left out when it was linked): sync never adds them
     #[serde(default)] pub src_skip: std::collections::BTreeSet<String>,
-    /// Editor-only: draw liquids at this time regardless of the playhead (SETUP-mode preview).
     #[serde(skip)] pub preview_t: Option<f32>,
-    /// Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
     #[serde(skip)] pub frozen: AtomicBool,
-    /// Editor-only: the `TextDef` each text layer's pixels were last rasterised from (undo / load re-rasterise the ones that differ).
     #[serde(skip)] pub text_drawn: HashMap<usize, super::text::TextDef>,
 }
 impl Ext {
     #[cfg(test)] pub fn is_empty(&self) -> bool { self.liquids.is_empty() && self.masks.is_empty() }
     pub fn next_mask_id(&self) -> u32 { self.masks.iter().map(|m| m.id).max().unwrap_or(0) + 1 }
     pub fn masks_of(&self, node: usize) -> impl Iterator<Item = &MaskDef> { self.masks.iter().filter(move |m| m.target == node) }
-    /// Time the liquid is drawn at: preview override, else the playhead while effects are live, else a developed still.
     pub fn liquid_time(&self, lq: &Liquid, with_fx: bool, t: f32) -> f32 { self.preview_t.unwrap_or(if with_fx { t } else { lq.settled_t() }) }
-    /// Render a liquid layer's texture for this frame (GPU only; cost is the primitive count).
     pub fn prepare_liquid(&self, l: &LayerData, id: usize, with_fx: bool, t: f32) {
         let Some(lq) = self.liquids.get(&id) else { return }; if self.frozen.load(Ordering::Relaxed) { return; }
         let Some(p) = procs::get() else { return }; if !procs::is_target(&l.color) { return; }
         render_liquid(p, &l.color, lq, self.liquid_time(lq, with_fx, t));
     }
-    /// Rasterise the layer's mask chain (ancestor groups first) for this frame; masks live in target pixels.
     pub fn rt_masks(&self, doc: &Doc, id: usize, pose: &Pose, to_px: &dyn Fn(V2) -> V2, positions: &[[f32; 2]]) -> Vec<Arc<GpuMask>> {
         if self.masks.is_empty() || positions.is_empty() { return vec![]; }
         let defs = self.chain_defs(doc, id); if defs.is_empty() { return vec![]; }
@@ -88,14 +69,9 @@ fn node_animated(doc: &Doc, mut id: Option<usize>) -> bool {
     while let Some(n) = id { if doc.anims.iter().any(|a| a.nodes.get(&n).is_some_and(|t| t.animates_trs())) { return true; } id = doc.nodes[n].parent; } false
 }
 impl Doc {
-    /// The deform group (see multi.rs) that layer / group `id` belongs to: its nearest ancestor that is one.
     #[cfg(test)] pub fn deform_group_of(&self, id: usize) -> Option<usize> {
         let mut p = self.nodes.get(id)?.parent; let mut n = 0; while let Some(x) = p { if self.ext.deform.contains(&x) { return Some(x); } p = self.nodes.get(x)?.parent; n += 1; if n > 64 { break; } } None
     }
-    /// Keep every deform group skinned to ONE bone set: the union of the (still existing) bones its layers use, plus `added` when that new
-    /// bone belongs to the group (the group had no bones yet, its parent bone is in the set, or it lies over the group's layers). Layers not
-    /// skinned to exactly that set (new members, layers that lost a deleted bone, unbound ones) are re-skinned with automatic weights (`sharp`);
-    /// the others keep their weights. Call it after bones are added / deleted and after layers are moved into a group. Returns the groups touched.
     pub fn reskin_deform_groups(&mut self, added: Option<u32>, sharp: f32) -> usize {
         let groups: Vec<usize> = self.ext.deform.iter().copied().filter(|g| *g < self.nodes.len() && matches!(self.nodes[*g].kind, Kind::Group { .. }) && self.is_live(*g)).collect(); let mut n = 0;
         for g in groups {
@@ -116,7 +92,6 @@ impl Doc {
         }
         n
     }
-    /// After loading / undo: liquid and fill layers need render-target textures of the right size.
     pub fn fix_procedural(&mut self, g: &Gpu) {
         for lq in self.ext.liquids.values_mut() { super::liquid2::sanitize(lq); }
         let ids: Vec<usize> = self.ext.liquids.keys().copied().chain(self.ext.fills.keys().copied()).collect();
@@ -128,7 +103,6 @@ impl Doc {
             else if !procs::is_target(&l.color) { let t = procs::rgba_target(g, l.w, l.h); copy_tex(g, &l.color, &t); l.color = t; }
         }
     }
-    /// New liquid layer along `path_world` (world coords). Returns its node id.
     pub fn add_liquid(&mut self, g: &Gpu, parent: Option<usize>, path_world: &[V2], scale: f32) -> usize {
         let rest = self.eval_pose(None, 0.0); let pw = parent.map_or(IDENT, |p| rest.nodes[p].world); let ipw = inv(&pw);
         let local: Vec<V2> = path_world.iter().map(|p| apply(&ipw, p[0], p[1])).collect();
@@ -141,13 +115,11 @@ impl Doc {
         match parent { Some(p) => if let Kind::Group { children } = &mut self.nodes[p].kind { children.push(id) }, None => self.roots.push(id) }
         self.ext.liquids.insert(id, lq); self.update_src(id); id
     }
-    /// Keep a procedural layer's `src` rect (used by clip / imported-mask lookups) at its rest position in document pixels.
     pub fn update_src(&mut self, id: usize) {
         let rest = self.eval_pose(None, 0.0); let (dw, dh) = (self.width as f32, self.height as f32);
         let Some(l) = self.layer_mut(id) else { return }; let w = rest.nodes[id].world;
         let (w0, h0) = (l.w as f32, l.h as f32); l.src = [dw / 2.0 + w[4] - w0 / 2.0, dh / 2.0 - w[5] - h0 / 2.0, w0, h0];
     }
-    /// Re-fit a liquid layer after its parameters or path changed: recentre the path, move the node so nothing shifts on screen, resize the texture.
     pub fn relayout_liquid(&mut self, g: &Gpu, id: usize, pick: bool) {
         let Some(lq) = self.ext.liquids.get_mut(&id) else { return }; let c = lq.recenter(); let (w, h) = lq.size();
         if c[0].abs() > 1e-4 || c[1].abs() > 1e-4 {
@@ -162,7 +134,6 @@ impl Doc {
         }
         self.update_src(id); bump_rev();
     }
-    /// Bake the layer's runtime masks (rest pose) into straight-alpha pixels `rgba` (w x h) for the glTF exporter. Returns Some(animated) when masks were applied.
     pub fn bake_masks(&self, g: &Gpu, id: usize, rgba: &mut [u8]) -> Option<bool> {
         let defs = self.ext.chain_defs(self, id); if defs.is_empty() { return None; }
         let p = procs::get()?; let Some(l) = self.layer(id) else { return None };
@@ -175,7 +146,6 @@ impl Doc {
         let animated = defs.iter().any(|d| match d.follow { Follow::Node(n) if n == id => false, Follow::Node(n) => node_animated(self, Some(n)) || layer_moves, Follow::Bone(bn) => self.anims.iter().any(|a| a.bones.get(&bn).is_some_and(|t| t.animates_trs())) || layer_moves, Follow::None => layer_moves });
         Some(animated)
     }
-    /// glTF cannot play procedural layers: render the developed still into their textures before they are read back.
     pub fn bake_liquids_static(&self) { if let Some(p) = procs::get() { for (id, lq) in &self.ext.liquids { if let Some(l) = self.layer(*id) { if procs::is_target(&l.color) { render_liquid(p, &l.color, lq, lq.settled_t()); } } } } }
 }
 fn copy_tex(g: &Gpu, from: &crate::gpu::GpuTex, to: &crate::gpu::GpuTex) {

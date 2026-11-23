@@ -1,11 +1,7 @@
-//! PNG export: the board's egui shapes, tessellated and drawn off screen with the window's own egui renderer, then read back.
-//! Shapes must have been laid out on an earlier frame so their glyphs and pictures are already on the GPU.
 use eframe::{egui, egui_wgpu, wgpu};
 
-/// Largest side we render (GPU texture limit, and memory).
 pub fn max_side(rs: &egui_wgpu::RenderState) -> u32 { rs.device.limits().max_texture_dimension_2d.min(8192) }
 
-/// Draw `shapes` (in pixels, origin top-left) into a `w` x `h` RGBA image (straight alpha). `transparent` = no background.
 pub fn rgba(ctx: &egui::Context, rs: &egui_wgpu::RenderState, shapes: Vec<egui::Shape>, w: u32, h: u32, transparent: bool) -> Option<Vec<u8>> {
     let (device, queue, format) = (&rs.device, &rs.queue, rs.target_format); let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32));
     let prims = ctx.tessellate(shapes.into_iter().map(|shape| egui::epaint::ClippedShape { clip_rect: full, shape, transform_after_tessellation: Default::default() }).collect(), 1.0);

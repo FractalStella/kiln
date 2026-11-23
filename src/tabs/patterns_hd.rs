@@ -1,18 +1,13 @@
-//! HD stamps for the Patterns tab - vector shapes rasterised with anti-aliasing at any size and angle (the pixel stamps stay for pixel art) - and the
-//! pattern-brush fills (stripes, dots, scales...), which repeat a whole number of times per tile so a pattern painted anywhere stays seamless.
 use std::f32::consts::{PI, TAU};
 
-/// Shape value at a unit point (x right, y down, the shape fills about -1..1): 0 outside, 1 main colour, 2 detail (drawn in the secondary colour).
 pub type Shape = fn(f32, f32) -> u8;
 
 fn circ(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> bool { (x - cx).hypot(y - cy) <= r }
 fn ell(x: f32, y: f32, cx: f32, cy: f32, rx: f32, ry: f32) -> bool { let (a, b) = ((x - cx) / rx, (y - cy) / ry); a * a + b * b <= 1.0 }
 fn bx(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> bool { x >= x0 && x <= x1 && y >= y0 && y <= y1 }
 fn seg(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, w: f32) -> bool { let (dx, dy) = (bx - ax, by - ay); let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(1e-9)).clamp(0.0, 1.0); (x - ax - dx * t).hypot(y - ay - dy * t) <= w }
-/// Even-odd point in polygon.
 fn poly(x: f32, y: f32, p: &[(f32, f32)]) -> bool { let mut ins = false; let mut j = p.len() - 1; for i in 0..p.len() { let (a, b) = (p[i], p[j]); if (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0 { ins = !ins; } j = i; } ins }
 fn mirror(x: f32, y: f32, half: &[(f32, f32)]) -> bool { poly(x.abs(), y, half) || poly(-x.abs(), y, half) }
-/// Regular star with `n` points (outer radius r1, inner r2), point up, centred at (cx, cy).
 fn star(x: f32, y: f32, cx: f32, cy: f32, n: f32, r1: f32, r2: f32) -> bool {
     let (px, py) = (x - cx, y - cy); let r = px.hypot(py); if r > r1 { return false; } if r <= r2 * 0.999 { return true; }
     let sec = TAU / n; let mut t = px.atan2(-py).rem_euclid(sec); if t > sec / 2.0 { t = sec - t; }
@@ -76,10 +71,8 @@ pub static HD: &[(&str, Shape)] = &[
     ("Bow", |x, y| if ell(x, y, 0.0, 0.0, 0.16, 0.2) { 2 } else { (poly(x.abs(), y, &[(0.0, 0.0), (0.95, -0.6), (0.95, 0.6)])) as u8 }),
 ];
 
-/// One rasterised stamp: pixels relative to the centre with coverage and the share of the detail colour, plus the outline ring (coverage).
 pub struct Raster { pub px: Vec<(i32, i32, f32, f32)>, pub outline: Vec<(i32, i32, f32)> }
 
-/// Rasterise shape `id` `size` px across, turned by `angle` degrees, optionally mirrored, with an outline `out` px wide (4x4 samples per pixel).
 pub fn render(id: usize, size: i32, angle: f32, flip: bool, out: i32) -> Raster {
     let f = HD[id.min(HD.len() - 1)].1; let size = size.max(2); let turned = (angle.rem_euclid(90.0)).abs() > 0.01;
     let side = if turned { (size as f32 * 1.415).ceil() as i32 } else { size }; let pad = out.max(0); let full = side + 2 * pad; let c = full as f32 / 2.0; let half = size as f32 / 2.0;
@@ -100,7 +93,6 @@ pub fn render(id: usize, size: i32, angle: f32, flip: bool, out: i32) -> Raster 
     r
 }
 
-/// Pattern brush / pattern fill designs: (label, needs an even repeat count per tile because rows are offset by half).
 pub static PATS: &[(&str, bool)] = &[("Stripes", false), ("Stripes (vertical)", false), ("Diagonal /", false), ("Diagonal \\", false), ("Checker", false), ("Dots", false), ("Polka (offset)", true),
     ("Grid", false), ("Crosshatch", false), ("Zigzag", false), ("Waves", false), ("Scales", true), ("Bricks", true), ("Argyle", false), ("Plaid", false), ("Hearts", false), ("Stars", false), ("Triangles", false)];
 
@@ -123,11 +115,9 @@ fn pat1(kind: usize, u: f32, v: f32, w: f32) -> f32 {
         _ => b((fu - 0.5).abs() < fv * w),
     }
 }
-/// Coverage (0..1) of pattern `kind` at cell pixel (x, y) when it repeats `k` times across a tile of `n` px, line weight `w` (0..1), 2x2 samples.
 pub fn pattern(kind: usize, x: i32, y: i32, n: i32, k: i32, w: f32) -> f32 {
     let s = k as f32 / n as f32; let mut a = 0.0;
     for (ox, oy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] { a += pat1(kind, (x as f32 + ox) * s, (y as f32 + oy) * s, w.clamp(0.02, 0.98)); }
     a / 4.0
 }
-/// Repeats per tile for a wanted pattern size in px (even when the design offsets rows).
 pub fn repeats(kind: usize, n: i32, size: i32) -> i32 { let k = ((n as f32 / size.max(2) as f32).round() as i32).max(1); if PATS[kind.min(PATS.len() - 1)].1 && k % 2 == 1 { k + 1 } else { k } }

@@ -1,4 +1,3 @@
-//! Piano-roll editor: notes, snap, velocity lane, selection, loop region, zoom / pan, playhead.
 use super::model::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Key, PointerButton, Rect, Sense, Stroke, StrokeKind};
 
@@ -46,7 +45,6 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     let xb = |x: f32| (x - canvas.min.x - KEYW + sx) / ppb; let _yp = |y: f32| HIGH - ((y - canvas.min.y - RULER + sy) / KH).floor() as i32;
     let focused = ui.memory(|m| m.has_focus(id)); let pos = ui.input(|i| i.pointer.interact_pos()); let hover = resp.hovered();
 
-    // ---------- wheel: scroll / zoom
     if hover {
         let (zd, sd, shift) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta, i.modifiers.shift));
         if (zd - 1.0).abs() > 1e-3 { if let Some(p) = pos { let bt = xb(p.x); st.ppb = (st.ppb * zd).clamp(8.0, 240.0); st.sx = bt * st.ppb - (p.x - canvas.min.x - KEYW); } }
@@ -59,7 +57,6 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     let bx = |b: f32| canvas.min.x + KEYW + b * ppb - sx; let py = |p: i32| canvas.min.y + RULER + (HIGH - p) as f32 * KH - sy;
     let xb = |x: f32| (x - canvas.min.x - KEYW + sx) / ppb; let yp = |y: f32| HIGH - ((y - canvas.min.y - RULER + sy) / KH).floor() as i32;
 
-    // ---------- pointer
     let (pressed, down, released, sec_pressed) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.button_pressed(PointerButton::Secondary)));
     let shift = ui.input(|i| i.modifiers.shift); let ctrl = ui.input(|i| i.modifiers.command); let alt = ui.input(|i| i.modifiers.alt);
     let beats_total = beats(r); let _ = beats_total;
@@ -113,7 +110,6 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
             d => d,
         };
     }
-    // velocity lane
     let vel_set = |st: &mut RollUi, r: &mut RollData, p: egui::Pos2| {
         let v = ((VEL_H - 2.0 - (p.y - vel.min.y)) / (VEL_H - 12.0) * 127.0).round().clamp(1.0, 127.0); let mut best: Option<usize> = None; let mut bd = 9.0;
         for (i, n) in r.tracks[ti].notes.iter().enumerate() { let dx = (bx(n.t) + 2.0 - p.x).abs(); if dx < bd { bd = dx; best = Some(i); } }
@@ -131,7 +127,6 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
             let end = r.tracks[ti].notes.iter().map(|n| n.t + n.d).fold(0.0, f32::max); if end > beats(r) { r.bars = (end / (r.ts[0] as f32 * (4.0 / r.ts[1].max(1) as f32))).ceil() as u32; }
         }
     }
-    // keyboard
     if focused {
         let evs: Vec<(Key, egui::Modifiers)> = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, modifiers, .. } = e { Some((*key, *modifiers)) } else { None }).collect());
         let copy = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))); let paste = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
@@ -158,7 +153,6 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         }
     }
 
-    // ---------- paint
     let painter = ui.painter_at(avail);
     let c_bg = Color32::from_rgb(27, 22, 20); let c_black = Color32::from_rgb(22, 17, 16); let c_line = Color32::from_rgb(45, 36, 33); let c_beat = Color32::from_rgb(60, 48, 45); let c_bar = Color32::from_rgb(92, 73, 69);
     painter.rect_filled(canvas, 0.0, c_bg);
@@ -180,18 +174,15 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     }
     if let Some(Drag::Band { x0, y0, x1, y1, .. }) = &st.drag { bp.rect_stroke(Rect::from_two_pos(pos2(*x0, *y0), pos2(*x1, *y1)), 0.0, Stroke::new(1.0, Color32::from_rgb(255, 210, 63)), StrokeKind::Inside); }
     if let Some(pb) = play_beat { let x = bx(pb); bp.rect_filled(Rect::from_min_size(pos2(x - 1.0, body.min.y), vec2(2.0, body.height())), 0.0, Color32::from_rgb(185, 227, 75)); }
-    // ruler
     painter.rect_filled(Rect::from_min_size(canvas.min, vec2(w, RULER)), 0.0, Color32::from_rgb(45, 36, 33));
     let rp = ui.painter_at(Rect::from_min_size(pos2(canvas.min.x + KEYW, canvas.min.y), vec2(w - KEYW, RULER)));
     let mut b = b0; while b <= b1 { let x = bx(b); if (b % bpbar).abs() < 1e-4 { rp.text(pos2(x + 4.0, canvas.min.y + RULER / 2.0 - 2.0), Align2::LEFT_CENTER, format!("{}", (b / bpbar) as i32 + 1), FontId::monospace(10.0), Color32::from_rgb(207, 196, 166)); rp.rect_filled(Rect::from_min_size(pos2(x.round(), canvas.min.y + 2.0), vec2(1.0, RULER - 2.0)), 0.0, Color32::from_white_alpha(80)); } else if ppb >= 36.0 { rp.rect_filled(Rect::from_min_size(pos2(x.round(), canvas.min.y + RULER - 6.0), vec2(1.0, 6.0)), 0.0, Color32::from_white_alpha(34)); } b += 1.0; }
     if r.loop_.on { rp.rect_filled(Rect::from_min_max(pos2(bx(r.loop_.start), canvas.min.y + RULER - 5.0), pos2(bx(r.loop_.end), canvas.min.y + RULER - 1.0)), 0.0, Color32::from_rgb(185, 227, 75)); }
     let sxm = bx(st.start); rp.add(egui::Shape::convex_polygon(vec![pos2(sxm - 5.0, canvas.min.y + RULER - 8.0), pos2(sxm + 5.0, canvas.min.y + RULER - 8.0), pos2(sxm, canvas.min.y + RULER - 1.0)], Color32::from_rgb(255, 210, 63), Stroke::NONE));
-    // keys
     painter.rect_filled(Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)), 0.0, Color32::from_rgb(217, 208, 182));
     let kp = ui.painter_at(Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)));
     for p in LOW..=HIGH { let y = py(p); if y > canvas.max.y || y + KH < canvas.min.y + RULER { continue; } let blk = is_black(p); kp.rect_filled(Rect::from_min_size(pos2(canvas.min.x, y), vec2(if blk { KEYW * 0.62 } else { KEYW }, KH - 1.0)), 0.0, if blk { Color32::from_rgb(45, 36, 33) } else { Color32::from_rgb(239, 231, 207) }); if p % 12 == 0 { kp.text(pos2(canvas.min.x + 6.0, y + KH / 2.0), Align2::LEFT_CENTER, note_name(p), FontId::monospace(10.0), Color32::from_rgb(32, 26, 24)); } }
     painter.rect_filled(Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)), 0.0, Color32::from_rgb(32, 26, 24));
-    // velocity lane
     painter.rect_filled(vel, 0.0, Color32::from_rgb(22, 17, 16)); painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, Color32::from_rgb(45, 36, 33)); painter.text(vel.min + vec2(4.0, 10.0), Align2::LEFT_CENTER, "VELOCITY", FontId::monospace(10.0), Color32::from_rgb(207, 196, 166));
     let vp = ui.painter_at(Rect::from_min_max(pos2(vel.min.x + KEYW, vel.min.y), vel.max)); let col = TRACK_COLORS[ti % 8];
     for (i, n) in r.tracks[ti].notes.iter().enumerate() { let x = bx(n.t); if x < vel.min.x + KEYW || x > vel.max.x { continue; } let hh = (n.v / 127.0).clamp(0.0, 1.0) * (VEL_H - 12.0); vp.rect_filled(Rect::from_min_size(pos2(x, vel.max.y - hh - 2.0), vec2(4.0, hh)), 0.0, if st.sel.contains(&i) { Color32::from_rgb(255, 210, 63) } else { col }); }

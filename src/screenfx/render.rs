@@ -1,4 +1,3 @@
-//! GPU renderer for effect stacks: cached pipelines per template, ping-pong targets, uniform-only parameter updates.
 use super::{lang, lib::PKind, stack::{FxItem, FxStack}};
 use crate::gpu::{Gpu, GpuTex};
 use eframe::wgpu;
@@ -11,7 +10,6 @@ pub const FX_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Uni { res: [f32; 2], time: f32, amount: f32, light: [f32; 2], pad: [f32; 2], bm: [f32; 4], col: [[f32; 4]; 2], p: [[f32; 4]; 6] }
 
-/// Pack one item's values into the uniform block (the only thing that changes when a slider moves).
 pub fn pack(it: &FxItem, res: (u32, u32), time: f32, in_straight: bool, out_straight: bool) -> Uni {
     let mut u = Uni { res: [res.0 as f32, res.1 as f32], time: it.eff_time(time), amount: it.amount, light: it.light_pos(), pad: [if it.tloop > 0.01 { it.tloop } else { 0.0 }, 0.0], bm: [it.blend as f32, it.mask as f32, in_straight as u32 as f32, out_straight as u32 as f32], col: [[0.0; 4]; 2], p: [[0.0; 4]; 6] };
     if let Some(t) = it.template() {
@@ -29,7 +27,6 @@ pub struct FxRenderer {
     g: Gpu, bgl: wgpu::BindGroupLayout, layout: wgpu::PipelineLayout, samp: wgpu::Sampler,
     pipes: HashMap<(String, bool), wgpu::RenderPipeline>, pool: HashMap<(u32, u32, u8), Slot>, dummy: wgpu::TextureView,
     present: Option<wgpu::RenderPipeline>, present_bgl: wgpu::BindGroupLayout,
-    /// pipeline compilations so far (tests: slider changes must not bump it)
     pub builds: u32,
 }
 const PRESENT: &str = r#"
@@ -73,7 +70,6 @@ impl FxRenderer {
         }
         &self.pipes[&key]
     }
-    /// Pooled render target (slot 0/1 = ping-pong, 2+ = outputs).
     pub fn slot(&mut self, w: u32, h: u32, n: u8) -> wgpu::TextureView {
         if self.pool.len() > 24 { self.pool.clear(); }
         let d = &self.g.device;
@@ -96,7 +92,6 @@ impl FxRenderer {
         rp.set_pipeline(p); rp.set_bind_group(0, &bg, &[]); rp.draw(0..3, 0..1);
     }
 
-    /// Run the active items of `stack` over `input` into `dst` (never the same texture). `in_straight` = input has straight alpha (layer textures); `out_straight` likewise for dst.
     pub fn record(&mut self, enc: &mut wgpu::CommandEncoder, stack: &FxStack, input: &wgpu::TextureView, size: (u32, u32), time: f32, dst: &wgpu::TextureView, in_straight: bool, out_straight: bool) {
         let items: Vec<&FxItem> = stack.items.iter().filter(|i| i.active()).collect();
         if items.is_empty() { let u = pack(&FxItem::new(0, "_id"), size, time, in_straight, out_straight); self.pass(enc, "_id", false, &u, input, input, dst); return; }
@@ -109,12 +104,10 @@ impl FxRenderer {
             self.pass(enc, &it.tpl, false, &u, src, input, out);
         }
     }
-    /// Adjustment-layer composite: `dst = combine(base, fx)` with opacity / blend / alpha-mask.
     pub fn composite(&mut self, enc: &mut wgpu::CommandEncoder, base: &wgpu::TextureView, fx: &wgpu::TextureView, size: (u32, u32), opacity: f32, blend: u32, alpha_mask: bool, dst: &wgpu::TextureView) {
         let mut it = FxItem::new(0, "_id"); it.amount = opacity; it.blend = blend as u8; it.mask = alpha_mask as u8;
         let u = pack(&it, size, 0.0, false, false); self.pass(enc, "_id", true, &u, fx, base, dst);
     }
-    /// Compositor hook: apply an effect layer to the stage (`stage` is both read and written; `scratch` receives a copy first).
     #[allow(clippy::too_many_arguments)]
     pub fn adjust(&mut self, enc: &mut wgpu::CommandEncoder, stage: &wgpu::Texture, scratch: &wgpu::Texture, stage_view: &wgpu::TextureView, scratch_view: &wgpu::TextureView, fp: &super::FxPass, opacity: f32, layer_blend: u32) {
         let (w, h) = (stage.width(), stage.height());
@@ -124,12 +117,10 @@ impl FxRenderer {
         self.record(enc, &fp.stack, scratch_view, (w, h), fp.time, &out, false, false);
         self.composite(enc, scratch_view, &out, (w, h), opacity.clamp(0.0, 1.0), lang::blend_from_layer(layer_blend), alpha_mask, stage_view);
     }
-    /// Compositor hook: run a per-layer stack over a layer's (straight-alpha) pixels; returns the processed view (straight alpha).
     pub fn layer(&mut self, enc: &mut wgpu::CommandEncoder, fp: &super::FxPass, color: &GpuTex) -> wgpu::TextureView {
         let dst = self.slot(color.w, color.h, 3);
         self.record(enc, &fp.stack, &color.view, (color.w, color.h), fp.time, &dst, true, true); dst
     }
-    /// Pure helper: `render(stack, input, time) -> texture` (straight-alpha RGBA16F in, premultiplied RGBA16F out).
     #[cfg(test)] pub fn render(&mut self, stack: &FxStack, input: &GpuTex, time: f32) -> wgpu::Texture {
         let (w, h) = (input.w, input.h);
         let tex = self.g.device.create_texture(&wgpu::TextureDescriptor { label: Some("fx-out"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: FX_FMT,
@@ -139,7 +130,6 @@ impl FxRenderer {
         self.record(&mut enc, stack, &input.view, (w, h), time, &view, true, false);
         self.g.queue.submit([enc.finish()]); tex
     }
-    /// Premultiplied FX texture -> opaque RGBA8 over a (checker) background, for egui display.
     pub fn present(&mut self, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, dst: &wgpu::TextureView, bg: [f32; 3], checker: bool) {
         if self.present.is_none() {
             let sm = self.g.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("fx-present"), source: wgpu::ShaderSource::Wgsl(PRESENT.into()) });

@@ -1,5 +1,3 @@
-//! Tiny expression language shared by conditions, Set values and Call arguments.
-//! Accepts the Godot `Expression` dialect (`and or not`, `&& || !`, integer division for int/int, builtin helpers).
 use std::fmt::Write;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -9,16 +7,13 @@ impl V {
     pub fn truthy(&self) -> bool { match self { V::Null => false, V::Bool(b) => *b, V::Int(i) => *i != 0, V::Float(f) => *f != 0.0, V::Str(s) => !s.is_empty() } }
     fn num(&self) -> Option<f64> { match self { V::Int(i) => Some(*i as f64), V::Float(f) => Some(*f), V::Bool(b) => Some(*b as u8 as f64), _ => None } }
     fn is_num(&self) -> bool { matches!(self, V::Int(_) | V::Float(_)) }
-    /// How `{var}` interpolation and str() print a value (Godot style: 2.0 stays "2.0").
     pub fn display(&self) -> String {
         match self { V::Null => "null".into(), V::Bool(b) => b.to_string(), V::Int(i) => i.to_string(), V::Float(f) => fmt_float(*f), V::Str(s) => s.clone() }
     }
-    /// JSON-ish text used in the playtest log.
     pub fn json(&self) -> String { match self { V::Str(s) => serde_json::to_string(s).unwrap_or_default(), o => o.display() } }
 }
 pub fn fmt_float(f: f64) -> String { if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 { format!("{f:.1}") } else { f.to_string() } }
 
-/// Variables in declaration order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Vars(pub Vec<(String, V)>);
 impl Vars {
@@ -116,17 +111,13 @@ fn walk(e: &Ex, names: &[String], bad: &mut Option<String>) {
         Ex::Call(f, a) => { if !FUNCS.contains(&f.as_str()) && bad.is_none() { *bad = Some(if f == "len" { NO_LEN.to_string() } else { format!("unknown function '{f}'") }); } for x in a { walk(x, names, bad); } }
     }
 }
-/// "" when fine, otherwise the problem (empty text, syntax error, unknown variable or function).
 pub fn check(src: &str, names: &[String]) -> String {
     match parse(src) { Err(e) => e, Ok(ex) => { let mut bad = None; walk(&ex, names, &mut bad); bad.unwrap_or_default() } }
 }
-/// `check`, plus the type mistakes Godot's `Expression` fails on (text + number, bool vs number...), found by evaluating with the
-/// variables' current values (their types are fixed by their declarations). Errors that depend on the values (division by zero) are not reported.
 pub fn check_typed(src: &str, vars: &Vars) -> String {
     let names: Vec<String> = vars.0.iter().map(|v| v.0.clone()).collect(); let m = check(src, &names); if !m.is_empty() { return m; }
     match eval(src, vars) { Err(e) if e.contains(GODOT) => e, _ => String::new() }
 }
-/// Marks the errors that are Godot type rules (always wrong, whatever the values).
 const GODOT: &str = "in Godot";
 const NO_LEN: &str = "len() does not work in Godot's expressions";
 fn kind(v: &V) -> &'static str { match v { V::Null => "null", V::Bool(_) => "a bool", V::Int(_) | V::Float(_) => "a number", V::Str(_) => "text" } }
@@ -147,7 +138,6 @@ pub fn sub(a: &V, b: &V) -> Result<V, String> {
         _ => return Err(format!("cannot subtract {} and {} {GODOT}", kind(a), kind(b))),
     })
 }
-/// Godot refuses == / != between text and numbers or bools, and between bools and numbers (null compares with anything).
 fn eq_ok(a: &V, b: &V) -> Result<(), String> {
     if matches!(a, V::Null) || matches!(b, V::Null) || kind(a) == kind(b) { return Ok(()); }
     Err(format!("cannot compare {} with {} {GODOT}: convert one side first, e.g. str(x), int(x) or x == true", kind(a), kind(b)))
@@ -190,7 +180,6 @@ pub fn eval_ex(e: &Ex, vars: &Vars) -> Result<V, String> {
         Ex::Var(n) => vars.get(n).cloned().ok_or_else(|| format!("unknown variable '{n}'"))?,
         Ex::Neg(a) => match eval_ex(a, vars)? { V::Int(i) => V::Int(-i), V::Float(f) => V::Float(-f), o => return Err(format!("cannot negate {} {GODOT}", kind(&o))) },
         Ex::Not(a) => V::Bool(!eval_ex(a, vars)?.truthy()),
-        // Godot's Expression evaluates both sides of and / or (an error on either side fails the whole expression)
         Ex::Bin("&&", a, b) => { let (x, y) = (eval_ex(a, vars)?, eval_ex(b, vars)?); V::Bool(x.truthy() && y.truthy()) }
         Ex::Bin("||", a, b) => { let (x, y) = (eval_ex(a, vars)?, eval_ex(b, vars)?); V::Bool(x.truthy() || y.truthy()) }
         Ex::Bin(op, a, b) => bin(op, eval_ex(a, vars)?, eval_ex(b, vars)?)?,
@@ -207,7 +196,6 @@ mod tests {
     #[test] fn arithmetic_and_precedence() { assert_eq!(ev("1 + 2 * 3"), V::Int(7)); assert_eq!(ev("(1 + 2) * 3"), V::Int(9)); assert_eq!(ev("7 / 2"), V::Int(3)); assert_eq!(ev("7 / 2.0"), V::Float(3.5)); assert_eq!(ev("-gold + 4"), V::Int(-6)); assert_eq!(ev("7 % 4"), V::Int(3)); }
     #[test] fn logic() { assert_eq!(ev("gold >= 5 and not has_pass"), V::Bool(true)); assert_eq!(ev("gold < 5 or has_pass"), V::Bool(false)); assert_eq!(ev("gold >= 5 && !has_pass"), V::Bool(true)); assert!(eval("true or 1/0", &vars()).is_err()); assert!(eval("gold == 0 or 10 / (gold - 10) > 2", &vars()).is_err()); }
     #[test] fn strings() { assert_eq!(ev("name + '!'"), V::Str("Brom!".into())); assert_eq!(ev("name == \"Brom\""), V::Bool(true)); assert_eq!(ev("\"a\\\"b\""), V::Str("a\"b".into())); assert_eq!(ev("'x' + str(gold)"), V::Str("x10".into())); }
-    /// What Godot's Expression rejects (checked in Godot 4.7) is an error here too, and `check_typed` reports it.
     #[test] fn godot_type_rules() {
         for e in ["'x' + gold", "name + 1", "has_pass == 1", "has_pass > 0", "1 + has_pass", "name == 1", "name != 1", "-has_pass", "gold % 2.0", "x % 2", "len(name)", "abs(has_pass)", "min(name, 1)"] {
             assert!(eval(e, &vars()).is_err(), "{e}"); assert!(!check_typed(e, &vars()).is_empty(), "{e}"); }

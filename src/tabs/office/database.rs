@@ -1,4 +1,3 @@
-//! Database: tables of cells with formulas, sorting, filtering and CSV in and out. Several sheets per file.
 use super::csv::{parse_csv, write_csv};
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, vec2};
@@ -12,11 +11,9 @@ impl Default for Sheet { fn default() -> Self { Sheet { name: "Sheet 1".into(), 
 struct Book { sheets: Vec<Sheet> }
 impl Default for Book { fn default() -> Self { Book { sheets: vec![Sheet::default()] } } }
 
-/// A, B, ... Z, AA, AB ...
 pub fn col_name(mut i: usize) -> String { let mut s = String::new(); loop { s.insert(0, (b'A' + (i % 26) as u8) as char); if i < 26 { break; } i = i / 26 - 1; } s }
 impl Sheet {
     fn cell(&self, r: usize, c: usize) -> &str { self.rows.get(r).and_then(|x| x.get(c)).map_or("", |s| s.as_str()) }
-    /// What a cell shows: its text, or the result of its formula.
     pub fn shown(&self, r: usize, c: usize) -> String { let raw = self.cell(r, c); match raw.strip_prefix('=') { Some(f) => match (Calc { s: f.as_bytes(), i: 0, sh: self, depth: 0 }).all() { Ok(v) => fmt(v), Err(e) => format!("#{e}") }, None => raw.to_string() } }
     fn number(&self, r: usize, c: usize, depth: u8) -> Result<Option<f64>, &'static str> {
         let raw = self.cell(r, c).trim(); if raw.is_empty() { return Ok(None); }
@@ -26,7 +23,6 @@ impl Sheet {
 }
 pub fn fmt(v: f64) -> String { if !v.is_finite() { "#DIV".into() } else if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { let s = format!("{v:.6}"); s.trim_end_matches('0').trim_end_matches('.').to_string() } }
 
-/// Formula reader: + - * / and brackets, numbers, cells (B3), and SUM / AVG / MIN / MAX / COUNT over cells and ranges (A1:C9).
 struct Calc<'a> { s: &'a [u8], i: usize, sh: &'a Sheet, depth: u8 }
 impl Calc<'_> {
     fn ws(&mut self) { while self.s.get(self.i).is_some_and(|b| b.is_ascii_whitespace()) { self.i += 1; } }
@@ -89,7 +85,7 @@ impl Database {
             "delrow" => { let s = self.sh(); if s.rows.len() > 1 && r < s.rows.len() { s.rows.remove(r); } }
             "delcol" => { let s = self.sh(); if s.cols.len() > 1 && c < s.cols.len() { s.cols.remove(c); for row in &mut s.rows { if c < row.len() { row.remove(c); } } } }
             "az" | "za" => { let s = self.sh(); let key = |row: &Vec<String>| row.get(c).cloned().unwrap_or_default();
-                s.rows.sort_by(|a, b| { let (x, y) = (key(a), key(b)); let o = match (x.trim().parse::<f64>(), y.trim().parse::<f64>()) { (Ok(p), Ok(q)) => p.total_cmp(&q), _ => x.to_lowercase().cmp(&y.to_lowercase()) }; // empty cells last either way
+                s.rows.sort_by(|a, b| { let (x, y) = (key(a), key(b)); let o = match (x.trim().parse::<f64>(), y.trim().parse::<f64>()) { (Ok(p), Ok(q)) => p.total_cmp(&q), _ => x.to_lowercase().cmp(&y.to_lowercase()) };
                     match (x.trim().is_empty(), y.trim().is_empty()) { (true, false) => std::cmp::Ordering::Greater, (false, true) => std::cmp::Ordering::Less, _ => if what == "za" { o.reverse() } else { o } } }); }
             "sheet" => { let n = self.book.sheets.len() + 1; self.book.sheets.push(Sheet { name: format!("Sheet {n}"), ..Sheet::default() }); self.sheet = n - 1; self.sel = (0, 0); }
             "delsheet" => { if self.book.sheets.len() > 1 { let i = self.sheet.min(self.book.sheets.len() - 1); self.book.sheets.remove(i); self.sheet = i.saturating_sub(1); self.sel = (0, 0); } }
@@ -113,7 +109,6 @@ impl Tab for Database {
         if let Some(p) = fd::take("db_csv") { self.add_csv(&p); }
         if self.book.sheets.is_empty() { self.book.sheets.push(Sheet::default()); } self.sheet = self.sheet.min(self.book.sheets.len() - 1); self.sh().fix();
         let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.sel = (self.sel.0.min(nr.saturating_sub(1)), self.sel.1.min(nc - 1)); let (r, c) = self.sel;
-        // top bar (Numbers / Airtable): the sheets as tabs on the left; Export CSV (the one primary) right-most, Import beside it
         let multi = self.book.sheets.len() > 1; let mut pick_sheet = None; let mut new_sheet = false; let mut del_sheet = false;
         theme::top_bar(ui, "database", |ui| {
             for i in 0..self.book.sheets.len() { let on = i == self.sheet;
@@ -135,7 +130,6 @@ impl Tab for Database {
             });
         });
         if let Some(i) = pick_sheet { if i != self.sheet { self.sheet = i; self.sel = (0, 0); } } if new_sheet { self.todo.push("sheet"); } if del_sheet { self.todo.push("delsheet"); }
-        // formula bar: which cell, its column's name, its value or formula; sort and filter on the right
         egui::Panel::top("db_formula").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 })).show(ui, |ui| { ui.horizontal(|ui| {
             egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(format!("{}{}", col_name(c), r + 1)).monospace().color(theme::BONE)); });
             let focus = std::mem::take(&mut self.focus); let filter = &mut self.filter; let todo = &mut self.todo; let sel = &mut self.sel; let next_focus = &mut self.focus;
@@ -151,13 +145,11 @@ impl Tab for Database {
             });
         }); });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6))).show(ui, |ui| {
-            // arrow keys move the selection while no text field has the keyboard
             if ui.ctx().memory(|m| m.focused().is_none()) { let (dx, dy) = ui.input(|i| (i.key_pressed(egui::Key::ArrowRight) as i32 - i.key_pressed(egui::Key::ArrowLeft) as i32, i.key_pressed(egui::Key::ArrowDown) as i32 - i.key_pressed(egui::Key::ArrowUp) as i32));
                 self.sel = ((r as i32 + dy).clamp(0, nr as i32 - 1) as usize, (c as i32 + dx).clamp(0, nc as i32 - 1) as usize); if ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::F2)) { self.focus = true; } }
             let s = self.sh().clone(); let f = self.filter.trim().to_lowercase();
             let rows: Vec<usize> = (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| s.shown(*r, c).to_lowercase().contains(&f))).collect();
             let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0); let mut pick = None; let todo = &mut self.todo; let sel = self.sel;
-            // right-click menus, as in every spreadsheet
             let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Insert row below").clicked() { todo.push("row"); ui.close(); } if ui.add_enabled(nr > 1, egui::Button::new("Delete row")).clicked() { todo.push("delrow"); ui.close(); } };
             let col_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Sort A→Z, 1→9").clicked() { todo.push("az"); ui.close(); } if ui.button("Sort Z→A, 9→1").clicked() { todo.push("za"); ui.close(); } ui.separator();
                 if ui.button("Insert column right").clicked() { todo.push("col"); ui.close(); } if ui.add_enabled(nc > 1, egui::Button::new("Delete column")).clicked() { todo.push("delcol"); ui.close(); } };

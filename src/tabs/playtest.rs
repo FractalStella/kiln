@@ -1,5 +1,3 @@
-//! Playtest: tester feedback and bugs in one list. Each report has a kind, severity and status, the build and tester, steps to
-//! reproduce, notes and screenshots. Reports can be sent to the Board as cards and exported as Markdown or CSV.
 use crate::{tabs::{fd, mailbox, notify, office::csv::write_csv, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, vec2, Color32, Rect};
 use serde::{Deserialize, Serialize};
@@ -16,8 +14,8 @@ impl Default for Report { fn default() -> Self { Report { id: 0, title: String::
 struct Doc { reports: Vec<Report>, next: u32, next_shot: u32 }
 struct Shot { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 
-pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>, /** 0 open (New, Confirmed), 1 closed (Fixed, Won't fix), 2 all */ open_f: u8,
-    /** quick capture line, pictures pasted into it, focus request */ quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>, /** kanban board instead of the list */ board: bool }
+pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>,  open_f: u8,
+     quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>,  board: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Playtest::fresh()) }
 fn today() -> String { let (y, m, d) = crate::tabs::desk::today(); format!("{y:04}-{m:02}-{d:02}") }
 fn sev_col(s: u8) -> Color32 { [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)] }
@@ -35,8 +33,6 @@ impl Playtest {
         self.doc.next_shot += 1; let n = self.doc.next_shot; let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
         self.shots.insert(n, Shot { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.shots.push(n); }
     }
-    /// Quick capture: the line typed in "Report a bug…" becomes a report with the last report's kind, severity, build and tester,
-    /// overridden by inline tokens. Returns the new report's id.
     fn quick_add(&mut self) -> Option<u32> {
         let r = quick_parse(&self.quick, self.doc.reports.iter().max_by_key(|r| r.id)); if r.title.is_empty() && self.quick_shots.is_empty() { return None; }
         self.doc.next += 1; let id = self.doc.next; self.doc.reports.insert(0, Report { id, date: today(), title: if r.title.is_empty() { "Screenshot".into() } else { r.title.clone() }, ..r });
@@ -53,7 +49,6 @@ impl Playtest {
     }
     fn csv(&self) -> String { let mut rows = vec![["Title", "Kind", "Severity", "Status", "Build", "Tester", "Date", "Steps", "Notes", "Screenshots"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
         for r in &self.doc.reports { rows.push(vec![r.title.clone(), KINDS[r.kind as usize % 4].into(), SEVERITY[r.severity as usize % 4].into(), STATUS[r.status as usize % 4].into(), r.build.clone(), r.tester.clone(), r.date.clone(), r.steps.clone(), r.notes.clone(), r.shots.len().to_string()]); } write_csv(&rows) }
-    /// Post a report to the Board, which turns it into a card in its first column.
     fn send(&mut self, k: usize) {
         let r = &self.doc.reports[k]; let text = format!("{}\n\n**Severity:** {}  **Build:** {}  **Tester:** {}\n\n{}{}", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], r.build, r.tester, if r.steps.trim().is_empty() { String::new() } else { format!("Steps:\n{}\n\n", r.steps.trim()) }, r.notes.trim());
         let label = if r.kind == 0 || r.kind == 3 { "Bug" } else { "" }; mailbox::post("board", "card", serde_json::json!({ "title": if r.title.is_empty() { "Playtest report" } else { r.title.as_str() }, "text": text, "label": label, "priority": if r.severity >= 2 { 2 } else { 1 } }).to_string());
@@ -73,10 +68,8 @@ impl Playtest {
         }
     }
 
-    /// The "Report a bug…" line with its preview of what Enter adds.
     fn quick_ui(&mut self, ui: &mut egui::Ui, quick_id: egui::Id) {
         ui.vertical(|ui| {
-            // quick capture (Linear / GitHub quick add): type, Enter, next
             let te = egui::TextEdit::singleline(&mut self.quick).id(quick_id).hint_text("Report a bug…").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6));
             let resp = ui.add(te).on_hover_text("Type what happened and press Enter: it is added as an open report.\n!high / !blocker / !low = severity · #bug #idea #feedback #crash = kind · other #words = tags · @name = tester · v0.4.2 = build\nPaste a picture (Ctrl+V) to attach it · N or Ctrl+Shift+B jumps here · Esc clears");
             if self.focus_quick { resp.request_focus(); self.focus_quick = false; }
@@ -90,7 +83,6 @@ impl Playtest {
             }
         });
     }
-    /// The open report: title, steps, notes, screenshots and its properties.
     fn detail(&mut self, ui: &mut egui::Ui) {
             let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.board { "Click a card to open it." } else { "Pick a report on the left, or add one." }).color(theme::BONE3)); }); return };
             let shots = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.shots.clone()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
@@ -130,7 +122,6 @@ impl Playtest {
                 if let Some(s) = drop { if let Some(r) = self.cur() { r.shots.retain(|x| *x != s); } self.shots.remove(&s); }
             });
             }
-    /// Kanban: a column per status (New, Confirmed, Fixed, Won't fix); drag a card to another column to change its status, click it to open it.
     fn board_ui(&mut self, ui: &mut egui::Ui) {
         let keep = self.open_f; self.open_f = 2; let st = self.status_f.take(); let shown = self.shown(); self.open_f = keep; self.status_f = st;
         let gap = 10.0; let colw = ((ui.available_width() - gap * 3.0) / 4.0).max(180.0); let mut moved: Option<(u32, u8)> = None; let mut pick = None; let now = ui.input(|i| i.time);
@@ -165,8 +156,6 @@ impl Playtest {
     }
     fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.shots.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("pt_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
 }
-/// Parses a quick-capture line: `!high` severity (any prefix of Low/Normal/High/Blocker), `#bug #feedback #idea #crash` kind
-/// (other `#words` become tags), `@name` tester, `v0.4.2` build; the rest is the title. Missing parts come from `last`.
 fn quick_parse(line: &str, last: Option<&Report>) -> Report {
     let mut r = Report { status: 0, ..Report::default() }; if let Some(l) = last { r.kind = l.kind; r.severity = l.severity; r.build = l.build.clone(); r.tester = l.tester.clone(); }
     let mut words = vec![];
@@ -193,7 +182,6 @@ impl Tab for Playtest {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } }
-        // top bar (GitHub Issues / Linear): Open / Closed / All with counts, search and filters on the left; New report (the one primary) right-most
         let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
         theme::top_bar(ui, "playtest", |ui| {
             let (o, c, a) = (format!("Open {open}"), format!("Closed {}", all - open), format!("All {all}"));
@@ -209,7 +197,6 @@ impl Tab for Playtest {
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
         });
         if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
-        // keyboard: N (nothing focused) or Ctrl+Shift+B jumps to quick capture
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
         let quick_id = egui::Id::unique("pt_quick");
         let quick_on = ctx.memory(|m| m.has_focus(quick_id));

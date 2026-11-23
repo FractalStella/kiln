@@ -1,5 +1,3 @@
-//! PAINT: pixel-art texture painter. Textures live in `Shared`; this tab edits them through a CPU master copy (tile-based undo),
-//! displays them through a wgpu texture with sub-rect uploads, and publishes the result to `Shared` when a stroke settles.
 use super::*;
 use egui::{pos2, vec2, Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke};
 use serde::{Deserialize, Serialize};
@@ -16,7 +14,6 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Pa
 
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
-/// Holding I longer than this (or picking while it is held) springs back to the previous tool on release; a quick tap selects the Picker.
 const SPRING: Duration = Duration::from_millis(250);
 
 struct Doc { id: u32, buf: PixBuf, gpu: GpuDoc, rev: u32, push_at: Cell<Option<Instant>> }
@@ -50,15 +47,11 @@ pub struct Paint {
     adj: [f32; 4], extract_n: i32, quant_cols: i32, levels: i32, noise_amt: f32, off_xy: [i32; 2], seam_blend: f32,
     anims: HashMap<u32, QuickAnim>, dialog: Option<Dialog>, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     status: String, start: Instant, ev_cursor: u64, pressure: Option<f32>, pen_pressure: bool,
-    /// held I = momentary eyedropper: tool to return to on release, when I went down, whether a pick happened meanwhile
     spring: Option<(Tool, Instant, bool)>,
-    /// floating card over the canvas: 0 none, 1 Adjust, 2 Animate
     dock: u8,
-    /// the colour popover edits the secondary colour
     edit2: bool,
 }
 
-/// Line icons for the tool column (theme::glyph has the pen, eraser and bucket; the rest are drawn here).
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
     let s = EStroke::new(1.6, col); let sq = |x: f32, y: f32, w: f32| ERect::from_min_size(c + vec2(x, y), vec2(w, w));
     match t {
@@ -73,7 +66,6 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         Tool::Select => { let r = ERect::from_center_size(c, vec2(13.0, 11.0)); for (a, b) in [(r.left_top(), r.right_top()), (r.right_top(), r.right_bottom()), (r.right_bottom(), r.left_bottom()), (r.left_bottom(), r.left_top())] { let n = 4; for k in 0..n { if k % 2 == 0 { let (u, v) = (k as f32 / n as f32, (k + 1) as f32 / n as f32); p.line_segment([a + (b - a) * u, a + (b - a) * v], EStroke::new(1.4, col)); } } } }
     }
 }
-/// A tool button of the left column: same look as `theme::tool_button`, with this module's icons; the tooltip carries the key and what it does.
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click()); let p = ui.painter(); let hot = resp.hovered();
     if selected { p.rect_filled(rect, 6.0, crate::theme::a_ember(30)); p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside); } else if hot { p.rect_filled(rect, 6.0, crate::theme::INK3); }
@@ -95,7 +87,6 @@ impl Paint {
             anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0, edit2: false }
     }
 
-    // ------------------------------------------------------------ documents / shared textures
     fn load_doc(&self, cx: &TabCtx, id: u32) -> Option<Doc> {
         let t = cx.shared.texture(id)?;
         Some(Doc { id, buf: PixBuf::new(t.w as i32, t.h as i32, t.rgba.to_vec()), gpu: GpuDoc::new(&self.gpu.device, t.w as i32, t.h as i32), rev: t.rev, push_at: Cell::new(None) })
@@ -104,7 +95,6 @@ impl Paint {
         cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, doc.buf.px.clone());
         doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev); doc.push_at.set(None);
     }
-    /// Reconcile docs with the shared library; publish settled edits. Returns the current doc (taken out of the map).
     fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
         self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
@@ -116,12 +106,11 @@ impl Paint {
         for d in self.docs.values_mut() { if let Some(t) = d.push_at.get() { if !dragging && t.elapsed() >= PUBLISH_DELAY { Self::publish(d, cx); } } }
         self.docs.remove(&id)
     }
-    /// Shared-library change notifications (see `Shared::poll`): drop everything we hold for a deleted texture, follow focus requests from other tabs.
     fn consume_shared_events(&mut self, cx: &mut TabCtx) {
         for ev in cx.shared.poll(&mut self.ev_cursor) { match ev {
             SharedEvent::Removed(id) => { self.docs.remove(&id); self.anims.remove(&id); self.thumbs.remove(&id); if self.cur == Some(id) { self.cur = None; self.reset_view_state(); } if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) { self.dialog = None; } }
             SharedEvent::Reset => { self.docs.clear(); self.anims.clear(); self.thumbs.clear(); self.cur = None; self.reset_view_state(); }
-            SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {} // names are read live from `Shared`; pixel updates are picked up by `sync` through `rev`
+            SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
         } }
         if let Some(id) = cx.shared.take_focus() { if cx.shared.texture(id).is_some() { self.select_tex(id); } }
     }
@@ -142,7 +131,6 @@ impl Paint {
         }
     }
 
-    // ------------------------------------------------------------ view
     fn fit(&mut self, doc: &Doc) {
         let k = if self.opts.tile { 3.0 } else { 1.0 }; let r = self.canvas_rect; let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
         let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
@@ -154,13 +142,10 @@ impl Paint {
         let nz = (self.zoom * f).clamp(0.02, 128.0); let m = p - self.canvas_rect.min; self.pan = m - (m - self.pan) * (nz / self.zoom); self.zoom = nz;
     }
 
-    // ------------------------------------------------------------ colours
     fn set_color(&mut self, n: u8, c: [u8; 3]) { if n == 2 { self.c2 = c; self.hex2 = ops::rgb2hex(c); } else { self.c1 = c; self.hex1 = ops::rgb2hex(c); } }
     fn push_recent(&mut self, c: [u8; 3]) { self.recent.retain(|x| *x != c); self.recent.insert(0, c); self.recent.truncate(14); }
     fn swap_colors(&mut self) { let (a, b) = (self.c1, self.c2); self.set_color(1, b); self.set_color(2, a); }
 
-    // ------------------------------------------------------------ pointer-driven drawing (also driven by the test scenario)
-    /// Brush options with the pen pressure applied (touch / pen events carrying `force`; size scales 25%..100% of the slider).
     fn eff_opts(&self) -> Opts { let mut o = self.opts.clone(); if let (true, Some(p)) = (self.pen_pressure, self.pressure) { o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1); } o }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); if let Some(s) = &mut self.spring { s.2 = true; } return; }
@@ -219,7 +204,6 @@ impl Paint {
             _ => {}
         }
     }
-    /// Texel under a canvas position for sampling: wrapped into the texture while the tile preview shows its neighbours, else None outside it.
     fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
         if self.opts.tile { Some((x.rem_euclid(doc.buf.w), y.rem_euclid(doc.buf.h))) } else if x < 0 || y < 0 || x >= doc.buf.w || y >= doc.buf.h { None } else { Some((x, y)) }
     }
@@ -228,7 +212,6 @@ impl Paint {
         let p = doc.buf.get(x, y); let c = [p[0], p[1], p[2]]; self.set_color(button, c); self.push_recent(c);
     }
 
-    // ------------------------------------------------------------ edits
     fn undo(&mut self, doc: &mut Doc) { if doc.buf.undo() { self.after_history(doc); } }
     fn redo(&mut self, doc: &mut Doc) { if doc.buf.redo() { self.after_history(doc); } }
     fn after_history(&mut self, doc: &Doc) { self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()); Self::mark_changed(doc); }
@@ -260,15 +243,11 @@ impl Paint {
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> { let mut i = Img::new(w, h); i.d.chunks_mut(4).for_each(|p| p[3] = 255); i.d.chunks_mut(4).for_each(|p| p[..3].fill(128)); ops::add_noise(&mut i, 15.0, 7); i.d }
 
-    // ------------------------------------------------------------ UI
-    // ---- layout (Krita / Procreate): top bar = texture picker + New, undo/redo, view ... Adjust, Animate, ⋯, Export PNG; left = tool column + the colour pair;
-    // over the canvas = the current tool's options; Adjust / Animate float over the canvas; bottom = palette + readout. No side panel.
     fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             for (t, name, k) in TOOLS { if tool_btn(ui, t, self.tool == t, name, k).clicked() { self.tool = t; self.spring = None; } }
             ui.add_space(12.0);
-            // the colour pair (Procreate / Krita): primary on top, secondary behind; click opens the colour picker, Swap (X) trades them
             let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click()); let p = ui.painter();
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0)); let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
             p.rect_filled(back, 3.0, c32(self.c2)); p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
@@ -278,7 +257,6 @@ impl Paint {
             if ui.add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::BONE2)).frame(false)).on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); }
         });
     }
-    /// The colour popover from the tool column (Procreate's colour disc): a picker for the primary or secondary, its hex, recent colours.
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(250.0);
         ui.horizontal(|ui| { crate::theme::segmented(ui, &mut self.edit2, &[(false, "Primary", "Left mouse"), (true, "Secondary", "Right mouse")]);
@@ -292,7 +270,6 @@ impl Paint {
         if !self.recent.is_empty() { crate::theme::section(ui, "Recent"); let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0); if let Some((m, c)) = p { self.set_color(m, c); } }
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::BONE3));
     }
-    /// The strip over the canvas: the options of the current tool, then the drawing aids that apply to every tool.
     fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -326,7 +303,6 @@ impl Paint {
         });
     }
     fn new_dialog(&mut self, cx: &TabCtx) { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
-    /// The document picker at the top left (Procreate's gallery / Photoshop's document tabs): the current texture, click for all of them.
     fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let (name, size) = match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) { Some(x) => x, None => ("No texture".to_string(), String::new()) };
         let ng = ui.painter().layout_no_wrap(name.clone(), egui::FontId::new(14.0, crate::theme::semibold()), crate::theme::BONE); let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(12.0), crate::theme::BONE3);
@@ -342,7 +318,6 @@ impl Paint {
         let resp = resp.on_hover_text("Your textures: switch, make a new one, import a picture");
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
-    /// All textures as cards (Procreate gallery): + New and Import first; click opens, double-click renames, right-click for more.
     fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.set_width(372.0);
         ui.horizontal(|ui| { ui.label(egui::RichText::new("Textures").font(egui::FontId::new(14.0, crate::theme::semibold())).color(crate::theme::BONE)); ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::BONE3)); });
@@ -450,7 +425,6 @@ impl Paint {
         (pick, rem)
     }
 
-    /// The bar under the canvas (Aseprite / Krita palette docker): the palette on the left, the cursor readout and messages on the right.
     fn palette_bar(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -477,7 +451,6 @@ impl Paint {
         if let Some(p) = super::fd::take("paint_pal") { match std::fs::read_to_string(&p) { Ok(t) => { let v = parse_palette(&t); if v.is_empty() { self.status = "No colors found".into(); } else { self.palette = v; } } Err(e) => self.status = format!("Palette: {e}") } }
     }
 
-    /// Adjust / Animate as a floating card over the canvas's top-right corner (Procreate's adjustment popovers), closed with ✕ or the toggle.
     fn float_card(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         if self.dock == 0 || doc.is_none() { return; }
         let r = self.canvas_rect; let w = 272.0f32.min(r.width() - 16.0); if w < 120.0 { return; }
@@ -550,13 +523,11 @@ impl Paint {
         if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() { if let Some(g) = qa.graph_json() { ui.ctx().copy_text(g.to_string()); } }
     }
 
-
     fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx(); if ctx.text_edit_focused() { return; }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers)); let mut copied = false;
         for e in &events { match e {
             egui::Event::Key { key: egui::Key::I, pressed: false, .. } => { if let Some((t, at, used)) = self.spring.take() { if used || at.elapsed() > SPRING { self.tool = t; } } }
-            // hold I = momentary eyedropper, tap I = Picker tool
             egui::Event::Key { key: egui::Key::I, pressed: true, repeat, modifiers, .. } if !modifiers.command && !modifiers.alt => { if *repeat { continue; } if self.tool != Tool::Pick && self.spring.is_none() { self.spring = Some((self.tool, Instant::now(), false)); } self.tool = Tool::Pick; }
             egui::Event::Copy => { self.copy_sel(doc); copied = true; } egui::Event::Cut => { self.copy_sel(doc); self.clear_sel(doc); copied = true; }
             egui::Event::Paste(_) => self.paste(doc),
@@ -573,14 +544,12 @@ impl Paint {
         let _ = mods;
     }
 
-    /// Returns the empty state's button when there is no texture (0 New, 1 Import).
     fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect;
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
         let Some(d) = doc.as_mut() else { return crate::theme::empty_state(ui, rect, "Start a texture", "A blank texture to paint, or a picture to touch up. Your textures live in the picker at the top left.", &["New texture…", "Import image…"]) };
         if self.fit_pending { self.fit(d); self.fit_pending = false; }
-        // ---- input
         let ctx = ui.ctx().clone(); let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
             let (scroll, zd, hp) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
@@ -604,18 +573,15 @@ impl Paint {
             egui::Event::Touch { phase, force, .. } => { self.pressure = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) { None } else { force }; }
             _ => {}
         } }
-        // pan drag releases are handled by `end_draw` (take() clears any drag kind)
         if !resp.hovered() && self.drag.is_none() { self.mouse = None; }
         self.handle_keys(ui, d);
         if resp.hovered() { ctx.set_cursor_icon(if space { egui::CursorIcon::Grab } else if self.tool == Tool::Pick { egui::CursorIcon::Copy } else { egui::CursorIcon::Crosshair }); }
-        // ---- GPU
         d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
         let ppp = ctx.pixels_per_point(); let o = rect.min + self.pan; let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 }; if self.opts.tile { flags |= canvas::F_TILE; } if self.opts.grid { flags |= canvas::F_GRID; } if self.adj != [0.0; 4] { flags |= canvas::F_ADJ; }
         let u = U { canvas_origin: [o.x * ppp, o.y * ppp], zoom: self.zoom * ppp, ppp, tex_size: [d.buf.w as f32, d.buf.h as f32], flags, mode: 0, adj: self.adj, sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
             m: [0.0; 4], p0: [0.0; 4], p1: [0.0; 4], glow_col: [0.0; 4], area: [0.0; 4], reps: [0.0; 4] };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
-        // ---- overlays (all O(1))
         let z = self.zoom; let tp = |x: f32, y: f32| pos2(o.x + x * z, o.y + y * z); let (w, h) = (d.buf.w as f32, d.buf.h as f32);
         if self.opts.sym_x || self.opts.sym_y {
             let st = EStroke::new(1.0, Color32::from_rgb(79, 209, 192));
@@ -631,7 +597,6 @@ impl Paint {
             let r = ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
             painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
         } }
-        // eyedropper loupe while Alt is held (or the picker is active): the sampled colour (over a checker, so alpha shows) inside the current primary
         if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) { if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
             crate::texgen::ui::loupe(&painter, ERect::from_min_max(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)), rect, self.c1, d.buf.get(sx, sy));
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -699,7 +664,6 @@ impl Paint {
         self.dialog = next;
     }
 
-    // ------------------------------------------------------------ headless scenario
     fn scenario(&mut self, cx: &mut TabCtx) {
         if let Some(d) = self.sync(cx) { self.docs.insert(d.id, d); }
         let id = self.add_tex(cx, "scenario_stone", 64, 64, { let mut px = Vec::with_capacity(64 * 64 * 4); for y in 0..64 { for x in 0..64 { let n = ((x * 7 + y * 13) % 5) as u8 * 6; px.extend_from_slice(&[0x5a + n, 0x52 + n, 0x48 + n, 255]); } } px });

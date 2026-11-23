@@ -1,7 +1,3 @@
-//! The 3D editor, shown as two workspaces: **Model** (a general 3D modeller: meshes, edit modes, UVs, bones, painting) and
-//! **Level** (a brush-based level editor in the style of TrenchBroom: blocks and rooms, face textures, colliders, fog, lights).
-//! Same code, different tools (`Kind`), and each has its own scene: Model's is [`scene_handle`] (Animate animates it), Level's is
-//! [`level_handle`] (World lights it). See `build/model.rs` for the data model. Animate keying requests are in [`take_key_requests`].
 use super::*;
 use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
@@ -12,29 +8,24 @@ use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
 static LEVEL: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();
-/// The level scene (Level and World edit it).
 pub fn level_handle() -> Arc<RwLock<BuildScene>> { LEVEL.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
-/// Which of the two workspaces this is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind { Model, Level }
 impl Kind {
-    /// The tools each one offers: Level draws with brushes and dresses them for the game; Model shapes, rigs and paints meshes.
     pub fn allows(self, t: Tool) -> bool { match self {
         Kind::Level => !matches!(t, Tool::Bone | Tool::Pose | Tool::VPaint | Tool::ModelPaint),
         Kind::Model => !matches!(t, Tool::Room | Tool::Collider | Tool::Fog | Tool::Opening | Tool::Path | Tool::Clip | Tool::Measure | Tool::Poly | Tool::Sculpt | Tool::Scatter) } }
 }
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
-/// The shared Build scene. Lock for reading from any tab; if you mutate, call `touch()` / `touch_xf()` on it.
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> { SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
-/// Objects the user asked to key with `I` in Pose mode since the last call (for the Animate tab to consume).
 pub fn take_key_requests() -> Vec<ObjId> { std::mem::take(&mut *KEYS.lock().unwrap_or_else(|e| e.into_inner())) }
 
 enum DragKind {
     Objects(Vec<(ObjId, Mat4, Mat4)>),
-    Verts { id: ObjId, vs: Vec<u32>, world: Vec<Vec3>, inv: Mat4, part: Option<HashMap<u32, u32>>, x0: Vec<f32>, /// Soft move: nearby vertices, where they started and how much of the move they take.
+    Verts { id: ObjId, vs: Vec<u32>, world: Vec<Vec3>, inv: Mat4, part: Option<HashMap<u32, u32>>, x0: Vec<f32>,
         soft: Vec<(u32, Vec3, f32)>, soft_part: HashMap<u32, u32> },
 }
-struct GDrag { d: gizmo::Drag, kind: DragKind, moved: bool, /// Moved in the camera plane by dragging the selection itself: snaps to the world grid.
+struct GDrag { d: gizmo::Drag, kind: DragKind, moved: bool,
     free: bool }
 struct BlockSt { phase: u8, ax: usize, n: Vec3, d: f32, p0: Vec3, p1: Vec3, h: f32, room: bool }
 struct BoneSt { head: Vec3, parent: Option<ObjId>, tail: Vec3, normal: Vec3 }
@@ -43,8 +34,6 @@ struct Snap { label: String, scene: BuildScene }
 
 pub struct BuildTab {
     pub(crate) kind: Kind,
-    /// Blender-style modal transform (Model): what G / R / S started, a typed value, an axis or plane lock (axis, plane), Enter pressed,
-    /// where the pointer was when it started; B arms a box select; N and T hide the side panel and tool column; Shift+A menu position
     modal_kind: GizmoMode, modal_num: String, modal_axis: Option<(usize, bool)>, modal_lock: Option<(usize, bool)>, modal_confirm: bool, modal_m0: Vec2, box_next: bool, hide_side: bool, hide_tools: bool, add_menu: Option<egui::Pos2>, no_menu: bool,
     gpu: Gpu, r: render::Renderer, handle: Arc<RwLock<BuildScene>>, sel: Sel, list_anchor: Option<ObjId>, cam: Cam, picker: picker::Picker,
     tool: Tool, gizmo_mode: GizmoMode, local_space: bool, snap: bool, view: render::ViewOpts, active_mat: Option<MatId>, work_y: f32,
@@ -52,13 +41,10 @@ pub struct BuildTab {
     hover: render::Hover, last_hover_pos: Option<(f32, f32)>, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>, box_start: Option<egui::Pos2>, block: Option<BlockSt>, bone: Option<BoneSt>, painting: bool,
     side: SideTab, toast: Option<(String, Instant)>, hud: String, vp_rect: Rect, block_depth: f32, paint_color: [f32; 3], paint_radius: f32, paint_strength: f32,
     cut_n: u32, extrude_dist: f32, inset_t: f32, light_kind: &'static str, clip: Vec<Object>, order: (u64, Vec<(usize, usize)>), transient: HelperGeo, thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
-    lgen: levelgen::GenOpts, path: level::PathTool, path_go: bool, vp_alt: bool, opening: level::Opening, bdrag: Option<level::BrushDrag>, shelf_drag: Option<String>, mp: mpaint::MPaint, bevel_w: f32, selftest: u8, ghost: Option<(String, Vec<(Vec3, Vec3)>, f32)>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String, knife: Vec<Vec3>, knife_hover: Option<Vec3>, quad: bool, pane: usize, panes: [Cam; 4], iso: Option<Vec<(ObjId, bool)>>, rename: Option<String>, history: bool, list_q: String, ctrl_held: bool, pending: Option<String>, uv: uv_editor::UvState, ref_opacity: f32, grab_axis: Option<usize>, last_op: Option<tools::Modal>, soft_on: bool, soft_radius: f32, vp_ppp: f32, tweak: Option<egui::Pos2>, grab: bool, grab_req: bool, knife_press: Option<egui::Pos2>, mat_drag: Option<u32>, vp_shift: bool, modal: Option<tools::Modal>, hole: tools::HoleTool, hole_return: bool, loop_prev: Option<(((u32, u32), u64, u32), Vec<(Vec3, Vec3)>)>, subdiv_smooth: bool, col_pick: (u8, bool), merge_from: Option<u32>, merge_eps: f32, mirror_axis: usize, mirror_sym: bool, /// Shelf under the view: 0 shapes, 1 textures.
+    lgen: levelgen::GenOpts, path: level::PathTool, path_go: bool, vp_alt: bool, opening: level::Opening, bdrag: Option<level::BrushDrag>, shelf_drag: Option<String>, mp: mpaint::MPaint, bevel_w: f32, selftest: u8, ghost: Option<(String, Vec<(Vec3, Vec3)>, f32)>, last_edit_mode: Mode, new_prop: (String, String), rendered: bool, auto_view_set: bool, export_msg: String, knife: Vec<Vec3>, knife_hover: Option<Vec3>, quad: bool, pane: usize, panes: [Cam; 4], iso: Option<Vec<(ObjId, bool)>>, rename: Option<String>, history: bool, list_q: String, ctrl_held: bool, pending: Option<String>, uv: uv_editor::UvState, ref_opacity: f32, grab_axis: Option<usize>, last_op: Option<tools::Modal>, soft_on: bool, soft_radius: f32, vp_ppp: f32, tweak: Option<egui::Pos2>, grab: bool, grab_req: bool, knife_press: Option<egui::Pos2>, mat_drag: Option<u32>, vp_shift: bool, modal: Option<tools::Modal>, hole: tools::HoleTool, hole_return: bool, loop_prev: Option<(((u32, u32), u64, u32), Vec<(Vec3, Vec3)>)>, subdiv_smooth: bool, col_pick: (u8, bool), merge_from: Option<u32>, merge_eps: f32, mirror_axis: usize, mirror_sym: bool,
     shelf: u8,
-    /// Edges of the mesh being edited (for CPU edge picking), keyed by object and mesh revision.
     edge_cache: Option<(ObjId, u64, Arc<Vec<emesh::Edge>>)>,
-    /// Snap moves to the vertex under the pointer instead of the grid; menu opened by a key at the pointer (0 merge, 1 extrude).
     snap_vert: bool, popup: Option<(u8, egui::Pos2)>,
-    /// Level-only state: texturing, play mode, problem list, clip / measure / shape / terrain tools.
     lv: texlevel::LevelExt,
 }
 
@@ -73,7 +59,6 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
 }
 
 impl BuildTab {
-    // ------------------------------------------------------------ undo / commit
     fn push_snap(&mut self, scene: &BuildScene, label: &str) {
         self.undo.truncate(self.undo_idx + 1); self.undo.push(Snap { label: label.into(), scene: scene.clone() }); if self.undo.len() > 150 { self.undo.remove(0); }
         self.undo_idx = self.undo.len() - 1; self.key = (scene.sgen, scene.xgen);
@@ -103,7 +88,6 @@ impl BuildTab {
             self.push_snap(scene, "open"); }
     }
 
-    // ------------------------------------------------------------ geometry helpers
     fn ndc(&self, rect: Rect, p: egui::Pos2) -> Vec2 { Vec2::new((p.x - rect.min.x) / rect.width() * 2.0 - 1.0, 1.0 - (p.y - rect.min.y) / rect.height() * 2.0) }
     fn ray(&self, rect: Rect, p: egui::Pos2) -> (Vec3, Vec3) { self.cam.ray(self.ndc(rect, p), rect.width() / rect.height()) }
     fn gsnap(&self, scene: &BuildScene) -> f32 { if self.snap { scene.grid } else { 0.0 } }
@@ -115,7 +99,6 @@ impl BuildTab {
         if let Some(h) = self.pick_obj(scene, ray) { return Some(h.point); }
         let (o, d) = ray; if d.y.abs() < 1e-6 { return None; } let t = (self.work_y - o.y) / d.y; if t > 0.0 { Some(o + d * t) } else { None }
     }
-    /// Gizmo origin and basis for the current selection.
     fn gizmo_frame(&self, scene: &BuildScene) -> Option<(Vec3, [Vec3; 3])> {
         if !matches!(self.tool, Tool::Select | Tool::Pose) || self.block.is_some() { return None; }
         let id = self.sel.active()?; let o = scene.obj(id)?; let w = scene.world_of(id);
@@ -133,7 +116,6 @@ impl BuildTab {
         self.cam.frame(mn, mx); if self.quad { for (i, p) in self.panes.iter_mut().enumerate() { if i != self.pane { p.frame(mn, mx); } } }
     }
 
-    // ------------------------------------------------------------ gizmo
     fn begin_gizmo(&mut self, scene: &BuildScene, h: gizmo::Handle, view: &gizmo::GView, ray: (Vec3, Vec3), mouse: Vec2) {
         let d = gizmo::begin(self.gizmo_mode, h, view, ray, mouse);
         let kind = if self.sel.mode == Mode::Object {
@@ -143,7 +125,6 @@ impl BuildTab {
         } else {
             let id = self.sel.active().unwrap(); let o = scene.obj(id).unwrap(); let w = scene.world_of(id); let vs: Vec<u32> = self.sel.sel_verts(&o.mesh).into_iter().collect();
             let part = if o.sym_x { Some(emesh::mirror_partners(&o.mesh, &vs, 0)) } else { None };
-            // soft move: distance to the nearest selected vertex decides how much of the move a vertex takes
             let soft: Vec<(u32, Vec3, f32)> = if self.soft_on { let sel: Vec<Vec3> = vs.iter().map(|&i| Vec3::from(o.mesh.verts[i as usize])).collect(); let inset: HashSet<u32> = vs.iter().copied().collect(); let r = self.soft_radius.max(0.001);
                 o.mesh.verts.iter().enumerate().filter(|(i, _)| !inset.contains(&(*i as u32))).filter_map(|(i, p)| { let p = Vec3::from(*p); let d = sel.iter().map(|q| q.distance(p)).fold(f32::MAX, f32::min); (d < r).then(|| { let t = 1.0 - d / r; (i as u32, w.transform_point3(p), t * t * (3.0 - 2.0 * t)) }) }).collect() } else { vec![] };
             let soft_part = if o.sym_x && !soft.is_empty() { let ids: Vec<u32> = soft.iter().map(|x| x.0).collect(); emesh::mirror_partners(&o.mesh, &ids, 0) } else { HashMap::new() };
@@ -157,8 +138,6 @@ impl BuildTab {
         let delta = match (delta, g.free && (self.snap != self.ctrl_held)) { (gizmo::Delta::Translate(t), true) => { let s = snap.max(0.0001); gizmo::Delta::Translate(Vec3::new((t.x / s).round() * s, (t.y / s).round() * s, (t.z / s).round() * s)) } (d, _) => d };
         self.apply_delta(scene, delta);
     }
-    /// Apply a move, turn or scale to what the current drag holds, measured from where the drag started (from the mouse, or a value
-    /// typed during G / R / S).
     pub(super) fn apply_delta(&mut self, scene: &mut BuildScene, delta: gizmo::Delta) {
         let Some(g) = &mut self.gdrag else { return };
         let (o, b) = (g.d.origin, g.d.basis);
@@ -176,9 +155,7 @@ impl BuildTab {
                     for (vi, w0, t) in soft { let q = inv.transform_point3(w0.lerp(m.transform_point3(*w0), *t)).to_array(); mesh.verts[*vi as usize] = q; if let Some(&j) = soft_part.get(vi) { mesh.verts[j as usize] = [-q[0], q[1], q[2]]; } }
                     if let Some(part) = part { let inset: HashSet<u32> = vs.iter().copied().collect();
                         for (k, &vi) in vs.iter().enumerate() { let p = mesh.verts[vi as usize]; match part.get(&vi) { None => { if x0[k].abs() < 1e-4 { mesh.verts[vi as usize][0] = 0.0; } } Some(&j) => { if inset.contains(&j) && x0[k] < 0.0 { continue; } mesh.verts[j as usize] = [-p[0], p[1], p[2]]; } } } }
-                    // Mirror modifier clipping: middle vertices stay on the plane, nothing crosses it
                     if clip.iter().any(|c| *c) { for (k, &vi) in vs.iter().enumerate() { let o0 = inv.transform_point3(world[k]); let p = &mut mesh.verts[vi as usize]; for ax in 0..3 { if clip[ax] && (o0[ax].abs() < 1e-4 || o0[ax] * p[ax] < 0.0) { p[ax] = 0.0; } } } } }
-                // positions only: GPU buffers, overlays and BVHs follow the mesh revision; the release commits a structural touch
                 scene.touch_xf();
             }
         }

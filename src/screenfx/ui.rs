@@ -1,4 +1,3 @@
-//! Screen FX UI: the reusable stack editor (also used by Rig 2D) and the SHADERS tab "Screen FX" mode (`FxLab`).
 use super::{lang, lib::{self, PKind}, render::FxRenderer, stack::{FxItem, FxStack}};
 use crate::gpu::{Gpu, GpuTex};
 use crate::tabs::TabCtx;
@@ -8,13 +7,11 @@ use std::collections::HashMap;
 
 const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
 
-/// Hook for animating parameters (Rig 2D). `key` stores the current value as a keyframe at the timeline time.
-pub trait ParamAnim { fn animated(&self, _uid: u32, _key: &str) -> bool { false } fn can_key(&self) -> bool { false } fn key(&mut self, _uid: u32, _key: &str, _v: f32) {} /// remove every key of the parameter
+pub trait ParamAnim { fn animated(&self, _uid: u32, _key: &str) -> bool { false } fn can_key(&self) -> bool { false } fn key(&mut self, _uid: u32, _key: &str, _v: f32) {}
     fn clear(&mut self, _uid: u32, _key: &str) {} }
 pub struct NoAnim;
 impl ParamAnim for NoAnim {}
 
-/// Key button (+ right-click menu "Key this parameter / Remove keys") shown next to a parameter when the host can animate.
 fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f32, rel: &mut bool, slider: Option<&egui::Response>) {
     if !anim.can_key() { return; }
     let on = anim.animated(uid, key);
@@ -28,7 +25,6 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
     if let Some(r) = slider { r.context_menu(&mut menu); }
 }
 
-/// Template picker as a menu button body. Returns the added uid.
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     let mut added = None;
     for g in lib::GROUPS {
@@ -38,14 +34,11 @@ pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     added
 }
 
-/// Editor for one stack: reorderable cards with enable / amount / blend / mask / parameters / light position. Returns (changed, released) -
-/// `released` means a value is final (drag ended), the moment to push an undo state.
 pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &mut dyn ParamAnim, sel_light: &mut Option<u32>) -> (bool, bool) {
     let (mut changed, mut released) = (false, false);
     let mut remove = None; let mut mv: Option<(usize, i32)> = None;
     let n = stack.items.len();
     ui.spacing_mut().slider_width = 90.0;
-    // only one card is expanded at a time: the one last clicked, or the newest item when one is added (state kept in egui memory per stack)
     let mem = egui::Id::unique((salt, "fx_open")); let (mut open, seen) = ui.ctx().data(|d| d.get_temp::<(Option<u32>, u32)>(mem)).unwrap_or((None, u32::MAX));
     let newest = stack.items.iter().map(|i| i.uid).max().unwrap_or(0);
     if seen != u32::MAX && newest > seen { open = Some(newest); }
@@ -116,7 +109,6 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
     (changed, released)
 }
 
-// ---------------------------------------------------------------- SHADERS tab: Screen FX mode
 pub struct FxLab {
     gpu: Gpu, rs: egui_wgpu::RenderState, r: FxRenderer, pub stacks: Vec<FxStack>, pub cur: usize, sel_light: Option<u32>,
     src: Option<u32>, input: Option<(GpuTex, Option<(u32, u32)>)>, out: Option<(wgpu::Texture, wgpu::TextureView, egui::TextureId, (u32, u32))>, time: f32, play: bool, show_code: usize, pub status: String, pub drawn: bool,
@@ -215,10 +207,8 @@ impl FxLab {
         self.r.record(&mut enc, &stack, &input.view, (w, h), self.time, &mid, true, false);
         let out = self.out.as_ref().unwrap(); self.r.present(&mut enc, &mid, &out.1, [0.078, 0.067, 0.055], self.src.is_some());
         self.gpu.queue.submit([enc.finish()]); self.drawn = true;
-        // fit image
         let avail = rect.shrink(8.0); let s = (avail.width() / w as f32).min(avail.height() / h as f32); let img = egui::Rect::from_center_size(avail.center(), vec2(w as f32 * s, h as f32 * s));
         ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        // light handle
         if let Some(uid) = self.sel_light {
             if let Some(it) = self.stacks.get_mut(self.cur).and_then(|s| s.items.iter_mut().find(|i| i.uid == uid)) {
                 let l = it.light_pos(); let p = pos2(img.min.x + l[0] * img.width(), img.min.y + l[1] * img.height());

@@ -1,14 +1,7 @@
-//! Edge bevel (one segment) for closed manifold meshes. Not present in the web original (emesh.js has no bevel); written for this port.
-//!
-//! Per touched vertex the incident edges are walked in fan order. Every face corner at the vertex is replaced by 1-2 new vertices:
-//! corners between two beveled edges get an inset vertex, corners next to one beveled edge slide along their other edge, and
-//! untouched corners get the slid points of their neighbours inserted (so the mesh stays watertight). A strip quad is added along every
-//! beveled edge and a cap polygon closes each touched vertex.
 use super::emesh::*;
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
-/// `faces[i]` = (face, corner) lying between edge `i` (towards `nb[i]`) and edge `i + 1` around the vertex.
 struct Fan { v: u32, faces: Vec<(usize, usize)>, nb: Vec<u32>, bev: Vec<bool> }
 
 fn fan_of(m: &EMesh, v: u32, corners: &[(usize, usize)], edges: &HashSet<Edge>) -> Option<Fan> {
@@ -23,7 +16,6 @@ fn fan_of(m: &EMesh, v: u32, corners: &[(usize, usize)], edges: &HashSet<Edge>) 
     Some(Fan { v, faces: order, nb, bev })
 }
 
-/// Bevel `edges` by `w` (model units). Returns the number of beveled edges, or an error message.
 pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> Result<usize, String> {
     if edges.is_empty() { return Err("Select edges (or faces / verts) to bevel".into()); }
     let touched: HashSet<u32> = edges.iter().flat_map(|e| [e.0, e.1]).collect();
@@ -58,7 +50,6 @@ pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> Result<usize
         let mut c2: Vec<u32> = vec![]; for x in cap { if c2.last() != Some(&x) { c2.push(x); } } while c2.len() > 1 && c2.first() == c2.last() { c2.pop(); }
         caps.push((v, c2));
     }
-    // strips (one per beveled edge)
     let mut strips: Vec<(Vec<u32>, [usize; 2])> = vec![];
     let mut ed: Vec<Edge> = edges.iter().copied().collect(); ed.sort_unstable();
     for (a, b) in ed {
@@ -68,7 +59,6 @@ pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> Result<usize
         let (Some(ra), Some(la), Some(lb), Some(rb)) = (repl.get(&fr_a).and_then(|s| s.first().copied()), repl.get(&fl_a).and_then(|s| s.last().copied()), repl.get(&fl_b).and_then(|s| s.first().copied()), repl.get(&fr_b).and_then(|s| s.last().copied())) else { continue };
         strips.push((vec![ra, la, lb, rb], [fr_a.0, fl_a.0]));
     }
-    // normals of the old faces (new vertices were only appended, so old indices stay valid)
     let old = std::mem::take(&mut m.faces);
     let face_n: Vec<Vec3> = { let tmp = EMesh { verts: m.verts.clone(), faces: old.clone() }; old.iter().map(|f| tmp.face_normal(f)).collect() };
     let interp = |m: &EMesh, f: &Face, k: usize, pos: Vec3| -> ([f32; 2], Option<[f32; 3]>) {

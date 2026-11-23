@@ -1,6 +1,3 @@
-//! DAW workspace views: ARRANGE (tracks on a bar timeline - instrument tracks show their notes, audio tracks hold sound-bank clips you drag in,
-//! move, trim, split, duplicate, or record straight from the mic) and MIXER (channel strips). Also the bridges to the other audio workspaces:
-//! clips sent from the Studio, sound-bank sounds turned into instruments, songs bounced into the sound bank.
 use super::*;
 use crate::sfx::bank::{self, Edit};
 use crate::tabs::studio::rec::Recorder;
@@ -18,7 +15,6 @@ const HEAD_W: f32 = 196.0; const RULER_H: f32 = 22.0; const PBLK: usize = 256;
 fn snapv(b: f32, s: f32) -> f32 { if s > 0.0 { (b / s).round() * s } else { b } }
 
 impl ArrUi {
-    /// (min/max per 256 samples, rate, length) of a sound as it plays (with its bank edit), cached until the edit changes.
     fn peaks(&mut self, id: u32) -> Option<(Arc<Vec<(f32, f32)>>, f32, usize)> {
         let mut b = bank::bank(); let e = b.get(id)?.edit.clone(); if let Some((pe, p, r, n)) = self.peaks.get(&id) { if *pe == e { return Some((p.clone(), *r, *n)); } }
         let pcm = b.rendered(id)?; drop(b); let pk: Vec<(f32, f32)> = pcm.data.chunks(PBLK).map(|c| c.iter().fold((0f32, 0f32), |(l, h), v| (l.min(*v), h.max(*v)))).collect();
@@ -28,7 +24,6 @@ impl ArrUi {
 
 impl Music {
     fn spb(&self, si: usize) -> f32 { 60.0 / self.d.songs[si].bpm.max(1.0) }
-    /// Seconds a clip plays.
     fn clip_secs(&mut self, c: &AClip) -> f32 { let full = self.arr.peaks(c.sound).map_or(0.0, |(_, r, n)| n as f32 / r.max(1.0)); let rest = (full - c.off).max(0.0); if c.len > 0.0 { c.len.min(rest) } else { rest } }
     fn daw_song(&mut self) -> usize { if self.song_idx().is_none() || self.d.songs[self.song_idx().unwrap()].mode != Mode::Roll { self.new_song(Mode::Roll); } self.song_idx().unwrap() }
     fn add_audio_track(&mut self, si: usize) -> usize {
@@ -39,7 +34,6 @@ impl Music {
         let insts: Vec<String> = self.d.instruments.iter().map(|i| i.id.clone()).collect(); let r = self.d.songs[si].roll.as_mut().unwrap(); let n = r.tracks.len();
         r.tracks.push(RollTrack { id: uid("t"), name: format!("Track {}", n + 1), inst: insts[n % insts.len().max(1)].clone(), mix: Mix { send: 0.1, ..Default::default() }, notes: vec![], audio: false, clips: vec![] }); n
     }
-    /// Put sound-bank sounds one after another on an audio track, starting at the cursor (Studio "Send to DAW").
     pub(super) fn place_clips(&mut self, ids: &[u32]) {
         if ids.is_empty() { return; } let si = self.daw_song(); let spb = self.spb(si);
         let tr = { let r = self.d.songs[si].roll.as_ref().unwrap(); if r.tracks.get(self.arr.track).is_some_and(|t| t.audio) { Some(self.arr.track) } else { r.tracks.iter().position(|t| t.audio) } };
@@ -53,13 +47,11 @@ impl Music {
         for c in &clips { end = end.max(c.t + self.clip_secs(c) / spb); } let r = self.d.songs[si].roll.as_mut().unwrap(); let bpb = r.ts[0] as f32 * 4.0 / r.ts[1].max(1) as f32;
         let need = (end / bpb).ceil() as u32; if need > r.bars { r.bars = need.min(512); }
     }
-    /// Sound-bank sounds -> sample instruments (usable in the Tracker and the DAW).
     pub(super) fn bank_insts(&mut self, ids: &[u32]) {
         let mut n = 0; for id in ids { let (name, p) = { let mut b = bank::bank(); (b.get(*id).map(|s| s.name.clone()), b.rendered(*id)) }; let (Some(name), Some(p)) = (name, p) else { continue };
             self.import_sample_bytes(&format!("{name}.wav"), bank::wav_f32(&p)); if let Some(i) = self.d.instruments.last_mut() { i.p.loop_end = 0.0; } n += 1; }
         if n > 0 { self.commit(); self.status = format!("{n} sample instrument{} made from the sound bank", if n == 1 { "" } else { "s" }); }
     }
-    /// Render the current song in the background and add it to the sound bank.
     pub(super) fn bounce(&mut self) {
         let Some(si) = self.song_idx() else { return }; let song = self.d.songs[si].clone(); let (insts, rt, _) = self.render_inputs(); let origin = if song.mode == Mode::Tracker { "tracker" } else { "daw" };
         self.spawn_job("Bouncing", move |pr| { let r = render_song(&song, &insts, &rt, &RenderOpts::default(), Some(pr)); let n = r.channels.first().map_or(0, |c| c.len());
@@ -119,24 +111,20 @@ impl Music {
         let _ = si; if let Some(id) = place { self.place_clips(&[id]); }
     }
 
-    /// Track headers + lanes. Returns true when something should be committed to undo.
     fn timeline(&mut self, ui: &mut egui::Ui, si: usize) -> bool {
         let mut commit = false; let rect = ui.available_rect_before_wrap(); let spb = self.spb(si);
         let lanes = Rect::from_min_max(pos2(rect.left() + HEAD_W, rect.top() + RULER_H), rect.max); let ruler = Rect::from_min_max(pos2(lanes.left(), rect.top()), pos2(rect.right(), lanes.top()));
         let resp = ui.interact(lanes, ui.scope_id().with("arr_lanes"), Sense::click_and_drag()); let rresp = ui.interact(ruler, ui.scope_id().with("arr_ruler"), Sense::click_and_drag());
         let (ntr, bpb, beats, loop_) = { let r = self.d.songs[si].roll.as_ref().unwrap(); let bpb = r.ts[0] as f32 * 4.0 / r.ts[1].max(1) as f32; (r.tracks.len(), bpb, r.bars as f32 * bpb, r.loop_.clone()) };
-        // scroll / zoom
         if let Some(hp) = resp.hover_pos().or(rresp.hover_pos()) { let (sc, zd, shift) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.shift));
             if zd != 1.0 { let b = self.arr.sx + (hp.x - lanes.left()) / self.arr.ppb; self.arr.ppb = (self.arr.ppb * zd).clamp(6.0, 160.0); self.arr.sx = (b - (hp.x - lanes.left()) / self.arr.ppb).max(0.0); }
             else if shift || sc.x != 0.0 { let d = if sc.x != 0.0 { sc.x } else { sc.y }; self.arr.sx = (self.arr.sx - d / self.arr.ppb).max(0.0); }
             else if sc.y != 0.0 { self.arr.sy = (self.arr.sy - sc.y).clamp(0.0, (ntr as f32 * self.arr.lane_h - lanes.height() + 20.0).max(0.0)); } }
         let b2x = |b: f32, s: &ArrUi| lanes.left() + (b - s.sx) * s.ppb; let x2b = |x: f32, s: &ArrUi| s.sx + (x - lanes.left()) / s.ppb;
         let p = ui.painter_at(rect);
-        // ruler
         p.rect_filled(ruler, 0.0, WELL); let bars_vis = ((lanes.width() / self.arr.ppb) / bpb).ceil() as i32 + 1; let step = if self.arr.ppb * bpb < 30.0 { 4 } else { 1 };
         if loop_.on { p.rect_filled(Rect::from_x_y_ranges(b2x(loop_.start, &self.arr).max(ruler.left())..=b2x(loop_.end, &self.arr).min(ruler.right()), ruler.y_range()), 0.0, TEAL.gamma_multiply(0.35)); }
         let b0 = (self.arr.sx / bpb).floor() as i32; for bar in b0..b0 + bars_vis { if bar % step != 0 { continue; } let x = b2x(bar as f32 * bpb, &self.arr); p.line_segment([pos2(x, ruler.top()), pos2(x, ruler.bottom())], egui::Stroke::new(1.0, crate::theme::BONE3)); p.text(pos2(x + 3.0, ruler.center().y), Align2::LEFT_CENTER, format!("{}", bar + 1), FontId::monospace(11.0), crate::theme::BONE2); }
-        // lanes background + grid
         p.rect_filled(lanes, 0.0, crate::theme::INK0); let end_x = b2x(beats, &self.arr); if end_x < lanes.right() { p.rect_filled(Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()), 0.0, Color32::from_black_alpha(90)); }
         let bstep = if self.arr.ppb >= 14.0 { 1.0 } else { bpb }; let mut b = (self.arr.sx / bstep).floor() * bstep; while b2x(b, &self.arr) < lanes.right() { let x = b2x(b, &self.arr); let bar = (b / bpb).fract().abs() < 1e-4; p.line_segment([pos2(x, lanes.top()), pos2(x, lanes.bottom())], egui::Stroke::new(1.0, Color32::from_white_alpha(if bar { 22 } else { 8 }))); b += bstep; }
         let tracks = self.d.songs[si].roll.as_ref().unwrap().tracks.clone();
@@ -145,7 +133,7 @@ impl Music {
             let lane = Rect::from_min_size(pos2(lanes.left(), y0), vec2(lanes.width(), self.arr.lane_h)); let col = roll::TRACK_COLORS[ti % 8];
             if ti == self.arr.track { p.rect_filled(lane, 0.0, Color32::from_white_alpha(6)); } p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::LINE));
             if let Some((rt, a, bb)) = self.arr.region { if rt == ti { p.rect_filled(Rect::from_x_y_ranges(b2x(a.min(bb), &self.arr)..=b2x(a.max(bb), &self.arr), lane.y_range()), 0.0, EMBER_HI.gamma_multiply(0.2)); } }
-            if !t.audio { // notes overview
+            if !t.audio {
                 let (lo, hi) = t.notes.iter().fold((127, 0), |(l, h), n| (l.min(n.p), h.max(n.p))); let span = (hi - lo).max(11) as f32 + 1.0;
                 for n in &t.notes { let (xa, xb) = (b2x(n.t, &self.arr), b2x(n.t + n.d, &self.arr)); if xb < lanes.left() || xa > lanes.right() { continue; } let y = y0 + 5.0 + (1.0 - (n.p - lo) as f32 / span) * (self.arr.lane_h - 12.0);
                     p.rect_filled(Rect::from_min_max(pos2(xa, y - 1.5), pos2(xb.max(xa + 1.5), y + 1.5)), 0.0, col); }
@@ -165,10 +153,8 @@ impl Music {
                 if t.clips.is_empty() { p.text(lane.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "audio track - drag sounds here, or press ● to record", FontId::proportional(11.0), crate::theme::BONE3); }
             }
         }
-        // cursor + playhead
         let cx = b2x(self.roll.start, &self.arr); if cx >= lanes.left() { p.line_segment([pos2(cx, ruler.top()), pos2(cx, lanes.bottom())], egui::Stroke::new(1.0, GOLD)); }
         if self.playing() { let x = b2x((self.position() as f32) / spb, &self.arr); if x >= lanes.left() && x <= lanes.right() { p.line_segment([pos2(x, ruler.top()), pos2(x, lanes.bottom())], egui::Stroke::new(2.0, Color32::WHITE)); } ui.ctx().request_repaint(); }
-        // headers (real widgets)
         let mut del = None; let mut rec_click = None;
         for (ti, _t) in tracks.iter().enumerate() {
             let y0 = lanes.top() + ti as f32 * self.arr.lane_h - self.arr.sy; if y0 + self.arr.lane_h < lanes.top() || y0 > lanes.bottom() { continue; }
@@ -188,13 +174,11 @@ impl Music {
         }
         if let Some(ti) = rec_click { self.toggle_track_rec(si, ti); }
         if let Some(ti) = del { if let Some(r) = self.d.songs[si].roll.as_mut() { if r.tracks.len() > 1 { r.tracks.remove(ti); self.arr.sel = None; self.arr.region = None; self.arr.track = 0; self.roll.track = 0; commit = true; } } }
-        // ruler interaction: click = cursor, drag = loop region
         if rresp.drag_started() { if let Some(pp) = rresp.interact_pointer_pos() { self.arr.drag = Some(ADrag::Loop { b0: snapv(x2b(pp.x, &self.arr), self.arr.snap.max(1.0)) }); } }
         if rresp.dragged() { if let (Some(ADrag::Loop { b0 }), Some(pp)) = (&self.arr.drag, rresp.interact_pointer_pos()) { let b1 = snapv(x2b(pp.x, &self.arr), self.arr.snap.max(1.0)); let r = self.d.songs[si].roll.as_mut().unwrap(); r.loop_ = LoopRegion { on: true, start: b0.min(b1).max(0.0), end: b0.max(b1).max(b0.min(b1) + 1.0) }; } }
         if rresp.drag_stopped() { self.arr.drag = None; self.loop_on = true; commit = true; }
         if rresp.clicked() { if let Some(pp) = rresp.interact_pointer_pos() { self.roll.start = snapv(x2b(pp.x, &self.arr), self.arr.snap).max(0.0); if self.playing() { let s = self.roll.start as f64 * spb as f64; self.play(Some(s), None); } } }
         rresp.on_hover_text("Click: move the cursor (Play starts here). Drag: set the loop region.");
-        // lanes interaction
         let snap = self.arr.snap;
         if resp.drag_started() { if let Some(pp) = resp.interact_pointer_pos() { match self.hit(si, lanes, pp) {
             Hit::Clip(tr, ci, edge) => { self.arr.sel = Some((tr, ci)); self.arr.track = tr; self.arr.region = None; let c = self.d.songs[si].roll.as_ref().unwrap().tracks[tr].clips[ci].clone();
@@ -221,14 +205,12 @@ impl Music {
             Hit::Lane(tr, _) if !tracks[tr].audio => { self.roll.track = tr; self.roll.sel.clear(); self.view = View::Song; }
             Hit::Clip(tr, ci, _) => { let s = self.d.songs[si].roll.as_ref().unwrap().tracks[tr].clips[ci].sound; crate::sfx::play::sound(s, 1.0, 0.0); }
             _ => {} } } }
-        // drop from the sound browser
         if let Some(id) = resp.dnd_release_payload::<u32>() { if let Some(pp) = ui.input(|i| i.pointer.hover_pos()) { let id = *id; let b = snapv(x2b(pp.x, &self.arr), snap).max(0.0);
             let over = ((pp.y - lanes.top() + self.arr.sy) / self.arr.lane_h).floor() as isize; let n = self.d.songs[si].roll.as_ref().unwrap().tracks.len();
             let tr = if over >= 0 && (over as usize) < n && self.d.songs[si].roll.as_ref().unwrap().tracks[over as usize].audio { over as usize } else { self.add_audio_track(si) };
             let name = bank::bank().get(id).map(|s| s.name.clone()).unwrap_or_default(); let r = self.d.songs[si].roll.as_mut().unwrap(); r.tracks[tr].clips.push(AClip { sound: id, t: b, off: 0.0, len: 0.0, gain: 1.0, name });
             let ci = r.tracks[tr].clips.len() - 1; self.arr.sel = Some((tr, ci)); self.arr.track = tr; self.fit_bars(si); commit = true; } }
         if resp.dnd_hover_payload::<u32>().is_some() { p.rect_stroke(lanes, 0.0, egui::Stroke::new(2.0, EMBER_HI), egui::StrokeKind::Inside); }
-        // keys
         if !ui.ctx().egui_wants_keyboard_input() {
             if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { commit |= self.delete_sel(si); }
             if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::D)) { commit |= self.duplicate(si); }
@@ -260,14 +242,12 @@ impl Music {
     pub(super) fn toggle_track_rec(&mut self, si: usize, ti: usize) {
         if let Some((rec, tr, beat, seq0)) = self.arr.rec.take() {
             self.stop(); let t0 = rec.take_t0_ns(); let mut data = rec.stop(); let rate = rec.rate as f32; drop(rec);
-            // Latency compensation: the song position that was coming out of the speakers when the take's first sample reached the mic.
-            // Output and input delays come from the drivers' timestamps; the Studio's "extra latency" setting covers what they do not report.
             let bpm = self.d.songs[si].bpm.max(1.0) as f64; let mut beat = beat; let mut note = String::new();
             let (q, apos, ans) = self.eng.as_ref().map_or((0, 0.0, 0), |e| e.shared.anchor());
             if let (Some(t0), true) = (t0, q > seq0) {
                 let extra = crate::tabs::studio::mic_prefs().3 as f64 / 1000.0;
                 let song_t = apos + (t0 as f64 - ans as f64) / 1e9 - extra; let want = beat as f64 * 60.0 / bpm;
-                let lead = want - song_t; // > 0: the take started before the cursor's moment was heard - cut that part off
+                let lead = want - song_t;
                 if lead > 0.0 { let cut = ((lead * rate as f64) as usize).min(data.len()); data.drain(..cut); } else { beat = (song_t * bpm / 60.0) as f32; }
                 note = format!(" (latency compensated: {:.0} ms)", lead.abs() * 1000.0);
             }
@@ -278,7 +258,6 @@ impl Music {
             self.d.songs[si].roll.as_mut().unwrap().tracks[tr].clips.push(AClip { sound: id, t: beat, off: 0.0, len: 0.0, gain: 1.0, name }); self.fit_bars(si); self.commit(); self.status = format!("Recording placed on the track{note}"); return;
         }
         let (dev, chan, gain, _) = crate::tabs::studio::mic_prefs();
-        // the take starts before the song (it is trimmed back to the cursor on stop, see above)
         match Recorder::open(dev.as_deref(), chan, gain, 0.0) { Ok(r) => { let beat = self.roll.start; let seq0 = self.eng.as_ref().map_or(0, |e| e.shared.anchor().0); r.start(); self.play(None, None); self.arr.rec = Some((r, ti, beat, seq0)); self.arr.track = ti; self.status = "Recording - press ■ on the track to stop".into(); }
             Err(e) => self.status = format!("Could not open the microphone: {e}") }
     }

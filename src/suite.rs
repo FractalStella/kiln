@@ -1,12 +1,7 @@
-//! The modules: the one table that says what a module is (its workspaces, its save file type, what it is for). Kiln is one program
-//! and one window; the home screen is the wall of the user's modules, and opening one shows its workspaces in the same window.
-//! `built` says which modules this program was compiled with (all of them by default; the `m-*` features are kept for when
-//! modules become separate downloads).
 use std::path::Path;
 
-pub struct Module { pub id: &'static str, /** which shelf of the wall it sits on (see `GROUPS`) */ pub group: &'static str, pub title: &'static str, /** a few words for the brick: what you do with it */ pub tagline: &'static str, pub blurb: &'static str, /** workspace ids, first is the one it opens on */ pub tabs: &'static [&'static str], /** save file extension */ pub ext: &'static str }
+pub struct Module { pub id: &'static str,  pub group: &'static str, pub title: &'static str,  pub tagline: &'static str, pub blurb: &'static str,  pub tabs: &'static [&'static str],  pub ext: &'static str }
 
-/// The shelves of the wall, in order: id and the label painted beside them.
 pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("game", "GAME"), ("writing", "WRITING"), ("planning", "PLANNING")];
 pub const MODULES: &[Module] = &[
     Module { id: "rig", group: "art", title: "Rig", tagline: "Rig and animate 2D", blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game", tabs: &["rig2d"], ext: "krig" },
@@ -35,46 +30,36 @@ pub const MODULES: &[Module] = &[
     Module { id: "foley", group: "sound", title: "Foley", tagline: "Sound effect library", blurb: "Collect short sounds: import or record, tag, trim, rate, then export or send them to the sound bank", tabs: &["foley"], ext: "kfoley" },
     Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
     Module { id: "jams", group: "planning", title: "Jams", tagline: "Game jam tracker", blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first", tabs: &["jams"], ext: "" },
+    Module { id: "projects", group: "planning", title: "Projects", tagline: "Projects and git", blurb: "Every project on your PC in one list: git status, commits, history and new projects from templates, with git built in", tabs: &["projects"], ext: "" },
     Module { id: "ui", group: "game", title: "UI", tagline: "Menus for Godot", blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes", tabs: &["uidesign"], ext: "kui" },
     Module { id: "scenes", group: "game", title: "Scenes", tagline: "Click-through scenes", blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project", tabs: &["scenes"], ext: "kscenes" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
-/// Every workspace in rail order (the full build shows them all).
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "uidesign", "scenes", "library"];
+pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "uidesign", "scenes", "library"];
 
-/// Can this module run here: compiled in (and not a separate file in this build), or loaded from its module file?
 pub fn built(id: &str) -> bool { let id = base_id(id); (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }
 }
 pub fn module(id: &str) -> Option<&'static Module> { MODULES.iter().find(|m| m.id == id).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied())) }
-/// Extra tabs of one module (a second Rig, a third...): each is a module of its own with an id like "rig:2" (see `Shell::new_instance`).
 static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new(Vec::new());
 pub fn register_instance(m: &'static Module) { if let Ok(mut v) = INSTANCES.lock() { if !v.iter().any(|x| x.id == m.id) { v.push(m); } } }
-/// The module an id belongs to ("rig:2" -> "rig").
 pub fn base_id(id: &str) -> &str { id.split(':').next().unwrap_or(id) }
 pub fn is_instance(id: &str) -> bool { id.contains(':') }
-/// Modules whose workspace keeps all its state to itself, so several can be open at once.
 pub fn multi(id: &str) -> bool { matches!(base_id(id), "rig") }
 
-/// The module open in the window right now (`None` on the wall). Set by the shell when the user opens a module or goes back.
 static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);
 pub fn set_current(m: Option<&'static Module>) { if let Ok(mut c) = CURRENT.lock() { *c = m; } }
 pub fn current() -> Option<&'static Module> { CURRENT.lock().ok().and_then(|c| *c) }
-/// Every workspace this program holds, in a fixed order (the shell indexes its tabs by it).
 pub fn tab_ids() -> Vec<&'static str> { ALL_TABS.to_vec() }
-/// Extension of the open module's save files (`kiln` on the wall: the old all-in-one project file).
 pub fn ext() -> &'static str { current().map_or("kiln", |m| m.ext) }
-/// The module whose save files end in this extension.
 pub fn module_for(p: &Path) -> Option<&'static Module> { let e = p.extension()?.to_str()?.to_ascii_lowercase(); let e = if e == "kbuild" { "klevel".to_string() } else { e }; MODULES.iter().find(|m| m.ext == e && built(m.id)) }
-/// A Kiln save file: a module's own type, or the older all-in-one `.kiln` (every module can take its part of one).
 pub fn is_project(p: &Path) -> bool { module_for(p).is_some() || p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln")) }
 pub fn window_title() -> String { current().map_or("Kiln".to_string(), |m| format!("Kiln {}", m.title)) }
-/// The download this program updates itself from.
 pub fn own_asset() -> String { if cfg!(windows) { "kiln-windows-x86_64.exe".into() } else { "kiln-linux-x86_64".into() } }
 
 #[cfg(test)]

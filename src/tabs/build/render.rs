@@ -1,12 +1,3 @@
-//! wgpu renderer for the Build viewport.
-//!
-//! Performance design:
-//! * Every mesh object owns one vertex buffer, rebuilt (in parallel) only when its `rev` / scale / texture sizes change.
-//! * The whole static scene is recorded once into a `RenderBundle`; it is re-recorded only on *structural* changes
-//!   (`BuildScene::gen`, materials, textures). Camera moves and transform drags just rewrite the uniform / instance buffers.
-//! * Per-object model matrices live in one storage buffer indexed with `instance_index`.
-//! * Edit-mode overlays (vertices / edges / selected faces) are drawn directly from storage buffers (no CPU geometry),
-//!   selection state is a flag buffer, hover is a uniform. Element picking is an ID-buffer pass; box select is a compute pass.
 use super::{camera::*, helpers::*, model::*, sel::*};
 use crate::{gpu::Gpu, tabs::Shared};
 use eframe::{egui, egui_wgpu, wgpu};
@@ -24,11 +15,8 @@ mod ext;
 pub struct Vertex { pub pos: [f32; 3], pub nrm: [f32; 3], pub uv: [f32; 2], pub col: [f32; 3] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Globals { view_proj: [f32; 16], inv_view_proj: [f32; 16], eye: [f32; 4], psx: [f32; 4], screen: [f32; 4], sun_dir: [f32; 4], sun_col: [f32; 4], amb_col: [f32; 4], fog_col: [f32; 4], fog_p: [f32; 4], counts: [f32; 4], lp: [[f32; 4]; MAX_LIGHTS], lc: [[f32; 4]; MAX_LIGHTS], ld: [[f32; 4]; MAX_LIGHTS],
-    // WORLD tab additions: post.x = tonemap (0 linear,1 reinhard,2 filmic,3 aces; game lighting only), post.y = glow intensity (0 = off), then the procedural sky colours.
     post: [f32; 4], sky_top: [f32; 4], sky_hor: [f32; 4], sky_gnd: [f32; 4],
-    // custom (shader / animated-texture) materials need the separate view and projection matrices
     view: [f32; 16], proj: [f32; 16],
-    // fog beyond the basics: see common.wgsl
     fog2: [f32; 4], fog3: [f32; 4], vol0: [f32; 4], vol1: [f32; 4], vol2: [f32; 4], vol3: [f32; 4], fv_inv: [[f32; 16]; 8], fv_col: [[f32; 4]; 8], fv_emi: [[f32; 4]; 8], fv_ext: [[f32; 4]; 8], post2: [f32; 4], bg: [f32; 4] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Inst { model: [f32; 16], nrm: [f32; 16] }
@@ -39,23 +27,19 @@ struct OvU { model: [f32; 16], p0: [f32; 4], hov: [u32; 4] }
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct BoxU { mvp: [f32; 16], rect: [f32; 4], n: [u32; 4] }
 
-/// Tonemap name (as stored in `Env::tonemap`) to the shader's mode number.
 pub fn tone_mode(name: &str) -> f32 { match name { "reinhard" => 1.0, "filmic" => 2.0, "aces" => 3.0, _ => 0.0 } }
 pub fn srgb_to_lin(c: f32) -> f32 { if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) } }
 pub fn lin3(c: [f32; 3]) -> [f32; 3] { [srgb_to_lin(c[0]), srgb_to_lin(c[1]), srgb_to_lin(c[2])] }
 
 struct Group { mat: Option<u32>, start: u32, count: u32 }
 struct GpuMesh { key: MeshKey, vb: Option<wgpu::Buffer>, groups: Vec<Group>, skin: Option<GpuSkin> }
-/// GPU skinning state of one mesh: rest vertices + per-vertex joints / weights, joint matrices rewritten when the pose changes.
 struct GpuSkin { _rest: wgpu::Buffer, _sk: wgpu::Buffer, mats: wgpu::Buffer, bg: wgpu::BindGroup, n: u32, hash: u64 }
-/// View-filter state: Screen FX renderer, its output texture (w, h) and the bind group the composite pass samples it with.
 struct Post { fx: crate::screenfx::render::FxRenderer, _tex: wgpu::Texture, view: wgpu::TextureView, w: u32, h: u32, bg: wgpu::BindGroup }
-/// Fullscreen copy of the filtered picture into the viewport target (before helpers / overlays are drawn on top).
 const BLIT_WGSL: &str = "@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\nstruct VO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };\n@vertex fn vs(@builtin(vertex_index) i: u32) -> VO { let x = f32((i << 1u) & 2u); let y = f32(i & 2u); var o: VO; o.p = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0); o.uv = vec2<f32>(x, y); return o; }\n@fragment fn fs(v: VO) -> @location(0) vec4<f32> { return vec4<f32>(textureSampleLevel(t, s, v.uv, 0.0).rgb, 1.0); }\n";
 #[repr(C)] #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkinV { j: [u32; 4], w: [f32; 4] }
 #[derive(PartialEq, Clone, Copy)]
-struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64, mods: u64, /** world matrix, for meshes with world-aligned faces (their UVs follow the transform) */ wxf: u64 }
+struct MeshKey { rev: u64, scl: [u32; 3], texel: u32, texsig: u64, colors: bool, morph: u64, skin: u64, mods: u64,  wxf: u64 }
 struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
 struct MatGpu { ubuf: wgpu::Buffer, bg: wgpu::BindGroup, alpha: AlphaMode, double: bool, custom: Option<ext::Custom>, dynu: Option<ext::DynU> }
 
@@ -78,26 +62,20 @@ impl HBuf {
 struct Target { w: u32, h: u32, msaa: u32, msaa_view: Option<wgpu::TextureView>, resolve: wgpu::Texture, resolve_view: wgpu::TextureView, depth_view: wgpu::TextureView }
 
 struct Pipes {
-    scene: Vec<wgpu::RenderPipeline>, // [cull(0)/none(1)][opaque(0)/blend(1)] -> idx = cull*2 + blend
-    h_lines: [wgpu::RenderPipeline; 2], h_tris: [wgpu::RenderPipeline; 2], // [depth off, depth on]
+    scene: Vec<wgpu::RenderPipeline>,
+    h_lines: [wgpu::RenderPipeline; 2], h_tris: [wgpu::RenderPipeline; 2],
     grid: wgpu::RenderPipeline, sky: wgpu::RenderPipeline, pano: wgpu::RenderPipeline, ov_pt: [wgpu::RenderPipeline; 2], ov_ln: [wgpu::RenderPipeline; 2], ov_tri: [wgpu::RenderPipeline; 2],
 }
 
-/// Everything the renderer needs to know about the view for one frame.
-pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool, /** bones, lights, cameras, markers, selection outlines and the grid (off = clean view) */ pub helpers: bool, /** wire cage over meshes that also have a collider (collider-only meshes always show one) */ pub colliders: bool,
-    /** whole-picture look run over the rendered scene (Screen FX stack); helpers and edit overlays are drawn on top, unfiltered */ pub filter: Option<crate::screenfx::FxStack>, /** stack-level enable of `filter` (keeps the items' own on/off) */ pub filter_on: bool }
+pub struct ViewOpts { pub shading: u8, pub psx: bool, pub psx_res: u32, pub grid: bool, pub wire: bool, pub game: bool, pub colors_on: bool, pub xray: bool,  pub helpers: bool,  pub colliders: bool,
+     pub filter: Option<crate::screenfx::FxStack>,  pub filter_on: bool }
 impl Default for ViewOpts { fn default() -> Self { ViewOpts { shading: 0, psx: false, psx_res: 320, grid: true, wire: false, game: false, colors_on: true, xray: true, helpers: true, colliders: false, filter: None, filter_on: true } } }
 impl ViewOpts {
-    /// The filter that is actually applied (enabled and with at least one active effect).
     pub fn active_filter(&self) -> Option<&crate::screenfx::FxStack> { self.filter.as_ref().filter(|s| self.filter_on && s.any_active()) }
-    /// Does the view need continuous repaints for an animated filter?
     pub fn filter_animates(&self) -> bool { self.filter_on && crate::screenfx::filter::animates(&self.filter) }
-    /// Label of the View menu button (shows the active filter).
     pub fn menu_label(&self) -> String { match self.active_filter() { Some(f) => format!("View: {}", f.name), None => "View".into() } }
 }
-/// Which optional rows the shared View widget shows in a tab.
 #[derive(Clone, Copy, Default)] pub struct ViewUi { pub game: bool, pub xray: bool, pub shading: bool }
-/// The View options shared by Build / Animate / World (same names and order everywhere). Returns true when anything changed.
 pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) -> bool {
     let mut ch = false;
     ch |= ui.checkbox(&mut v.helpers, "Helpers").on_hover_text("Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models").changed();
@@ -112,7 +90,6 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
     ch
 }
 static WARNINGS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-/// Renderer warnings for the user (e.g. a skinned mesh too large for GPU skinning), each reported once. Tabs show them as toasts.
 pub fn take_warnings() -> Vec<String> { WARNINGS.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default() }
 #[derive(Default)] struct FogWalls { n: usize, inv: [[f32; 16]; 8], col: [[f32; 4]; 8], emi: [[f32; 4]; 8], ext: [[f32; 4]; 8] }
 pub struct FrameParams<'a> {
@@ -136,11 +113,8 @@ pub struct Renderer {
     help_key: (u64, u64, u64, bool), hb: [HBuf; 4], tb: [HBuf; 4], target: Option<Target>, pub tex_id: Option<egui::TextureId>, slot: usize, slots: Vec<(Option<Target>, Option<egui::TextureId>)>, tex_filter: wgpu::FilterMode,
     pub stats: Stats,
     id_tex: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView, u32, u32)>,
-    /// view filter (see `Post`), the composite pipelines [1x, 4x MSAA] and their layout
     post: Option<Post>, bgl_blit: wgpu::BindGroupLayout, blit: [wgpu::RenderPipeline; 2],
-    /// skinning: (scene xgen, sgen, mesh epoch) the joint matrices were last checked for; meshes already warned about
     skin_key: (u64, u64, u32), skin_warned: HashSet<ObjId>,
-    /// What each view slot last drew: an unchanged frame (idle repaints, hovering the UI) reuses the picture instead of re-rendering.
     frame_keys: Vec<u64>,
 }
 #[derive(Default, Clone, Copy)]
@@ -241,9 +215,7 @@ impl Renderer {
         MatGpu { ubuf, bg, alpha: m.alpha, double: m.double_sided, custom: None, dynu: None }
     }
 
-    // ------------------------------------------------------------------ textures & materials
     fn upload_texture(&self, t: &crate::tabs::SharedTex) -> TexGpu {
-        // CPU mip chain (box filter), parallel over rows
         let (mut w, mut h) = (t.w.max(1), t.h.max(1)); let mut data: Vec<u8> = Vec::new(); let mut level = t.rgba.as_ref().clone(); let mut levels = 0u32;
         loop {
             data.extend_from_slice(&level); levels += 1; if w == 1 && h == 1 { break; }
@@ -254,7 +226,6 @@ impl Renderer {
         let tex = self.g.device.create_texture_with_data(&self.g.queue, &wgpu::TextureDescriptor { label: Some("btex"), size: wgpu::Extent3d { width: t.w.max(1), height: t.h.max(1), depth_or_array_layers: 1 }, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[] }, wgpu::util::TextureDataOrder::LayerMajor, &data);
         TexGpu { rev: t.rev, w: t.w, h: t.h, view: tex.create_view(&Default::default()) }
     }
-    /// Upload changed shared textures and rebuild material bind groups. Returns true if anything changed.
     fn sync_materials(&mut self, scene: &BuildScene, shared: &Shared) {
         let mut sig = self.refresh_sources(scene); let mut tsig = 0u64;
         for m in &scene.materials {
@@ -278,12 +249,9 @@ impl Renderer {
         self.mats = mats;
     }
 
-    // ------------------------------------------------------------------ meshes
-    /// `rest`: mesh shown without skinning (the one being edited, so the edit overlays - which use rest positions - match it).
     fn sync_meshes(&mut self, scene: &BuildScene, shared: &Shared, view: &ViewOpts, rest: Option<ObjId>) {
         let tex_dims: HashMap<MatId, (u32, u32)> = scene.materials.iter().filter_map(|m| m.tex.and_then(|t| shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
         let size_fn = move |m: Option<u32>| m.and_then(|m| tex_dims.get(&m).copied()).unwrap_or((64, 64));
-        // the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
         let wm = scene.world_matrices(); let wsig = |i: usize, o: &Object| if o.mesh.faces.iter().any(|f| f.tx.world && f.tx.auto) { let mut h = 0xcbf29ce484222325u64; for x in wm[i].to_cols_array() { hash64(&mut h, x.to_bits() as u64); } h } else { 0 };
         let key_of = |i: usize, o: &Object| MeshKey { wxf: wsig(i, o), rev: o.rev, scl: o.scl.map(|s| s.to_bits()), texel: scene.texel.to_bits(), texsig: self.tex_sig, colors: view.colors_on, morph: morph_sig(o), skin: o.valid_skin().filter(|_| Some(o.id) != rest).map_or(0, |s| (s.joints.len() as u64) << 1 | 1), mods: super::modifiers::sig(o, false, Some(o.id) == rest) };
         let dirty: Vec<usize> = scene.objects.iter().enumerate().filter(|(_, o)| o.is_mesh() && !o.mesh.faces.is_empty()).filter(|(i, o)| self.meshes.get(&o.id).map(|g| g.key != key_of(*i, o)).unwrap_or(true)).map(|(i, _)| i).collect();
@@ -294,11 +262,9 @@ impl Renderer {
             let lim = self.g.device.limits(); let (max_bind, max_buf) = (lim.max_storage_buffer_binding_size as u64, lim.max_buffer_size);
             let mut replaced = false;
             for (id, key, v, groups, sk) in built {
-                // same size, unskinned: rewrite the buffer in place (a vertex drag then never re-records the scene bundle)
                 if sk.is_none() { if let Some(gm) = self.meshes.get_mut(&id) { if gm.skin.is_none() && gm.vb.as_ref().is_some_and(|b| b.size() == (v.len() * std::mem::size_of::<Vertex>()) as u64) && gm.groups.len() == groups.len() && gm.groups.iter().zip(&groups).all(|(a, b)| a.mat == b.mat && a.start == b.start && a.count == b.count) {
                     self.g.queue.write_buffer(gm.vb.as_ref().unwrap(), 0, bytemuck::cast_slice(&v)); gm.key = key; continue; } } }
                 replaced = true;
-                // GPU skinning binds the vertex buffer as storage: skip it (rest pose + one warning) when the mesh exceeds the device limits
                 let fits = |n: usize| { let (vb, sv) = (n as u64 * std::mem::size_of::<Vertex>() as u64, n as u64 * std::mem::size_of::<SkinV>() as u64); vb.max(sv) <= max_bind.min(max_buf) && (key.skin >> 1) * 64 <= max_bind.min(max_buf) };
                 let mut skinned = sk.as_ref().is_some_and(|s| s.len() == v.len());
                 if skinned && !fits(v.len()) { skinned = false; if self.skin_warned.insert(id) { let name = scene.obj(id).map(|o| o.name.clone()).unwrap_or_default();
@@ -324,8 +290,6 @@ impl Renderer {
         let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("skinbg"), layout: &self.bgl_skin, entries: &[wgpu::BindGroupEntry { binding: 0, resource: r.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: k.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: mats.as_entire_binding() }, wgpu::BindGroupEntry { binding: 3, resource: vb.as_entire_binding() }] });
         GpuSkin { _rest: r, _sk: k, mats, bg, n: sk.len() as u32, hash: 0 }
     }
-    /// Rewrite joint matrices of skinned meshes whose pose changed and deform them with one compute dispatch each.
-    /// Runs after the instance update (uses `self.world`); skipped entirely while no transform / structure / mesh buffer changed.
     fn run_skins(&mut self, scene: &BuildScene) {
         if !self.meshes.values().any(|m| m.skin.is_some()) { return; }
         let key = (scene.xgen, scene.sgen, self.mesh_epoch); if key == self.skin_key { return; } self.skin_key = key;
@@ -342,11 +306,9 @@ impl Renderer {
         if let Some(e) = enc { self.g.queue.submit([e.finish()]); }
     }
 
-    // ------------------------------------------------------------------ overlay data
     fn ensure_overlay(&mut self, o: &Object) {
         if self.overlays.get(&o.id).is_some_and(|ov| ov.rev == o.rev) { return; }
         let m = &*o.mesh; let topo = { let mut h = m.verts.len() as u64; for f in &m.faces { hash64(&mut h, f.v.len() as u64); for &v in &f.v { hash64(&mut h, v as u64); } } h };
-        // a vertex move keeps the topology: only the positions go up again
         if let Some(ov) = self.overlays.get_mut(&o.id) { if ov.topo == topo && ov.nv as usize == m.verts.len() { let vpos: Vec<[f32; 4]> = m.verts.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect(); if !vpos.is_empty() { self.g.queue.write_buffer(&ov.vpos, 0, bytemuck::cast_slice(&vpos)); } ov.rev = o.rev; return; } }
         let d = &self.g.device;
         let vpos: Vec<[f32; 4]> = m.verts.iter().map(|p| [p[0], p[1], p[2], 0.0]).collect();
@@ -364,7 +326,6 @@ impl Renderer {
             wgpu::BindGroupEntry { binding: 3, resource: eb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 4, resource: ef.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: tb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 6, resource: ff.as_entire_binding() }] });
         self.overlays.insert(o.id, Overlay { rev: o.rev, topo, nv, ne, nt, vpos: vb, edges: eb, tris: tb, vflag: vf, eflag: ef, fflag: ff, ubuf, bg, edge_list: et.edges, edge_index: None, flag_key: (0, 255, 255) });
     }
-    /// purpose: 0 = edit flags from the selection, 1 = outline (active), 2 = outline (dim)
     fn fill_flags(&mut self, o: &Object, sel: &Sel, purpose: u8) {
         let q = self.g.queue.clone(); let Some(ov) = self.overlays.get_mut(&o.id) else { return };
         let key = (sel.rev, sel.mode as u8, purpose); if ov.flag_key == key { return; } ov.flag_key = key;
@@ -385,8 +346,6 @@ impl Renderer {
         if let Some(ov) = self.overlays.get(&id) { self.g.queue.write_buffer(&ov.ubuf, 0, bytemuck::bytes_of(&OvU { model: model.to_cols_array(), p0, hov })); }
     }
 
-    // ------------------------------------------------------------------ target
-    /// Which picture the next `render` draws: each pane of the four-way view keeps its own target.
     pub fn select_slot(&mut self, i: usize) {
         if i == self.slot { return; } while self.slots.len() <= i.max(self.slot) { self.slots.push((None, None)); }
         self.slots[self.slot] = (self.target.take(), self.tex_id.take()); let (t, id) = std::mem::take(&mut self.slots[i]); self.target = t; self.tex_id = id; self.slot = i;
@@ -406,7 +365,6 @@ impl Renderer {
     }
     #[cfg(test)] pub fn target_texture(&self) -> Option<&wgpu::Texture> { self.target.as_ref().map(|t| &t.resolve) }
 
-    // ------------------------------------------------------------------ main entry
     pub fn render(&mut self, fp: &FrameParams) -> Option<egui::TextureId> {
         let scene = fp.scene; let view = fp.view; let (pw, ph) = fp.px; if pw < 4 || ph < 4 { return self.tex_id; }
         let (tw, th) = if view.psx { let s = (view.psx_res as f32 / pw as f32).min(1.0); (((pw as f32 * s) as u32).max(8), ((ph as f32 * s) as u32).max(8)) } else { (pw, ph) };
@@ -424,7 +382,6 @@ impl Renderer {
         while self.frame_keys.len() <= self.slot { self.frame_keys.push(0); }
         if self.frame_keys[self.slot] == fk && !self.x.animating && view.active_filter().is_none() && self.tex_id.is_some() { return self.tex_id; }
         self.frame_keys[self.slot] = fk;
-        // instance matrices / visibility / lights (only when something changed)
         let changed_struct = self.inst_key.0 != scene.sgen; let changed_xf = self.inst_key.1 != scene.xgen;
         if changed_struct || changed_xf || self.world.len() != scene.objects.len() {
             self.world = scene.world_matrices(); if changed_struct || self.vis.len() != scene.objects.len() { self.vis = scene.effective_visible(); }
@@ -438,12 +395,10 @@ impl Renderer {
             self.inst_key = (scene.sgen, scene.xgen);
         }
         self.run_skins(scene);
-        // globals
         let aspect = tw as f32 / th as f32; let vp = fp.cam.view_proj(aspect); let eye = fp.cam.eye();
         let env = &scene.env; let game = view.game;
         let headlight = (eye + Vec3::new(1.0, 2.0, 0.5) * if fp.cam.is_ortho() { 20.0 } else { 1.0 } - fp.cam.target).normalize_or_zero();
         let sun = (-env.sun_dir()).normalize_or_zero(); let sunl = if env.sun.on { env.sun.energy * 1.4 } else { 0.0 }; let sc = lin3(env.sun.color); let ac = lin3(env.ambient); let fc = lin3(env.fog.color);
-        // the preview follows the engine exports are for: Unity's fog is one simple setting and does not touch the sky
         let unity = crate::unity::is_unity(); let f = &env.fog; let v = &env.vol; let (ufog, umode, ucol, udens) = env.unity_fog();
         let (fog_on, fog_mode, fog_density) = if unity { (ufog, if umode == 0 { 3.0 } else { umode as f32 }, udens) } else { (f.on, f.exp as u32 as f32, f.density) };
         let fc = if unity { lin3(ucol) } else { fc }; let fe = if unity { 1.0 } else { f.light_energy };
@@ -471,17 +426,14 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(if view.psx { &self.samp_near } else { &self.samp_mip }) }] });
             self.g0 = Some((bg, view.psx));
         }
-        // bundle
         let key = (scene.sgen, self.mat_sig, msaa, self.mesh_epoch, self.inst_epoch, view.psx, self.x.mat_gen);
         if self.bundle.is_none() || self.bundle_key != key { self.ensure_custom_pipes(msaa); self.record_bundle(scene, msaa); self.bundle_key = key; self.stats.bundle_rebuilds += 1; }
-        // helper geometry
         let hk = (scene.sgen, scene.xgen, fp.sel.rev, view.colliders);
         if hk != self.help_key {
             let selset: HashSet<ObjId> = fp.sel.objs.iter().copied().collect(); let geo = build_helpers(scene, &self.world, &self.vis, &selset, view.colliders);
             self.hb[0].upload(&self.g, &geo.lines); self.hb[1].upload(&self.g, &geo.tris); self.hb[2].upload(&self.g, &geo.lines_top); self.hb[3].upload(&self.g, &geo.tris_top); self.help_key = hk;
         }
         let t = fp.transient; self.tb[0].upload(&self.g, &t.lines); self.tb[1].upload(&self.g, &t.tris); self.tb[2].upload(&self.g, &t.lines_top); self.tb[3].upload(&self.g, &t.tris_top);
-        // overlays
         self.update_outlines(scene, fp.sel);
         let mut edit_model = None;
         if let Some(o) = edit_obj { if let Some(i) = scene.idx(o.id) {
@@ -489,7 +441,6 @@ impl Renderer {
             let h = fp.hover; let hv = [h.vert.map(|v| v + 1).unwrap_or(0), h.edge.and_then(|e| self.overlays[&o.id].edge_index_lookup(e)).map(|i| i + 1).unwrap_or(0), h.face.map(|f| f + 1).unwrap_or(0), 0];
             self.write_ov_uniform(o.id, self.world[i], [if fp.sel.mode == Mode::Vertex { 7.0 } else { 4.5 }, 1.8, if view.xray { 0.0 } else { -0.0004 }, 0.0], hv); edit_model = Some(o.id);
         } }
-        // draw: scene (sky + bundle); with a view filter the filtered picture is composited back and helpers / overlays go on top unfiltered
         let filter = view.active_filter().cloned(); if filter.is_some() { self.ensure_post(tw, th); }
         let tgt = self.target.as_ref().unwrap(); let pi = if msaa > 1 { 1 } else { 0 }; let p = &self.pipes[pi];
         let bg_col = if game { let c = env.sky.horizon; [c[0] as f64, c[1] as f64, c[2] as f64] } else { [0.043, 0.039, 0.031] };
@@ -500,7 +451,7 @@ impl Renderer {
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("build"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: color_view, depth_slice: None, resolve_target: resolve, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: bg_col[0], g: bg_col[1], b: bg_col[2], a: 1.0 }), store: wgpu::StoreOp::Store } })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &tgt.depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: if filter.is_some() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }), stencil_ops: None }), timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
-            if let (true, Some(mg)) = (game, &self.pano_mat) { pass.set_pipeline(&p.pano); pass.set_bind_group(0, g0, &[]); pass.set_bind_group(1, &mg.bg, &[]); pass.draw(0..3, 0..1); } else if needs_sky { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); } // procedural sky gradient (fog on = fog colour, like Godot's default fog_sky_affect)
+            if let (true, Some(mg)) = (game, &self.pano_mat) { pass.set_pipeline(&p.pano); pass.set_bind_group(0, g0, &[]); pass.set_bind_group(1, &mg.bg, &[]); pass.draw(0..3, 0..1); } else if needs_sky { pass.set_pipeline(&p.sky); pass.set_bind_group(0, g0, &[]); pass.draw(0..3, 0..1); }
             if let Some(b) = &self.bundle { pass.execute_bundles([b]); }
             if filter.is_none() { self.draw_top(&mut pass, pi, view, fp, edit_model); }
         }
@@ -516,7 +467,6 @@ impl Renderer {
         self.g.queue.submit([enc.finish()]);
         self.tex_id
     }
-    /// Grid, helpers (bones, lights...), selection outlines, edit overlays and tool previews: everything that is not the scene itself.
     fn draw_top(&self, pass: &mut wgpu::RenderPass<'_>, pi: usize, view: &ViewOpts, fp: &FrameParams, edit_model: Option<ObjId>) {
         let p = &self.pipes[pi]; let g0 = &self.g0.as_ref().unwrap().0; pass.set_bind_group(0, g0, &[]);
         if view.grid && view.helpers { pass.set_pipeline(&p.grid); pass.draw(0..3, 0..1); }
@@ -533,7 +483,6 @@ impl Renderer {
             if ov.nv > 0 { pass.set_pipeline(&p.ov_pt[dt]); pass.draw(0..6, 0..ov.nv); } }
         if view.helpers { draw_h(pass, &self.hb, true); } draw_h(pass, &self.tb, true);
     }
-    /// (Re)create the view-filter output texture at the target size.
     fn ensure_post(&mut self, w: u32, h: u32) {
         if self.post.as_ref().is_some_and(|p| p.w == w && p.h == h) { return; }
         let fx = self.post.take().map(|p| p.fx).unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
@@ -565,14 +514,11 @@ impl Renderer {
         self.bundle = Some(enc.finish(&wgpu::RenderBundleDescriptor { label: Some("scene") }));
     }
 
-    // ------------------------------------------------------------------ GPU picking
-    /// Nearest vertex/edge of `obj` to `cursor` (pixels of the viewport, size `px`) using an ID-buffer pass. `rad` in pixels.
     pub fn pick_element(&mut self, scene: &BuildScene, obj: ObjId, kind: PickKind, cam: &Cam, px: (u32, u32), cursor: Vec2, rad: f32, xray: bool) -> Option<u32> {
         let i = scene.idx(obj)?; let o = &scene.objects[i]; if !o.is_mesh() || o.mesh.faces.is_empty() { return None; }
         self.ensure_overlay(o); let world = scene.world_of(obj);
         let (w, h) = (px.0.max(8), px.1.max(8)); let aspect = w as f32 / h as f32;
         self.ensure_id_tex(w, h); let d = &self.g.device;
-        // globals for this pass (separate uniform so the main frame is untouched): reuse the main buffer contents but with this camera
         let vp = cam.view_proj(aspect);
         let mut gl: Globals = bytemuck::Zeroable::zeroed(); gl.view_proj = vp.to_cols_array(); gl.inv_view_proj = vp.inverse().to_cols_array(); gl.screen = [w as f32, h as f32, 1.0, 1.0];
         let gbuf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("idg"), contents: bytemuck::bytes_of(&gl), usage: wgpu::BufferUsages::UNIFORM });
@@ -582,7 +528,6 @@ impl Renderer {
         let r = rad.ceil() as u32; let (cx, cy) = (cursor.x.round() as i32, cursor.y.round() as i32);
         let (x0, y0) = ((cx - r as i32).max(0) as u32, (cy - r as i32).max(0) as u32); let (x1, y1) = (((cx + r as i32 + 1).max(0) as u32).min(w), ((cy + r as i32 + 1).max(0) as u32).min(h));
         if x1 <= x0 || y1 <= y0 { return None; }
-        // x-ray: prefer elements that are actually visible (depth-tested); only if none is near the cursor fall back to hidden ones
         let attempts: &[bool] = if xray { &[true, false] } else { &[true] };
         for &use_depth in attempts {
         let mut enc = d.create_command_encoder(&Default::default());
@@ -599,7 +544,6 @@ impl Renderer {
         self.g.queue.submit([enc.finish()]);
         let ids = self.read_u32(&rb, bpr, bw, bh);
         let mut cand: HashSet<u32> = HashSet::new(); for v in ids { if v != 0 { cand.insert(v - 1); } }
-        // exact screen distance for the (few) candidates
         let size = Vec2::new(w as f32, h as f32); let mesh = &o.mesh; let proj = |p: [f32; 3]| cam.project(world.transform_point3(Vec3::from(p)), size).0;
         let ov = &self.overlays[&obj];
         let best = cand.into_iter().filter_map(|c| {
@@ -611,7 +555,6 @@ impl Renderer {
         }
         None
     }
-    /// Edge endpoints for an edge-pick result.
     pub fn edge_of(&self, obj: ObjId, idx: u32) -> Option<(u32, u32)> { self.overlays.get(&obj)?.edge_list.get(idx as usize).copied() }
 
     fn read_u32(&self, rb: &wgpu::Buffer, bpr: u32, bw: u32, bh: u32) -> Vec<u32> {
@@ -622,7 +565,6 @@ impl Renderer {
         drop(data); rb.unmap(); out
     }
 
-    /// GPU box select: indices of the active mesh's vertices projecting inside `rect_px` (x0,y0,x1,y1 in pixels of a `px` viewport).
     pub fn box_select(&mut self, scene: &BuildScene, obj: ObjId, cam: &Cam, px: (u32, u32), rect_px: [f32; 4]) -> Vec<bool> {
         let Some(i) = scene.idx(obj) else { return vec![] }; let o = &scene.objects[i]; let n = o.mesh.verts.len(); if n == 0 { return vec![]; }
         self.ensure_overlay(o); let world = scene.world_of(obj); let d = &self.g.device;
@@ -641,7 +583,6 @@ impl Renderer {
         let _ = d.poll(wgpu::PollType::wait_indefinitely()); let _ = rx.recv();
         let data = slice.get_mapped_range().unwrap(); let res: Vec<bool> = bytemuck::pod_collect_to_vec::<u8, u32>(&data).iter().map(|v| *v != 0).collect(); drop(data); rb.unmap(); res
     }
-    /// Read the displayed viewport back as tightly packed RGBA8 (for headless screenshots / tests).
     #[cfg(test)] pub fn read_viewport(&self) -> Option<(u32, u32, Vec<u8>)> {
         let t = self.target.as_ref()?; let (w, h) = (t.w, t.h); let bpr = (w * 4 + 255) / 256 * 256; let d = &self.g.device;
         let rb = d.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bpr * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
@@ -653,15 +594,11 @@ impl Renderer {
 }
 impl Overlay { fn edge_index_lookup(&self, e: Edge2) -> Option<u32> { match &self.edge_index { Some(m) => m.get(&e).copied(), None => self.edge_list.binary_search(&e).ok().map(|i| i as u32) } } }
 
-/// Fan-triangulated, un-welded vertices grouped by material (UVs re-projected for `auto` faces). Parallel.
-/// Hash of the active shape-key weights (0 when none are active) so weight sliders rebuild only the touched object's vertex buffer.
 fn morph_sig(o: &Object) -> u64 { let mut h = 0u64; for (i, m) in o.morphs.iter().enumerate() { if m.weight != 0.0 && m.verts.len() == o.mesh.verts.len() { hash64(&mut h, i as u64 + 1); hash64(&mut h, m.weight.to_bits() as u64); } } h }
-/// Shape-key blended positions (`base + sum w_i * (key_i - base)`), or `None` when no key is active. Parallel over vertices.
 fn morphed(o: &Object) -> Option<Vec<[f32; 3]>> {
     let m = &*o.mesh; let act: Vec<&Morph> = o.active_morphs().collect(); if act.is_empty() { return None; }
     Some(m.verts.par_iter().enumerate().map(|(i, b)| { let mut p = *b; for k in &act { for c in 0..3 { p[c] += k.weight * (k.verts[i][c] - b[c]); } } p }).collect())
 }
-/// Source mesh vertex of every vertex `build_vertices` emits (same face order and fan triangulation).
 fn corner_sources(o: &Object) -> Vec<u32> {
     let m = &*o.mesh; let mut order: Vec<u32> = (0..m.faces.len() as u32).collect(); order.par_sort_by_key(|&f| m.faces[f as usize].m.map(|x| x as i64).unwrap_or(-1));
     let mut out = Vec::new(); for &fi in &order { let f = &m.faces[fi as usize]; for i in 1..f.v.len().saturating_sub(1) { out.push(f.v[0]); out.push(f.v[i]); out.push(f.v[i + 1]); } } out

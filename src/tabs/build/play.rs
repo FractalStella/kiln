@@ -1,12 +1,8 @@
-//! Play here: walk the level in first person inside Kiln, with collision against the brushes that have a collider (every mesh when none
-//! has one), gravity, jumping, running, stepping up stairs and an optional fly mode. Esc goes back to editing where you were.
-//! Also "Run in Godot": the bundle plus a small player scene, opened in the Godot program.
 use super::*;
 use egui::Align2;
 
 const R: f32 = 0.3; const H: f32 = 1.75; const EYE: f32 = 1.6; const STEP: f32 = 0.45; const GRAV: f32 = 22.0;
 
-/// Collision triangles in world space with a uniform grid over them.
 pub struct Tris { pub t: Vec<[Vec3; 3]>, cells: HashMap<(i32, i32, i32), Vec<u32>>, cell: f32 }
 impl Tris {
     fn key(&self, p: Vec3) -> (i32, i32, i32) { let q = (p / self.cell).floor(); (q.x as i32, q.y as i32, q.z as i32) }
@@ -17,13 +13,11 @@ impl Tris {
             for x in a.0..=b.0 { for y in a.1..=b.1 { for z in a.2..=b.2 { s.cells.entry((x, y, z)).or_default().push(i as u32); } } } }
         s
     }
-    /// Triangle indices whose cells touch the box (deduplicated).
     pub fn near(&self, mn: Vec3, mx: Vec3) -> Vec<u32> {
         let (a, b) = (self.key(mn), self.key(mx)); let mut out = vec![];
         for x in a.0..=b.0 { for y in a.1..=b.1 { for z in a.2..=b.2 { if let Some(v) = self.cells.get(&(x, y, z)) { out.extend_from_slice(v); } } } }
         out.sort_unstable(); out.dedup(); out
     }
-    /// Nearest hit along a ray (distance), any triangle.
     pub fn ray(&self, o: Vec3, d: Vec3, max: f32) -> Option<f32> {
         let mut best: Option<f32> = None; let steps = (max / self.cell).ceil().max(1.0) as i32;
         for k in 0..=steps { let p = o + d * (k as f32 * self.cell); for i in self.near(p - Vec3::splat(self.cell), p + Vec3::splat(self.cell)) { if let Some(t) = ray_tri(o, d, &self.t[i as usize]) { if t <= max && best.is_none_or(|b| t < b) { best = Some(t); } } } if best.is_some_and(|b| b < k as f32 * self.cell - self.cell) { break; } }
@@ -35,7 +29,6 @@ pub fn ray_tri(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
     let inv = 1.0 / det; let s = o - t[0]; let u = s.dot(p) * inv; if !(0.0..=1.0).contains(&u) { return None; } let q = s.cross(e1); let v = d.dot(q) * inv; if v < 0.0 || u + v > 1.0 { return None; }
     let k = e2.dot(q) * inv; (k > 1e-5).then_some(k)
 }
-/// Closest point on a triangle (Ericson, Real-Time Collision Detection 5.1.5).
 pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
     let (a, b, c) = (t[0], t[1], t[2]); let (ab, ac, ap) = (b - a, c - a, p - a); let (d1, d2) = (ab.dot(ap), ac.dot(ap)); if d1 <= 0.0 && d2 <= 0.0 { return a; }
     let bp = p - b; let (d3, d4) = (ab.dot(bp), ac.dot(bp)); if d3 >= 0.0 && d4 <= d3 { return b; }
@@ -45,7 +38,6 @@ pub fn closest_on_tri(p: Vec3, t: &[Vec3; 3]) -> Vec3 {
     let va = d3 * d6 - d5 * d4; if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 { return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6))); }
     let den = 1.0 / (va + vb + vc); a + ab * (vb * den) + ac * (vc * den)
 }
-/// The level's collision as world triangles: meshes with a collider and blocking fog walls; every visible mesh when nothing has one.
 pub fn collision_tris(scene: &BuildScene) -> (Vec<[Vec3; 3]>, bool) {
     let (w, vis) = (scene.world_matrices(), scene.effective_visible());
     let any = scene.objects.iter().any(|o| o.is_mesh() && (o.collision != Collision::None || o.fog.as_ref().is_some_and(|f| f.blocks)));
@@ -67,7 +59,6 @@ pub struct Play {
 }
 impl Play {
     fn spheres(p: Vec3) -> [Vec3; 3] { [p + Vec3::Y * R, p + Vec3::Y * (H * 0.5), p + Vec3::Y * (H - R)] }
-    /// Push the capsule (feet at `p`) out of every triangle it overlaps. Returns (position, standing on something, head hit something).
     fn collide(&self, mut p: Vec3) -> (Vec3, bool, bool) {
         let (mut ground, mut ceil) = (false, false);
         for _ in 0..5 { let mut moved = false;
@@ -89,26 +80,22 @@ impl Play {
         let want = wish * speed;
         if self.ground { self.vel.x = want.x; self.vel.z = want.z; if jump { self.vel.y = 6.2; self.ground = false; } } else { let k = 1.0 - (-3.0 * dt).exp(); self.vel.x += (want.x - self.vel.x) * k; self.vel.z += (want.z - self.vel.z) * k; }
         self.vel.y -= GRAV * dt; self.vel.y = self.vel.y.max(-40.0);
-        // horizontal: straight, or up a step and down again when that gets further
         let h = Vec3::new(self.vel.x, 0.0, self.vel.z) * dt; let p0 = self.pos;
         if h.length_squared() > 1e-10 {
             let (p1, _, _) = self.collide(p0 + h); let mut best = p1;
             if self.ground { let (up, _, _) = self.collide(p0 + Vec3::Y * STEP); let (fw, _, _) = self.collide(up + h); let (dn, g, _) = self.collide(fw - Vec3::Y * (STEP + 0.05));
                 let gain = |p: Vec3| Vec2::new(p.x - p0.x, p.z - p0.z).length(); if g && gain(dn) > gain(p1) + 1e-3 && dn.y - p0.y <= STEP + 0.02 { best = dn; } }
             self.pos = best; }
-        // vertical
         let (p, g, c) = self.collide(self.pos + Vec3::Y * self.vel.y * dt); self.pos = p;
         if c && self.vel.y > 0.0 { self.vel.y = 0.0; }
         let was = self.ground; self.ground = g || (self.vel.y <= 0.0 && self.on_ground(self.pos));
         if self.ground && self.vel.y < 0.0 { self.vel.y = 0.0; }
-        // stick to the floor walking down stairs and slopes
         if was && !self.ground && self.vel.y <= 0.0 && !jump { let (dn, g2, _) = self.collide(self.pos - Vec3::Y * STEP); if g2 || self.on_ground(dn) { self.pos = dn; self.ground = true; self.vel.y = 0.0; } }
         if self.pos.y < -200.0 { self.pos = self.start; self.vel = Vec3::ZERO; }
     }
 }
 
 impl BuildTab {
-    /// Start walking: from the camera (dropped to the floor under it), or from the player spawn.
     pub(super) fn start_play(&mut self, scene: &BuildScene, ctx: &egui::Context, from_spawn: bool) {
         let (t, any) = collision_tris(scene); if t.is_empty() { self.toast("Nothing to walk on yet: draw a floor first"); return; }
         let tris = Tris::new(t);
@@ -116,7 +103,6 @@ impl BuildTab {
         let f = self.cam.forward(); let mut yaw = (-f.x).atan2(-f.z); let mut pitch = 0.0f32;
         let start = if from_spawn || self.cam.is_ortho() { match spawn { Some((p, q)) => { let d = q * -Vec3::Z; yaw = (-d.x).atan2(-d.z); p + Vec3::Y * 0.05 } None => { self.toast("No player spawn: starting from the camera"); self.cam.eye() } } }
             else { pitch = f.y.clamp(-1.0, 1.0).asin() * 0.5; self.cam.eye() };
-        // drop to the floor under the start point (or stand on whatever is below within 50 m)
         let foot = match tris.ray(start + Vec3::Y * 0.5, Vec3::NEG_Y, 60.0) { Some(d) => start + Vec3::Y * 0.5 - Vec3::Y * d, None => start - Vec3::Y * EYE };
         let play = Play { tris, pos: foot + Vec3::Y * 0.02, vel: Vec3::ZERO, yaw, pitch, ground: false, fly: false, locked: false, cam: self.cam.clone(), quad: self.quad, view: (self.view.helpers, self.view.grid, self.view.game), hide: (self.hide_side, self.hide_tools), grabbed: false, start: foot + Vec3::Y * 0.02 };
         if self.quad { self.toggle_quad(); } self.view.helpers = false; self.view.grid = false; self.view.game = true; self.hide_side = true; self.hide_tools = true; self.gdrag = None; self.grab = false;
@@ -131,13 +117,11 @@ impl BuildTab {
         self.grab_mouse(ctx, false); let Some(p) = self.lv.play.take() else { return };
         self.cam = p.cam; (self.view.helpers, self.view.grid, self.view.game) = p.view; (self.hide_side, self.hide_tools) = p.hide; if p.quad && !self.quad { self.toggle_quad(); }
     }
-    /// One frame of play mode in the viewport area: input, physics, camera, render, crosshair and help line.
     pub(super) fn play_frame(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); let ppp = ctx.pixels_per_point();
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); self.vp_rect = rect;
         let (esc, keys, raw, mods) = ctx.input(|i| (i.key_pressed(Key::Escape), (i.key_down(Key::W) || i.key_down(Key::ArrowUp), i.key_down(Key::S) || i.key_down(Key::ArrowDown), i.key_down(Key::A) || i.key_down(Key::ArrowLeft), i.key_down(Key::D) || i.key_down(Key::ArrowRight), i.key_pressed(Key::Space), i.key_down(Key::Space), i.key_down(Key::C) || i.key_down(Key::Q), i.key_pressed(Key::F), i.key_pressed(Key::R)),
             i.raw.events.iter().filter_map(|e| if let egui::Event::MouseMoved(d) = e { Some(*d) } else { None }).fold(Vec2::ZERO, |a, d| a + Vec2::new(d.x, d.y)), i.modifiers));
-        // Esc stops; so does any Ctrl / Alt shortcut, so switching modules never leaves the mouse captured
         if esc || mods.ctrl || mods.command || mods.alt { self.stop_play(&ctx); return; }
         if resp.clicked() && !self.lv.play.as_ref().is_some_and(|p| p.grabbed) { self.grab_mouse(&ctx, true); }
         if !ctx.input(|i| i.focused) { if self.lv.play.as_ref().is_some_and(|p| p.grabbed) { self.grab_mouse(&ctx, false); } }
@@ -151,7 +135,6 @@ impl BuildTab {
         let mut wish = Vec3::ZERO; if keys.0 { wish += fw; } if keys.1 { wish -= fw; } if keys.3 { wish += rt; } if keys.2 { wish -= rt; }
         let wish = if p.fly { let d = p.dir(); let f3 = d.normalize_or_zero(); (if keys.0 { f3 } else { Vec3::ZERO }) - (if keys.1 { f3 } else { Vec3::ZERO }) + (if keys.3 { rt } else { Vec3::ZERO }) - (if keys.2 { rt } else { Vec3::ZERO }) } else { wish.normalize_or_zero() };
         let updown = if keys.5 { 1.0 } else if keys.6 { -1.0 } else { 0.0 };
-        // fixed small steps so fast moves never tunnel through thin walls
         let n = ((dt / (1.0 / 120.0)).ceil() as usize).clamp(1, 8); for k in 0..n { p.step(dt / n as f32, wish, keys.4 && k == 0, mods.shift, updown); }
         let eye = p.pos + Vec3::Y * EYE; let q = Quat::from_euler(glam::EulerRot::YXZ, p.yaw, p.pitch, 0.0);
         self.cam.view = ViewName::Persp; self.cam.look_through(Mat4::from_rotation_translation(q, eye), 75.0);
@@ -169,7 +152,6 @@ impl BuildTab {
         ctx.request_repaint();
     }
 
-    /// Export the bundle into the Godot project it went to last time, add a small first-person player scene and open it in Godot.
     pub(super) fn run_in_godot(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         if crate::unity::is_unity() { self.toast("Run in Godot needs the Godot export (switch the engine in Settings)"); return; }
         let Some(dir) = scene.godot_dir.clone().filter(|d| d.is_dir()) else { self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot"); return };
@@ -189,7 +171,6 @@ impl BuildTab {
     }
 }
 
-/// The Godot program: KILN_GODOT, the one picked before, or the usual names on PATH.
 pub fn godot_exe() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("KILN_GODOT") { let p = std::path::PathBuf::from(p); if p.exists() { return Some(p); } }
     if let Some(p) = crate::shell::data_dir(false).and_then(|d| std::fs::read_to_string(d.join("godot_path.txt")).ok()).map(|s| std::path::PathBuf::from(s.trim())).filter(|p| p.exists()) { return Some(p); }
@@ -200,7 +181,6 @@ pub fn godot_exe() -> Option<std::path::PathBuf> {
 }
 pub fn remember_godot(p: &std::path::Path) { if let Some(d) = crate::shell::data_dir(false) { let _ = std::fs::write(d.join("godot_path.txt"), p.display().to_string()); } }
 
-/// First-person controller for "Run in Godot": WASD, mouse look (captured), Space jump, Shift run, Esc frees the mouse.
 const PLAYER_GD: &str = r#"extends CharacterBody3D
 ## Kiln's test player (Run in Godot). Replace it with your own; Kiln rewrites this file on every Run.
 @export var speed := 4.8

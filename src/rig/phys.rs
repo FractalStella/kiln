@@ -1,7 +1,3 @@
-//! Bone physics: a per-bone angular spring (jiggle) with gravity, wind, chain propagation, rotation limits and pinning.
-//! The simulation is deterministic (fixed 120 Hz steps from a pre-roll) and cached per animation, exactly like the jiggle FX; looping clips are
-//! pre-rolled for whole loops with a loop-periodic wind so the result is seamless. `Doc::eval_pose` applies the cached rotation offsets, so the
-//! preview, the sprite sheets / GIF / video and the baked glTF clips all see the same motion.
 use super::*;
 use std::cell::{Cell, RefCell};
 
@@ -10,13 +6,10 @@ use std::cell::{Cell, RefCell};
 pub struct BonePhys {
     pub on: bool, pub pin: bool,
     pub stiffness: f32, pub damping: f32, pub mass: f32,
-    /// angular acceleration scale of gravity and its direction in degrees (-90 = down)
     pub gravity: f32, pub gravity_dir: f32,
     pub wind: f32, pub wind_dir: f32, pub wind_speed: f32, pub turbulence: f32,
-    /// 0 = the bone reacts to its parent's animated motion only, 1 = it follows its parent's simulated (physical) motion
     pub chain: f32,
     pub limit: bool, pub lim_min: f32, pub lim_max: f32,
-    /// how strongly the global wind (Scene / Environment) pushes this bone; 0 = unaffected
     pub wind_mul: f32,
 }
 impl Default for BonePhys {
@@ -25,7 +18,6 @@ impl Default for BonePhys {
 impl BonePhys { pub fn active(&self) -> bool { self.on && !self.pin } }
 
 pub const PRESETS: &[(&str, &str)] = &[("Jiggle chain", "Springy follow-through down the whole chain"), ("Hair / tail", "Heavy, hanging, swaying with a light breeze"), ("Cloth sway", "Soft, slow, wind-driven sway")];
-/// The preset for a bone at `depth` (0 = the selected bone) of the chain; deeper bones are softer and swing more.
 pub fn preset(name: &str, depth: usize) -> BonePhys {
     let d = depth as f32; let base = BonePhys { on: true, ..Default::default() };
     match name {
@@ -41,22 +33,19 @@ thread_local! {
     static TEST: Cell<Option<(u32, f32)>> = const { Cell::new(None) };
     static SIMS: RefCell<HashMap<u32, PSim>> = RefCell::new(HashMap::new());
 }
-/// Turn physics off / on for this thread's pose evaluation (the editor switches it off while a bone gizmo is being dragged).
 pub fn set_enabled(on: bool) { ENABLED.with(|e| e.set(on)); }
 pub fn enabled() -> bool { ENABLED.with(|e| e.get()) }
-/// Bend preview used by the weight brush: (bone id, degrees) applied when posing with `anim == None` at a negative time.
 pub fn set_pose_test(t: Option<(u32, f32)>) { TEST.with(|e| e.set(t)); }
 pub fn pose_test() -> Option<(u32, f32)> { TEST.with(|e| e.get()) }
 pub fn clear() { SIMS.with(|s| s.borrow_mut().clear()); }
 
 const DT: f32 = 1.0 / 120.0; const MAX_STEPS: usize = 120 * 300;
-struct PSim { sig: u64, bones: Vec<u32>, state: Vec<(f32, f32)>, steps: usize, traj: Vec<f32> }   // traj: steps x bones, local rotation offset in degrees
+struct PSim { sig: u64, bones: Vec<u32>, state: Vec<(f32, f32)>, steps: usize, traj: Vec<f32> }
 fn wrap(a: f32) -> f32 { (a + std::f32::consts::PI).rem_euclid(TAU) - std::f32::consts::PI }
 fn ang(m: &Aff) -> f32 { m[1].atan2(m[0]) }
 struct Fnv(u64);
 impl Fnv { fn f(&mut self, v: f32) { self.u(v.to_bits() as u64) } fn u(&mut self, v: u64) { self.0 = (self.0 ^ v).wrapping_mul(0x100000001b3); } }
 
-/// Loop-periodic wind: sums of sines whose frequencies are whole cycles per loop (free-running when the clip does not loop).
 pub fn wind_amp(speed: f32, turb: f32, seed: f32, t: f32, period: Option<f32>) -> f32 {
     let (f1, f2, f3) = match period { Some(l) => { let c = |m: f32| (speed * m * l).round().max(1.0) / l; (c(1.0), c(2.3), c(3.7)) } None => (speed, speed * 2.3, speed * 3.7) };
     let base = 0.6 + 0.4 * (TAU * f1 * t + seed).sin();
@@ -75,7 +64,6 @@ impl Doc {
         for (n, ks) in env_keys { for c in n.bytes() { h.u(c as u64); } for k in ks { for v in [k.t, k.v, k.hl[0], k.hl[1], k.hr[0], k.hr[1]] { h.f(v); } h.u(k.e as u64 | (k.ht as u64) << 8); } }
         h.0
     }
-    /// Simulated local rotation offsets (degrees) of every active physics bone at time `t`, or None when no bone has physics.
     pub fn phys_dev(&self, a: &Anim, t: f32) -> Option<HashMap<u32, f32>> {
         if !enabled() || !self.bones.iter().any(|b| b.phys.active()) { return None; }
         let sig = self.phys_sig(a); let l = a.length; let looping = a.looping && l > 0.0;
@@ -84,7 +72,6 @@ impl Doc {
         let need = (i0 + 2).min(MAX_STEPS);
         let mut sim = SIMS.with(|s| s.borrow_mut().remove(&a.id)).filter(|s| s.sig == sig);
         if sim.is_none() {
-            // topological order (parents first)
             let ids: Vec<u32> = self.bones.iter().filter(|b| b.phys.active()).map(|b| b.id).collect();
             sim = Some(PSim { sig, state: vec![(f32::NAN, 0.0); ids.len()], bones: ids, steps: 0, traj: vec![] });
         }
@@ -108,7 +95,7 @@ impl Doc {
                     let g = ph.gravity_dir.to_radians(); let cross_g = cs * g.sin() - sn * g.cos();
                     let w = ph.wind_dir.to_radians(); let cross_w = cs * w.sin() - sn * w.cos();
                     let wf = ph.wind * wind_amp(ph.wind_speed, ph.turbulence, seed_of(id), tt, if looping { Some(l) } else { None });
-                    let env = self.ext.scene.env.at(Some(a), tt); let (we, ge) = env.forces(phi, tt, if looping { Some(l) } else { None }, ph.wind_mul); let gmul = if env.on { env.gravity_mul } else { 1.0 };   // global wind + gravity (Scene / Environment)
+                    let env = self.ext.scene.env.at(Some(a), tt); let (we, ge) = env.forces(phi, tt, if looping { Some(l) } else { None }, ph.wind_mul); let gmul = if env.on { env.gravity_mul } else { 1.0 };
                     let alpha = (ph.stiffness * wrap(target - phi) - ph.damping * om + wf * cross_w + we) / m + ph.gravity * gmul * cross_g + ge;
                     om += alpha * DT; phi += om * DT;
                     let mut dev = wrap(phi - target);
@@ -126,7 +113,6 @@ impl Doc {
         let out = sim.bones.iter().enumerate().map(|(k, id)| (*id, sim.traj[ia * nb + k] + (sim.traj[ib * nb + k] - sim.traj[ia * nb + k]) * frac)).collect();
         SIMS.with(|s| s.borrow_mut().insert(a.id, sim)); Some(out)
     }
-    /// bone ids, parents before children
     pub fn bone_order(&self) -> Vec<u32> {
         let mut out: Vec<u32> = vec![]; let mut seen = std::collections::HashSet::new();
         fn visit(d: &Doc, id: u32, depth: usize, seen: &mut std::collections::HashSet<u32>, out: &mut Vec<u32>) {
@@ -135,7 +121,6 @@ impl Doc {
         }
         for b in &self.bones { visit(self, b.id, 0, &mut seen, &mut out); } out
     }
-    /// descendants of `id` (excluding itself) with their depth below it
     pub fn bone_descendants(&self, id: u32) -> Vec<(u32, usize)> {
         let mut out = vec![]; let mut stack = vec![(id, 0usize)];
         while let Some((b, d)) = stack.pop() { for c in self.bones.iter().filter(|c| c.parent == Some(b)) { if out.len() > 4096 { return out; } out.push((c.id, d + 1)); stack.push((c.id, d + 1)); } }
@@ -157,7 +142,6 @@ mod tests {
         let mut d = doc(); for id in [2, 3] { d.bones.iter_mut().find(|b| b.id == id).unwrap().phys = preset("Jiggle chain", id as usize - 2); }
         let a = d.anims[0].clone(); let p1 = d.eval_pose(Some(&a), 0.7); clear(); let p2 = d.eval_pose(Some(&a), 0.7);
         assert_eq!(p1.bones[&3].world, p2.bones[&3].world, "same result after a cache clear");
-        // evaluating in another order must not change anything
         clear(); let _ = d.eval_pose(Some(&a), 1.9); let p3 = d.eval_pose(Some(&a), 0.7); assert_eq!(p1.bones[&3].world, p3.bones[&3].world);
         let none = { let mut d2 = doc(); d2.anims[0] = a.clone(); d2.eval_pose(Some(&a), 0.7) };
         assert!((p1.bones[&3].world[5] - none.bones[&3].world[5]).abs() > 0.5, "physics must move the tip");
@@ -185,7 +169,6 @@ mod tests {
         let immune = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert!((immune[5] - calm[5]).abs() < 1e-3, "wind_mul 0 ignores the global wind");
         d.bones.iter_mut().find(|b| b.id == 2).unwrap().phys.wind_mul = 1.0; d.ext.scene.env.on = false; clear();
         let off = d.eval_pose(Some(&a), 1.2).bones[&3].world; assert!((off[5] - calm[5]).abs() < 1e-3, "global switch off");
-        // a keyed strength track replaces the base value: constant keys give exactly the un-keyed result, and the tracks take part in the cache signature
         d.ext.scene.env.on = true; d.bones.iter_mut().find(|b| b.id == 2).unwrap().phys.wind_mul = 1.0; d.ext.scene.env.strength = 300.0; clear();
         let plain = d.eval_pose(Some(&a), 1.0).bones[&3].world; d.ext.scene.env.strength = 0.0;
         d.anims[0].params.insert("env:strength".into(), vec![Key::new(0.0, 300.0, Ease::Linear), Key::new(2.0, 300.0, Ease::Linear)]); let a2 = d.anims[0].clone();

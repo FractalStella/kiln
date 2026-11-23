@@ -1,5 +1,3 @@
-//! Which game engine exports target, and the Unity side of them: a `.glb` read by glTFast, plus a `<name>.kiln.json` that the Kiln editor scripts
-//! (`pkg/`, installed in `Assets/Kiln`) turn into prefabs, materials and animations. The JSON keeps the importing inside Unity's own API, so nothing depends on Unity's asset file formats.
 pub mod shader;
 pub mod godot_table;
 pub mod unity_table;
@@ -9,7 +7,6 @@ use std::{path::{Path, PathBuf}, sync::atomic::{AtomicU8, Ordering}};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum T { Float, Int, Bool, Enum, Color, Vec3 }
-/// One engine setting. Values are always stored as four floats.
 pub struct P { pub class: &'static str, pub name: &'static str, pub ty: T, pub def: [f32; 4], pub labels: &'static [(&'static str, i32)] }
 pub type Opts = std::collections::BTreeMap<String, [f32; 4]>;
 pub fn key(p: &P) -> String { format!("{}.{}", p.class, p.name) }
@@ -17,14 +14,11 @@ fn table(classes: &[&str], godot: bool) -> Vec<&'static P> { let t: &'static [P]
 fn fnum(v: f32) -> String { let s = format!("{}", (v * 100000.0).round() / 100000.0); s }
 fn godot_value(p: &P, v: &[f32; 4]) -> String { match p.ty {
     T::Float => fnum(v[0]), T::Int | T::Enum => format!("{}", v[0] as i64), T::Bool => (v[0] > 0.5).to_string(), T::Color => format!("Color({}, {}, {}, {})", fnum(v[0]), fnum(v[1]), fnum(v[2]), fnum(v[3])), T::Vec3 => format!("Vector3({}, {}, {})", fnum(v[0]), fnum(v[1]), fnum(v[2])) } }
-/// `name = value` lines of the changed settings of these Godot classes.
 pub fn godot_lines(classes: &[&str], o: &Opts) -> String { let mut l = table(classes, true); l.sort_by_key(|p| !p.name.ends_with("_mode")); l.into_iter().filter_map(|p| o.get(&key(p)).map(|v| format!("{} = {}\n", p.name, godot_value(p, v)))).collect() }
-/// The changed settings of these Unity classes, for a `.kiln.json`.
 pub fn unity_props(classes: &[&str], o: &Opts) -> Vec<Value> {
     table(classes, false).into_iter().filter_map(|p| o.get(&key(p)).map(|v| { let (ty, val): (&str, Vec<f32>) = match p.ty { T::Float => ("float", vec![v[0]]), T::Int | T::Enum => ("int", vec![v[0]]), T::Bool => ("bool", vec![v[0]]), T::Color => ("color", v.to_vec()), T::Vec3 => ("vector", v[..3].to_vec()) }; json!({"target": p.class, "name": p.name, "type": ty, "v": val}) })).collect()
 }
 pub fn get(o: &Opts, class: &str, name: &str, fallback: f32) -> f32 { o.get(&format!("{class}.{name}")).map_or(fallback, |v| v[0]) }
-/// Every setting of these classes as collapsible groups. A setting is stored only once it differs from the engine's default.
 pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -> bool {
     let (godot, mut ch) = (!is_unity(), false); let list = table(classes, godot); let mut groups: Vec<(String, Vec<&P>)> = vec![];
     for p in list { let g = if p.class == "Environment" || p.class == "BaseMaterial3D" { let w = p.name.split(['_', '/']).next().unwrap_or(p.name); format!("{w}") } else { p.class.trim_end_matches("3D").to_string() }; match groups.iter_mut().find(|x| x.0 == g) { Some(x) => x.1.push(p), None => groups.push((g, vec![p])) } }
@@ -43,7 +37,6 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
             if v != was { ch = true; if v == p.def { o.remove(&k); } else { o.insert(k, v); } } } }); }
     ch
 }
-/// Settings that point at something: a Kiln texture, a resource in the project, or a literal value.
 #[derive(Clone, Copy, PartialEq)] pub enum LK { Tex, Path(&'static str), Literal(&'static str) }
 pub struct L { pub godot: bool, pub class: &'static str, pub name: &'static str, pub kind: LK }
 pub type Links = std::collections::BTreeMap<String, String>;
@@ -57,12 +50,10 @@ pub const LINKS: &[L] = &[
     L { godot: false, class: "Material", name: "_BumpMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_MetallicGlossMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_SpecGlossMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_OcclusionMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_EmissionMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_ParallaxMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailMask", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailAlbedoMap", kind: LK::Tex }, L { godot: false, class: "Material", name: "_DetailNormalMap", kind: LK::Tex }, L { godot: false, class: "Light", name: "cookie", kind: LK::Tex }, L { godot: false, class: "Bloom", name: "dirtTexture", kind: LK::Tex }, L { godot: false, class: "ColorLookup", name: "texture", kind: LK::Tex }, L { godot: false, class: "PanoramaSkyMaterial", name: "panorama", kind: LK::Tex },
 ];
 pub fn link_key(l: &L) -> String { format!("{}.{}", l.class, l.name) }
-/// A Kiln texture referenced by a setting: a PNG under textures/ and its path.
 fn tex_file(v: &str, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Option<String> {
     let t = shared.texture(v.parse().ok()?)?; let p = format!("textures/{}.png", crate::tabs::build::glb::slug(&t.name));
     if !files.iter().any(|f| f.0 == p) { files.push((p.clone(), crate::tabs::library::export::png_bytes(t.w, t.h, &t.rgba))); } Some(p)
 }
-/// Godot: `name = value` lines for these classes, adding the `[ext_resource]` lines and texture files they need.
 pub fn godot_links(classes: &[&str], links: &Links, shared: &crate::tabs::Shared, res: &str, files: &mut Vec<(String, Vec<u8>)>, ext: &mut Vec<String>) -> String {
     let mut out = String::new();
     for l in LINKS.iter().filter(|l| l.godot && classes.contains(&l.class)) { let Some(v) = links.get(&link_key(l)) else { continue }; if v.is_empty() { continue; }
@@ -74,9 +65,7 @@ pub fn godot_links(classes: &[&str], links: &Links, shared: &crate::tabs::Shared
         } }
     out
 }
-/// Put `[ext_resource]` lines right after the first line of a `.tres`.
 pub fn with_ext(text: String, ext: &[String]) -> String { if ext.is_empty() { return text; } match text.find("\n\n") { Some(i) => format!("{}\n\n{}{}", &text[..i], ext.join("\n"), &text[i..]), None => text } }
-/// Unity: the texture settings of these classes for a `.kiln.json`.
 pub fn unity_links(classes: &[&str], links: &Links, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Vec<Value> {
     LINKS.iter().filter(|l| !l.godot && classes.contains(&l.class)).filter_map(|l| { let v = links.get(&link_key(l))?; let p = tex_file(v, shared, files)?; Some(json!({"target": l.class, "name": l.name, "type": "tex", "path": p, "v": []})) }).collect()
 }
@@ -105,21 +94,16 @@ pub fn set_engine(code: u8) { ENGINE.store(code.min(2), Ordering::Relaxed); }
 pub fn engine() -> Engine { match ENGINE.load(Ordering::Relaxed) { 1 => Engine::Unity(Pipeline::Urp), 2 => Engine::Unity(Pipeline::Builtin), _ => Engine::Godot } }
 pub fn pipeline() -> Option<Pipeline> { match engine() { Engine::Unity(p) => Some(p), Engine::Godot => None } }
 pub fn is_unity() -> bool { pipeline().is_some() }
-/// "Godot" or "Unity", for button labels.
 pub fn name() -> &'static str { if is_unity() { "Unity" } else { "Godot" } }
 
-/// The Kiln package: (path inside the Kiln folder, text).
 pub const PACKAGE: &[(&str, &str)] = &[
     ("Editor/KilnBuilder.cs", include_str!("pkg/KilnBuilder.cs")),
     ("Runtime/KilnClipSounds.cs", include_str!("pkg/KilnClipSounds.cs")), ("Runtime/KilnEnvironment.cs", include_str!("pkg/KilnEnvironment.cs")), ("Runtime/KilnFogVolume.cs", include_str!("pkg/KilnFogVolume.cs")), ("Runtime/KilnScreenFx.cs", include_str!("pkg/KilnScreenFx.cs")),
     ("Runtime/KilnDialogue.cs", include_str!("pkg/KilnDialogue.cs")), ("Runtime/KilnEntity.cs", include_str!("pkg/KilnEntity.cs")), ("Runtime/KilnDialogueBox.cs", include_str!("pkg/KilnDialogueBox.cs")),
     ("Shaders/KilnSky.shader", include_str!("pkg/KilnSky.shader")), ("Shaders/KilnFogVolume.shader", include_str!("pkg/KilnFogVolume.shader")),
 ];
-/// The folder above `dir` that is a Unity project.
 pub fn project_root(dir: &Path) -> Option<PathBuf> { dir.ancestors().find(|a| a.join("Assets").is_dir() && a.join("ProjectSettings").is_dir()).map(Path::to_path_buf) }
-/// The package files with a path relative to the Unity project root (for zips and "pick the project" exports).
 pub fn package_files(prefix: &str) -> Vec<(String, Vec<u8>)> { PACKAGE.iter().map(|(p, s)| (format!("{prefix}{p}"), s.as_bytes().to_vec())).collect() }
-/// Put the Kiln scripts in the project, or next to the export when `dir` is not inside one. Returns a note for the user in that second case.
 pub fn install_package(dir: &Path) -> std::io::Result<Option<String>> {
     let (kiln, note) = match project_root(dir) {
         Some(r) => { let note = (!dir.starts_with(r.join("Assets"))).then(|| "Export into the project's Assets folder so Unity imports it".to_string()); (r.join("Assets/Kiln"), note) }
@@ -128,12 +112,10 @@ pub fn install_package(dir: &Path) -> std::io::Result<Option<String>> {
     for (p, s) in PACKAGE { let f = kiln.join(p); if let Some(d) = f.parent() { std::fs::create_dir_all(d)?; } if std::fs::read(&f).map_or(true, |o| o != s.as_bytes()) { std::fs::write(f, s)?; } }
     Ok(note)
 }
-/// Write an export plus the package. Returns the message to show.
 pub fn write_export(dir: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<String> {
     for (n, b) in files { let p = dir.join(n); if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, b)?; }
     let note = install_package(dir)?; Ok(match note { Some(n) => format!("Wrote {} files to {}. {n}", files.len(), dir.display()), None => format!("Wrote {} files to {}", files.len(), dir.display()) })
 }
-/// glTF is right handed and glTFast mirrors X to bring it into Unity's left handed space. Position and rotation of things Kiln places itself must do the same.
 pub fn to_unity_pos(p: glam::Vec3) -> [f32; 3] { [-p.x, p.y, p.z] }
 pub fn to_unity_rot(q: glam::Quat) -> [f32; 4] { [q.x, -q.y, -q.z, q.w] }
 pub fn clip_events(table: Option<&Value>, clips: &[(String, bool)]) -> Value {

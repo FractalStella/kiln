@@ -1,5 +1,3 @@
-//! Texture-animation node graph: model, CPU evaluator (readouts / plots), WGSL compiler (live preview + flipbook bake), quick effects, Godot shader export.
-//! Mirrors js/nodeanim.js + js/quickanim.js.
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fmt::Write as _, sync::{Mutex, OnceLock}};
 
@@ -46,7 +44,6 @@ impl Outs { pub fn idle() -> Self { Outs { off_x: 0.0, off_y: 0.0, scale: 1.0, r
     fn from_array(a: [f32; 8]) -> Self { Outs { off_x: a[0], off_y: a[1], scale: a[2], rotate: a[3], bright: a[4], glow: a[5], alpha: a[6], frame: a[7] } } }
 
 pub const OUT_ID: u32 = 0;
-/// A material's render settings for `Graph::godot_shader_look`: alpha 0 opaque, 1 cutout, 2 blend.
 #[derive(Clone, Debug, Default)]
 pub struct GodotLook { pub cull_off: bool, pub unshaded: bool, pub alpha: u8 }
 impl Graph {
@@ -67,12 +64,9 @@ impl Graph {
     pub fn set_out(&mut self, port: usize, src: u32) { if let Some(o) = self.node_mut(OUT_ID) { o.inp[port] = Some(src); } }
     pub fn remove(&mut self, id: u32) { if id == OUT_ID { return; } self.nodes.retain(|n| n.id != id); for n in &mut self.nodes { for s in n.inp.iter_mut() { if *s == Some(id) { *s = None; } } } }
     pub fn flipbook_on(&self) -> bool { self.cols * self.rows > 1 }
-    /// all nodes feeding `id` (including itself)
     pub fn upstream(&self, id: u32, seen: &mut Vec<u32>) { if seen.contains(&id) { return; } seen.push(id); if let Some(n) = self.node(id) { for s in n.inp.iter().flatten() { self.upstream(*s, seen); } } }
-    /// would connecting `from` -> an input of `to` create a cycle?
     pub fn would_cycle(&self, from: u32, to: u32) -> bool { if from == to { return true; } let mut s = vec![]; self.upstream(from, &mut s); s.contains(&to) }
 
-    // ------------------------------------------------------------------ presets
     pub fn preset(key: &str) -> Graph {
         let mut g = Graph::new_empty();
         match key {
@@ -92,7 +86,6 @@ impl Graph {
         g
     }
 
-    // ------------------------------------------------------------------ CPU evaluation (readouts, plots)
     fn input(&self, n: &Node, port: usize, t: f32, memo: &mut HashMap<u32, f32>, stack: &mut Vec<u32>) -> f32 {
         let d = &ndef(n.ty).inputs[port];
         if let Some(src) = n.inp[port] { if self.node(src).is_some() { return self.val(src, t, memo, stack); } }
@@ -121,8 +114,6 @@ impl Graph {
         Outs::from_array(r)
     }
 
-    // ------------------------------------------------------------------ WGSL compile
-    /// Topologically ordered nodes feeding the output; `None` on a cycle.
     pub fn topo(&self) -> Option<Vec<u32>> {
         let mut order = vec![]; let mut st: HashMap<u32, u8> = HashMap::new();
         fn dfs(g: &Graph, id: u32, st: &mut HashMap<u32, u8>, order: &mut Vec<u32>) -> bool {
@@ -134,7 +125,6 @@ impl Graph {
         if let Some(o) = self.node(OUT_ID) { for s in o.inp.iter().flatten() { if self.node(*s).is_some() && !dfs(self, *s, &mut st, &mut order) { return None; } } }
         Some(order)
     }
-    /// WGSL body of `fn eval_graph(t: f32) -> Outs` plus the parameter block (2 vec4 per ordered node, max 64 nodes).
     pub fn compile(&self) -> Option<(String, Vec<f32>)> {
         let order = self.topo()?; if order.len() > 60 { return None; }
         let idx: HashMap<u32, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
@@ -165,10 +155,7 @@ impl Graph {
         Some((s, params))
     }
 
-    // ------------------------------------------------------------------ Godot
     pub fn godot_shader(&self, name: &str) -> Option<String> { self.godot_shader_look(name, None) }
-    /// The Godot shader; with `look` it also honours the material's render settings (cull, unshaded, cutout / blend) and declares
-    /// `alpha_cutoff`, `emission_color`, `emission_energy`, `roughness` and `metallic` uniforms (values go in the material .tres).
     pub fn godot_shader_look(&self, name: &str, look: Option<&GodotLook>) -> Option<String> {
         let order = self.topo()?; let o = self.node(OUT_ID)?;
         let nm = |id: u32| format!("n_{id}");
@@ -227,7 +214,6 @@ pub fn math_op(op: u8, a: f32, b: f32) -> f32 {
     match op { 1 => a - b, 2 => a * b, 3 => if b.abs() < 1e-6 { 0.0 } else { a / b }, 4 => a.min(b), 5 => a.max(b), 6 => a.max(0.0).powf(b), 7 => if b.abs() < 1e-6 { 0.0 } else { a - b * (a / b).floor() }, _ => a + b }
 }
 
-// ---------------------------------------------------------------------- quick effects
 pub const EFFECTS: &[(&str, &str, &str)] = &[
     ("none", "None", "Static texture."), ("scroll", "Scroll", "Slides in a direction - conveyor belts, flowing water, clouds."), ("water", "Ripple", "Gentle wobbling and breathing - water, lava, heat haze."),
     ("pulse", "Pulse glow", "Glows brighter and dimmer - crystals, runes, screens."), ("flicker", "Flicker", "Random brightness jitter - fire, torches, faulty lights."),
@@ -260,8 +246,6 @@ pub fn build_quick(o: &QuickOpts) -> Option<Graph> {
     g.quick = Some(o.clone()); Some(g)
 }
 
-// ---------------------------------------------------------------------- process-wide assignment store (texture id -> graph)
-// GENERATE / PATTERNS assign quick effects, the NODES tab edits and persists them. (A shell-level `Shared.anims` map would replace this.)
 fn store() -> &'static Mutex<HashMap<u32, Graph>> { static S: OnceLock<Mutex<HashMap<u32, Graph>>> = OnceLock::new(); S.get_or_init(Default::default) }
 pub fn store_has(id: u32) -> bool { store().lock().is_ok_and(|s| s.contains_key(&id)) }
 pub fn store_get(id: u32) -> Option<Graph> { store().lock().ok()?.get(&id).cloned() }

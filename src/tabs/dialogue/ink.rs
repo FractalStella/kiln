@@ -1,6 +1,3 @@
-//! Ink export (inkle's scripting language, https://www.inklestudios.com/ink/). One knot per conversation, one stitch per node that
-//! is a branch target or is reached from more than one place; straight runs of nodes stay inline. Choices are sticky (`+`) because
-//! Kiln options stay available when a conversation loops back. Lines are written `Name: text`, extra data travels as ink tags.
 use super::expr::{self, Ex, V};
 use super::model::*;
 use std::collections::{HashMap, HashSet};
@@ -17,7 +14,6 @@ fn lit(v: &V) -> String {
     match v { V::Null => "0".into(), V::Bool(b) => b.to_string(), V::Int(i) => i.to_string(), V::Float(f) => num(*f),
         V::Str(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('{', "\\{").replace('}', "\\}").replace('\n', " ")) }
 }
-/// Kiln expression -> ink expression. Unsupported helpers become a commented 0.
 fn ex(e: &Ex, notes: &mut Vec<String>) -> String {
     match e {
         Ex::Lit(v) => lit(v), Ex::Var(n) => n.clone(),
@@ -43,7 +39,6 @@ fn expr_ink(src: &str, notes: &mut Vec<String>) -> String {
 fn balanced(s: &str) -> bool { let mut d = 0i32; for c in s.chars() { if c == '(' { d += 1; } if c == ')' { d -= 1; if d < 0 { return false; } } } d == 0 }
 fn vars_in(e: &Ex, out: &mut Vec<String>) { match e { Ex::Var(n) => out.push(n.clone()), Ex::Neg(a) | Ex::Not(a) => vars_in(a, out), Ex::Bin(_, a, b) => { vars_in(a, out); vars_in(b, out); } Ex::Call(_, a) => for x in a { vars_in(x, out) }, Ex::Lit(_) => {} } }
 
-/// Story text -> ink content. Keeps `{var}` for declared variables, escapes everything ink would read as syntax.
 fn text(s: &str, vars: &HashSet<String>, choice: bool) -> String {
     let c: Vec<char> = s.chars().collect(); let mut o = String::new(); let mut i = 0;
     while i < c.len() {
@@ -61,15 +56,12 @@ fn tag(s: &str) -> String { s.replace('#', "").replace('\n', " ").trim().to_stri
 
 struct Names { knot: HashMap<String, String>, stitch: HashMap<(String, String), String> }
 
-/// The whole story as one `.ink` file. `first` = the conversation the story starts in (graph id; empty = the first one).
 pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
     let mut used: HashSet<String> = HashSet::new();
     let mut declared: Vec<String> = d.variables.iter().map(|v| v.name.clone()).collect(); for v in &declared { used.insert(v.clone()); }
-    // function names (custom functions + anything called)
     let mut funcs: Vec<(String, usize, Vec<String>)> = d.functions.iter().map(|f| (f.name.clone(), f.args.len(), f.args.clone())).collect();
     for g in &d.graphs { for n in g.nodes.iter().filter(|n| n.ty == Ty::Call && !n.func.is_empty()) { if !funcs.iter().any(|f| f.0 == n.func) { funcs.push((n.func.clone(), n.args.len(), vec![])); } } }
     let fname: HashMap<String, String> = funcs.iter().map(|f| (f.0.clone(), uniq(ident(&f.0), &mut used))).collect();
-    // variables used but not declared
     let mut extra: Vec<String> = vec![];
     for g in &d.graphs { for n in &g.nodes {
         let mut srcs: Vec<&str> = vec![]; match n.ty { Ty::Condition => srcs.push(&n.expr), Ty::Set => srcs.push(&n.value), Ty::Call => srcs.extend(n.args.iter().map(|s| s.as_str())), Ty::Choice => srcs.extend(n.options.iter().map(|o| o.cond.as_str())), _ => {} }
@@ -78,7 +70,6 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
     } }
     for v in &extra { used.insert(v.clone()); } declared.extend(extra.iter().cloned());
     let vars: HashSet<String> = declared.iter().cloned().collect();
-    // knot names, then stitch names for every node that needs a label
     let mut nm = Names { knot: HashMap::new(), stitch: HashMap::new() };
     for g in &d.graphs { nm.knot.insert(g.id.clone(), uniq(ident(&g.name), &mut used)); }
     let mut heads_of: HashMap<String, Vec<String>> = HashMap::new();
@@ -110,7 +101,6 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
 }
 fn runner_words(s: &str) -> String { let (t, _) = super::runner::parse_tags(s, ""); t.split_whitespace().take(3).collect::<Vec<_>>().join(" ") }
 fn reachable(g: &Graph) -> HashSet<String> { let mut seen = HashSet::new(); let mut st = vec![g.start.clone()]; while let Some(id) = st.pop() { if !seen.insert(id.clone()) { continue; } if let Some(n) = g.node(&id) { for (_, t) in n.targets() { st.push(t.to_string()); } } } seen }
-/// Nodes that start a stitch: start first, then branch targets, merge points, jump targets and anything left over (in reach order).
 fn heads(g: &Graph, ext: &HashSet<(String, String)>) -> Vec<String> {
     let flow: Vec<&Node> = g.nodes.iter().filter(|n| n.ty != Ty::Comment).collect();
     let mut indeg: HashMap<&str, usize> = HashMap::new(); let mut forced: HashSet<String> = HashSet::new();
@@ -220,7 +210,6 @@ mod tests {
             "RANDOM(1, 3)", "{ (trust >= 1) or (gold < 5):\n    -> sample_the_gatekeeper.call\n- else:\n    -> sample_the_gatekeeper.move_along_then\n}", "- else:", "-> sample_market\n", "-> END", "=== function play_sound(p_name) ===", "// Note: Branches", "Mira: Oh! A traveller from beyond the gate. You have {gold} gold, yes? #expression:surprised"] {
             assert!(s.contains(want), "missing {want:?} in\n{s}");
         }
-        // every divert points at a defined knot or stitch
         let mut labels: HashSet<String> = HashSet::new(); let mut knot = String::new();
         for l in s.lines() { if let Some(k) = l.strip_prefix("=== ").and_then(|l| l.strip_suffix(" ===")) { knot = k.to_string(); labels.insert(knot.clone()); } else if let Some(st) = l.strip_prefix("= ") { labels.insert(format!("{knot}.{st}")); } }
         for l in s.lines() { if let Some(i) = l.find("-> ") { let t: String = l[i + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.').collect(); if t != "END" && !t.is_empty() { assert!(labels.contains(&t), "dangling divert {t}\n{s}"); } } }

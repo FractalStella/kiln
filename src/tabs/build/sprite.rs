@@ -1,18 +1,13 @@
-//! Sprites in Level: a flat picture (Sprite3D) or a Rig asset playing a clip (AnimatedSprite3D), for props like moving trees, flags,
-//! signs or 2D NPCs in a 3D level. In the view a sprite is a textured quad (its first frame); the Godot bundle writes the real nodes.
 use super::*;
 use super::emesh::{EMesh, Face};
 
-/// The quad of a sprite: centred like Godot's, facing +Z, `w * ps` by `h * ps` metres.
 pub fn quad(w: u32, h: u32, ps: f32, mat: Option<MatId>, flip: bool) -> EMesh {
     let (x, y) = (w.max(1) as f32 * ps / 2.0, h.max(1) as f32 * ps / 2.0); let (u0, u1) = if flip { (1.0, 0.0) } else { (0.0, 1.0) };
     let mut f = Face::new(vec![0, 1, 2, 3], mat); f.uv = vec![[u0, 1.0], [u1, 1.0], [u1, 0.0], [u0, 0.0]]; f.tx.auto = false;
     EMesh { verts: vec![[-x, -y, 0.0], [x, -y, 0.0], [x, y, 0.0], [-x, y, 0.0]], faces: vec![f] }
 }
-/// A pixel size that makes the sprite about 2 m tall (Godot's default is 0.01).
 fn auto_ps(h: u32) -> f32 { let p = 2.0 / h.max(1) as f32; [0.001f32, 0.002, 0.0025, 0.005, 0.01, 0.02, 0.025, 0.05].into_iter().min_by(|a, b| (a - p).abs().total_cmp(&(b - p).abs())).unwrap_or(0.01) }
 
-/// Add a sprite standing on `at` (its bottom edge on the floor). `rig` = (asset, clip) for an animated one.
 pub fn add_sprite(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, name: &str, w: u32, h: u32, rgba: Vec<u8>, rig: Option<(String, String)>, at: &ops::Place) -> ObjId {
     let tex = shared.add_texture(&format!("sprite_{name}"), w, h, rgba); let mat = scene.new_material(&format!("sprite_{name}"), Some(tex));
     if let Some(m) = scene.mat_mut(mat) { m.unlit = true; m.alpha = AlphaMode::Cutout; m.cutoff = 0.5; m.double_sided = true; }
@@ -24,11 +19,9 @@ pub fn add_sprite(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared, na
     }
     sel.mode = Mode::Object; sel.set_objs(vec![id], scene); scene.touch(); id
 }
-/// Rebuild a sprite's quad after its size, pixel size or flip changed (keeps its material).
 fn reshape(o: &mut Object) { let Some(s) = o.sprite.clone() else { return }; let m = o.mesh.faces.first().and_then(|f| f.m); *o.mesh_mut() = quad(s.w, s.h, s.pixel_size, m, s.flip_h); }
 
 impl BuildTab {
-    /// Add menu entries (Level): a picture file, or a saved Rig asset.
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         if ui.button("Sprite from image…").on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters").clicked() { crate::tabs::fd::pick("sprite_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp"])); ui.close(); }
         ui.menu_button("Rig sprite", |ui| {
@@ -40,7 +33,6 @@ impl BuildTab {
                 ui.close(); } } }); }
         }).response.on_hover_text("A Rig 2D character or prop playing one of its clips (Godot AnimatedSprite3D): moving trees, flags, NPCs");
     }
-    /// Image files picked for sprites in an earlier frame.
     pub(super) fn poll_sprites(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(p) = crate::tabs::fd::take("sprite_img") else { return };
         match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
@@ -48,7 +40,6 @@ impl BuildTab {
             None => self.toast("That file is not an image Kiln can read"),
         }
     }
-    /// Inspector of the selected sprite.
     pub(super) fn sprite_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(id) = self.sel.active() else { return }; let Some(mut s) = scene.obj(id).and_then(|o| o.sprite.clone()) else { return };
         ui.separator(); ui.label(egui::RichText::new(if s.rig.is_some() { "Rig sprite (AnimatedSprite3D)" } else { "Sprite (Sprite3D)" }).strong());
@@ -75,13 +66,10 @@ impl BuildTab {
             if let Some(m) = scene.obj(id).and_then(|o| o.mesh.faces.first()).and_then(|f| f.m) { if let Some(m) = scene.mat_mut(m) { m.unlit = !s.shaded; m.double_sided = s.double_sided; m.alpha = if s.alpha == 0 { AlphaMode::Blend } else { AlphaMode::Cutout }; } }
             scene.touch(); ui.data_mut(|d| d.insert_temp(egui::Id::unique("sprite_pending"), true));
         }
-        // one undo step per edit: a drag commits when the mouse is let go
         if !ui.input(|i| i.pointer.any_down()) && ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("sprite_pending"))).unwrap_or(false) { self.commit(scene, "sprite"); }
     }
 }
 
-/// Godot nodes for every visible sprite of `scene` (the full scene, before sprites are stripped from the .glb): texture / SpriteFrames
-/// files go into `files`, their ext_resources into `ext`. `res` = the bundle folder as a res:// path (no trailing slash).
 pub fn godot_nodes(scene: &BuildScene, shared: &Shared, res: &str, files: &mut Vec<(String, Vec<u8>)>, ext: &mut Vec<String>) -> String {
     let (world, vis) = (scene.world_matrices(), scene.effective_visible()); let mut used: HashSet<String> = ["Level", "Sun", "WorldEnvironment"].map(String::from).into();
     let mut rigs: HashMap<String, String> = HashMap::new(); let mut out = String::new(); let num = |v: f32| format!("{}", (v * 100000.0).round() / 100000.0);

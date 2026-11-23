@@ -1,9 +1,6 @@
-//! Playtest runner (mirrors addons/kiln_dialogue/kiln_dialogue_runner.gd) plus the text helpers: interpolation, tag parsing, typewriter tokenizer, BBCode spans.
 use super::expr::{self, Vars, V};
 use super::model::*;
 
-// ---------- text helpers ----------
-/// `{name}` -> variable value (unknown names become empty).
 pub fn interpolate(text: &str, vars: &Vars) -> String {
     let c: Vec<char> = text.chars().collect(); let mut out = String::new(); let mut i = 0;
     while i < c.len() {
@@ -18,7 +15,6 @@ pub fn interpolate(text: &str, vars: &Vars) -> String {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TagVal { Flag, Val(String) }
-/// Scans `[tag]`, `[/tag]`, `[tag=value]` (tag = [A-Za-z_]\w*). Returns (start, end, closing, name, value) in char indices.
 fn scan_tags(c: &[char]) -> Vec<(usize, usize, bool, String, Option<String>)> {
     let mut out = vec![]; let mut i = 0;
     while i < c.len() {
@@ -35,7 +31,6 @@ fn scan_tags(c: &[char]) -> Vec<(usize, usize, bool, String, Option<String>)> {
     }
     out
 }
-/// Unknown tags are stripped from the text and reported in `tags`; BBCode tags stay in the text and are also reported.
 pub fn parse_tags(text: &str, extra: &str) -> (String, Vec<(String, TagVal)>) {
     let mut tags: Vec<(String, TagVal)> = vec![];
     let put = |tags: &mut Vec<(String, TagVal)>, k: String, v: TagVal| { if let Some(e) = tags.iter_mut().find(|(n, _)| *n == k) { e.1 = v; } else { tags.push((k, v)); } };
@@ -48,7 +43,6 @@ pub fn parse_tags(text: &str, extra: &str) -> (String, Vec<(String, TagVal)>) {
     out.extend(&c[at..]); (out, tags)
 }
 
-/// Typewriter tokens: a whole `[...]` group or one character.
 pub fn tokens(text: &str) -> Vec<String> {
     let c: Vec<char> = text.chars().collect(); let mut out = vec![]; let mut i = 0;
     while i < c.len() {
@@ -59,7 +53,6 @@ pub fn tokens(text: &str) -> Vec<String> {
 }
 fn is_tag_tok(t: &str) -> bool { t.len() >= 2 && t.starts_with('[') && t.ends_with(']') }
 pub fn visible_len(text: &str) -> usize { tokens(text).iter().filter(|t| !is_tag_tok(t)).count() }
-/// The text up to and including the `shown`-th visible character (tags before it are kept).
 pub fn type_prefix(text: &str, shown: usize) -> String {
     let (mut out, mut vis) = (String::new(), 0);
     for t in tokens(text) { out.push_str(&t); if !is_tag_tok(&t) { vis += 1; if vis >= shown { break; } } }
@@ -68,7 +61,6 @@ pub fn type_prefix(text: &str, shown: usize) -> String {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Span { pub text: String, pub bold: bool, pub italic: bool, pub underline: bool, pub strike: bool, pub color: Option<String> }
-/// BBCode -> styled runs for [b] [i] [u] [s] [color=..]; every other tag is dropped.
 pub fn spans(text: &str) -> Vec<Span> {
     let c: Vec<char> = text.chars().collect(); let mut out: Vec<Span> = vec![]; let mut at = 0;
     let (mut b, mut i, mut u, mut s) = (0i32, 0i32, 0i32, 0i32); let mut colors: Vec<String> = vec![];
@@ -81,7 +73,6 @@ pub fn spans(text: &str) -> Vec<Span> {
     push(c[at..].iter().collect(), b, i, u, s, &colors); out
 }
 
-// ---------- runner ----------
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State { Idle, Line, Choice, Wait }
 #[derive(Clone, Debug)]
@@ -117,7 +108,6 @@ impl Runner {
         let next = d.graph(&self.graph).and_then(|g| g.node(&self.node)).and_then(|n| n.options.get(oi)).map(|o| o.next.clone()).unwrap_or_default(); self.node = next; self.run(d);
     }
     pub fn finish(&mut self) { self.state = State::Idle; self.events.push(Event::Finished); self.log.push("- end -".into()); }
-    /// Godot's set_variable coerces to the declared type.
     fn coerce(&self, d: &Dialogue, name: &str, v: V) -> V {
         let Some(var) = d.variables.iter().find(|x| x.name == name) else { return v };
         match (var.ty.as_str(), &v) {
@@ -199,13 +189,13 @@ mod tests {
         r.advance(&d); assert_eq!(r.state, State::Choice);
         let ev = r.events.drain(..).find_map(|e| if let Event::Choices(c) = e { Some(c) } else { None }).unwrap(); assert_eq!(ev, vec!["Bribe him (10 gold)", "Sweet-talk him", "Leave"], "has_pass is false so the first option is hidden");
         r.choose(&d, 0); assert_eq!(r.state, State::Line); assert_eq!(line_text(&mut r), "I saw nothing. You have 5 gold left. Go on."); assert_eq!(r.vars.get("gold"), Some(&V::Int(5)));
-        r.advance(&d); // condition: gold < 5 false, trust>=1 false -> bye
+        r.advance(&d);
         assert_eq!(line_text(&mut r), "Move along, then."); r.advance(&d); assert_eq!(r.state, State::Idle);
         assert!(r.log.iter().any(|l| l.contains("f play_sound(\"coins\")")));
     }
     #[test] fn sample_playthrough_pass_and_jump() {
         let d = sample(); let mut r = Runner::new(&d, 1); r.vars.set("has_pass", V::Bool(true)); r.start(&d, &d.graphs[0].id.clone(), ""); r.advance(&d); r.choose(&d, 0);
-        assert!(line_text(&mut r).contains("proper pass")); r.advance(&d); // give_item call -> jump to market
+        assert!(line_text(&mut r).contains("proper pass")); r.advance(&d);
         assert_eq!(line_text(&mut r), "Oh! A traveller from beyond the gate. You have 10 gold, yes?"); r.advance(&d); r.advance(&d); assert_eq!(r.state, State::Idle);
     }
     #[test] fn random_respects_weights() {

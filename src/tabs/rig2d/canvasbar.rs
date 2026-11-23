@@ -1,5 +1,3 @@
-//! On-canvas action bar for the selections the layer action bar (x2ui) does not cover: one bone, or several items.
-//! Sits just above the selection so the common actions are where you are looking.
 use super::*;
 use crate::{rig::{phys, scene::Attach}, theme};
 
@@ -8,7 +6,6 @@ impl Rig2d {
         if self.sc.cam_view || self.doc.is_none() || self.tool != Tool::Select { return; }
         let (nodes, bones) = self.sel_items(); let multi = nodes.len() + bones.len() > 1;
         if !multi && !matches!(self.sel, Sel::Bone(_)) { return; }
-        // screen bounds of everything selected
         let mut bb: Option<Rect> = None; let mut grow = |r: Rect| bb = Some(bb.map_or(r, |b| b.union(r)));
         for id in &nodes { if let Some(r) = self.node_screen_bounds(origin, *id) { grow(r); } }
         for b in &bones { if let Some((h, t, _)) = self.bone_ends(*b) { let (a, c) = (self.w2s(origin, h), self.w2s(origin, t)); grow(Rect::from_two_pos(a, c)); } }

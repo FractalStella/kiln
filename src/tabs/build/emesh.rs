@@ -1,33 +1,23 @@
-//! Editable polygon mesh (verts / n-gon faces) and every topology operation the Build tab needs.
-//!
-//! Pure data + algorithms (no GPU, no egui) so other tabs can use it freely. Faces are wound
-//! counter-clockwise when seen from the outside; normals are *flat* (derived per face).
 use glam::Vec3;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 pub type P3 = [f32; 3];
-/// Sorted vertex pair identifying an edge.
 pub type Edge = (u32, u32);
 pub fn edge_key(a: u32, b: u32) -> Edge { if a < b { (a, b) } else { (b, a) } }
 pub fn v3(p: P3) -> Vec3 { Vec3::from_array(p) }
 
-/// Texture projection parameters of a face (Trenchbroom style, in texels). `auto` = re-project from geometry every rebuild.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tx { pub ox: f32, pub oy: f32, pub sx: f32, pub sy: f32, pub rot: f32, pub auto: bool,
-    /// World-aligned: projected from world positions, so touching brushes line up without seams (TrenchBroom's default).
-    /// Off = object-aligned: the texture rides along with the object.
     #[serde(default)] pub world: bool }
 impl Default for Tx { fn default() -> Self { Tx { ox: 0.0, oy: 0.0, sx: 1.0, sy: 1.0, rot: 0.0, auto: true, world: false } } }
 
-/// Foliage / surface tags (carried by faces so the shell can give them the right generated texture).
 pub mod tag {
     pub const NONE: u8 = 0; pub const GRASS: u8 = 1; pub const FERN: u8 = 2; pub const FLOWERS: u8 = 3; pub const VINE: u8 = 4; pub const LEAVES: u8 = 5; pub const BARK: u8 = 6;
     pub fn name(t: u8) -> &'static str { match t { GRASS => "grass", FERN => "fern", FLOWERS => "flowers", VINE => "vine", LEAVES => "leaves", BARK => "bark", _ => "" } }
 }
 
-/// One polygon. `uv[i]` / `c[i]` belong to corner `v[i]`. `c` (linear RGB vertex colour) is optional, absent = white.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Face { pub v: Vec<u32>, pub m: Option<u32>, pub uv: Vec<[f32; 2]>, pub c: Option<Vec<[f32; 3]>>, pub tx: Tx, pub tag: u8 }
 impl Face {
@@ -56,9 +46,7 @@ impl EMesh {
         if self.verts.is_empty() { mn = Vec3::ZERO; mx = Vec3::ZERO; }
         Bounds { min: mn, max: mx }
     }
-    /// Triangle count after fan triangulation.
     pub fn tri_count(&self) -> usize { self.faces.iter().map(|f| f.v.len().saturating_sub(2)).sum() }
-    /// Fan triangulation: (face index, a, b, c).
     pub fn triangles(&self) -> Vec<(u32, u32, u32, u32)> {
         let mut out = Vec::with_capacity(self.tri_count());
         for (fi, f) in self.faces.iter().enumerate() { for i in 1..f.v.len().saturating_sub(1) { out.push((fi as u32, f.v[0], f.v[i], f.v[i + 1])); } }
@@ -66,7 +54,6 @@ impl EMesh {
     }
 }
 
-/// Unique edges of a mesh and the faces on each side (u32::MAX = none). Built with a parallel sort, O(E log E).
 pub struct EdgeTable { pub edges: Vec<Edge>, pub faces: Vec<[u32; 2]> }
 impl EdgeTable {
     pub fn build(m: &EMesh) -> Self {
@@ -84,26 +71,20 @@ impl EdgeTable {
     pub fn index(&self) -> HashMap<Edge, u32> { self.edges.iter().enumerate().map(|(i, e)| (*e, i as u32)).collect() }
 }
 
-// ---------------------------------------------------------------- smooth normals
-/// Area-weighted (unnormalised) Newell normal of `f` over the positions `verts` (may differ from `m.verts`, e.g. shape-key blended).
 pub fn newell_raw(verts: &[P3], f: &Face) -> Vec3 {
     let mut n = Vec3::ZERO; let l = f.v.len();
     for i in 0..l { let (a, b) = (v3(verts[f.v[i] as usize]), v3(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n
 }
-/// "Shade smooth" corner normals (shared by the viewport and the GLB exporter): a corner averages the area-weighted normals of the faces
-/// around its vertex that are within 60 degrees of its own face (hard edges stay hard).
 pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>>, cos: f32 }
 impl SmoothNormals {
     pub fn new(verts: &[P3], m: &EMesh) -> Self { Self::with_cos(verts, m, None) }
-    /// `cos`: faces closer than this angle (as a cosine) blend; None = 60 degrees.
     pub fn with_cos(verts: &[P3], m: &EMesh, cos: Option<f32>) -> Self {
         let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
         let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
         for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
         SmoothNormals { fnr, adj, cos: cos.unwrap_or(0.5) }
     }
-    /// Normal of the corner of face `fi` at vertex `v`; `flat` when the face is degenerate.
     pub fn corner(&self, fi: usize, v: u32, flat: [f32; 3]) -> [f32; 3] {
         let fu = self.fnr[fi].normalize_or_zero(); if fu == Vec3::ZERO { return flat; }
         let mut acc = Vec3::ZERO; for &g in self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > self.cos { acc += gv; } }
@@ -111,10 +92,7 @@ impl SmoothNormals {
     }
 }
 
-// ---------------------------------------------------------------- UV projection
 pub fn project_face(m: &EMesh, f: &Face, scl: P3, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> { project_face_w(m, f, scl, None, tw, th, texel) }
-/// Box projection of one face. `world` = the object's world matrix: world-aligned faces (`tx.world`) project from world positions
-/// with it; without it (or for object-aligned faces) the projection uses mesh-local positions times `scl`.
 pub fn project_face_w(m: &EMesh, f: &Face, scl: P3, world: Option<&glam::Mat4>, tw: u32, th: u32, texel: f32) -> Vec<[f32; 2]> {
     let n = m.face_normal(f);
     let (ns, xf): (Vec3, Box<dyn Fn(P3) -> Vec3>) = match world.filter(|_| f.tx.world) {
@@ -123,7 +101,6 @@ pub fn project_face_w(m: &EMesh, f: &Face, scl: P3, world: Option<&glam::Mat4>, 
     };
     f.v.iter().map(|&i| { let (u, v) = plane_uv(ns, &f.tx, xf(m.verts[i as usize]), texel); [(u + f.tx.ox) / tw as f32, (v + f.tx.oy) / th as f32] }).collect()
 }
-/// Texel coordinates of point `p` on a face with (projection-space) normal `ns` before the offset: picks the box side, scales, rotates.
 pub fn plane_uv(ns: Vec3, tx: &Tx, p: Vec3, texel: f32) -> (f32, f32) {
     let an = ns.abs(); let (cs, sn) = (tx.rot.to_radians().cos(), tx.rot.to_radians().sin());
     let (sx, sy) = (if tx.sx == 0.0 { 1.0 } else { tx.sx }, if tx.sy == 0.0 { 1.0 } else { tx.sy });
@@ -133,16 +110,12 @@ pub fn plane_uv(ns: Vec3, tx: &Tx, p: Vec3, texel: f32) -> (f32, f32) {
     u = u * texel / sx; v = v * texel / sy;
     (u * cs - v * sn, u * sn + v * cs)
 }
-/// How far (in texels) a face's texture moves when its projection-space points move by `d`: subtract it from the offset to keep the
-/// texture where it was (texture lock).
 pub fn tx_shift(ns: Vec3, tx: &Tx, d: Vec3, texel: f32) -> (f32, f32) { let (a, b) = plane_uv(ns, tx, d, texel); let (c, e) = plane_uv(ns, tx, Vec3::ZERO, texel); (a - c, b - e) }
-/// Re-project every `auto` face (parallel). `tex_size` maps a material id to its texture size.
 #[cfg(test)] pub fn project_all(m: &mut EMesh, scl: P3, tex_size: &(dyn Fn(Option<u32>) -> (u32, u32) + Sync), texel: f32) {
     let uvs: Vec<Option<Vec<[f32; 2]>>> = m.faces.par_iter().map(|f| if f.tx.auto { let (w, h) = tex_size(f.m); Some(project_face(m, f, scl, w, h, texel)) } else { None }).collect();
     for (f, u) in m.faces.iter_mut().zip(uvs) { if let Some(u) = u { f.uv = u; } }
 }
 
-// ---------------------------------------------------------------- primitives
 fn quad_mesh(verts: Vec<P3>, quads: Vec<Vec<u32>>) -> EMesh { EMesh { verts, faces: quads.into_iter().map(|q| Face::new(q, None)).collect() } }
 fn all_faces(m: &EMesh) -> Vec<usize> { (0..m.faces.len()).collect() }
 
@@ -329,7 +302,6 @@ pub fn make_leafy_tree() -> EMesh {
     }
     m
 }
-// ---- characters
 pub fn make_box_segs(w: f32, h: f32, d: f32, sx: u32, sy: u32, sz: u32) -> EMesh {
     let mut m = EMesh::default(); let (x, y, z) = (w / 2.0, h / 2.0, d / 2.0);
     let mut grid = |o: P3, u: P3, v: P3, nu: u32, nv: u32| {
@@ -384,7 +356,6 @@ pub fn make_eye(r: f32) -> EMesh { make_sphere(r, 6, 4) }
 pub fn make_ear(w: f32, h: f32, d: f32) -> EMesh { let mut m = make_box_segs(w, h, d, 1, 2, 1); for p in m.verts.iter_mut() { p[2] *= if p[1] > 0.0 { 1.0 } else { 0.7 }; } m }
 pub fn make_hair_cap(r: f32) -> EMesh { let mut m = make_dome(r, 8, 4); for p in m.verts.iter_mut() { *p = [p[0], p[1] * 0.9, p[2] * 1.05]; } m }
 
-/// One part of the posable humanoid: `pos` is local to `parent` (a part name), the mesh is centred on the joint pivot.
 pub struct HumanoidPart { pub name: String, pub parent: Option<String>, pub pos: P3, pub mesh: EMesh }
 pub fn humanoid_spec(scale: f32) -> Vec<HumanoidPart> {
     let mut parts: Vec<HumanoidPart> = vec![];
@@ -416,7 +387,6 @@ pub fn make_humanoid_joined() -> EMesh {
     m
 }
 
-/// A shelf entry: key, label, short label, group ("" = shapes, "foliage", "character"), compound (= spawns several objects).
 pub struct Prim { pub key: &'static str, pub label: &'static str, pub short: &'static str, pub group: &'static str, pub compound: bool }
 const fn pr(key: &'static str, label: &'static str, short: &'static str, group: &'static str) -> Prim { Prim { key, label, short, group, compound: false } }
 pub const PRIMS: &[Prim] = &[
@@ -445,7 +415,6 @@ pub fn make_prim(key: &str) -> Option<EMesh> {
     })
 }
 
-// ---------------------------------------------------------------- topology ops
 pub fn flip_faces(m: &mut EMesh, fis: &[usize]) { for &fi in fis { let f = &mut m.faces[fi]; f.v.reverse(); f.uv.reverse(); if let Some(c) = &mut f.c { c.reverse(); } } }
 pub fn compact(m: &mut EMesh) -> Vec<u32> {
     let mut used = vec![false; m.verts.len()]; for f in &m.faces { for &i in &f.v { used[i as usize] = true; } }
@@ -467,7 +436,6 @@ pub fn remove_degenerate(m: &mut EMesh) {
     }
     m.faces.retain(|f| { if f.v.len() < 3 { return false; } let mut s: Vec<u32> = f.v.clone(); s.sort_unstable(); s.dedup(); s.len() >= 3 });
 }
-/// Weld vertices closer than `eps` (optionally only those in `only`). Grid hash, O(n).
 pub fn merge_verts(m: &mut EMesh, eps: f32, only: Option<&HashSet<u32>>) {
     let q = |p: P3| ((p[0] / eps).round() as i32, (p[1] / eps).round() as i32, (p[2] / eps).round() as i32);
     let mut cell: HashMap<(i32, i32, i32), u32> = HashMap::new(); let mut map: Vec<u32> = Vec::with_capacity(m.verts.len());
@@ -556,7 +524,6 @@ pub fn set_vert_colors(m: &mut EMesh, set: &HashSet<u32>, rgb: [f32; 3]) {
     m.faces.par_iter_mut().for_each(|f| { for k in 0..f.v.len() { if set.contains(&f.v[k]) { let n = f.v.len(); f.c.get_or_insert_with(|| vec![[1.0; 3]; n])[k] = rgb; } } });
 }
 
-// ---------------------------------------------------------------- selection conversion
 pub fn faces_of_verts(m: &EMesh, vs: &HashSet<u32>, strict: bool) -> HashSet<usize> {
     m.faces.par_iter().enumerate().filter(|(_, f)| if strict { f.v.iter().all(|v| vs.contains(v)) } else { f.v.iter().any(|v| vs.contains(v)) }).map(|(i, _)| i).collect()
 }
@@ -578,10 +545,7 @@ pub fn connected_faces(m: &EMesh, start: usize) -> HashSet<usize> {
     seen
 }
 
-// ---------------------------------------------------------------- loop cut / symmetry
-/// Insert `cuts` edge loops across the quad ring containing `key`. Returns the new vertex indices.
 pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> { loop_cut_at(m, key, cuts, 0.0) }
-/// `off`: how far the whole ring slides from its even spacing, as a fraction of an edge, in the direction key.0 to key.1.
 pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32> {
     let et = EdgeTable::build(m); let idx = et.index(); let Some(&e0) = idx.get(&key) else { return HashSet::new() };
     let mut ring: HashSet<Edge> = [key].into(); let mut faces: Vec<usize> = vec![]; let mut fset: HashSet<usize> = HashSet::new();
@@ -597,7 +561,6 @@ pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32
             ek = ok; fi = next as usize;
         }
     }
-    // which end of each ring edge the slide runs from: carried across the quads, since neighbouring edges may be stored the other way round
     let mut from: HashMap<Edge, u32> = HashMap::new(); from.insert(key, key.0);
     for _ in 0..faces.len() + 1 { let mut changed = false; for &fi in &faces { let f = &m.faces[fi]; let Some(r) = (0..4).find(|&r| ring.contains(&edge_key(f.v[r], f.v[(r + 1) % 4])) && ring.contains(&edge_key(f.v[(r + 2) % 4], f.v[(r + 3) % 4]))) else { continue };
         let (v0, v1, v2, v3_) = (f.v[r], f.v[(r + 1) % 4], f.v[(r + 2) % 4], f.v[(r + 3) % 4]); let (ea, eb) = (edge_key(v0, v1), edge_key(v2, v3_));
@@ -639,7 +602,6 @@ pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32
     for (fi, k, nf) in out { if k == 0 { m.faces[fi] = nf; } else { m.faces.push(nf); } }
     created
 }
-/// Keep the `dir` side of `axis` (+1 / -1) and mirror it across the plane.
 pub fn symmetrize(m: &mut EMesh, dir: f32, axis: usize) {
     let eps = 1e-5;
     let keep: Vec<bool> = m.faces.iter().map(|f| m.face_center(f)[axis] * dir > -eps).collect(); let mut i = 0; m.faces.retain(|_| { let k = keep[i]; i += 1; k }); compact(m);

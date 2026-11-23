@@ -1,9 +1,8 @@
-// Runtime vector masks: up to 8 shapes (polygon / brush strokes) evaluated per pixel into one R8 coverage texture.
 struct U {
   size: vec2<f32>, n: u32, p0: u32,
-  heads: array<vec4<f32>, 8>,   // start, count, kind (0 polygon, 1 stroke), feather px
-  heads2: array<vec4<f32>, 8>,  // radius px, mode (0 add, 1 subtract, 2 intersect), invert, new stack
-  pts: array<vec4<f32>, 512>,   // x, y, break flag (stroke: do not connect to the previous point), unused
+  heads: array<vec4<f32>, 8>,
+  heads2: array<vec4<f32>, 8>,
+  pts: array<vec4<f32>, 512>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {

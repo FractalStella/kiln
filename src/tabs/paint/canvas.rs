@@ -1,6 +1,3 @@
-//! GPU side: one wgpu texture per document (nearest-sampled via textureLoad, so 4096^2 pans/zooms for free), sub-rect uploads,
-//! and a single full-rect shader draw that does the checkerboard, 3x3 tiling preview, pixel grid, live colour-adjust preview
-//! and the animation preview.
 use super::buf::PixBuf;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui_wgpu::CallbackTrait;
@@ -13,7 +10,6 @@ impl GpuDoc {
         let view = tex.create_view(&Default::default()); (tex, view)
     }
     pub fn new(dev: &wgpu::Device, w: i32, h: i32) -> Self { let (tex, view) = Self::make(dev, w, h); Self { tex, view, w, h, uploaded_bytes: 0 } }
-    /// Upload only what changed since last call (whole texture after a resize / first use).
     pub fn sync(&mut self, dev: &wgpu::Device, q: &wgpu::Queue, b: &mut PixBuf) {
         if b.resized || b.w != self.w || b.h != self.h { let (t, v) = Self::make(dev, b.w, b.h); self.tex = t; self.view = v; self.w = b.w; self.h = b.h; b.resized = false; b.dirty = Some(b.full()); }
         let Some(r) = b.dirty.take() else { return }; let r = r.clip(b.w, b.h); if r.is_empty() { return; }
@@ -49,7 +45,6 @@ impl Pipes {
     }
 }
 
-/// One shader draw (mode 0 = canvas, 1 = animation preview). `slot` selects the per-frame bind group.
 pub struct DrawCb { pub slot: usize, pub u: U, pub view: wgpu::TextureView }
 impl CallbackTrait for DrawCb {
     fn prepare(&self, device: &wgpu::Device, _q: &wgpu::Queue, _s: &egui_wgpu::ScreenDescriptor, _e: &mut wgpu::CommandEncoder, res: &mut egui_wgpu::CallbackResources) -> Vec<wgpu::CommandBuffer> {

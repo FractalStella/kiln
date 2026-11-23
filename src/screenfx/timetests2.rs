@@ -1,11 +1,9 @@
-//! More pixel tests: audit of every time-varying template at large playhead times, and big particles never clipped to their cell.
 use super::tests::test_gpu;
 use super::timetests::*;
 use super::*;
 
 fn one(tpl: &str, params: &[(&str, f32)]) -> FxStack { let mut st = FxStack::new(tpl); st.add(tpl); for (k, v) in params { st.items[0].params.insert((*k).into(), *v); } st }
 
-/// Every template that depends on TIME keeps animating and does not degenerate at late playhead times.
 #[test] fn time_varying_templates_survive_large_times() {
     let Some(g) = test_gpu() else { eprintln!("no GPU adapter: skipping"); return };
     let mut r = render::FxRenderer::new(&g); let (w, h) = (192u32, 108u32); let input = crate::gpu::GpuTex::rgba8(&g, w, h, &test_scene(w, h));
@@ -30,7 +28,6 @@ fn one(tpl: &str, params: &[(&str, f32)]) -> FxStack { let mut st = FxStack::new
     }
 }
 
-/// Biggest particles must not be clipped at their simulation cell: no hard edges (adjacent-pixel jumps).
 #[test] fn big_particles_are_not_cut_off() {
     let Some(g) = test_gpu() else { return };
     let mut r = render::FxRenderer::new(&g); let (w, h) = (384u32, 216u32);
@@ -50,7 +47,6 @@ fn one(tpl: &str, params: &[(&str, f32)]) -> FxStack { let mut st = FxStack::new
             }
             st.items[0].on = true;
             eprintln!("{id} size {size}: worst adjacent jump {worst:.3}");
-            // smooth shapes get gentler as they grow; a particle clipped at its cell would add a hard edge and break this
             if size == max { assert!(worst <= prev + 0.02, "{id} size {size} has hard edges ({worst} vs {prev} at half size)"); }
             prev = worst;
         }

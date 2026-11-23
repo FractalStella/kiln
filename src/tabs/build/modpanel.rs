@@ -1,5 +1,3 @@
-//! The Modifiers tab of the side panel (Blender's wrench tab): Add Modifier menu, one collapsible card per modifier with its
-//! settings, eye toggle, and a ⋯ menu (edit-mode / export use, Apply, Duplicate, Move up / down, Remove).
 use super::*;
 use super::modifiers::{ModKind, Modifier, KINDS};
 use egui::RichText;
@@ -53,7 +51,6 @@ impl BuildTab {
         let cur = scene.obj(id).map(|o| &o.mods);
         if cur != Some(&mods) { if let Some(o) = scene.obj_mut(id) { o.mods = mods; } scene.touch(); }
         if let Some(which) = apply { let r = scene.obj_mut(id).map(|o| modifiers::apply(o, which)); match r { Some(Err(e)) => self.toast(e), _ => { scene.touch(); self.sel.clear_sub(); self.sel.touch(); self.commit(scene, "apply modifier"); } } return; }
-        // one undo step per finished change (a value drag commits on release)
         let saved = self.undo.get(self.undo_idx).and_then(|p| p.scene.obj(id)).map(|o| o.mods.clone());
         let now = scene.obj(id).map(|o| o.mods.clone());
         if saved.is_some() && now.is_some() && saved != now && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() { self.commit(scene, "modifier"); }

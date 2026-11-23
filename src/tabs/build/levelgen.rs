@@ -1,6 +1,3 @@
-//! Level generators: Dungeon (rooms joined by corridors), Cave (grown with cellular automata), Maze, Arena (open hall with cover
-//! blocks). Every one makes a floor plan on a grid first (shown as a map in the window, reroll until you like it), then builds floor,
-//! walls and ceiling as three meshes you can keep editing, plus a light per room and a player spawn.
 use super::*;
 use glam::{Mat4, Vec3};
 
@@ -8,9 +5,8 @@ use glam::{Mat4, Vec3};
 pub enum GenKind { Dungeon, Cave, Maze, Arena }
 #[derive(Clone, Debug)]
 pub struct GenOpts { pub open: bool, pub kind: GenKind, pub seed: u64, pub w: usize, pub h: usize, pub cell: f32, pub height: f32, pub wall: f32, pub rooms: usize, pub room_min: usize, pub room_max: usize,
-    pub loops: f32, pub corridor: usize, pub fill: f32, pub ceiling: bool, pub lights: bool, pub spawn: bool, plan: Option<(u64, Plan)>, /** the map after hand edits (paint on the preview) */ edit: Option<Plan> }
+    pub loops: f32, pub corridor: usize, pub fill: f32, pub ceiling: bool, pub lights: bool, pub spawn: bool, plan: Option<(u64, Plan)>,  edit: Option<Plan> }
 impl Default for GenOpts { fn default() -> Self { GenOpts { open: false, kind: GenKind::Dungeon, seed: 1, w: 40, h: 40, cell: 2.0, height: 3.0, wall: 0.25, rooms: 9, room_min: 3, room_max: 8, loops: 0.2, corridor: 1, fill: 0.46, ceiling: true, lights: true, spawn: true, plan: None, edit: None } } }
-/// A floor plan: `f[z][x]` true = floor; room rectangles (for lights / spawn).
 #[derive(Clone, Debug, Default)]
 pub struct Plan { pub w: usize, pub h: usize, pub f: Vec<Vec<bool>>, pub rooms: Vec<(usize, usize, usize, usize)> }
 
@@ -31,7 +27,6 @@ pub fn make_plan(o: &GenOpts) -> Plan {
             for _ in 0..o.rooms * 30 { if p.rooms.len() >= o.rooms { break; } let (rw, rh) = (r.range(mn, mx), r.range(mn, mx)); if rw + 3 >= w || rh + 3 >= h { continue; }
                 let (x, z) = (r.range(1, w - rw - 2), r.range(1, h - rh - 2)); if p.rooms.iter().any(|q| x <= q.0 + q.2 + 1 && q.0 <= x + rw + 1 && z <= q.1 + q.3 + 1 && q.1 <= z + rh + 1) { continue; }
                 p.rooms.push((x, z, rw, rh)); carve(&mut p, x, z, x + rw - 1, z + rh - 1); }
-            // corridors: a minimum spanning tree between room centres, plus a few extra links for loops
             let c: Vec<(usize, usize)> = p.rooms.iter().map(|q| (q.0 + q.2 / 2, q.1 + q.3 / 2)).collect(); let n = c.len(); let d = |a: usize, b: usize| (c[a].0 as i64 - c[b].0 as i64).abs() + (c[a].1 as i64 - c[b].1 as i64).abs();
             let mut edges = vec![]; let mut inn = vec![false; n]; if n > 0 { inn[0] = true; }
             for _ in 1..n { let mut best = None; for a in 0..n { if !inn[a] { continue; } for b in 0..n { if inn[b] { continue; } let e = d(a, b); if best.is_none_or(|(_, _, be)| e < be) { best = Some((a, b, e)); } } } if let Some((a, b, _)) = best { inn[b] = true; edges.push((a, b)); } }
@@ -42,18 +37,15 @@ pub fn make_plan(o: &GenOpts) -> Plan {
         GenKind::Cave => {
             for z in 1..h - 1 { for x in 1..w - 1 { p.f[z][x] = r.f() > o.fill; } }
             for _ in 0..5 { let g = p.f.clone(); for z in 1..h - 1 { for x in 1..w - 1 { let mut walls = 0; for dz in -1i32..=1 { for dx in -1i32..=1 { if !g[(z as i32 + dz) as usize][(x as i32 + dx) as usize] { walls += 1; } } } p.f[z][x] = walls < 5; } } }
-            // keep the biggest connected cave
             let mut lab = vec![vec![0usize; w]; h]; let mut best = (0, 0); let mut id = 0;
             for z in 0..h { for x in 0..w { if p.f[z][x] && lab[z][x] == 0 { id += 1; let mut st = vec![(x, z)]; let mut n = 0; lab[z][x] = id; while let Some((cx, cz)) = st.pop() { n += 1; for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] { let (nx, nz) = ((cx as i32 + dx) as usize, (cz as i32 + dz) as usize); if nx < w && nz < h && p.f[nz][nx] && lab[nz][nx] == 0 { lab[nz][nx] = id; st.push((nx, nz)); } } } if n > best.1 { best = (id, n); } } } }
             for z in 0..h { for x in 0..w { p.f[z][x] = lab[z][x] == best.0 && best.0 > 0; } }
-            // a few "rooms" for lights: sample open spots
             for _ in 0..200 { if p.rooms.len() >= o.rooms { break; } let (x, z) = (r.range(2, w - 3), r.range(2, h - 3)); if (z - 1..=z + 1).all(|zz| (x - 1..=x + 1).all(|xx| p.f[zz][xx])) && !p.rooms.iter().any(|q| q.0.abs_diff(x) + q.1.abs_diff(z) < 8) { p.rooms.push((x - 1, z - 1, 3, 3)); } }
         }
         GenKind::Maze => {
             let (mw, mh) = ((w - 1) / 2, (h - 1) / 2); let mut seen = vec![vec![false; mw]; mh]; let mut st = vec![(0usize, 0usize)]; seen[0][0] = true; p.f[1][1] = true;
             while let Some(&(cx, cz)) = st.last() { let mut nb = vec![]; for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] { let (nx, nz) = (cx as i32 + dx, cz as i32 + dz); if nx >= 0 && nz >= 0 && (nx as usize) < mw && (nz as usize) < mh && !seen[nz as usize][nx as usize] { nb.push((nx as usize, nz as usize)); } }
                 if nb.is_empty() { st.pop(); continue; } let (nx, nz) = nb[r.range(0, nb.len() - 1)]; seen[nz][nx] = true; p.f[nz * 2 + 1][nx * 2 + 1] = true; p.f[cz + nz + 1][cx + nx + 1] = true; st.push((nx, nz)); }
-            // open a few extra walls so it is not a perfect maze
             for _ in 0..((w * h) as f32 * o.loops * 0.05) as usize { let (x, z) = (r.range(1, w - 2), r.range(1, h - 2)); if !p.f[z][x] && ((p.f[z][x - 1] && p.f[z][x + 1]) || (p.f[z - 1][x] && p.f[z + 1][x])) { p.f[z][x] = true; } }
             p.rooms.push((1, 1, 1, 1)); p.rooms.push((((mw - 1) * 2 + 1), ((mh - 1) * 2 + 1), 1, 1));
         }
@@ -65,7 +57,6 @@ pub fn make_plan(o: &GenOpts) -> Plan {
     p
 }
 
-/// Unit-box placements for floor, walls and ceiling of a plan (cell `c` metres, origin at the plan's centre).
 pub fn plan_boxes(p: &Plan, c: f32, height: f32, t: f32, ceiling: bool) -> [Vec<Mat4>; 3] {
     let (ox, oz) = (-(p.w as f32) * c * 0.5, -(p.h as f32) * c * 0.5); let at = |x: f32, z: f32| (ox + x * c, oz + z * c);
     let bx = |x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32| Mat4::from_cols(Vec3::new(x1 - x0, 0.0, 0.0).extend(0.0), Vec3::new(0.0, y1 - y0, 0.0).extend(0.0), Vec3::new(0.0, 0.0, z1 - z0).extend(0.0), Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5).extend(1.0));
@@ -73,7 +64,6 @@ pub fn plan_boxes(p: &Plan, c: f32, height: f32, t: f32, ceiling: bool) -> [Vec<
     let (mut floor, mut walls, mut ceil) = (vec![], vec![], vec![]);
     for z in 0..p.h { let mut x = 0; while x < p.w { if !fl(x, z) { x += 1; continue; } let s = x; while fl(x, z) { x += 1; } let (a, z0) = at(s as f32, z as f32); let (b, z1) = at(x as f32, z as f32 + 1.0);
         floor.push(bx(a, b, -t, 0.0, z0, z1)); if ceiling { ceil.push(bx(a, b, height, height + t, z0, z1)); } } }
-    // walls on every border between floor and solid, merged into runs; ends stick out half a wall so corners close
     for z in 0..=p.h { for side in [false, true] { let mut x = 0; while x < p.w { let edge = |x: usize| { let a = z > 0 && fl(x, z - 1); let b = fl(x, z); if side { a && !b } else { b && !a } }; if !edge(x) { x += 1; continue; } let s = x; while x < p.w && edge(x) { x += 1; }
         let (a, zz) = at(s as f32, z as f32); let (b, _) = at(x as f32, z as f32); let zc = zz + if side { t * 0.5 } else { -t * 0.5 }; walls.push(bx(a - t, b + t, 0.0, height, zc - t * 0.5, zc + t * 0.5)); } } }
     for x in 0..=p.w { for side in [false, true] { let mut z = 0; while z < p.h { let edge = |z: usize| { let a = x > 0 && fl(x - 1, z); let b = fl(x, z); if side { a && !b } else { b && !a } }; if !edge(z) { z += 1; continue; } let s = z; while z < p.h && edge(z) { z += 1; }
@@ -139,7 +129,6 @@ mod tests {
     #[test] fn generators_make_connected_floor() {
         for k in [GenKind::Dungeon, GenKind::Cave, GenKind::Maze, GenKind::Arena] { let o = GenOpts { kind: k, seed: 7, ..GenOpts::default() }; let p = make_plan(&o);
             let n = p.f.iter().flatten().filter(|b| **b).count(); assert!(n > 40, "{k:?} too small: {n}");
-            // everything reachable from the first floor cell (cave keeps the biggest region; dungeon/maze are connected by construction)
             let start = (0..p.h).flat_map(|z| (0..p.w).map(move |x| (x, z))).find(|(x, z)| p.f[*z][*x]).unwrap(); let mut seen = vec![vec![false; p.w]; p.h]; let mut st = vec![start]; seen[start.1][start.0] = true; let mut c = 0;
             while let Some((x, z)) = st.pop() { c += 1; for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] { let (nx, nz) = ((x as i32 + dx) as usize, (z as i32 + dz) as usize); if nx < p.w && nz < p.h && p.f[nz][nx] && !seen[nz][nx] { seen[nz][nx] = true; st.push((nx, nz)); } } }
             if k != GenKind::Arena { assert_eq!(c, n, "{k:?} not connected"); }

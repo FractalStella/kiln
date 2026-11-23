@@ -1,5 +1,3 @@
-//! Waveform editor used by the STUDIO: zoom / pan, drag a selection, see and pick the clips cut from a take, playhead.
-//! Long takes stay fast: a min/max summary per 256-sample block is built once per source and used when zoomed out.
 use crate::sfx::Pcm;
 use crate::theme::{BONE, BONE3, EMBER_HI, GOLD, WELL};
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke};
@@ -28,23 +26,19 @@ impl WaveUi {
     pub fn sel_sorted(&self) -> Option<(f32, f32)> { self.sel.map(|(a, b)| (a.min(b), a.max(b))).filter(|(a, b)| b - a > 0.005) }
 }
 
-/// Draw + interact. `key` = (sound id, source length) so a new take refits the view.
 pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regions: &[Region], playhead: Option<f32>, height: f32) -> Out {
     let mut out = Out::default(); let total = m.secs();
     if st.fit_for != Some(key) { st.fit_for = Some(key); st.fit(total); st.sel = None; }
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
     let p = ui.painter_at(rect); p.rect_filled(rect, 4.0, WELL);
     let (v0, span) = (st.v0, st.span); let t2x = |t: f32| rect.left() + (t - v0) / span * rect.width(); let x2t = |x: f32| (v0 + (x - rect.left()) / rect.width() * span).clamp(0.0, total);
-    // time grid
     let step = [0.01f32, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| st.span / s <= 12.0).unwrap_or(120.0);
     let mut t = (st.v0 / step).ceil() * step; while t < st.v0 + st.span { let x = t2x(t); p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_white_alpha(14)));
         p.text(pos2(x + 3.0, rect.bottom() - 2.0), Align2::LEFT_BOTTOM, if step < 1.0 { format!("{t:.2}s") } else { format!("{}:{:02}", (t / 60.0) as u32, t as u32 % 60) }, FontId::monospace(10.0), BONE3); t += step; }
-    // regions (clips cut from this take)
     for r in regions { let (xa, xb) = (t2x(r.a), t2x(r.b)); if xb < rect.left() || xa > rect.right() { continue; }
         let rr = Rect::from_x_y_ranges(xa.max(rect.left())..=xb.min(rect.right()), rect.top()..=rect.bottom()); p.rect_filled(rr, 0.0, r.color.gamma_multiply(if r.sel { 0.32 } else { 0.14 }));
         p.line_segment([pos2(xa, rect.top()), pos2(xa, rect.bottom())], Stroke::new(1.0, r.color)); p.line_segment([pos2(xb, rect.top()), pos2(xb, rect.bottom())], Stroke::new(1.0, r.color.gamma_multiply(0.5)));
         p.text(pos2(xa.max(rect.left()) + 3.0, rect.top() + 2.0), Align2::LEFT_TOP, &r.name, FontId::proportional(12.0), if r.sel { BONE } else { r.color }); }
-    // waveform
     let (mid, half) = (rect.center().y, rect.height() * 0.45); let w = rect.width().max(1.0) as usize; let rate = m.pcm.rate;
     let col = Color32::from_rgb(120, 200, 190);
     for i in 0..w { let t0 = st.v0 + i as f32 / w as f32 * st.span; let t1 = t0 + st.span / w as f32; if t0 > total { break; }
@@ -52,13 +46,11 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
         let c = if hi >= 0.999 || lo <= -0.999 { crate::theme::DANGER } else { col };
         p.line_segment([pos2(x, mid - hi * half), pos2(x, mid - lo * half + 0.5)], Stroke::new(1.0, c)); }
     p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, Color32::from_white_alpha(25)));
-    // selection
     if let Some((a, b)) = st.sel_sorted() { let rr = Rect::from_x_y_ranges(t2x(a).max(rect.left())..=t2x(b).min(rect.right()), rect.top()..=rect.bottom()); p.rect_filled(rr, 0.0, EMBER_HI.gamma_multiply(0.18));
         for x in [t2x(a), t2x(b)] { p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, EMBER_HI)); }
         p.text(pos2(rr.center().x, rect.top() + 16.0), Align2::CENTER_TOP, format!("{:.2} s", b - a), FontId::monospace(11.0), GOLD); }
     let cx = t2x(st.cursor); if cx >= rect.left() && cx <= rect.right() { p.line_segment([pos2(cx, rect.top()), pos2(cx, rect.bottom())], Stroke::new(1.0, BONE3)); }
     if let Some(ph) = playhead { let x = t2x(ph); p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, Color32::WHITE)); }
-    // interaction
     let sel0 = st.sel_sorted(); let edge_hit = |x: f32| sel0.and_then(|(a, b)| if (x - t2x(a)).abs() < 6.0 { Some(true) } else if (x - t2x(b)).abs() < 6.0 { Some(false) } else { None });
     if let Some(hp) = resp.hover_pos() {
         if edge_hit(hp.x).is_some() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal); }

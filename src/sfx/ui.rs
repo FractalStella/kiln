@@ -1,4 +1,3 @@
-//! Sound UI: the "Sounds" lane under an animation timeline (Rig 2D, Animate) and the Music > SOUNDS editor with its splitter.
 use super::{bank, bank::Edit, play, SfxEvent};
 use crate::theme;
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Stroke};
@@ -9,26 +8,21 @@ pub fn sound_color(id: u32) -> Color32 { egui::ecolor::Hsva::new((id as f32 * 0.
 type FileRx = Receiver<Option<Vec<PathBuf>>>;
 fn pick_audio(ctx: &egui::Context) -> FileRx { crate::tabs::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files()) }
 pub fn is_audio(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].contains(&e.to_lowercase().as_str())) }
-/// Import files into the bank; returns the new ids and a status line.
 pub fn import(paths: &[PathBuf]) -> (Vec<u32>, String) {
     let mut b = bank(); let (mut ids, mut bad) = (vec![], vec![]);
     for p in paths { match b.add_path(p) { Ok(id) => ids.push(id), Err(e) => bad.push(format!("{} ({e})", p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()))) } }
     let msg = if bad.is_empty() { format!("Added {} sound{}", ids.len(), if ids.len() == 1 { "" } else { "s" }) } else { format!("Added {} · could not read {}", ids.len(), bad.join(", ")) }; (ids, msg)
 }
 
-// ------------------------------------------------------------------ timeline lane
 #[derive(Default)]
 pub struct Lane { pub sel: Option<u32>, drag: Option<(u32, f32)>, menu: Option<(Option<u32>, f32)>, import: Option<(FileRx, f32)> }
 #[derive(Default)] pub struct LaneOut { pub changed: bool, pub commit: bool }
 
-/// The Sounds lane in `rect` (same time mapping as the timeline above it). Drag a sound to move it, click to hear it, right-click to add,
-/// change or remove; Delete removes the selected one. Snaps to frames.
 pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn Fn(f32) -> f32, len: f32, fps: f32, evs: &mut Vec<SfxEvent>, st: &mut Lane) -> LaneOut {
     let mut out = LaneOut::default(); let p = ui.painter_at(rect); let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
     p.rect_filled(rect, 0.0, theme::INK2); p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::LINE));
     p.text(pos2(rect.min.x + 6.0, rect.center().y), egui::Align2::LEFT_CENTER, "SOUNDS", egui::FontId::proportional(10.0), theme::BONE3);
     let names = bank().names(); let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or("(missing)".to_string(), |n| n.1.clone());
-    // pills
     let mut hits: Vec<(Rect, u32)> = vec![];
     for e in evs.iter() { let x = t2x(e.t); let nm = name_of(e.sound); let c = sound_color(e.sound);
         let g = p.layout_no_wrap(nm, egui::FontId::proportional(10.0), Color32::from_rgb(22, 17, 16)); let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
@@ -72,7 +66,6 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
     out
 }
 
-// ------------------------------------------------------------------ Music > SOUNDS: editor + splitter
 pub struct Editor { pub sel: Option<u32>, import: Option<FileRx>, peaks: Option<(u32, String, Vec<(f32, f32)>)>, drag: Option<u8>, split: bool, thresh: f32, gap: f32, min_len: f32, pad: f32, slices: u32, use_slices: bool, pub status: String, tag: u64 }
 impl Default for Editor { fn default() -> Self { Editor { sel: None, import: None, peaks: None, drag: None, split: false, thresh: -36.0, gap: 0.15, min_len: 0.05, pad: 0.02, slices: 4, use_slices: false, status: String::new(), tag: 1 } } }
 
@@ -93,7 +86,6 @@ impl Editor {
         let (name, edit, src) = { let mut b = bank(); let s = b.get(id).map(|s| (s.name.clone(), s.edit.clone())); let src = b.source(id); match (s, src) { (Some((n, e)), Some(p)) => (n, e, p), _ => { ui.label("This sound's audio could not be decoded."); return } } };
         let (mut name2, mut e) = (name.clone(), edit.clone()); let dur = src.secs();
         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut name2).desired_width(220.0)); ui.weak(format!("{:.2} s of {:.2} s source · {} Hz", if e.end > 0.0 { e.end } else { dur } - e.start, dur, src.rate as u32)); });
-        // waveform with trim / fade handles
         if self.peaks.as_ref().map_or(true, |p| p.0 != id) { let n = 2048usize; let per = (src.data.len() / n).max(1); let pk = src.data.chunks(per).map(|c| c.iter().fold((0f32, 0f32), |(a, b), v| (a.min(*v), b.max(*v)))).collect(); self.peaks = Some((id, String::new(), pk)); }
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::click_and_drag()); let p = ui.painter_at(rect); p.rect_filled(rect, 4.0, theme::INK0);
         let t2x = |t: f32| rect.min.x + t / dur.max(1e-4) * rect.width(); let x2t = |x: f32| ((x - rect.min.x) / rect.width() * dur).clamp(0.0, dur);
@@ -103,7 +95,6 @@ impl Editor {
         let regions = if self.split { if self.use_slices { let w = (end - e.start) / self.slices.max(1) as f32; (0..self.slices.max(1)).map(|k| (e.start + k as f32 * w, e.start + (k + 1) as f32 * w)).collect() } else { super::bank::split(&src, self.thresh, self.gap, self.min_len, self.pad) } } else { vec![] };
         if self.split { for (k, (a, b)) in regions.iter().enumerate() { let r = Rect::from_x_y_ranges(t2x(*a)..=t2x(*b), rect.y_range()); p.rect_filled(r, 0.0, sound_color(k as u32 + 7).gamma_multiply(0.18)); p.rect_stroke(r, 0.0, Stroke::new(1.0, sound_color(k as u32 + 7)), egui::StrokeKind::Inside); p.text(r.left_top() + vec2(4.0, 4.0), egui::Align2::LEFT_TOP, format!("{}", k + 1), egui::FontId::proportional(11.0), Color32::WHITE); } }
         else {
-            // trim handles (bars), fade handles (squares on top)
             let hs = [(0u8, t2x(e.start), rect.min.y, "trim start"), (1, t2x(end), rect.min.y, "trim end"), (2, t2x(e.start + e.fade_in), rect.min.y + 8.0, "fade in"), (3, t2x(end - e.fade_out), rect.min.y + 8.0, "fade out")];
             p.add(egui::Shape::convex_polygon(vec![pos2(t2x(e.start), rect.max.y), pos2(t2x(e.start), rect.min.y), pos2(t2x(e.start + e.fade_in), rect.min.y)], Color32::from_black_alpha(0), Stroke::new(1.0, theme::GOLD)));
             p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::GOLD));

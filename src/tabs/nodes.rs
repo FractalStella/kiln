@@ -1,5 +1,3 @@
-//! ANIM NODES: node-graph editor (time / wave / math nodes -> UV, colour, alpha, flipbook outputs) for texture animation, with a live GPU preview
-//! (the graph is compiled to WGSL), flipbook baking and Godot shader export. Graphs are attached to shared textures (see `texgen::anim` store).
 use super::*;
 use crate::texgen::{anim::{self, Graph, Ty, ADDABLE, OUT_ID, OUT_PORTS}, animenc::{self, Format}, ui::{self, PrevOpts, Preview, SharedGpu, FlipSettings}, Lab};
 use egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
@@ -19,13 +17,11 @@ struct NodesTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, sel_tex: Option<u32>, sel_node: Option<u32>, scene: Rect, link: Option<Link>, playing: bool, speed: f32, t: f32,
     pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>, out_fps: f32,
 }
-/// Decode a mailbox "graph" payload `{texture, graph:{quick:{..}}}` (posted by Paint) into (texture id, graph built from its quick options).
 fn parse_graph_msg(payload: &str) -> Option<(u32, Graph)> {
     let v: serde_json::Value = serde_json::from_str(payload).ok()?; let id = v.get("texture")?.as_u64()? as u32;
     let q: anim::QuickOpts = serde_json::from_value(v.get("graph")?.get("quick")?.clone()).ok()?; Some((id, anim::build_quick(&q)?))
 }
 fn node_rows(g: &Graph, id: u32) -> (usize, usize, bool, usize) {
-    // (input rows, other rows, has plot, total rows)
     let n = g.node(id).unwrap(); let d = anim::ndef(n.ty);
     let bound: Vec<usize> = d.inputs.iter().filter_map(|i| if let anim::Dflt::Param(j) = i.d { Some(j) } else { None }).collect();
     let free = d.params.len() - bound.len(); let sel = (!d.sels.is_empty()) as usize; let extra = if n.ty == Ty::Out { 3 } else { 0 };
@@ -66,7 +62,6 @@ impl NodesTab {
         let mut scene = self.scene; let mut link = self.link.take(); let mut sel = self.sel_node;
         sc.show(ui, &mut scene, |ui| {
             let ptr = ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
-            // wires first
             for n in &g.nodes { let ty = n.ty; for port in 0..anim::ndef(ty).inputs.len() { if let Some(s) = n.inp[port] { if g.node(s).is_some() { wire(ui.painter(), out_pos(g, s), in_pos(g, n.id, port), Stroke::new(3.0, Color32::from_rgb(189, 178, 168))); } } } }
             if let (Some(l), Some(p)) = (&link, ptr) { wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT)); }
             let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect(); let mut remove = None; let mut connect: Option<(u32, usize, u32)> = None; let mut cut: Option<(u32, usize)> = None; let mut start: Option<u32> = None;
@@ -86,7 +81,6 @@ impl NodesTab {
                     let o = out_pos(g, id); ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, Color32::BLACK));
                     let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag()); if or.drag_started() { start = Some(id); }
                 }
-                // input rows
                 let mut row_y = y + HEAD;
                 for port in 0..n_in {
                     let idef = &d.inputs[port]; let ip = in_pos(g, id, port); let linked = g.node(id).unwrap().inp[port].is_some_and(|s| g.node(s).is_some());
@@ -102,7 +96,6 @@ impl NodesTab {
                         anim::Dflt::Const(c) => { ui.painter().text(pos2(row.right(), row_y + ROW / 2.0), egui::Align2::RIGHT_CENTER, format!("{c}"), egui::FontId::proportional(11.0), Color32::from_gray(120)); } } }
                     row_y += ROW;
                 }
-                // select + free params
                 if !d.sels.is_empty() { let mut s = g.node(id).unwrap().sel as usize; let rr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, ROW - 4.0));
                     ui.put(rr, |ui: &mut egui::Ui| egui::ComboBox::from_id_salt(("nsel", id)).selected_text(format!("{}: {}", d.sel_label, d.sels[s])).width(NODE_W - 28.0).show_ui(ui, |ui| { for (k, o) in d.sels.iter().enumerate() { if ui.selectable_value(&mut s, k, *o).clicked() { changed = true; } } }).response);
                     g.node_mut(id).unwrap().sel = s as u8; row_y += ROW; }
@@ -111,7 +104,7 @@ impl NodesTab {
                     ui.painter().text(pos2(x + 12.0, row_y + ROW / 2.0), egui::Align2::LEFT_CENTER, pd.label, egui::FontId::proportional(11.0), Color32::from_gray(190));
                     let mut v = g.node(id).unwrap().p[j]; let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0)); if ui.put(rr, crate::theme::drag_value(&mut v).speed(pd.step as f64)).changed() { g.node_mut(id).unwrap().p[j] = v; changed = true; } row_y += ROW; }
                 if plot { let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0)); ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(22, 17, 16));
-                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect(); // NaN / inf samples (e.g. division by zero) break the line instead of poisoning the range
+                    let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
                     let (mut mn, mut mx) = pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v))); if mn > mx { mn = 0.0; mx = 1.0; } if mx - mn < 1e-6 { mn -= 1.0; mx += 1.0; }
                     let mut line: Vec<Pos2> = vec![]; let st = Stroke::new(1.5, Color32::from_rgb(255, 106, 26));
                     for (i, v) in pts.iter().enumerate() { if v.is_finite() { line.push(pos2(pr.left() + i as f32 / 80.0 * pr.width(), pr.bottom() - 4.0 - (v - mn) / (mx - mn) * (pr.height() - 8.0))); } else if !line.is_empty() { ui.painter().add(egui::Shape::line(std::mem::take(&mut line), st)); } }
@@ -141,7 +134,6 @@ impl NodesTab {
 impl Tab for NodesTab {
     fn id(&self) -> &'static str { "nodes" }
     fn shell_undo(&self) -> bool { true }
-    // ---- help overlay text (QA) ----
     fn help(&self) -> &'static str { "Drag a node header - move it      Del / Backspace - delete the selected node\nDrag orange dot to green dot - connect      Click a green dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom" }
     fn title(&self) -> &'static str { "ANIM NODES" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -202,7 +194,6 @@ impl Tab for NodesTab {
         if let Some(s) = e.get("graphs.json").and_then(|b| crate::project::parse::<Saved>(b)) { anim::store_replace(s.graphs); self.sel_tex = s.selected; if let Some(f) = s.flip { self.flip = f; } self.scene = Rect::ZERO; }
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // a texture to animate, then build a graph by hand: Time -> Math(mul) -> offsets, wave -> glow
         let n = 256u32; let mut px = vec![255u8; (n * n * 4) as usize];
         for y in 0..n { for x in 0..n { let i = ((y * n + x) * 4) as usize; let c = if ((x / 32) + (y / 32)) % 2 == 0 { [220, 190, 120] } else { [60, 80, 120] }; px[i..i + 3].copy_from_slice(&c); } }
         let id = cx.shared.add_texture("checker_demo", n, n, px); self.sel_tex = Some(id);

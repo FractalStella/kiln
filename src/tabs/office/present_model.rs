@@ -1,14 +1,10 @@
-//! Present's deck model: a slide is a 1920 x 1080 canvas of objects (text boxes, shapes, pictures). Pure data and geometry, no egui, so
-//! the editor, the exporters and the tests share it. Rotation is in degrees, clockwise on screen (y grows down).
 use serde::{Deserialize, Serialize};
 
 pub const SW: f32 = 1920.0;
 pub const SH: f32 = 1080.0;
 pub type P = [f32; 2];
-/// x0, y0, x1, y1
 pub type B = [f32; 4];
 
-/// A colour: a slot of the deck theme (it follows theme changes) or a fixed RGBA.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Col { T(u8), C([u8; 4]) }
 pub const NONE: Col = Col::C([0, 0, 0, 0]);
@@ -17,7 +13,7 @@ impl Col {
     pub fn visible(self, th: &Theme) -> bool { self.rgba(th)[3] > 0 }
 }
 
-pub struct Theme { pub name: &'static str, /** background, text, quiet text, accent, second accent */ pub c: [[u8; 3]; 5], /** title font (index into FONTS) */ pub font: u8 }
+pub struct Theme { pub name: &'static str,  pub c: [[u8; 3]; 5],  pub font: u8 }
 pub const THEMES: [Theme; 6] = [
     Theme { name: "Graphite", c: [[24, 25, 28], [236, 237, 240], [120, 124, 132], [240, 108, 38], [62, 66, 74]], font: 0 },
     Theme { name: "Paper", c: [[247, 246, 242], [28, 28, 30], [150, 150, 156], [196, 84, 24], [222, 216, 206]], font: 0 },
@@ -28,7 +24,6 @@ pub const THEMES: [Theme; 6] = [
 ];
 pub const SLOTS: [&str; 5] = ["Background", "Text", "Quiet text", "Accent", "Second accent"];
 pub fn theme(i: u8) -> &'static Theme { &THEMES[(i as usize).min(THEMES.len() - 1)] }
-/// Text faces; "Theme" means the deck theme's title face.
 pub const FONTS: [&str; 4] = ["Sans", "Display", "Mono", "Theme"];
 pub fn face(font: u8, th: &Theme) -> u8 { if font >= 3 { th.font } else { font } }
 
@@ -46,20 +41,19 @@ pub const TRANSITIONS: [&str; 3] = ["None", "Fade", "Push"];
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Obj {
     pub id: u64, pub kind: Kind, pub x: f32, pub y: f32, pub w: f32, pub h: f32, pub rot: f32,
-    /** lines: the line runs bottom-left to top-right */ pub flip: bool, /** lines: start and end swapped (the arrow head points left) */ pub rev: bool,
+     pub flip: bool,  pub rev: bool,
     pub fill: Col, pub stroke: Col, pub stroke_w: f32,
     pub text: String, pub font: u8, pub size: f32, pub bold: bool, pub italic: bool, pub color: Col,
-    /** 0 left, 1 centre, 2 right */ pub align: u8, /** 0 top, 1 middle, 2 bottom */ pub valign: u8, /** 0 none, 1 bullets, 2 numbers */ pub list: u8,
-    /** picture: key into the deck's media */ pub media: String, /** objects with the same non-zero group move and select together */ pub group: u64,
-    /** build-in: index into BUILDS */ pub build: u8, /** click number the build waits for (1 = first click) */ pub step: u32,
-    /** layout placeholder: 0 none, 1 title, 2 subtitle, 3 body (shows a hint while empty) */ pub ph: u8,
+     pub align: u8,  pub valign: u8,  pub list: u8,
+     pub media: String,  pub group: u64,
+     pub build: u8,  pub step: u32,
+     pub ph: u8,
 }
 impl Default for Obj {
     fn default() -> Self { Obj { id: 0, kind: Kind::Text, x: 0.0, y: 0.0, w: 600.0, h: 120.0, rot: 0.0, flip: false, rev: false, fill: NONE, stroke: NONE, stroke_w: 4.0,
         text: String::new(), font: 0, size: 40.0, bold: false, italic: false, color: Col::T(1), align: 0, valign: 0, list: 0, media: String::new(), group: 0, build: 0, step: 0, ph: 0 } }
 }
 pub const MIN: f32 = 8.0;
-/// Local handle directions: nw, n, ne, e, se, s, sw, w.
 pub const HX: [f32; 8] = [-1.0, 0.0, 1.0, 1.0, 1.0, 0.0, -1.0, -1.0];
 pub const HY: [f32; 8] = [-1.0, -1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0];
 
@@ -71,7 +65,6 @@ impl Obj {
     }
     pub fn center(&self) -> P { [self.x + self.w / 2.0, self.y + self.h / 2.0] }
     fn rot2(&self) -> (f32, f32) { let a = self.rot.to_radians(); (a.cos(), a.sin()) }
-    /// A slide point in the object's frame: relative to its centre, unrotated.
     pub fn to_local(&self, p: P) -> P { let c = self.center(); let (co, si) = self.rot2(); let (dx, dy) = (p[0] - c[0], p[1] - c[1]); [dx * co + dy * si, -dx * si + dy * co] }
     pub fn to_world(&self, l: P) -> P { let c = self.center(); let (co, si) = self.rot2(); [c[0] + l[0] * co - l[1] * si, c[1] + l[0] * si + l[1] * co] }
     pub fn corners(&self) -> [P; 4] { let (w, h) = (self.w / 2.0, self.h / 2.0); [self.to_world([-w, -h]), self.to_world([w, -h]), self.to_world([w, h]), self.to_world([-w, h])] }
@@ -80,7 +73,6 @@ impl Obj {
         let c = self.corners(); let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
         for p in c { b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]; } b
     }
-    /// Start and end of a line or arrow.
     pub fn ends(&self) -> (P, P) {
         let (a, b) = if self.flip { ([self.x, self.y + self.h], [self.x + self.w, self.y]) } else { ([self.x, self.y], [self.x + self.w, self.y + self.h]) };
         if self.rev { (b, a) } else { (a, b) }
@@ -89,14 +81,12 @@ impl Obj {
         self.rev = a[0] > b[0]; let (a, b) = if self.rev { (b, a) } else { (a, b) }; self.flip = b[1] < a[1];
         self.x = a[0]; self.w = b[0] - a[0]; self.y = a[1].min(b[1]); self.h = (b[1] - a[1]).abs(); self.rot = 0.0;
     }
-    /// Is slide point `p` on the object (`tol` slide units of slack)?
     pub fn hit(&self, p: P, tol: f32) -> bool {
         if self.kind.is_line() { let (a, b) = self.ends(); return seg_dist(p, a, b) <= tol + self.stroke_w / 2.0; }
         let l = self.to_local(p); let (hw, hh) = (self.w / 2.0 + tol, self.h / 2.0 + tol);
         if self.kind == Kind::Ellipse { return (l[0] / hw).powi(2) + (l[1] / hh).powi(2) <= 1.0; }
         l[0].abs() <= hw && l[1].abs() <= hh
     }
-    /// Points of a triangle or star in the local frame (for drawing and export).
     pub fn polygon(&self) -> Vec<P> {
         let (hw, hh) = (self.w / 2.0, self.h / 2.0);
         match self.kind {
@@ -112,31 +102,24 @@ pub fn seg_dist(p: P, a: P, b: P) -> f32 {
     ((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt()
 }
 pub fn union(it: impl Iterator<Item = B>) -> Option<B> { it.fold(None, |acc: Option<B>, b| Some(match acc { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] })) }
-/// The topmost object under `p`.
 pub fn hit_top(objs: &[Obj], p: P, tol: f32) -> Option<usize> { objs.iter().rposition(|o| o.hit(p, tol)) }
-/// Objects touched by a marquee rectangle (Figma: touching is enough).
 pub fn marquee(objs: &[Obj], r: B) -> Vec<u64> {
     let r = [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])];
     objs.iter().filter(|o| { let b = o.aabb(); b[0] <= r[2] && b[2] >= r[0] && b[1] <= r[3] && b[3] >= r[1] }).map(|o| o.id).collect()
 }
-/// `ids` plus every object grouped with one of them.
 pub fn with_groups(objs: &[Obj], ids: &[u64]) -> Vec<u64> {
     let groups: Vec<u64> = objs.iter().filter(|o| ids.contains(&o.id) && o.group != 0).map(|o| o.group).collect();
     objs.iter().filter(|o| ids.contains(&o.id) || (o.group != 0 && groups.contains(&o.group))).map(|o| o.id).collect()
 }
 
-// ---- snapping -------------------------------------------------------------------------------------------------------------------------
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Guide { pub vertical: bool, pub at: f32 }
-/// Lines worth snapping to: the slide's edges and centre, and the edges and centres of every object not in `skip`.
 pub fn snap_targets(objs: &[Obj], skip: &[u64]) -> (Vec<f32>, Vec<f32>) {
     let (mut xs, mut ys) = (vec![0.0, SW / 2.0, SW], vec![0.0, SH / 2.0, SH]);
     for o in objs.iter().filter(|o| !skip.contains(&o.id)) { let b = o.aabb(); xs.extend([b[0], (b[0] + b[2]) / 2.0, b[2]]); ys.extend([b[1], (b[1] + b[3]) / 2.0, b[3]]); }
     (xs, ys)
 }
-/// Closest target to `v` within `th`.
 pub fn snap1(v: f32, ts: &[f32], th: f32) -> Option<f32> { ts.iter().copied().filter(|t| (t - v).abs() <= th).min_by(|a, b| (a - v).abs().total_cmp(&(b - v).abs())) }
-/// How far to shift box `b` so one of its edges or its centre lands on a target, per axis, and the guides to show.
 pub fn snap_box(b: B, xs: &[f32], ys: &[f32], th: f32) -> (f32, f32, Vec<Guide>) {
     let best = |vals: [f32; 3], ts: &[f32]| -> Option<(f32, f32)> { vals.iter().filter_map(|v| snap1(*v, ts, th).map(|t| (t - v, t))).min_by(|a, b| a.0.abs().total_cmp(&b.0.abs())) };
     let mut g = vec![]; let (mut dx, mut dy) = (0.0, 0.0);
@@ -145,9 +128,6 @@ pub fn snap_box(b: B, xs: &[f32], ys: &[f32], th: f32) -> (f32, f32, Vec<Guide>)
     (dx, dy, g)
 }
 
-// ---- direct manipulation --------------------------------------------------------------------------------------------------------------
-/// `o` resized by dragging handle `h` (see HX / HY) to slide point `p`; the opposite side stays put, also when rotated. `keep` keeps the
-/// width : height ratio on corner handles.
 pub fn resize(o: &Obj, h: usize, p: P, keep: bool) -> Obj {
     let l = o.to_local(p); let (hw, hh) = (o.w / 2.0, o.h / 2.0); let (sx, sy) = (HX[h], HY[h]);
     let span = |s: f32, half: f32, v: f32| -> (f32, f32) { if s == 0.0 { (-half, half) } else if s > 0.0 { (-half, v.max(-half + MIN)) } else { (v.min(half - MIN), half) } };
@@ -160,7 +140,6 @@ pub fn resize(o: &Obj, h: usize, p: P, keep: bool) -> Obj {
     let c = o.to_world([(x0 + x1) / 2.0, (y0 + y1) / 2.0]); let mut n = o.clone();
     n.w = x1 - x0; n.h = y1 - y0; n.x = c[0] - n.w / 2.0; n.y = c[1] - n.h / 2.0; n
 }
-/// Objects scaled from box `b0` to box `b1` (resizing a multi-selection).
 pub fn scale_all(orig: &[Obj], b0: B, b1: B) -> Vec<Obj> {
     let sx = (b1[2] - b1[0]) / (b0[2] - b0[0]).max(1e-3); let sy = (b1[3] - b1[1]) / (b0[3] - b0[1]).max(1e-3);
     let map = |p: P| [b1[0] + (p[0] - b0[0]) * sx, b1[1] + (p[1] - b0[1]) * sy];
@@ -168,8 +147,6 @@ pub fn scale_all(orig: &[Obj], b0: B, b1: B) -> Vec<Obj> {
         if o.kind.is_line() { let (a, b) = o.ends(); n.set_ends(map(a), map(b)); } else { let c = map(o.center()); n.w = (o.w * sx).max(MIN); n.h = (o.h * sy).max(MIN); n.x = c[0] - n.w / 2.0; n.y = c[1] - n.h / 2.0; }
         n }).collect()
 }
-/// Move every selected object (`how`: 0 left, 1 centre, 2 right, 3 top, 4 middle, 5 bottom) to the selection's box, or the slide when only
-/// one object is selected.
 pub fn align(objs: &mut [Obj], sel: &[u64], how: u8) {
     let to = if sel.len() < 2 { [0.0, 0.0, SW, SH] } else { match union(objs.iter().filter(|o| sel.contains(&o.id)).map(|o| o.aabb())) { Some(b) => b, None => return } };
     for o in objs.iter_mut().filter(|o| sel.contains(&o.id)) {
@@ -178,7 +155,6 @@ pub fn align(objs: &mut [Obj], sel: &[u64], how: u8) {
         o.x += d[0]; o.y += d[1];
     }
 }
-/// Equal gaps between the selected objects (3 or more), left to right or top to bottom; the outer two stay put.
 pub fn distribute(objs: &mut [Obj], sel: &[u64], vertical: bool) {
     let a = if vertical { 1 } else { 0 };
     let mut v: Vec<(usize, B)> = objs.iter().enumerate().filter(|(_, o)| sel.contains(&o.id)).map(|(i, o)| (i, o.aabb())).collect(); if v.len() < 3 { return; }
@@ -187,7 +163,6 @@ pub fn distribute(objs: &mut [Obj], sel: &[u64], vertical: bool) {
     let gap = (span - total) / (v.len() - 1) as f32; let mut at = v[0].1[a];
     for (i, b) in v { let d = at - b[a]; if a == 0 { objs[i].x += d } else { objs[i].y += d } at += b[a + 2] - b[a] + gap; }
 }
-/// Stacking order: 1 forward, -1 backward, 2 to front, -2 to back.
 pub fn reorder(objs: &mut Vec<Obj>, sel: &[u64], how: i8) {
     let n = objs.len(); let on = |o: &Obj| sel.contains(&o.id);
     match how {
@@ -196,7 +171,6 @@ pub fn reorder(objs: &mut Vec<Obj>, sel: &[u64], how: i8) {
         _ => { for i in 1..n { if on(&objs[i]) && !on(&objs[i - 1]) { objs.swap(i, i - 1); } } }
     }
 }
-/// Copies of the selected objects moved by `off`, with fresh ids (and fresh group ids, so the copy is its own group).
 pub fn duplicate(objs: &[Obj], sel: &[u64], next: &mut u64, off: f32) -> Vec<Obj> {
     let mut groups: Vec<(u64, u64)> = vec![];
     objs.iter().filter(|o| sel.contains(&o.id)).map(|o| { let mut n = o.clone(); *next += 1; n.id = *next; n.x += off; n.y += off;
@@ -205,22 +179,20 @@ pub fn duplicate(objs: &[Obj], sel: &[u64], next: &mut u64, off: f32) -> Vec<Obj
 }
 pub fn next_step(objs: &[Obj]) -> u32 { objs.iter().filter(|o| o.build > 0).map(|o| o.step).max().unwrap_or(0) + 1 }
 
-// ---- slides and deck ------------------------------------------------------------------------------------------------------------------
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct Slide {
-    pub objs: Vec<Obj>, pub notes: String, /** own background colour (None = the deck's) */ pub bg: Option<Col>, /** index into TRANSITIONS */ pub trans: u8,
-    /** Markdown of decks made before 2026-11-17 (read once, then turned into text boxes) */ #[serde(skip_serializing)] pub text: String,
+    pub objs: Vec<Obj>, pub notes: String,  pub bg: Option<Col>,  pub trans: u8,
+     #[serde(skip_serializing)] pub text: String,
     #[serde(skip_serializing)] pub layout: u8,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Deck { /** 0 = Markdown slides (old), 1 = object slides */ #[serde(default)] pub v: u32, pub slides: Vec<Slide>, pub theme: u8, /** master background colour (None = theme) */ pub bg: Option<Col>, /** master background picture (media key) */ pub bg_media: String, pub next_id: u64 }
+pub struct Deck {  #[serde(default)] pub v: u32, pub slides: Vec<Slide>, pub theme: u8,  pub bg: Option<Col>,  pub bg_media: String, pub next_id: u64 }
 impl Default for Deck { fn default() -> Self { let mut d = Deck { v: 1, slides: vec![], theme: 0, bg: None, bg_media: String::new(), next_id: 0 }; let s = d.slide_from_layout(0); d.slides.push(s); d } }
 pub const LAYOUTS: [(&str, &str); 6] = [("Title", "Big centred title and a subtitle"), ("Title and content", "Heading with a list of points"), ("Section", "Starts a new part of the talk"),
     ("Two columns", "Heading and two lists side by side"), ("Title only", "Heading, the rest is yours"), ("Blank", "Nothing on it")];
 impl Deck {
     pub fn fresh(&mut self) -> u64 { self.next_id += 1; self.next_id }
     pub fn slide_from_layout(&mut self, l: usize) -> Slide { Slide { objs: layout_objs(l, &mut self.next_id), ..Default::default() } }
-    /// Turn decks from before 2026-11-17 (one Markdown text per slide) into object slides. Idempotent.
     pub fn migrate(&mut self) {
         if self.v < 1 { for i in 0..self.slides.len() { let (t, l) = (std::mem::take(&mut self.slides[i].text), self.slides[i].layout); let objs = from_markdown(&t, l, &mut self.next_id); self.slides[i].objs = objs; self.slides[i].layout = 0; } self.v = 1; }
         let top = self.slides.iter().flat_map(|s| s.objs.iter().map(|o| o.id.max(o.group))).max().unwrap_or(0); self.next_id = self.next_id.max(top);
@@ -235,7 +207,6 @@ fn ph(id: u64, b: B, kind: u8, size: f32) -> Obj {
     let mut o = Obj::text_box(id, b, "", size); o.ph = kind;
     if kind == 1 { o.bold = true; o.font = 3; } if kind == 2 { o.color = Col::T(2); } if kind == 3 { o.list = 1; } o
 }
-/// Placeholder objects of layout `l` (see LAYOUTS).
 pub fn layout_objs(l: usize, next: &mut u64) -> Vec<Obj> {
     let mut id = || { *next += 1; *next };
     let mut v = vec![];
@@ -250,7 +221,6 @@ pub fn layout_objs(l: usize, next: &mut u64) -> Vec<Obj> {
     }
     v
 }
-/// Move the slide's placeholders to layout `l`: empty placeholders the layout has no place for go, missing ones are added.
 pub fn apply_layout(s: &mut Slide, l: usize, next: &mut u64) {
     let want = layout_objs(l, next); let mut used = vec![];
     for w in &want {
@@ -262,8 +232,6 @@ pub fn apply_layout(s: &mut Slide, l: usize, next: &mut u64) {
     for w in want.into_iter().filter(|w| w.ph == 0) { s.objs.insert(0, w); }
 }
 
-// ---- reading the old Markdown slides --------------------------------------------------------------------------------------------------
-/// (indent, 0 paragraph / 1 bullet / 2 numbered / 3 heading, number, text)
 fn md_lines(src: &str) -> Vec<(usize, u8, String, String)> {
     let mut out: Vec<(usize, u8, String, String)> = vec![]; let mut code = false; let mut para = false;
     for line in src.lines() {
@@ -280,7 +248,6 @@ fn md_lines(src: &str) -> Vec<(usize, u8, String, String)> {
     }
     out
 }
-/// One old Markdown slide as a title box and a body box (old layouts: 0 title, 1 content, 2 centred).
 pub fn from_markdown(src: &str, layout: u8, next: &mut u64) -> Vec<Obj> {
     let mut lines = md_lines(src); let title = if lines.first().is_some_and(|l| l.1 == 3) { Some(lines.remove(0).3) } else { None };
     let list = if !lines.is_empty() && lines.iter().all(|l| l.1 == 1) { 1 } else if !lines.is_empty() && lines.iter().all(|l| l.1 == 2) { 2 } else { 0 };
@@ -295,7 +262,6 @@ pub fn from_markdown(src: &str, layout: u8, next: &mut u64) -> Vec<Obj> {
     v
 }
 
-/// A line cut into runs: (text, 1 bold | 2 italic); `**` toggles bold, `*` italic (copied from the old Markdown reader, without code).
 pub fn spans(text: &str) -> Vec<(String, u8)> {
     let c: Vec<char> = text.chars().collect(); let (mut out, mut cur, mut f, mut i) = (vec![], String::new(), 0u8, 0);
     while i < c.len() {
@@ -305,7 +271,6 @@ pub fn spans(text: &str) -> Vec<(String, u8)> {
     if !cur.is_empty() || out.is_empty() { out.push((cur, f)); }
     out
 }
-/// A paragraph's indent level (leading tabs) and its text.
 pub fn indent(line: &str) -> (usize, &str) { let t = line.trim_start_matches('\t'); ((line.len() - t.len()).min(6), t) }
 
 #[cfg(test)]
@@ -315,7 +280,7 @@ mod tests {
     #[test] fn hit_tests_follow_shape_and_rotation() {
         let mut o = Obj::shape(1, Kind::Rect, [100.0, 100.0, 200.0, 50.0]);
         assert!(o.hit([110.0, 110.0], 0.0) && !o.hit([90.0, 110.0], 0.0) && o.hit([95.0, 110.0], 6.0));
-        o.rot = 90.0; assert!(o.hit([200.0, 30.0], 0.0) && !o.hit([110.0, 110.0], 0.0));   // now a tall box around (200, 125)
+        o.rot = 90.0; assert!(o.hit([200.0, 30.0], 0.0) && !o.hit([110.0, 110.0], 0.0));
         let e = Obj::shape(2, Kind::Ellipse, [0.0, 0.0, 100.0, 100.0]); assert!(e.hit([50.0, 50.0], 0.0) && !e.hit([3.0, 3.0], 0.0));
         let mut l = Obj::shape(3, Kind::Line, [0.0; 4]); l.set_ends([100.0, 100.0], [0.0, 200.0]); let (a, b) = l.ends();
         assert_eq!((a, b), ([100.0, 100.0], [0.0, 200.0])); assert!(l.hit([50.0, 150.0], 0.0) && !l.hit([50.0, 100.0], 4.0));
@@ -336,7 +301,7 @@ mod tests {
         let n = resize(&o, 4, [400.0, 300.0], false); assert!(near(n.x, 100.0) && near(n.y, 100.0) && near(n.w, 300.0) && near(n.h, 200.0));
         let n = resize(&o, 0, [150.0, 150.0], true); assert!(near(n.x + n.w, 300.0) && near(n.y + n.h, 200.0) && near(n.w / n.h, 2.0));
         let n = resize(&o, 3, [50.0, 0.0], false); assert!(near(n.w, MIN) && near(n.x, 100.0));
-        let mut r = o.clone(); r.rot = 30.0; let fixed = r.to_world([-100.0, -50.0]);   // nw corner while dragging se
+        let mut r = o.clone(); r.rot = 30.0; let fixed = r.to_world([-100.0, -50.0]);
         let n = resize(&r, 4, r.to_world([150.0, 90.0]), false); let after = n.to_world([-n.w / 2.0, -n.h / 2.0]);
         assert!(near(fixed[0], after[0]) && near(fixed[1], after[1]) && near(n.w, 250.0) && near(n.h, 140.0));
     }

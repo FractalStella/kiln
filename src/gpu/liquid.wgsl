@@ -1,9 +1,8 @@
-// Procedural viscous liquid: smooth union of tapered capsules (SDF) shaded as a glossy translucent blob. One fullscreen pass into the layer's texture.
 struct U {
   size: vec2<f32>, n: u32, p0: u32,
-  color: vec4<f32>,   // rgb, opacity
-  shade: vec4<f32>,   // gloss, edge darkening, smooth-union width, unused
-  prims: array<vec4<f32>, 768>,   // per primitive: (ax, ay, bx, by), (r0, r1, k multiplier, unused)
+  color: vec4<f32>,
+  shade: vec4<f32>,
+  prims: array<vec4<f32>, 768>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -20,7 +19,7 @@ struct U {
     let v = p - (pa + ba * h); let len = max(length(v), 1.0e-4);
     let r = mix(b.x, b.y, h); let di = len - r; let gi = v / len;
     let k = max(u.shade.z * b.z, 1.0e-3);
-    let w = clamp(0.5 + 0.5 * (di - d) / k, 0.0, 1.0);   // weight of the running minimum
+    let w = clamp(0.5 + 0.5 * (di - d) / k, 0.0, 1.0);
     let nd = mix(di, d, w) - k * w * (1.0 - w);
     g = mix(gi, g, w); rr = mix(r, rr, w); d = nd;
   }
@@ -39,8 +38,8 @@ struct U {
   let base = u.color.rgb;
   var col = base * (0.66 + 0.42 * diff);
   col = col * mix(1.0, 0.8, depth * 0.6);
-  col = col + base * 0.5 * pow(edge, 2.5) * max(g.y, 0.0);         // light refracted through the bottom edge
-  col = col * (1.0 - u.shade.y * pow(edge, 1.8));                   // dark rim
+  col = col + base * 0.5 * pow(edge, 2.5) * max(g.y, 0.0);
+  col = col * (1.0 - u.shade.y * pow(edge, 1.8));
   col = mix(col, vec3<f32>(1.0), clamp(spec + spec2, 0.0, 1.0));
   var a = u.color.w * mix(0.58, 1.0, pow(edge, 1.2));
   a = max(a, clamp(spec + spec2, 0.0, 1.0) * 0.95);

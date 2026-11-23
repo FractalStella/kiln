@@ -1,6 +1,3 @@
-//! Thumbnail atlas: one 2048x2048 GPU texture of 128px cells with LRU slot reuse. Static thumbnails are produced on rayon threads (box-filtered, composited over a
-//! checker) and uploaded into their cell; animated thumbnails are drawn straight into the cell by the GPU animation shader every frame.
-//! Only visible items ever request a cell, so cost is O(visible), independent of library size.
 use super::items::Parts;
 use crate::{gpu::Gpu, texgen::LabTex};
 use eframe::{egui, egui_wgpu, wgpu};
@@ -13,7 +10,6 @@ const PER_ROW: u32 = PAGE / CELL;
 const SLOTS: usize = (PER_ROW * PER_ROW) as usize;
 const MAX_INFLIGHT: usize = 24;
 
-/// (kind tag, id, revision)
 pub type TKey = (u8, u32, u64);
 pub enum Job { Tex { rgba: Arc<Vec<u8>>, w: u32, h: u32 }, Model(Parts), Flat([f32; 3]) }
 
@@ -33,7 +29,6 @@ impl Atlas {
     }
     pub fn pending(&self) -> usize { self.inflight }
     pub fn cached(&self) -> usize { self.map.len() }
-    /// Call once per frame: uploads finished thumbnails.
     pub fn begin_frame(&mut self) {
         self.frame += 1;
         for (slot, key, px) in self.rx.try_iter().take(48).collect::<Vec<_>>() {
@@ -62,7 +57,6 @@ impl Atlas {
         if let Some(old) = self.slots[slot].key.take() { self.map.remove(&old); }
         self.slots[slot] = Slot { key: Some(key), ready: false, used: self.frame }; self.map.insert(key, slot); Some(slot)
     }
-    /// Slot holding a finished thumbnail for `key` (refreshes its LRU stamp). Starts generating it when absent.
     pub fn get(&mut self, key: TKey, make: impl FnOnce() -> Job) -> Option<usize> {
         if let Some(&s) = self.map.get(&key) { self.slots[s].used = self.frame; return self.slots[s].ready.then_some(s); }
         if self.inflight >= MAX_INFLIGHT { return None; }
@@ -70,7 +64,6 @@ impl Atlas {
         rayon::spawn(move || { let px = match job { Job::Tex { rgba, w, h } => thumb_tex(&rgba, w, h), Job::Model(p) => thumb_model(&p), Job::Flat(c) => thumb_flat(c) }; let _ = tx.send((slot, key, px)); });
         None
     }
-    /// A cell reserved for GPU-drawn (animated) content. Returns the slot; `fresh` is true when the caller must draw it.
     pub fn live_slot(&mut self, key: TKey) -> Option<usize> {
         if let Some(&s) = self.map.get(&key) { self.slots[s].used = self.frame; return Some(s); }
         let s = self.alloc(key)?; self.slots[s].ready = true; Some(s)
@@ -78,8 +71,6 @@ impl Atlas {
     pub fn forget_all(&mut self) { self.map.clear(); for s in &mut self.slots { *s = Slot { key: None, ready: false, used: 0 }; } }
 }
 
-// ------------------------------------------------------------------------------------------------ pixel work (pure, unit-tested)
-/// Box-filter resize of straight RGBA8 (alpha-weighted). Upscaling degenerates to nearest.
 pub fn box_scale(src: &[u8], w: u32, h: u32, dw: u32, dh: u32) -> Vec<u8> {
     let (dw, dh) = (dw.max(1), dh.max(1)); let mut out = vec![0u8; (dw * dh * 4) as usize];
     for y in 0..dh {
@@ -98,7 +89,6 @@ pub fn box_scale(src: &[u8], w: u32, h: u32, dw: u32, dh: u32) -> Vec<u8> {
     out
 }
 fn checker(x: u32, y: u32) -> [u8; 3] { if ((x / 16) + (y / 16)) & 1 == 1 { [58, 50, 39] } else { [43, 37, 29] } }
-/// 128x128 opaque thumbnail: image fitted (aspect kept) over the checker backdrop.
 pub fn thumb_tex(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     let mut out = vec![255u8; (CELL * CELL * 4) as usize];
     for y in 0..CELL { for x in 0..CELL { let c = checker(x, y); let o = ((y * CELL + x) * 4) as usize; out[o..o + 3].copy_from_slice(&c); } }
@@ -116,7 +106,6 @@ pub fn thumb_flat(c: [f32; 3]) -> Vec<u8> {
     let p = [(c[0].clamp(0.0, 1.0) * 255.0) as u8, (c[1].clamp(0.0, 1.0) * 255.0) as u8, (c[2].clamp(0.0, 1.0) * 255.0) as u8, 255];
     (0..CELL * CELL).flat_map(|_| p).collect()
 }
-/// Software iso render (flat shaded, z-buffered) of a model's parts.
 pub fn thumb_model(parts: &[(Arc<crate::tabs::build::emesh::EMesh>, Mat4)]) -> Vec<u8> {
     use crate::tabs::build::emesh::v3;
     let n = CELL as usize; let mut col = vec![[38u8, 32, 26]; n * n]; let mut zb = vec![f32::NEG_INFINITY; n * n];
@@ -162,7 +151,6 @@ mod tests {
     #[test] fn box_scale_transparent_is_clear() { let o = box_scale(&vec![0u8; 64], 4, 4, 2, 2); assert!(o.iter().all(|v| *v == 0)); }
     #[test] fn thumb_is_cell_sized_and_opaque() {
         let t = thumb_tex(&vec![255u8; 300 * 100 * 4], 300, 100, ); assert_eq!(t.len(), (CELL * CELL * 4) as usize); assert!(t.chunks(4).all(|p| p[3] == 255));
-        // wide image is letterboxed: top-left corner shows the checker, centre shows white
         assert_eq!(&t[0..3], &[43, 37, 29]); let c = ((64 * CELL + 64) * 4) as usize; assert_eq!(&t[c..c + 3], &[255, 255, 255]);
     }
     #[test] fn model_thumb_draws_something() {

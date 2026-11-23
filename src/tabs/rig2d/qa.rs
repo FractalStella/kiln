@@ -1,50 +1,36 @@
-//! UX fixes from hands-on QA: the "open a file while a rig is open" choice, mode nudges with a one-click switch, the Setup / Animate badge,
-//! re-parenting a bone by clicking its new parent (R), Key all, the automatic rest key at 0 s and the weight-share cap.
 use super::*;
 use crate::theme;
 use std::time::Instant;
 
 pub struct Qa {
-    /// Weights tool: Add stops at this weight, so several bones can share one area (0.5 = half each)
     pub wp_cap: f32,
-    /// files waiting for the "add as layers / replace the rig" answer
     pub open_ask: Vec<PathBuf>,
-    /// R: the bone being re-parented; the next canvas click picks its parent
     pub reparent: Option<u32>,
-    /// first key of a channel at t > 0 also keys the rest value at 0 s (Moho-style frame 0)
     pub rest_key: bool,
     pub(super) nudge: Option<(String, Instant, Option<Mode>)>,
-    /// bones selected most recently: skinning a layer picked after them uses only these
     pub last_bones: Vec<u32>,
-    /// Animate: dragging a bone bends its chain to follow the mouse (IK); `ik_full` = up to the root bone instead of bone + parent
     pub ik: bool, pub ik_full: bool,
     pub show_names: bool,
-    /// playback speed (1 = real time)
     pub speed: f32,
     pub pose_clip: super::qol::PoseClip,
     pub(super) sync: super::sync::SyncState,
-    /// Simple mode: only the basics (bones, mesh bend, swap sets, opacity / visibility keys); remembered between runs
     pub simple: bool,
 }
 impl Default for Qa { fn default() -> Self { Self { simple: load_simple(), wp_cap: 1.0, open_ask: vec![], reparent: None, rest_key: true, nudge: None, last_bones: vec![], sync: Default::default(), ik: false, ik_full: false, show_names: false, speed: 1.0, pose_clip: vec![] } } }
 
 pub(super) fn prefs_path() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("rig2d.json")) }
-/// Rig 2D's own settings file (Simple mode, export settings).
 pub(super) fn prefs_json() -> Option<serde_json::Value> { prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()) }
 fn load_simple() -> bool { prefs_json().and_then(|v| v.get("simple").and_then(|x| x.as_bool())).unwrap_or(false) }
 
 impl Rig2d {
-    /// Switch Simple mode: tools and panels it hides are left (tool back to Select, dope sheet instead of curves) and the choice is saved.
     pub(super) fn set_simple(&mut self, on: bool) {
         self.qa.simple = on;
         if on { if !matches!(self.tool, Tool::Select | Tool::Bone | Tool::Mesh | Tool::Pivot) { self.tool = Tool::Select; } self.x.curves = false; self.dr.open = false; self.ext_ui.assets_open = false; self.sc.cam_view = false; self.dirty = true; }
         self.save_prefs();
         self.status = if on { "Simple mode: bones, mesh bend, swap sets and opacity. Click Simple again for every tool".into() } else { "Full mode: every tool and panel".into() };
     }
-    /// A message shown big on the canvas for a few seconds (and in the status bar); `switch` adds a button that changes mode.
     pub(super) fn nudge(&mut self, msg: impl Into<String>, switch: Option<Mode>) { let m = msg.into(); self.status = m.clone(); self.qa.nudge = Some((m, Instant::now(), switch)); }
 
-    /// Mode badge (bottom left of the canvas; red frame in Animate), the latest nudge, and the re-parent prompt.
     pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
         let painter = ui.painter_at(rect); let anim = self.mode == Mode::Animate; let red = Color32::from_rgb(225, 64, 52);
         painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(if anim { 3.0 } else { 2.0 }, if anim { red.gamma_multiply(0.85) } else { theme::TEAL.gamma_multiply(0.7) }), egui::StrokeKind::Inside);
@@ -72,13 +58,11 @@ impl Rig2d {
         if let Some(m) = go { self.set_mode(m); self.qa.nudge = None; } if close { self.qa.nudge = None; }
     }
 
-    /// R / "Set parent": arm click-to-reparent for the selected bone.
     pub(super) fn begin_reparent(&mut self) {
         let Sel::Bone(b) = self.sel else { self.nudge("Select a bone first, then press R and click its new parent", None); return };
         if self.mode == Mode::Animate { self.nudge("Re-parenting changes the skeleton: do it in Setup", Some(Mode::Setup)); return; }
         self.qa.reparent = Some(b);
     }
-    /// The click after R: a bone becomes the parent, empty space clears the parent. True when the click was used.
     pub(super) fn reparent_click(&mut self, origin: Pos2, p: Pos2) -> bool {
         let Some(child) = self.qa.reparent.take() else { return false };
         let np = self.hit_bone(origin, p);
@@ -87,7 +71,6 @@ impl Rig2d {
         self.sel_only(Sel::Bone(child)); true
     }
 
-    /// Key every bone and every layer that isn't skinned, at the playhead (Moho's "key the whole pose").
     pub(super) fn key_all(&mut self) {
         let Some(doc) = &self.doc else { return };
         let bones: Vec<u32> = doc.bones.iter().map(|b| b.id).collect();
@@ -99,7 +82,6 @@ impl Rig2d {
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
         self.nudge(crate::pl(format!("Keyed the whole pose at {:.2} s: {} bone(s), {} layer(s)", self.t, bones.len(), nodes.len())), None);
     }
-    /// Rest (Setup) value of a channel.
     pub(super) fn rest_val(&self, t: Target, c: Chan) -> Option<f32> {
         let d = self.doc.as_ref()?;
         Some(match t {
@@ -108,7 +90,6 @@ impl Rig2d {
         })
     }
 
-    /// Opening a file while a rig is open: ask instead of silently adding layers or replacing the rig.
     pub(super) fn ask_open(&mut self, p: PathBuf) { if !self.qa.open_ask.contains(&p) { self.qa.open_ask.push(p); } }
     pub(super) fn open_ask_dialog(&mut self, ctx: &egui::Context) {
         if self.qa.open_ask.is_empty() { return; }

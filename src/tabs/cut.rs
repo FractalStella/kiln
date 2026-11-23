@@ -1,5 +1,3 @@
-//! Cut: a video editor for trailers and cutscenes. A media bin, one video track, two audio tracks and titles; trim, split, fade,
-//! volume; a still preview under the playhead; export to MP4. Decoding and encoding are done by the `ffmpeg` program.
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect};
 use std::{collections::HashMap, sync::mpsc};
@@ -9,12 +7,9 @@ use std::{collections::HashMap, sync::mpsc};
 #[path = "cut/panels.rs"] mod panels;
 pub use model::*;
 const SIZES: [(&str, u32, u32); 4] = [("1080p", 1920, 1080), ("720p", 1280, 720), ("4K", 3840, 2160), ("Vertical", 1080, 1920)];
-/// Viewer tools (on-canvas, like the Resolve viewer's on-screen controls).
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Tool { Off, Move, Crop, Mask, Zoom, Pick }
-/// A bin item being dragged onto a clip: "fx:blur", "tr:fade", "key:chroma", "mask:ellipse", "anim:zoomin".
 #[derive(Clone)] pub struct Item(pub String);
 
-/// Ask ffprobe what a file holds.
 fn probe(path: &std::path::Path) -> Result<Media, String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); let p = path.display().to_string();
     if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp") { let (vw, vh) = image::image_dimensions(path).unwrap_or((0, 0)); return Ok(Media { path: p, dur: 5.0, video: true, audio: false, still: true, vw, vh }); }
@@ -26,17 +21,15 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
 #[derive(Clone, Copy, PartialEq)] enum Sel { None, Clip(usize), Title(usize) }
 
 type PreviewKey = (u64, i64, Option<(usize, u8)>);
-/// A drag on the viewer: what is grabbed (0 move, 1 scale, 2 rotate, 3.. crop edge, 10 mask body, 11.. mask point, 20 new shape), where it began, the values then.
 struct VDrag { kind: usize, from: egui::Pos2, xf: Xf, pts: Vec<[f32; 2]> }
 pub struct Cut { doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<PreviewKey>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, PreviewKey)>, todo: Vec<&'static str>, export_open: bool,
-    /** last preview pixels (w, h, rgba) for the key colour picker */ px: Option<(usize, usize, Vec<u8>)>, tool: Tool, insp: u8, bin_tab: u8, fx_sel: usize, mask_sel: Option<usize>, new_mask: Option<u8>, kb_start: Option<[f32; 4]>, vdrag: Option<VDrag>, draft: Vec<[f32; 2]> }
+     px: Option<(usize, usize, Vec<u8>)>, tool: Tool, insp: u8, bin_tab: u8, fx_sel: usize, mask_sel: Option<usize>, new_mask: Option<u8>, kb_start: Option<[f32; 4]>, vdrag: Option<VDrag>, draft: Vec<[f32; 2]> }
 pub fn new() -> Box<dyn Tab> { Box::new(Cut::fresh()) }
 fn name(m: &Media) -> String { std::path::Path::new(&m.path).file_name().map_or_else(|| m.path.clone(), |n| n.to_string_lossy().to_string()) }
 fn clock(t: f32) -> String { format!("{}:{:05.2}", (t / 60.0) as u32, t % 60.0) }
 impl Cut {
     fn fresh() -> Cut { Cut { doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false, px: None, tool: Tool::Off, insp: 0, bin_tab: 0, fx_sel: 0, mask_sel: None, new_mask: None, kb_start: None, vdrag: None, draft: vec![] } }
     fn add_clip(&mut self, mi: usize) { let Some(m) = self.doc.media.get(mi) else { return }; let track = if m.video { 0 } else { 1 }; let start = self.doc.clips.iter().filter(|c| c.track == track).map(|c| c.start + c.len).fold(0.0, f32::max); self.doc.clips.push(Clip { media: mi, track, start, len: m.dur, ..Clip::default() }); self.sel = Sel::Clip(self.doc.clips.len() - 1); }
-    /// Cut the selected clip in two at the playhead.
     fn split(&mut self) { let Sel::Clip(i) = self.sel else { return }; let Some(c) = self.doc.clips.get(i).cloned() else { return }; let at = self.head - c.start; if at <= 0.05 || at >= c.len - 0.05 { return; } self.doc.clips[i].len = at; let off = if c.reverse { c.off } else { c.off + at * c.speed() }; if c.reverse { self.doc.clips[i].off = c.off + (c.len - at) * c.speed(); }
         let keys = c.keys.iter().filter(|k| k.t >= at).map(|k| Key { t: k.t - at, ..k.clone() }).collect(); self.doc.clips[i].keys.retain(|k| k.t <= at); self.doc.clips[i].fout = 0.0; self.doc.clips.insert(i + 1, Clip { start: self.head, off, len: c.len - at, keys, fin: 0.0, trans: None, ..c }); self.sel = Sel::Clip(i + 1); }
     fn run(&mut self, what: &str) {
@@ -52,9 +45,7 @@ impl Cut {
             _ => {}
         }
     }
-    /// What the viewer leaves out for the selected clip while a tool needs the untouched picture.
     fn raw(&self) -> Option<(usize, u8)> { let Sel::Clip(i) = self.sel else { return None }; match self.tool { Tool::Zoom => Some((i, 1)), Tool::Pick => Some((i, 2)), _ => None } }
-    /// Render the frame under the playhead through the export graph (one ffmpeg call at a time, in the background).
     fn preview(&mut self, ctx: &egui::Context) {
         if let Some((rx, key)) = &self.job { match rx.try_recv() { Ok(png) => { let key = key.clone(); self.job = None; self.frame_for = Some(key); if let Some((w, h, px)) = png.and_then(|b| crate::project::decode_rgba(&b)) { let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px); self.px = Some((w as usize, h as usize, px)); match &mut self.frame { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => self.frame = Some(ctx.load_texture("cut_frame", img, egui::TextureOptions::LINEAR)) } } else { self.frame = None; } } Err(mpsc::TryRecvError::Empty) => { ctx.request_repaint_after(std::time::Duration::from_millis(60)); return; } Err(_) => self.job = None } }
         if self.doc.top_at(self.head).is_none() { if self.frame_for.is_some() { self.frame = None; self.frame_for = None; } return; }
@@ -64,7 +55,6 @@ impl Cut {
     }
 }
 impl Cut {
-    /// Everything about the output, behind the one Export button: size, frame rate, then Export MP4.
     fn export_sheet(&mut self, ctx: &egui::Context) {
         if !self.export_open { return; } let mut close = false; let mut go = false; let ready = self.doc.clips.iter().any(|c| c.track == 0);
         let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| { ui.set_width(400.0);
@@ -81,7 +71,6 @@ impl Cut {
         if m.should_close() || close { self.export_open = false; }
         if go { self.export_open = false; self.todo.push("export"); }
     }
-    /// Sample edit for the windowless screenshots (fake files: the preview stays black).
     fn sample(&mut self) {
         self.doc.media = vec![Media { path: "/footage/intro_flyover.mp4".into(), dur: 8.0, video: true, audio: true, still: false, ..Media::default() }, Media { path: "/footage/boss_fight.mp4".into(), dur: 12.0, video: true, audio: true, still: false, ..Media::default() }, Media { path: "/art/key_art.png".into(), dur: 5.0, video: true, audio: false, still: true, ..Media::default() }, Media { path: "/music/theme.ogg".into(), dur: 40.0, video: false, audio: true, still: false, ..Media::default() }];
         self.add_clip(0); self.add_clip(1); self.add_clip(2); self.add_clip(3); self.doc.clips[1].fx = vec![Fx::new("color"), Fx::new("vignette")]; self.doc.clips[1].trans = Some(Trans::default());
@@ -101,7 +90,6 @@ impl Tab for Cut {
         if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (l, r, home, end) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Home), i.key_pressed(egui::Key::End)));
             if l { self.head = (self.head - 1.0 / fps).max(0.0); } if r { self.head += 1.0 / fps; } if home { self.head = 0.0; } if end { self.head = self.doc.end(); } }
         self.preview(&ctx);
-        // top bar (iMovie): add media on the left, Export right-most; the format lives in the export sheet
         let mut act: Option<&'static str> = None; let mut act_r: Option<&'static str> = None;
         theme::top_bar(ui, "cut_top", |ui| {
             if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).on_hover_text("Video, audio or pictures (needs ffmpeg)").clicked() { act = Some("import"); }

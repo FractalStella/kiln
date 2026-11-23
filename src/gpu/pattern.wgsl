@@ -1,8 +1,7 @@
-// Tiled fill: a shared texture repeated over the target with scale / rotation / offset.
 struct U {
   size: vec2<f32>, tex: vec2<f32>,
-  xf: vec4<f32>,      // scale, rotation (rad), offset x, offset y (target px)
-  tint: vec4<f32>,    // rgb, opacity
+  xf: vec4<f32>,
+  tint: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var t: texture_2d<f32>;

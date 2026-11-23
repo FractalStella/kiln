@@ -1,4 +1,3 @@
-//! PATTERNS: DESIGN (pixel motif editor with symmetry, wrap-around drawing and live GPU tiling) and GENERATE (parametric seamless patterns, motif scatter, texture filters).
 use super::*;
 use crate::texgen::{anim::QuickOpts, defs::{self, FilterDef, Group}, cube::{CubeOpts, CubePreview}, ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals}, Family, Lab, LabTex};
 use serde::{Deserialize, Serialize};
@@ -9,7 +8,6 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(Pa
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)] enum Mode { Design, Generate }
 #[derive(Clone, Copy, PartialEq, Eq)] enum Tool { Pencil, Soft, Eraser, Fill, Recolor, Line, Rect, Ellipse, Stamp, Spray, Dither, Hatch, Shade, Smudge, Picker, Pattern }
-/// (tool, label, key, what it does). Letters shared with PAINT pick the same tool there (B E G I L R O S D); the others use letters PAINT leaves free.
 const TOOLS: &[(Tool, &str, char, &str)] = &[
     (Tool::Pencil, "Pencil", 'B', "Hard pixels in the primary color (right mouse: secondary)"), (Tool::Soft, "Airbrush", 'A', "Soft round brush that builds up color with a falloff - good on big cells"),
     (Tool::Eraser, "Eraser", 'E', "Makes pixels transparent"), (Tool::Smudge, "Smudge", 'U', "Drags colors along the stroke"),
@@ -23,36 +21,25 @@ const TOOL_GROUPS: &[(&str, &[Tool])] = &[("Draw", &[Tool::Pencil, Tool::Soft, T
 fn tool_info(t: Tool) -> &'static (Tool, &'static str, char, &'static str) { TOOLS.iter().find(|x| x.0 == t).unwrap_or(&TOOLS[0]) }
 const BAYER: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 const CELLS: &[u32] = &[8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048];
-/// Undo + redo snapshots together stay under this (a 2048 px cell is 16 MB per step).
 const UNDO_BYTES: usize = 256 << 20;
-/// Holding I longer than this (or picking while it is held) springs back to the previous tool on release; a quick tap selects the Picker.
 const SPRING: std::time::Duration = std::time::Duration::from_millis(250);
 #[derive(Clone, Copy)] enum Op { Set([u8; 4]), Dither([u8; 4]), Hatch([u8; 4]), Soft([u8; 4]), Shade(f32), Smudge, Pattern }
-/// (stored id, label). The index is what is saved, so keep the order.
 const SYMS: &[(&str, &str)] = &[("p1", "None"), ("mx", "Mirror left-right"), ("my", "Mirror top-bottom"), ("pmm", "Mirror both ways"), ("diag", "Mirror diagonally"), ("p4", "Rotate x4"), ("p4m", "Rotate x4 + mirror"), ("kal", "Kaleidoscope"), ("kalm", "Kaleidoscope + mirror")];
 const LAYOUTS: &[&str] = &["Straight grid", "Half-drop (columns offset)", "Brick (rows offset)"];
-/// Design-canvas layouts: (label, 0 none / 1 columns shifted down / 2 rows shifted right, shift = tile / divisor). The first three match `LAYOUTS`.
 const D_LAYOUTS: &[(&str, u8, i32)] = &[("Straight grid", 0, 1), ("Half-drop (columns 1/2)", 1, 2), ("Brick (rows 1/2)", 2, 2), ("Brick (rows 1/3)", 2, 3), ("Brick (rows 1/4)", 2, 4), ("Drop (columns 1/3)", 1, 3), ("Drop (columns 1/4)", 1, 4)];
-/// How neighbouring tiles show the one cell.
 const VARY: &[(&str, &str)] = &[("Same", "Every tile identical"), ("Mirror", "Neighbours mirrored left-right / top-bottom: edges always meet"), ("Pinwheel", "2x2 blocks turned 0 / 90 / 270 / 180 deg"),
     ("Random flips", "Each tile flipped at random (Reroll for another mix)"), ("Random turns", "Each tile turned by a random quarter turn"), ("Random flips + turns", "Both at random - breaks up visible repetition")];
-/// Largest output texture side (px).
 const MAX_OUT: i32 = 4096;
 fn gcd(a: i32, b: i32) -> i32 { if b == 0 { a } else { gcd(b, a % b) } }
-/// Display pixel (u, v) of a tile shown with transform t = (quarter turns, flip x, flip y) -> the cell pixel it shows. The same mapping draws, bakes and previews.
 fn tsrc(t: (u8, bool, bool), u: i32, v: i32, n: i32) -> Pt { let (mut u, mut v) = (u, v); if t.1 { u = n - 1 - u; } if t.2 { v = n - 1 - v; } match t.0 & 3 { 1 => (v, n - 1 - u), 2 => (n - 1 - u, n - 1 - v), 3 => (n - 1 - v, u), _ => (u, v) } }
-/// `tsrc` on continuous 0..1 coordinates (texture UVs of a tile's corners).
 fn tuv(t: (u8, bool, bool), u: f32, v: f32) -> (f32, f32) { let (mut u, mut v) = (u, v); if t.1 { u = 1.0 - u; } if t.2 { v = 1.0 - v; } match t.0 & 3 { 1 => (v, 1.0 - u), 2 => (1.0 - u, 1.0 - v), 3 => (1.0 - v, u), _ => (u, v) } }
 fn hash3(a: i32, b: i32, c: u32) -> u32 { let mut h = (a as u32).wrapping_mul(0x9E37_79B1) ^ (b as u32).wrapping_mul(0x85EB_CA77) ^ c.wrapping_mul(0xC2B2_AE3D); h ^= h >> 15; h = h.wrapping_mul(0x2C1B_3C6D); h ^= h >> 12; h }
 type Pt = (i32, i32);
-/// Dirty / bounding rectangle in cell pixels: x0, y0, x1, y1 (inclusive).
 type Bb = [i32; 4];
-/// Brush footprint entry: offset x, offset y, normalised distance from the centre (0 centre .. 1 rim), coverage.
 type Fp = (i32, i32, f32, f32);
 fn md(a: i32, n: i32) -> i32 { ((a % n) + n) % n }
 fn bb_union(a: Option<Bb>, b: Option<Bb>) -> Option<Bb> { match (a, b) { (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]), (a, None) => a, (None, b) => b } }
 
-/// The symmetry images of one cell pixel, without heap allocation (at most 24: 12-fold kaleidoscope + mirror). Duplicates are dropped.
 #[derive(Clone, Copy)] struct Pts { p: [Pt; 24], n: usize }
 impl Pts { fn push(&mut self, q: Pt) { if self.n < 24 && !self.p[..self.n].contains(&q) { self.p[self.n] = q; self.n += 1; } } fn as_slice(&self) -> &[Pt] { &self.p[..self.n] } }
 fn sym_points(mode: &str, x: i32, y: i32, s: i32, n: i32) -> Pts {
@@ -61,7 +48,6 @@ fn sym_points(mode: &str, x: i32, y: i32, s: i32, n: i32) -> Pts {
         "mx" => { for q in [(x, y), (m - x, y)] { o.push(q); } } "my" => { for q in [(x, y), (x, m - y)] { o.push(q); } } "pmm" => { for q in [(x, y), (m - x, y), (x, m - y), (m - x, m - y)] { o.push(q); } } "diag" => { for q in [(x, y), (y, x)] { o.push(q); } }
         "p4" => { for q in [(x, y), (m - y, x), (m - x, m - y), (y, m - x)] { o.push(q); } } "p4m" => { for q in [(x, y), (m - y, x), (m - x, m - y), (y, m - x), (m - x, y), (x, m - y), (y, x), (m - y, m - x)] { o.push(q); } }
         "kal" | "kalm" => { let n = n.clamp(1, 12); let c = (s - 1) as f32 / 2.0; let (dx, dy) = (x as f32 - c, y as f32 - c);
-            // rotated copies that land outside the cell are dropped (wrapping them would paint the far edge)
             let mut add = |q: Pt| if q.0 >= 0 && q.1 >= 0 && q.0 < s && q.1 < s { o.push(q); };
             for k in 0..n { let a = k as f32 * std::f32::consts::TAU / n as f32; let (co, si) = (a.cos(), a.sin()); add(((c + dx * co - dy * si).round() as i32, (c + dx * si + dy * co).round() as i32)); if mode == "kalm" { add(((c - dx * co - dy * si).round() as i32, (c - dx * si + dy * co).round() as i32)); } } }
         _ => o.push((x, y)),
@@ -87,7 +73,6 @@ fn stamp_pixels(s: usize, rot: u32, flip: bool, scale: i32) -> Vec<(i32, i32, u8
     out
 }
 fn over_px(dst: &mut [u8], di: usize, src: &[u8]) { let sa = src[3] as f32 / 255.0; let da = dst[di + 3] as f32 / 255.0; let oa = sa + da * (1.0 - sa); if oa <= 0.0 { return; } for k in 0..3 { dst[di + k] = ((src[k] as f32 * sa + dst[di + k] as f32 * da * (1.0 - sa)) / oa).round() as u8; } dst[di + 3] = (oa * 255.0).round() as u8; }
-/// Brush footprint of size `r`. Anti-aliased: round = coverage from the distance to the rim, square = per-axis overlap with the square (1 inside, fractional on the edge).
 fn make_footprint(r: i32, aa: bool, round: bool) -> Vec<Fp> {
     let lo = (r - 1) / 2; let c = (r - 1) as f32 / 2.0; let rad = (r as f32 / 2.0).max(0.5); let mut v = vec![];
     if aa && r > 1 {
@@ -100,32 +85,21 @@ fn make_footprint(r: i32, aa: bool, round: bool) -> Vec<Fp> {
 }
 
 struct Stroke { x0: i32, y0: i32, last: Pt, rgba: [u8; 4], base: Vec<u8>, shape: bool, carry: Option<[f32; 4]>, sec: bool,
-    /// Shade: pixels already shaded this stroke (one entry per cell pixel, allocated on first use)
     touched: Vec<bool>,
-    /// anti-aliased strokes: best coverage per cell pixel so far, blended over `base` (allocated on first use)
     cov: Vec<f32>,
-    /// pixels walked since the last dab (dab spacing carries across frames); bounding box of the shape drawn last frame
     since: i32, drawn: Option<Bb> }
 struct Design {
     n: u32, img: Vec<u8>, undo: Vec<(u32, Vec<u8>)>, redo: Vec<(u32, Vec<u8>)>, tool: Tool, size: i32, round: bool, filled: bool, c1: [u8; 3], c2: [u8; 3],
     stamp: usize, srot: u32, sflip: bool, sscale: i32, sym: usize, kal: i32, grid: bool, layout: u32, pal: usize, palette: Vec<[u8; 3]>,
     name: String, bake: u32, tex: Option<LabTex>, tex_id: Option<egui::TextureId>, tex_lin: Option<egui::TextureId>, stroke: Option<Stroke>, mouse: Option<Pt>, linked: Option<u32>, bake_tex: Option<LabTex>, rev: u32, baked_rev: u32, rng: u64,
-    /// cell pixels changed since the last GPU upload (only this rectangle is uploaded)
     dirty: Option<Bb>,
-    /// cached brush footprint for (size, aa, round)
     fp: Option<((i32, bool, bool), Arc<Vec<Fp>>)>,
-    /// tool to return to when a held I (momentary eyedropper) is released; started at, picked meanwhile
     spring: Option<(Tool, std::time::Instant, bool)>,
-    /// infinite canvas view: screen offset of the home tile from the canvas centre, screen pixels per cell pixel
     pan: egui::Vec2, zoom: f32, fit: bool, dens: i32, gap: i32, flow: f32, aa: bool,
-    /// tile variation (VARY), its random seed, the output area drawn on the canvas, the user's saved palettes, the palette search text
     vary: u32, seed: u32, show_out: bool, custom: Vec<(String, Vec<[u8; 3]>)>, pal_q: String, pal_name: String,
-    /// HD stamps: on, shape, size px, angle deg, mirrored, outline px; drag scatter: spacing (x size, 0 = click only), random turn (deg), size (+-) and spread (x size)
     hd: bool, hds: usize, st_size: i32, st_angle: f32, st_flip: bool, st_out: i32, st_space: f32, st_jrot: f32, st_jsize: f32, st_jpos: f32,
     st_cache: HashMap<(usize, i32, i32, bool, i32), Arc<hd::Raster>>, st_icons: Vec<egui::TextureHandle>,
-    /// pattern brush / fill: design, size of one repeat (px), line weight, painted over the secondary colour, Fill uses it
     pat: usize, pat_size: i32, pat_w: f32, pat_two: bool, fill_pat: bool,
-    /// stabilizer strength 0..1 (string length) and the lagging brush point in canvas pixels (float)
     stab: f32, stab_pt: Option<(f32, f32)>,
 }
 impl Design {
@@ -141,47 +115,36 @@ impl Design {
     fn blank(n: u32, c: [u8; 3]) -> Vec<u8> { (0..n * n).flat_map(|_| [c[0], c[1], c[2], 255]).collect() }
     fn snapshot(&self) -> (u32, Vec<u8>) { (self.n, self.img.clone()) }
     fn max_size(&self) -> i32 { 256.min(self.n as i32) }
-    /// Keep at most 60 undo steps and UNDO_BYTES across undo + redo (oldest undo first, then the furthest redo).
     fn trim_history(&mut self) {
         while self.undo.len() > 60 { self.undo.remove(0); }
         let bytes = |v: &Vec<(u32, Vec<u8>)>| v.iter().map(|u| u.1.len()).sum::<usize>();
         while bytes(&self.undo) + bytes(&self.redo) > UNDO_BYTES { if self.undo.len() > 1 { self.undo.remove(0); } else if !self.redo.is_empty() { self.redo.remove(0); } else { break; } }
     }
     fn push_undo(&mut self) { let s = self.snapshot(); self.undo.push(s); self.redo.clear(); self.trim_history(); }
-    /// The whole cell changed: upload it all (the bake follows from the upload).
     fn touch(&mut self) { self.dirty = Some([0, 0, self.n as i32 - 1, self.n as i32 - 1]); }
-    /// Pixels unchanged but the bake (layout / repeat) must be redone, which also refreshes the Animate source and the cube.
     fn rebake(&mut self) { self.rev = self.rev.wrapping_add(1); }
-    // ignored mid-stroke: the stroke holds a copy of the old pixels (and shapes redraw from it), so swapping the image under it would resurrect or corrupt pixels
     fn do_undo(&mut self) { if self.stroke.is_some() { return; } if let Some((n, d)) = self.undo.pop() { let s = self.snapshot(); self.redo.push(s); self.n = n; self.img = d; self.touch(); self.trim_history(); } }
     fn do_redo(&mut self) { if self.stroke.is_some() { return; } if let Some((n, d)) = self.redo.pop() { let s = self.snapshot(); self.undo.push(s); self.n = n; self.img = d; self.touch(); self.trim_history(); } }
-    /// Canvas pixel (any integer, the canvas is the infinite tiling) -> pixel of the cell, following the half-drop / brick layout.
     fn cell_of(&self, x: i32, y: i32) -> Pt { let (i, j, u, v) = self.locate(x, y); tsrc(self.tile_t(i, j), u, v, self.n as i32) }
-    /// Canvas pixel -> (tile column, tile row, pixel inside that tile), following the layout's row / column shift.
     fn locate(&self, x: i32, y: i32) -> (i32, i32, i32, i32) {
         let n = self.n as i32; let (dir, den) = { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; (l.1, l.2) }; let step = n / den;
         match dir { 2 => { let j = y.div_euclid(n); let xs = x - md(j, den) * step; (xs.div_euclid(n), j, md(xs, n), md(y, n)) }
             1 => { let i = x.div_euclid(n); let ys = y - md(i, den) * step; (i, ys.div_euclid(n), md(x, n), md(ys, n)) }
             _ => (x.div_euclid(n), y.div_euclid(n), md(x, n), md(y, n)) }
     }
-    /// Where tile (i, j) starts, in canvas pixels.
     fn tile_origin(&self, i: i32, j: i32) -> Pt {
         let n = self.n as i32; let (dir, den) = { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; (l.1, l.2) }; let step = n / den;
         match dir { 2 => (i * n + md(j, den) * step, j * n), 1 => (i * n, j * n + md(i, den) * step), _ => (i * n, j * n) }
     }
-    /// How tile (i, j) shows the cell: (quarter turns, flip x, flip y). Random variations repeat with the output, so the canvas shows exactly what is baked;
-    /// the home tile is never changed (it is where the guides are).
     fn tile_t(&self, i: i32, j: i32) -> (u8, bool, bool) {
         match self.vary { 1 => (0, i & 1 == 1, j & 1 == 1), 2 => ([0u8, 1, 3, 2][((i & 1) + 2 * (j & 1)) as usize], false, false),
             3..=5 => { let k = self.bake_k(); let (a, b) = (md(i, k), md(j, k)); if a == 0 && b == 0 { return (0, false, false); } let h = hash3(a, b, self.seed);
                 let r = if self.vary >= 4 { (h & 3) as u8 } else { 0 }; if self.vary == 4 { (r, false, false) } else { (r, h & 4 != 0, h & 8 != 0) } }
             _ => (0, false, false) }
     }
-    /// Tiles after which the arrangement repeats (layout shift period x variation period).
     fn period(&self) -> i32 { let l = D_LAYOUTS[(self.layout as usize).min(D_LAYOUTS.len() - 1)]; let a = if l.1 == 0 { 1 } else { l.2 }; let b = if matches!(self.vary, 1 | 2) { 2 } else { 1 }; a / gcd(a, b) * b }
     fn idx(&self, c: Pt) -> usize { ((md(c.1, self.n as i32) * self.n as i32 + md(c.0, self.n as i32)) * 4) as usize }
     fn get(&self, x: i32, y: i32) -> [u8; 4] { let i = self.idx(self.cell_of(x, y)); self.img[i..i + 4].try_into().unwrap() }
-    /// Every cell pixel a canvas pixel lands on after the symmetry group.
     fn targets(&self, x: i32, y: i32) -> Pts { let (cx, cy) = self.cell_of(x, y); sym_points(SYMS[self.sym].0, cx, cy, self.n as i32, self.kal) }
     fn mark(&mut self, t: Pt) { let n = self.n as i32; let (x, y) = (md(t.0, n), md(t.1, n)); self.dirty = bb_union(self.dirty, Some([x, y, x, y])); }
     fn write(&mut self, t: Pt, c: [u8; 4]) { let i = self.idx(t); if self.img[i..i + 4] != c { self.img[i..i + 4].copy_from_slice(&c); self.mark(t); } }
@@ -191,12 +154,8 @@ impl Design {
         if let Some((k, f)) = &self.fp { if *k == key { return f.clone(); } }
         let f = Arc::new(make_footprint(key.0, key.1, key.2)); self.fp = Some((key, f.clone())); f
     }
-    /// Dab spacing along a drag. Ops whose result does not depend on how often a pixel is hit (hard / max-coverage set, erase, dither, hatch,
-    /// once-per-stroke shade) space dabs a quarter brush apart; build-up ops (airbrush, smudge) an eighth so they keep their feel.
     fn spacing(&self) -> i32 { let s = self.size.max(1); match self.tool { Tool::Soft | Tool::Smudge => (s / 12).max(1), Tool::Spray | Tool::Stamp => 1, _ => (s / 8).max(1) } }
-    /// Anti-aliased round pencil / eraser: drawn as one smooth capsule from the last pointer position to the new one instead of separate dabs.
     fn smooth(&self) -> bool { ((matches!(self.tool, Tool::Pencil | Tool::Eraser) && self.aa) || self.tool == Tool::Pattern) && self.round && self.size > 1 }
-    /// The capsule from a to b (brush centres) with exact anti-aliased coverage; keeps the stroke's best coverage per pixel like the dabs do.
     fn segment(&mut self, a: Pt, b: Pt, c: [u8; 4], st: &mut Stroke) {
         let r = self.size.max(1); let lo = (r - 1) / 2; let cf = (r - 1) as f32 / 2.0 - lo as f32; let rad = (r as f32 / 2.0).max(0.5);
         let (ax, ay, bx, by) = (a.0 as f32 + cf, a.1 as f32 + cf, b.0 as f32 + cf, b.1 as f32 + cf); let (dx, dy) = (bx - ax, by - ay); let l2 = (dx * dx + dy * dy).max(1e-6);
@@ -206,7 +165,6 @@ impl Design {
             let cov = (rad + 0.5 - d).clamp(0.0, 1.0); if cov <= 0.0 { continue; }
             let ts = self.targets(px, py); for &tp in ts.as_slice() { if self.tool == Tool::Pattern { let (pc, m) = self.pat_color(tp, st.sec); self.set_cov(tp, pc, cov * m, st); } else { self.set_cov(tp, c, cov, st); } } } }
     }
-    /// One pixel of an anti-aliased hard stroke: blend from the pre-stroke pixel with the best coverage this stroke has given it.
     fn set_cov(&mut self, t: Pt, c: [u8; 4], cov: f32, s: &mut Stroke) {
         let i = self.idx(t); let npx = (self.n * self.n) as usize;
         if s.base.len() != self.img.len() { if cov >= 0.5 { self.write(t, c); } return; }
@@ -218,7 +176,7 @@ impl Design {
     fn put(&mut self, x: i32, y: i32, c: [u8; 4]) { self.brush(x, y, Op::Set(c), None); }
     fn brush(&mut self, x: i32, y: i32, op: Op, mut st: Option<&mut Stroke>) {
         let fp = self.footprint(); let npx = (self.n * self.n) as usize;
-        if let (Op::Smudge, Some(s)) = (op, st.as_deref_mut()) {   // pick up a little of what is under the brush
+        if let (Op::Smudge, Some(s)) = (op, st.as_deref_mut()) {
             let mut acc = [0f32; 4]; for (dx, dy, _, _) in fp.iter() { let p = self.get(x + dx, y + dy); for k in 0..4 { acc[k] += p[k] as f32; } } for a in acc.iter_mut() { *a /= fp.len().max(1) as f32; }
             let c = s.carry.get_or_insert(acc); for k in 0..4 { c[k] += (acc[k] - c[k]) * 0.3; }
         }
@@ -229,7 +187,6 @@ impl Design {
             let i = self.idx(t); let p: [u8; 4] = self.img[i..i + 4].try_into().unwrap();
             let out = match op {
                 Op::Set(c) => { match st.as_deref_mut() {
-                    // anti-aliased: keep the best coverage of this stroke and blend from the pixel as it was before the stroke
                     Some(s) if s.base.len() == self.img.len() => { if s.cov.len() != npx { s.cov = vec![0.0; npx]; } let best = &mut s.cov[i / 4]; if cov <= *best { continue } *best = cov; let mut q: [u8; 4] = s.base[i..i + 4].try_into().unwrap();
                         if c[3] == 0 { q[3] = (q[3] as f32 * (1.0 - cov)).round() as u8; q } else { over_px(&mut q, 0, &[c[0], c[1], c[2], (cov * 255.0).round() as u8]); q } }
                     _ => if cov >= 0.5 { c } else { continue } } }
@@ -248,25 +205,20 @@ impl Design {
         let t: [u8; 4] = self.img[at((x, y))..at((x, y)) + 4].try_into().unwrap(); if t == c { return; }
         let mut st = vec![(x, y)];
         while let Some(p) = st.pop() { let i = at(p); if self.img[i..i + 4] != t { continue; } self.img[i..i + 4].copy_from_slice(&c);
-            // neighbours are taken in canvas space, so across a tile edge the fill continues where the half-drop / brick neighbour really is
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { st.push(self.cell_of(p.0 + dx, p.1 + dy)); } }
     }
-    /// Pattern colour of cell pixel t: (colour, coverage). Over the secondary colour it is always opaque; alone, the gaps keep what is there.
     fn pat_color(&self, t: Pt, sec: bool) -> ([u8; 4], f32) {
         let n = self.n as i32; let k = hd::repeats(self.pat, n, self.pat_size); let pc = hd::pattern(self.pat, md(t.0, n), md(t.1, n), n, k, self.pat_w);
         let (fg, bg) = if sec { (self.c2, self.c1) } else { (self.c1, self.c2) };
         if self.pat_two { let m = |i: usize| (bg[i] as f32 + (fg[i] as f32 - bg[i] as f32) * pc).round() as u8; ([m(0), m(1), m(2), 255], 1.0) } else { ([fg[0], fg[1], fg[2], 255], pc) }
     }
-    /// Fill the connected area with the pattern.
     fn flood_pattern(&mut self, x: i32, y: i32, sec: bool) {
         let n = self.n as i32; let (x, y) = self.cell_of(x, y); let at = |p: Pt| ((p.1 * n + p.0) * 4) as usize; let t: [u8; 4] = self.img[at((x, y))..at((x, y)) + 4].try_into().unwrap();
         let mut seen = vec![false; (n * n) as usize]; let mut region = vec![]; let mut st = vec![(x, y)];
         while let Some(p) = st.pop() { let k = (p.1 * n + p.0) as usize; if seen[k] || self.img[at(p)..at(p) + 4] != t { continue; } seen[k] = true; region.push(p); for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] { st.push(self.cell_of(p.0 + dx, p.1 + dy)); } }
         for p in region { let (c, m) = self.pat_color(p, sec); let i = at(p); let mut q: [u8; 4] = self.img[i..i + 4].try_into().unwrap(); over_px(&mut q, 0, &[c[0], c[1], c[2], (m * 255.0).round() as u8]); self.write(p, q); }
     }
-    /// Blend a colour (with alpha) over every symmetry image of canvas pixel (x, y).
     fn blend_raw(&mut self, x: i32, y: i32, c: [u8; 4]) { if c[3] == 0 { return; } let ts = self.targets(x, y); for &t in ts.as_slice() { let i = self.idx(t); let mut q: [u8; 4] = self.img[i..i + 4].try_into().unwrap(); over_px(&mut q, 0, &c); self.write(t, q); } }
-    /// One HD stamp centred on (x, y): the outline (other colour) first, then the shape in `c` with its details in the other colour.
     fn stamp_hd(&mut self, x: i32, y: i32, angle: f32, scale: f32, c: [u8; 4]) {
         let size = ((self.st_size as f32 * scale).round() as i32).clamp(2, (self.n as i32).max(8)); let a = ((angle / 3.0).round() * 3.0) as i32; let key = (self.hds, size, a, self.st_flip, self.st_out);
         let r = match self.st_cache.get(&key) { Some(r) => r.clone(), None => { if self.st_cache.len() > 48 { self.st_cache.clear(); } let r = Arc::new(hd::render(self.hds, size, a as f32, self.st_flip, self.st_out)); self.st_cache.insert(key, r.clone()); r } };
@@ -274,7 +226,6 @@ impl Design {
         for &(dx, dy, cv) in &r.outline { self.blend_raw(x + dx, y + dy, [other[0], other[1], other[2], (cv * 255.0).round() as u8]); }
         for &(dx, dy, cv, dt) in &r.px { let m = |i: usize| (main[i] as f32 + (other[i] as f32 - main[i] as f32) * dt).round() as u8; self.blend_raw(x + dx, y + dy, [m(0), m(1), m(2), (cv * 255.0).round() as u8]); }
     }
-    /// A scattered stamp along a drag: random turn / size / offset from the jitter settings.
     fn scatter_stamp(&mut self, x: i32, y: i32, c: [u8; 4]) {
         let mut r = || ui::rand01(&mut self.rng) * 2.0 - 1.0; let (ra, rs, rx, ry) = (r(), r(), r(), r());
         let a = self.st_angle + ra * self.st_jrot; let sc = (1.0 + rs * self.st_jsize).max(0.1); let sp = self.st_jpos * self.st_size as f32;
@@ -295,19 +246,16 @@ impl Design {
             _ => {}
         }
     }
-    /// Put the pre-stroke pixels back inside `r` (shape previews redraw from the base each time the pointer moves).
     fn restore(&mut self, base: &[u8], r: Bb) { let n = self.n as usize; for y in r[1] as usize..=r[3] as usize { let (a, b) = ((y * n + r[0] as usize) * 4, (y * n + r[2] as usize + 1) * 4); self.img[a..b].copy_from_slice(&base[a..b]); } self.dirty = bb_union(self.dirty, Some(r)); }
     fn transform(&mut self, f: impl Fn(i32, i32, i32) -> (i32, i32)) { self.push_undo(); let n = self.n as i32; let mut o = vec![0u8; self.img.len()];
         for y in 0..n { for x in 0..n { let (sx, sy) = f(x, y, n); let a = ((md(sy, n) * n + md(sx, n)) * 4) as usize; let b = ((y * n + x) * 4) as usize; o[b..b + 4].copy_from_slice(&self.img[a..a + 4]); } } self.img = o; self.touch(); }
     fn resize(&mut self, n: u32) { self.push_undo(); let old = self.n; let mut o = vec![0u8; (n * n * 4) as usize]; for y in 0..n { for x in 0..n { let (sx, sy) = (x * old / n, y * old / n); let a = ((sy * old + sx) * 4) as usize; let b = ((y * n + x) * 4) as usize; o[b..b + 4].copy_from_slice(&self.img[a..a + 4]); } } self.zoom *= old as f32 / n as f32; self.n = n; self.img = o; self.size = self.size.min(self.max_size()); self.touch(); }
-    /// Tiles per side of the output texture: `bake` (tiles across) rounded up to a whole number of periods so it tiles seamlessly, at most MAX_OUT px.
     fn bake_k(&self) -> i32 { let n = self.n as i32; let p = self.period(); let cap = (MAX_OUT / n).max(1); let k = (self.bake as i32).max(1); let k = (k + p - 1) / p * p; if k <= cap { k } else if cap >= p { cap / p * p } else { cap } }
     fn bake_size(&self) -> u32 { self.n * self.bake_k() as u32 }
-    /// The output texture: k x k tiles placed by the layout (shifted tiles wrap around the edge) and shown by their variation.
     fn bake_image(&self) -> (u32, Vec<u8>) {
         let n = self.n as i32; let k = self.bake_k(); let sz = n * k; let mut out = vec![0u8; (sz * sz * 4) as usize]; let rb = (n * 4) as usize; let szu = sz as usize;
         for j in 0..k { for i in 0..k { let (x, y) = self.tile_origin(i, j); let t = self.tile_t(i, j); let px = md(x, sz) as usize;
-            if t == (0, false, false) {   // plain copy of each row, wrapping at the right edge
+            if t == (0, false, false) {
                 let a = ((szu - px).min(n as usize)) * 4;
                 for cy in 0..n as usize { let src = &self.img[cy * rb..(cy + 1) * rb]; let row = md(y + cy as i32, sz) as usize * szu * 4;
                     out[row + px * 4..row + px * 4 + a].copy_from_slice(&src[..a]); if a < rb { out[row..row + rb - a].copy_from_slice(&src[a..]); } }
@@ -322,7 +270,6 @@ impl Design {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct DesignState { cell: u32, sym: usize, kal: i32, grid: bool, layout: u32, c1: [u8; 3], c2: [u8; 3], palette: Vec<[u8; 3]>, name: String, bake: u32, linked: Option<u32>, stamp: usize,
-    // brush settings (absent in older saves: the current values are kept)
     tool: Option<String>, size: Option<i32>, aa: Option<bool>, round: Option<bool>, filled: Option<bool>, flow: Option<f32>, dens: Option<i32>, gap: Option<i32>, srot: Option<u32>, sflip: Option<bool>, sscale: Option<i32>, pal: Option<usize>,
     vary: Option<u32>, seed: Option<u32>, show_out: Option<bool>, custom: Vec<(String, Vec<[u8; 3]>)>,
     hd: Option<bool>, hds: Option<usize>, st: Option<(i32, f32, bool, i32, f32, f32, f32, f32)>, pat: Option<(usize, i32, f32, bool, bool)>, stab: Option<f32> }
@@ -350,12 +297,10 @@ impl PatternsTab {
         Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), mode: Mode::Design, d: Design::new(), g, thumbs: Thumbs::default(), anim_d: AnimPanel::default(), anim_g: AnimPanel::default(), sgpu: SharedGpu::default(), pv_cell: Preview::default(), pv_gen: Preview::default(), status: String::new(), rng: ui::seed_from_time(), cube: CubePreview::default(), cube_on: false, cube_o: CubeOpts::default() }
     }
     fn np(&self) -> usize { defs::PATTERNS.len() }
-    /// Upload what changed in the cell (only the dirty rectangle) and re-bake the layout texture once the pixels settle (never mid-stroke).
     fn sync_cell_tex(&mut self) {
         let d = &mut self.d;
         if d.tex.as_ref().map_or(true, |t| t.w != d.n) {
             let t = LabTex::new(&self.gpu, d.n, d.n); let mut r = self.rs.renderer.write(); for old in [d.tex_id.take(), d.tex_lin.take()].into_iter().flatten() { r.free_texture(&old); }
-            // nearest for zoomed-in pixel editing, linear when zoomed out (avoids shimmer)
             d.tex_id = Some(r.register_native_texture(&self.gpu.device, &t.view, eframe::wgpu::FilterMode::Nearest)); d.tex_lin = Some(r.register_native_texture(&self.gpu.device, &t.view, eframe::wgpu::FilterMode::Linear));
             d.tex = Some(t); d.touch();
         }
@@ -384,9 +329,6 @@ impl PatternsTab {
         }
     }
 
-    // ------------------------------------------------------------------ DESIGN
-    /// Keyboard shortcuts of the design canvas. One guard for all of them: active unless a text field has keyboard focus
-    /// (Space-pan and the wheel additionally need the pointer over the canvas, see `canvas`).
     fn design_keys(&mut self, ctx: &egui::Context) {
         use egui::Key as K;
         if ctx.text_edit_focused() { return; }
@@ -400,7 +342,6 @@ impl PatternsTab {
                 K::OpenBracket => d.size = (d.size - (d.size / 8).max(1)).max(1), K::CloseBracket => d.size = (d.size + (d.size / 8).max(1)).min(d.max_size()),
                 _ if *repeat => {}
                 K::F => d.fit = true, K::X => std::mem::swap(&mut d.c1, &mut d.c2), K::H => d.grid = !d.grid,
-                // hold I = momentary eyedropper, tap I = Picker tool
                 K::I => { if d.tool != Tool::Picker && d.spring.is_none() { d.spring = Some((d.tool, std::time::Instant::now(), false)); } d.tool = Tool::Picker; }
                 k => if let Some(t) = TOOLS.iter().find(|t| k.name().eq_ignore_ascii_case(&t.2.to_string())) { d.tool = t.0; d.spring = None; },
             }
@@ -500,7 +441,6 @@ impl PatternsTab {
             let mut cube = std::mem::take(&mut self.cube); let (rs, lab, mut o) = (self.rs.clone(), self.lab.clone(), self.cube_o); let (graph, at) = (self.anim_d.graph.clone(), self.anim_d.t);
             ui.horizontal_top(|ui| {
                 self.canvas(ui, egui::vec2(av.x - if on { cw + 12.0 } else { 0.0 }, av.y));
-                // the cube shows the baked texture, so the half-drop / brick layout is visible on it
                 if on { if let Some(t) = self.d.bake_tex.as_ref().or(self.d.tex.as_ref()) { ui.add_space(12.0); ui.vertical(|ui| { ui.add_space(((av.y - cw - 60.0) / 2.0).max(0.0)); cube.column(ui, &rs, &lab, t, graph.as_ref(), at, &mut o, cw); }); } }
             });
             self.cube = cube; self.cube_o = o;
@@ -522,12 +462,10 @@ impl PatternsTab {
         if c { self.publish_design(cx, true); ui.close(); } if u { self.publish_design(cx, false); ui.close(); }
         self.sync_cell_tex(); let nm = self.d.name.clone(); let src = self.d.bake_tex.as_ref(); anim_export(ui, &mut self.anim_d, cx, &self.lab, src, &nm);
     }
-    /// The infinite canvas: the tile repeated forever (with its half-drop / brick layout). Drawing anywhere edits the one tile.
     fn canvas(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
         use egui::{pos2, vec2, Color32, Rect};
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect);
         let d = &mut self.d; let n = d.n as i32; let nf = n as f32;
-        // one lower zoom bound for fit and wheel: a tile never gets smaller than ~6 screen px (and never below 0.05x)
         let min_z = (6.0 / nf).max(0.05);
         if d.fit { d.zoom = (rect.width().min(rect.height()) / (nf * 2.5)).clamp(min_z, 48.0); d.pan = egui::Vec2::ZERO; d.fit = false; }
         let over = resp.hovered() || resp.dragged();
@@ -540,16 +478,14 @@ impl PatternsTab {
         let panning = ui.input(|i| i.pointer.middle_down()) || space;
         if panning && resp.dragged() { d.pan += resp.drag_delta(); }
         let z = d.zoom; let origin = rect.center() + d.pan - vec2(nf * z / 2.0, nf * z / 2.0); let ts = nf * z;
-        // checker under transparency, then the tiles
         let cs = 24.0; let (c0, c1) = (Color32::from_rgb(46, 37, 34), Color32::from_rgb(56, 44, 41));
         let (gx0, gy0) = (((rect.min.x - origin.x) / cs).floor() as i32, ((rect.min.y - origin.y) / cs).floor() as i32);
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 { for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 { painter.rect_filled(Rect::from_min_size(origin + vec2(i as f32 * cs, j as f32 * cs), vec2(cs, cs)), 0.0, if (i + j) & 1 == 0 { c0 } else { c1 }); } }
         let (i0, j0) = (((rect.min.x - origin.x) / ts).floor() as i32 - 1, ((rect.min.y - origin.y) / ts).floor() as i32 - 1);
         let (i1, j1) = (((rect.max.x - origin.x) / ts).ceil() as i32, ((rect.max.y - origin.y) / ts).ceil() as i32);
-        let (i0, j0) = (i0 - 1, j0 - 1);   // shifted rows / columns reach one tile further
+        let (i0, j0) = (i0 - 1, j0 - 1);
         let tile = |i: i32, j: i32| { let o = d.tile_origin(i, j); Rect::from_min_size(origin + vec2(o.0 as f32, o.1 as f32) * z, vec2(ts, ts)) };
         if let Some(id) = if z < 1.0 { d.tex_lin } else { d.tex_id } { if ((i1 - i0 + 1) * (j1 - j0 + 1)) < 60000 {
-            // one mesh for every visible tile, each with its own UVs (mirrored / turned tiles)
             let mut mesh = egui::Mesh::with_texture(id);
             for j in j0..=j1 { for i in i0..=i1 { let r = tile(i, j); if !r.intersects(rect) { continue; } let t = d.tile_t(i, j); let b = mesh.vertices.len() as u32;
                 for (p, (u, v)) in [(r.left_top(), (0.0, 0.0)), (r.right_top(), (1.0, 0.0)), (r.right_bottom(), (1.0, 1.0)), (r.left_bottom(), (0.0, 1.0))] { let (su, sv) = tuv(t, u, v); mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: Color32::WHITE }); }
@@ -561,27 +497,22 @@ impl PatternsTab {
                 let (y0, y1) = (((rect.min.y - origin.y) / z).floor() as i32, ((rect.max.y - origin.y) / z).ceil() as i32); for y in y0..=y1 { let sy = origin.y + y as f32 * z; painter.line_segment([pos2(rect.min.x, sy), pos2(rect.max.x, sy)], st); } }
             if ts >= 24.0 { let st = egui::Stroke::new(1.0, Color32::from_white_alpha(40)); for j in j0..=j1 { for i in i0..=i1 { painter.rect_stroke(tile(i, j), 0.0, st, egui::StrokeKind::Inside); } } }
         }
-        // the home tile and its symmetry guides
         let home = tile(0, 0); let g = egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 210, 63, 150)); let s = SYMS[d.sym].0; let (mx, my) = (home.center().x, home.center().y);
         if ["mx", "pmm", "p4m"].contains(&s) { painter.line_segment([pos2(mx, home.top()), pos2(mx, home.bottom())], g); } if ["my", "pmm", "p4m"].contains(&s) { painter.line_segment([pos2(home.left(), my), pos2(home.right(), my)], g); }
         if ["diag", "p4m"].contains(&s) { painter.line_segment([home.left_top(), home.right_bottom()], g); } if s.starts_with("kal") || s.starts_with("p4") { painter.circle_stroke(home.center(), 3.0, g); }
         painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, ui::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
-        // the output texture's extent (from the home tile): what Create texture / Save PNG produce
         if d.show_out { let k = d.bake_k(); let out = Rect::from_min_size(origin, vec2((k * n) as f32 * z, (k * n) as f32 * z)); let c = Color32::from_rgb(99, 210, 255);
             painter.rect_stroke(out, 0.0, egui::Stroke::new(1.5, c), egui::StrokeKind::Outside);
             painter.text(out.left_top() + vec2(0.0, -4.0), egui::Align2::LEFT_BOTTOM, format!("output {0} x {0} px  ({1} x {1} tiles)", k * n, k), egui::FontId::proportional(11.0), c); }
-        // input (canvas pixel coordinates, unbounded)
         let cell = |p: egui::Pos2| ((((p.x - origin.x) / z).floor()) as i32, (((p.y - origin.y) / z).floor()) as i32);
         let ptr = resp.hover_pos().or(resp.interact_pointer_pos()).filter(|p| rect.contains(*p));
         let hover = ptr.map(cell); d.mouse = hover; let fpos = ptr.map(|p| ((p.x - origin.x) / z, (p.y - origin.y) / z));
-        // stabilizer: the brush trails the pointer on a string (up to 80 screen px) and only moves once the string is taut
         let stab_on = d.stab > 0.0 && d.freehand() && d.stroke.as_ref().is_some_and(|s| !s.shape);
         let draw_at = if stab_on { if let (Some(sp), Some(f)) = (d.stab_pt.as_mut(), fpos) { let len = d.stab * 80.0 / z; let (dx, dy) = (f.0 - sp.0, f.1 - sp.1); let dl = dx.hypot(dy);
                 if dl > len { let k = (dl - len) / dl; sp.0 += dx * k; sp.1 += dy * k; }
                 let (a, b) = (pos2(origin.x + sp.0 * z, origin.y + sp.1 * z), pos2(origin.x + f.0 * z, origin.y + f.1 * z)); painter.line_segment([a, b], egui::Stroke::new(1.0, Color32::from_white_alpha(120))); painter.circle_filled(a, 3.0, ui::ACCENT);
                 Some((sp.0.floor() as i32, sp.1.floor() as i32)) } else { hover } } else { hover };
         let picking = d.tool == Tool::Picker || mods.alt;
-        // picking mid-stroke ends the stroke (what was painted so far stays) instead of painting and picking at once
         if picking && d.stroke.is_some() { d.stroke = None; }
         if let (Some((hx, hy)), false) = (hover, panning) {
             if picking { let px = Rect::from_min_size(pos2(origin.x + hx as f32 * z, origin.y + hy as f32 * z), vec2(z, z)); ui::loupe(&painter, px, rect, d.c1, d.get(hx, hy)); ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
@@ -600,7 +531,6 @@ impl PatternsTab {
                 Tool::Fill => { let ts = d.targets(x, y); for &t in ts.as_slice() { d.flood(t.0, t.1, rgba); } d.touch(); }
                 Tool::Recolor => { d.recolor(x, y, rgba); d.touch(); }
                 _ => { let shape = matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse);
-                    // the pre-stroke copy is only needed to redraw shapes and to blend anti-aliased hard brushes
                     let base = if shape || (d.aa && matches!(d.tool, Tool::Pencil | Tool::Eraser)) || d.tool == Tool::Pattern { d.img.clone() } else { vec![] };
                     d.stab_pt = fpos;
                     let mut st = Stroke { x0: x, y0: y, last: (x, y), rgba, base, shape, carry: None, sec: sp, touched: vec![], cov: vec![], since: 0, drawn: None };
@@ -608,19 +538,17 @@ impl PatternsTab {
             } } }
         if (pd || sd) && self.d.stroke.is_some() { if let Some((x, y)) = draw_at { let d = &mut self.d; let mut st = d.stroke.take().unwrap(); let sp = d.spacing();
             if st.shape { if (x, y) != st.last || st.drawn.is_none() {
-                // put back only what last frame's shape covered, then redraw; the dirty rect is old + new shape
                 if let Some(r) = st.drawn.take() { d.restore(&st.base, r); if !st.cov.is_empty() { let nn = d.n as usize; for y in r[1] as usize..=r[3] as usize { st.cov[y * nn + r[0] as usize..=y * nn + r[2] as usize].fill(0.0); } } }
                 let prev = d.dirty.take(); let fill = d.filled || shift;
                 let pts = match d.tool { Tool::Line => line_pts(st.x0, st.y0, x, y), Tool::Rect => rect_pts(st.x0, st.y0, x, y, fill), _ => ellipse_pts(st.x0, st.y0, x, y, fill) };
                 let cheb = |a: Pt, b: Pt| (a.0 - b.0).abs().max((a.1 - b.1).abs()); let (c, m) = (st.rgba, pts.len()); let mut lastd: Option<Pt> = None;
                 for k in 0..m { let p = pts[k];
-                    // space dabs along runs of neighbouring points, but always dab run ends so the shape keeps its exact extent
                     let edge = k == 0 || k + 1 == m || cheb(p, pts[k - 1]) > 1 || cheb(p, pts[k + 1]) > 1;
                     if sp > 1 && !edge && lastd.is_some_and(|q| cheb(p, q) < sp) { continue; }
                     lastd = Some(p); d.apply_stroke(p.0, p.1, c, false, Some(&mut st)); }
                 st.drawn = d.dirty; d.dirty = bb_union(prev, d.dirty);
             } }
-            else if d.tool == Tool::Stamp && d.hd && d.st_space > 0.0 && (x, y) != st.last {   // scatter HD stamps along the drag
+            else if d.tool == Tool::Stamp && d.hd && d.st_space > 0.0 && (x, y) != st.last {
                 let (l, c) = (st.last, st.rgba); let gap = ((d.st_space * d.st_size as f32).round() as i32).max(1);
                 for (a, b) in line_pts(l.0, l.1, x, y).into_iter().skip(1) { st.since += 1; if st.since >= gap { st.since = 0; d.scatter_stamp(a, b, c); } } }
             else if d.tool != Tool::Stamp && (x, y) != st.last { let (l, c) = (st.last, st.rgba);
@@ -628,11 +556,9 @@ impl PatternsTab {
                 else { for (a, b) in line_pts(l.0, l.1, x, y).into_iter().skip(1) { st.since += 1; if st.since >= sp { st.since = 0; d.apply_stroke(a, b, c, false, Some(&mut st)); } } } }
             st.last = (x, y); d.stroke = Some(st); } }
         if pr || sr { let d = &mut self.d; if let Some(mut st) = d.stroke.take() {
-            // spaced dabs can stop short of where the pointer was released: finish there
             if !st.shape && st.since > 0 && d.tool != Tool::Stamp { let (l, c) = (st.last, st.rgba); d.apply_stroke(l.0, l.1, c, false, Some(&mut st)); } } }
     }
 
-    // ------------------------------------------------------------------ GENERATE
     fn generate_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.thumbs.new_frame(); let np = self.np(); let w = ui.available_width();
         if self.anim_g.target != self.g.linked { self.anim_g.set_target(self.g.linked); }
@@ -701,7 +627,6 @@ impl PatternsTab {
 
 impl Tab for PatternsTab {
     fn id(&self) -> &'static str { "patterns" }
-    // ---- help overlay text (QA) ----
     fn help(&self) -> &'static str { "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary color\nHold Alt or I - pick a color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group" }
     fn title(&self) -> &'static str { "PATTERNS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -752,45 +677,39 @@ impl Tab for PatternsTab {
             if let Some(q) = st.quick_d { self.anim_d.o = q; } if let Some(q) = st.quick_g { self.anim_g.o = q; } if let Some(f) = st.flip { self.anim_g.flip = f; }
             self.anim_d.set_target(self.d.linked); self.anim_g.set_target(self.g.linked); self.g.dirty = true;
         }
-        // the PNG decides the cell size (state.json may disagree after a hand edit); unusable or missing -> a blank cell of the saved size
         let png = e.get("design.png").and_then(|b| crate::project::decode_rgba(b)).filter(|(w, h, px)| w == h && (4..=2048).contains(w) && px.len() == (*w as usize) * (*h as usize) * 4);
         let d = &mut self.d; match png { Some((w, _, px)) => { d.n = w; d.img = px; } None => d.img = Design::blank(d.n, d.c2) }
         d.size = d.size.min(d.max_size()); d.undo.clear(); d.redo.clear(); d.stroke = None; d.spring = None; d.fit = true; d.tex = None; d.touch(); d.rebake();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
-        // design: draw with p4m symmetry + wrap, stamp, shapes
         let d = &mut self.d; d.sym = 6; d.n = 32; d.img = Design::blank(32, d.c2); d.push_undo();
         for (a, b) in line_pts(3, 2, 12, 14) { d.put(a, b, [232, 222, 196, 255]); }
         for (a, b) in ellipse_pts(5, 3, 14, 12, false) { d.put(a, b, [200, 80, 60, 255]); }
         d.tool = Tool::Stamp; d.stamp = 11; d.apply_at(22, 20, [232, 222, 196, 255], true); d.sym = 3; d.stamp = 0; d.apply_at(8, 24, [255, 210, 63, 255], true); d.sym = 6; d.touch(); d.layout = 1;
         let (n, px) = d.bake_image(); println!("design bake {n}px ({} bytes)", px.len()); self.publish_design(cx, true);
-        // generate-mode: two pattern renders + a filter chain at 2048 timed
         let t0 = std::time::Instant::now(); let big = LabTex::new(&self.gpu, 2048, 2048);
         for (i, p) in defs::PATTERNS.iter().enumerate() { let v = Vals::new(p.params, p.colors); self.lab.render_gen(Family::Pat, i as u32, 0, &v.p, &v.c, &big); } self.lab.sync();
         println!("bench: all {} patterns at 2048x2048 in {:.1} ms total", defs::PATTERNS.len(), t0.elapsed().as_secs_f32() * 1000.0);
         let t0 = std::time::Instant::now(); let b2 = run_filter(&self.lab, &defs::FILTERS[4], &Vals::new(defs::FILTERS[4].params, defs::FILTERS[4].colors), &big); self.lab.sync(); println!("bench: blur r3 at 2048x2048 {:.1} ms ({}x{})", t0.elapsed().as_secs_f32() * 1000.0, b2.w, b2.h);
         self.mode = Mode::Generate; self.g.sel = defs::PATTERNS.iter().position(|p| p.id == "hex").unwrap(); self.g.size = 512; self.g.tiles = 3; self.g.dirty = true; self.g.name = "hex".into();
         self.gen_render(cx); self.publish_gen(cx, true); self.anim_g.o.kind = "scroll".into(); self.anim_g.rebuild(); if let Some(id) = self.g.linked { self.anim_g.apply_to(id); }
-        self.cube_on = !cfg!(test); self.cube.yaw = 0.9; // the windowless test renderer cannot build the cube pipeline (one image, two samplers)
+        self.cube_on = !cfg!(test); self.cube.yaw = 0.9;
         if crate::dev_env("KILN_PAT_MODE").is_ok_and(|v| v == "design") { self.mode = Mode::Design; }
     }
 }
 
-// ------------------------------------------------------------------ palettes
 fn rgb_hsv(c: [u8; 3]) -> (f32, f32, f32) { let h: egui::ecolor::Hsva = egui::Color32::from_rgb(c[0], c[1], c[2]).into(); (h.h, h.s, h.v) }
 fn hsv_rgb(h: f32, s: f32, v: f32) -> [u8; 3] { let c: egui::Color32 = egui::ecolor::Hsva::new(h.rem_euclid(1.0), s.clamp(0.0, 1.0), v.clamp(0.0, 1.0), 1.0).into(); [c.r(), c.g(), c.b()] }
-/// `n` shades of hue h from dark to light; hue-shifted ramps lean shadows toward blue-violet and highlights toward yellow, like hand-picked pixel-art ramps.
 fn ramp(h: f32, s: f32, n: usize, shift: bool) -> Vec<[u8; 3]> {
     (0..n).map(|k| { let t = if n < 2 { 0.5 } else { k as f32 / (n - 1) as f32 };
         let hh = if shift { let toward = |target: f32, a: f32| { let d = (target - h + 0.5).rem_euclid(1.0) - 0.5; h + d * a }; if t < 0.5 { toward(0.70, (0.5 - t) * 0.35) } else { toward(0.14, (t - 0.5) * 0.35) } } else { h };
         hsv_rgb(hh, s * (1.0 - 0.35 * (t - 0.4).max(0.0) / 0.6) * if shift { 1.0 } else { 0.9 }, 0.12 + 0.86 * t) }).collect()
 }
-/// Up to 16 colours that cover the most pixels of the tile (5 bits per channel buckets, averaged).
 fn tile_palette(img: &[u8]) -> Vec<[u8; 3]> {
     let mut m: HashMap<u16, (u32, [u32; 3])> = HashMap::new();
     for p in img.chunks_exact(4) { if p[3] < 128 { continue; } let k = ((p[0] as u16 >> 3) << 10) | ((p[1] as u16 >> 3) << 5) | (p[2] as u16 >> 3); let e = m.entry(k).or_insert((0, [0; 3])); e.0 += 1; for c in 0..3 { e.1[c] += p[c] as u32; } }
     let mut v: Vec<(u32, [u8; 3])> = m.into_values().map(|(n, s)| (n, [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8])).collect(); v.sort_by(|a, b| b.0.cmp(&a.0));
-    let mut out: Vec<[u8; 3]> = vec![];   // skip near-duplicates of a colour already taken
+    let mut out: Vec<[u8; 3]> = vec![];
     for (_, c) in v { if out.iter().all(|o| (0..3).map(|i| (o[i] as i32 - c[i] as i32).abs()).sum::<i32>() > 30) { out.push(c); } if out.len() >= 16 { break; } }
     out.sort_by(|a, b| rgb_hsv(*a).2.total_cmp(&rgb_hsv(*b).2)); out
 }
@@ -799,7 +718,6 @@ fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
     for (i, c) in cols.iter().enumerate() { ui.painter().rect_filled(egui::Rect::from_min_size(egui::pos2(r.min.x + i as f32 * cw, r.min.y), egui::vec2(cw.ceil(), 14.0)), 0.0, egui::Color32::from_rgb(c[0], c[1], c[2])); }
     if resp.hovered() { ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Outside); } resp
 }
-/// Palette browser (presets with their colours, search, your saved palettes) and the "make one" menu (ramps / harmonies from the primary colour, colours of the tile).
 fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
     ui.horizontal(|ui| {
         let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
@@ -837,7 +755,6 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// For every layout x variation: the output texture is exactly what the canvas shows (cell_of), and the canvas repeats with the output's size (seamless).
     #[test] fn output_matches_canvas_and_tiles() {
         let mut d = Design::new(); let n = 12u32; d.n = n; d.img = (0..n * n).flat_map(|i| [(i % 251) as u8, (i / 7) as u8, (i * 13 % 256) as u8, 255]).collect();
         for layout in 0..D_LAYOUTS.len() as u32 { for vary in 0..VARY.len() as u32 { for bake in [1u32, 3, 5] {
@@ -848,7 +765,6 @@ mod tests {
                 assert_eq!(d.cell_of(x + s, y), (cx, cy)); assert_eq!(d.cell_of(x, y - s), (cx, cy)); } }
         } } }
     }
-    /// Every HD shape draws something sensible (neither empty nor a full square); writes a contact sheet when KILN_SHEET is set.
     #[test] fn hd_shapes_and_patterns() {
         let (cs, cols) = (72usize, 8usize); let rows = (hd::HD.len() + hd::PATS.len() + cols - 1) / cols; let mut sheet = vec![30u8; cs * cols * cs * rows * 4];
         for i in 0..hd::HD.len() { let r = hd::render(i, 64, 0.0, false, 2); let a: f32 = r.px.iter().map(|p| p.2).sum::<f32>() / (64.0 * 64.0);
@@ -863,7 +779,6 @@ mod tests {
         for p in sheet.chunks_exact_mut(4) { p[3] = 255; }
         if let Ok(f) = crate::dev_env("KILN_SHEET") { image::save_buffer(f, &sheet, (cs * cols) as u32, (cs * rows) as u32, image::ColorType::Rgba8).unwrap(); }
     }
-    /// The smooth pencil leaves no gaps along a long fast diagonal and no stray pixels outside the brush radius.
     #[test] fn smooth_pencil_is_continuous() {
         let mut d = Design::new(); d.n = 64; d.img = vec![0; 64 * 64 * 4]; d.tool = Tool::Pencil; d.aa = true; d.round = true; d.size = 6;
         let c = [255, 255, 255, 255]; let mut st = Stroke { x0: 2, y0: 2, last: (2, 2), rgba: c, base: d.img.clone(), shape: false, carry: None, sec: false, touched: vec![], cov: vec![], since: 0, drawn: None };
@@ -873,22 +788,19 @@ mod tests {
     }
 }
 
-/// White shape (grey details) on transparent, 48 px: the HD stamp buttons.
 fn shape_icon(ctx: &egui::Context, i: usize) -> egui::TextureHandle {
     let n = 48usize; let mut img = egui::ColorImage::filled([n, n], egui::Color32::TRANSPARENT); let r = hd::render(i, 44, 0.0, false, 0); let c = (n / 2) as i32;
     for (dx, dy, cv, dt) in r.px { let (x, y) = (c + dx, c + dy); if x < 0 || y < 0 || x >= n as i32 || y >= n as i32 { continue; } let g = (235.0 - 120.0 * dt) as u8; img.pixels[y as usize * n + x as usize] = egui::Color32::from_rgba_unmultiplied(g, g, g, (cv * 255.0) as u8); }
     ctx.load_texture(format!("pat_hd_{i}"), img, egui::TextureOptions::LINEAR)
 }
-/// Pattern brush / pattern fill settings, with a live swatch of the pattern.
 fn pattern_ui(ui: &mut egui::Ui, d: &mut Design) {
     egui::ComboBox::from_id_salt("pd_pat").selected_text(hd::PATS[d.pat].0).width(170.0).show_ui(ui, |ui| { for (i, p) in hd::PATS.iter().enumerate() { ui.selectable_value(&mut d.pat, i, p.0); } });
     let n = d.n as i32; ui.horizontal(|ui| { ui.label("repeat"); ui.add(crate::theme::drag_value(&mut d.pat_size).range(2..=n.max(2)).suffix(" px")); }).response.on_hover_text("Size of one repeat; it is fitted so a whole number of repeats spans the tile");
     ui.add(crate::theme::slider(&mut d.pat_w, 0.05..=0.95).text("weight")).on_hover_text("Line / dot thickness");
     ui.checkbox(&mut d.pat_two, "over the secondary color").on_hover_text("Off: the gaps keep what is already painted. On: the gaps get the secondary color");
-    // swatch: 4 repeats, primary over secondary
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(200.0), 40.0), egui::Sense::hover()); let px = 4.0; let (w, h) = ((r.width() / px) as i32, (r.height() / px) as i32);
     let k = hd::repeats(d.pat, n, d.pat_size); let rep = (n / k).max(1);
-    let sc = rep as f32 * 2.0 / h.max(1) as f32;   // two repeats over the swatch height
+    let sc = rep as f32 * 2.0 / h.max(1) as f32;
     for y in 0..h { for x in 0..w { let pc = hd::pattern(d.pat, (x as f32 * sc) as i32 % n, (y as f32 * sc) as i32 % n, n, k, d.pat_w); let m = |i: usize| (d.c2[i] as f32 + (d.c1[i] as f32 - d.c2[i] as f32) * pc) as u8;
         ui.painter().rect_filled(egui::Rect::from_min_size(egui::pos2(r.min.x + x as f32 * px, r.min.y + y as f32 * px), egui::vec2(px, px)), 0.0, egui::Color32::from_rgb(m(0), m(1), m(2))); } }
     ui::hint(ui, &format!("{k} repeats across the {n} px tile"));

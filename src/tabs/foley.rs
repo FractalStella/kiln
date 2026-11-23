@@ -1,5 +1,3 @@
-//! Foley: a library of short sounds. Import or record them, tag and rate them, trim and shape each one, find them again by name
-//! or tag, then export the chosen ones as WAV or send them to the project's sound bank (where the other modules can use them).
 use crate::{sfx::{self, Pcm}, tabs::{fd, notify, studio::{kit, rec::Recorder}, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Rect, Stroke};
 use serde::{Deserialize, Serialize};
@@ -8,19 +6,16 @@ use std::{collections::HashMap, sync::Arc};
 const CATEGORIES: [&str; 9] = ["Footsteps", "Impacts", "Cloth", "UI", "Voice", "Ambience", "Magic", "Creature", "Other"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Sound { id: u32, name: String, ext: String, tags: Vec<String>, cat: u8, rating: u8, notes: String, /** seconds kept from the start and the end */ trim: [f32; 2], gain_db: f32, fade: [f32; 2], normalise: bool, len: f32 }
+struct Sound { id: u32, name: String, ext: String, tags: Vec<String>, cat: u8, rating: u8, notes: String,  trim: [f32; 2], gain_db: f32, fade: [f32; 2], normalise: bool, len: f32 }
 impl Default for Sound { fn default() -> Self { Sound { id: 0, name: String::new(), ext: "wav".into(), tags: vec![], cat: 8, rating: 0, notes: String::new(), trim: [0.0, 0.0], gain_db: 0.0, fade: [0.0, 0.0], normalise: false, len: 0.0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Doc { sounds: Vec<Sound>, next: u32 }
-/// A sound's original file and its decoded samples.
 struct Clip { bytes: Arc<Vec<u8>>, pcm: Arc<Pcm> }
 
 pub struct Foley { doc: Doc, seen: Doc, rev: u64, clips: HashMap<u32, Clip>, sel: Option<u32>, picked: Vec<u32>, find: String, cat_f: Option<u8>, stars_f: u8, rec: Option<Recorder>, new_tag: String, drag: Option<u8>, todo: Vec<&'static str>,
-    /// list thumbnails, what is playing (for the playhead), the export sheet
     peaks: HashMap<u32, Vec<(f32, f32)>>, play_id: Option<u32>, play_tag: u64, export_open: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Foley::fresh()) }
 
-/// The sound as it will be used: trimmed, faded, with its gain (or normalised).
 fn processed(s: &Sound, p: &Pcm) -> Pcm {
     let n = p.data.len(); let r = p.rate.max(1.0); let a = ((s.trim[0] * r) as usize).min(n); let b = n.saturating_sub((s.trim[1] * r) as usize).max(a);
     let mut d: Vec<f32> = p.data[a..b].to_vec(); let len = d.len();
@@ -79,7 +74,6 @@ impl Foley {
     }
 }
 impl Foley {
-    /// Min / max peaks of a sound in `n` columns (cached: a sound's audio never changes).
     fn peaks(&mut self, id: u32, n: usize) -> Vec<(f32, f32)> {
         if let Some(p) = self.peaks.get(&id) { return p.clone(); }
         let Some(c) = self.clips.get(&id) else { return vec![] }; let d = &c.pcm.data; let len = d.len().max(1);
@@ -87,7 +81,6 @@ impl Foley {
         self.peaks.insert(id, p.clone()); p
     }
     fn playhead(&self, id: u32) -> Option<f32> { if self.play_id != Some(id) { return None; } let c = self.clips.get(&id)?; sfx::play::position(self.play_tag, c.pcm.rate) }
-    /// Top bar (Soundly / Splice): search first, then add / record; Export right-most.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let recording = self.rec.is_some(); let secs = self.rec.as_ref().map(|r| r.take_secs()); let mut act: Option<&'static str> = None; let mut act_r: Option<&'static str> = None; let n = self.chosen().len();
         theme::top_bar(ui, "foley_top", |ui| {
@@ -108,7 +101,6 @@ impl Foley {
         if let Some(r) = &self.rec { let _ = r; ui.ctx().request_repaint_after(std::time::Duration::from_millis(100)); }
         match act.or(act_r) { Some("export_sheet") => self.export_open = true, Some(t) => self.todo.push(t), None => {} }
     }
-    /// The filter row: one chip per kind (Splice-style tags) and a minimum rating.
     fn filter_row(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("foley_filters").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(10, 6))).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             let count = |c: Option<u8>| self.doc.sounds.iter().filter(|s| c.is_none_or(|c| s.cat == c)).count();
@@ -128,7 +120,6 @@ impl Foley {
                 let pk = self.peaks(id, 48); let ph = self.playhead(id); let s = &self.doc.sounds[k];
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click()); let p = ui.painter();
                 p.rect_filled(r, 6.0, if on || picked { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 });
-                // mini waveform (Soundly-style) at the left
                 let wr = Rect::from_min_size(r.min + vec2(8.0, 7.0), vec2(72.0, 32.0)); p.rect_filled(wr, 4.0, theme::INK0);
                 for (c, (lo, hi)) in pk.iter().enumerate() { let x = wr.left() + 1.0 + c as f32 * 70.0 / pk.len().max(1) as f32; p.line_segment([pos2(x, wr.center().y - hi * 14.0), pos2(x, wr.center().y - lo * 14.0 + 0.5)], Stroke::new(1.0, if on { theme::EMBER_HI } else { theme::BONE3 })); }
                 if let Some(t) = ph { let x = wr.left() + ((s.trim[0] + t) / s.len.max(1e-3)).clamp(0.0, 1.0) * wr.width(); p.line_segment([pos2(x, wr.top()), pos2(x, wr.bottom())], Stroke::new(1.0, theme::BONE)); ui.ctx().request_repaint(); }
@@ -161,7 +152,6 @@ impl Foley {
             let e = ui.add(egui::TextEdit::singleline(&mut self.new_tag).hint_text("add a tag, Enter").desired_width(120.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { let t = self.new_tag.trim().to_lowercase(); if !t.is_empty() && !s.tags.contains(&t) { s.tags.push(t); } self.new_tag.clear(); e.request_focus(); } });
         ui.horizontal(|ui| { lab(ui, "Notes"); ui.add(egui::TextEdit::multiline(&mut s.notes).desired_rows(2).desired_width(f32::INFINITY)); });
     }
-    /// Everything about getting sounds out, behind the one Export button.
     fn export_sheet(&mut self, ctx: &egui::Context) {
         if !self.export_open { return; } let n = self.chosen().len(); let shown = self.shown().len(); let mut close = false; let mut act = None;
         let m = egui::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| { ui.set_width(400.0);
@@ -200,7 +190,6 @@ impl Tab for Foley {
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
-    /// Sample library for the windowless screenshots.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let rate = 44100.0f32; let mk = |f: f32, secs: f32, noise: f32| { let n = (rate * secs) as usize; let data: Vec<f32> = (0..n).map(|i| { let t = i as f32 / rate; let env = (1.0 - t / secs).max(0.0).powf(2.0); ((t * f * std::f32::consts::TAU).sin() * (1.0 - noise) + (((i * 2654435761usize) >> 7) % 2000) as f32 / 1000.0 * noise - noise) * env * 0.8 }).collect(); sfx::bank::wav(&Pcm { data, rate }) };
         for (name, f, secs, noise, tags, stars) in [("Footstep gravel 01", 90.0, 0.4, 0.8, "gravel,outdoor", 4u8), ("Footstep gravel 02", 95.0, 0.45, 0.8, "gravel,outdoor", 3), ("Door slam heavy", 60.0, 1.2, 0.5, "wood,interior", 5), ("UI click soft", 1200.0, 0.08, 0.1, "menu", 2), ("Magic sparkle", 1800.0, 1.6, 0.2, "spell,shimmer", 4), ("Rain on roof", 300.0, 3.0, 0.95, "loop,weather", 0), ("Sword impact", 420.0, 0.7, 0.6, "metal,combat", 3)] {

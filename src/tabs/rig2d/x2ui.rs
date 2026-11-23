@@ -1,4 +1,3 @@
-//! Canvas interaction, overlay and inspector sections of the Spline bend + Portal tooling and of the Liquid source / target handles.
 use super::bend::{self, Bend, Curve, Portal};
 use super::masks::{MaskDef, MaskMode, Shape};
 use super::*;
@@ -19,7 +18,6 @@ impl Rig2d {
     }
     fn x2_hit(&self, origin: Pos2, p: Pos2) -> Option<H> {
         let near = |w: V2| (self.w2s(origin, w) - p).length() < 11.0; let wp = self.s2w(origin, p); let shift = self.multi.mods.shift;
-        // pressing on the visible pixels of a hole's own object moves the object, not the hole (Shift grabs the hole handles anyway)
         let over_obj = |b: &Bend| !shift && self.doc.as_ref().is_some_and(|d| self.pick(wp).is_some_and(|i| bend::in_subtree(d, i, b.target)));
         if let Some((id, lq)) = self.jet_here() { let pw = self.pose.as_ref()?.nodes.get(id)?.world; for i in [0, lq.path.len().saturating_sub(1)] { if let Some(q) = lq.path.get(i) { if near(apply(&pw, q[0], q[1])) { return Some(H::Liq(id, i)); } } } }
         for b in self.bends_here() {
@@ -59,7 +57,7 @@ impl Rig2d {
                 else if let Some(b) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)) { b.insertion = v; }
                 self.status = format!("Depth {:.0} px{}", v, if self.mode == Mode::Animate { " (keyed at the playhead)" } else { "" });
             }
-            H::Pt(bid, i) => if self.mode == Mode::Animate {   // ANIMATE: key the point at the playhead (the base path stays the rest shape)
+            H::Pt(bid, i) => if self.mode == Mode::Animate {
                     if self.ensure_anim().is_some() { let t = self.t; if let Some(an) = self.anim_mut() { crate::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}x"))).or_default(), t, w[0]); crate::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}y"))).or_default(), t, w[1]); } }
                     self.status = "Path point keyed at the playhead".into(); }
                 else if let Some(b) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)) { if i < b.path.len() { b.path[i] = w; } },
@@ -80,7 +78,6 @@ impl Rig2d {
         if let H::Liq(..) = h {} else { self.sync_bend_masks(); }
         bump_rev(); self.dirty = true; self.refresh_pose();
     }
-    /// Keep every portal's "hide beyond the opening" runtime mask in step with its bend.
     pub(super) fn sync_bend_masks(&mut self) {
         let Some(doc) = self.doc.as_mut() else { return };
         let mut next = doc.ext.next_mask_id();
@@ -100,7 +97,6 @@ impl Rig2d {
         while let Some(n) = st.pop() { st.extend_from_slice(d.children(n)); if let Some((_, v)) = self.layer_world.iter().find(|(i, _)| *i == n) { out.extend(v.iter().copied()); } }
         out
     }
-    /// "Bend + portal" template (or a bare bend path) from the selected object layer / group.
     pub(super) fn bend_template(&mut self, id: Id, portal: bool) {
         let verts = self.subtree_verts(id); if verts.len() < 4 { self.status = "Select a visible layer or group to bend".into(); return; }
         let (o, d, s0, s1) = bend::fit_axis(&verts); let len = (s1 - s0).max(10.0); let nrm = [-d[1], d[0]];
@@ -118,8 +114,6 @@ impl Rig2d {
         self.status = if portal { "Bend + portal created: drag the path points and the opening handles, set the Insertion depth in the inspector (key it in Animate mode)".into() } else { "Bend path created: drag its points, set the Insertion depth".into() };
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// Hole tool: the object `id` bends along an automatic path into an opening at `c` (rim through `rim`, else sized and tilted
-    /// to meet the object head-on). The object stays where it is until its tip is pushed in; everything past the rim is hidden.
     pub(super) fn make_hole(&mut self, id: Id, c: V2, rim: Option<V2>) {
         self.refresh_pose();
         let verts = self.opaque_points(id); if verts.len() < 4 { self.status = "Hole: select a visible layer or group (the thing that goes in)".into(); return; }
@@ -131,7 +125,6 @@ impl Rig2d {
         let approach = unit([c[0] - tip[0], c[1] - tip[1]]).unwrap_or(if flip { [-d[0], -d[1]] } else { d });
         let (rx, u) = match rim.and_then(|r| unit([r[0] - c[0], r[1] - c[1]]).map(|u| (dist(r, c), u))) { Some(x) => x, None => (thick * 1.2, [-approach[1], approach[0]]) };
         let mut n = [-u[1], u[0]]; if n[0] * approach[0] + n[1] * approach[1] < 0.0 { n = [-n[0], -n[1]]; }
-        // the object's axis in its own node frame, so it can be moved / animated freely afterwards
         let im = inv(&mt); let lo = apply(&im, o[0], o[1]); let ldr = { let q = apply(&im, o[0] + d[0], o[1] + d[1]); [q[0] - lo[0], q[1] - lo[1]] }; let k = ldr[0].hypot(ldr[1]).max(1e-6);
         let anchor = self.pick_stack(c).into_iter().find(|i| !bend::in_subtree(self.doc.as_ref().unwrap(), *i, id));
         let Some(doc) = self.doc.as_mut() else { return };
@@ -148,8 +141,6 @@ impl Rig2d {
         self.status = format!("Hole made.{notes} Now move / rotate / animate the object: near the hole it bends in and disappears inside. Pink handles move / size the hole (Shift-drag when they sit on the object).");
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    /// World positions of the visible pixels of a layer / group (8 px blocks of the pick mask, mapped through the current deformed mesh).
-    /// Layers are often full-canvas with transparent margins, so measuring the mesh itself would give the wrong axis and length.
     fn opaque_points(&self, id: Id) -> Vec<V2> {
         let (Some(d), Some(ps)) = (self.doc.as_ref(), self.pose.as_ref()) else { return vec![] }; let anim = if self.show_anim() { self.cur_anim() } else { None }; let t = self.pose_t();
         let (mut out, mut all) = (vec![], vec![]); let mut st = vec![id];
@@ -172,9 +163,6 @@ impl Rig2d {
         }
         if out.len() >= 4 { out } else { all }
     }
-    /// Layers that go into a hole need a mesh that hugs their visible pixels with vertices every few px across the object; a full-canvas
-    /// grid has cells far bigger than the object and its triangles fan out when it bends. Returns how many layers were re-meshed.
-    /// Layers with deform keys, drive shapes or a hand-edited mesh are left alone (re-meshing would wipe that work): returns (re-meshed, kept names).
     fn fit_hole_mesh(&mut self, target: Id, thick: f32, sharp: f32) -> (usize, Vec<String>) {
         let g = self.gpu.clone(); let Some(doc) = self.doc.as_mut() else { return (0, vec![]) }; let spacing = (thick / 2.5).clamp(4.0, 16.0); let (mut n, mut kept) = (0, vec![]);
         let mut ids = vec![]; let mut st = vec![target]; while let Some(x) = st.pop() { st.extend_from_slice(doc.children(x)); if doc.layer(x).is_some() && !doc.fx.is_effect(x) && !doc.ext.liquids.contains_key(&x) { ids.push(x); } }
@@ -184,7 +172,6 @@ impl Rig2d {
             if doc.set_contour_sharp(&g, id, 2.5, spacing, 3.0, sharp).is_ok() { n += 1; } }
         (n, kept)
     }
-    /// Give the bent layers enough grid cells along the long axis (<= 14 px per cell) so they can follow the curve smoothly.
     fn auto_subdivide(&mut self, bid: u32) {
         let g = self.gpu.clone(); let Some(doc) = self.doc.as_ref() else { return }; let Some(b) = doc.ext.bends.iter().find(|b| b.id == bid) else { return };
         let (dir, len) = (b.dir, b.object_len() * (if b.length > 0.0 { 1.0 } else { 1.0 })); let target = b.target;
@@ -201,7 +188,7 @@ impl Rig2d {
     fn key_bend(&mut self, bid: u32, what: &str, v: f32) {
         let Some(_) = self.ensure_anim() else { return }; let t = self.t; let k = bend::key(bid, what);
         if let Some(a) = self.anim_mut() { crate::rig::set_key(a.params.entry(k).or_default(), t, v); }
-        bump_rev(); self.dirty = true;   // committed by the caller once (click / drag stop), not every drag frame
+        bump_rev(); self.dirty = true;
     }
     pub(super) fn bend_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let mine = self.bends_here();
@@ -221,7 +208,6 @@ impl Rig2d {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
                 macro_rules! sa { ($ui:expr, $f:expr, $r:expr, $t:expr, $tip:expr) => {{ let r = $ui.add(crate::theme::slider(&mut $f, $r).text($t)).on_hover_text($tip); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
-                // what the hole is attached to: a layer / group, or a bone (it then moves with it)
                 if let (Some(doc), Some(pose)) = (self.doc.as_ref(), self.pose.as_ref()) { let p = b.portal.as_ref();
                     let (an, ab) = (p.and_then(|p| p.anchor), p.and_then(|p| p.anchor_bone)); let tgt = b.target;
                     let layer_name = |i: usize| doc.nodes.get(i).map_or("?".to_string(), |n| n.name.clone());
@@ -236,14 +222,12 @@ impl Rig2d {
                     ui.weak("Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
                 if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
                     conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
-                // reach is a world distance (tip -> hole gap), so its range follows the object's length on screen, not its local length
                 let ol = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)).map_or(b.object_len(), |lv| lv.len).max(b.range * 0.5).max(10.0);
                 sa!(ui, b.range, 1.0..=ol * 2.0, "reach px", "How far from the hole the tip starts bending toward it");
                 sa!(ui, b.fit, 0.0..=1.0, "fit to the hole", "How much it narrows to the hole's width as it enters");
                 if let Some(mut p) = b.portal.take() {
                     moved |= ui.checkbox(&mut p.hide, "hidden inside").changed();
                     let rx0 = p.rx; sa!(ui, p.rx, 3.0..=600.0, "hole width", "Half width of the opening (also the pink rim handle)"); if p.rx != rx0 { p.ry = (p.ry * p.rx / rx0.max(1e-3)).max(2.0); }
-                    // the surface that gives: the layer the hole was made on, or one picked here
                     let surf = p.body.or(p.anchor);
                     if surf.is_none() { let tgt = b.target; let others: Vec<(Id, String)> = self.doc.as_ref().map(|d| (0..d.nodes.len()).filter(|i| d.layer(*i).is_some() && d.is_live(*i) && !d.fx.is_effect(*i) && !bend::in_subtree(d, *i, tgt)).map(|i| (i, d.nodes[i].name.clone())).collect()).unwrap_or_default();
                         ui.horizontal(|ui| { ui.label("surface"); egui::ComboBox::from_id_salt(("holesurf", b.id)).selected_text("pick a layer").show_ui(ui, |ui| { for (i, n) in &others { if ui.selectable_label(false, n).clicked() { p.body = Some(*i); moved = true; done = true; } } }); }); }
@@ -305,7 +289,6 @@ impl Rig2d {
             bump_rev(); self.refresh_pose(); self.make_hole(tgt, c, Some(rim)); return; }
         if let Some(bid) = del { if let Some(d) = self.doc.as_mut() { if let Some(m) = d.ext.bends.iter().find(|b| b.id == bid).and_then(|b| b.mask_id) { d.ext.masks.retain(|x| x.id != m); } d.ext.bends.retain(|b| b.id != bid); } self.ext_ui.x2.sel_bend = None; bump_rev(); self.dirty = true; self.commit(); }
     }
-    /// Floating bar of the common actions just above the selected layer / group on the canvas, so they are where you are looking.
     pub(super) fn action_bar(&mut self, ui: &egui::Ui, origin: Pos2, view: Rect) {
         let Sel::Node(id) = self.sel else { return }; if self.sel_count() > 1 || self.sc.cam_view { return; }
         let Some(doc) = &self.doc else { return }; if id >= doc.nodes.len() || doc.fx.is_effect(id) { return; }
@@ -346,12 +329,10 @@ impl Rig2d {
                 painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE)); painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let into = s([lv.c[0] + lv.n[0] * p.rx.max(18.0), lv.c[1] + lv.n[1] * p.rx.max(18.0)]); painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
                 for q in [lv.c, [lv.c[0] + u[0] * p.rx, lv.c[1] + u[1] * p.rx]] { painter.circle_filled(s(q), 5.5, pc); painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK)); }
-                // reach: a dashed line from the tip to the hole that brightens as it is attracted
                 let (t0, t1) = (s(lv.tip), s(lv.c)); let a = (60.0 + 195.0 * lv.w) as u8; painter.extend(egui::Shape::dashed_line(&[t0, t1], Stroke::new(1.0 + lv.w * 1.5, Color32::from_rgba_unmultiplied(255, 214, 120, a)), 6.0, 4.0));
                 painter.circle_stroke(t0, 6.0, Stroke::new(1.5, Color32::from_rgb(255, 214, 120)));
                 let label = if lv.w <= 0.0 { "out of reach".to_string() } else if Bend::depth(&lv) > 0.0 { format!("{:.0} px in", Bend::depth(&lv)) } else { format!("{:.0}%", lv.w * 100.0) };
                 painter.text(t1 + vec2(p.rx * self.zoom + 8.0, -8.0), egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(11.5), pc);
-                // what it is attached to: a dotted link to the bone / layer origin and its name
                 let (link, nm) = match (p.anchor_bone, p.anchor) { (Some(bn), _) => (self.bone_ends(bn).map(|(h, t, _)| [(h[0] + t[0]) / 2.0, (h[1] + t[1]) / 2.0]), self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == bn)).map(|x| format!("on bone {}", x.name))),
                     (None, Some(an)) => (self.pose.as_ref().and_then(|ps| ps.nodes.get(an)).map(|n| [n.world[4], n.world[5]]), self.doc.as_ref().and_then(|d| d.nodes.get(an)).map(|n| format!("on layer {}", n.name))), _ => (None, Some("not attached".to_string())) };
                 if let Some(l) = link { painter.extend(egui::Shape::dashed_line(&[t1, s(l)], Stroke::new(1.2, pc.gamma_multiply(0.7)), 3.0, 4.0)); painter.circle_filled(s(l), 3.5, pc); }
@@ -363,7 +344,6 @@ impl Rig2d {
             if let Some(p) = &b.portal { let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48); let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
                 painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE)); painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let (sn, c) = p.rot.to_radians().sin_cos(); for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] { painter.circle_filled(s(q), 5.5, pc); painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK)); } }
-            // the push handle: the object's tip, with an arrow showing which way "in" is
             let (tp, tg) = curve.at(st.insertion); let tip = s(tp); let dir = (s([tp[0] + tg[0], tp[1] + tg[1]]) - tip).normalized(); let glow = Color32::from_rgb(255, 214, 120);
             painter.circle_filled(tip, 9.0, Color32::from_rgba_unmultiplied(255, 200, 90, 70)); painter.circle_stroke(tip, 7.0, Stroke::new(2.0, glow));
             let ah = tip + dir * 22.0; painter.line_segment([tip + dir * 8.0, ah], Stroke::new(2.0, glow)); let side = vec2(-dir.y, dir.x);
