@@ -142,6 +142,11 @@ impl Engine {
             if replace_all { for p in positions.iter().rev() { splice(&mut f.text, *p, *p + nl, &fb.repl); } }
         } }
         if close_find { f.find = None; }
+        if code && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path)))) {
+            let (l, c) = line_col(&f.text, f.cursor); let key = egui::Id::new(("sig", &f.path)); let h = hash_of(&f.text) ^ (f.cursor as u64).wrapping_mul(0x9E37);
+            let cached: Option<(u64, Option<ide::Sig2>)> = ctx.data(|d| d.get_temp(key)); let sig = match cached { Some((hh, s)) if hh == h => s, _ => { let s = ide::signature(&f.text, style, l, c, &self.db); ctx.data_mut(|d| d.insert_temp(key, (h, s.clone()))); s } };
+            if let Some(sg) = sig { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 0.0; ui.label(egui::RichText::new(format!("{}(", sg.name)).monospace().size(12.0).color(theme::BONE2)); for (i, p) in sg.params.iter().enumerate() { if i > 0 { ui.label(egui::RichText::new(", ").monospace().size(12.0).color(theme::BONE3)); } ui.label(egui::RichText::new(p).monospace().size(12.0).strong().color(if i == sg.active { theme::EMBER_HI } else { theme::BONE3 })); } ui.label(egui::RichText::new(format!("){}", if sg.ret.is_empty() { String::new() } else { format!(" -> {}", sg.ret) })).monospace().size(12.0).color(theme::BONE2)); }); }
+        }
         // editor
         let id = egui::Id::new(("ide_edit", &f.path)); let focused = ctx.memory(|m| m.has_focus(id));
         if focused { self.editor_keys(&ctx, f, id, style, code, acts); }

@@ -20,3 +20,8 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Frames: add an AnimatedSprite2D, pick a sheet + columns/rows, Make animation, Play
 - [ ] Audio: add a bus, slide volume, add an effect, Save layout
 - [ ] Inspector: NodePath picker (⌖) and resource file picker (…) on a property that takes them
+
+## R12 (part 1)
+- [ ] Type errors show in Problems for a .gd/.kn file (`var x: int = "a"`)
+- [ ] Typing inside `foo(` shows the parameter line above the editor
+- [ ] `kiln-rs --lsp` works from another editor (VS Code generic LSP client)

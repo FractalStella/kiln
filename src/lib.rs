@@ -8,6 +8,7 @@ pub mod home;
 pub mod tabs;
 pub mod ember;
 pub mod server;
+pub mod lsp;
 pub mod theme;
 pub mod texgen;
 pub mod export;

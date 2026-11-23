@@ -149,6 +149,7 @@ pub fn lint(src: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> {
         } }
     }
     visit(&script.items, &mut l); let _ = l;
+    out.extend(super::types::check(&script, style, &syms, db));
     out.sort_by_key(|d| (d.line, d.col)); out
 }
 fn returns(b: &[Stmt]) -> bool { match b.iter().rev().find(|s| !matches!(s.kind, SK::Comment(_) | SK::Blank)).map(|s| &s.kind) { Some(SK::Return(_)) => true, Some(SK::If(arms, Some(e))) => arms.iter().all(|(_, b)| returns(b)) && returns(e), Some(SK::Match(_, arms)) => arms.iter().any(|(p, _)| p.iter().any(|x| matches!(x, Expr::Wildcard))) && arms.iter().all(|(_, b)| returns(b)), Some(SK::While(Expr::Bool(true), _)) => true, Some(SK::Expr(Expr::Call(c, _))) => matches!(&**c, Expr::Ident(n, _) if n == "push_error") && false, _ => false } }
@@ -203,6 +204,22 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
 fn subseq(p: &str, s: &str) -> bool { let mut it = s.chars(); p.chars().all(|c| it.any(|x| x == c)) }
 
 // ---------------- hover, definition, references, rename (token based)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sig2 { pub name: String, pub params: Vec<String>, pub ret: String, pub active: usize, pub owner: String }
+
+pub fn signature(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<Sig2> {
+    let l = src.lines().nth(line)?; let cs: Vec<char> = l.chars().collect(); let mut i = col.min(cs.len()); let mut depth = 0i32; let mut commas = 0usize; let mut open = None;
+    while i > 0 { i -= 1; match cs[i] { ')' | ']' | '}' => depth += 1, '(' | '[' | '{' => { if depth == 0 { if cs[i] == '(' { open = Some(i); break; } return None; } depth -= 1; } ',' if depth == 0 => commas += 1, '"' | '\'' => return None, _ => {} } }
+    let open = open?; let (start, name) = word_back(l, open); if name.is_empty() || KEYWORDS_GD.contains(&name.as_str()) { return None; }
+    let sn = base_name(style, &name); let after_dot = start > 0 && cs[start - 1] == '.';
+    let (mut script, _) = parse_lenient(src, style); if style == Style::Cs { names::cs_to_gd(&mut script); } let syms = symbols(&script);
+    if !after_dot { for it in &script.items { if let Item::Func(f) = it { if f.name == sn || f.name == name { return Some(Sig2 { name: f.name.clone(), params: f.params.iter().map(|p| match (&p.ty, &p.default) { (Some(t), _) if t != ":=" => format!("{}: {}", p.name, t), _ => p.name.clone() }).collect(), ret: f.ret.clone().unwrap_or_default(), active: commas, owner: String::new() }); } } } }
+    let class = if after_dot { let scope = Scope { syms: &syms, locals: locals_at(&script, line as u32), db, style }; let recv = receiver(l, start - 1); parse::P::new_expr(&recv, style).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string()) } else { Some(syms.extends.clone()) };
+    if let Some(c) = class { if let Some((cl, m)) = db.method(&c, &sn) { return Some(Sig2 { name: m.n.clone(), params: m.args.clone(), ret: m.r.clone(), active: commas, owner: cl }); } }
+    if !after_dot { if let Some((n, sig)) = BUILTIN_FUNCS.iter().find(|f| f.0 == name) { let inner = sig.split_once('(').map(|x| x.1).and_then(|x| x.rsplit_once(')')).map(|x| x.0).unwrap_or(""); return Some(Sig2 { name: n.to_string(), params: inner.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(), ret: sig.split("->").nth(1).map(|x| x.trim().to_string()).unwrap_or_default(), active: commas, owner: String::new() }); } }
+    None
+}
+
 pub fn word_at(src: &str, line: usize, col: usize) -> Option<(String, usize, usize)> { let l = src.lines().nth(line)?; let cs: Vec<char> = l.chars().collect(); let mut a = col.min(cs.len()); let mut b = a; while a > 0 && (cs[a - 1].is_alphanumeric() || cs[a - 1] == '_') { a -= 1; } while b < cs.len() && (cs[b].is_alphanumeric() || cs[b] == '_') { b += 1; } if a == b { None } else { Some((cs[a..b].iter().collect(), a, b)) } }
 
 pub fn hover(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<String> {
@@ -234,4 +251,15 @@ pub fn definition(src: &str, style: Style, line: usize, col: usize) -> Option<(u
     let (cl, cn) = (line as u32, col as u32); let _ = cn;
     if let Some(r) = function_range(src, style, cl) { let toks = tokens_of(src, style); for (i, t) in toks.iter().enumerate() { if t.line < r.0 || t.line > r.1 { continue; } if let T::Id(n) = &t.t { if n == &w && i > 0 && matches!(&toks[i - 1].t, T::Id(k) if k == "var" || k == "const") { return Some((t.line, t.col)); } if n == &w && t.line == r.0 { return Some((t.line, t.col)); } } } let toks2 = tokens_of(src, style); for (i, t) in toks2.iter().enumerate() { if t.line > r.0 && t.line <= r.1 { if let (T::Id(n), true) = (&t.t, i > 0) { if n == &w && matches!(&toks2[i - 1].t, T::Id(k) if k == "for") { return Some((t.line, t.col)); } } } } }
     syms.members.iter().find(|m| m.name == w || base_name(style, &m.name) == sw).map(|m| (m.line, m.col))
+}
+
+#[cfg(test)]
+mod sig_tests {
+    use super::*;
+    #[test] fn signature_for_project_and_builtin_calls() {
+        let src = "extends Node\nfunc add(a: int, b: float = 1.0) -> float:\n\treturn a + b\nfunc _ready():\n\tvar x = add(1, \n\tpass\n\nfunc g():\n\tprint(len(\"a\"), 2)\n"; let db = Db::new();
+        let s = signature(src, Style::Gd, 4, 16, &db).unwrap(); assert_eq!(s.name, "add"); assert_eq!(s.params, vec!["a: int", "b: float"]); assert_eq!(s.active, 1); assert_eq!(s.ret, "float");
+        let s0 = signature(src, Style::Gd, 4, 13, &db).unwrap(); assert_eq!(s0.active, 0);
+        let p = signature(src, Style::Gd, 8, 11, &db).unwrap(); assert_eq!(p.name, "len"); assert!(signature(src, Style::Gd, 3, 4, &db).is_none());
+    }
 }

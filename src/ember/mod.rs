@@ -4,6 +4,7 @@ pub mod ide;
 pub mod lex;
 pub mod names;
 pub mod parse;
+pub mod types;
 
 pub use ast::{Diag, Script, Style};
 
@@ -20,7 +21,7 @@ pub fn parse_lenient(src: &str, style: Style) -> (Script, Vec<Diag>) {
     let mut lines: Vec<String> = src.lines().map(String::from).collect(); let mut errs: Vec<Diag> = vec![];
     for _ in 0..14 {
         let text = lines.join("\n");
-        match parse::parse(&text, style) { Ok(s) => return (s, errs), Err(d) => { let l = d.line as usize; if errs.iter().any(|e| e.line == d.line) || l >= lines.len() { errs.push(d); return (Script::default(), errs); } let keep = lines[l].chars().take_while(|c| c.is_whitespace()).count(); let _ = keep; lines[l] = String::new(); errs.push(d); } }
+        match parse::parse(&text, style) { Ok(s) => return (s, errs), Err(d) => { let mut l = d.line as usize; if errs.iter().any(|e| e.line == d.line) && l > 0 && !errs.iter().any(|e| e.line as usize == l - 1) && d.msg.contains("Expected ')'") { l -= 1; } if (errs.iter().any(|e| e.line as usize == l) && l == d.line as usize) || l >= lines.len() { errs.push(d); return (Script::default(), errs); } let keep = lines[l].chars().take_while(|c| c.is_whitespace()).count(); lines[l] = if style == Style::Gd && keep > 0 { format!("{}pass", lines[l].chars().take(keep).collect::<String>()) } else { String::new() }; errs.push(Diag { line: l as u32, ..d }); } }
     }
     (Script::default(), errs)
 }

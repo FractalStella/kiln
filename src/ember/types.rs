@@ -1,0 +1,109 @@
+use super::{ast::*, ide::*};
+
+const PRIMS: &[&str] = &["int", "float", "bool", "String", "StringName", "NodePath", "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Color", "Rect2", "Transform2D", "Transform3D", "Basis", "Quaternion", "Array", "Dictionary", "Callable", "Signal", "Variant", "void"];
+
+fn base_of(t: &str) -> &str { t.split('[').next().unwrap_or(t) }
+
+pub fn assignable(db: &Db, to: &str, from: &str) -> Option<bool> {
+    let (to, from) = (base_of(to), base_of(from));
+    if to == from || to == "Variant" || from == "Variant" || from.starts_with("class:") || to.starts_with("class:") { return Some(true); }
+    if to == "float" && from == "int" { return Some(true); }
+    if (to == "String" && from == "StringName") || (to == "StringName" && from == "String") || (to == "NodePath" && from == "String") { return Some(true); }
+    let tp = PRIMS.contains(&to); let fp = PRIMS.contains(&from);
+    if tp && fp { return Some(false); }
+    if tp != fp { let class_known = |c: &str| db.parents.contains_key(c) || db.user_classes.contains_key(c); if (tp && class_known(from)) || (fp && class_known(to)) { return Some(false); } return None; }
+    if !(db.parents.contains_key(to) || db.user_classes.contains_key(to)) || !(db.parents.contains_key(from) || db.user_classes.contains_key(from)) { return None; }
+    Some(db.chain(from).iter().any(|c| c == to) || db.chain(to).iter().any(|c| c == from))
+}
+
+struct C<'a> { out: Vec<Diag>, sc: Scope<'a>, funcs: Vec<&'a Func>, ret: Option<String>, db: &'a Db, in_lambda: usize }
+
+impl C<'_> {
+    fn ty(&self, e: &Expr) -> Option<String> { self.sc.expr_type(e) }
+    fn pos(e: &Expr) -> Option<(u32, u32, u32)> { match e { Expr::Ident(n, p) => Some((p.line, p.col, p.col + n.chars().count() as u32)), Expr::Member(_, n, p) => Some((p.line, p.col, p.col + n.chars().count() as u32)), Expr::Call(c, _) => Self::pos(c), Expr::Binary(a, _, _) | Expr::Index(a, _) | Expr::As(a, _) => Self::pos(a), _ => None } }
+    fn mismatch(&mut self, line: u32, at: Option<(u32, u32, u32)>, msg: String) { let (l, c, e) = at.unwrap_or((line, 0, 60)); self.out.push(Diag { line: l, col: c, end: e, msg, warn: false }); }
+    fn expr(&mut self, e: &Expr, line: u32) {
+        match e {
+            Expr::Call(c, args) => {
+                if let Expr::Ident(n, _) = &**c { if let Some(f) = self.funcs.iter().find(|f| f.name == *n).copied() { for (a, p) in args.iter().zip(&f.params) { if let (Some(pt), Some(at)) = (p.ty.as_ref().filter(|t| *t != ":="), self.ty(a)) { if assignable(self.db, pt, &at) == Some(false) { let pos = Self::pos(a); self.mismatch(line, pos, format!("Argument '{}' of '{}' expects {pt} but gets {at}", p.name, f.name)); } } } } }
+                self.expr(c, line); for a in args { self.expr(a, line); }
+            }
+            Expr::Binary(a, op, b) => {
+                self.expr(a, line); self.expr(b, line);
+                if matches!(op.as_str(), "+" | "-" | "*" | "/" | "%") { if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) { let num = |t: &str| matches!(t, "int" | "float"); let bad = (op == "+" && ((x == "String" && num(&y)) || (num(&x) && y == "String"))) || (op != "+" && ((x == "String" && op != "%") && num(&y) || (num(&x) && y == "String"))) || ((x == "bool" || y == "bool") && num(&x) != num(&y) && (num(&x) || num(&y))); if bad { let pos = Self::pos(a); self.mismatch(line, pos, format!("Cannot use '{op}' between {x} and {y}")); } } }
+            }
+            Expr::Member(b, n, p) => {
+                self.expr(b, line);
+                if let Some(bt) = self.ty(b) { let c = bt.as_str(); if !c.starts_with("class:") && !PRIMS.contains(&base_of(c)) && self.db.loaded(c) && self.db.parents.contains_key(c) { let sn = if self.sc.style == Style::Cs { super::names::to_snake(n) } else { n.clone() }; if !self.db.has_member(c, &sn) && !self.db.has_member(c, n) && !matches!(base_of(&sn), "name" | "script" | "owner") { self.out.push(Diag { line: p.line, col: p.col, end: p.col + n.chars().count() as u32, msg: format!("{c} has no member '{n}'"), warn: true }); } } }
+            }
+            Expr::Index(a, b) => { self.expr(a, line); self.expr(b, line); }
+            Expr::Unary(_, a) | Expr::As(a, _) | Expr::Is(a, _) | Expr::Await(a) => self.expr(a, line),
+            Expr::Ternary(a, b, c) => { self.expr(a, line); self.expr(b, line); self.expr(c, line); }
+            Expr::Array(v) => for x in v { self.expr(x, line); }, Expr::Dict(v) => for (k, x) in v { self.expr(k, line); self.expr(x, line); },
+            Expr::Lambda(ps, b) => { let n0 = self.sc.locals.len(); let saved = self.ret.take(); self.in_lambda += 1; for p in ps { self.sc.locals.push(Sym { name: p.name.clone(), kind: SymKind::Param, ty: p.ty.clone(), line, col: 0, detail: String::new() }); } self.stmts(b); self.in_lambda -= 1; self.ret = saved; self.sc.locals.truncate(n0); }
+            _ => {}
+        }
+    }
+    fn stmts(&mut self, v: &[Stmt]) {
+        let n0 = self.sc.locals.len();
+        for s in v { match &s.kind {
+            SK::Expr(e) => self.expr(e, s.line),
+            SK::Var(d) => {
+                if let Some(i) = &d.init { self.expr(i, s.line); if let (Some(t), Some(it)) = (d.ty.as_ref().filter(|t| *t != ":="), self.ty(i)) { if assignable(self.db, t, &it) == Some(false) { let pos = Self::pos(i).or(Some((d.line, d.col, d.col + d.name.len() as u32))); self.mismatch(s.line, pos, format!("Cannot put a {it} into '{}' which is {t}", d.name)); } } }
+                let ty = d.ty.clone().filter(|t| t != ":=").or_else(|| d.init.as_ref().and_then(|i| self.ty(i)));
+                self.sc.locals.push(Sym { name: d.name.clone(), kind: SymKind::Local, ty, line: d.line, col: d.col, detail: String::new() });
+            }
+            SK::Assign(a, op, b) => { self.expr(a, s.line); self.expr(b, s.line); if op == "=" { if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) { if !matches!(a, Expr::Member(..) | Expr::Index(..)) || x != "float" { if assignable(self.db, &x, &y) == Some(false) { let pos = Self::pos(b).or_else(|| Self::pos(a)); self.mismatch(s.line, pos, format!("Cannot assign a {y} to something that is {x}")); } } } } }
+            SK::If(arms, els) => { for (c, b) in arms { self.expr(c, s.line); let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } if let Some(b) = els { let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } }
+            SK::While(c, b) => { self.expr(c, s.line); let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); }
+            SK::For(n, t, it, b) => { self.expr(it, s.line); let m = self.sc.locals.len(); let ty = t.clone().or_else(|| if let Expr::Call(c, _) = it { if matches!(&**c, Expr::Ident(r, _) if r == "range") { Some("int".into()) } else { None } } else { None }); self.sc.locals.push(Sym { name: n.clone(), kind: SymKind::Local, ty, line: s.line, col: 0, detail: String::new() }); self.stmts(b); self.sc.locals.truncate(m); }
+            SK::Match(e, arms) => { self.expr(e, s.line); for (_, b) in arms { let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } }
+            SK::Return(e) => {
+                if let Some(x) = e { self.expr(x, s.line); }
+                if self.in_lambda == 0 { if let Some(r) = self.ret.clone() { match (e, r.as_str()) {
+                    (Some(_), "void") => self.mismatch(s.line, None, "A function declared '-> void' cannot return a value".into()),
+                    (None, "void") => {}
+                    (None, other) if other != "Variant" => self.mismatch(s.line, None, format!("This function must return a {other}")),
+                    (Some(x), other) => { if let Some(t) = self.ty(x) { if assignable(self.db, other, &t) == Some(false) { let pos = Self::pos(x); self.mismatch(s.line, pos, format!("Returns a {t} but the function says {other}")); } } }
+                    _ => {} } } }
+            }
+            SK::Assert(a) => for e in a { self.expr(e, s.line); },
+            _ => {}
+        } }
+        self.sc.locals.truncate(n0);
+    }
+}
+
+pub fn check(script: &Script, style: Style, syms: &Syms, db: &Db) -> Vec<Diag> {
+    let funcs: Vec<&Func> = script.items.iter().filter_map(|i| if let Item::Func(f) = i { Some(f) } else { None }).collect();
+    let mut c = C { out: vec![], sc: Scope { syms, locals: vec![], db, style }, funcs, ret: None, db, in_lambda: 0 };
+    fn visit(items: &[Item], c: &mut C) {
+        for it in items { match it {
+            Item::Var(v) => { if let (Some(t), Some(i)) = (v.ty.as_ref().filter(|t| *t != ":="), &v.init) { if let Some(it2) = c.ty(i) { if assignable(c.db, t, &it2) == Some(false) { c.out.push(Diag { line: v.line, col: v.col, end: v.col + v.name.len() as u32, msg: format!("Cannot put a {it2} into '{}' which is {t}", v.name), warn: false }); } } } }
+            Item::Func(f) => { c.sc.locals.clear(); for p in &f.params { c.sc.locals.push(Sym { name: p.name.clone(), kind: SymKind::Param, ty: p.ty.clone().filter(|t| t != ":="), line: f.line, col: 0, detail: String::new() }); } c.ret = f.ret.clone().filter(|r| r != ":="); c.stmts(&f.body); c.ret = None; }
+            Item::Inner(i) => visit(&i.items, c), _ => {}
+        } }
+    }
+    visit(&script.items, &mut c); c.out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn run(src: &str) -> Vec<String> { let (mut s, _) = crate::ember::parse_lenient(src, Style::Gd); let _ = &mut s; let syms = symbols(&s); let db = Db::new(); check(&s, Style::Gd, &syms, &db).into_iter().map(|d| d.msg).collect() }
+    #[test] fn finds_type_mismatches() {
+        let m = run("extends Node\nfunc f(a: int) -> int:\n\tvar x: int = \"hi\"\n\tvar y: String = 3\n\tvar z := 2.5\n\tz = \"no\"\n\treturn \"s\"\n\nfunc g() -> void:\n\treturn 1\n\nfunc h():\n\tf(\"x\")\n\tvar q = \"a\" + 1\n");
+        assert!(m.iter().any(|x| x.contains("'x' which is int")), "{m:?}"); assert!(m.iter().any(|x| x.contains("'y' which is String"))); assert!(m.iter().any(|x| x.contains("assign a String")), "{m:?}"); assert!(m.iter().any(|x| x.contains("Returns a String but the function says int"))); assert!(m.iter().any(|x| x.contains("-> void"))); assert!(m.iter().any(|x| x.contains("expects int but gets String"))); assert!(m.iter().any(|x| x.contains("Cannot use '+'")), "{m:?}");
+    }
+    #[test] fn accepts_valid_code() { let m = run("extends Node2D\nvar speed: float = 1\nfunc f(a: int, b: float = 1.0) -> float:\n\tvar v: Vector2 = Vector2(1, 2)\n\tvar n: Node = self\n\tvar t: Node2D = null\n\tvar s := \"a\" + str(a)\n\treturn a + b\n\nfunc g() -> void:\n\treturn\n"); assert!(m.is_empty(), "{m:?}"); }
+}
+
+#[cfg(test)]
+mod kit_scan {
+    use super::*;
+    #[test] fn real_scripts_have_no_type_errors() {
+        let mut bad = vec![];
+        for e in std::fs::read_dir("assets/kit").unwrap().flatten() { let p = e.path(); if p.extension().and_then(|x| x.to_str()) != Some("gd") { continue; } let src = std::fs::read_to_string(&p).unwrap(); let (s, _) = crate::ember::parse_lenient(&src, Style::Gd); let syms = symbols(&s); let db = Db::new(); for d in check(&s, Style::Gd, &syms, &db) { if !d.warn { bad.push(format!("{}:{} {}", p.file_name().unwrap().to_string_lossy(), d.line + 1, d.msg)); } } }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+}
