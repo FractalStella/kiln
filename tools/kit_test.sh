@@ -7,7 +7,10 @@ cp -r tests/kit_fixture/. "$W/project/"; cp assets/kit/*.gd "$W/project/addons/k
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path "$W/project" --import >/dev/null 2>&1 || true
 cat > "$W/t.py" <<'PY'
 print("play", call("play", ["res://tests/start.tscn"])["ok"])
-time.sleep(6); pump(2)
+for _ in range(60):
+    pump(1)
+    if any("DONE" in l for l in log): break
+pump(1)
 fails = 0
 for l in log:
     if "KITTEST" in l or "SCRIPT ERROR" in l: print(l[:200])
@@ -24,7 +27,10 @@ if [ -x "$SRV" ]; then
   SPID=$!; sleep 1
   cat > "$W/t2.py" <<'PY'
 print("play", call("play", ["res://tests/online.tscn"])["ok"])
-time.sleep(8); pump(2)
+for _ in range(60):
+    pump(1)
+    if any("DONE" in l for l in log): break
+pump(1)
 fails = 0
 for l in log:
     if "KITTEST" in l or "SCRIPT ERROR" in l: print(l[:200])

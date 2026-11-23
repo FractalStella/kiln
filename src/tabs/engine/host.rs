@@ -4,7 +4,7 @@ pub struct Frame { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
 
 pub struct Host {
     child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub log: Arc<Mutex<Vec<String>>>,
-    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf,
+    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool,
 }
 
 fn read_at(f: &File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
@@ -20,7 +20,7 @@ pub fn shm_path() -> PathBuf {
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
     let st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
-    if st.success() { Ok(()) } else { Err("The first import of the project failed".into()) }
+    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { Ok(()) } else { Err("The first import of the project failed".into()) }
 }
 
 impl Host {
@@ -44,7 +44,7 @@ impl Host {
             }
         });
         let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
-        Ok(Host { child, stdin, waiting, ready, log, shm, file: None, seq: 0, project: project.to_path_buf() })
+        Ok(Host { child, stdin, waiting, ready, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false })
     }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
     pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
@@ -57,6 +57,7 @@ impl Host {
         let payload = format!("{method}\n{json}");
         let _ = self.stdin.write_all(format!("api {}\n", payload.len()).as_bytes()); let _ = self.stdin.write_all(payload.as_bytes()); let _ = self.stdin.flush(); rx
     }
+    pub fn set_live(&mut self, on: bool) { if self.live != on { self.live = on; self.send(format!("live {}\n", on as i32)); } }
     fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
     pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel}\n", pressed as i32)); }
     pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods}\n", pressed as i32)); }

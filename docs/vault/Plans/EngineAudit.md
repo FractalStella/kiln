@@ -151,6 +151,9 @@ Code station covers highlighting, completion, lint, rename, refs, breakpoints, s
 - Frame scale is capped at 1.0 so a smaller render letterboxes. [code view.rs:49]
 - Low-end laptop target (8 GB, integrated GPU) has no pass yet [gaps].
 
+## Godot 4.8 additions (owner asked for these too, 2026-11-23)
+Editor changes in 4.8 that a user of the newest Godot will expect, with Kiln state: Game view docked beside the Scene view ❌; main screens as floatable docks ❌; new Game/2D/3D toolbars ❌; drag-toggle visibility in the tree ❌; runtime CanvasItem manipulation in the running game ❌ [gaps: live edit]; project-wide symbol renaming 🟡 (Ember rename, not scenes/resources); Find in Files replace preview ❌; inspector auto-expand resources and default resources ❌; Play Scene from the file context menu ❌; Library zoom and glob search ❌; pseudolocalisation toggle 🟡 (kit has it); Clear project cache and upgrade tool ❌; freelook inertia ❌; 2D Information and Frame time panels ❌. Engine features (texture streaming, multi-bounce AO, contact shadows, lightmap specular, animated decals, Trail3D, VisualShader groups, typed physics queries, auto font size, touch text editing, Android SDK setup) arrive by rebasing the engine; they still need Kiln UI. Full mapping: [[Instructions]] W9.
+
 ## What is already good and must not be thrown away
 - Heat as state, the Fire gauge, the Ledger wall and Flow map are genuinely unlike Godot or Unity. They need to move inside the Stage, not stay beside it.
 - The stroke glyph family in `forge::glyph` is the right seed for a Kiln icon set.

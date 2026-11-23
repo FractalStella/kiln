@@ -42,6 +42,7 @@ Implement exactly, in `view.rs` and the host:
 - Gizmos for lights, cameras, colliders, audio sources, paths. Camera preview window for the selected camera.
 - Fix feel: repaint only when something changed (frame arrived, input, animation), not every 16 ms. Measure and log camera latency (input to new pixels). Client-side prediction for orbit and zoom by reprojecting the last frame until the new one arrives, if the loop is slower than 50 ms.
 - Done when: a script drives each binding through egui events and checks the camera state, screenshots show grid, outline and gizmos, and Handtest lists a 5-minute "fly around a scene" check.
+- **Built 2026-11-23** (see [[Modules/Engine]] "W1"): everything above except vertex snap, T rect tool (2D rect handles belong to W6), numpad-specific keys (egui cannot tell them apart, digits 1/3/7/5 do it), Ctrl+digit bookmarks (a View menu list instead), guide snapping, freelook inertia and the corner camera preview window (full look-through exists). Camera latency was not measured; the idle cost was removed instead. Tests: `tools/stage_view_test.sh`, `nav::`, `grid2d::`, `stage_keys::` unit tests; Handtest has the W1 block.
 
 ### W2 Stage chrome (P0)
 - Library redesign: full-height, Parts and Library as tabs, search box, type chips, grid and list view with a size slider, thumbnails, preview on click, drag to the viewport at the cursor and to inspector fields, "where used".
@@ -79,6 +80,31 @@ Editor settings, shortcut editor (defaults = D1), themes and UI scale, docs/help
 
 ### W8 Gaps sweep (P2)
 Everything still open in [[Gaps]] R11 to R17, plus a low-end laptop pass (8 GB, integrated GPU): memory, idle CPU, startup time, host frame cost.
+
+### W9 Godot 4.8 features (owner request 2026-11-23)
+Godot 4.8 is feature-frozen, at beta 4 (commit `b070e63b1`, 2026-11-18), no stable date. The Kiln patches apply cleanly to it (checked 2026-11-23). Sources: the godotengine.org dev-snapshot posts for dev 1 to 7 and beta 1 to 4; those posts are curated, the interactive changelog (https://godotengine.github.io/godot-interactive-changelog/#4.8) is the exhaustive list.
+- **Base.** Build the engine from 4.8 (`kiln-godot-src48`, patches in `engine-patch/`), run `tools/xform_test.sh`, `tools/stage_view_test.sh`, `tools/kit_test.sh`, `tools/content_test.sh` against it. Keep 4.7 buildable until 4.8 stable ships, then switch install.sh and the docs. Watch: Variant implicit conversions are being replaced by `Variant.to<Type>()`, main-screen plugin workflow deprecated (we have no plugins), mbedTLS 4.1, Python 3.10 for scons.
+- **Engine features that come with the base and need Kiln UI** (Kiln words, never Godot words):
+  - Textures: mip-level texture streaming (project setting + `TextureStreaming` singleton + import type "Texture2D Streamed" with min/max size) as a Library import card; alpha kept across mips.
+  - Lighting: multi-bounce ambient occlusion, screen-space contact shadows (environment + directional light), directional lightmap specular, animated decals, decals in the Compatibility renderer (64 per frame default, 8 per surface), non-volumetric fog in sky reflections. Put them in Lighting cards, with preview in the Stage.
+  - New parts: Trail3D (new Kind "Trail"), GridMap octant visualisation, Line3D base (not usable yet).
+  - Shaders: VisualShader node groups, light vertex input, bool to float implicit conversion.
+  - Physics: non-allocating queries (`intersect_ray_into`, `cast_motion_into`, typed result classes), RigidBody `get_velocity_at_position`, Jolt 5.6. Use them in Kit scripts that raycast every frame (NPC, path, touch).
+  - Animation: AnimationNodeObservers, Makima interpolation, BoneSpaceAdjuster3D and Bone `skin_scale`. Surface in the dope sheet and state machine editors (W6).
+  - GUI: Label and RichTextLabel `auto_font_size`/`min_font_size`/`max_font_size` (use in the Kit dialogue UI), SpinBox `format`, Control automatic focus strategy, TabBar sizing, theme audio on UI events (Kit UI sounds), touch for TextEdit/CodeEdit/TabBar/PopupMenu (Android touch kit), `InputEventScreenTouch.long_press`, joypad touchpad, gyro auto-calibration, `Input.get_device_orientation()`.
+  - Scripting/core: FuzzySearch for scripts (use in Library and palette search), metadata in text scenes (move Kiln-only part data from side files into scene metadata where it is per-scene), cleaner text-scene diffs, about 1.6x faster Object property access.
+  - Export and platforms: Android SDK and Java SDK managed automatically, export as AAR, portrait fixes, macOS per-architecture export, Web serve over HTTPS and Emscripten 6.0.1, Windows toast notifications, visionOS and XR items, export options filter. Wire into Fire (export presets editor, W7).
+- **Godot 4.8 editor features Kiln must provide in its own UI:**
+  - Game view docked beside Scene view by default, with new Game, 2D and 3D toolbars (W5).
+  - Main screens as regular dockable, floatable, closable docks (W2).
+  - Drag-toggle visibility down the tree; "Play Scene" in the Library context menu; Ctrl+scroll zoom and glob search in the Library (W2).
+  - Runtime CanvasItem manipulation in the running game: move, resize, rotate, scale, pivot, with undo (W5, replaces the old "live edit" gap).
+  - Inspector: auto-expand resources, default resources auto-created, deprecated-property warning, enum integer tooltips, cleaner header (W3).
+  - Symbol renaming across the whole project (Ember rename exists; extend to scenes, signals, resources) and Find in Files with replace preview (IDE).
+  - Script method outline as a tree, precise error and warning underline (IDE).
+  - Pseudolocalisation toggle, Clear project cache, project upgrade tool (Systems).
+  - 3D freelook inertia on by default (W1 Nav gets an inertia option, default on), 2D Information and Frame time panels (W1 stats), 2D polygon editing improvements (W6), texture preview metadata overlay (Library preview).
+- Done when: the 4.8 engine passes all four harness scripts, each list item above is either built, or a line in [[Gaps]] says why not.
 
 ## Hand-test gate
 After W1, W2 and W3 stop and ask the owner to run the matching [[Handtest]] block before starting the next package. The agent cannot judge feel, and the owner's feedback is what steers it. Report the result in [[Now]].

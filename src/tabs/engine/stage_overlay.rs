@@ -1,0 +1,224 @@
+use super::*;
+use super::grid2d;
+use super::viewcube;
+use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, RichText, Stroke};
+
+fn tool_glyph(p: &egui::Painter, c: Pos2, i: usize, col: Color32) {
+    let st = Stroke::new(1.7, col);
+    match i {
+        0 => { p.add(egui::Shape::convex_polygon(vec![c + vec2(-5.0, -8.0), c + vec2(-5.0, 6.0), c + vec2(-1.5, 2.5), c + vec2(1.5, 8.0), c + vec2(3.5, 7.0), c + vec2(0.5, 1.5), c + vec2(5.5, 1.0)], col.gamma_multiply(0.3), st)); }
+        1 => { for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] { let tip = c + d * 9.0; p.line_segment([c, tip], st); let n = vec2(-d.y, d.x); p.add(egui::Shape::line(vec![tip - d * 3.5 + n * 3.0, tip, tip - d * 3.5 - n * 3.0], st)); } }
+        2 => { let r = 7.0; let pts: Vec<Pos2> = (0..=18).map(|k| { let a = -2.4 + k as f32 * 4.6 / 18.0; c + vec2(a.cos(), a.sin()) * r }).collect(); let end = *pts.last().unwrap(); p.add(egui::Shape::line(pts, st)); p.add(egui::Shape::line(vec![end + vec2(-4.0, -1.0), end, end + vec2(0.5, 4.5)], st)); }
+        _ => { p.rect_stroke(Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(9.0, 9.0)), 1.0, st, egui::StrokeKind::Middle); p.line_segment([c + vec2(2.0, -2.0), c + vec2(8.0, -8.0)], st); p.add(egui::Shape::line(vec![c + vec2(3.0, -8.0), c + vec2(8.0, -8.0), c + vec2(8.0, -3.0)], st)); }
+    }
+}
+
+
+const TOOL_NAMES: [&str; 4] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R"];
+
+impl Engine {
+    pub(super) fn fly(&mut self, ctx: &egui::Context, is3d: bool) {
+        if self.playing || !is3d || self.view_drag != Some(view::Drag::Look) {
+            return;
+        }
+        let (dt, fast): (f32, bool) = ctx.input(|input| (input.stable_dt.min(0.05), input.modifiers.shift));
+        let held = |key: egui::Key| -> f32 { ctx.input(|input| input.key_down(key)) as i32 as f32 };
+        let forward_axis: f32 = held(egui::Key::W) - held(egui::Key::S);
+        let right_axis: f32 = held(egui::Key::D) - held(egui::Key::A);
+        let up_axis: f32 = held(egui::Key::E) - held(egui::Key::Q);
+        if forward_axis == 0.0 && right_axis == 0.0 && up_axis == 0.0 {
+            return;
+        }
+        let speed: f32 = self.xf.nav.fly_speed * if fast { 3.5 } else { 1.0 };
+        nav::fly(&mut self.cam3, dt, forward_axis, right_axis, up_axis, speed);
+        self.send_cams();
+        ctx.request_repaint();
+    }
+
+    fn tool_palette(&mut self, ui: &mut egui::Ui, origin: Pos2) {
+        let painter: egui::Painter = ui.painter().clone();
+        let background: Color32 = theme::INK0.gamma_multiply(0.86);
+        let palette: Rect = Rect::from_min_size(origin, vec2(42.0, 4.0 * 38.0 + 2.0 * 38.0 + 22.0));
+        painter.rect_filled(palette, 12.0, background);
+        painter.rect_stroke(palette, 12.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+        let mut y: f32 = palette.top() + 6.0;
+        for index in 0..4 {
+            let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
+            let response: egui::Response = ui.interact(button, egui::Id::new(("tool", index)), egui::Sense::click());
+            let active: bool = self.xf.tool == index as u8;
+            if active {
+                painter.rect_filled(button, 8.0, theme::EMBER_DIM);
+            } else if response.hovered() {
+                painter.rect_filled(button, 8.0, theme::INK2);
+            }
+            tool_glyph(&painter, button.center(), index, if active { theme::BONE } else { theme::BONE2 });
+            if response.on_hover_text(TOOL_NAMES[index]).clicked() {
+                self.xf.tool = index as u8;
+            }
+            y += 38.0;
+        }
+        painter.line_segment([pos2(palette.left() + 8.0, y), pos2(palette.right() - 8.0, y)], Stroke::new(1.0, theme::INK3));
+        y += 8.0;
+        let options: [(&str, bool, &str); 2] = [("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"), ("local", self.xf.local, "Move along the part's own axes  Z")];
+        for (index, (label, on, tip)) in options.iter().enumerate() {
+            let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
+            let response: egui::Response = ui.interact(button, egui::Id::new(("toolopt", index)), egui::Sense::click());
+            if *on {
+                painter.rect_filled(button, 8.0, theme::EMBER_DIM);
+            } else if response.hovered() {
+                painter.rect_filled(button, 8.0, theme::INK2);
+            }
+            painter.text(button.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::proportional(10.5), if *on { theme::BONE } else { theme::BONE2 });
+            if response.on_hover_text(*tip).clicked() {
+                if index == 0 {
+                    self.xf.snap = !self.xf.snap;
+                } else {
+                    self.xf.local = !self.xf.local;
+                }
+            }
+            y += 38.0;
+        }
+    }
+
+    fn mode_pill(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let painter: egui::Painter = ui.painter().clone();
+        let background: Color32 = theme::INK0.gamma_multiply(0.86);
+        let pill: Rect = Rect::from_center_size(pos2(area.center().x - 40.0, area.top() + 24.0), vec2(120.0, 30.0));
+        painter.rect_filled(pill, 15.0, background);
+        painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+        for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
+            let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
+            let response: egui::Response = ui.interact(button, egui::Id::new(("viewmode", index)), egui::Sense::click());
+            let active: bool = self.xf.mode2d == *want_flat;
+            if active {
+                painter.rect_filled(button, 12.0, theme::EMBER_DIM);
+            }
+            painter.text(button.center(), egui::Align2::CENTER_CENTER, *name, egui::FontId::proportional(12.5), if active { theme::BONE } else { theme::BONE2 });
+            let tip: &str = if *want_flat { "The flat layer: UI and 2D parts of this scene" } else { "The 3D world" };
+            if response.on_hover_text(tip).clicked() && !active {
+                self.xf.mode2d = *want_flat;
+                self.call("view_mode", json!([if *want_flat { "2d" } else { "3d" }]), Rk::Quiet);
+                self.send_cams();
+            }
+        }
+    }
+
+    fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
+        let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
+        let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
+        let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
+        let selected: String = self.sel.clone();
+        let current_cam: [f32; 6] = self.cam3;
+        let mut recall: Option<[f32; 6]> = None;
+        let mut remove: Option<usize> = None;
+        let mut save_view: bool = false;
+        menu_ui.menu_button("View  ▾", |ui| {
+            ui.checkbox(&mut self.xf.nav.grid, "Grid");
+            ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)");
+            if !is3d {
+                ui.checkbox(&mut self.xf.nav.rulers, "Rulers and guides");
+                if ui.button("Clear guides").clicked() {
+                    self.xf.nav.guides.clear();
+                    ui.close();
+                }
+                return;
+            }
+            ui.separator();
+            for (index, name) in nav::SHADING_NAMES.iter().enumerate() {
+                if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                    self.xf.nav.shade = index as u8;
+                }
+            }
+            ui.separator();
+            ui.checkbox(&mut self.xf.nav.ortho, "Orthographic  5");
+            ui.checkbox(&mut self.xf.nav.scene_env, "Use this scene's own sky and light");
+            if self.xf.nav.look_through.is_empty() {
+                if ui.add_enabled(selected_is_camera, egui::Button::new("Look through the selected camera")).clicked() {
+                    self.xf.nav.look_through = selected.clone();
+                    ui.close();
+                }
+            } else if ui.button("Leave the camera view").clicked() {
+                self.xf.nav.look_through.clear();
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Save this view").clicked() {
+                save_view = true;
+            }
+            for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    if ui.button(name).clicked() {
+                        recall = Some(*cam);
+                        ui.close();
+                    }
+                    if ui.small_button("x").on_hover_text("Forget this view").clicked() {
+                        remove = Some(index);
+                    }
+                });
+            }
+        });
+        if save_view {
+            let name: String = format!("View {}", self.xf.nav.bookmarks.len() + 1);
+            self.xf.nav.bookmarks.push((name, current_cam));
+        }
+        if let Some(index) = remove {
+            self.xf.nav.bookmarks.remove(index);
+        }
+        if let Some(cam) = recall {
+            self.cam3 = cam;
+            self.send_cams();
+        }
+    }
+
+    pub(super) fn view_overlay(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, resp: &egui::Response, scene3: bool, is3d: bool) {
+        let area: Rect = resp.rect;
+        let painter: egui::Painter = ui.painter().clone();
+        let flat_rulers: bool = !is3d && self.xf.nav.rulers;
+        let palette_origin: Pos2 = if flat_rulers { area.left_top() + vec2(grid2d::RULER_WIDTH + 10.0, grid2d::RULER_HEIGHT + 10.0) } else { area.left_top() + vec2(12.0, 12.0) };
+        self.tool_palette(ui, palette_origin);
+        if scene3 {
+            self.mode_pill(ui, area);
+        }
+        self.view_menu(ui, area, is3d);
+        if is3d {
+            let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
+            match viewcube::draw(ui, cube_area, &self.cam3, self.xf.nav.ortho) {
+                Some(viewcube::Click::Axis(axis)) => {
+                    nav::look_along(&mut self.cam3, axis);
+                    self.send_cams();
+                }
+                Some(viewcube::Click::ToggleOrtho) => {
+                    self.xf.nav.ortho = !self.xf.nav.ortho;
+                }
+                None => {}
+            }
+        }
+        let hint: &str = if is3d {
+            "Hold right mouse: look + WASD fly (Q E down up, Shift fast, wheel speed)  ·  Alt+left orbit  ·  middle pan  ·  wheel zoom  ·  F focus"
+        } else {
+            "Middle or right drag pans  ·  wheel zooms  ·  drag from a ruler for a guide  ·  F focus"
+        };
+        painter.text(area.left_bottom() + vec2(14.0, -12.0), egui::Align2::LEFT_BOTTOM, hint, egui::FontId::proportional(11.0), theme::BONE3.gamma_multiply(0.85));
+        if let Some(shown) = self.xf.nav.speed_toast {
+            if shown.elapsed() < Duration::from_millis(1200) {
+                let text: String = format!("Fly speed {:.2}x", self.xf.nav.fly_speed);
+                painter.text(area.center_bottom() + vec2(0.0, -44.0), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(14.0), theme::EMBER_HI);
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+        }
+        if !self.xf.nav.look_through.is_empty() {
+            painter.text(area.center_top() + vec2(0.0, 58.0), egui::Align2::CENTER_TOP, format!("Looking through {}", self.xf.nav.look_through), egui::FontId::proportional(13.0), theme::EMBER_HI);
+        }
+        if self.xf.snap {
+            let mut step: f32 = self.xf.step;
+            let box_rect: Rect = Rect::from_min_size(area.right_top() + vec2(-128.0, 12.0), vec2(116.0, 26.0));
+            let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
+            snap_ui.horizontal(|ui| {
+                ui.label(RichText::new("grid").size(11.0).color(theme::BONE3));
+                if ui.add(egui::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
+                    self.xf.step = step;
+                }
+            });
+        }
+    }
+}

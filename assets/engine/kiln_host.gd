@@ -14,6 +14,20 @@ var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz":
 var xold = null
 var xnode = null
 var size := Vector2i(1280, 720)
+var show_grid: bool = true
+var show_gizmos: bool = true
+var ortho: bool = false
+var shade: int = 0
+var scene_env: bool = false
+var look_path: String = ""
+var sel_paths: Array = []
+var grid3: MeshInstance3D
+var outline3: MeshInstance3D
+var helpers3: MeshInstance3D
+var outline_mesh: ArrayMesh
+var helpers_mesh: ArrayMesh
+var gizmo2: Node2D
+var env_default: Environment
 
 func _initialize():
 	view = SubViewport.new()
@@ -23,6 +37,7 @@ func _initialize():
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(view)
+	RenderingServer.set_debug_generate_wireframes(true)
 
 func api(method: String, json: String) -> String:
 	var a = null
@@ -76,10 +91,12 @@ func _setup_cam():
 		cam3.name = "KilnCam"
 		var env := Environment.new()
 		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(0.2, 0.21, 0.24)
+		env.background_color = Color(0.125, 0.112, 0.106)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.55, 0.55, 0.6)
-		cam3.environment = env
+		env.ambient_light_color = Color(0.58, 0.55, 0.53)
+		env_default = env
+		cam3.environment = null if scene_env else env
+		_make_helpers()
 		view.add_child(cam3)
 		sun3 = DirectionalLight3D.new()
 		sun3.name = "KilnSun"
@@ -107,10 +124,20 @@ func _apply_cam3():
 		return
 	var yaw: float = cam3s["yaw"]
 	var pitch: float = cam3s["pitch"]
-	var t := Vector3(cam3s["tx"], cam3s["ty"], cam3s["tz"])
-	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	cam3.position = t + dir * float(cam3s["dist"])
+	var t: Vector3 = Vector3(cam3s["tx"], cam3s["ty"], cam3s["tz"])
+	var dir: Vector3 = Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	var d: float = float(cam3s["dist"])
+	if ortho:
+		cam3.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam3.size = d * 1.53
+		cam3.far = 6000.0
+		cam3.position = t + dir * 2000.0
+	else:
+		cam3.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam3.far = 4000.0
+		cam3.position = t + dir * d
 	cam3.look_at(t, Vector3.UP)
+	_update_grid(t, d)
 
 func _api_open(a):
 	_clear_scene()
@@ -462,6 +489,7 @@ func _api_save(a):
 	return _ok()
 
 func _api_select(a):
+	sel_paths = a[0] if a[0] is Array else [a[0]]
 	return _ok()
 
 func _api_size(a):
@@ -477,7 +505,7 @@ func _api_cam2(a):
 	return _ok()
 
 func _api_cam3(a):
-	cam3s = {"yaw": float(a[0]), "pitch": clampf(float(a[1]), -1.5, 1.5), "dist": clampf(float(a[2]), 0.2, 2000.0), "tx": float(a[3]), "ty": float(a[4]), "tz": float(a[5])}
+	cam3s = {"yaw": float(a[0]), "pitch": clampf(float(a[1]), -1.55, 1.55), "dist": clampf(float(a[2]), 0.2, 2000.0), "tx": float(a[3]), "ty": float(a[4]), "tz": float(a[5])}
 	_apply_cam3()
 	return _ok()
 
@@ -485,6 +513,10 @@ func _api_focus(a):
 	var n = _node(a[0])
 	if n is Node3D and cam3 != null:
 		var g: Vector3 = n.global_position
+		var bb: AABB = _world_aabb(n)
+		if bb.size != Vector3.ZERO:
+			g = bb.get_center()
+			cam3s["dist"] = clampf(bb.size.length() * 1.3, 1.5, 2000.0)
 		cam3s["tx"] = g.x
 		cam3s["ty"] = g.y
 		cam3s["tz"] = g.z
@@ -1302,3 +1334,384 @@ func _api_check_script(a):
 	gd.source_code = a[0]
 	var e := gd.reload()
 	return _ok({"code": e, "msg": error_string(e)})
+
+const GRID_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float spacing = 1.0;
+uniform float fade_far = 200.0;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float lines(vec2 p, float s) {
+	vec2 c = p / s;
+	vec2 w = max(fwidth(c), vec2(0.00001));
+	vec2 d = abs(fract(c - 0.5) - 0.5) / w;
+	return 1.0 - clamp(min(d.x, d.y), 0.0, 1.0);
+}
+void fragment() {
+	float minor = lines(wpos.xz, spacing);
+	float major = lines(wpos.xz, spacing * 10.0);
+	vec2 w = max(fwidth(wpos.xz), vec2(0.00001));
+	float axis_x = 1.0 - clamp(abs(wpos.z) / w.y, 0.0, 1.0);
+	float axis_z = 1.0 - clamp(abs(wpos.x) / w.x, 0.0, 1.0);
+	float dist = length(wpos.xz - CAMERA_POSITION_WORLD.xz);
+	float fade = 1.0 - smoothstep(fade_far * 0.35, fade_far, dist);
+	vec3 col = vec3(0.62, 0.55, 0.5);
+	float alpha = max(minor * 0.16, major * 0.42);
+	col = mix(col, vec3(0.9, 0.25, 0.2), axis_x);
+	col = mix(col, vec3(0.25, 0.45, 0.95), axis_z);
+	alpha = max(alpha, max(axis_x, axis_z) * 0.85);
+	ALBEDO = col;
+	ALPHA = alpha * fade;
+}
+"""
+
+const OUTLINE_COLOR: Color = Color(1.0, 0.55, 0.18, 1.0)
+
+func _line_material(no_depth: bool) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.no_depth_test = no_depth
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+func _line_node(node_name: String, mesh: ArrayMesh, no_depth: bool) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.material_override = _line_material(no_depth)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	view.add_child(mi)
+	return mi
+
+func _make_helpers():
+	var sh: Shader = Shader.new()
+	sh.code = GRID_SHADER
+	var gm: ShaderMaterial = ShaderMaterial.new()
+	gm.shader = sh
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = Vector2(4000.0, 4000.0)
+	grid3 = MeshInstance3D.new()
+	grid3.name = "KilnGrid"
+	grid3.mesh = plane
+	grid3.material_override = gm
+	grid3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	view.add_child(grid3)
+	outline_mesh = ArrayMesh.new()
+	helpers_mesh = ArrayMesh.new()
+	outline3 = _line_node("KilnOutline", outline_mesh, true)
+	helpers3 = _line_node("KilnHelpers", helpers_mesh, false)
+
+func _update_grid(t: Vector3, d: float):
+	if grid3 == null:
+		return
+	grid3.visible = show_grid and scene is Node3D and not mode2d
+	var spacing: float = maxf(pow(10.0, floor(log(maxf(d, 0.5) / 8.0) / log(10.0))), 0.01)
+	var gm: ShaderMaterial = grid3.material_override
+	gm.set_shader_parameter("spacing", spacing)
+	gm.set_shader_parameter("fade_far", 10000000.0 if ortho else spacing * 150.0)
+	var big: float = spacing * 10.0
+	grid3.position = Vector3(snappedf(t.x, big), 0.0, snappedf(t.z, big))
+	grid3.scale = Vector3(maxf(spacing, 1.0), 1.0, maxf(spacing, 1.0))
+
+func _apply_shade():
+	var modes: Array = [Viewport.DEBUG_DRAW_DISABLED, Viewport.DEBUG_DRAW_UNSHADED, Viewport.DEBUG_DRAW_WIREFRAME, Viewport.DEBUG_DRAW_NORMAL_BUFFER, Viewport.DEBUG_DRAW_OVERDRAW]
+	view.debug_draw = modes[clampi(shade, 0, 4)]
+
+func _look_through(path: String):
+	look_path = path
+	if cam3 == null:
+		return
+	var n: Node = _node(path) if path != "" else null
+	if n is Camera3D:
+		n.current = true
+		sun3.visible = false
+	else:
+		look_path = ""
+		cam3.current = true
+		sun3.visible = true
+
+func _api_view3(a):
+	var d: Dictionary = a[0]
+	if d.has("ortho"):
+		ortho = bool(d["ortho"])
+	if d.has("shade"):
+		shade = int(d["shade"])
+		_apply_shade()
+	if d.has("grid"):
+		show_grid = bool(d["grid"])
+	if d.has("gizmos"):
+		show_gizmos = bool(d["gizmos"])
+	if d.has("env") and cam3 != null:
+		scene_env = bool(d["env"])
+		cam3.environment = null if scene_env else env_default
+	if d.has("look"):
+		_look_through(str(d["look"]))
+	if cam3 != null:
+		_apply_cam3()
+	return _ok()
+
+func _set_lines(mesh: ArrayMesh, verts: PackedVector3Array, cols: PackedColorArray):
+	mesh.clear_surfaces()
+	if verts.size() < 2:
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = cols
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+
+func _line(vs: PackedVector3Array, cs: PackedColorArray, a: Vector3, b: Vector3, col: Color):
+	vs.append(a)
+	vs.append(b)
+	cs.append(col)
+	cs.append(col)
+
+func _circle(vs: PackedVector3Array, cs: PackedColorArray, c: Vector3, ax: Vector3, ay: Vector3, r: float, col: Color, seg: int):
+	var prev: Vector3 = c + ax * r
+	for i in range(1, seg + 1):
+		var ang: float = TAU * float(i) / float(seg)
+		var p: Vector3 = c + (ax * cos(ang) + ay * sin(ang)) * r
+		_line(vs, cs, prev, p, col)
+		prev = p
+
+func _box_lines(vs: PackedVector3Array, cs: PackedColorArray, xf: Transform3D, bb: AABB, col: Color):
+	var c: Array = []
+	for i in 8:
+		var o: Vector3 = Vector3(bb.size.x * float(i & 1), bb.size.y * float((i >> 1) & 1), bb.size.z * float((i >> 2) & 1))
+		c.append(xf * (bb.position + o))
+	var edges: Array = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
+	for e in edges:
+		_line(vs, cs, c[e[0]], c[e[1]], col)
+
+func _visuals(n: Node, out: Array):
+	if n is VisualInstance3D and not (n is Light3D):
+		out.append(n)
+	for c in n.get_children():
+		_visuals(c, out)
+
+func _outline_node(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
+	var list: Array = []
+	_visuals(n, list)
+	for v in list:
+		_box_lines(vs, cs, v.global_transform, v.get_aabb(), OUTLINE_COLOR)
+
+func _world_aabb(n: Node) -> AABB:
+	var list: Array = []
+	_visuals(n, list)
+	var out: AABB = AABB()
+	var first: bool = true
+	for v in list:
+		var wb: AABB = v.global_transform * v.get_aabb()
+		if first:
+			out = wb
+			first = false
+		else:
+			out = out.merge(wb)
+	return out
+
+func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColorArray):
+	var xf: Transform3D = n.global_transform
+	var pos: Vector3 = xf.origin
+	var fwd: Vector3 = -xf.basis.z.normalized()
+	var right: Vector3 = xf.basis.x.normalized()
+	var up: Vector3 = xf.basis.y.normalized()
+	if n is DirectionalLight3D:
+		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		_circle(vs, cs, pos, right, up, 0.5, col, 24)
+		for i in 4:
+			var ang: float = TAU * float(i) / 4.0
+			var off: Vector3 = (right * cos(ang) + up * sin(ang)) * 0.5
+			_line(vs, cs, pos + off, pos + off + fwd * 2.5, col)
+		_line(vs, cs, pos, pos + fwd * 2.5, col)
+	elif n is OmniLight3D:
+		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		var r: float = n.omni_range if is_sel else 0.35
+		_circle(vs, cs, pos, right, up, r, col, 32)
+		_circle(vs, cs, pos, right, fwd, r, col, 32)
+		_circle(vs, cs, pos, up, fwd, r, col, 32)
+	elif n is SpotLight3D:
+		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		var length: float = n.spot_range if is_sel else 2.0
+		var rad: float = tan(deg_to_rad(n.spot_angle)) * length
+		var tip: Vector3 = pos + fwd * length
+		_circle(vs, cs, tip, right, up, rad, col, 32)
+		for i in 4:
+			var ang: float = TAU * float(i) / 4.0
+			_line(vs, cs, pos, tip + (right * cos(ang) + up * sin(ang)) * rad, col)
+	elif n is Camera3D:
+		var col: Color = Color(0.85, 0.85, 0.9, 0.9)
+		var length: float = 1.6
+		var h: float = tan(deg_to_rad(n.fov) * 0.5) * length
+		var w: float = h * 16.0 / 9.0
+		var corners: Array = []
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				corners.append(pos + fwd * length + right * w * sx + up * h * sy)
+		for c in corners:
+			_line(vs, cs, pos, c, col)
+		_line(vs, cs, corners[0], corners[1], col)
+		_line(vs, cs, corners[1], corners[3], col)
+		_line(vs, cs, corners[3], corners[2], col)
+		_line(vs, cs, corners[2], corners[0], col)
+	elif n is CollisionShape3D:
+		_shape_lines(n, vs, cs)
+	elif n is AudioStreamPlayer3D:
+		var col: Color = Color(0.45, 0.7, 1.0, 0.9)
+		_circle(vs, cs, pos, right, up, 0.4, col, 20)
+		_circle(vs, cs, pos, right, fwd, 0.4, col, 20)
+		_circle(vs, cs, pos, up, fwd, 0.4, col, 20)
+	elif n is Marker3D:
+		_line(vs, cs, pos, pos + right * 0.5, Color(0.9, 0.25, 0.2, 1.0))
+		_line(vs, cs, pos, pos + up * 0.5, Color(0.35, 0.85, 0.35, 1.0))
+		_line(vs, cs, pos, pos - xf.basis.z.normalized() * 0.5, Color(0.25, 0.45, 0.95, 1.0))
+	elif n is Path3D and n.curve != null:
+		var pts: PackedVector3Array = n.curve.get_baked_points()
+		for i in range(1, pts.size()):
+			_line(vs, cs, xf * pts[i - 1], xf * pts[i], Color(0.95, 0.65, 0.25, 0.95))
+	elif n is RayCast3D:
+		_line(vs, cs, pos, xf * n.target_position, Color(0.95, 0.4, 0.4, 0.95))
+
+func _shape_lines(n: CollisionShape3D, vs: PackedVector3Array, cs: PackedColorArray):
+	if n.shape == null:
+		return
+	var dm: ArrayMesh = n.shape.get_debug_mesh()
+	if dm == null or dm.get_surface_count() == 0:
+		return
+	var arr: Array = dm.surface_get_arrays(0)
+	var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var col: Color = Color(0.35, 0.9, 0.55, 0.9)
+	var xf: Transform3D = n.global_transform
+	for i in range(0, pts.size() - 1, 2):
+		_line(vs, cs, xf * pts[i], xf * pts[i + 1], col)
+
+func _tick_lines3():
+	var ov: PackedVector3Array = PackedVector3Array()
+	var oc: PackedColorArray = PackedColorArray()
+	var hv: PackedVector3Array = PackedVector3Array()
+	var hc: PackedColorArray = PackedColorArray()
+	var selected: Dictionary = {}
+	for p in sel_paths:
+		var sn: Node = _node(str(p))
+		if sn != null:
+			selected[sn] = true
+	for sn in selected:
+		if sn is Node3D and sn != scene:
+			_outline_node(sn, ov, oc)
+	if show_gizmos:
+		for n in _all_nodes():
+			if n is Node3D and n.is_visible_in_tree():
+				_gizmo_node(n, selected.has(n), hv, hc)
+	_set_lines(outline_mesh, ov, oc)
+	_set_lines(helpers_mesh, hv, hc)
+
+class Gizmo2D extends Node2D:
+	var host
+
+	func _init():
+		z_index = 4096
+		z_as_relative = false
+
+	func _draw():
+		if host == null or host.scene == null or not host.show_gizmos:
+			return
+		if host.scene is Node3D and not host.mode2d:
+			return
+		var zoom: float = host.cam2["zoom"]
+		var lw: float = 1.5 / maxf(zoom, 0.02)
+		var fill: Color = Color(0.35, 0.9, 0.55, 0.18)
+		var edge: Color = Color(0.35, 0.9, 0.55, 0.95)
+		for n in host._all_nodes():
+			if not (n is CanvasItem) or not n.is_visible_in_tree():
+				continue
+			if n is CollisionShape2D and n.shape != null:
+				draw_set_transform_matrix(n.get_global_transform())
+				var s: Shape2D = n.shape
+				if s is RectangleShape2D:
+					var r: Rect2 = Rect2(-s.size * 0.5, s.size)
+					draw_rect(r, fill, true)
+					draw_rect(r, edge, false, lw)
+				elif s is CircleShape2D:
+					draw_circle(Vector2.ZERO, s.radius, fill)
+					draw_arc(Vector2.ZERO, s.radius, 0.0, TAU, 48, edge, lw)
+				elif s is CapsuleShape2D:
+					var half: float = maxf(s.height * 0.5 - s.radius, 0.0)
+					var r2: Rect2 = Rect2(Vector2(-s.radius, -half), Vector2(s.radius * 2.0, half * 2.0))
+					draw_rect(r2, fill, true)
+					draw_circle(Vector2(0.0, -half), s.radius, fill)
+					draw_circle(Vector2(0.0, half), s.radius, fill)
+					draw_arc(Vector2(0.0, -half), s.radius, PI, TAU, 24, edge, lw)
+					draw_arc(Vector2(0.0, half), s.radius, 0.0, PI, 24, edge, lw)
+					draw_line(Vector2(-s.radius, -half), Vector2(-s.radius, half), edge, lw)
+					draw_line(Vector2(s.radius, -half), Vector2(s.radius, half), edge, lw)
+			elif n is CollisionPolygon2D and n.polygon.size() > 2:
+				draw_set_transform_matrix(n.get_global_transform())
+				var pts: PackedVector2Array = n.polygon
+				draw_colored_polygon(pts, fill)
+				var closed: PackedVector2Array = pts.duplicate()
+				closed.append(pts[0])
+				draw_polyline(closed, edge, lw)
+			elif n is Marker2D:
+				draw_set_transform_matrix(n.get_global_transform())
+				var arm: float = 12.0 / maxf(zoom, 0.02)
+				draw_line(Vector2(-arm, 0.0), Vector2(arm, 0.0), Color(0.9, 0.3, 0.25, 1.0), lw)
+				draw_line(Vector2(0.0, -arm), Vector2(0.0, arm), Color(0.35, 0.85, 0.35, 1.0), lw)
+			elif n is Camera2D:
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+				var vw: float = float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
+				var vh: float = float(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+				var half_size: Vector2 = Vector2(vw, vh) * 0.5 / n.zoom
+				var c: Vector2 = n.get_screen_center_position()
+				draw_rect(Rect2(c - half_size, half_size * 2.0), Color(0.85, 0.85, 0.9, 0.9), false, lw)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+
+func _tick_gizmo2():
+	if gizmo2 == null:
+		var g: Gizmo2D = Gizmo2D.new()
+		g.host = self
+		g.name = "KilnGizmo2D"
+		view.add_child(g)
+		gizmo2 = g
+	gizmo2.queue_redraw()
+
+func _process(_delta: float) -> bool:
+	if scene == null or view == null:
+		return false
+	_tick_gizmo2()
+	if cam3 != null and scene is Node3D:
+		_tick_lines3()
+	return false
+
+func _api_drop(a):
+	var paths: Array = a[0]
+	var moved: int = 0
+	for p in paths:
+		var n: Node = _node(str(p))
+		if not (n is Node3D) or n == scene:
+			continue
+		var bb: AABB = _world_aabb(n)
+		if bb.size == Vector3.ZERO:
+			continue
+		var cx: float = bb.position.x + bb.size.x * 0.5
+		var cz: float = bb.position.z + bb.size.z * 0.5
+		var surface_y: float = 0.0
+		var best: float = -1.0e20
+		for o in _all_nodes():
+			if o is VisualInstance3D and not (o is Light3D) and o != n and not n.is_ancestor_of(o):
+				var wb: AABB = o.global_transform * o.get_aabb()
+				var inside: bool = cx >= wb.position.x and cx <= wb.end.x and cz >= wb.position.z and cz <= wb.end.z
+				if inside and wb.end.y <= bb.position.y + 0.001 and wb.end.y > best:
+					best = wb.end.y
+		if best > -1.0e19:
+			surface_y = best
+		var old: Transform3D = n.transform
+		var gt: Transform3D = n.global_transform
+		gt.origin.y += surface_y - bb.position.y
+		n.global_transform = gt
+		_record({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform})
+		moved += 1
+	return _ok({"moved": moved})

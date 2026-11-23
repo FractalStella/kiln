@@ -129,6 +129,9 @@ static void do_key(int keycode, int unicode, int pressed, int mods) {
 	vp->push_input(k);
 }
 
+static bool g_live = false;
+static int g_settle = 0;
+
 static void handle_commands(std::string &p_buf, bool &r_quit) {
 	for (;;) {
 		size_t nl = p_buf.find('\n');
@@ -136,6 +139,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			return;
 		}
 		std::string line = p_buf.substr(0, nl);
+		g_settle = 12;
 		if (line.rfind("eval ", 0) == 0) {
 			size_t len = (size_t)strtoul(line.c_str() + 5, nullptr, 10);
 			if (p_buf.size() < nl + 1 + len) {
@@ -163,6 +167,10 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			do_mouse(x, y, b, c, p, w);
 		} else if (sscanf(line.c_str(), "key %d %d %d %d", &kc, &u, &p, &m) == 4) {
 			do_key(kc, u, p, m);
+		} else if (line == "live 1") {
+			g_live = true;
+		} else if (line == "live 0") {
+			g_live = false;
 		} else if (line == "quit") {
 			r_quit = true;
 			return;
@@ -218,14 +226,20 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 
 	std::string buf;
 	bool quit = false;
+	uint64_t idle_ticks = 0;
 	uint64_t next_frame = OS::get_singleton()->get_ticks_usec();
 	while (!quit) {
 		uint64_t now = OS::get_singleton()->get_ticks_usec();
+		bool busy = g_live || g_settle > 0;
 		if (now < next_frame) {
-			OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)4000));
-			continue;
+			struct pollfd wake = { 0, POLLIN, 0 };
+			if (!busy && poll(&wake, 1, 0) > 0) {
+				next_frame = now;
+			} else {
+				OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)4000));
+				continue;
+			}
 		}
-		next_frame = MAX(next_frame + 16666, now - 16666);
 		struct pollfd pfd = { 0, POLLIN, 0 };
 		while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
 			char tmp[65536];
@@ -240,11 +254,23 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		if (quit) {
 			break;
 		}
+		busy = g_live || g_settle > 0;
+		uint64_t step = busy ? 16666 : 100000;
+		next_frame = MAX(next_frame + step, now - step);
+		if (busy && next_frame > now + 16666) {
+			next_frame = now + 16666;
+		}
 		DisplayServer::get_singleton()->process_events();
 		if (Main::iteration()) {
 			break;
 		}
-		capture(shm);
+		idle_ticks++;
+		if (busy || idle_ticks % 10 == 0) {
+			capture(shm);
+		}
+		if (g_settle > 0) {
+			g_settle--;
+		}
 	}
 	loop->finalize();
 	munmap(map, SHM_CAP);

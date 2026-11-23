@@ -20,3 +20,9 @@ Shell
 - Engine test harness (no window): `tools/engine_harness.py` + `tools/kit_test.sh` (needs KILN_GODOT). Windowless screenshots of the Engine tab: see Modules/Engine (KILN_ENGINE_SHOT_* env, extra KILN_ENGINE_SHOT_FILE/HUB/BP/COMPLETE/PAUSED; the FILE var must be set for the later hooks to run).
 
 - Identity rule (2026-11-23): never add UI text saying Godot or a Start-engine step; engine starts itself. Familiar conventions (icons, folder colours) yes, a Godot-style re-skin no.
+
+- Laptop (2026-11-23): Rust via rustup in ~/.cargo, Godot built in ~/Projects/kiln-godot-src (4.7) and kiln-godot-src48 (4.8 beta 4), scons in ~/Projects/kiln-godot-venv (also has Pillow for tools/content_test.sh: run it with that venv first on PATH). `export KILN_GODOT=<engine bin>` for every tools/*_test.sh. Cargo release build is about 5 to 8 minutes.
+- Host idle (2026-11-23): any API call wakes the host for 12 frames. Pollers (info, tile/frame/bus info, remote tree) must not count as activity or the host never idles (`Engine::call` skips them).
+- `headless --import` aborted once with a core dump, then exited 0 on every retry; `host::import_project` now accepts a failed exit when the class cache exists.
+- tools/kit_test.sh waited a fixed 6 and 8 seconds; on slower machines the online test reported FAILED while every check passed. It now polls up to 60 s for the DONE line.
+- egui 0.37 tests: drive frames with `ctx.run_ui(RawInput, |ui| ...)`; modifiers only change through `Event::ModifiersChanged`, not through the modifiers inside `Event::Key`.

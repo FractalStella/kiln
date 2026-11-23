@@ -49,3 +49,13 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] `./install.sh --studio` then the Engine tab says it is not built
 - [ ] Open an old project file, save, reopen (format 2)
 - [ ] Run `tools/package.sh` and install from the archive on a clean account
+
+## W1 Stage navigation (2026-11-23)
+- [ ] Open a 3D scene in Stage: hold right mouse and drag to look around, hold W A S D Q E to fly, Shift for fast, scroll while holding to change speed (a speed toast shows)
+- [ ] Alt + left drag orbits, middle drag pans, scroll zooms (and passes through the middle of the scene), F frames the selected part
+- [ ] Q W E R pick Select / Move / Rotate / Scale; Y snap, Z local; hold Ctrl while dragging to flip snap
+- [ ] Click the cube in the top right corner: standard views; Persp/Ortho pill; keys 1, 3, 7 (Ctrl for opposite) and 5
+- [ ] View menu: grid, gizmos, shading modes, ortho, scene sky and light, look through the selected camera, save a view and recall it
+- [ ] Selected part has an ember outline in 3D; lights, cameras and collision shapes show gizmos; Omni light range shows when selected
+- [ ] 2D scene: grid, rulers, drag from a ruler to make a guide, drop it back on the ruler to delete, View > Clear guides; collision shapes show green
+- [ ] Idle: leave the Stage alone for 10 seconds and watch CPU/GPU use (should be close to nothing); camera moves feel immediate

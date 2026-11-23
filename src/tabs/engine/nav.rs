@@ -1,0 +1,309 @@
+use glam::Vec3;
+use std::time::Instant;
+
+pub const PITCH_LIMIT: f32 = 1.55;
+pub const MIN_DISTANCE: f32 = 0.5;
+pub const MAX_DISTANCE: f32 = 2000.0;
+
+pub type Cam3 = [f32; 6];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Guide {
+    pub vertical: bool,
+    pub at: f32,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct HostView {
+    pub ortho: bool,
+    pub shade: u8,
+    pub grid: bool,
+    pub gizmos: bool,
+    pub scene_env: bool,
+    pub look: String,
+}
+
+pub struct Nav {
+    pub fly_speed: f32,
+    pub speed_toast: Option<Instant>,
+    pub ortho: bool,
+    pub shade: u8,
+    pub grid: bool,
+    pub gizmos: bool,
+    pub scene_env: bool,
+    pub rulers: bool,
+    pub look_through: String,
+    pub bookmarks: Vec<(String, Cam3)>,
+    pub guides: Vec<Guide>,
+    pub drawing_guide: Option<Guide>,
+    pub sent: Option<HostView>,
+    pub busy_since: Instant,
+}
+
+impl Default for Nav {
+    fn default() -> Self {
+        Nav {
+            fly_speed: 1.0,
+            speed_toast: None,
+            ortho: false,
+            shade: 0,
+            grid: true,
+            gizmos: true,
+            scene_env: false,
+            rulers: true,
+            look_through: String::new(),
+            bookmarks: Vec::new(),
+            guides: Vec::new(),
+            drawing_guide: None,
+            sent: None,
+            busy_since: Instant::now(),
+        }
+    }
+}
+
+impl Nav {
+    pub fn wanted(&self) -> HostView {
+        HostView {
+            ortho: self.ortho,
+            shade: self.shade,
+            grid: self.grid,
+            gizmos: self.gizmos,
+            scene_env: self.scene_env,
+            look: self.look_through.clone(),
+        }
+    }
+
+    pub fn touch(&mut self) {
+        self.busy_since = Instant::now();
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.busy_since.elapsed().as_millis() < 500
+    }
+
+    pub fn change_speed(&mut self, wheel: f32) {
+        let factor: f32 = if wheel > 0.0 { 1.15 } else { 1.0 / 1.15 };
+        self.fly_speed = (self.fly_speed * factor).clamp(0.05, 40.0);
+        self.speed_toast = Some(Instant::now());
+    }
+}
+
+pub const SHADING_NAMES: [&str; 5] = ["Shaded", "Unlit", "Wireframe", "Normals", "Overdraw"];
+
+pub fn direction(c: &Cam3) -> Vec3 {
+    let (yaw, pitch) = (c[0], c[1]);
+    Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
+}
+
+pub fn target(c: &Cam3) -> Vec3 {
+    Vec3::new(c[3], c[4], c[5])
+}
+
+pub fn eye(c: &Cam3) -> Vec3 {
+    target(c) + direction(c) * c[2]
+}
+
+pub fn forward(c: &Cam3) -> Vec3 {
+    -direction(c)
+}
+
+pub fn right(c: &Cam3) -> Vec3 {
+    forward(c).cross(Vec3::Y).normalize_or_zero()
+}
+
+pub fn up(c: &Cam3) -> Vec3 {
+    right(c).cross(forward(c)).normalize_or_zero()
+}
+
+fn set_target(c: &mut Cam3, t: Vec3) {
+    c[3] = t.x;
+    c[4] = t.y;
+    c[5] = t.z;
+}
+
+pub fn orbit(c: &mut Cam3, dx: f32, dy: f32) {
+    c[0] -= dx * 0.008;
+    c[1] = (c[1] + dy * 0.008).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+}
+
+pub fn look(c: &mut Cam3, dx: f32, dy: f32) {
+    let old_eye: Vec3 = eye(c);
+    c[0] -= dx * 0.005;
+    c[1] = (c[1] + dy * 0.005).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    let t: Vec3 = old_eye - direction(c) * c[2];
+    set_target(c, t);
+}
+
+pub fn pan(c: &mut Cam3, dx: f32, dy: f32) {
+    let scale: f32 = c[2] * 0.0016;
+    let t: Vec3 = target(c) + (-right(c) * dx + up(c) * dy) * scale;
+    set_target(c, t);
+}
+
+pub fn dolly(c: &mut Cam3, scroll: f32) {
+    let travel: f32 = c[2] * scroll * 0.002;
+    let next: f32 = c[2] - travel;
+    if next >= MIN_DISTANCE {
+        c[2] = next.min(MAX_DISTANCE);
+        return;
+    }
+    let new_eye: Vec3 = eye(c) + forward(c) * travel;
+    c[2] = MIN_DISTANCE;
+    let t: Vec3 = new_eye + forward(c) * MIN_DISTANCE;
+    set_target(c, t);
+}
+
+pub fn zoom_drag(c: &mut Cam3, dy: f32) {
+    dolly(c, -dy * 1.5);
+}
+
+pub fn fly_speed_base(c: &Cam3) -> f32 {
+    (c[2] * 0.9).max(2.0)
+}
+
+pub fn fly(c: &mut Cam3, dt: f32, forward_axis: f32, right_axis: f32, up_axis: f32, speed: f32) {
+    let step: f32 = fly_speed_base(c) * speed * dt;
+    let motion: Vec3 = forward(c) * forward_axis * step + right(c) * right_axis * step + Vec3::Y * up_axis * step;
+    let t: Vec3 = target(c) + motion;
+    set_target(c, t);
+}
+
+pub fn look_along(c: &mut Cam3, axis: Vec3) {
+    let unit: Vec3 = axis.normalize_or_zero();
+    if unit == Vec3::ZERO {
+        return;
+    }
+    c[0] = unit.x.atan2(unit.z);
+    c[1] = unit.y.clamp(-1.0, 1.0).asin().clamp(-PITCH_LIMIT, PITCH_LIMIT);
+}
+
+pub fn project_axis(c: &Cam3, axis: Vec3) -> (f32, f32, f32) {
+    let r: Vec3 = right(c);
+    let u: Vec3 = up(c);
+    let depth: f32 = axis.dot(forward(c));
+    (axis.dot(r), -axis.dot(u), depth)
+}
+
+pub struct Mapper {
+    pub origin_x: f32,
+    pub origin_y: f32,
+    pub k: f32,
+    pub zoom: f32,
+    pub offset_x: f32,
+    pub offset_y: f32,
+}
+
+impl Mapper {
+    pub fn to_screen(&self, wx: f32, wy: f32) -> (f32, f32) {
+        (self.origin_x + (wx * self.zoom + self.offset_x) * self.k, self.origin_y + (wy * self.zoom + self.offset_y) * self.k)
+    }
+
+    pub fn to_world(&self, sx: f32, sy: f32) -> (f32, f32) {
+        (((sx - self.origin_x) / self.k - self.offset_x) / self.zoom, ((sy - self.origin_y) / self.k - self.offset_y) / self.zoom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cam() -> Cam3 {
+        [0.6, 0.5, 8.0, 1.0, 2.0, 3.0]
+    }
+
+    #[test]
+    fn freelook_keeps_the_eye_still() {
+        let mut c: Cam3 = cam();
+        let before: Vec3 = eye(&c);
+        look(&mut c, 120.0, -40.0);
+        assert!((eye(&c) - before).length() < 1e-4);
+        assert!((c[0] - 0.6).abs() > 0.1);
+    }
+
+    #[test]
+    fn orbit_keeps_the_target_still() {
+        let mut c: Cam3 = cam();
+        let before: Vec3 = target(&c);
+        orbit(&mut c, 80.0, 30.0);
+        assert!((target(&c) - before).length() < 1e-6);
+    }
+
+    #[test]
+    fn dolly_passes_through_the_pivot() {
+        let mut c: Cam3 = cam();
+        let start: Vec3 = eye(&c);
+        for _ in 0..400 {
+            dolly(&mut c, 30.0);
+        }
+        assert!((c[2] - MIN_DISTANCE).abs() < 1e-3);
+        assert!((eye(&c) - start).dot(forward(&c)) > 8.0);
+    }
+
+    #[test]
+    fn dolly_out_grows_the_distance() {
+        let mut c: Cam3 = cam();
+        dolly(&mut c, -50.0);
+        assert!(c[2] > 8.0);
+    }
+
+    #[test]
+    fn fly_forward_moves_along_the_view() {
+        let mut c: Cam3 = cam();
+        let start: Vec3 = eye(&c);
+        fly(&mut c, 0.5, 1.0, 0.0, 0.0, 1.0);
+        let moved: Vec3 = eye(&c) - start;
+        assert!(moved.normalize().dot(forward(&c)) > 0.999);
+        assert!(moved.length() > 1.0);
+    }
+
+    #[test]
+    fn fly_right_and_up_are_perpendicular_to_the_view() {
+        let mut c: Cam3 = cam();
+        let start: Vec3 = eye(&c);
+        fly(&mut c, 0.5, 0.0, 1.0, 0.0, 1.0);
+        let moved: Vec3 = eye(&c) - start;
+        assert!(moved.dot(forward(&c)).abs() < 1e-3);
+        fly(&mut c, 0.5, 0.0, 0.0, 1.0, 1.0);
+        assert!((eye(&c) - start - moved).y > 0.5);
+    }
+
+    #[test]
+    fn views_look_along_the_axes() {
+        let mut c: Cam3 = cam();
+        look_along(&mut c, Vec3::Z);
+        assert!((direction(&c) - Vec3::Z).length() < 1e-5);
+        look_along(&mut c, Vec3::X);
+        assert!((direction(&c) - Vec3::X).length() < 1e-5);
+        look_along(&mut c, Vec3::Y);
+        assert!(direction(&c).y > 0.99);
+    }
+
+    #[test]
+    fn projected_axes_match_the_view_basis() {
+        let mut c: Cam3 = cam();
+        look_along(&mut c, Vec3::Z);
+        let (x, y, depth) = project_axis(&c, Vec3::X);
+        assert!(x > 0.99 && y.abs() < 1e-3 && depth.abs() < 1e-3);
+        let (_, up_y, _) = project_axis(&c, Vec3::Y);
+        assert!(up_y < -0.99);
+    }
+
+    #[test]
+    fn mapper_round_trips() {
+        let m: Mapper = Mapper { origin_x: 100.0, origin_y: 50.0, k: 0.8, zoom: 2.0, offset_x: 30.0, offset_y: -10.0 };
+        let (sx, sy) = m.to_screen(12.5, -7.0);
+        let (wx, wy) = m.to_world(sx, sy);
+        assert!((wx - 12.5).abs() < 1e-4 && (wy + 7.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn speed_wheel_scales_and_clamps() {
+        let mut n: Nav = Nav::default();
+        n.change_speed(1.0);
+        assert!(n.fly_speed > 1.0 && n.speed_toast.is_some());
+        for _ in 0..200 {
+            n.change_speed(-1.0);
+        }
+        assert!((n.fly_speed - 0.05).abs() < 1e-6);
+    }
+}

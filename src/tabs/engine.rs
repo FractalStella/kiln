@@ -16,6 +16,12 @@ mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
 mod view;
+mod nav;
+mod viewcube;
+mod grid2d;
+mod stage_sync;
+mod stage_keys;
+mod stage_overlay;
 use host::Host;
 use crate::ember::{self, ide as eide, Diag};
 
@@ -39,8 +45,8 @@ enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenSce
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
-pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub station: forge::Station, pub heat: forge::Heat, pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>, pub flow_open: Option<PathBuf>, pub pulse: Option<Instant>, pub mode2d: bool, pub lib_tab: u8, pub lib_q: String, pub new_menu: bool, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
-impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), station: forge::Station::Forge, heat: Default::default(), flow: None, flow_open: None, pulse: None, mode2d: false, lib_tab: 0, lib_q: String::new(), new_menu: false, pad: None } } }
+pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub station: forge::Station, pub heat: forge::Heat, pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>, pub flow_open: Option<PathBuf>, pub pulse: Option<Instant>, pub mode2d: bool, pub lib_tab: u8, pub lib_q: String, pub new_menu: bool, pub nav: nav::Nav, pub sel_sent: Vec<String>, pub info_at: Instant, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
+impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), station: forge::Station::Forge, heat: Default::default(), flow: None, flow_open: None, pulse: None, mode2d: false, lib_tab: 0, lib_q: String::new(), new_menu: false, nav: nav::Nav::default(), sel_sent: vec![], info_at: Instant::now(), pad: None } } }
 
 #[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant> }
 pub(crate) fn backoff(count: u32) -> Duration { Duration::from_millis(1000 * (1u64 << count.min(4))) }
@@ -102,7 +108,7 @@ impl Engine {
         }
         walk(&root, 0, &mut self.files, &self.collapsed);
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn sel_class(&self) -> String { self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string() }
     fn project(&self) -> Option<PathBuf> { let h = self.host.as_ref().map(|h| h.project.clone()); #[cfg(test)] { return h.or_else(|| self.proj.clone()); } #[cfg(not(test))] { h } }
     fn start(&mut self, ctx: &egui::Context) {
@@ -112,7 +118,7 @@ impl Engine {
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
@@ -203,7 +209,7 @@ impl Engine {
             if !sel.is_empty() { self.props_for = (sel.clone(), self.sub.clone()); let sub = self.sub.clone(); self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel.clone(), sub)); self.call("groups", json!([sel]), Rk::Groups); }
         }
         if matches!(self.bottom, Bottom::Tiles | Bottom::Frames | Bottom::Audio) && self.scene.is_some() && !self.playing && self.xf.poll_at.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) { self.xf.poll_at = Some(Instant::now()); let s = self.sel.clone(); if self.bottom == Bottom::Tiles { self.call("tile_info", json!([s]), Rk::TileInfo); } else if self.bottom == Bottom::Audio { self.call("bus_list", Value::Null, Rk::BusInfo); } else { self.call("frames_info", json!([s]), Rk::FramesInfo); } }
-        if !self.playing && !self.info_inflight && !self.sel.is_empty() && self.scene.is_some() && self.center == 0 { self.info_inflight = true; let s = self.sel.clone(); self.call("info", json!([s]), Rk::Info); }
+        if !self.playing && !self.info_inflight && !self.sel.is_empty() && self.scene.is_some() && self.center == 0 && (self.xf.nav.is_busy() || self.xf.info_at.elapsed() > Duration::from_millis(700)) { self.xf.info_at = Instant::now(); self.info_inflight = true; let s = self.sel.clone(); self.call("info", json!([s]), Rk::Info); }
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) { self.remote_at = Instant::now(); self.call("play_tree", Value::Null, Rk::RTree); if self.bottom == Bottom::Debug { let s = self.remote_sel.clone(); self.call("play_props", json!([s]), Rk::RProps); } }
         if self.files_at.elapsed() > Duration::from_secs(4) { self.scan_files(); }
         if self.anim_play { let dt = ctx.input(|i| i.stable_dt); self.anim_time += dt; let len = self.anims.as_array().and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&self.anim_cur))).and_then(|x| x["len"].as_f64()).unwrap_or(1.0) as f32; if self.anim_time > len { self.anim_time = 0.0; } if self.anim_sent.elapsed() > Duration::from_millis(30) { self.anim_sent = Instant::now(); let (s, c, t) = (self.sel.clone(), self.anim_cur.clone(), self.anim_time); self.call("anim_seek", json!([s, c, t]), Rk::Quiet); } ctx.request_repaint(); }
@@ -293,6 +299,7 @@ impl Tab for Engine {
         }
         self.dialogs(&ctx, &mut acts);
         for a in acts { self.run(a); }
+        self.sync_stage();
         self.housekeeping(&ctx);
     }
 }
@@ -300,6 +307,9 @@ impl Tab for Engine {
 #[cfg(test)]
 impl Engine {
     fn boot_for_shot(&mut self, ctx: &egui::Context) {
+        if let Ok(name) = crate::dev_env("KILN_ENGINE_SHOT_STATION") {
+            self.xf.station = match name.as_str() { "stage" => forge::Station::Stage, "code" => forge::Station::Code, "anvil" => forge::Station::Anvil, "cast" => forge::Station::Cast, "moments" => forge::Station::Moments, "flow" => forge::Station::Flow, "ledger" => forge::Station::Ledger, "fire" => forge::Station::Fire, "systems" => forge::Station::Systems, _ => forge::Station::Forge };
+        }
         self.start(ctx); let t0 = Instant::now(); let mut ready_at: Option<Instant> = None;
         while t0.elapsed() < Duration::from_secs(60) {
             self.pump(ctx); self.housekeeping(ctx);
