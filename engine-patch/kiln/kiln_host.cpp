@@ -178,8 +178,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 	}
 }
 
-static void capture(ShmHeader *p_shm) {
-	Viewport *vp = kiln_view();
+static void capture(ShmHeader *p_shm, Viewport *vp) {
 	if (!vp) {
 		return;
 	}
@@ -201,6 +200,21 @@ static void capture(ShmHeader *p_shm) {
 	p_shm->seq.fetch_add(1, std::memory_order_release);
 }
 
+static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
+	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	if (tree && tree->get_root()) {
+		bool dual = tree->get("dual");
+		String cap = tree->get("capture");
+		if (dual && cap == "root") {
+			Viewport *edit = Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath("KilnView")));
+			capture(p_shm, edit);
+			capture(p_shm2, tree->get_root());
+			return;
+		}
+	}
+	capture(p_shm, kiln_view());
+}
+
 int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	int fd = open(p_shm_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
 	if (fd < 0 || ftruncate(fd, SHM_CAP) != 0) {
@@ -215,6 +229,21 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	shm->width = 0;
 	shm->height = 0;
 	shm->seq.store(0);
+
+	std::string game_path = std::string(p_shm_path) + ".game";
+	int fd2 = open(game_path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+	if (fd2 < 0 || ftruncate(fd2, SHM_CAP) != 0) {
+		return EXIT_FAILURE;
+	}
+	void *map2 = mmap(nullptr, SHM_CAP, PROT_READ | PROT_WRITE, MAP_SHARED, fd2, 0);
+	if (map2 == MAP_FAILED) {
+		return EXIT_FAILURE;
+	}
+	ShmHeader *shm2 = reinterpret_cast<ShmHeader *>(map2);
+	shm2->magic = 0x4B46524D;
+	shm2->width = 0;
+	shm2->height = 0;
+	shm2->seq.store(0);
 
 	MainLoop *loop = OS::get_singleton()->get_main_loop();
 	if (!loop) {
@@ -266,7 +295,7 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		}
 		idle_ticks++;
 		if (busy || idle_ticks % 10 == 0) {
-			capture(shm);
+			capture_all(shm, shm2);
 		}
 		if (g_settle > 0) {
 			g_settle--;
@@ -275,5 +304,7 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	loop->finalize();
 	munmap(map, SHM_CAP);
 	close(fd);
+	munmap(map2, SHM_CAP);
+	close(fd2);
 	return EXIT_SUCCESS;
 }

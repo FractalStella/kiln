@@ -4,7 +4,7 @@ pub struct Frame { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
 
 pub struct Host {
     child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub log: Arc<Mutex<Vec<String>>>,
-    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool,
+    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool, shm2: PathBuf, file2: Option<File>, seq2: u32,
 }
 
 fn read_at(f: &File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
@@ -19,7 +19,8 @@ pub fn shm_path() -> PathBuf {
 
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
-    let st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
+    let mut st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
+    if !st.success() { std::thread::sleep(std::time::Duration::from_millis(600)); st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?; }
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { Ok(()) } else { Err("The first import of the project failed".into()) }
 }
 
@@ -44,7 +45,7 @@ impl Host {
             }
         });
         let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
-        Ok(Host { child, stdin, waiting, ready, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false })
+        let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0 })
     }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
     pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
@@ -57,21 +58,30 @@ impl Host {
         let payload = format!("{method}\n{json}");
         let _ = self.stdin.write_all(format!("api {}\n", payload.len()).as_bytes()); let _ = self.stdin.write_all(payload.as_bytes()); let _ = self.stdin.flush(); rx
     }
+    pub fn set_dual(&mut self, on: bool) -> mpsc::Receiver<String> { self.api("dual", &format!("[{on}]")) }
     pub fn set_live(&mut self, on: bool) { if self.live != on { self.live = on; self.send(format!("live {}\n", on as i32)); } }
     fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
     pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel}\n", pressed as i32)); }
     pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods}\n", pressed as i32)); }
     pub fn frame(&mut self) -> Option<Frame> {
         if self.file.is_none() { self.file = File::open(&self.shm).ok(); }
-        let f = self.file.as_ref()?; let mut head = [0u8; 16]; if read_at(f, &mut head, 0).ok()? < 16 { return None; }
+        let f = self.file.as_ref()?; let seen = self.seq;
+        let (frame, seq) = Self::read_frame(f, seen)?; self.seq = seq; Some(frame)
+    }
+    pub fn frame_game(&mut self) -> Option<Frame> {
+        if self.file2.is_none() { self.file2 = File::open(&self.shm2).ok(); }
+        let f = self.file2.as_ref()?; let seen = self.seq2;
+        let (frame, seq) = Self::read_frame(f, seen)?; self.seq2 = seq; Some(frame)
+    }
+    fn read_frame(f: &File, seen: u32) -> Option<(Frame, u32)> { let mut head = [0u8; 16]; if read_at(f, &mut head, 0).ok()? < 16 { return None; }
         if u32::from_le_bytes(head[0..4].try_into().ok()?) != 0x4B46524D { return None; }
         let (w, h, seq) = (u32::from_le_bytes(head[4..8].try_into().ok()?) as usize, u32::from_le_bytes(head[8..12].try_into().ok()?) as usize, u32::from_le_bytes(head[12..16].try_into().ok()?));
-        if seq == self.seq || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 { return None; }
+        if seq == seen || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 { return None; }
         let mut rgba = vec![0u8; w * h * 4]; let mut got = 0; while got < rgba.len() { let n = read_at(f, &mut rgba[got..], 16 + got as u64).ok()?; if n == 0 { return None; } got += n; }
-        self.seq = seq; Some(Frame { w, h, rgba })
+        Some((Frame { w, h, rgba }, seq))
     }
 }
 
 impl Drop for Host {
-    fn drop(&mut self) { let _ = self.stdin.write_all(b"quit\n"); let _ = self.stdin.flush(); std::thread::sleep(std::time::Duration::from_millis(150)); let _ = self.child.kill(); let _ = self.child.wait(); let _ = std::fs::remove_file(&self.shm); }
+    fn drop(&mut self) { let _ = self.stdin.write_all(b"quit\n"); let _ = self.stdin.flush(); std::thread::sleep(std::time::Duration::from_millis(150)); let _ = self.child.kill(); let _ = self.child.wait(); let _ = std::fs::remove_file(&self.shm); let _ = std::fs::remove_file(&self.shm2); }
 }

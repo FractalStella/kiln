@@ -195,13 +195,15 @@ impl Engine {
     fn forge_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(proj) = self.project() else { return }; let name = proj.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); let heat = self.xf.heat.clone(); let now = secs(std::time::SystemTime::now());
         let (cast_n, mom_n, ev_n, prof_n, lit, problems, cast_names) = self.hub.as_ref().map(|h| (h.cast.len(), h.moments.len(), h.events.len(), h.fire.len(), h.ledger.iter().filter(|r| !r.3.is_empty()).count(), h.ledger_problems.len(), h.cast.iter().filter_map(|c| c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str())).take(3).collect::<Vec<_>>().join(", "))).unwrap_or_default();
-        let scenes = super::panels::scenes_in(&proj).len(); let kits = super::hub::KITS.iter().filter(|k| super::hub::kit_state(&proj, k.0) == "Installed").count(); let mut go: Option<Station> = None; let mut light = false;
+        let scenes = super::panels::scenes_in(&proj).len(); let kits = super::hub::KITS.iter().filter(|k| super::hub::kit_state(&proj, k.0) == "Installed").count(); let mut go: Option<Station> = None; let mut light = false; let mut switch: bool = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             ui.horizontal(|ui| { ui.vertical(|ui| { ui.label(RichText::new(&name).size(30.0).strong().color(theme::BONE)); ui.label(RichText::new(if heat.last_fire == 0 { "never fired".to_string() } else { format!("last fired {}", ago(now, heat.last_fire)) }).size(12.5).color(theme::BONE3)); });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::primary_button(ui, "", "Light the Anvil", "Play the game live").clicked() { light = true; } if ui.add(egui::Button::new(RichText::new("Fire…").strong().color(theme::EMBER_HI))).on_hover_text("Build for a store or tier").clicked() { go = Some(Station::Fire); } }); });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::primary_button(ui, "", "Light the Anvil", "Play the game live").clicked() { light = true; } if ui.add(egui::Button::new(RichText::new("Fire…").strong().color(theme::EMBER_HI))).on_hover_text("Build for a store or tier").clicked() { go = Some(Station::Fire); } if theme::quiet_button(ui, "Switch game", "Open another game or start a new one").clicked() { switch = true; } }); });
             ui.add_space(10.0); ui.horizontal(|ui| { gauge(ui, heat.level(), (ui.available_width() - 130.0).clamp(160.0, 640.0)); ui.label(RichText::new(if heat.hot.is_empty() { "cool: nothing changed since the last Fire".to_string() } else { format!("{} file(s) hot", heat.hot.len()) }).size(12.5).color(if heat.hot.is_empty() { theme::BONE3 } else { theme::EMBER_HI })); });
             ui.add_space(18.0);
+            let step = super::start::next_step(cast_n, mom_n, ev_n, lit, prof_n); let progress = super::start::way_progress(cast_n, mom_n, ev_n, lit, prof_n); if let Some(station) = super::start::next_step_card(ui, &step, progress) { go = Some(station); }
+            ui.add_space(14.0);
             let cards: Vec<(Station, String, String)> = vec![
                 (Station::Cast, format!("{cast_n} character{}", if cast_n == 1 { "" } else { "s" }), if cast_names.is_empty() { "Make your first character card".into() } else { cast_names }),
                 (Station::Moments, format!("{mom_n} moment{}", if mom_n == 1 { "" } else { "s" }), "CGs, scenes and cutscenes".into()),
@@ -223,6 +225,6 @@ impl Engine {
             for (rel, st, t) in heat.hot.iter().take(12) { ui.horizontal(|ui| { ui.label(RichText::new("●").color(theme::EMBER).size(10.0)); if ui.add(egui::Label::new(RichText::new(rel).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).clicked() { go = Some(*st); } ui.label(RichText::new(STATIONS.iter().find(|x| x.0 == *st).map(|x| x.1).unwrap_or("")).size(11.0).color(theme::BONE3)); ui.label(RichText::new(ago(now, *t)).size(11.0).color(theme::BONE3)); }); }
             if heat.hot.len() > 12 { ui.label(RichText::new(format!("and {} more", heat.hot.len() - 12)).size(11.5).color(theme::BONE3)); }
         }); });
-        let _ = ctx; if light { self.xf.station = Station::Anvil; if !self.playing { self.play(None); } } else if let Some(s) = go { self.xf.station = s; }
+        let _ = ctx; if switch { self.xf.x.start_open = true; } if light { self.xf.station = Station::Anvil; if !self.playing { self.play(None); } } else if let Some(s) = go { self.xf.station = s; }
     }
 }

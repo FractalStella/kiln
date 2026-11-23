@@ -37,7 +37,10 @@ Choose **Export for** at the bottom of the rail: Godot, Unity URP or Unity Built
 Rig 2D also exports `.glb`, sprite sheets, PNG frames, GIF and APNG. Video export (MP4, WebM, MOV) needs `ffmpeg` installed.
 
 ## Building a game with the Engine
-Open the **Engine** tab and pick a project; the engine warms up by itself. Scenes, the inspector, a view with move/rotate/scale tools (Q W E R, Y snaps, T local axes), files with coloured folders, scripts in **Ember** (two syntaxes, either way compiles for every platform) and a debugger all live in the one window.
+Kiln Engine is its own way of making games. You do not start from nodes and scripts: you start from **characters and moments** and Kiln builds the machinery around them.
+- **Start page.** Open the **Engine** tab. Your games are on the right; on the left you start a new one: a visual novel, a dating sim, a story RPG, a 3D explorer, a collection game or a blank game. Each template creates the game folder, installs the systems it needs and writes a little starter content.
+- **The way it works:** **Cast** (your characters) · **Moments** (the pieces of content) · **Flow** (how the story moves) · **Ledger** (what the player can unlock, tracked for you) · **Fire** (one press builds for each store) · **Anvil** (play it live while you work). The **Forge** home tells you what to do next and glows where things changed since the last Fire.
+- **Stage** is where you build scenes: Parts (what is in the scene), Traits (cards for placing, looking and behaviour), a Library of everything in the game, and a view you fly around in (hold the right mouse button and use W A S D). Q W E R T pick tools. **Code** is the Ember editor, **Systems** holds saves, dialogue, maps, gacha, translations and input.
 - **Kits & Hub** installs game systems into your project (saves, dialogue UI, events, maps, visual novel, gacha, achievements, touch controls, online) and holds your Cast, Moments, Ledger, Text (translations), Goals, Gacha, Online and Project settings.
 - **Fire** builds your game: profiles choose the export preset, which content to leave out, the censor mode, languages, a changelog, zip/itch.io/Steam files and an uncensored patch.
 - Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.

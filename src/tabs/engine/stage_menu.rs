@@ -1,0 +1,64 @@
+use super::kinds;
+use super::*;
+
+impl Engine {
+    pub(super) fn place_text(&self, view_x: f32, view_y: f32, is3d: bool) -> String {
+        if is3d {
+            let (width, height): (f32, f32) = (self.frame_size.0 as f32, self.frame_size.1 as f32);
+            let ground: glam::Vec3 = nav::ground_point(&self.cam3, view_x, view_y, width, height, self.xf.nav.ortho, 0.0);
+            format!("Vector3({:.3}, {:.3}, {:.3})", (ground.x * 2.0).round() / 2.0, ground.y, (ground.z * 2.0).round() / 2.0)
+        } else {
+            let zoom: f32 = self.cam2[0].max(0.001);
+            format!("Vector2({:.1}, {:.1})", (view_x - self.cam2[1]) / zoom, (view_y - self.cam2[2]) / zoom)
+        }
+    }
+
+    pub(super) fn view_context(&mut self, response: &egui::Response, acts: &mut Vec<Act>, is3d: bool, at: Option<(f32, f32)>) {
+        if response.secondary_clicked() {
+            self.xf.x.menu_at = at;
+        }
+        let spot: Option<(f32, f32)> = self.xf.x.menu_at;
+        let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
+        let has_selection: bool = !self.sel.is_empty() && self.sel != ".";
+        response.context_menu(|ui| {
+            ui.label(egui::RichText::new("Add here").color(theme::BONE3).size(11.0));
+            let order: [kinds::Group; 5] = if is3d {
+                [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]
+            } else {
+                [kinds::Group::Flat, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::World, kinds::Group::Shapes]
+            };
+            for group in order {
+                let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
+                ui.menu_button(title, |ui| {
+                    for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
+                        if ui.button(known.name).on_hover_text(known.blurb).clicked() {
+                            if let Some((vx, vy)) = spot {
+                                self.xf.place_at = Some(self.place_text(vx, vy, is3d));
+                            }
+                            acts.push(super::add_part::create(&parent, known));
+                            ui.close();
+                        }
+                    }
+                });
+            }
+            ui.separator();
+            if ui.add_enabled(has_selection, egui::Button::new("Frame it   F")).clicked() {
+                acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
+                ui.close();
+            }
+            if ui.button("Paste   Ctrl+V").clicked() {
+                acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
+                ui.close();
+            }
+            if ui.add_enabled(has_selection, egui::Button::new("Duplicate   Ctrl+D")).clicked() {
+                acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
+                ui.close();
+            }
+            if ui.add_enabled(has_selection, egui::Button::new("Delete   Del")).clicked() {
+                acts.push(Act::Call("delete", json!([self.sel.clone()]), Rk::Mut));
+                acts.push(Act::Select(".".into()));
+                ui.close();
+            }
+        });
+    }
+}

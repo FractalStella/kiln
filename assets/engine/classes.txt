@@ -23,6 +23,10 @@ AnimationNodeBlendSpace1D:AnimationRootNode
 AnimationNodeBlendSpace2D:AnimationRootNode
 AnimationNodeBlendTree:AnimationRootNode
 AnimationNodeExtension:AnimationNode
+AnimationNodeObserver:Resource
+AnimationNodeObserverBlendSpace:AnimationNodeObserver
+AnimationNodeObserverOneShot:AnimationNodeObserver
+AnimationNodeObserverTransition:AnimationNodeObserver
 AnimationNodeOneShot:AnimationNodeSync
 AnimationNodeOutput:AnimationNode
 AnimationNodeStateMachine:AnimationRootNode
@@ -53,10 +57,10 @@ AudioEffectChorus:AudioEffect
 AudioEffectCompressor:AudioEffect
 AudioEffectDelay:AudioEffect
 AudioEffectDistortion:AudioEffect
+AudioEffectEQ:AudioEffect
 AudioEffectEQ10:AudioEffectEQ
 AudioEffectEQ21:AudioEffectEQ
 AudioEffectEQ6:AudioEffectEQ
-AudioEffectEQ:AudioEffect
 AudioEffectFilter:AudioEffect
 AudioEffectHardLimiter:AudioEffect
 AudioEffectHighPassFilter:AudioEffectFilter
@@ -93,9 +97,9 @@ AudioStreamPlaybackPlaylist:AudioStreamPlayback
 AudioStreamPlaybackPolyphonic:AudioStreamPlayback
 AudioStreamPlaybackResampled:AudioStreamPlayback
 AudioStreamPlaybackSynchronized:AudioStreamPlayback
+AudioStreamPlayer:Node
 AudioStreamPlayer2D:Node2D
 AudioStreamPlayer3D:Node3D
-AudioStreamPlayer:Node
 AudioStreamPlaylist:AudioStream
 AudioStreamPolyphonic:AudioStream
 AudioStreamRandomizer:AudioStream
@@ -111,6 +115,7 @@ Bone2D:Node2D
 BoneAttachment3D:Node3D
 BoneConstraint3D:SkeletonModifier3D
 BoneMap:Resource
+BoneSpaceAdjuster3D:SkeletonModifier3D
 BoneTwistDisperser3D:SkeletonModifier3D
 BoxContainer:Container
 BoxMesh:PrimitiveMesh
@@ -192,9 +197,9 @@ Crypto:RefCounted
 CryptoKey:Resource
 Cubemap:ImageTextureLayered
 CubemapArray:ImageTextureLayered
+Curve:Resource
 Curve2D:Resource
 Curve3D:Resource
-Curve:Resource
 CurveTexture:Texture2D
 CurveXYZTexture:Texture2D
 CylinderMesh:PrimitiveMesh
@@ -288,6 +293,8 @@ Font:Resource
 FontFile:Font
 FontVariation:Font
 FramebufferCacheRD:Object
+FuzzySearch:RefCounted
+FuzzySearchMatch:RefCounted
 GDExtension:Resource
 GDExtensionManager:Object
 GDScript:Script
@@ -368,8 +375,8 @@ IPUnix:IP
 Image:Resource
 ImageFormatLoader:RefCounted
 ImageFormatLoaderExtension:ImageFormatLoader
-ImageTexture3D:Texture3D
 ImageTexture:Texture2D
+ImageTexture3D:Texture3D
 ImageTextureLayered:TextureLayered
 ImmediateMesh:Mesh
 ImporterMesh:Resource
@@ -412,8 +419,8 @@ JointLimitation3D:Resource
 JointLimitationCone3D:JointLimitation3D
 KinematicCollision2D:RefCounted
 KinematicCollision3D:RefCounted
-Label3D:GeometryInstance3D
 Label:Control
+Label3D:GeometryInstance3D
 LabelSettings:Resource
 Light2D:Node2D
 Light3D:VisualInstance3D
@@ -425,6 +432,7 @@ Lightmapper:RefCounted
 LightmapperRD:Lightmapper
 LimitAngularVelocityModifier3D:SkeletonModifier3D
 Line2D:Node2D
+LineBase3D:GeometryInstance3D
 LineEdit:Control
 LinkButton:BaseButton
 Logger:RefCounted
@@ -486,10 +494,10 @@ NavigationServer2DManager:Object
 NavigationServer3D:Object
 NavigationServer3DManager:Object
 NinePatchRect:Control
+Node:Object
 Node2D:CanvasItem
 Node3D:Node
 Node3DGizmo:RefCounted
-Node:Object
 Noise:Resource
 NoiseTexture2D:Texture2D
 NoiseTexture3D:Texture3D
@@ -520,6 +528,7 @@ OpenXRCompositionLayerQuad:OpenXRCompositionLayer
 OpenXRDpadBindingModifier:OpenXRIPBindingModifier
 OpenXRExtensionWrapper:Object
 OpenXRExtensionWrapperExtension:OpenXRExtensionWrapper
+OpenXRFoveatedInsetViewport:SubViewport
 OpenXRFrameSynthesisExtension:OpenXRExtensionWrapper
 OpenXRFutureExtension:OpenXRExtensionWrapper
 OpenXRFutureResult:RefCounted
@@ -558,6 +567,9 @@ OpenXRSpatialComponentPersistenceList:OpenXRSpatialComponentData
 OpenXRSpatialComponentPlaneAlignmentList:OpenXRSpatialComponentData
 OpenXRSpatialComponentPlaneSemanticLabelList:OpenXRSpatialComponentData
 OpenXRSpatialComponentPolygon2DList:OpenXRSpatialComponentData
+OpenXRSpatialContainerExtension:OpenXRExtensionWrapper
+OpenXRSpatialContainerSelfRenderingExtension:OpenXRExtensionWrapper
+OpenXRSpatialContainerState:RefCounted
 OpenXRSpatialContextPersistenceConfig:OpenXRStructureBase
 OpenXRSpatialEntityExtension:OpenXRExtensionWrapper
 OpenXRSpatialEntityTracker:XRPositionalTracker
@@ -595,6 +607,10 @@ PhysicalBoneSimulator3D:SkeletonModifier3D
 PhysicalSkyMaterial:Material
 PhysicsBody2D:CollisionObject2D
 PhysicsBody3D:CollisionObject3D
+PhysicsCastMotionResult2D:RefCounted
+PhysicsCastMotionResult3D:RefCounted
+PhysicsCollideShapeResult2D:RefCounted
+PhysicsCollideShapeResult3D:RefCounted
 PhysicsDirectBodyState2D:Object
 PhysicsDirectBodyState2DExtension:PhysicsDirectBodyState2D
 PhysicsDirectBodyState3D:Object
@@ -603,6 +619,14 @@ PhysicsDirectSpaceState2D:Object
 PhysicsDirectSpaceState2DExtension:PhysicsDirectSpaceState2D
 PhysicsDirectSpaceState3D:Object
 PhysicsDirectSpaceState3DExtension:PhysicsDirectSpaceState3D
+PhysicsGetRestInfoResult2D:RefCounted
+PhysicsGetRestInfoResult3D:RefCounted
+PhysicsIntersectPointResult2D:RefCounted
+PhysicsIntersectPointResult3D:RefCounted
+PhysicsIntersectRayResult2D:RefCounted
+PhysicsIntersectRayResult3D:RefCounted
+PhysicsIntersectShapeResult2D:RefCounted
+PhysicsIntersectShapeResult3D:RefCounted
 PhysicsMaterial:Resource
 PhysicsPointQueryParameters2D:RefCounted
 PhysicsPointQueryParameters3D:RefCounted
@@ -711,6 +735,7 @@ ResourceImporterOggVorbis:ResourceImporter
 ResourceImporterSVG:ResourceImporter
 ResourceImporterScene:ResourceImporter
 ResourceImporterShaderFile:ResourceImporter
+ResourceImporterStreamedTexture:ResourceImporter
 ResourceImporterTexture:ResourceImporter
 ResourceImporterTextureAtlas:ResourceImporter
 ResourceImporterWAV:ResourceImporter
@@ -727,6 +752,7 @@ RigidBody3D:PhysicsBody3D
 RootMotionView:VisualInstance3D
 SceneCacheInterface:RefCounted
 SceneMultiplayer:MultiplayerAPI
+ScenePaint2DEditor:Control
 SceneRPCInterface:RefCounted
 SceneReplicationConfig:Resource
 SceneReplicationInterface:RefCounted
@@ -736,7 +762,7 @@ SceneTreeTimer:RefCounted
 Script:Resource
 ScriptBacktrace:RefCounted
 ScriptCreateDialog:ConfirmationDialog
-ScriptEditor:PanelContainer
+ScriptEditor:EditorDock
 ScriptEditorBase:VBoxContainer
 ScriptExtension:Script
 ScriptLanguage:Object
@@ -750,6 +776,7 @@ SeparationRayShape3D:Shape3D
 Separator:Control
 Shader:Resource
 ShaderGlobalsOverride:Node
+ShaderGraph:Resource
 ShaderInclude:Resource
 ShaderIncludeDB:Object
 ShaderMaterial:Material
@@ -809,6 +836,7 @@ StreamPeerSocket:StreamPeer
 StreamPeerTCP:StreamPeerSocket
 StreamPeerTLS:StreamPeer
 StreamPeerUDS:StreamPeerSocket
+StreamedTexture2D:Texture2D
 StyleBox:Resource
 StyleBoxEmpty:StyleBox
 StyleBoxFlat:StyleBox
@@ -833,13 +861,13 @@ TextServerAdvanced:TextServerExtension
 TextServerDummy:TextServerExtension
 TextServerExtension:TextServer
 TextServerManager:Object
+Texture:Resource
 Texture2D:Texture
 Texture2DArray:ImageTextureLayered
 Texture2DArrayRD:TextureLayeredRD
 Texture2DRD:Texture2D
 Texture3D:Texture
 Texture3DRD:Texture3D
-Texture:Resource
 TextureButton:BaseButton
 TextureCubemapArrayRD:TextureLayeredRD
 TextureCubemapRD:TextureLayeredRD
@@ -847,6 +875,7 @@ TextureLayered:Texture
 TextureLayeredRD:TextureLayered
 TextureProgressBar:Range
 TextureRect:Control
+TextureStreaming:Object
 Theme:Resource
 ThemeContext:Object
 ThemeDB:Object
@@ -863,6 +892,7 @@ Time:Object
 Timer:Node
 TorusMesh:PrimitiveMesh
 TouchScreenButton:Node2D
+Trail3D:LineBase3D
 Translation:Resource
 TranslationDomain:RefCounted
 TranslationServer:Object
@@ -900,6 +930,7 @@ VisibleOnScreenNotifier2D:Node2D
 VisibleOnScreenNotifier3D:VisualInstance3D
 VisualInstance3D:Node3D
 VisualShader:Shader
+VisualShaderGroup:Resource
 VisualShaderNode:Resource
 VisualShaderNodeBillboard:VisualShaderNode
 VisualShaderNodeBooleanConstant:VisualShaderNodeConstant
@@ -930,7 +961,10 @@ VisualShaderNodeFloatParameter:VisualShaderNodeParameter
 VisualShaderNodeFrame:VisualShaderNodeResizableBase
 VisualShaderNodeFresnel:VisualShaderNode
 VisualShaderNodeGlobalExpression:VisualShaderNodeExpression
+VisualShaderNodeGroup:VisualShaderNode
 VisualShaderNodeGroupBase:VisualShaderNodeResizableBase
+VisualShaderNodeGroupInput:VisualShaderNode
+VisualShaderNodeGroupOutput:VisualShaderNode
 VisualShaderNodeIf:VisualShaderNode
 VisualShaderNodeInput:VisualShaderNode
 VisualShaderNodeIntConstant:VisualShaderNodeConstant
@@ -970,12 +1004,12 @@ VisualShaderNodeScreenUVToSDF:VisualShaderNode
 VisualShaderNodeSmoothStep:VisualShaderNode
 VisualShaderNodeStep:VisualShaderNode
 VisualShaderNodeSwitch:VisualShaderNode
+VisualShaderNodeTexture:VisualShaderNode
 VisualShaderNodeTexture2DArray:VisualShaderNodeSample3D
 VisualShaderNodeTexture2DArrayParameter:VisualShaderNodeTextureParameter
 VisualShaderNodeTexture2DParameter:VisualShaderNodeTextureParameter
 VisualShaderNodeTexture3D:VisualShaderNodeSample3D
 VisualShaderNodeTexture3DParameter:VisualShaderNodeTextureParameter
-VisualShaderNodeTexture:VisualShaderNode
 VisualShaderNodeTextureParameter:VisualShaderNodeParameter
 VisualShaderNodeTextureParameterTriplanar:VisualShaderNodeTextureParameter
 VisualShaderNodeTextureSDF:VisualShaderNode

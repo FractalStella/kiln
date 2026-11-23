@@ -1,0 +1,61 @@
+use super::kind_glyphs;
+use super::kinds::Glyph;
+use super::*;
+use eframe::egui::{vec2, Align2, FontId, Rect, RichText, Stroke, StrokeKind};
+
+impl Engine {
+    fn recent_scenes(&self) -> Vec<PathBuf> {
+        let mut found: Vec<(std::time::SystemTime, PathBuf)> = self
+            .files
+            .iter()
+            .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("tscn" | "scn")))
+            .filter_map(|(path, _, _)| std::fs::metadata(path).and_then(|meta| meta.modified()).ok().map(|time| (time, path.clone())))
+            .collect();
+        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.into_iter().take(8).map(|entry| entry.1).collect()
+    }
+
+    pub(super) fn welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let project: PathBuf = self.project().unwrap_or_default();
+        let name: String = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let recent: Vec<PathBuf> = self.recent_scenes();
+        egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
+            ui.label(RichText::new(format!("Welcome to {name}")).size(26.0).strong().color(theme::BONE));
+            ui.label(RichText::new("Open a scene, or start one. Everything you make here is a normal project folder.").color(theme::BONE3));
+            ui.add_space(18.0);
+            ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for (index, (title, blurb, glyph)) in [("Flat scene", "A 2D world", Glyph::Sprite), ("3D scene", "A 3D world", Glyph::Mesh), ("Screen scene", "Menus and HUDs", Glyph::Panel), ("Empty scene", "Just a root part", Glyph::Empty)].iter().enumerate() {
+                    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(170.0, 74.0), egui::Sense::click());
+                    let painter: egui::Painter = ui.painter().clone();
+                    painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
+                    painter.rect_stroke(rect, 10.0, Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }), StrokeKind::Inside);
+                    kind_glyphs::paint(&painter, rect.left_center() + vec2(26.0, 0.0), *glyph, theme::EMBER_HI);
+                    painter.text(rect.left_center() + vec2(52.0, -9.0), Align2::LEFT_CENTER, *title, FontId::proportional(14.0), theme::BONE);
+                    painter.text(rect.left_center() + vec2(52.0, 10.0), Align2::LEFT_CENTER, *blurb, FontId::proportional(11.0), theme::BONE3);
+                    if response.clicked() {
+                        acts.push(Act::Dlg(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: index }));
+                    }
+                }
+            });
+            ui.add_space(20.0);
+            ui.label(RichText::new("Recent scenes").strong().color(theme::EMBER_HI));
+            ui.add_space(4.0);
+            if recent.is_empty() {
+                ui.label(RichText::new("No scenes yet. Start one above.").color(theme::BONE3));
+            }
+            for path in recent {
+                let relative: String = res_path(&project, &path);
+                if ui.add(egui::Label::new(RichText::new(relative.trim_start_matches("res://")).size(13.0).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text("Open it").clicked() {
+                    acts.push(Act::OpenScene(relative));
+                }
+            }
+            ui.add_space(20.0);
+            ui.label(RichText::new("Good to know").strong().color(theme::EMBER_HI));
+            for tip in ["Hold the right mouse button in a 3D scene to look around and fly with W A S D.", "Drag a picture or a Cast card from the Library into the view to place it.", "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window."] {
+                ui.label(RichText::new(tip).size(12.0).color(theme::BONE2));
+            }
+        });
+    }
+}

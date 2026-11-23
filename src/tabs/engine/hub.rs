@@ -200,6 +200,7 @@ impl Engine {
         let mut events = vec![]; walk_files(&p, &p.join("events"), &mut events, &["json"]); events.sort();
         let mut files = vec![]; walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]); let mut files: Vec<String> = files.iter().filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot"))).map(|f| res_path(&p, f)).collect(); files.sort();
         self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files, st: Default::default(), ps: Default::default() });
+        if let Some(h) = self.hub.as_mut() { if !h.moments.is_empty() { let (rows, problems) = build_ledger(&p, &h.moments); h.ledger = rows; h.ledger_problems = problems; } }
     }
     fn save_hub(&mut self) {
         let Some(p) = self.project() else { return }; let Some(h) = &mut self.hub else { return }; let kd = p.join("kiln");

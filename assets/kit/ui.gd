@@ -94,6 +94,10 @@ func _build() -> void:
 	_text.bbcode_enabled = true
 	_text.fit_content = false
 	_text.scroll_active = false
+	if "resize_font_to_fit" in _text:
+		_text.resize_font_to_fit = true
+		_text.minimum_font_size = 11
+		_text.maximum_font_size = 16
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_text)

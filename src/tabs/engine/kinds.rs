@@ -98,6 +98,7 @@ pub const KINDS: &[Kind] = &[
     kind("Sound", "AudioStreamPlayer3D", Group::World, Glyph::Sound, "A sound that fades with distance", &[]),
     kind("Sky and fog", "WorldEnvironment", Group::World, Glyph::Sky, "Sky, fog, glow and colour grading", &[("environment", "new:Environment")]),
     kind("Particles", "CPUParticles3D", Group::World, Glyph::Particles, "Sparks, smoke and dust", &[]),
+    kind("Trail", "Trail3D", Group::World, Glyph::Path, "A ribbon that follows a moving part", &[]),
     kind("Path", "Path3D", Group::World, Glyph::Path, "A curve to follow", &[("curve", "new:Curve3D")]),
     kind("Marker", "Marker3D", Group::World, Glyph::Marker, "A named spot to place or aim things", &[]),
     kind("Cube", "MeshInstance3D", Group::Shapes, Glyph::Mesh, "A box", &[("mesh", "new:BoxMesh")]),
@@ -150,6 +151,21 @@ fn parent_map() -> &'static HashMap<&'static str, &'static str> {
 
 pub fn class_exists(class: &str) -> bool {
     parent_map().contains_key(class)
+}
+
+pub fn is_a(class: &str, ancestor: &str) -> bool {
+    let map: &HashMap<&'static str, &'static str> = parent_map();
+    let mut current: &str = class;
+    for _ in 0..32 {
+        if current == ancestor {
+            return true;
+        }
+        match map.get(current) {
+            Some(parent) => current = parent,
+            None => return false,
+        }
+    }
+    false
 }
 
 pub fn family(class: &str) -> Family {
@@ -255,6 +271,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ancestry_answers_is_a() {
+        assert!(is_a("OmniLight3D", "Light3D"));
+        assert!(is_a("RigidBody2D", "CollisionObject2D"));
+        assert!(!is_a("Label", "Light3D"));
+        assert!(is_a("Node3D", "Node3D"));
     }
 
     #[test]

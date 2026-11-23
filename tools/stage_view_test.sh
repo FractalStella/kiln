@@ -60,6 +60,32 @@ cat > p.tscn <<'TSCN'
 [node name="Root" type="Node"]
 script = ExtResource("1")
 TSCN
+cat > g.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+
+[node name="Box" type="ColorRect" parent="."]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 180.0
+offset_bottom = 180.0
+TSCN
+cat > sm.tscn <<'TSCN'
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="AnimationNodeStateMachine" id="1"]
+
+[node name="Root" type="Node"]
+
+[node name="Player" type="AnimationPlayer" parent="."]
+
+[node name="Tree" type="AnimationTree" parent="."]
+tree_root = SubResource("1")
+anim_player = NodePath("../Player")
+
+[node name="Thing" type="Node2D" parent="."]
+TSCN
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
 cd - >/dev/null
 cat > "$W/t.py" <<PY
@@ -113,6 +139,63 @@ call("pause", [True]); pump(0.6); frozen = ticks(); pump(0.8); check("pause free
 call("step"); pump(0.8); check("step runs exactly one frame", ticks() == frozen + 1)
 call("pause", [False]); pump(1.2); check("resume runs again", ticks() > frozen + 4)
 call("stop")
+# ---- history, locks, default resources, material, anchors, rect, skeleton, sky, nav
+call("open", ["res://s.tscn"]); call("cam3", [0.7, 0.45, 12, 0, 0.5, 0]); pump(0.5)
+h = call("history"); check("history lists the steps", len(h.get("undo", [])) >= 0 and "redo" in h)
+call("set", ["Ball", [], "position", "Vector3(0.1, 2.0, 0)"]); h = call("history"); check("history names a change", any("position" in n for n in h["undo"]))
+inf = call("info", ["Cube"]); ox, oy = inf["o"]
+check("pick finds the cube", call("pick", [ox, oy])["path"] == "Cube")
+call("lock", ["Cube", True]); check("locked parts are not picked", call("pick", [ox, oy])["path"] != "Cube"); check("the tree reports the lock", '"l": true' in json.dumps(call("tree"))); call("lock", ["Cube", False])
+call("add", [".", "MeshInstance3D", "Auto"]); pr = call("props", ["Auto", []]); check("add makes default resources", any(i.get("n") == "mesh" and "BoxMesh" in i.get("s", "") for i in pr["props"]))
+m = call("material", ["Cube"]); check("material info answers", m.get("ok") is True and "std" in m)
+call("material_set", ["Cube", "albedo_color", "Color(1, 0, 0, 1)"]); call("material_set", ["Cube", "metallic", "0.5"]); m = call("material", ["Cube"])
+check("material edits stick", m.get("std") is True and any(i["n"] == "metallic" and i["s"].startswith("0.5") for i in m["props"]))
+call("add", [".", "Skeleton3D", "Skel"]); b = call("bones", ["Skel"]); check("skeleton answers", b.get("has") is True)
+call("add_kind", [".", "WorldEnvironment", "Sky", {"environment": "new:Environment"}]); call("env_preset", ["Sky", "Night"]); pr = call("props", ["Sky", ["environment"]])
+check("sky presets apply", any(i.get("n") == "background_color" and i.get("s", "").startswith("Color(0.03") for i in pr["props"]))
+check("bake needs a region", call("nav_bake", ["Cube"]).get("ok") is False)
+call("snap", [{"vertex": True, "on": False}]); call("xbegin", [["Ball"]]); call("xdrag", ["move", 1, -0.5]); call("xend"); check("vertex snap drag runs", call("props", ["Ball", []]).get("ok") is True)
+call("snap", [{"vertex": False}]); check("meta can mark a part", call("meta", ["Cube", "kiln_cast", "hero"]).get("ok") is True); check("pseudo-language toggles", call("pseudoloc", [True]).get("ok") is True); call("pseudoloc", [False])
+call("open", ["res://g.tscn"])
+call("anchors", ["Box", 15]); pr = call("props", ["Box", []]); check("anchors fill the parent", any(i.get("n") == "anchor_right" and float(i.get("s", "0")) == 1.0 for i in pr["props"]))
+call("undo"); pr = call("props", ["Box", []]); check("anchors undo as one step", any(i.get("n") == "anchor_right" and float(i.get("s", "1")) == 0.0 for i in pr["props"]))
+call("xbegin", [["Box"]]); call("xdrag", ["rect", 4, 20, 10]); call("xend"); pr = call("props", ["Box", []])
+check("the rect tool resizes", any(i.get("n") == "size" and i.get("s") == "Vector2(100, 90)" for i in pr["props"]))
+# ---- 2d shapes and guides
+call("open", ["res://t2.tscn"]); call("cam2", [1.0, 0, 0])
+call("add", [".", "Polygon2D", "Poly"]); call("poly_set", ["Poly", [[0, 0], [100, 0], [100, 100]]]); pg = call("poly_get", ["Poly"])
+check("polygon points round trip", pg.get("kind") == "polygon" and len(pg.get("pts", [])) == 3 and len(pg.get("gt", [])) == 6)
+call("undo"); check("polygon edits undo", len(call("poly_get", ["Poly"]).get("pts", [])) == 0)
+sh = call("shape2d", ["Body/Shape"]); check("rect shape is described", sh.get("kind") == "rect" and sh.get("w") == 120)
+call("shape2d_set", ["Body/Shape", 200, 50]); sh = call("shape2d", ["Body/Shape"]); check("shape handles resize it", sh.get("w") == 200 and sh.get("h") == 50)
+call("snap", [{"on": False, "gx": [310.0], "gy": []}]); call("xbegin", [["Body"]]); call("xdrag", ["move", 6, 0]); call("xend")
+check("guides catch a moved part", [i["s"] for i in call("props", ["Body", []])["props"] if i.get("n") == "position"] == ["Vector2(310, 200)"])
+call("snap", [{"gx": [], "gy": []}])
+# ---- state machine and animation keys
+call("open", ["res://sm.tscn"]); sm = call("sm", ["Tree"]); check("the state machine is found", sm.get("has") is True)
+call("sm_add", ["Tree", "Idle", "", 40, 40]); call("sm_add", ["Tree", "Walk", "", 240, 40]); call("sm_connect", ["Tree", "Idle", "Walk"]); sm = call("sm", ["Tree"])
+check("states and links appear", any(s["n"] == "Idle" for s in sm["states"]) and ["Idle", "Walk"] in sm["trans"])
+call("sm_move", ["Tree", "Walk", 300, 80]); sm = call("sm", ["Tree"]); check("states can be moved", any(s["n"] == "Walk" and s["x"] == 300 for s in sm["states"]))
+call("sm_disconnect", ["Tree", "Idle", "Walk"]); check("links can be removed", ["Idle", "Walk"] not in call("sm", ["Tree"])["trans"])
+call("sm_remove", ["Tree", "Walk"]); call("undo"); check("removing a state undoes", any(s["n"] == "Walk" for s in call("sm", ["Tree"])["states"]))
+call("anim_new", ["Player", "walk", 2.0]); call("anim_key", ["Player", "walk", "Thing", "position", 0.0]); call("anim_key", ["Player", "walk", "Thing", "position", 1.0])
+an = call("anims", ["Player"])["anims"][0]; check("keys are listed with values", len(an["tracks"]) == 1 and len(an["tracks"][0]["k"]) == 2 and "kt" in an["tracks"][0])
+call("anim_key_move", ["Player", "walk", 0, 1, 1.5]); an = call("anims", ["Player"])["anims"][0]; check("a key can move in time", an["tracks"][0]["k"][1] == 1.5)
+call("anim_key_ease", ["Player", "walk", 0, 0, 2.0]); an = call("anims", ["Player"])["anims"][0]; check("a key takes an easing", an["tracks"][0]["kt"][0] == 2.0)
+call("anim_key_del", ["Player", "walk", 0, 1]); an = call("anims", ["Player"])["anims"][0]; check("a key can be removed", len(an["tracks"][0]["k"]) == 1)
+call("undo"); an = call("anims", ["Player"])["anims"][0]; check("key removal undoes", len(an["tracks"][0]["k"]) == 2)
+# ---- running game: pick, edit, undo and the second frame for the Game view
+def game_header():
+    f = open(S + "/shm.bin.game", "rb"); mg, w, h, seq = struct.unpack("<IIII", f.read(16)); return w, h, seq
+call("dual", [True]); call("play", ["res://g.tscn"]); call("game_size", [640, 360]); pump(2.0)
+w, hh, seq = game_header(); check("the game view gets its own frames", w == 640 and hh == 360 and seq > 0)
+edit_w, edit_h, edit_seq = struct.unpack("<IIII", open(S + "/shm.bin", "rb").read(16))[1:]; check("the scene view keeps rendering while playing", edit_w > 0 and edit_seq > 0)
+check("a click picks a running part", call("play_pick", [140, 140]).get("path") == "Box")
+r = call("play_set", ["Box", "position", "Vector2(10, 10)"]); check("running parts take edits", r.get("s") == "Vector2(10, 10)")
+call("play_undo"); call("play_xbegin", ["Box"]); call("play_xdrag", ["move", 30, 20]); call("play_xend")
+pp = call("play_props", ["Box"]); check("dragging moves a running part", any(i["n"] == "position" and i["s"] == "Vector2(130, 120)" for i in pp["props"]))
+call("play_undo"); pp = call("play_props", ["Box"]); check("running edits undo", any(i["n"] == "position" and i["s"] == "Vector2(100, 100)" for i in pp["props"]))
+call("stop"); call("dual", [False])
 print("RESULT", "OK" if ok else "FAILED")
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "STAGE|RESULT|LOG:|Error|error|COUNT" ; echo "shots: $OUT"

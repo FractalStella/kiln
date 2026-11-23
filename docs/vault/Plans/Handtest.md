@@ -69,3 +69,19 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Traits: Place / Look / Behaviour cards, the reset arrow appears after changing a value and puts it back, All traits opens the full list and the filter searches it
 - [ ] Play, then Pause (F7), Step (F8), Resume; View > Statistics shows fps and memory
 - [ ] Ctrl+K: type `Stage` to see the Stage commands; Fire button and the bar next to Play
+
+## Start page and new games (2026-11-23)
+- [ ] Engine tab opens on the start page; your games are listed; click one to open it (Forge home shows "What to do next")
+- [ ] Start a new game: pick a template, name it, Choose... a folder, Make the game; it opens on the Forge with starter content; Stage opens its scene; Play shows the intro
+- [ ] Open a folder... for a game that lives elsewhere; "Switch game" on the Forge and the game button in the top bar return to the start page
+
+## Batch 3 (2026-11-23, late)
+- [ ] 3D: hold V while moving a part near another (corners snap); T rect tool resizes a screen part; right-click in the view: Add here, Frame, Paste, Delete
+- [ ] 2D: drag a guide from a ruler, move a part near it (snaps); Traits > Outline > Edit the points (or P) on a Polygon2D, Line2D, collision polygon and rect/circle collision shape
+- [ ] Tree: lock icon on hover; a locked part is not picked in the view; select two parts and edit Traits (both change)
+- [ ] Layout menu: float the Library, hide Traits, workspaces Animate/Focus, save a named layout, reopen the game (layout and saved views come back)
+- [ ] Animation tab: add keys, drag a key in time, right-click for easing, Del removes, Curves, Record (move a part and it keys itself)
+- [ ] AnimationTree: States tab, + State, drag, Shift+drag to link, click an arrow dot to unlink
+- [ ] Play: Scene and Game side by side, aspect picker, Select/Move/Rotate/Scale a running part, Undo edit, edit a value in the Debugger, Maximise, Pop out
+- [ ] Stage settings (Layout menu): switch navigation style, rebind a key, tick an engine feature; Ctrl+K "Stage: help"
+- [ ] Find in files with Replace with; rename a file in the Library and check scenes that use it; Systems: clear the project cache

@@ -28,6 +28,10 @@ impl Engine {
 
     pub(super) fn drop_asset(&mut self, payload: &str, view_x: f32, view_y: f32, is3d: bool) {
         let Some((method, resource)) = self.drop_target(payload) else { return };
+        if let Some(("cast", id)) = payload.split_once(':') {
+            let title: String = self.hub.as_ref().and_then(|hub| hub.cast.iter().find(|card| card["id"].as_str() == Some(id))).and_then(|card| card["name"].as_str().or(card["id"].as_str())).unwrap_or(id).to_string();
+            self.xf.x.cast_bind = Some((id.to_string(), title));
+        }
         let position: String = if is3d {
             let (width, height): (f32, f32) = (self.frame_size.0 as f32, self.frame_size.1 as f32);
             let ground: glam::Vec3 = nav::ground_point(&self.cam3, view_x, view_y, width, height, self.xf.nav.ortho, 0.0);

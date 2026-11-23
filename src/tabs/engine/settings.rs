@@ -1,0 +1,280 @@
+use super::refs::{ini_get, ini_set};
+use super::*;
+use serde_json::Map;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NavStyle {
+    Unity,
+    Godot,
+    Blender,
+}
+
+impl NavStyle {
+    pub fn name(self) -> &'static str {
+        match self {
+            NavStyle::Unity => "unity",
+            NavStyle::Godot => "godot",
+            NavStyle::Blender => "blender",
+        }
+    }
+
+    pub fn from_name(name: &str) -> NavStyle {
+        match name {
+            "godot" => NavStyle::Godot,
+            "blender" => NavStyle::Blender,
+            _ => NavStyle::Unity,
+        }
+    }
+
+    pub fn blurb(self) -> &'static str {
+        match self {
+            NavStyle::Unity => "Right mouse looks and flies, Alt+left orbits, middle pans",
+            NavStyle::Godot => "Middle mouse orbits, Shift+middle pans, right mouse looks and flies",
+            NavStyle::Blender => "Middle mouse orbits, Shift+middle pans, Ctrl+middle zooms, right mouse looks and flies",
+        }
+    }
+}
+
+pub const ACTIONS: [(&str, &str, &str); 17] = [
+    ("tool_select", "Select tool", "Q"),
+    ("tool_move", "Move tool", "W"),
+    ("tool_rotate", "Rotate tool", "E"),
+    ("tool_scale", "Scale tool", "R"),
+    ("tool_rect", "Rect tool", "T"),
+    ("snap", "Snap to the grid", "Y"),
+    ("local", "Local or global axes", "Z"),
+    ("poly", "Edit points of a shape", "P"),
+    ("ortho", "Perspective or orthographic", "5"),
+    ("view_front", "Front view", "1"),
+    ("view_right", "Right view", "3"),
+    ("view_top", "Top view", "7"),
+    ("frame", "Frame the selection", "F"),
+    ("pause", "Pause the game", "F7"),
+    ("step", "Step one frame", "F8"),
+    ("vertex", "Snap to corners (hold)", "V"),
+    ("fire", "Fire (build)", "F9"),
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Settings {
+    pub style: NavStyle,
+    pub fly_speed: f32,
+    pub inertia: bool,
+    pub grid: bool,
+    pub max_on_play: bool,
+    pub keys: BTreeMap<String, String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { style: NavStyle::Unity, fly_speed: 1.0, inertia: true, grid: true, max_on_play: false, keys: BTreeMap::new() }
+    }
+}
+
+impl Settings {
+    pub fn key_name(&self, action: &str) -> String {
+        if let Some(chosen) = self.keys.get(action) {
+            return chosen.clone();
+        }
+        ACTIONS.iter().find(|entry| entry.0 == action).map(|entry| entry.2.to_string()).unwrap_or_default()
+    }
+
+    pub fn key(&self, action: &str) -> egui::Key {
+        egui::Key::from_name(&self.key_name(action)).unwrap_or(egui::Key::Escape)
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut keys: Map<String, Value> = Map::new();
+        for (action, name) in &self.keys {
+            keys.insert(action.clone(), json!(name));
+        }
+        json!({"style": self.style.name(), "fly": self.fly_speed, "inertia": self.inertia, "grid": self.grid, "max_on_play": self.max_on_play, "keys": keys})
+    }
+
+    pub fn from_json(value: &Value) -> Settings {
+        let mut keys: BTreeMap<String, String> = BTreeMap::new();
+        if let Some(map) = value["keys"].as_object() {
+            for (action, name) in map {
+                if let Some(text) = name.as_str() {
+                    keys.insert(action.clone(), text.to_string());
+                }
+            }
+        }
+        Settings {
+            style: NavStyle::from_name(value["style"].as_str().unwrap_or("unity")),
+            fly_speed: value["fly"].as_f64().unwrap_or(1.0).clamp(0.05, 40.0) as f32,
+            inertia: value["inertia"].as_bool().unwrap_or(true),
+            grid: value["grid"].as_bool().unwrap_or(true),
+            max_on_play: value["max_on_play"].as_bool().unwrap_or(false),
+            keys,
+        }
+    }
+}
+
+fn file() -> Option<PathBuf> {
+    crate::shell::data_dir(false).map(|dir| dir.join("stage_settings.json"))
+}
+
+pub fn load() -> Settings {
+    file().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str::<Value>(&text).ok()).map(|value| Settings::from_json(&value)).unwrap_or_default()
+}
+
+pub fn save(settings: &Settings) {
+    if let Some(path) = file() {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, settings.to_json().to_string());
+    }
+}
+
+pub const FEATURES: [(&str, &str, &str, &str, &str); 3] = [
+    ("rendering", "textures/streaming/enabled", "Stream textures", "Loads only the sharpness each picture needs, saving video memory in big worlds", "false"),
+    ("rendering", "lights_and_shadows/contact_shadow/enabled", "Contact shadows", "Small crisp shadows where things touch, on directional lights", "false"),
+    ("rendering", "lights_and_shadows/multi_bounce_occlusion/enabled", "Softer ambient shadows", "Multi-bounce ambient occlusion: less dark corners", "false"),
+];
+
+impl Engine {
+    fn feature_value(&self, section: &str, key: &str, default: &str) -> bool {
+        let text: String = self.project().and_then(|project| std::fs::read_to_string(project.join("project.godot")).ok()).unwrap_or_default();
+        ini_get(&text, section, key).unwrap_or_else(|| default.to_string()) == "true"
+    }
+
+    fn set_feature(&mut self, section: &str, key: &str, on: bool) {
+        let Some(project) = self.project() else { return };
+        let path: PathBuf = project.join("project.godot");
+        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
+        let updated: String = ini_set(&text, section, key, if on { "true" } else { "false" });
+        if updated != text {
+            let _ = std::fs::write(&path, updated);
+            notify(Level::Info, "Saved. Restart the engine to use it.");
+        }
+    }
+
+    pub(super) fn apply_settings_to_stage(&mut self) {
+        let settings: Settings = self.xf.x.settings.clone();
+        self.xf.nav.fly_speed = settings.fly_speed;
+        self.xf.nav.inertia = settings.inertia;
+        self.xf.nav.grid = settings.grid;
+    }
+
+    pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.xf.x.settings_open {
+            return;
+        }
+        let mut open: bool = true;
+        let before: Settings = self.xf.x.settings.clone();
+        let mut restart: bool = false;
+        let mut feature_change: Vec<(String, bool)> = Vec::new();
+        let mut rebind: Option<String> = self.xf.x.rebinding.clone();
+        let captured: Option<egui::Key> = if rebind.is_some() { ctx.input(|input| input.events.iter().find_map(|event| if let egui::Event::Key { key, pressed: true, .. } = event { Some(*key) } else { None })) } else { None };
+        if let (Some(action), Some(key)) = (rebind.clone(), captured) {
+            if key == egui::Key::Escape {
+                rebind = None;
+            } else {
+                self.xf.x.settings.keys.insert(action, key.name().to_string());
+                rebind = None;
+            }
+        }
+        egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.xf.x.settings_tab, 0, "Navigation");
+                ui.selectable_value(&mut self.xf.x.settings_tab, 1, "Keys");
+                ui.selectable_value(&mut self.xf.x.settings_tab, 2, "Engine features");
+            });
+            ui.separator();
+            match self.xf.x.settings_tab {
+                0 => {
+                    for style in [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender] {
+                        ui.radio_value(&mut self.xf.x.settings.style, style, style.name()).on_hover_text(style.blurb());
+                    }
+                    ui.label(egui::RichText::new(self.xf.x.settings.style.blurb()).color(theme::BONE3).size(11.5));
+                    ui.add_space(6.0);
+                    ui.add(egui::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed"));
+                    ui.checkbox(&mut self.xf.x.settings.inertia, "Smooth flying (inertia)");
+                    ui.checkbox(&mut self.xf.x.settings.grid, "Show the grid in new scenes");
+                    ui.checkbox(&mut self.xf.x.settings.max_on_play, "Give the game the whole window when it starts");
+                }
+                1 => {
+                    egui::Grid::new("keys_grid").num_columns(3).spacing([14.0, 6.0]).show(ui, |ui| {
+                        for (action, label, _) in ACTIONS {
+                            ui.label(label);
+                            let name: String = self.xf.x.settings.key_name(action);
+                            let waiting: bool = rebind.as_deref() == Some(action);
+                            if ui.button(if waiting { "press a key...".to_string() } else { name }).on_hover_text("Click, then press the key you want. Esc cancels.").clicked() {
+                                rebind = Some(action.to_string());
+                            }
+                            if self.xf.x.settings.keys.contains_key(action) && ui.small_button("reset").clicked() {
+                                self.xf.x.settings.keys.remove(action);
+                            }
+                            ui.end_row();
+                        }
+                    });
+                }
+                _ => {
+                    ui.label(egui::RichText::new("These are saved in the project and apply the next time the engine starts.").color(theme::BONE3).size(11.5));
+                    for (section, key, label, tip, default) in FEATURES {
+                        let mut on: bool = self.feature_value(section, key, default);
+                        if ui.checkbox(&mut on, label).on_hover_text(tip).changed() {
+                            feature_change.push((format!("{section}|{key}"), on));
+                        }
+                    }
+                    ui.add_space(6.0);
+                    if ui.button("Restart the engine now").clicked() {
+                        restart = true;
+                    }
+                }
+            }
+        });
+        self.xf.x.rebinding = rebind;
+        for (pair, on) in feature_change {
+            if let Some((section, key)) = pair.split_once('|') {
+                self.set_feature(section, key, on);
+            }
+        }
+        if self.xf.x.settings != before {
+            save(&self.xf.x.settings);
+            self.apply_settings_to_stage();
+        }
+        if restart {
+            self.stop();
+            self.crash = Crash::default();
+        }
+        if !open {
+            self.xf.x.settings_open = false;
+            self.xf.x.rebinding = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_round_trip_through_json() {
+        let mut settings: Settings = Settings::default();
+        settings.style = NavStyle::Blender;
+        settings.fly_speed = 2.5;
+        settings.keys.insert("tool_move".into(), "G".into());
+        let back: Settings = Settings::from_json(&settings.to_json());
+        assert_eq!(back, settings);
+    }
+
+    #[test]
+    fn keys_fall_back_to_the_defaults() {
+        let mut settings: Settings = Settings::default();
+        assert_eq!(settings.key("tool_move"), egui::Key::W);
+        assert_eq!(settings.key("ortho"), egui::Key::Num5);
+        settings.keys.insert("tool_move".into(), "G".into());
+        assert_eq!(settings.key("tool_move"), egui::Key::G);
+    }
+
+    #[test]
+    fn every_default_key_name_is_a_real_key() {
+        for (action, _, name) in ACTIONS {
+            assert!(egui::Key::from_name(name).is_some(), "{action} uses {name}");
+        }
+    }
+}

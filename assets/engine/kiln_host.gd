@@ -173,6 +173,8 @@ func _tree(n: Node) -> Dictionary:
 	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "i": n != scene and n.scene_file_path != "", "k": []}
 	if n is CanvasItem or n is Node3D:
 		d["v"] = n.visible
+	if n.has_meta("_edit_lock_"):
+		d["l"] = true
 	if n == scene or n.scene_file_path == "":
 		for c in n.get_children():
 			if c.owner == scene:
@@ -376,6 +378,7 @@ func _api_add(a):
 		return _err("Unknown node type " + str(a[1]))
 	var n: Node = ClassDB.instantiate(a[1])
 	n.name = a[2] if a[2] != "" else a[1]
+	_default_resources(n)
 	parent.add_child(n, true)
 	n.owner = scene
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
@@ -474,6 +477,18 @@ func _apply(e: Dictionary, backwards: bool):
 			p.add_child(n, true)
 			_own_tree(n)
 			p.move_child(n, min(i, p.get_child_count() - 1))
+		"multi":
+			var list: Array = e["entries"]
+			if backwards:
+				for i in range(list.size() - 1, -1, -1):
+					_apply(list[i], true)
+			else:
+				for sub in list:
+					_apply(sub, false)
+		"call":
+			var method: String = e["old_method"] if backwards else e["new_method"]
+			var args: Array = e["old_args"] if backwards else e["new_args"]
+			e["obj"].callv(method, args)
 
 func _api_save(a):
 	if scene == null:
@@ -499,7 +514,7 @@ func _api_select(a):
 func _api_size(a):
 	size = Vector2i(int(a[0]), int(a[1]))
 	view.size = size
-	if playing:
+	if playing and not dual:
 		root.size = size
 	return _ok()
 
@@ -596,9 +611,10 @@ func _api_pick(a):
 		var ro := cam3.project_ray_origin(Vector2(sx, sy))
 		var rd := cam3.project_ray_normal(Vector2(sx, sy))
 		var best := ""
+		var pt_best := ""
 		var bd := 1e20
 		for n in nodes:
-			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible:
+			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible or _is_locked(n):
 				continue
 			if n is VisualInstance3D and not (n is Light3D):
 				var inv: Transform3D = n.global_transform.affine_inverse()
@@ -612,15 +628,14 @@ func _api_pick(a):
 			elif n != scene:
 				if not cam3.is_position_behind(n.global_position):
 					if cam3.unproject_position(n.global_position).distance_to(Vector2(sx, sy)) < 14.0:
-						best = _path(n)
-						bd = 0.0
-		return {"path": best}
+						pt_best = _path(n)
+		return {"path": best if best != "" else pt_best}
 	var inv2: Transform2D = view.canvas_transform.affine_inverse()
 	var p: Vector2 = inv2 * Vector2(sx, sy)
 	var zoom: float = cam2["zoom"]
 	var found := ""
 	for n in nodes:
-		if not (n is CanvasItem) or (n != scene and n.owner != scene):
+		if not (n is CanvasItem) or (n != scene and n.owner != scene) or _is_locked(n):
 			continue
 		if not n.is_visible_in_tree():
 			continue
@@ -660,6 +675,8 @@ func _api_xbegin(a):
 			st = {"t": n.transform, "g": n.global_transform}
 		elif n is Node2D or n is Control:
 			st = {"position": n.position, "rotation": n.rotation, "scale": n.scale}
+			if n is Control:
+				st["size"] = n.size
 		if not st.is_empty():
 			xlist.append({"node": n, "state": st})
 	xnode = xlist[0]["node"] if xlist.size() > 0 else null
@@ -674,8 +691,8 @@ func _api_xend(_a):
 			if n.transform != st["t"]:
 				_record({"k": "prop", "obj": n, "name": "transform", "old": st["t"], "new": n.transform})
 		else:
-			for k in ["position", "rotation", "scale"]:
-				if n.get(k) != st[k]:
+			for k in ["position", "rotation", "scale", "size"]:
+				if st.has(k) and n.get(k) != st[k]:
 					_record({"k": "prop", "obj": n, "name": k, "old": st[k], "new": n.get(k)})
 	xlist = []
 	xnode = null
@@ -699,6 +716,8 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		if mode == "move":
 			var amt := _snapf(float(a[2]), float(xsnap["move"]))
 			n.global_position = g.origin + dir * amt
+			if bool(xsnap.get("vertex", false)):
+				_vertex_snap(n)
 		elif mode == "rotate":
 			var ang := deg_to_rad(_snapf(rad_to_deg(float(a[2])), float(xsnap["rot"])))
 			var b := Basis(dir, ang) * g.basis
@@ -719,6 +738,9 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var p: Vector2 = xstate["position"] + d
 		var st := float(xsnap["move"])
 		n.position = Vector2(_snapf(p.x, st), _snapf(p.y, st))
+		_guide_snap(n, z)
+	elif mode == "rect":
+		_rect_drag(n, xstate, int(a[1]), Vector2(a[2], a[3]) / z)
 	elif mode == "rotate":
 		n.rotation = deg_to_rad(_snapf(rad_to_deg(float(xstate["rotation"]) + float(a[1])), float(xsnap["rot"])))
 	elif mode == "scale":
@@ -848,10 +870,15 @@ func _api_tile_paint(a):
 	if not (n is TileMapLayer) or n.tile_set == null:
 		return _err("No tile set")
 	var c := _cell_at(n, float(a[1]), float(a[2]))
+	var auto: bool = a.size() > 6 and bool(a[6])
+	var src: int = n.tile_set.get_source_id(0)
 	if bool(a[5]):
 		n.erase_cell(c)
 	else:
-		n.set_cell(c, n.tile_set.get_source_id(0), Vector2i(int(a[3]), int(a[4])), 0)
+		n.set_cell(c, src, Vector2i(int(a[3]), int(a[4])), 0)
+	if auto:
+		for off in [Vector2i(0, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			_auto_refresh(n, c + off, int(a[4]))
 	return _ok({"cell": [c.x, c.y]})
 
 func _api_tile_end(a):
@@ -1029,7 +1056,7 @@ func _api_pick_rect(a):
 	var r := Rect2(x0, y0, x1 - x0, y1 - y0)
 	var out := []
 	for n in _all_nodes():
-		if n == scene or n.owner != scene:
+		if n == scene or n.owner != scene or _is_locked(n):
 			continue
 		if n is Node3D and cam3 != null:
 			if not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
@@ -1133,9 +1160,14 @@ func _api_anims(a):
 		var tracks := []
 		for i in an.get_track_count():
 			var keys := []
+			var vals := []
+			var trs := []
 			for k in an.track_get_key_count(i):
 				keys.append(an.track_get_key_time(i, k))
-			tracks.append({"p": str(an.track_get_path(i)), "t": an.track_get_type(i), "k": keys})
+				var kv = an.track_get_key_value(i, k)
+				vals.append(float(kv) if typeof(kv) == TYPE_FLOAT or typeof(kv) == TYPE_INT else null)
+				trs.append(an.track_get_key_transition(i, k))
+			tracks.append({"p": str(an.track_get_path(i)), "t": an.track_get_type(i), "k": keys, "kv": vals, "kt": trs})
 		out.append({"n": str(nm), "len": an.length, "loop": an.loop_mode != Animation.LOOP_NONE, "tracks": tracks})
 	return _ok({"anims": out})
 
@@ -1143,7 +1175,9 @@ func _api_anim_new(a):
 	var p := _player(a[0])
 	if p == null:
 		return _err("Not an AnimationPlayer")
-	var lib: AnimationLibrary = p.get_animation_library("")
+	var lib: AnimationLibrary = null
+	if p.has_animation_library(""):
+		lib = p.get_animation_library("")
 	if lib == null:
 		lib = AnimationLibrary.new()
 		p.add_animation_library("", lib)
@@ -1782,3 +1816,568 @@ func _api_add_kind(a):
 	_place_new(n)
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(n)})
+
+var dual: bool = false
+var play_undo: Array = []
+var play_start: Dictionary = {}
+
+func _api_dual(a):
+	dual = bool(a[0])
+	return _ok({"dual": dual})
+
+func _api_game_size(a):
+	if playing:
+		root.size = Vector2i(maxi(int(a[0]), 64), maxi(int(a[1]), 64))
+	return _ok()
+
+func _entry_label(e: Dictionary) -> String:
+	var k: String = str(e.get("k", ""))
+	if k == "prop":
+		var o = e["obj"]
+		if not is_instance_valid(o):
+			return "Change"
+		var who: String = str(o.name) if o is Node else str(o.get_class())
+		return "Set " + str(e["name"]).replace("_", " ") + " of " + who
+	if k == "tree":
+		var n = e["node"]
+		var nm: String = str(n.name) if is_instance_valid(n) else "part"
+		return ("Add " if e["present"] else "Delete ") + nm
+	if k == "reparent":
+		return "Move " + (str(e["node"].name) if is_instance_valid(e["node"]) else "part")
+	if k == "multi":
+		return "Layout change"
+	if k == "call":
+		return "Edit " + str(e.get("label", "settings"))
+	return k
+
+func _api_history(_a):
+	var out: Array = []
+	for e in undo_stack:
+		out.append(_entry_label(e))
+	return {"undo": out, "redo": redo_stack.size()}
+
+func _is_locked(n: Node) -> bool:
+	var cur: Node = n
+	while cur != null and cur != scene.get_parent():
+		if cur.has_meta("_edit_lock_"):
+			return true
+		cur = cur.get_parent()
+	return false
+
+func _api_lock(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("Pick a part")
+	if bool(a[1]):
+		n.set_meta("_edit_lock_", true)
+	else:
+		n.remove_meta("_edit_lock_")
+	dirty = true
+	return _ok()
+
+func _aabb_points(bb: AABB) -> Array:
+	var pts: Array = [bb.get_center()]
+	for i in 8:
+		pts.append(bb.position + Vector3(bb.size.x * float(i & 1), bb.size.y * float((i >> 1) & 1), bb.size.z * float((i >> 2) & 1)))
+	return pts
+
+func _vertex_snap(n: Node3D):
+	var mine: AABB = _world_aabb(n)
+	if mine.size == Vector3.ZERO:
+		return
+	var best: float = maxf(0.05, float(cam3s["dist"]) * 0.03)
+	var shift: Vector3 = Vector3.ZERO
+	var found: bool = false
+	var my_pts: Array = _aabb_points(mine)
+	for o in _all_nodes():
+		if o is VisualInstance3D and not (o is Light3D) and o != n and not n.is_ancestor_of(o) and not o.is_ancestor_of(n):
+			var wb: AABB = o.global_transform * o.get_aabb()
+			for tp in _aabb_points(wb):
+				for mp in my_pts:
+					var d: float = tp.distance_to(mp)
+					if d < best:
+						best = d
+						shift = tp - mp
+						found = true
+	if found:
+		n.global_position += shift
+
+func _guide_snap(n, zoom: float):
+	var gx: Array = xsnap.get("gx", [])
+	var gy: Array = xsnap.get("gy", [])
+	if gx.is_empty() and gy.is_empty():
+		return
+	var gp: Vector2 = n.get_global_transform().origin
+	var th: float = 6.0 / maxf(zoom, 0.02)
+	var moved: bool = false
+	for gv in gx:
+		if absf(gp.x - float(gv)) < th:
+			gp.x = float(gv)
+			moved = true
+	for gv in gy:
+		if absf(gp.y - float(gv)) < th:
+			gp.y = float(gv)
+			moved = true
+	if moved:
+		n.global_position = gp
+
+func _rect_drag(n, xstate: Dictionary, handle: int, d: Vector2):
+	var hx: int = [-1, 0, 1, 1, 1, 0, -1, -1][handle]
+	var hy: int = [-1, -1, -1, 0, 1, 1, 1, 0][handle]
+	if n is Control:
+		var pos: Vector2 = xstate["position"]
+		var sz: Vector2 = xstate["size"]
+		var np: Vector2 = pos
+		var ns: Vector2 = sz
+		if hx < 0:
+			np.x = pos.x + d.x
+			ns.x = sz.x - d.x
+		elif hx > 0:
+			ns.x = sz.x + d.x
+		if hy < 0:
+			np.y = pos.y + d.y
+			ns.y = sz.y - d.y
+		elif hy > 0:
+			ns.y = sz.y + d.y
+		ns = ns.max(n.get_combined_minimum_size())
+		n.position = np
+		n.size = ns
+	elif n is Node2D and n.has_method("get_rect"):
+		var r: Rect2 = n.get_rect()
+		var sc: Vector2 = xstate["scale"]
+		var base: Vector2 = Vector2(maxf(absf(r.size.x * sc.x), 1.0), maxf(absf(r.size.y * sc.y), 1.0))
+		var f: Vector2 = Vector2(1.0 + float(hx) * d.x / base.x, 1.0 + float(hy) * d.y / base.y)
+		n.scale = Vector2(sc.x * maxf(f.x, 0.01), sc.y * maxf(f.y, 0.01))
+
+func _auto_mask(n: TileMapLayer, c: Vector2i) -> int:
+	var m: int = 0
+	if n.get_cell_source_id(c + Vector2i(0, -1)) != -1:
+		m |= 1
+	if n.get_cell_source_id(c + Vector2i(1, 0)) != -1:
+		m |= 2
+	if n.get_cell_source_id(c + Vector2i(0, 1)) != -1:
+		m |= 4
+	if n.get_cell_source_id(c + Vector2i(-1, 0)) != -1:
+		m |= 8
+	return m
+
+func _auto_refresh(n: TileMapLayer, c: Vector2i, row: int):
+	var src: int = n.get_cell_source_id(c)
+	if src == -1:
+		return
+	n.set_cell(c, src, Vector2i(_auto_mask(n, c), row), 0)
+
+const DEFAULT_RES: Dictionary = {
+	"MeshInstance3D": {"mesh": "BoxMesh"},
+	"CollisionShape3D": {"shape": "BoxShape3D"},
+	"CollisionShape2D": {"shape": "RectangleShape2D"},
+	"Path3D": {"curve": "Curve3D"},
+	"Path2D": {"curve": "Curve2D"},
+	"WorldEnvironment": {"environment": "Environment"},
+	"Sprite2D": {"texture": "PlaceholderTexture2D"},
+	"Sprite3D": {"texture": "PlaceholderTexture2D"},
+	"AnimatedSprite2D": {"sprite_frames": "SpriteFrames"},
+	"NavigationRegion3D": {"navigation_mesh": "NavigationMesh"},
+	"NavigationRegion2D": {"navigation_polygon": "NavigationPolygon"},
+	"GPUParticles2D": {"process_material": "ParticleProcessMaterial"},
+	"GPUParticles3D": {"process_material": "ParticleProcessMaterial"},
+}
+
+func _default_resources(n: Node):
+	var cls: String = n.get_class()
+	if not DEFAULT_RES.has(cls):
+		return
+	var want: Dictionary = DEFAULT_RES[cls]
+	for prop in want:
+		var rc: String = want[prop]
+		if n.get(prop) == null and ClassDB.class_exists(rc) and ClassDB.can_instantiate(rc):
+			n.set(prop, ClassDB.instantiate(rc))
+
+func _api_pseudoloc(a):
+	TranslationServer.pseudolocalization_enabled = bool(a[0])
+	return _ok()
+
+func _pnode(path: String) -> Node:
+	if not playing or current_scene == null:
+		return null
+	if path == "." or path == "":
+		return current_scene
+	return current_scene.get_node_or_null(path)
+
+func _api_play_set(a):
+	var o: Node = _pnode(str(a[0]))
+	if o == null:
+		return _err("Gone")
+	var old = o.get(str(a[1]))
+	var nv = _parse(o, str(a[1]), str(a[2]))
+	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
+		return _err("Could not read that value")
+	o.set(str(a[1]), nv)
+	play_undo.append({"obj": o, "name": str(a[1]), "old": old})
+	return {"s": _show(o.get(str(a[1])), typeof(o.get(str(a[1]))))}
+
+func _api_play_pick(a):
+	if not playing or current_scene == null:
+		return {"path": ""}
+	var p: Vector2 = Vector2(float(a[0]), float(a[1]))
+	var found: String = ""
+	var all: Array = []
+	_desc(current_scene, all)
+	all.append(current_scene)
+	for n in all:
+		if not (n is CanvasItem) or not n.is_visible_in_tree():
+			continue
+		var hit: bool = false
+		if n is Control:
+			hit = n.get_global_rect().has_point(n.get_viewport().get_canvas_transform().affine_inverse() * p)
+		elif n is Node2D and n.has_method("get_rect"):
+			var local: Vector2 = n.get_global_transform().affine_inverse() * (n.get_viewport().get_canvas_transform().affine_inverse() * p)
+			hit = n.get_rect().has_point(local)
+		if hit:
+			found = str(current_scene.get_path_to(n))
+	return {"path": found}
+
+func _api_play_xbegin(a):
+	var n: Node = _pnode(str(a[0]))
+	play_start = {}
+	if n is Control or n is Node2D:
+		play_start = {"obj": n, "position": n.position, "rotation": n.rotation, "scale": n.scale}
+	return {"ok": not play_start.is_empty()}
+
+func _api_play_xdrag(a):
+	if play_start.is_empty():
+		return {"ok": false}
+	var n = play_start["obj"]
+	var mode: String = str(a[0])
+	if mode == "move":
+		var d: Vector2 = Vector2(float(a[1]), float(a[2]))
+		var par = n.get_parent()
+		var canvas: Transform2D = n.get_viewport().get_canvas_transform()
+		d = canvas.affine_inverse().basis_xform(d)
+		if par is CanvasItem:
+			d = par.get_global_transform().affine_inverse().basis_xform(d)
+		n.position = play_start["position"] + d
+	elif mode == "rotate":
+		n.rotation = float(play_start["rotation"]) + float(a[1]) * 0.01
+	elif mode == "scale":
+		var f: float = maxf(1.0 + float(a[1]) * 0.005, 0.01)
+		n.scale = play_start["scale"] * f
+	return {"ok": true}
+
+func _api_play_xend(_a):
+	if play_start.is_empty():
+		return {"ok": false}
+	var n = play_start["obj"]
+	for k in ["position", "rotation", "scale"]:
+		if n.get(k) != play_start[k]:
+			play_undo.append({"obj": n, "name": k, "old": play_start[k]})
+	play_start = {}
+	return {"ok": true}
+
+func _api_play_undo(_a):
+	if play_undo.is_empty():
+		return {"ok": false}
+	var e: Dictionary = play_undo.pop_back()
+	if is_instance_valid(e["obj"]):
+		e["obj"].set(e["name"], e["old"])
+	return {"ok": true, "left": play_undo.size()}
+
+const MAT_PROPS: Array = ["albedo_color", "albedo_texture", "metallic", "roughness", "emission_enabled", "emission", "emission_energy_multiplier", "transparency", "cull_mode", "shading_mode"]
+
+func _mat_target(n: Node):
+	if n is GeometryInstance3D:
+		if n.material_override != null:
+			return n.material_override
+		if n is MeshInstance3D and n.mesh != null and n.mesh.get_surface_count() > 0:
+			var over = n.get_surface_override_material(0)
+			if over != null:
+				return over
+			return n.mesh.surface_get_material(0)
+	return null
+
+func _api_material(a):
+	var n = _node(a[0])
+	if not (n is GeometryInstance3D):
+		return _ok({"has": false, "std": false, "props": []})
+	var m = _mat_target(n)
+	var out: Array = []
+	if m is BaseMaterial3D:
+		for pn in MAT_PROPS:
+			out.append({"n": pn, "s": _show(m.get(pn), typeof(m.get(pn)))})
+	return _ok({"has": m != null, "std": m is BaseMaterial3D, "kind": m.get_class() if m != null else "", "props": out})
+
+func _api_material_set(a):
+	var n = _node(a[0])
+	if not (n is GeometryInstance3D):
+		return _err("Pick a 3D part with a surface")
+	var m = _mat_target(n)
+	if not (m is BaseMaterial3D):
+		var fresh: StandardMaterial3D = StandardMaterial3D.new()
+		_record({"k": "prop", "obj": n, "name": "material_override", "old": n.material_override, "new": fresh, "nomerge": true})
+		n.material_override = fresh
+		m = fresh
+	var name: String = str(a[1])
+	var old = m.get(name)
+	var nv = _parse(m, name, str(a[2]))
+	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
+		return _err("Could not read that value")
+	m.set(name, nv)
+	_record({"k": "prop", "obj": m, "name": name, "old": old, "new": m.get(name)})
+	return _ok()
+
+const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
+
+func _api_anchors(a):
+	var n = _node(a[0])
+	if not (n is Control):
+		return _err("Not a screen part")
+	var old: Dictionary = {}
+	for pn in ANCHOR_PROPS:
+		old[pn] = n.get(pn)
+	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_MINSIZE, 0)
+	var entries: Array = []
+	for pn in ANCHOR_PROPS:
+		if n.get(pn) != old[pn]:
+			entries.append({"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
+	if entries.size() > 0:
+		_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _sm(path: String):
+	var n = _node(path)
+	if n is AnimationTree and n.tree_root is AnimationNodeStateMachine:
+		return n.tree_root
+	return null
+
+func _api_sm(a):
+	var sm = _sm(str(a[0]))
+	if sm == null:
+		return _ok({"has": false})
+	var states: Array = []
+	for nm in sm.get_node_list():
+		var pos: Vector2 = sm.get_node_position(nm)
+		var node = sm.get_node(nm)
+		states.append({"n": str(nm), "x": pos.x, "y": pos.y, "a": str(node.animation) if node is AnimationNodeAnimation else ""})
+	var trans: Array = []
+	for i in sm.get_transition_count():
+		trans.append([str(sm.get_transition_from(i)), str(sm.get_transition_to(i))])
+	var anims: Array = []
+	var tree: AnimationTree = _node(str(a[0]))
+	var pl = tree.get_node_or_null(tree.anim_player)
+	if pl is AnimationPlayer:
+		for an in pl.get_animation_list():
+			anims.append(str(an))
+	return _ok({"has": true, "states": states, "trans": trans, "anims": anims})
+
+func _api_sm_add(a):
+	var sm = _sm(str(a[0]))
+	if sm == null:
+		return _err("No state machine")
+	var node: AnimationNodeAnimation = AnimationNodeAnimation.new()
+	node.animation = str(a[2])
+	var pos: Vector2 = Vector2(float(a[3]), float(a[4]))
+	sm.add_node(str(a[1]), node, pos)
+	_record({"k": "call", "obj": sm, "label": "states", "old_method": "remove_node", "old_args": [str(a[1])], "new_method": "add_node", "new_args": [str(a[1]), node, pos]})
+	return _ok()
+
+func _api_sm_remove(a):
+	var sm = _sm(str(a[0]))
+	if sm == null or not sm.has_node(str(a[1])):
+		return _err("No such state")
+	var nm: String = str(a[1])
+	var node = sm.get_node(nm)
+	var pos: Vector2 = sm.get_node_position(nm)
+	sm.remove_node(nm)
+	_record({"k": "call", "obj": sm, "label": "states", "old_method": "add_node", "old_args": [nm, node, pos], "new_method": "remove_node", "new_args": [nm]})
+	return _ok()
+
+func _api_sm_connect(a):
+	var sm = _sm(str(a[0]))
+	if sm == null or sm.has_transition(str(a[1]), str(a[2])):
+		return _err("Already connected")
+	sm.add_transition(str(a[1]), str(a[2]), AnimationNodeStateMachineTransition.new())
+	return _ok()
+
+func _api_sm_disconnect(a):
+	var sm = _sm(str(a[0]))
+	if sm == null:
+		return _err("No state machine")
+	for i in sm.get_transition_count():
+		if str(sm.get_transition_from(i)) == str(a[1]) and str(sm.get_transition_to(i)) == str(a[2]):
+			sm.remove_transition_by_index(i)
+			return _ok()
+	return _err("No such link")
+
+func _api_sm_move(a):
+	var sm = _sm(str(a[0]))
+	if sm == null or not sm.has_node(str(a[1])):
+		return _err("No such state")
+	sm.set_node_position(str(a[1]), Vector2(float(a[2]), float(a[3])))
+	return _ok()
+
+func _api_bones(a):
+	var n = _node(a[0])
+	if not (n is Skeleton3D):
+		return _ok({"has": false})
+	var out: Array = []
+	for i in n.get_bone_count():
+		var e: Vector3 = n.get_bone_pose_rotation(i).get_euler() * 180.0 / PI
+		out.append({"n": n.get_bone_name(i), "p": n.get_bone_parent(i), "r": [e.x, e.y, e.z]})
+	return _ok({"has": true, "bones": out})
+
+func _api_bone_set(a):
+	var n = _node(a[0])
+	if not (n is Skeleton3D):
+		return _err("Pick a skeleton")
+	var idx: int = int(a[1])
+	var old: Quaternion = n.get_bone_pose_rotation(idx)
+	var nq: Quaternion = Quaternion.from_euler(Vector3(deg_to_rad(float(a[2])), deg_to_rad(float(a[3])), deg_to_rad(float(a[4]))))
+	n.set_bone_pose_rotation(idx, nq)
+	_record({"k": "call", "obj": n, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [idx, old], "new_method": "set_bone_pose_rotation", "new_args": [idx, nq]})
+	return _ok()
+
+const ENV_PRESETS: Dictionary = {
+	"Noon": {"background_mode": 1, "background_color": Color(0.55, 0.72, 0.95), "ambient_light_source": 2, "ambient_light_color": Color(0.82, 0.86, 0.92), "ambient_light_energy": 1.0, "fog_enabled": false, "glow_enabled": true},
+	"Dusk": {"background_mode": 1, "background_color": Color(0.85, 0.45, 0.3), "ambient_light_source": 2, "ambient_light_color": Color(0.9, 0.55, 0.45), "ambient_light_energy": 0.7, "fog_enabled": true, "fog_light_color": Color(0.9, 0.5, 0.35), "fog_density": 0.01, "glow_enabled": true},
+	"Night": {"background_mode": 1, "background_color": Color(0.03, 0.04, 0.09), "ambient_light_source": 2, "ambient_light_color": Color(0.2, 0.25, 0.45), "ambient_light_energy": 0.4, "fog_enabled": false, "glow_enabled": true},
+	"Fog": {"background_mode": 1, "background_color": Color(0.6, 0.62, 0.66), "ambient_light_source": 2, "ambient_light_color": Color(0.7, 0.72, 0.76), "ambient_light_energy": 0.9, "fog_enabled": true, "fog_light_color": Color(0.65, 0.67, 0.7), "fog_density": 0.05, "glow_enabled": false},
+	"Clear": {"background_mode": 1, "background_color": Color(0.2, 0.21, 0.24), "ambient_light_source": 2, "ambient_light_color": Color(0.6, 0.6, 0.65), "ambient_light_energy": 1.0, "fog_enabled": false, "glow_enabled": false},
+}
+
+func _api_env_preset(a):
+	var n = _node(a[0])
+	if not (n is WorldEnvironment) or n.environment == null or not ENV_PRESETS.has(str(a[1])):
+		return _err("Pick a Sky and fog part")
+	var env: Environment = n.environment
+	var entries: Array = []
+	var want: Dictionary = ENV_PRESETS[str(a[1])]
+	for prop in want:
+		var old = env.get(prop)
+		env.set(prop, want[prop])
+		entries.append({"k": "prop", "obj": env, "name": prop, "old": old, "new": env.get(prop), "nomerge": true})
+	_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _api_nav_bake(a):
+	var n = _node(a[0])
+	if n is NavigationRegion3D and n.navigation_mesh != null:
+		n.bake_navigation_mesh(false)
+		return _ok()
+	if n is NavigationRegion2D and n.navigation_polygon != null:
+		n.bake_navigation_polygon(false)
+		return _ok()
+	return _err("Pick a navigation region")
+
+func _api_poly_get(a):
+	var n = _node(a[0])
+	var pts: PackedVector2Array = PackedVector2Array()
+	var kind: String = ""
+	if n is Polygon2D or n is CollisionPolygon2D:
+		pts = n.polygon
+		kind = "polygon"
+	elif n is Line2D:
+		pts = n.points
+		kind = "line"
+	if kind == "":
+		return _ok({"kind": ""})
+	var t: Transform2D = n.get_global_transform_with_canvas()
+	var out: Array = []
+	for p in pts:
+		out.append([p.x, p.y])
+	return _ok({"kind": kind, "pts": out, "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]})
+
+func _api_poly_set(a):
+	var n = _node(a[0])
+	var pts: PackedVector2Array = PackedVector2Array()
+	for p in a[1]:
+		pts.append(Vector2(float(p[0]), float(p[1])))
+	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else "points"
+	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D):
+		return _err("Pick a polygon or line")
+	var old = n.get(prop)
+	n.set(prop, pts)
+	_record({"k": "prop", "obj": n, "name": prop, "old": old, "new": pts, "nomerge": true})
+	return _ok()
+
+func _api_shape2d(a):
+	var n = _node(a[0])
+	if not (n is CollisionShape2D) or n.shape == null:
+		return _ok({"kind": ""})
+	var t: Transform2D = n.get_global_transform_with_canvas()
+	var gt: Array = [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y]
+	var sh: Shape2D = n.shape
+	if sh is RectangleShape2D:
+		return _ok({"kind": "rect", "w": sh.size.x, "h": sh.size.y, "gt": gt})
+	if sh is CircleShape2D:
+		return _ok({"kind": "circle", "r": sh.radius, "gt": gt})
+	if sh is CapsuleShape2D:
+		return _ok({"kind": "capsule", "r": sh.radius, "h": sh.height, "gt": gt})
+	return _ok({"kind": ""})
+
+func _api_shape2d_set(a):
+	var n = _node(a[0])
+	if not (n is CollisionShape2D) or n.shape == null:
+		return _err("Pick a collision shape")
+	var sh: Shape2D = n.shape
+	if sh is RectangleShape2D:
+		var old: Vector2 = sh.size
+		sh.size = Vector2(maxf(float(a[1]), 1.0), maxf(float(a[2]), 1.0))
+		_record({"k": "prop", "obj": sh, "name": "size", "old": old, "new": sh.size})
+	elif sh is CircleShape2D:
+		var oldr: float = sh.radius
+		sh.radius = maxf(float(a[1]), 1.0)
+		_record({"k": "prop", "obj": sh, "name": "radius", "old": oldr, "new": sh.radius})
+	elif sh is CapsuleShape2D:
+		var oldh: float = sh.height
+		sh.radius = maxf(float(a[1]), 1.0)
+		sh.height = maxf(float(a[2]), sh.radius * 2.0)
+		_record({"k": "prop", "obj": sh, "name": "height", "old": oldh, "new": sh.height})
+	return _ok()
+
+func _api_anim_key_move(a):
+	var p := _player(a[0])
+	if p == null or not p.has_animation(a[1]):
+		return _err("No animation")
+	var an: Animation = p.get_animation(a[1])
+	var ti: int = int(a[2])
+	var ki: int = int(a[3])
+	var old_t: float = an.track_get_key_time(ti, ki)
+	var new_t: float = maxf(float(a[4]), 0.0)
+	an.track_set_key_time(ti, ki, new_t)
+	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_time", "old_args": [ti, ki, old_t], "new_method": "track_set_key_time", "new_args": [ti, ki, new_t]})
+	return _ok()
+
+func _api_anim_key_del(a):
+	var p := _player(a[0])
+	if p == null or not p.has_animation(a[1]):
+		return _err("No animation")
+	var an: Animation = p.get_animation(a[1])
+	var ti: int = int(a[2])
+	var ki: int = int(a[3])
+	var t: float = an.track_get_key_time(ti, ki)
+	var v = an.track_get_key_value(ti, ki)
+	var tr: float = an.track_get_key_transition(ti, ki)
+	an.track_remove_key(ti, ki)
+	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_insert_key", "old_args": [ti, t, v, tr], "new_method": "track_remove_key", "new_args": [ti, ki]})
+	return _ok()
+
+func _api_anim_key_ease(a):
+	var p := _player(a[0])
+	if p == null or not p.has_animation(a[1]):
+		return _err("No animation")
+	var an: Animation = p.get_animation(a[1])
+	var ti: int = int(a[2])
+	var ki: int = int(a[3])
+	var old_tr: float = an.track_get_key_transition(ti, ki)
+	var new_tr: float = float(a[4])
+	an.track_set_key_transition(ti, ki, new_tr)
+	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_transition", "old_args": [ti, ki, old_tr], "new_method": "track_set_key_transition", "new_args": [ti, ki, new_tr]})
+	return _ok()
+
+func _api_meta(a):
+	var n = _node(a[0])
+	if n == null:
+		return _err("Gone")
+	n.set_meta(str(a[1]), a[2])
+	dirty = true
+	return _ok()

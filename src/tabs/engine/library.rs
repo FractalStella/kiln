@@ -3,7 +3,7 @@ use super::kinds::{self, Glyph};
 use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, TextureId};
 
-pub(super) const CHIPS: [(&str, &str); 8] = [
+pub(super) const CHIPS: [(&str, &str); 9] = [
     ("All", "Everything in the project"),
     ("Scenes", "Scenes you can open or place"),
     ("Pictures", "Sprites, backgrounds and textures"),
@@ -12,6 +12,7 @@ pub(super) const CHIPS: [(&str, &str); 8] = [
     ("Scripts", "Ember, GDScript and shaders"),
     ("Cast", "Character cards"),
     ("Moments", "CGs, scenes and cutscenes"),
+    ("Maps", "Scenes that are maps"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -133,7 +134,7 @@ impl Engine {
         let chip: usize = self.xf.lib_tab as usize;
         let query: String = self.xf.lib_q.clone();
         let mut entries: Vec<Entry> = Vec::new();
-        if chip >= 6 {
+        if chip == 6 || chip == 7 {
             if self.hub.is_none() {
                 self.open_hub();
             }
@@ -172,6 +173,7 @@ impl Engine {
                 3 => class == FileClass::Model,
                 4 => class == FileClass::Sound,
                 5 => class == FileClass::Script,
+                8 => class == FileClass::Scene && path.to_string_lossy().to_lowercase().contains("map"),
                 _ => true,
             };
             if !wanted {
@@ -300,7 +302,15 @@ impl Engine {
                                 }
                             }
                         }
-                        let tip: String = if entry.path.is_some() { entry.payload.clone() } else { format!("{}: drag it into the scene", entry.title) };
+                        let tip: String = match (&entry.path, entry.class) {
+                            (Some(path), FileClass::Picture) => {
+                                let size: String = image::image_dimensions(path).map(|(w, h)| format!("{w} x {h} px")).unwrap_or_default();
+                                let bytes: u64 = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+                                format!("{}\n{}   {} KB", entry.payload, size, bytes / 1024)
+                            }
+                            (Some(_), _) => entry.payload.clone(),
+                            _ => format!("{}: drag it into the scene", entry.title),
+                        };
                         let response: egui::Response = response.on_hover_text(tip);
                         response.context_menu(|ui| {
                             let relative: String = entry.payload.clone();

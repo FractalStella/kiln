@@ -38,6 +38,8 @@ pub struct Nav {
     pub drawing_guide: Option<Guide>,
     pub sent: Option<HostView>,
     pub busy_since: Instant,
+    pub velocity: [f32; 3],
+    pub inertia: bool,
 }
 
 impl Default for Nav {
@@ -57,6 +59,8 @@ impl Default for Nav {
             drawing_guide: None,
             sent: None,
             busy_since: Instant::now(),
+            velocity: [0.0, 0.0, 0.0],
+            inertia: true,
         }
     }
 }
@@ -340,5 +344,147 @@ mod tests {
             n.change_speed(-1.0);
         }
         assert!((n.fly_speed - 0.05).abs() < 1e-6);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Affine {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub tx: f32,
+    pub ty: f32,
+}
+
+impl Affine {
+    pub fn from_slice(values: &[f32]) -> Option<Affine> {
+        if values.len() != 6 {
+            return None;
+        }
+        Some(Affine { a: values[0], b: values[1], c: values[2], d: values[3], tx: values[4], ty: values[5] })
+    }
+
+    pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
+        (self.a * x + self.c * y + self.tx, self.b * x + self.d * y + self.ty)
+    }
+
+    pub fn inverse(&self, x: f32, y: f32) -> Option<(f32, f32)> {
+        let det: f32 = self.a * self.d - self.b * self.c;
+        if det.abs() < 1e-9 {
+            return None;
+        }
+        let (dx, dy): (f32, f32) = (x - self.tx, y - self.ty);
+        Some(((self.d * dx - self.c * dy) / det, (-self.b * dx + self.a * dy) / det))
+    }
+}
+
+pub fn drag_for(style: super::settings::NavStyle, primary: bool, secondary: bool, middle: bool, alt: bool, shift: bool, ctrl: bool, is3d: bool) -> Option<super::view::Drag> {
+    use super::settings::NavStyle;
+    use super::view::Drag;
+    if !is3d {
+        if secondary || middle || (primary && alt) {
+            return Some(Drag::Pan);
+        }
+        return None;
+    }
+    if secondary && alt {
+        return Some(Drag::ZoomDrag);
+    }
+    if secondary {
+        return Some(Drag::Look);
+    }
+    match style {
+        NavStyle::Unity => {
+            if primary && alt {
+                Some(Drag::Orbit)
+            } else if middle {
+                Some(Drag::PanScene)
+            } else {
+                None
+            }
+        }
+        NavStyle::Godot => {
+            if middle && shift {
+                Some(Drag::PanScene)
+            } else if middle || (primary && alt) {
+                Some(Drag::Orbit)
+            } else {
+                None
+            }
+        }
+        NavStyle::Blender => {
+            if middle && ctrl {
+                Some(Drag::ZoomDrag)
+            } else if middle && shift {
+                Some(Drag::PanScene)
+            } else if middle {
+                Some(Drag::Orbit)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+pub fn nearest_edge(points: &[(f32, f32)], at: (f32, f32), closed: bool) -> Option<(usize, f32, (f32, f32))> {
+    let count: usize = points.len();
+    if count < 2 {
+        return None;
+    }
+    let segments: usize = if closed { count } else { count - 1 };
+    let mut best: Option<(usize, f32, (f32, f32))> = None;
+    for index in 0..segments {
+        let (a, b): ((f32, f32), (f32, f32)) = (points[index], points[(index + 1) % count]);
+        let (abx, aby): (f32, f32) = (b.0 - a.0, b.1 - a.1);
+        let length_sq: f32 = abx * abx + aby * aby;
+        let t: f32 = if length_sq < 1e-9 { 0.0 } else { (((at.0 - a.0) * abx + (at.1 - a.1) * aby) / length_sq).clamp(0.0, 1.0) };
+        let foot: (f32, f32) = (a.0 + abx * t, a.1 + aby * t);
+        let distance: f32 = ((at.0 - foot.0).powi(2) + (at.1 - foot.1).powi(2)).sqrt();
+        if best.is_none_or(|current| distance < current.1) {
+            best = Some((index + 1, distance, foot));
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+mod more_tests {
+    use super::*;
+    use super::super::settings::NavStyle;
+    use super::super::view::Drag;
+
+    #[test]
+    fn affine_round_trips() {
+        let m: Affine = Affine::from_slice(&[2.0, 0.0, 0.0, 2.0, 10.0, 20.0]).unwrap();
+        let (x, y): (f32, f32) = m.apply(3.0, 4.0);
+        assert_eq!((x, y), (16.0, 28.0));
+        let (px, py): (f32, f32) = m.inverse(x, y).unwrap();
+        assert!((px - 3.0).abs() < 1e-5 && (py - 4.0).abs() < 1e-5);
+        assert!(Affine::from_slice(&[1.0, 2.0]).is_none());
+    }
+
+    #[test]
+    fn navigation_styles_map_the_mouse() {
+        assert!(drag_for(NavStyle::Unity, true, false, false, true, false, false, true) == Some(Drag::Orbit));
+        assert!(drag_for(NavStyle::Unity, false, false, true, false, false, false, true) == Some(Drag::PanScene));
+        assert!(drag_for(NavStyle::Godot, false, false, true, false, false, false, true) == Some(Drag::Orbit));
+        assert!(drag_for(NavStyle::Godot, false, false, true, false, true, false, true) == Some(Drag::PanScene));
+        assert!(drag_for(NavStyle::Blender, false, false, true, false, false, true, true) == Some(Drag::ZoomDrag));
+        assert!(drag_for(NavStyle::Unity, false, true, false, false, false, false, true) == Some(Drag::Look));
+        assert!(drag_for(NavStyle::Unity, false, true, false, true, false, false, true) == Some(Drag::ZoomDrag));
+        assert!(drag_for(NavStyle::Unity, true, false, false, false, false, false, true).is_none());
+        assert!(drag_for(NavStyle::Godot, false, true, false, false, false, false, false) == Some(Drag::Pan));
+    }
+
+    #[test]
+    fn the_nearest_edge_wins() {
+        let square: Vec<(f32, f32)> = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let (insert_at, distance, foot): (usize, f32, (f32, f32)) = nearest_edge(&square, (5.0, 1.0), true).unwrap();
+        assert_eq!(insert_at, 1);
+        assert!((distance - 1.0).abs() < 1e-5 && foot == (5.0, 0.0));
+        let (last, _, _): (usize, f32, (f32, f32)) = nearest_edge(&square, (-1.0, 5.0), true).unwrap();
+        assert_eq!(last, 4);
+        assert!(nearest_edge(&square[..1], (0.0, 0.0), true).is_none());
     }
 }

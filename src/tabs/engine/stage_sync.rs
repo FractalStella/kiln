@@ -6,7 +6,25 @@ impl Engine {
         if !ready {
             return;
         }
+        if !self.xf.x.settings_applied {
+            self.xf.x.settings_applied = true;
+            self.xf.x.settings = super::settings::load();
+            self.apply_settings_to_stage();
+        }
+        self.sync_prefs();
+        self.poly_sync();
         let playing: bool = self.playing;
+        let want_dual: bool = self.game_active();
+        if want_dual != self.xf.x.game.dual_sent {
+            self.xf.x.game.dual_sent = want_dual;
+            if want_dual && self.xf.x.settings.max_on_play {
+                self.xf.x.game.maximized = true;
+            }
+            self.call("dual", json!([want_dual]), Rk::Quiet);
+        }
+        if !playing {
+            self.xf.x.game.maximized = false;
+        }
         if !playing {
             self.xf.paused_game = false;
         }
@@ -16,6 +34,21 @@ impl Engine {
         }
         if let Some(host) = self.host.as_mut() {
             host.set_live(playing);
+        }
+        if self.scene.as_ref().is_some_and(|scene| scene.can_undo || scene.can_redo) && self.xf.x.history_at.elapsed() > Duration::from_millis(1000) {
+            self.xf.x.history_at = Instant::now();
+            self.call("history", Value::Null, Rk::History);
+        }
+        if self.xf.x.pseudoloc != self.xf.x.pseudoloc_sent {
+            self.xf.x.pseudoloc_sent = self.xf.x.pseudoloc;
+            let on: bool = self.xf.x.pseudoloc;
+            self.call("pseudoloc", json!([on]), Rk::Quiet);
+        }
+        if self.xf.x.guides_sent != self.xf.nav.guides {
+            self.xf.x.guides_sent = self.xf.nav.guides.clone();
+            let across: Vec<f32> = self.xf.nav.guides.iter().filter(|guide| guide.vertical).map(|guide| guide.at).collect();
+            let down: Vec<f32> = self.xf.nav.guides.iter().filter(|guide| !guide.vertical).map(|guide| guide.at).collect();
+            self.call("snap", json!([{"gx": across, "gy": down}]), Rk::Quiet);
         }
         let wanted: nav::HostView = self.xf.nav.wanted();
         if self.xf.nav.sent.as_ref() != Some(&wanted) {

@@ -209,6 +209,23 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
     }
 }
 
+pub fn lock(painter: &Painter, c: Pos2, locked: bool, color: Color32) {
+    let stroke: Stroke = Stroke::new(1.4, color);
+    painter.rect_filled(Rect::from_center_size(c + vec2(0.0, 2.5), vec2(10.0, 7.0)), 1.5, color.gamma_multiply(0.35));
+    square(painter, c + vec2(0.0, 2.5), 10.0, 7.0, 1.5, stroke);
+    let shackle: Vec<Pos2> = (0..=10).map(|step| {
+        let angle: f32 = std::f32::consts::PI * step as f32 / 10.0;
+        let lift: f32 = if locked { 0.0 } else { -3.0 };
+        c + vec2(-3.2 + 3.2 * (1.0 - angle.cos()), -1.0 - angle.sin() * 4.0 + lift * 0.0)
+    }).collect();
+    if locked {
+        line(painter, &shackle, stroke);
+    } else {
+        let shifted: Vec<Pos2> = shackle.iter().map(|point| *point + vec2(3.0, -1.5)).collect();
+        line(painter, &shifted, stroke);
+    }
+}
+
 pub fn eye(painter: &Painter, c: Pos2, visible: bool, color: Color32) {
     let stroke: Stroke = Stroke::new(1.3, color);
     let outline: Vec<Pos2> = (0..=16).map(|step| {

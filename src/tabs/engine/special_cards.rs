@@ -1,0 +1,216 @@
+use super::kinds::{self, Glyph};
+use super::traits_card::card;
+use super::*;
+use eframe::egui::{vec2, Color32, RichText};
+
+pub(super) fn parse_color(text: &str) -> Option<[f32; 4]> {
+    let inner: &str = text.trim().strip_prefix("Color(")?.strip_suffix(')')?;
+    let parts: Vec<f32> = inner.split(',').filter_map(|part| part.trim().parse().ok()).collect();
+    match parts.len() {
+        4 => Some([parts[0], parts[1], parts[2], parts[3]]),
+        3 => Some([parts[0], parts[1], parts[2], 1.0]),
+        _ => None,
+    }
+}
+
+pub(super) fn color_text(color: [f32; 4]) -> String {
+    format!("Color({:.4}, {:.4}, {:.4}, {:.4})", color[0], color[1], color[2], color[3])
+}
+
+fn to_color32(color: [f32; 4]) -> Color32 {
+    Color32::from_rgba_unmultiplied((color[0] * 255.0) as u8, (color[1] * 255.0) as u8, (color[2] * 255.0) as u8, (color[3] * 255.0) as u8)
+}
+
+fn from_color32(color: Color32) -> [f32; 4] {
+    let raw: [u8; 4] = color.to_srgba_unmultiplied();
+    [raw[0] as f32 / 255.0, raw[1] as f32 / 255.0, raw[2] as f32 / 255.0, raw[3] as f32 / 255.0]
+}
+
+const ANCHOR_GRID: [[(i64, &str); 3]; 3] = [
+    [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
+    [(4, "Left centre"), (8, "Centre"), (6, "Right centre")],
+    [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
+];
+const ANCHOR_WIDE: [(i64, &str, &str); 7] = [(9, "L", "Stretch down the left"), (10, "T", "Stretch along the top"), (11, "R", "Stretch down the right"), (12, "B", "Stretch along the bottom"), (13, "V", "Stretch the middle row"), (14, "H", "Stretch the middle column"), (15, "Full", "Fill the whole parent")];
+
+impl Engine {
+    fn material_value(&self, name: &str) -> Option<String> {
+        self.xf.x.material["props"].as_array()?.iter().find(|item| item["n"].as_str() == Some(name)).and_then(|item| item["s"].as_str().map(String::from))
+    }
+
+    fn set_material(&self, acts: &mut Vec<Act>, name: &str, text: String) {
+        acts.push(Act::Call("material_set", json!([self.sel.clone(), name, text]), Rk::Mut));
+    }
+
+    fn material_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let data: &Value = &self.xf.x.material;
+        if data.is_null() || data["props"].is_null() {
+            return;
+        }
+        card(ui, "Surface", Glyph::Sphere, |ui| {
+            if data["std"].as_bool() != Some(true) {
+                if ui.button("Give it a surface").on_hover_text("Adds a standard material you can colour").clicked() {
+                    self.set_material(acts, "albedo_color", "Color(0.8, 0.8, 0.8, 1)".into());
+                }
+                return;
+            }
+            ui.horizontal(|ui| {
+                ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
+                let mut colour: Color32 = to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
+                if ui.color_edit_button_srgba(&mut colour).changed() {
+                    self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
+                }
+            });
+            for (label, name) in [("Metal", "metallic"), ("Roughness", "roughness"), ("Glow", "emission_energy_multiplier")] {
+                let mut value: f32 = self.material_value(name).and_then(|text| text.parse().ok()).unwrap_or(0.0);
+                let top: f32 = if name == "emission_energy_multiplier" { 8.0 } else { 1.0 };
+                ui.horizontal(|ui| {
+                    ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
+                        self.set_material(acts, name, format!("{value:.3}"));
+                        if name == "emission_energy_multiplier" {
+                            self.set_material(acts, "emission_enabled", (value > 0.0).to_string());
+                        }
+                    }
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (name, metal, rough) in [("Matte", 0.0, 1.0), ("Shiny", 0.1, 0.2), ("Metal", 1.0, 0.25), ("Rubber", 0.0, 0.85)] {
+                    if ui.button(name).clicked() {
+                        self.set_material(acts, "metallic", format!("{metal:.2}"));
+                        self.set_material(acts, "roughness", format!("{rough:.2}"));
+                    }
+                }
+                if ui.button("Glass").clicked() {
+                    self.set_material(acts, "transparency", "1".into());
+                    self.set_material(acts, "albedo_color", "Color(0.8, 0.9, 1.0, 0.3)".into());
+                    self.set_material(acts, "roughness", "0.05".into());
+                }
+            });
+        });
+    }
+
+    fn sky_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        card(ui, "Mood", Glyph::Sky, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for name in ["Noon", "Dusk", "Night", "Fog", "Clear"] {
+                    if ui.button(name).on_hover_text("Sets the sky, ambient light, fog and glow together").clicked() {
+                        acts.push(Act::Call("env_preset", json!([self.sel.clone(), name]), Rk::Mut));
+                    }
+                }
+            });
+            if ui.button("Open every sky and fog setting").clicked() {
+                acts.push(Act::PushSub("environment".into()));
+            }
+        });
+    }
+
+    fn layout_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        card(ui, "Anchor", Glyph::Panel, |ui| {
+            for row in ANCHOR_GRID {
+                ui.horizontal(|ui| {
+                    for (preset, tip) in row {
+                        let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
+                        let painter: egui::Painter = ui.painter().clone();
+                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::INK3 } else { theme::INK1 });
+                        painter.circle_filled(rect.center(), 3.0, theme::EMBER_HI);
+                        if response.on_hover_text(tip).clicked() {
+                            acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
+                        }
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                for (preset, label, tip) in ANCHOR_WIDE {
+                    if ui.small_button(label).on_hover_text(tip).clicked() {
+                        acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
+                    }
+                }
+            });
+        });
+    }
+
+    fn bones_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let bones: Vec<Value> = self.xf.x.bones["bones"].as_array().cloned().unwrap_or_default();
+        if bones.is_empty() {
+            return;
+        }
+        card(ui, "Bones", Glyph::Mover, |ui| {
+            egui::ScrollArea::vertical().id_salt("bones_scroll").max_height(200.0).show(ui, |ui| {
+                for (index, bone) in bones.iter().enumerate() {
+                    let rotation: Vec<f64> = bone["r"].as_array().map(|list| list.iter().map(|value| value.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
+                    if rotation.len() != 3 {
+                        continue;
+                    }
+                    let mut angles: [f32; 3] = [rotation[0] as f32, rotation[1] as f32, rotation[2] as f32];
+                    ui.horizontal(|ui| {
+                        ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate());
+                        let mut changed: bool = false;
+                        for angle in angles.iter_mut() {
+                            changed |= ui.add(egui::DragValue::new(angle).speed(0.5).suffix("°")).changed();
+                        }
+                        if changed {
+                            acts.push(Act::Call("bone_set", json!([self.sel.clone(), index, angles[0], angles[1], angles[2]]), Rk::Mut));
+                        }
+                    });
+                }
+            });
+        });
+    }
+
+    pub(super) fn special_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let class: &str = &self.props_cls;
+        if kinds::is_a(class, "GeometryInstance3D") {
+            self.material_card(ui, acts);
+        }
+        if class == "WorldEnvironment" {
+            self.sky_card(ui, acts);
+        }
+        if kinds::is_a(class, "Control") {
+            self.layout_card(ui, acts);
+        }
+        if class == "Skeleton3D" {
+            self.bones_card(ui, acts);
+        }
+        if class == "NavigationRegion3D" || class == "NavigationRegion2D" {
+            card(ui, "Navigation", Glyph::Path, |ui| {
+                if ui.button("Bake the walkable area").on_hover_text("Builds the navigation mesh from the scene").clicked() {
+                    acts.push(Act::Call("nav_bake", json!([self.sel.clone()]), Rk::Mut));
+                }
+            });
+        }
+        if kinds::is_a(class, "Polygon2D") || kinds::is_a(class, "CollisionPolygon2D") || kinds::is_a(class, "Line2D") || class == "CollisionShape2D" {
+            card(ui, "Outline", Glyph::Shape, |ui| {
+                if ui.selectable_label(self.xf.x.poly.on, if self.xf.x.poly.on { "Editing points" } else { "Edit the points" }).on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P").clicked() {
+                    acts.push(Act::TogglePolyEdit);
+                }
+            });
+        }
+        if class == "AnimationTree" {
+            card(ui, "States", Glyph::Animator, |ui| {
+                ui.label(RichText::new("Open the States tab at the bottom to edit the state machine.").color(theme::BONE3).size(11.5));
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_round_trip_through_text() {
+        let parsed: [f32; 4] = parse_color("Color(0.2, 0.4, 0.6, 0.8)").unwrap();
+        assert_eq!(parsed, [0.2, 0.4, 0.6, 0.8]);
+        assert_eq!(parse_color("Color(1, 0, 0)").unwrap(), [1.0, 0.0, 0.0, 1.0]);
+        assert!(parse_color("Vector3(1, 2, 3)").is_none());
+        assert_eq!(color_text([1.0, 0.5, 0.0, 1.0]), "Color(1.0000, 0.5000, 0.0000, 1.0000)");
+    }
+
+    #[test]
+    fn the_anchor_grid_covers_nine_spots() {
+        let all: Vec<i64> = ANCHOR_GRID.iter().flatten().map(|entry| entry.0).collect();
+        assert_eq!(all.len(), 9);
+        assert!(all.iter().all(|preset| (0..=8).contains(preset)));
+    }
+}

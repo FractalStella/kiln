@@ -5,6 +5,9 @@ Supersedes the "C. Still TO DO" part of [[Handoff]]. Evidence and the full parit
 ## The goal in one line
 Someone who has never seen Godot must not recognise Godot. Someone who lives in Unity or Godot must find every habit still works, under Kiln's names.
 
+## The point, restated by the owner (2026-11-23)
+Kiln Engine is **its own engine and its own way of making games**. Godot is hidden machinery underneath. Never describe the module as "running Godot", never make the first thing a user sees a project picker or a Godot concept. The user starts from a game idea (characters, moments, a story), not from nodes. Follow [[Engine]] (Cast, Moments, Flow, Ledger, Fire, Anvil) in every screen; the Stage is for going deep.
+
 ## Two tests for every screen and feature
 1. **Habit test.** Does the muscle memory from Unity and Godot work (keys, mouse, menus, drag and drop)? If a habit is missing, it is a bug, not a feature request.
 2. **Identity test.** Crop the logo off a screenshot. Does it still look like Kiln and not like Godot's editor? No Godot icons, no raw class names, no Godot property lists, no tree + filesystem + inspector triptych.
@@ -81,6 +84,9 @@ Editor settings, shortcut editor (defaults = D1), themes and UI scale, docs/help
 
 ### W8 Gaps sweep (P2)
 Everything still open in [[Gaps]] R11 to R17, plus a low-end laptop pass (8 GB, integrated GPU): memory, idle CPU, startup time, host frame cost.
+
+### W10 Start page and creating games (owner feedback 2026-11-23)
+Built: Engine start page, game templates and wizard, Forge "what to do next", module wording. See [[Gaps]] "Start page and new games". Keep going: thumbnails, GitHub import, a first-run tour, more templates.
 
 ### W9 Godot 4.8 features (owner request 2026-11-23)
 Godot 4.8 is feature-frozen, at beta 4 (commit `b070e63b1`, 2026-11-18), no stable date. The Kiln patches apply cleanly to it (checked 2026-11-23). Sources: the godotengine.org dev-snapshot posts for dev 1 to 7 and beta 1 to 4; those posts are curated, the interactive changelog (https://godotengine.github.io/godot-interactive-changelog/#4.8) is the exhaustive list.

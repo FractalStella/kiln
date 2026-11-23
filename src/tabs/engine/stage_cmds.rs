@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn list() -> Vec<(String, String)> {
-    let entries: [(&str, &str); 19] = [
+    let entries: [(&str, &str); 24] = [
         ("Stage: add a part", "add_part"),
         ("Stage: new scene", "new_scene"),
         ("Stage: play", "play"),
@@ -21,6 +21,11 @@ pub(super) fn list() -> Vec<(String, String)> {
         ("Go to the Ledger", "go:ledger"),
         ("Go to Fire", "go:fire"),
         ("Go to the Anvil", "go:anvil"),
+        ("Systems: clear the project cache", "clear_cache"),
+        ("Stage: preview pseudo-language text", "pseudoloc"),
+        ("Stage: settings and shortcuts", "settings"),
+        ("Stage: help and shortcuts", "help"),
+        ("Stage: edit the points of a shape", "poly"),
     ];
     entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect()
 }
@@ -84,6 +89,11 @@ impl Engine {
                 "ortho" => self.xf.nav.ortho = !self.xf.nav.ortho,
                 "maximize" => self.xf.maximized = !self.xf.maximized,
                 "stats" => self.xf.stats = !self.xf.stats,
+                "clear_cache" => self.dlg = Some(Dlg::ClearCache),
+                "settings" => self.xf.x.settings_open = true,
+                "help" => self.xf.x.help_open = true,
+                "poly" => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
+                "pseudoloc" => self.xf.x.pseudoloc = !self.xf.x.pseudoloc,
                 other => {
                     if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);

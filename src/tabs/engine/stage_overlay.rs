@@ -9,16 +9,23 @@ fn tool_glyph(p: &egui::Painter, c: Pos2, i: usize, col: Color32) {
         0 => { p.add(egui::Shape::convex_polygon(vec![c + vec2(-5.0, -8.0), c + vec2(-5.0, 6.0), c + vec2(-1.5, 2.5), c + vec2(1.5, 8.0), c + vec2(3.5, 7.0), c + vec2(0.5, 1.5), c + vec2(5.5, 1.0)], col.gamma_multiply(0.3), st)); }
         1 => { for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] { let tip = c + d * 9.0; p.line_segment([c, tip], st); let n = vec2(-d.y, d.x); p.add(egui::Shape::line(vec![tip - d * 3.5 + n * 3.0, tip, tip - d * 3.5 - n * 3.0], st)); } }
         2 => { let r = 7.0; let pts: Vec<Pos2> = (0..=18).map(|k| { let a = -2.4 + k as f32 * 4.6 / 18.0; c + vec2(a.cos(), a.sin()) * r }).collect(); let end = *pts.last().unwrap(); p.add(egui::Shape::line(pts, st)); p.add(egui::Shape::line(vec![end + vec2(-4.0, -1.0), end, end + vec2(0.5, 4.5)], st)); }
+        4 => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 10.0)), 1.0, st, egui::StrokeKind::Middle);
+            for d in [vec2(-7.0, -5.0), vec2(7.0, -5.0), vec2(-7.0, 5.0), vec2(7.0, 5.0)] {
+                p.rect_filled(Rect::from_center_size(c + d, vec2(3.5, 3.5)), 0.5, col);
+            }
+        }
         _ => { p.rect_stroke(Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(9.0, 9.0)), 1.0, st, egui::StrokeKind::Middle); p.line_segment([c + vec2(2.0, -2.0), c + vec2(8.0, -8.0)], st); p.add(egui::Shape::line(vec![c + vec2(3.0, -8.0), c + vec2(8.0, -8.0), c + vec2(8.0, -3.0)], st)); }
     }
 }
 
 
-const TOOL_NAMES: [&str; 4] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R"];
+const TOOL_NAMES: [&str; 5] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R", "Rect  T"];
 
 impl Engine {
     pub(super) fn fly(&mut self, ctx: &egui::Context, is3d: bool) {
         if self.playing || !is3d || self.view_drag != Some(view::Drag::Look) {
+            self.xf.nav.velocity = [0.0, 0.0, 0.0];
             return;
         }
         let (dt, fast): (f32, bool) = ctx.input(|input| (input.stable_dt.min(0.05), input.modifiers.shift));
@@ -26,11 +33,22 @@ impl Engine {
         let forward_axis: f32 = held(egui::Key::W) - held(egui::Key::S);
         let right_axis: f32 = held(egui::Key::D) - held(egui::Key::A);
         let up_axis: f32 = held(egui::Key::E) - held(egui::Key::Q);
-        if forward_axis == 0.0 && right_axis == 0.0 && up_axis == 0.0 {
+        let wanted: [f32; 3] = [forward_axis, right_axis, up_axis];
+        let mut velocity: [f32; 3] = self.xf.nav.velocity;
+        if self.xf.nav.inertia {
+            let blend: f32 = (dt * 9.0).min(1.0);
+            for index in 0..3 {
+                velocity[index] += (wanted[index] - velocity[index]) * blend;
+            }
+        } else {
+            velocity = wanted;
+        }
+        self.xf.nav.velocity = velocity;
+        if velocity.iter().all(|part| part.abs() < 0.01) {
             return;
         }
         let speed: f32 = self.xf.nav.fly_speed * if fast { 3.5 } else { 1.0 };
-        nav::fly(&mut self.cam3, dt, forward_axis, right_axis, up_axis, speed);
+        nav::fly(&mut self.cam3, dt, velocity[0], velocity[1], velocity[2], speed);
         self.send_cams();
         ctx.request_repaint();
     }
@@ -38,11 +56,11 @@ impl Engine {
     fn tool_palette(&mut self, ui: &mut egui::Ui, origin: Pos2) {
         let painter: egui::Painter = ui.painter().clone();
         let background: Color32 = theme::INK0.gamma_multiply(0.86);
-        let palette: Rect = Rect::from_min_size(origin, vec2(42.0, 4.0 * 38.0 + 2.0 * 38.0 + 22.0));
+        let palette: Rect = Rect::from_min_size(origin, vec2(42.0, 5.0 * 38.0 + 2.0 * 38.0 + 22.0));
         painter.rect_filled(palette, 12.0, background);
         painter.rect_stroke(palette, 12.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
         let mut y: f32 = palette.top() + 6.0;
-        for index in 0..4 {
+        for index in 0..5 {
             let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
             let response: egui::Response = ui.interact(button, egui::Id::new(("tool", index)), egui::Sense::click());
             let active: bool = self.xf.tool == index as u8;
@@ -114,10 +132,13 @@ impl Engine {
         let mut save_view: bool = false;
         menu_ui.menu_button("View  ▾", |ui| {
             ui.checkbox(&mut self.xf.nav.grid, "Grid");
+            ui.checkbox(&mut self.xf.nav.inertia, "Smooth fly (inertia)");
             ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)");
             ui.checkbox(&mut self.xf.stats, "Statistics (fps, draws, memory)");
+            ui.checkbox(&mut self.xf.x.pseudoloc, "Preview pseudo-language text");
             if !is3d {
                 ui.checkbox(&mut self.xf.nav.rulers, "Rulers and guides");
+                ui.checkbox(&mut self.xf.x.poly.on, "Edit the points of shapes  P");
                 if ui.button("Clear guides").clicked() {
                     self.xf.nav.guides.clear();
                     ui.close();
@@ -202,7 +223,7 @@ impl Engine {
         painter.text(area.left_bottom() + vec2(14.0, -12.0), egui::Align2::LEFT_BOTTOM, hint, egui::FontId::proportional(11.0), theme::BONE3.gamma_multiply(0.85));
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
-            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} parts", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0));
+            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} parts   camera lag {:.0} ms", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0), self.xf.x.latency_ms);
             painter.text(area.left_bottom() + vec2(14.0, -32.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::monospace(11.0), theme::BONE2);
             ctx.request_repaint_after(Duration::from_millis(500));
         }

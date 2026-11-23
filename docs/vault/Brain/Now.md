@@ -15,3 +15,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-23 HANDOFF:** continue from [[Handoff]] (Plans/Handoff.md). Stage UX overhaul in progress and the last edit is unverified.
 
 **2026-11-23 AUDIT (laptop):** the owner says the Stage is "just Godot re-skinned" and wants a whole new engine feel plus every Unity/Godot habit (WASD etc.). Audit in [[EngineAudit]], work plan in [[Instructions]] (W0 build and prove, W1 viewport habits, W2 chrome, W3 Parts catalog + Traits cards, W4 Cast/Moments/heat inside the Stage, W5 play loop, W6 editors, W7 settings, W8 gaps). Nothing built on the laptop yet: no Rust, no engine binary.
+
+**2026-11-23 (late):** W0 to W9 done as far as the audit plan went (see [[Gaps]] for what is left per package). Owner correction: the Engine is NOT "Godot inside Kiln"; it is Kiln's own way of making games (see [[Instructions]] "The point"). The Engine tab now opens on a start page with game templates, and the Forge says what to do next. Installed on the laptop with the Godot 4.8 beta 4 engine.

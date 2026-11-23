@@ -12,24 +12,32 @@ impl Engine {
             return;
         }
         let plain = |key: egui::Key| -> bool { ctx.input(|input| input.key_pressed(key) && !input.modifiers.any()) };
-        for (key, tool) in [(egui::Key::Q, 0_u8), (egui::Key::W, 1), (egui::Key::E, 2), (egui::Key::R, 3)] {
+        let settings: &super::settings::Settings = &self.xf.x.settings;
+        let tool_keys: [(egui::Key, u8); 5] = [(settings.key("tool_select"), 0), (settings.key("tool_move"), 1), (settings.key("tool_rotate"), 2), (settings.key("tool_scale"), 3), (settings.key("tool_rect"), 4)];
+        let (snap_key, local_key, poly_key, ortho_key): (egui::Key, egui::Key, egui::Key, egui::Key) = (settings.key("snap"), settings.key("local"), settings.key("poly"), settings.key("ortho"));
+        let view_keys: [(egui::Key, Vec3); 3] = [(settings.key("view_front"), Vec3::Z), (settings.key("view_right"), Vec3::X), (settings.key("view_top"), Vec3::Y)];
+        for (key, tool) in tool_keys {
             if plain(key) {
                 self.xf.tool = tool;
             }
         }
-        if plain(egui::Key::Y) {
+        if plain(snap_key) {
             self.xf.snap = !self.xf.snap;
         }
-        if plain(egui::Key::Z) {
+        if plain(local_key) {
             self.xf.local = !self.xf.local;
+        }
+        if plain(poly_key) {
+            self.xf.x.poly.on = !self.xf.x.poly.on;
+            self.xf.x.poly.for_sel.clear();
         }
         if !is3d {
             return;
         }
-        if plain(egui::Key::Num5) {
+        if plain(ortho_key) {
             self.xf.nav.ortho = !self.xf.nav.ortho;
         }
-        for (key, axis) in [(egui::Key::Num1, Vec3::Z), (egui::Key::Num3, Vec3::X), (egui::Key::Num7, Vec3::Y)] {
+        for (key, axis) in view_keys {
             let (pressed, opposite): (bool, bool) = ctx.input(|input| (input.key_pressed(key) && !input.modifiers.alt && !input.modifiers.shift, input.modifiers.command));
             if pressed {
                 nav::look_along(&mut self.cam3, if opposite { -axis } else { axis });

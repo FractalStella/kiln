@@ -8,6 +8,37 @@ const PLACE: [&str; 4] = ["position", "rotation", "scale", "size"];
 const LOOK: [&str; 11] = ["visible", "modulate", "self_modulate", "z_index", "texture", "mesh", "material_override", "text", "color", "light_energy", "light_color"];
 const BEHAVE: [&str; 2] = ["script", "process_mode"];
 
+struct Spec {
+    ancestor: &'static str,
+    title: &'static str,
+    glyph: Glyph,
+    names: &'static [&'static str],
+}
+
+const SPECS: &[Spec] = &[
+    Spec { ancestor: "Light3D", title: "Light", glyph: Glyph::Lamp, names: &["light_color", "light_energy", "light_indirect_energy", "light_specular", "shadow_enabled", "shadow_contact_shadows_allow", "shadow_contact_shadows_blur", "omni_range", "spot_range", "spot_angle", "directional_shadow_mode"] },
+    Spec { ancestor: "Camera3D", title: "Lens", glyph: Glyph::Camera, names: &["fov", "near", "far", "projection", "size", "current", "keep_aspect"] },
+    Spec { ancestor: "Camera2D", title: "Lens", glyph: Glyph::Camera, names: &["zoom", "offset", "anchor_mode", "position_smoothing_enabled", "position_smoothing_speed", "limit_left", "limit_top", "limit_right", "limit_bottom"] },
+    Spec { ancestor: "CollisionObject3D", title: "Physics", glyph: Glyph::Solid, names: &["collision_layer", "collision_mask", "mass", "gravity_scale", "linear_damp", "angular_damp", "freeze", "lock_rotation", "can_sleep"] },
+    Spec { ancestor: "CollisionObject2D", title: "Physics", glyph: Glyph::Solid, names: &["collision_layer", "collision_mask", "mass", "gravity_scale", "linear_damp", "angular_damp", "freeze", "lock_rotation", "can_sleep"] },
+    Spec { ancestor: "Area3D", title: "Zone", glyph: Glyph::Zone, names: &["monitoring", "monitorable", "priority", "gravity_space_override"] },
+    Spec { ancestor: "Area2D", title: "Zone", glyph: Glyph::Zone, names: &["monitoring", "monitorable", "priority", "gravity_space_override"] },
+    Spec { ancestor: "AudioStreamPlayer3D", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "max_distance", "unit_size", "bus"] },
+    Spec { ancestor: "AudioStreamPlayer2D", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "max_distance", "bus"] },
+    Spec { ancestor: "AudioStreamPlayer", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "bus"] },
+    Spec { ancestor: "Label", title: "Text", glyph: Glyph::Text, names: &["text", "horizontal_alignment", "vertical_alignment", "autowrap_mode", "resize_font_to_fit", "minimum_font_size", "maximum_font_size", "uppercase"] },
+    Spec { ancestor: "RichTextLabel", title: "Text", glyph: Glyph::Text, names: &["text", "bbcode_enabled", "fit_content", "scroll_active", "autowrap_mode", "resize_font_to_fit", "minimum_font_size", "maximum_font_size"] },
+    Spec { ancestor: "BaseButton", title: "Button", glyph: Glyph::Button, names: &["text", "icon", "disabled", "toggle_mode", "flat"] },
+    Spec { ancestor: "Sprite2D", title: "Picture", glyph: Glyph::Sprite, names: &["centered", "offset", "flip_h", "flip_v", "hframes", "vframes", "frame", "region_enabled"] },
+    Spec { ancestor: "Sprite3D", title: "Picture", glyph: Glyph::Sprite, names: &["centered", "offset", "flip_h", "flip_v", "billboard", "pixel_size", "hframes", "vframes", "frame"] },
+    Spec { ancestor: "AnimatedSprite2D", title: "Frames", glyph: Glyph::Sprite, names: &["sprite_frames", "animation", "autoplay", "speed_scale", "centered", "flip_h", "flip_v"] },
+    Spec { ancestor: "AnimationPlayer", title: "Animator", glyph: Glyph::Animator, names: &["current_animation", "autoplay", "speed_scale", "playback_default_blend_time"] },
+    Spec { ancestor: "Timer", title: "Timer", glyph: Glyph::Timer, names: &["wait_time", "one_shot", "autostart"] },
+    Spec { ancestor: "Trail3D", title: "Trail", glyph: Glyph::Path, names: &["emitting", "lifetime", "max_length", "width", "color", "limit_mode"] },
+    Spec { ancestor: "TileMapLayer", title: "Tiles", glyph: Glyph::Tiles, names: &["tile_set", "collision_enabled", "y_sort_enabled"] },
+    Spec { ancestor: "Control", title: "Layout", glyph: Glyph::Panel, names: &["custom_minimum_size", "size_flags_horizontal", "size_flags_vertical", "mouse_filter", "focus_mode"] },
+];
+
 fn friendly(name: &str) -> String {
     let spaced: String = name.replace('_', " ");
     let mut letters = spaced.chars();
@@ -18,7 +49,7 @@ fn is_plain(item: &PropItem) -> bool {
     item.cat.is_empty() && item.group.is_empty()
 }
 
-fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new().fill(theme::INK2).corner_radius(10.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
@@ -53,7 +84,11 @@ impl Engine {
     }
 
     pub(super) fn traits_body(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, filter: &str, salt: &str, want_classes: &mut Option<String>, pk: &Pk) {
-        let carded: Vec<&str> = PLACE.iter().chain(LOOK.iter()).chain(BEHAVE.iter()).copied().collect();
+        let mut carded: Vec<&str> = PLACE.iter().chain(LOOK.iter()).chain(BEHAVE.iter()).copied().collect();
+        let matching: Vec<&Spec> = SPECS.iter().filter(|spec| super::kinds::is_a(&self.props_cls, spec.ancestor)).collect();
+        for spec in &matching {
+            carded.extend(spec.names.iter().copied());
+        }
         let filtering: bool = !filter.is_empty();
         egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
             if !filtering {
@@ -68,6 +103,18 @@ impl Engine {
                         }
                     });
                 }
+                for spec in &matching {
+                    let rows: Vec<&PropItem> = spec.names.iter().filter_map(|name| self.props.iter().find(|item| is_plain(item) && item.n == *name)).collect();
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    card(ui, spec.title, spec.glyph, |ui| {
+                        for item in rows {
+                            self.trait_row(ui, item, salt, want_classes, pk, acts);
+                        }
+                    });
+                }
+                self.special_cards(ui, acts);
             }
             let mut skip_group: bool = false;
             egui::CollapsingHeader::new(RichText::new("All traits").color(theme::BONE2)).id_salt("all_traits").open(if filtering { Some(true) } else { None }).show(ui, |ui| {
