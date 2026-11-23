@@ -6,6 +6,7 @@ mod dbg;
 pub mod host;
 mod hub;
 mod icons;
+mod forge;
 mod store;
 mod export;
 mod pad;
@@ -38,8 +39,8 @@ enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenSce
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
-pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
-impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), pad: None } } }
+pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub station: forge::Station, pub heat: forge::Heat, pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>, pub flow_open: Option<PathBuf>, pub pulse: Option<Instant>, pub mode2d: bool, pub lib_tab: u8, pub lib_q: String, pub new_menu: bool, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
+impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), station: forge::Station::Forge, heat: Default::default(), flow: None, flow_open: None, pulse: None, mode2d: false, lib_tab: 0, lib_q: String::new(), new_menu: false, pad: None } } }
 
 #[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant> }
 pub(crate) fn backoff(count: u32) -> Duration { Duration::from_millis(1000 * (1u64 << count.min(4))) }
@@ -136,7 +137,7 @@ impl Engine {
         if let Some(h) = &mut self.host { if !h.alive() { let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); let was = self.scene.as_ref().map(|s| s.path.clone()); self.stop(); self.crash.count += 1; if self.crash.count <= 3 { self.crash.scene = was; self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count)); self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count); notify(Level::Warn, "The engine stopped; restarting it"); } else { self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count); notify(Level::Error, "The engine keeps stopping. Press Start to try again"); } } }
         if let Some(t) = self.crash.retry_at { if self.host.is_none() && self.starting.is_none() { if Instant::now() >= t { self.crash.retry_at = None; self.start(ctx); } else { ctx.request_repaint_after(Duration::from_millis(300)); } } }
         if self.host.as_ref().is_some_and(|h| h.is_ready()) { let since = *self.crash.stable_since.get_or_insert_with(Instant::now); if since.elapsed() > Duration::from_secs(30) { self.crash.count = 0; } } else { self.crash.stable_since = None; }
-        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); self.call("bus_load", Value::Null, Rk::Quiet); let main = self.crash.scene.take().or_else(|| self.main_scene()); if let Some(m) = main { self.open_scene(m); } } }
+        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); self.call("bus_load", Value::Null, Rk::Quiet); if self.hub.is_none() { self.open_hub(); } let main = self.crash.scene.take().or_else(|| self.main_scene()); if let Some(m) = main { self.open_scene(m); } } }
         let mut done = vec![]; let mut i = 0; while i < self.pending.len() { if let Ok(r) = self.pending[i].0.try_recv() { let (_, k) = self.pending.remove(i); done.push((k, r)); } else { i += 1; } }
         for (k, r) in done { let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null); self.handle(k, v); }
         self.pump_debug();
@@ -165,7 +166,7 @@ impl Engine {
         if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
         match k {
-            Rk::Open(path) => if v["ok"] == Value::Bool(true) { if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; },
+            Rk::Open(path) => if v["ok"] == Value::Bool(true) { self.xf.mode2d = false; if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; },
             Rk::Tree => if let Some(s) = &mut self.scene { s.tree = v["tree"].clone(); },
             Rk::Props(p, sub) => if (p.clone(), sub.clone()) == self.props_for { self.props = parse_props(&v); self.props_cls = v["cls"].as_str().unwrap_or("").into(); },
             Rk::BusInfo => { self.xf.ainfo = v; }
@@ -255,7 +256,7 @@ impl Tab for Engine {
                 ui.add_enabled_ui(has_scene && dirty, |ui| { if theme::quiet_button(ui, "Save", "Save the scene (Ctrl+S)").clicked() { do_save = true; } });
                 ui.add_enabled_ui(can_undo, |ui| { if theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked() { acts.push(Act::Call("undo", Value::Null, Rk::Quiet)); } });
                 ui.add_enabled_ui(can_redo, |ui| { if theme::quiet_button(ui, "Redo", "Ctrl+Shift+Z").clicked() { acts.push(Act::Call("redo", Value::Null, Rk::Quiet)); } });
-                if theme::quiet_button(ui, "Kits & Hub", "Install game systems (saves, events, maps, gallery) and edit cast, moments, events, build profiles").clicked() { want_hub = true; }
+                
                 if theme::quiet_button(ui, "Project settings", "Name, main scene, window size, renderer").clicked() { acts.push(Act::Dlg(Dlg::Settings(SETTINGS.iter().map(|(k, _)| (k.to_string(), String::new())).collect()))); }
             }
             if !self.status.is_empty() && !(running && ready) { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
@@ -281,13 +282,16 @@ impl Tab for Engine {
         if !has_bin { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed yet.\nRun ./install.sh in kiln-rs (vault: Modules/Engine).", egui::FontId::proportional(14.0), theme::BONE3); return; }
         if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
         if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
+        if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) { self.xf.heat = forge::compute_heat(&pr); } }
+        if let Some(st) = forge::rail(ui, self.xf.station, &self.xf.heat, self.playing) { self.xf.station = st; if st == forge::Station::Stage { self.center = 0; } if st == forge::Station::Code && self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
         self.shortcuts(&ctx, &mut acts);
-        self.draw_left(ui, &mut acts);
-        self.draw_right(ui, &mut acts);
-        if self.show_bottom { self.draw_bottom(ui, &mut acts); }
-        self.draw_center(ui, &mut acts);
+        match self.xf.station {
+            forge::Station::Stage => { self.draw_left(ui, &mut acts); self.draw_right(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center != 0 && !self.open_files.is_empty() { } self.draw_center(ui, &mut acts); }
+            forge::Station::Code => { self.draw_left(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }
+            forge::Station::Anvil => { self.anvil_page(ui, &mut acts); }
+            _ => { self.station_page(ui, &ctx); }
+        }
         self.dialogs(&ctx, &mut acts);
-        self.hub_ui(&ctx);
         for a in acts { self.run(a); }
         self.housekeeping(&ctx);
     }
@@ -361,8 +365,9 @@ mod crash_tests {
         let proj = temp_project(); let mut e = make(); e.proj = Some(proj.clone()); e.open_hub(); let ctx = egui::Context::default();
         for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text, hub::HTab::Project, hub::HTab::Goals] {
             if let Some(h) = &mut e.hub { h.tab = t; }
-            for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { e.hub_ui(ui.ctx()); }); }
+            for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { e.hub_ui(ui.ctx(), None); }); }
         }
+        for st in [forge::Station::Forge, forge::Station::Cast, forge::Station::Moments, forge::Station::Flow, forge::Station::Ledger, forge::Station::Fire, forge::Station::Systems] { e.xf.station = st; e.xf.heat = forge::compute_heat(&proj); for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { let c = ui.ctx().clone(); e.station_page(ui, &c); }); } }
         assert!(e.hub.is_some()); let _ = std::fs::remove_dir_all(&proj);
     }
     #[test] fn backoff_grows_and_caps() { assert_eq!(backoff(1), Duration::from_secs(2)); assert_eq!(backoff(3), Duration::from_secs(8)); assert_eq!(backoff(9), Duration::from_secs(16)); }

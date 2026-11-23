@@ -207,14 +207,17 @@ impl Engine {
         if h.ev_dirty { if let Some(f) = &h.ev_sel { write_json(f, &h.ev); } h.ev_dirty = false; }
     }
 
-    pub(super) fn hub_ui(&mut self, ctx: &egui::Context) {
+    pub(super) fn hub_ui(&mut self, ctx: &egui::Context, embed: Option<&mut egui::Ui>) {
         let Some(proj) = self.project() else { return }; let Some(mut hs) = self.hub.take() else { return };
-        let mut open = true; let mut do_save = false;
+        let mut open = true; let mut do_save = false; let embedded = embed.is_some(); let station = self.xf.station;
         if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
-        egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names"), (HTab::Goals, "Goals", "Achievements")]);
+        let heat = self.xf.heat.clone();
+        let mut body = |ui: &mut egui::Ui| {
+            ui.horizontal(|ui| { if !embedded { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names"), (HTab::Goals, "Goals", "Achievements")]); } else { match station {
+                super::forge::Station::Systems => { if !matches!(hs.tab, HTab::Kits | HTab::Gacha | HTab::Online | HTab::Text | HTab::Project | HTab::Goals) { hs.tab = HTab::Kits; } theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Translations", "Every line of text, per language"), (HTab::Goals, "Achievements", "Goals that unlock by themselves"), (HTab::Project, "Input & project", "Input actions, autoloads, layer names")]); }
+                other => { hs.tab = match other { super::forge::Station::Cast => HTab::Cast, super::forge::Station::Moments => HTab::Moments, super::forge::Station::Flow => HTab::Events, super::forge::Station::Ledger => HTab::Ledger, super::forge::Station::Fire => HTab::Fire, _ => hs.tab }; let (name, tip) = super::forge::STATIONS.iter().find(|x| x.0 == other).map(|x| (x.1, x.2)).unwrap_or(("", "")); ui.vertical(|ui| { ui.label(RichText::new(name).size(22.0).strong().color(theme::BONE)); ui.label(RichText::new(tip).size(12.0).color(theme::BONE3)); }); } } }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| { if theme::primary_button(ui, "", "Save", "Write the JSON files in the project").clicked() { do_save = true; } }); }); });
-            ui.separator(); ui.set_min_size(egui::vec2(840.0, 480.0));
+            ui.separator(); if !embedded { ui.set_min_size(egui::vec2(840.0, 480.0)); }
             match hs.tab {
                 HTab::Kits => {
                     ui.label(RichText::new("Pick what the game needs; the scripts are copied into addons/kiln_kit and registered as autoloads. Everything stays plain GDScript, so the project still opens in Godot.").color(theme::BONE3).size(12.0));
@@ -258,11 +261,12 @@ impl Engine {
                     });
                 }
                 HTab::Ledger => {
+                    if embedded { if hs.ledger.is_empty() && !hs.moments.is_empty() { let (r, p) = build_ledger(&proj, &hs.moments); hs.ledger = r; hs.ledger_problems = p; } if let Some(i) = super::forge::wall(ui, &hs, &proj, &heat) { hs.tab = HTab::Moments; hs.mom_sel = hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0); } ui.add_space(6.0); egui::CollapsingHeader::new("The list and its problems").default_open(false).show(ui, |ui| { ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::BONE3)); for p in &hs.ledger_problems { ui.label(RichText::new(format!("▲ {p}")).color(Color32::from_rgb(232, 180, 80)).size(12.0)); } }); } else {
                     ui.horizontal(|ui| { if theme::quiet_button(ui, "Refresh", "Scan events for Unlock commands").clicked() || hs.ledger.is_empty() && !hs.moments.is_empty() { let (r, p) = build_ledger(&proj, &hs.moments); hs.ledger = r; hs.ledger_problems = p; } if theme::quiet_button(ui, "Write kiln/ledger.json", "Save the generated ledger").clicked() { let arr: Vec<Value> = hs.ledger.iter().map(|(id, t, tags, src)| json!({"id": id, "title": t, "tags": tags, "sources": src})).collect(); write_json(&proj.join("kiln").join("ledger.json"), &json!(arr)); notify(Level::Success, "Wrote kiln/ledger.json"); } });
                     ui.label(RichText::new("The ledger is made from your events: every Unlock command is a source. The gallery, content filters and unlock rules read the same data at run time.").color(theme::BONE3).size(11.5));
                     if !hs.ledger_problems.is_empty() { theme::section(ui, &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" })); for p in &hs.ledger_problems { ui.label(RichText::new(format!("▲ {p}")).color(Color32::from_rgb(232, 180, 80)).size(12.0)); } }
                     theme::section(ui, "Moments"); egui::ScrollArea::vertical().id_salt("hub_ledger").max_height(300.0).show(ui, |ui| { for (id, t, tags, src) in &hs.ledger { ui.horizontal(|ui| { ui.add_sized([140.0, 16.0], egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(11.5))); ui.add_sized([150.0, 16.0], egui::Label::new(RichText::new(t).size(12.0))); ui.add_sized([150.0, 16.0], egui::Label::new(RichText::new(tags.join(", ")).color(theme::BONE3).size(11.0))); ui.label(RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") }).color(if src.is_empty() { Color32::from_rgb(232, 180, 80) } else { theme::BONE2 }).size(11.0)); }); } });
-                }
+                } }
                 HTab::Fire => {
                     let presets = crate::tabs::projects::core::godot_presets(&proj); let busy = hs.job.is_some(); let mut fire_idx: Option<usize> = None; let tags_all: Vec<String> = { let mut t: Vec<String> = hs.moments.iter().flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default()).filter_map(|x| x.as_str().map(String::from)).collect(); t.sort(); t.dedup(); t };
                     ui.horizontal(|ui| {
@@ -294,6 +298,7 @@ impl Engine {
                 HTab::Goals => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::goals_ui(ui, &mut hs.st, &proj); }
                 HTab::Project => { super::projset::ui(ui, &mut hs.ps, &proj); }
                 HTab::Events => {
+                    if embedded { if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) { let (n, e) = super::forge::build_flow(&proj); self.xf.flow = Some((n, e, Instant::now())); } if let Some((n, e, _)) = self.xf.flow.clone() { egui::CollapsingHeader::new("Story map").default_open(true).show(ui, |ui| { egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| { super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.id().with("flow_hover")); }); }); } if let Some(f) = self.xf.flow_open.take() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f); hs.page = 0; hs.ev_dirty = false; } }
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_events").min_scrolled_height(300.0).max_height(400.0).show(ui, |ui| { for f in hs.events.clone() { let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string(); if ui.selectable_label(hs.ev_sel.as_ref() == Some(&f), name).clicked() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f.clone()); hs.ev_dirty = false; hs.page = 0; } } });
                             ui.add(egui::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0)); if ui.button("+ Event").clicked() && !hs.new_ev.trim().is_empty() { let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json"))); if !f.exists() { write_json(&f, &json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]})); hs.events.push(f.clone()); hs.events.sort(); hs.ev_sel = Some(f.clone()); hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); hs.page = 0; hs.new_ev.clear(); } } });
@@ -311,7 +316,9 @@ impl Engine {
                     });
                 }
             }
-        });
+        };
+        if let Some(u) = embed { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(u, |ui| body(ui)); } else { egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui)); }
+        let _ = &heat;
         if do_save { self.hub = Some(hs); self.save_hub(); hs = self.hub.take().unwrap_or_else(|| unreachable_hub()); }
         if open { self.hub = Some(hs); } else { self.hub = Some(hs); self.save_hub(); self.hub = None; }
     }

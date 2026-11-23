@@ -82,13 +82,13 @@ impl Engine {
     pub(super) fn draw_left(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         egui::Panel::left("eng_left").default_size(290.0).size_range(210.0..=480.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             let h = ui.available_height();
-            ui.horizontal(|ui| { theme::section(ui, "Scene"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::quiet_button(ui, "+ Node", "Add a node under the selected one").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: if self.sel.is_empty() { ".".into() } else { self.sel.clone() }, q: String::new(), name: String::new() })); }
+            ui.horizontal(|ui| { theme::section(ui, "Parts"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::quiet_button(ui, "+ Part", "Add a part under the selected one").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: if self.sel.is_empty() { ".".into() } else { self.sel.clone() }, q: String::new(), name: String::new() })); }
             }); });
-            ui.add(egui::TextEdit::singleline(&mut self.xf.filter).hint_text("Filter nodes (name or type)").desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut self.xf.filter).hint_text("Find a part (name or type)").desired_width(f32::INFINITY));
             egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h * 0.5).auto_shrink([false, false]).show(ui, |ui| { match &self.scene { Some(s) if !s.tree.is_null() => self.tree_row(ui, &s.tree, 0, 0, 1, acts), _ => { ui.label(egui::RichText::new("No scene open. Double-click one in Files, or make a new scene.").color(theme::BONE3)); } } });
             ui.add_space(6.0);
-            ui.horizontal(|ui| { theme::section(ui, "Files"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.horizontal(|ui| { theme::section(ui, "Library"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::quiet_button(ui, "Import", "Import new pictures and sounds ").clicked() { acts.push(Act::Reimport); }
                 if theme::quiet_button(ui, "Rescan", "Look at the folder again").clicked() { acts.push(Act::RefreshFiles); }
                 if theme::quiet_button(ui, "Search", "Find text in every script and scene (Ctrl+Shift+F)").clicked() { acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] })); }
@@ -216,7 +216,7 @@ impl Engine {
 
     pub(super) fn draw_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         egui::Panel::right("eng_right").default_size(340.0).size_range(260.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            let mut tab = self.insp_tab; theme::segmented(ui, &mut tab, &[(InspTab::Props, "Inspector", "Properties of the selected node"), (InspTab::Node, "Node", "Groups and signals")]); self.insp_tab = tab;
+            let mut tab = self.insp_tab; theme::segmented(ui, &mut tab, &[(InspTab::Props, "Traits", "Properties of the selected part"), (InspTab::Node, "Wiring", "Groups and signals")]); self.insp_tab = tab;
             ui.add_space(4.0);
             if self.sel.is_empty() || self.scene.is_none() { ui.label(egui::RichText::new("Select a node.").color(theme::BONE3)); return; }
             if self.insp_tab == InspTab::Node { self.node_tab(ui, acts); return; }

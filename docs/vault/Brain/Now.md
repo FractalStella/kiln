@@ -11,3 +11,5 @@ R7 done (pushed). Roadmap 2 (R8–R17) in [[Engine]] covers every Gaps item; R8 
 Level Quake pass 2026-11-23 (rooms solid + join, tutorial lesson "Su nivel estilo Quake").
 
 R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in a row at the user's request.
+
+**2026-11-23 HANDOFF:** continue from [[Handoff]] (Plans/Handoff.md). Stage UX overhaul in progress and the last edit is unverified.

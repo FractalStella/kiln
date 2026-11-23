@@ -68,6 +68,8 @@ func _clear_scene():
 	dirty = false
 
 func _setup_cam():
+	mode2d = false
+	view.disable_3d = false
 	var is3 := scene is Node3D
 	if is3 and cam3 == null:
 		cam3 = Camera3D.new()
@@ -88,6 +90,13 @@ func _setup_cam():
 		sun3.visible = is3
 		_apply_cam3()
 	_apply_cam2()
+
+var mode2d := false
+
+func _api_view_mode(a):
+	mode2d = str(a[0]) == "2d"
+	view.disable_3d = mode2d and scene is Node3D
+	return _ok({"mode": "2d" if mode2d else "3d"})
 
 func _apply_cam2():
 	var z: float = cam2["zoom"]
@@ -547,7 +556,7 @@ func _api_pick(a):
 	var sx: float = a[0]
 	var sy: float = a[1]
 	var nodes := _all_nodes()
-	if scene is Node3D and cam3 != null:
+	if scene is Node3D and cam3 != null and not mode2d:
 		var ro := cam3.project_ray_origin(Vector2(sx, sy))
 		var rd := cam3.project_ray_normal(Vector2(sx, sy))
 		var best := ""
