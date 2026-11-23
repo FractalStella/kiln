@@ -5,7 +5,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
 - [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
 - [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
-- [ ] Engine audio in Play (sound output never listened to)
+- [ ] Engine audio in Play (sound output never listened to; the Audio panel edits buses but plays nothing)
 - [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
 ## R1 Projects (ProjMan port): left out
@@ -16,7 +16,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [x] 2026-11-23 Create issue/PR, comment, review, close (request building unit-tested; never sent to GitHub)
 - [x] 2026-11-23 .gitignore (Godot, Rust, Python, Node, Unity, Web) and licence (MIT, CC0, Proprietary) templates; not offered in the New project form yet
 - [x] 2026-11-23 steamcmd download button (Git tools > Setup); the Release page upload still looks for steamcmd on PATH [untested]
-- [ ] Bundled Godot + export templates for builds (builds use `godot` on PATH and installed templates) -> R2 follow-up
+- [~] 2026-11-23 Template status + Download templates in Fire (never run: 1 GB); builds still use `godot` on PATH. Left: bundling
 - [ ] DLsite/Fanza packaging beyond a zip (no mosaic/censor builds, no store metadata)
 - [ ] Patreon posting through its API (only copy-to-clipboard draft)
 - [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
@@ -29,7 +29,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
 - [ ] C# (.NET) build (module_mono_enabled=no); web export of C# is not in Godot yet
 - [~] 2026-11-23 install.sh copies Godot's LICENSE/COPYRIGHT/AUTHORS next to the engine. Left: engine not bundled in public downloads (170 MB), About screen credit list
-- [ ] Kiln's modules saving straight into res:// of the open project ("assets just appear"): not built
+- [~] 2026-11-23 Dialogs start inside the project; the Files panel rescans so assets appear. Left: one-click send, importers
 - [x] 2026-11-23 A game that calls change_scene no longer escapes the Play view (Play uses the real root scene, autoloads reload per Play)
 - [ ] Multiple windows, popups, OS dialogs from the game
 - [~] 2026-11-23 Gamepad forwarded (gilrs -> host joy; button and trigger reach the game in the engine test). Touch already arrives as pointer. Left: IME/clipboard, mouse capture, rumble
@@ -50,10 +50,10 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Done: NodePath picker (relative paths), file picker for resources, Array/Dictionary/Packed arrays as editable text. Left: structured array/dict editors, resource save/load as file, flags/layers editors, unit sliders, undo for sub-resource edits
 - [ ] Node tab: signal connect dialog with method picker/arguments, group manager
 - [~] 2026-11-23 Hub > Project tab: Input actions (keys; verified loading in the engine), Autoloads, Layer names (tests). Left (R11): full settings tree, plugins, export presets editor, import dock; pad/mouse input events can be kept but not edited
-- [ ] Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace in files, breakpoints, stepping (R4); documentation browser/help
-- [ ] Debugger: breakpoints, stack, profiler, monitors, network profiler, live edit of the running scene, remote scene editing, error-to-source jump
+- [x] 2026-11-23 Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace, breakpoints, stepping done in R4. Left: documentation browser/help
+- [~] 2026-11-23 Debugger: breakpoints, stack, variables, stepping done (R4). Left: profiler, monitors, network profiler, live edit of the running scene, remote scene editing
 - [ ] Editor settings, themes, shortcut editor, layouts, command palette inside the engine
-- [ ] Version control inside the Engine (Projects tab is separate); undo for file operations
+- [~] 2026-11-23 Version control: Source control tab + Projects > Git tools (full git). Left: undo for file operations
 - [~] 2026-11-23 Audio panel (buses, volume, mute/solo, effects, save layout; tested in engine). Translation editing = Hub > Text. Left: sound preview, bus routing UI, per-effect parameters
 - [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
@@ -68,7 +68,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Signature help done (line above the editor with the active parameter; also in the LSP). Left: no snippets beyond virtual methods, no fuzzy auto-import, scene-aware `$Node` types, enum members, inner-class members, `preload`ed class members, generic Array element methods beyond a short list
 - [ ] Editor: multi-cursor, bracket matching and auto-close, code folding, minimap, word wrap option, split editors, diff/merge view, blame, spell check, tab/space settings, themes, font size, drag text, undo grouping controls (uses the text box's own undo), code actions/quick fixes, organize imports, rename file updating references, move/extract method, call hierarchy, find implementations, rename updating signal connections in .tscn files
 - [ ] Debugger: conditional/data/function breakpoints, watch expressions and evaluate, hover values, editing variables, expanding objects/arrays in the Variables list, break on errors toggle (breaks on all errors), pause button while running, hot reload of scripts while playing, step into engine code, multi-thread, remote debugging of exported builds, a profiler, performance monitors
-- [ ] Source control tab: per-file staging, diff, discard, branches, push/pull (use the Projects tab)
+- [x] 2026-11-23 Per-file staging, diff, discard, branches, merge: Projects > Git tools (R9)
 - [~] 2026-11-23 `kiln-rs --lsp` stdio language server (diagnostics, completion, hover, definition, signature help, document symbols; tested with a scripted session; completion knows engine classes only by inheritance, not members, because the engine is not attached). Left: DAP server, test runner, task runner, code metrics, snippets manager, extensions, live share, AI assistant
 - [ ] Ember for C# runtime users: Kiln compiles to GDScript only; real C# (.NET) projects are not supported
 
@@ -79,11 +79,11 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Dialogue UI: voice playback/rollback/translation were R7; settings screen done (KilnUI.open_settings: speeds, volumes, skip unread, fullscreen, language). Left: voice blips, ruby/furigana, text-box skins/themes editor (language) switching of lines
 - [~] 2026-11-23 Saves: encryption (key), checksum with corrupt signal, profiles, slot screen (KilnUI.open_slots) done and tested; cloud sync was R7. Left: per-slot screenshot override from Kiln, autosave triggers other than the Autosave command
 - [ ] Hub: gallery is basic (grid, tag filter, replay) - no music room, voice room, scene replay with outfit choice, locked silhouettes from thumbnails, or unlock-all for patrons; no character creator, no relationship/stat tracking, no schedules, no wardrobe; cast portraits are static images (no Rig/Model integration, no lip-sync)
-- [ ] Fire: no store packaging (zip/itch/Steam from the profile), no censored patch export (separate patch for Steam), no per-language builds, no tier gating at run time, no changelog, no build log history; excluded content is removed by file only (references inside other scenes/events are not rewritten); `files` per moment must be listed by hand (not auto-detected); needs godot on PATH and installed export templates
+- [x] 2026-11-23 Fire store packaging (zip, itch, Steam files + upload, uncensored patch, per-language builds, changelog, history) done in R7/R16. Left: tier gating at run time, references to removed files are not rewritten
 - [~] 2026-11-23 Achievements (KilnAchievements + Hub > Goals: variable/switch/item/gallery count/completion conditions, all/any, toast, tested). Left: Steam achievements export, completion % per tag, unlock rules beyond events
 - [ ] Flow: Story (.kdlg) integration is a one-way "play this dialogue" command; no shared variables between Story and KilnSave except through function callbacks; no flow graph overview of events/moments
-- [ ] Anvil (live hot reload of module saves into the running game) not built
-- [ ] "Modules save straight into the project" for Rig/Model/Paint etc. still not built (still export-to-folder)
+- [~] 2026-11-23 Hot reload of scripts while playing (R13). Left: Anvil for module saves (scenes, art, audio) into the running game
+- [~] 2026-11-23 Every module Save/Folder dialog now starts inside the open game project (fd.rs). Left: true one-click Send to project buttons per module
 - [~] 2026-11-23 KilnTouch (virtual stick + buttons that press input actions, safe-area helper; simulated-touch tests). Left: never tried on a real phone, safe area only reads margins
 
 ## R6 3D: left out
@@ -110,7 +110,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
 - [x] 2026-11-23 Editions: Cargo feature `studio` (no engine, 28 MB vs 43 MB; `./install.sh --studio`, `tools/package.sh studio`), project format 2 (manifest.json, older files load, newer ones warn). Left: Studio users cannot yet download the engine as an add-on from inside Kiln
 - [~] 2026-11-23 EULA.md draft (needs a lawyer), third-party notices regenerated (Godot icons credited), USER_GUIDE Engine section, `tools/package.sh` Linux archive with install script, crash logs already existed. Left: Windows/macOS installers (CI placeholder), website Engine page + release, legal review
-- [ ] Platforms for games: Web (templates), Windows/Linux/Mac, Android pipelines driven from Kiln (R13)
+- [~] 2026-11-23 Linux and Web exports verified with generated presets; Windows, macOS, Android presets exist but never exported. Left: Android keystore/signing, mac notarisation
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host (R17)
 
 ## Done (move finished items here with a date)
