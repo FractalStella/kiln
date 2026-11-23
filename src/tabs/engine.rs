@@ -5,6 +5,7 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::mpsc, ti
 mod dbg;
 pub mod host;
 mod hub;
+mod studio;
 mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;

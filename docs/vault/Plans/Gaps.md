@@ -90,14 +90,25 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Model: sculpt has no dynamic topology/remesh, no masks, no layers/stamps, no multires, no undo of a single stroke inside a drag (one undo per stroke), no pressure support, no crease/clay/snake-hook/cloth brushes, no vertex-colour sculpt paint; no proportional editing, vertex snapping or edge slide yet; no retopology tools; no auto-UV by angle/seam (existing Packed/grid/view only); no weight-paint upgrades; no VRM export from Model
 - [ ] Engine: exported characters are plain GLB (Godot import settings, animation retargeting and VRM add-on not handled)
 
+## R7 Add-ons: left out
+- [ ] Never used by hand: Hub tabs Gacha / Online / Text and the new Fire fields (version, patch, itch, Steam, zip, per-language, changelog) in the real window; no real itch push, no real Godot export through the new ship step
+- [ ] VN: no sprite animation presets beyond move/fade/shake, no Live2D/Spine, no video backgrounds, no NVL (full-screen text) mode, no text speed per character, no choice timers, no save thumbnails of the VN layer stack in the hub UI
+- [ ] Scene player: layered animation + timed lines + voice only; no lip-sync, no pose-timeline from Pose (scenes are data you write), no interactive "touch" scenes, no per-body-part regions UI (regions are JSON)
+- [ ] Censor: regions are drawn from JSON/event data; no in-editor region painter, no automatic detection, patch is a file diff (needs the base profile fired first)
+- [ ] Gacha: simulate tab is a Rust mirror of gacha.gd (statistically tested, not the same RNG stream); no banner schedule/dates, no multi-banner shared pity, no store/shop UI, no purchase flow, no ad rewards
+- [ ] Online: polling relay (no websockets), no email/password reset, no friend list, no leaderboards, no anti-cheat, no TLS (needs a reverse proxy), in-memory rooms (lost on restart), rate limiting is basic, no admin UI, no GDPR export/delete UI
+- [ ] Localisation: extraction covers event text and choices only (not cast names, moment titles, UI strings, .kdlg, scenes); no machine translation (needs an outside service), no plural/gender rules, no right-to-left layout, no font fallback per language, no pseudo-localisation
+- [ ] Store builds: Steam gets VDF files only (steamcmd is not run or downloaded), no code signing, no notarisation, no installer, no DRM, no store-page asset checks, no build history viewer in the UI (kiln/builds.json is written)
+- [ ] Kits: `censor` and `scene_player` register no autoload (classes used by other kits); kit_test runs on the desktop host only
+
 ## Roadmap steps not started
 - [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
-- [ ] R7 Add-ons: VN kit, H-scene player, gacha, store builds with censor modes/content filters, cloud saves + accounts + multiplayer server, localisation tooling
 - [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting
 - [ ] Platforms for games: Web (templates + C# n/a), Windows/Linux/Mac, Android pipelines driven from Kiln
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
 
 ## Done (move finished items here with a date)
+- [x] 2026-11-23 R7 core: KilnVN, KilnI18n, KilnCensor, KilnScenePlayer, KilnGacha, KilnOnline kits (53 in-engine checks + online client against the real server), Kiln server (--serve: accounts, cloud saves, rooms), Hub tabs Gacha/Online/Text, Fire ship step (zip, itch, Steam files, patch, changelog, per-language, history)
 - [x] 2026-11-23 R6 core: character creator in Pose (Look tab, outfits, hair, save/load .kchar), skinned GLB + VRM 1.0 export (engine-verified), FBX import through the engine (no Blender), VRM reading, Model sculpt mesh tool + extrude individually + cylinder/sphere UV (see R6 left out)
 - [x] 2026-11-23 R5 core: Kiln Kit (saves/settings/state, dialogue UI, events interpreter + event node, maps/player/warp/spawn, hub/gallery), Kits & Hub window (kit installer, cast, moments, ledger, fire profiles, event editor), Play runs the real current scene (see R5 left out)
 - [x] 2026-11-23 R4 core: Ember language (two syntaxes, compile to GDScript, convert, format), lint, IntelliSense, hover, go to definition/references/rename, Problems, outline, find/replace/in files, breakpoints + call stack + variables + stepping over the real Godot debugger protocol, source control tab (see R4 left out)

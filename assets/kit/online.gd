@@ -1,0 +1,185 @@
+extends Node
+## Kiln Kit: online client for the Kiln server (run it yourself: kiln-native --serve): accounts, cloud saves, rooms with message relay.
+## Autoload name: KilnOnline. Config: res://kiln/online.json {"server": "http://127.0.0.1:8787", "poll_ms": 400}.
+## HTTP polling works everywhere, including web builds; it suits turn-based and light co-op games.
+
+signal logged_in(user: String)
+signal room_message(room: String, from: String, data: Variant)
+signal room_members(room: String, members: Array)
+
+var server := ""
+var token := ""
+var user := ""
+var poll_ms := 400
+var _poll_rooms := {}
+
+
+func _ready() -> void:
+	if FileAccess.file_exists("res://kiln/online.json"):
+		var p = JSON.parse_string(FileAccess.get_file_as_string("res://kiln/online.json"))
+		if p is Dictionary:
+			server = str(p.get("server", ""))
+			poll_ms = int(p.get("poll_ms", 400))
+	var env := OS.get_environment("KILN_TEST_SERVER")
+	if env != "":
+		server = env
+
+
+func is_logged_in() -> bool:
+	return token != ""
+
+
+func _request(method: int, path: String, body: Variant = null, raw: PackedByteArray = PackedByteArray()) -> Dictionary:
+	if server == "":
+		return {"code": 0, "json": null, "body": PackedByteArray(), "headers": []}
+	var req := HTTPRequest.new()
+	add_child(req)
+	var headers := PackedStringArray(["Accept: application/json"])
+	if token != "":
+		headers.append("Authorization: Bearer " + token)
+	var payload := ""
+	if body != null:
+		headers.append("Content-Type: application/json")
+		payload = JSON.stringify(body)
+	var err: int
+	if raw.size() > 0:
+		headers.append("Content-Type: application/octet-stream")
+		err = req.request_raw(server + path, headers, method, raw)
+	else:
+		err = req.request(server + path, headers, method, payload)
+	if err != OK:
+		req.queue_free()
+		return {"code": 0, "json": null, "body": PackedByteArray(), "headers": []}
+	var res: Array = await req.request_completed
+	req.queue_free()
+	var bytes: PackedByteArray = res[3]
+	return {"code": int(res[1]), "json": JSON.parse_string(bytes.get_string_from_utf8()) if bytes.size() > 0 else null, "body": bytes, "headers": res[2]}
+
+
+func register(name: String, password: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/register", {"user": name, "pass": password})
+	return _took_token(r, name)
+
+
+func login(name: String, password: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/login", {"user": name, "pass": password})
+	return _took_token(r, name)
+
+
+func _took_token(r: Dictionary, name: String) -> bool:
+	if r["code"] == 200 and r["json"] is Dictionary and r["json"].has("token"):
+		token = str(r["json"]["token"])
+		user = name
+		logged_in.emit(user)
+		return true
+	return false
+
+
+func logout() -> void:
+	token = ""
+	user = ""
+
+
+# ---- cloud saves -----------------------------------------------------------------
+func list_saves() -> Array:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/saves")
+	return r["json"] if r["code"] == 200 and r["json"] is Array else []
+
+
+func upload_slot(slot: int) -> bool:
+	var s := get_node_or_null("/root/KilnSave")
+	if s == null or not s.has_slot(slot):
+		return false
+	var bytes := FileAccess.get_file_as_bytes(s.slot_file(slot))
+	var r := await _request(HTTPClient.METHOD_PUT, "/api/saves/%d" % slot, null, bytes)
+	return r["code"] == 200
+
+
+func download_slot(slot: int) -> bool:
+	var s := get_node_or_null("/root/KilnSave")
+	var r := await _request(HTTPClient.METHOD_GET, "/api/saves/%d" % slot)
+	if s == null or r["code"] != 200:
+		return false
+	var f := FileAccess.open(s.slot_file(slot), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_buffer(r["body"])
+	f.close()
+	return true
+
+
+func delete_remote(slot: int) -> bool:
+	var r := await _request(HTTPClient.METHOD_DELETE, "/api/saves/%d" % slot)
+	return r["code"] == 200
+
+
+## Newest wins: uploads when the local slot is newer than the cloud one, downloads when the cloud one is newer.
+func sync_slot(slot: int) -> String:
+	var s := get_node_or_null("/root/KilnSave")
+	var remote := {}
+	for e in await list_saves():
+		if int(e.get("slot", -1)) == slot:
+			remote = e
+	var local_time := 0.0
+	if s != null and s.has_slot(slot):
+		local_time = FileAccess.get_modified_time(s.slot_file(slot))
+	if remote.is_empty():
+		return "uploaded" if local_time > 0.0 and await upload_slot(slot) else "nothing"
+	if local_time > float(remote.get("updated", 0)) + 1.0:
+		return "uploaded" if await upload_slot(slot) else "failed"
+	if local_time < float(remote.get("updated", 0)) - 1.0:
+		return "downloaded" if await download_slot(slot) else "failed"
+	return "same"
+
+
+# ---- rooms -----------------------------------------------------------------------
+func create_room(room_name: String, max_players: int = 4) -> String:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms", {"name": room_name, "max": max_players})
+	return str(r["json"].get("id", "")) if r["code"] == 200 and r["json"] is Dictionary else ""
+
+
+func list_rooms() -> Array:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/rooms")
+	return r["json"] if r["code"] == 200 and r["json"] is Array else []
+
+
+func join_room(id: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/join" % id, {})
+	return r["code"] == 200
+
+
+func leave_room(id: String) -> void:
+	_poll_rooms.erase(id)
+	await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/leave" % id, {})
+
+
+func send(id: String, data: Variant) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/send" % id, {"data": data})
+	return r["code"] == 200
+
+
+## Fetches what arrived since `seq`. Returns {"messages": [...], "members": [...], "seq": last}.
+func poll(id: String, since: int = 0) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/rooms/%s/poll?since=%d" % [id, since])
+	if r["code"] != 200 or not (r["json"] is Dictionary):
+		return {"messages": [], "members": [], "seq": since}
+	var last := since
+	for m in r["json"].get("messages", []):
+		last = maxi(last, int(m.get("seq", 0)))
+	return {"messages": r["json"].get("messages", []), "members": r["json"].get("members", []), "seq": last}
+
+
+## Keeps polling a room and emits room_message for every new message.
+func watch_room(id: String) -> void:
+	if _poll_rooms.has(id):
+		return
+	_poll_rooms[id] = 0
+	while _poll_rooms.has(id) and is_inside_tree():
+		var p := await poll(id, int(_poll_rooms.get(id, 0)))
+		if not _poll_rooms.has(id):
+			break
+		_poll_rooms[id] = p["seq"]
+		room_members.emit(id, p["members"])
+		for m in p["messages"]:
+			room_message.emit(id, str(m.get("from", "")), m.get("data"))
+		await get_tree().create_timer(float(poll_ms) / 1000.0).timeout

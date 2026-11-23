@@ -72,8 +72,16 @@ func hidden_tags() -> Array:
 	return tags
 
 
+func tier_rank(t: String) -> int:
+	var ladder: Array = build.get("tiers", [])
+	return maxi(0, ladder.find(t)) if t != "" else 0
+
+
 func is_visible(id: String) -> bool:
 	if not moments.has(id):
+		return false
+	var mt := str(moments[id].get("tier", ""))
+	if mt != "" and tier_rank(mt) > tier_rank(str(build.get("tier", ""))):
 		return false
 	var hidden := hidden_tags()
 	for t in moments[id].get("tags", []):

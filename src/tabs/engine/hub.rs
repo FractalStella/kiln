@@ -13,6 +13,12 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../assets/kit/spawn.gd") },
     KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../assets/kit/hub.gd") },
     KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../assets/kit/gallery.gd") },
+    KitFile { kit: "vn", name: "vn.gd", text: include_str!("../../../assets/kit/vn.gd") },
+    KitFile { kit: "i18n", name: "i18n.gd", text: include_str!("../../../assets/kit/i18n.gd") },
+    KitFile { kit: "censor", name: "censor.gd", text: include_str!("../../../assets/kit/censor.gd") },
+    KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../assets/kit/scene_player.gd") },
+    KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../assets/kit/gacha.gd") },
+    KitFile { kit: "online", name: "online.gd", text: include_str!("../../../assets/kit/online.gd") },
 ];
 const KIT_README: &str = include_str!("../../../assets/kit/README.md");
 pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
@@ -21,6 +27,12 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
     ("events", "Events", "RPG-style event command lists (text, choices, conditions, loops, warps, sounds) plus the KilnEvent node. Works for visual novels too and can run Story (.kdlg) dialogues.", &["save", "ui"], Some(("KilnEvents", "events.gd"))),
     ("maps", "Maps and collisions", "Map changes with fade, spawn points, a top-down player, warps, camera limits. Uses the TileMapLayer scenes from the Tiles module.", &["save", "ui", "events"], Some(("KilnMaps", "maps.gd"))),
     ("hub", "Cast, moments and ledger", "Characters, CGs and scenes as data, the unlock ledger, a gallery, content filters and censor variants.", &["save"], Some(("KilnHub", "hub.gd"))),
+    ("vn", "Visual novel", "Sprites with expressions and positions, backgrounds with transitions, voice per line, rollback, auto-read marks, skip-read, quick save/load.", &["save", "ui", "events"], Some(("KilnVN", "vn.gd"))),
+    ("i18n", "Localisation", "Language tables in kiln/i18n, picked up by dialogue, choices and the UI. Switch language at run time.", &["save"], Some(("KilnI18n", "i18n.gd"))),
+    ("censor", "Censor regions", "Mosaic, bars, blur or light over marked regions of a scene or CG, driven by the build's censor mode.", &["hub"], None),
+    ("scene_player", "Scene player", "Plays scene moments with layered animation, timed lines and voice, for adult or story scenes.", &["save", "ui", "hub", "vn", "censor"], None),
+    ("gacha", "Gacha", "Banners, soft and hard pity, 50/50 featured items, sparks, daily login and stamina.", &["save"], Some(("KilnGacha", "gacha.gd"))),
+    ("online", "Online", "Accounts, cloud saves and rooms through the Kiln server.", &["save"], Some(("KilnOnline", "online.gd"))),
 ];
 
 pub(super) fn kit_dir(project: &Path) -> PathBuf { project.join("addons").join("kiln_kit") }
@@ -151,11 +163,12 @@ fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], 
 }
 
 // ---------------- state
-#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events }
-pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String> }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events, Gacha, Online, Text }
+pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String>, pub st: super::studio::Studio }
 
 fn read_array(p: &Path) -> Vec<Value> { std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default() }
 fn write_json(p: &Path, v: &Value) { if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let _ = std::fs::write(p, serde_json::to_string_pretty(v).unwrap_or_default() + "\n"); }
+pub(super) fn walk_files_pub(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) { walk_files(root, dir, out, exts) }
 fn walk_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { if p != root.join("builds") { walk_files(root, &p, out, exts); } } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) { out.push(p); } } }
 
 fn collect_unlocks(v: &Value, out: &mut Vec<String>) { match v { Value::Object(o) => { if o.get("c").and_then(|c| c.as_str()) == Some("unlock") { if let Some(m) = o.get("moment").and_then(|m| m.as_str()) { out.push(m.to_string()); } } for x in o.values() { collect_unlocks(x, out); } } Value::Array(a) => for x in a { collect_unlocks(x, out); }, _ => {} } }
@@ -175,7 +188,7 @@ impl Engine {
         let Some(p) = self.project() else { return }; let kd = p.join("kiln");
         let mut events = vec![]; walk_files(&p, &p.join("events"), &mut events, &["json"]); events.sort();
         let mut files = vec![]; walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]); let mut files: Vec<String> = files.iter().filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot"))).map(|f| res_path(&p, f)).collect(); files.sort();
-        self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files });
+        self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files, st: Default::default() });
     }
     fn save_hub(&mut self) {
         let Some(p) = self.project() else { return }; let Some(h) = &mut self.hub else { return }; let kd = p.join("kiln");
@@ -188,7 +201,7 @@ impl Engine {
         let mut open = true; let mut do_save = false;
         if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
         egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists")]);
+            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations")]);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| { if theme::primary_button(ui, "", "Save", "Write the JSON files in the project").clicked() { do_save = true; } }); }); });
             ui.separator(); ui.set_min_size(egui::vec2(840.0, 480.0));
             match hs.tab {
@@ -250,6 +263,9 @@ impl Engine {
                             ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Godot export preset").color(theme::BONE2).size(11.5))); let cur = show_val(&p["preset"]); egui::ComboBox::from_id_salt("fire_preset").selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() }).show_ui(ui, |ui| { for pr in &presets { if ui.selectable_label(cur == pr.name, format!("{} ({})", pr.name, pr.platform)).clicked() { p["preset"] = json!(pr.name); ch = true; } } }); });
                             ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Censor mode").color(theme::BONE2).size(11.5))); let cur = show_val(&p["censor"]); egui::ComboBox::from_id_salt("fire_censor").selected_text(if cur.is_empty() { "none".into() } else { cur.clone() }).show_ui(ui, |ui| { for k in ["none", "mosaic", "bars", "blur", "light"] { if ui.selectable_label(cur == k, k).clicked() { p["censor"] = json!(k); ch = true; } } }); });
                             ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Languages (comma)").color(theme::BONE2).size(11.5))); let mut s = p["languages"].as_array().map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() { p["languages"] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } });
+                            for (k, l) in [("version", "Version"), ("patch_from", "Patch on top of profile"), ("itch", "itch.io target (user/game)"), ("steam_app", "Steam app id"), ("steam_depot", "Steam depot id")] { ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new(l).color(theme::BONE2).size(11.5))); let mut s = show_val(&p[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() { p[k] = json!(s); ch = true; } }); }
+                            ui.horizontal(|ui| { let mut z = p["zip"].as_bool().unwrap_or(false); if ui.checkbox(&mut z, "Zip the build").changed() { p["zip"] = json!(z); ch = true; } let mut pl = p["per_language"].as_bool().unwrap_or(false); if ui.checkbox(&mut pl, "One build per language").changed() { p["per_language"] = json!(pl); ch = true; } });
+                            ui.label(RichText::new("Changelog (goes into CHANGELOG.txt in the build):").color(theme::BONE2).size(11.5)); { let mut s = show_val(&p["notes"]); if ui.add(egui::TextEdit::multiline(&mut s).desired_rows(3).desired_width(380.0)).changed() { p["notes"] = json!(s); ch = true; } }
                             ui.label(RichText::new("Leave out moments with these tags:").color(theme::BONE2).size(11.5)); ui.horizontal_wrapped(|ui| { let mut ex: Vec<String> = p["exclude_tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(); for t in &tags_all { let mut on = ex.contains(t); if ui.checkbox(&mut on, t).changed() { if on { ex.push(t.clone()); } else { ex.retain(|x| x != t); } p["exclude_tags"] = json!(ex); ch = true; } } if tags_all.is_empty() { ui.label(RichText::new("No tags yet: add them in Moments.").color(theme::BONE3).size(11.0)); } });
                             ui.horizontal(|ui| { ui.add_enabled_ui(!busy && !show_val(&p["preset"]).is_empty(), |ui| { if theme::primary_button(ui, "", "Fire", "Stage a copy of the project for this profile and export it with Godot").clicked() { fire_idx = Some(sel); } }); if ui.button("Delete profile").clicked() { del = true; } }); if ch { hs.dirty = true; } }); }
                         if del && sel < hs.fire.len() { hs.fire.remove(sel); hs.dirty = true; }
@@ -258,6 +274,9 @@ impl Engine {
                     if hs.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) { hs.job = None; }
                     egui::ScrollArea::vertical().id_salt("hub_fire_log").max_height(160.0).stick_to_bottom(true).show(ui, |ui| { for l in &hs.log { ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") { Color32::from_rgb(230, 100, 90) } else { theme::BONE2 })); } });
                 }
+                HTab::Gacha => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::gacha_ui(ui, &mut hs.st, &proj); }
+                HTab::Online => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::online_ui(ui, &mut hs.st, &proj, ctx); }
+                HTab::Text => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::text_ui(ui, &mut hs.st, &proj); }
                 HTab::Events => {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_events").min_scrolled_height(300.0).max_height(400.0).show(ui, |ui| { for f in hs.events.clone() { let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string(); if ui.selectable_label(hs.ev_sel.as_ref() == Some(&f), name).clicked() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f.clone()); hs.ev_dirty = false; hs.page = 0; } } });
@@ -284,7 +303,7 @@ impl Engine {
     fn save_hub_data(&self, proj: &Path, hs: &HubState) { let kd = proj.join("kiln"); write_json(&kd.join("cast.json"), &json!(hs.cast)); write_json(&kd.join("moments.json"), &json!(hs.moments)); write_json(&kd.join("fire.json"), &json!(hs.fire)); if let Some(f) = &hs.ev_sel { if hs.ev_dirty { write_json(f, &hs.ev); } } }
 }
 
-fn unreachable_hub() -> HubState { HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: vec![], moments: vec![], fire: vec![], cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events: vec![], ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files: vec![] } }
+fn unreachable_hub() -> HubState { HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: vec![], moments: vec![], fire: vec![], cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events: vec![], ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files: vec![], st: Default::default() } }
 
 fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
@@ -313,7 +332,49 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     write_json(&stage.join("kiln").join("build.json"), &json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": profile["languages"], "tier": profile["tier"]}));
     let preset_name = profile["preset"].as_str().unwrap_or("").to_string(); let presets = crate::tabs::projects::core::godot_presets(&stage); let pr = presets.iter().find(|p| p.name == preset_name).cloned().ok_or("That export preset is not in the project (Godot: Project > Export)")?;
     log(format!("Exporting preset {} with Godot…", pr.name)); let l2 = |s: String| log(s);
-    crate::tabs::projects::release::godot_build(&stage, &pr, &l2).map(|p| p)
+    let langs: Vec<String> = profile["languages"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+    if profile["per_language"].as_bool().unwrap_or(false) && langs.len() > 1 {
+        let mut last = PathBuf::new();
+        for l in &langs { log(format!("— language {l}")); let mut bj = json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": [l], "tier": profile["tier"]}); bj["version"] = profile["version"].clone(); write_json(&stage.join("kiln").join("build.json"), &bj);
+            let out = crate::tabs::projects::release::godot_build(&stage, &pr, &l2)?; let mut p2 = profile.clone(); p2["tag"] = json!(l); ship(project, &stage, &out, &p2, log)?; last = out; }
+        return Ok(last);
+    }
+    let out = crate::tabs::projects::release::godot_build(&stage, &pr, &l2)?; ship(project, &stage, &out, profile, log)?; Ok(out)
+}
+
+fn dir_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { dir_files(root, &p, out); } else { out.push(p.strip_prefix(root).unwrap_or(&p).to_path_buf()); } } }
+
+pub(super) fn patch_files(base: &Path, full: &Path) -> Vec<PathBuf> {
+    let mut all = vec![]; dir_files(full, full, &mut all);
+    all.into_iter().filter(|r| { let b = base.join(r); !b.is_file() || std::fs::read(&b).ok() != std::fs::read(full.join(r)).ok() }).collect()
+}
+
+pub(super) fn steam_vdf(app: &str, depot: &str, content: &Path, version: &str) -> (String, String) {
+    let esc = |p: &Path| p.display().to_string().replace('\\', "/");
+    (format!("\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{version}\"\n\t\"ContentRoot\" \"{}\"\n\t\"BuildOutput\" \"output\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n", esc(content)),
+     format!("\"DepotBuild\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n"))
+}
+
+fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+    use crate::tabs::projects::release as rel;
+    let name = profile["name"].as_str().unwrap_or("profile"); let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let version = profile["version"].as_str().filter(|v| !v.is_empty()).unwrap_or("1.0").to_string(); let tag = profile["tag"].as_str().map(|t| format!("-{t}")).unwrap_or_default();
+    let notes = profile["notes"].as_str().unwrap_or("").trim().to_string();
+    if !notes.is_empty() && out.is_dir() { let _ = std::fs::write(out.join("CHANGELOG.txt"), format!("{name} {version}\n\n{notes}\n")); }
+    let parent = out.parent().unwrap_or(out).to_path_buf(); let mut artifacts: Vec<String> = vec![];
+    if profile["zip"].as_bool().unwrap_or(false) && out.is_dir() { let z = parent.join(format!("{slug}-{version}{tag}.zip")); let q = |_s: String| {}; rel::package_zip(out, &z, &q)?; log(format!("Zipped {}", z.display())); artifacts.push(z.display().to_string()); }
+    if let Some(base) = profile["patch_from"].as_str().filter(|b| !b.is_empty()) {
+        let bslug: String = base.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+        let bstage = stage.parent().map(|p| p.join(&bslug)).unwrap_or_default();
+        if !bstage.is_dir() { return Err(format!("Fire the profile \"{base}\" first: the patch is the difference from it")); }
+        let files = patch_files(&bstage, stage); let pd = parent.join(format!("{slug}-{version}{tag}-patch")); let _ = std::fs::remove_dir_all(&pd);
+        for r in &files { let to = pd.join(r); if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); } let _ = std::fs::copy(stage.join(r), &to); }
+        let z = parent.join(format!("{slug}-{version}{tag}-patch.zip")); let q = |_s: String| {}; rel::package_zip(&pd, &z, &q)?; log(format!("Patch of {} file(s) on top of {base}: {}", files.len(), z.display())); artifacts.push(z.display().to_string());
+    }
+    if let Some(app) = profile["steam_app"].as_str().filter(|a| !a.trim().is_empty()) { let depot = profile["steam_depot"].as_str().filter(|d| !d.trim().is_empty()).map(String::from).unwrap_or_else(|| (app.trim().parse::<u64>().unwrap_or(0) + 1).to_string()); let (a, d) = steam_vdf(app.trim(), &depot, out, &version); let sd = parent.join("steam"); let _ = std::fs::create_dir_all(&sd); let _ = std::fs::write(sd.join(format!("app_build_{}.vdf", app.trim())), a); let _ = std::fs::write(sd.join(format!("depot_build_{depot}.vdf")), d); log(format!("Steam build files in {} (run steamcmd +run_app_build with them)", sd.display())); artifacts.push(sd.display().to_string()); }
+    if let Some(t) = profile["itch"].as_str().filter(|t| !t.trim().is_empty()) { let key = crate::tabs::projects::net::load().itch_key; let ch = profile["itch_channel"].as_str().filter(|c| !c.is_empty()).map(String::from).unwrap_or_else(|| format!("{slug}{tag}")); rel::itch_push(out, t.trim(), &ch, &key, &version, &|s| log(s))?; artifacts.push(format!("itch {t}:{ch}")); }
+    let hist = project.join("kiln").join("builds.json"); let mut h = read_array(&hist); let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    h.push(json!({"time": now, "profile": name, "version": version, "tag": tag.trim_start_matches('-'), "out": out.display().to_string(), "artifacts": artifacts})); write_json(&hist, &json!(h)); Ok(())
 }
 
 #[cfg(test)]
@@ -342,4 +403,11 @@ mod tests {
         let (rows, problems) = build_ledger(&d, &moments); assert_eq!(rows[0].3.len(), 1); assert!(problems.iter().any(|p| p.contains("ghost")) && problems.iter().any(|p| p.contains("'cg2' is never unlocked")), "{problems:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
+    #[test] fn patch_is_the_difference() {
+        let d = std::env::temp_dir().join(format!("kiln-patch-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); let (a, b) = (d.join("a"), d.join("b")); std::fs::create_dir_all(a.join("x")).unwrap(); std::fs::create_dir_all(b.join("x")).unwrap();
+        std::fs::write(a.join("same.txt"), "1").unwrap(); std::fs::write(b.join("same.txt"), "1").unwrap(); std::fs::write(a.join("x/c.png"), "mosaic").unwrap(); std::fs::write(b.join("x/c.png"), "clear").unwrap(); std::fs::write(b.join("x/new.png"), "n").unwrap();
+        let mut f = patch_files(&a, &b); f.sort(); assert_eq!(f, vec![PathBuf::from("x/c.png"), PathBuf::from("x/new.png")]); let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn steam_files() { let (a, d) = steam_vdf("480", "481", Path::new("/b/out"), "1.2"); assert!(a.contains("\"AppID\" \"480\"") && a.contains("depot_build_481.vdf") && d.contains("\"DepotID\" \"481\"")); }
+    #[test] fn every_kit_file_has_a_kit() { for f in KIT_FILES { assert!(KITS.iter().any(|k| k.0 == f.kit), "{}", f.name); } for (_, _, _, deps, _) in KITS { for d in *deps { assert!(KITS.iter().any(|k| k.0 == *d), "{d}"); } } }
 }

@@ -27,6 +27,10 @@ func _maps() -> Node:
 	return get_node_or_null("/root/KilnMaps")
 
 
+func _vn() -> Node:
+	return get_node_or_null("/root/KilnVN")
+
+
 func _fast() -> bool:
 	var u := _ui()
 	return u != null and u.test_mode
@@ -168,14 +172,23 @@ func _exec(cmds: Array) -> int:
 					var who := str(c.get("who", ""))
 					if hub != null and who != "" and not hub.character(who).is_empty():
 						who = str(hub.character(who).get("name", who))
-					await ui.say(who, str(c.get("text", "")), opts)
+					var i18n := get_node_or_null("/root/KilnI18n")
+					var vn := _vn()
+					if vn != null:
+						var v: String = vn.consume_voice()
+						if v != "":
+							opts["voice"] = v
+					var body := str(c.get("text", ""))
+					await ui.say(who, i18n.t(body) if i18n != null else body, opts)
 			"choice":
 				var options: Array = c.get("options", [])
 				var labels := []
 				var shown := []
 				for o in options:
 					if check(o.get("cond")):
-						labels.append(str(o.get("text", "")))
+						var ot := str(o.get("text", ""))
+						var i18n2 := get_node_or_null("/root/KilnI18n")
+						labels.append(i18n2.t(ot) if i18n2 != null else ot)
 						shown.append(o)
 				var pick := 0
 				if ui != null:
@@ -284,7 +297,12 @@ func _exec(cmds: Array) -> int:
 			"end":
 				return 2
 			_:
-				push_warning("KilnEvents: unknown command '%s'" % str(c.get("c", "")))
+				var vn2 := _vn()
+				var handled := false
+				if vn2 != null:
+					handled = await vn2.run_command(c)
+				if not handled:
+					push_warning("KilnEvents: unknown command '%s'" % str(c.get("c", "")))
 		if code == 3:
 			var found := false
 			for j in range(cmds.size()):

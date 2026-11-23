@@ -50,8 +50,9 @@ func _ready() -> void:
 	await E.run([{"c": "common", "name": "intro"}, {"c": "unlock", "moment": "cg_a"}, {"c": "unlock", "moment": "cg_b"}], "t6")
 	ok("common event", S.get_var("intro_runs") == 1 and U.backlog.size() >= 1 and U.backlog[-1]["who"] == "Mira")
 	# --- hub
-	ok("hub loads", H.moments.size() == 3 and H.cast.size() == 2)
+	ok("hub loads", H.moments.size() == 4 and H.cast.size() == 2)
 	ok("tags hide moment", H.visible_ids() == ["cg_a", "cg_c"] and not H.is_visible("cg_b"))
+	ok("tier hides higher tier moment", not H.is_visible("cg_t2") and H.tier_rank("tier2") == 2)
 	ok("unlock + completion", H.is_unlocked("cg_a") and is_equal_approx(H.completion(), 0.5))
 	ok("censor variant", H.variant_path("cg_b").ends_with("intro_censored.json") and H.variant_path("cg_a").ends_with("intro.json"))
 	S.set_setting("filters", ["romance"])
@@ -69,4 +70,104 @@ func _ready() -> void:
 	var pl := get_tree().get_first_node_in_group("kiln_player") as Node2D
 	ok("map change places player", pl != null and pl.global_position.distance_to(Vector2(100, 50)) < 0.5)
 	ok("current scene changed", get_tree().current_scene != null and get_tree().current_scene.name == "MapB")
+	# --- i18n
+	var I = get_node("/root/KilnI18n")
+	ok("i18n key matches md5", I.key_of("hello") == "t_5d41402abc4b")
+	ok("i18n default passthrough", I.t("Hello there") == "Hello there")
+	I.set_language("es")
+	ok("i18n translates", I.t("Hello there") == "Hola" and I.t("Yes") == "Sí" and I.t("Unknown line") == "Unknown line")
+	await E.run([{"c": "text", "who": "", "text": "Hello there"}], "i18")
+	ok("events text uses i18n", U.backlog[-1]["text"] == "Hola")
+	I.set_language("en")
+	# --- vn
+	var V = get_node("/root/KilnVN")
+	await E.run([{"c": "bg", "path": "res://none.png"}, {"c": "show", "who": "mira", "face": "happy", "pos": "left"}, {"c": "show", "who": "brom", "pos": "right"}, {"c": "move", "who": "brom", "pos": "center"}, {"c": "expression", "who": "mira", "face": "sad"}], "vn1")
+	var st: Dictionary = V.state()
+	ok("vn stage state", st["bg"] == "res://none.png" and st["chars"]["mira"]["face"] == "sad" and st["chars"]["brom"]["pos"] == "center")
+	await E.run([{"c": "hide", "who": "brom"}, {"c": "voice", "path": "res://v.ogg"}, {"c": "text", "who": "mira", "text": "voiced"}], "vn2")
+	ok("vn hide and voice history", not V.state()["chars"].has("brom") and U.backlog[-1]["voice"] == "res://v.ogg")
+	S.reset_data(); V.clear_stage()
+	var counter_path := "/root/KilnVN"
+	await V.play([{"c": "set_var", "name": "n", "value": 0}, {"c": "text", "who": "", "text": "one"}, {"c": "set_var", "name": "n", "op": "+=", "value": 1}, {"c": "text", "who": "", "text": "two"}, {"c": "set_var", "name": "n", "op": "+=", "value": 10}, {"c": "call", "node": counter_path, "method": "rollback_once"}, {"c": "text", "who": "", "text": "three"}, {"c": "set_var", "name": "done", "value": true}])
+	ok("vn rollback restores state and replays", S.get_var("n") == 11 and S.get_var("done") == true)
+	await V.play([{"c": "set_var", "name": "q", "value": 1}, {"c": "label", "name": "x"}, {"c": "set_var", "name": "q", "op": "+=", "value": 1}, {"c": "if", "cond": {"var": ["q", "<", 4]}, "then": [{"c": "jump", "name": "x"}]}])
+	ok("vn top-level jump", S.get_var("q") == 4)
+	# --- gacha
+	var G = get_node("/root/KilnGacha")
+	G.new_game_wallet()
+	ok("gacha wallet starts", G.balance("gems") == 1600)
+	G.rng.seed = 5
+	var res: Array = G.pull("std", 10)
+	ok("gacha pull spends and returns", res.size() == 10 and G.balance("gems") == 0)
+	var has4 := false
+	for r in res:
+		if r["rarity"] != "3":
+			has4 = true
+	ok("gacha ten-pull guarantee", has4)
+	ok("gacha cannot overspend", G.pull("std", 1).is_empty())
+	var sim: Dictionary = G.simulate("std", 300000, 7)
+	ok("gacha hard pity bound", sim["max_gap"] <= 90)
+	ok("gacha top rate plausible", sim["top_rate"] > 0.01 and sim["top_rate"] < 0.022)
+	ok("gacha featured share near 3/4", absf(sim["featured_share"] - 0.75) < 0.04 or absf(sim["featured_share"] - 0.667) < 0.05)
+	ok("gacha mid guarantee", sim["worst_mid_gap"] <= 9)
+	var odds: Dictionary = G.odds_table("std")
+	ok("gacha odds published", odds["rates"].has("5") and odds["next_top_chance"] > 0.0)
+	var d1: Dictionary = G.daily_login(100)
+	var d2: Dictionary = G.daily_login(100)
+	var d3: Dictionary = G.daily_login(101)
+	ok("gacha daily login", d1.has("reward") and d2.is_empty() and d3["streak"] == 2 and G.balance("gems") == 130)
+	S.set_flag("stamina_base", 100)
+	ok("gacha stamina spend and regen", G.spend_stamina(40, 1000.0) and G.stamina_now(1000.0) == 60 and G.stamina_now(1000.0 + 600.0) == 70 and not G.spend_stamina(80, 1000.0))
+	# --- scene player
+	var root2 := Node2D.new()
+	add_child(root2)
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	root2.add_child(ap)
+	var lib := AnimationLibrary.new()
+	var an := Animation.new()
+	an.length = 1.0
+	lib.add_animation("loop1", an)
+	lib.add_animation("loop1_cu", an.duplicate())
+	ap.add_animation_library("", lib)
+	var ov := Node2D.new()
+	ov.name = "Sweat"
+	ov.visible = false
+	root2.add_child(ov)
+	var sp := KilnScenePlayer.new()
+	root2.add_child(sp)
+	sp.load_def({"player": "AnimationPlayer", "stages": [{"name": "A", "animation": "loop1", "speed": [0.5, 2.0], "voice": "b", "sfx": [{"t": 0.0, "path": "res://s.ogg"}], "variants": {"cu": {"animation": "loop1_cu"}}}, {"name": "B", "animation": "loop1"}], "voice_banks": {"b": [["lo1", "lo2"], ["hi1", "hi2", "hi3"]]}, "overlays": {"sweat": "Sweat"}})
+	var sfx_seen := []
+	sp.sfx_requested.connect(func(p: String) -> void: sfx_seen.append(p))
+	sp.play_stage(0)
+	ok("scene player plays the stage animation", ap.current_animation == "loop1" and is_equal_approx(ap.speed_scale, 1.25))
+	sp.set_intensity(1.0)
+	ok("scene player speed follows intensity", is_equal_approx(ap.speed_scale, 2.0))
+	var last := ""
+	var rep := false
+	for i in range(40):
+		var v: String = sp.pick_voice()
+		if v == last:
+			rep = true
+		last = v
+	ok("scene player voice never repeats and uses the high tier", not rep and last.begins_with("hi"))
+	sp.set_intensity(0.1)
+	ok("scene player low intensity uses the low tier", sp.pick_voice().begins_with("lo"))
+	sp.set_overlay("sweat", true)
+	ok("scene player overlay", ov.visible)
+	sp.set_variant("cu")
+	ok("scene player variant animation", ap.current_animation == "loop1_cu")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok("scene player sfx on timeline", sfx_seen.size() >= 1 and sfx_seen[0] == "res://s.ogg")
+	sp.zone_action("stage:1")
+	ok("scene player zone action", sp.stage == 1)
+	# --- censor
+	ok("censor follows build profile", KilnCensorRegion.resolve("build") == "mosaic" and KilnCensorRegion.resolve("blur") == "blur")
+	var cr := KilnCensorRegion.new()
+	cr.mode = "mosaic"
+	cr.size = Vector2(100, 60)
+	add_child(cr)
+	await get_tree().process_frame
+	ok("censor region builds its shader", cr.visible and cr.material is ShaderMaterial)
 	print("KITTEST DONE fails=", fails)

@@ -178,7 +178,7 @@ func _toggle_skip() -> void:
 
 # ---- dialogue ----------------------------------------------------------------
 func say(who: String, text: String, opts: Dictionary = {}) -> void:
-	backlog.append({"who": who, "text": text})
+	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
 		backlog.pop_front()
 	if test_mode:
@@ -353,5 +353,18 @@ func open_backlog() -> void:
 		l.fit_content = true
 		l.scroll_active = false
 		l.text = ("[color=#%s][b]%s[/b][/color]  " % [accent.to_html(false), e["who"]] if e["who"] != "" else "") + e["text"]
-		_log_list.add_child(l)
+		var row := HBoxContainer.new()
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		if str(e.get("voice", "")) != "":
+			var vb := Button.new()
+			vb.text = "▶"
+			vb.focus_mode = Control.FOCUS_NONE
+			var vp: String = e["voice"]
+			vb.pressed.connect(func() -> void:
+				var vn := get_node_or_null("/root/KilnVN")
+				if vn != null:
+					vn.play_voice(vp))
+			row.add_child(vb)
+		_log_list.add_child(row)
 	_log_panel.visible = true

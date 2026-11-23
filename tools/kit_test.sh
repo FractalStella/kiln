@@ -15,3 +15,21 @@ for l in log:
 print("RESULT", "OK" if fails == 0 and any("DONE" in l for l in log) else "FAILED")
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py"
+
+# The online client talks to a real Kiln server (this binary with --serve)
+SRV="${KILN_SERVER_BIN:-target/release/kiln-rs}"
+if [ -x "$SRV" ]; then
+  PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  "$SRV" --serve --host 127.0.0.1 --port "$PORT" --data "$W/server-data" >/dev/null 2>&1 &
+  SPID=$!; sleep 1
+  cat > "$W/t2.py" <<'PY'
+print("play", call("play", ["res://tests/online.tscn"])["ok"])
+time.sleep(8); pump(2)
+fails = 0
+for l in log:
+    if "KITTEST" in l or "SCRIPT ERROR" in l: print(l[:200])
+    if "FAIL" in l or "SCRIPT ERROR" in l: fails += 1
+print("ONLINE RESULT", "OK" if fails == 0 and any("DONE" in l for l in log) else "FAILED")
+PY
+  KILN_TEST_SERVER="http://127.0.0.1:$PORT" KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t2.py"; kill $SPID 2>/dev/null || true
+else echo "(skipping the online test: build with cargo build --release first)"; fi

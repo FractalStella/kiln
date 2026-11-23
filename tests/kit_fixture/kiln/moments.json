@@ -1,3 +1,1 @@
-[{"id": "cg_a", "title": "Sunrise", "kind": "events", "path": "res://events/common/intro.json", "tags": ["romance"]},
- {"id": "cg_b", "title": "Night", "kind": "events", "path": "res://events/common/intro.json", "tags": ["explicit"], "variants": {"mosaic": "res://events/common/intro_censored.json"}},
- {"id": "cg_c", "title": "Plain", "kind": "scene", "path": "res://tests/mapB.tscn", "tags": []}]
+[{"id": "cg_a", "title": "Sunrise", "kind": "events", "path": "res://events/common/intro.json", "tags": ["romance"]}, {"id": "cg_b", "title": "Night", "kind": "events", "path": "res://events/common/intro.json", "tags": ["explicit"], "variants": {"mosaic": "res://events/common/intro_censored.json"}}, {"id": "cg_c", "title": "Plain", "kind": "scene", "path": "res://tests/mapB.tscn", "tags": []}, {"id": "cg_t2", "title": "Tier2", "kind": "scene", "path": "res://tests/mapB.tscn", "tags": [], "tier": "tier2"}]

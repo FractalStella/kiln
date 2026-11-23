@@ -1,0 +1,195 @@
+use super::*;
+use eframe::egui::{Color32, RichText};
+use std::collections::BTreeMap;
+
+pub(super) struct Rng(u64);
+impl Rng {
+    pub fn new(seed: u64) -> Self { Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1) }
+    pub fn next(&mut self) -> u64 { let mut x = self.0; x ^= x << 13; x ^= x >> 7; x ^= x << 17; self.0 = x; x }
+    pub fn f(&mut self) -> f64 { (self.next() >> 11) as f64 / (1u64 << 53) as f64 }
+    pub fn below(&mut self, n: usize) -> usize { (self.next() % n.max(1) as u64) as usize }
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Sim { pub pulls: u64, pub top: u64, pub mid: u64, pub featured: u64, pub lost_5050: u64, pub avg_gap: f64, pub max_gap: u64, pub counts: Vec<(String, u64)> }
+
+fn strs(v: &Value) -> Vec<String> { v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() }
+
+pub(super) fn simulate(b: &Value, n: u64, seed: u64) -> Sim {
+    let mut r = Rng::new(seed);
+    let rates: Vec<(String, f64)> = b["rates"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_f64().unwrap_or(0.0))).collect()).unwrap_or_else(|| vec![("5".into(), 0.006), ("4".into(), 0.051), ("3".into(), 0.943)]);
+    let top = b["top"].as_str().unwrap_or("5").to_string(); let mid = b["mid"].as_str().unwrap_or("4").to_string();
+    let p = &b["pity"]; let hard = p["hard"].as_i64().unwrap_or(90); let soft = p["soft_start"].as_i64().unwrap_or(74); let step = p["soft_step"].as_f64().unwrap_or(0.06); let gmid = p["guarantee_mid_in"].as_i64().unwrap_or(10);
+    let base_top = rates.iter().find(|x| x.0 == top).map(|x| x.1).unwrap_or(0.006); let featured_rate = b["featured_rate"].as_f64().unwrap_or(0.5);
+    let feat = strs(&b["featured"][top.as_str()]); let pool_top = strs(&b["pool"][top.as_str()]);
+    let (mut since_top, mut since_mid, mut lost) = (0i64, 0i64, false); let mut s = Sim::default(); let mut gaps: Vec<u64> = vec![]; let mut counts: BTreeMap<String, u64> = BTreeMap::new(); let mut gap = 0u64;
+    for _ in 0..n {
+        let k = since_top + 1; let mut rt = base_top; if soft > 0 && k >= soft { rt += (k - soft + 1) as f64 * step; } if hard > 0 && k >= hard { rt = 1.0; }
+        let rarity = if r.f() < rt { top.clone() } else if gmid > 0 && since_mid + 1 >= gmid { mid.clone() } else {
+            let rest: f64 = rates.iter().filter(|x| x.0 != top).map(|x| x.1).sum(); let mut y = r.f() * rest; let mut pick = rates.last().map(|x| x.0.clone()).unwrap_or_default();
+            for (kk, v) in rates.iter().filter(|x| x.0 != top) { y -= v; if y <= 0.0 { pick = kk.clone(); break; } } pick };
+        s.pulls += 1; gap += 1; since_top = if rarity == top { 0 } else { k }; since_mid = if rarity == mid || rarity == top { 0 } else { since_mid + 1 };
+        *counts.entry(rarity.clone()).or_insert(0) += 1;
+        if rarity == mid { s.mid += 1; }
+        if rarity == top { s.top += 1; gaps.push(gap); gap = 0;
+            if !feat.is_empty() { if lost || r.f() < featured_rate { s.featured += 1; lost = false; } else if pool_top.iter().any(|i| !feat.contains(i)) { lost = true; s.lost_5050 += 1; } else { s.featured += 1; } } }
+    }
+    s.max_gap = gaps.iter().copied().max().unwrap_or(0); s.avg_gap = if gaps.is_empty() { 0.0 } else { gaps.iter().sum::<u64>() as f64 / gaps.len() as f64 }; s.counts = counts.into_iter().collect(); s
+}
+
+pub(super) fn text_key(text: &str) -> String { format!("t_{}", &format!("{:x}", md5::compute(text.as_bytes()))[..12]) }
+
+fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
+    match v {
+        Value::Object(o) => {
+            if o.get("c").and_then(|c| c.as_str()) == Some("text") { if let Some(t) = o.get("text").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) { out.insert(text_key(t), t.to_string()); } }
+            if o.get("c").and_then(|c| c.as_str()) == Some("choice") { for opt in o.get("options").and_then(|x| x.as_array()).into_iter().flatten() { if let Some(t) = opt.get("text").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) { out.insert(text_key(t), t.to_string()); } } }
+            for x in o.values() { collect_texts(x, out); }
+        }
+        Value::Array(a) => for x in a { collect_texts(x, out); },
+        _ => {}
+    }
+}
+
+pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
+    let mut files = vec![]; super::hub::walk_files_pub(project, &project.join("events"), &mut files, &["json"]);
+    let mut out = BTreeMap::new();
+    for f in files { if let Ok(t) = std::fs::read_to_string(&f) { if let Ok(v) = serde_json::from_str::<Value>(&t) { collect_texts(&v, &mut out); } } }
+    out
+}
+
+pub(super) fn languages(project: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(project.join("kiln").join("i18n")).into_iter().flatten().flatten().filter_map(|e| { let p = e.path(); (p.extension().and_then(|x| x.to_str()) == Some("json")).then(|| p.file_stem().unwrap().to_string_lossy().into_owned()) }).collect(); v.sort(); v
+}
+pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String> {
+    std::fs::read_to_string(project.join("kiln").join("i18n").join(format!("{lang}.json"))).ok().and_then(|t| serde_json::from_str::<BTreeMap<String, String>>(&t).ok()).unwrap_or_default()
+}
+pub(super) fn write_table(project: &Path, lang: &str, t: &BTreeMap<String, String>) -> Result<(), String> {
+    let d = project.join("kiln").join("i18n"); std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    std::fs::write(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
+}
+
+fn csv_cell(s: &str) -> String { if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() } }
+pub(super) fn to_csv(source: &BTreeMap<String, String>, table: &BTreeMap<String, String>) -> String {
+    let mut s = String::from("key,source,translation\n");
+    for (k, src) in source { s.push_str(&format!("{},{},{}\n", csv_cell(k), csv_cell(src), csv_cell(table.get(k).map(|x| x.as_str()).unwrap_or("")))); }
+    s
+}
+pub(super) fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    let mut rows = vec![]; let mut row: Vec<String> = vec![]; let mut cell = String::new(); let mut q = false; let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        if q { if c == '"' { if it.peek() == Some(&'"') { cell.push('"'); it.next(); } else { q = false; } } else { cell.push(c); } }
+        else { match c { '"' => q = true, ',' => { row.push(std::mem::take(&mut cell)); } '\r' => {} '\n' => { row.push(std::mem::take(&mut cell)); rows.push(std::mem::take(&mut row)); } _ => cell.push(c) } }
+    }
+    if !cell.is_empty() || !row.is_empty() { row.push(cell); rows.push(row); } rows
+}
+pub(super) fn import_csv(text: &str, table: &mut BTreeMap<String, String>) -> usize {
+    let mut n = 0; for r in parse_csv(text).into_iter().skip(1) { if r.len() >= 3 && r[0].starts_with("t_") && !r[2].is_empty() { table.insert(r[0].clone(), r[2].clone()); n += 1; } } n
+}
+
+#[derive(Default)]
+pub(super) struct Studio { pub loaded: bool, pub gacha: Value, pub gsel: usize, pub sim: Option<Sim>, pub sim_n: u64, pub online: Value, pub server: Option<crate::server::Handle>, pub health: Option<mpsc::Receiver<String>>, pub msg: String,
+    pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool }
+
+impl Studio {
+    pub fn load(&mut self, p: &Path) {
+        let kd = p.join("kiln"); self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
+        self.online = std::fs::read_to_string(kd.join("online.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"server": "http://127.0.0.1:8787", "poll_ms": 400}));
+        self.source = extract_texts(p); self.langs = languages(p); if self.sim_n == 0 { self.sim_n = 100_000; }
+        if self.lang.is_empty() || !self.langs.contains(&self.lang) { self.lang = self.langs.first().cloned().unwrap_or_default(); } self.table = if self.lang.is_empty() { BTreeMap::new() } else { read_table(p, &self.lang) }; self.loaded = true;
+    }
+}
+
+fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); add(ui); }); }
+
+pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
+    let mut save = false;
+    ui.label(RichText::new("Banners with soft and hard pity, 50/50 featured items, a spark counter, daily login rewards and stamina. The same numbers drive the KilnGacha autoload at run time.").color(theme::BONE3).size(11.5));
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| { ui.set_width(160.0);
+            let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
+            for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if ui.selectable_label(st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
+            if ui.button("+ Banner").clicked() { let id = format!("banner{}", n + 1); if let Some(a) = st.gacha["banners"].as_array_mut() { a.push(json!({"id": id, "name": "New banner", "cost": {"currency": "gems", "amount": 160}, "top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": [], "4": [], "3": []}, "featured": {}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}, "spark": 300})); } st.gsel = n; save = true; }
+        });
+        ui.separator();
+        let sel = st.gsel; let has = st.gacha["banners"].get(sel).is_some();
+        if has { ui.vertical(|ui| { let mut ch = false; let mut del = false;
+            { let b = &mut st.gacha["banners"][sel];
+              for (k, l) in [("id", "Id"), ("name", "Name")] { row(ui, l, |ui| { let mut s = b[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(200.0)).changed() { b[k] = json!(s); ch = true; } }); }
+              row(ui, "Cost per pull", |ui| { let mut a = b["cost"]["amount"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut a).range(0..=1_000_000)).changed() { b["cost"]["amount"] = json!(a); ch = true; } let mut c = b["cost"]["currency"].as_str().unwrap_or("gems").to_string(); if ui.add(egui::TextEdit::singleline(&mut c).desired_width(90.0)).changed() { b["cost"]["currency"] = json!(c); ch = true; } });
+              let keys: Vec<String> = b["rates"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+              for k in keys { row(ui, &format!("Rate of {k}-star (%)"), |ui| { let mut v = b["rates"][&k].as_f64().unwrap_or(0.0) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.05).fixed_decimals(2)).changed() { b["rates"][&k] = json!(v / 100.0); ch = true; } }); }
+              for (k, l, hi) in [("hard", "Hard pity (pulls)", 1000), ("soft_start", "Soft pity starts at", 1000), ("guarantee_mid_in", "Guaranteed 4-star every", 100)] { row(ui, l, |ui| { let mut v = b["pity"][k].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=hi)).changed() { b["pity"][k] = json!(v); ch = true; } }); }
+              row(ui, "Soft pity step (%)", |ui| { let mut v = b["pity"]["soft_step"].as_f64().unwrap_or(0.06) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.1).fixed_decimals(1)).changed() { b["pity"]["soft_step"] = json!(v / 100.0); ch = true; } });
+              row(ui, "Featured win chance (%)", |ui| { let mut v = b["featured_rate"].as_f64().unwrap_or(0.5) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0)).changed() { b["featured_rate"] = json!(v / 100.0); ch = true; } });
+              row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
+              let top = b["top"].as_str().unwrap_or("5").to_string();
+              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
+            }
+            ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if ui.button("Delete banner").clicked() { del = true; } });
+            if let Some(s) = &st.sim { let n = s.pulls.max(1) as f64;
+                ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(12.0).color(theme::BONE));
+                ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(11.5).color(theme::BONE3)); }
+            if del { if let Some(a) = st.gacha["banners"].as_array_mut() { a.remove(sel); } st.gsel = 0; st.sim = None; ch = true; }
+            if ch { save = true; } }); }
+    });
+    if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("gacha.json"), serde_json::to_string_pretty(&st.gacha).unwrap_or_default() + "\n"); }
+}
+
+pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &egui::Context) {
+    let mut save = false;
+    ui.label(RichText::new("Accounts, cloud saves and rooms for multiplayer, through the KilnOnline autoload. The server is part of Kiln: run it here to test, or on a machine you own with  kiln-rs --serve --host 0.0.0.0 --port 8787 --data /srv/kiln.").color(theme::BONE3).size(11.5));
+    row(ui, "Server address", |ui| { let mut s = st.online["server"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() { st.online["server"] = json!(s); save = true; } });
+    row(ui, "Room poll (ms)", |ui| { let mut v = st.online["poll_ms"].as_i64().unwrap_or(400); if ui.add(egui::DragValue::new(&mut v).range(100..=5000)).changed() { st.online["poll_ms"] = json!(v); save = true; } });
+    ui.horizontal(|ui| {
+        if ui.button("Test connection").clicked() { let url = format!("{}/api/health", st.online["server"].as_str().unwrap_or("").trim_end_matches('/')); let (tx, rx) = mpsc::channel(); st.health = Some(rx); let c = ctx.clone(); std::thread::spawn(move || { let r = match ureq::get(&url).config().timeout_global(Some(Duration::from_secs(4))).build().call() { Ok(_) => "Server answered".to_string(), Err(e) => format!("No answer: {e}") }; let _ = tx.send(r); c.request_repaint(); }); }
+        if st.server.is_none() { if ui.button("Run a local server").clicked() { let dd = crate::shell::data_dir(false).map(|d| d.join("engine").join("server")).unwrap_or_else(|| proj.join(".kiln-server")); let port = st.online["server"].as_str().and_then(|s| s.rsplit(':').next()).and_then(|p| p.trim_end_matches('/').parse::<u16>().ok()).unwrap_or(8787); match crate::server::spawn(&format!("127.0.0.1:{port}"), &dd) { Ok(h) => { st.msg = format!("Local server on port {} (data in {})", h.port, dd.display()); st.server = Some(h); } Err(e) => st.msg = format!("Could not start: {e}") } } }
+        else if ui.button("Stop local server").clicked() { if let Some(h) = st.server.take() { h.stop(); } st.msg = "Local server stopped".into(); }
+    });
+    if let Some(rx) = &st.health { if let Ok(m) = rx.try_recv() { st.msg = m; st.health = None; } }
+    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(12.0).color(if st.msg.starts_with("No answer") || st.msg.starts_with("Could not") { Color32::from_rgb(230, 100, 90) } else { theme::BONE })); }
+    theme::section(ui, "In your game");
+    ui.label(RichText::new("KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal").monospace().size(11.0).color(theme::BONE2));
+    theme::section(ui, "Putting it online");
+    ui.label(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before you Fire the build.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE3));
+    if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("online.json"), serde_json::to_string_pretty(&st.online).unwrap_or_default() + "\n"); }
+}
+
+pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
+    ui.label(RichText::new("Every line of dialogue and every choice in your events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.").color(theme::BONE3).size(11.5));
+    ui.horizontal(|ui| {
+        if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() { st.source = extract_texts(proj); }
+        ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));
+        ui.separator();
+        let cur = st.lang.clone(); let mut pick: Option<String> = None;
+        egui::ComboBox::from_id_salt("txt_lang").selected_text(if cur.is_empty() { "no language yet".into() } else { cur.clone() }).show_ui(ui, |ui| { for l in &st.langs { if ui.selectable_label(&cur == l, l).clicked() { pick = Some(l.clone()); } } });
+        if let Some(l) = pick { if st.tdirty { let _ = write_table(proj, &st.lang, &st.table); st.tdirty = false; } st.table = read_table(proj, &l); st.lang = l; }
+        ui.add(egui::TextEdit::singleline(&mut st.new_lang).hint_text("es, fr, ja…").desired_width(70.0));
+        if ui.button("+ Language").clicked() { let l = st.new_lang.trim().to_lowercase(); if !l.is_empty() && !st.langs.contains(&l) { let _ = write_table(proj, &l, &BTreeMap::new()); st.langs.push(l.clone()); st.langs.sort(); st.lang = l; st.table.clear(); st.new_lang.clear(); } }
+    });
+    if st.lang.is_empty() { return; }
+    let done = st.source.keys().filter(|k| st.table.get(*k).is_some_and(|t| !t.is_empty())).count(); let total = st.source.len().max(1);
+    ui.horizontal(|ui| { ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())));
+        if ui.button("Export CSV").clicked() { let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::write(&out, to_csv(&st.source, &st.table)) { Ok(_) => format!("Wrote {}", out.display()), Err(e) => e.to_string() }; }
+        if ui.button("Import CSV").clicked() { let f = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::read_to_string(&f) { Ok(t) => { let n = import_csv(&t, &mut st.table); st.tdirty = true; format!("Imported {n} translation(s) from {}", f.display()) } Err(_) => format!("Put the CSV at {}", f.display()) }; }
+        if ui.button("Fill blanks with source").on_hover_text("Copies the original line into every empty slot so the game never shows a gap").clicked() { for (k, s) in &st.source { if st.table.get(k).is_none_or(|t| t.is_empty()) { st.table.insert(k.clone(), s.clone()); } } st.tdirty = true; }
+        if ui.button("Drop stale").on_hover_text("Remove translations whose original line no longer exists").clicked() { let src = &st.source; st.table.retain(|k, _| src.contains_key(k)); st.tdirty = true; }
+        if theme::primary_button(ui, "", "Save", "Write kiln/i18n").clicked() || st.tdirty && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) { let _ = write_table(proj, &st.lang, &st.table); st.tdirty = false; }
+    });
+    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::BONE3)); }
+    ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
+    egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
+        let keys: Vec<String> = st.source.keys().filter(|k| st.filter.is_empty() || st.source[*k].to_lowercase().contains(&st.filter.to_lowercase())).take(400).cloned().collect();
+        for k in keys { ui.horizontal(|ui| { ui.add_sized([300.0, 18.0], egui::Label::new(RichText::new(&st.source[&k]).size(12.0).color(theme::BONE2)).truncate()); let mut t = st.table.get(&k).cloned().unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0)).changed() { st.table.insert(k.clone(), t); st.tdirty = true; } }); }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn banner() -> Value { json!({"top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": ["a", "b"]}, "featured": {"5": ["a"]}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}}) }
+    #[test] fn pity_caps_the_gap_and_rates_hold() { let s = simulate(&banner(), 400_000, 3); assert!(s.max_gap <= 90, "{}", s.max_gap); let r = s.top as f64 / s.pulls as f64; assert!(r > 0.011 && r < 0.020, "{r}"); assert!(s.featured as f64 / s.top as f64 > 0.6); }
+    #[test] fn key_matches_godot() { assert_eq!(text_key("Hello"), "t_8b1a9953c461"); }
+    #[test] fn csv_roundtrip() { let mut src = BTreeMap::new(); src.insert("t_aaaaaaaaaaaa".to_string(), "Hi, \"you\"\nthere".to_string()); let mut t = BTreeMap::new(); t.insert("t_aaaaaaaaaaaa".to_string(), "Hola, \"tú\"".to_string()); let csv = to_csv(&src, &t); let mut back = BTreeMap::new(); assert_eq!(import_csv(&csv, &mut back), 1); assert_eq!(back["t_aaaaaaaaaaaa"], "Hola, \"tú\""); }
+    #[test] fn extracts_text_and_choices() { let v = json!([{"c": "text", "text": "Hola"}, {"c": "choice", "options": [{"text": "Sí", "then": [{"c": "text", "text": "Nested"}]}]}]); let mut o = BTreeMap::new(); collect_texts(&v, &mut o); assert_eq!(o.len(), 3); assert!(o.contains_key(&text_key("Sí"))); }
+}

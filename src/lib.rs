@@ -7,6 +7,7 @@ pub mod hearth;
 pub mod home;
 pub mod tabs;
 pub mod ember;
+pub mod server;
 pub mod theme;
 pub mod texgen;
 pub mod export;
