@@ -25,3 +25,8 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Type errors show in Problems for a .gd/.kn file (`var x: int = "a"`)
 - [ ] Typing inside `foo(` shows the parameter line above the editor
 - [ ] `kiln-rs --lsp` works from another editor (VS Code generic LSP client)
+
+## R13 (part 1)
+- [ ] Play, plug a gamepad, check it drives the game
+- [ ] Edit a script while playing: the change shows without restarting
+- [ ] Hub > Fire > Add export preset, then Fire a Linux and a Web profile

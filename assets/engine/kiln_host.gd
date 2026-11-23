@@ -945,6 +945,35 @@ func _api_bus_load(_a):
 			AudioServer.set_bus_layout(l)
 	return _ok()
 
+func _api_joy(a):
+	var ev: InputEvent
+	if str(a[0]) == "btn":
+		var b := InputEventJoypadButton.new()
+		b.device = int(a[1])
+		b.button_index = int(a[2])
+		b.pressed = bool(a[3])
+		ev = b
+	else:
+		var m := InputEventJoypadMotion.new()
+		m.device = int(a[1])
+		m.axis = int(a[2])
+		m.axis_value = float(a[3])
+		ev = m
+	Input.parse_input_event(ev)
+	return _ok()
+
+func _api_hot_reload(a):
+	var done := []
+	for pth in a[0]:
+		if not FileAccess.file_exists(pth):
+			continue
+		var sc = load(pth)
+		if sc is GDScript:
+			sc.source_code = FileAccess.get_file_as_string(pth)
+			var e: int = sc.reload(true)
+			done.append({"path": pth, "ok": e == OK})
+	return _ok({"reloaded": done})
+
 func _api_pick_rect(a):
 	if scene == null:
 		return _ok({"paths": []})

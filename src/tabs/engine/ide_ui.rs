@@ -47,6 +47,7 @@ impl Engine {
         f.saved = f.text.clone();
         if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let res = self.res_of(&f.path.with_extension("gd")); if self.host.as_ref().is_some_and(|h| h.is_ready()) { self.call("check_script", json!([gd]), Rk::Check(res)); } } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
         else if f.kind == FKind::Gd && self.host.as_ref().is_some_and(|h| h.is_ready()) { let res = self.res_of(&f.path); self.call("check_script", json!([f.text.clone()]), Rk::Check(res)); }
+        if self.playing && f.kind != FKind::Plain && self.host.as_ref().is_some_and(|h| h.is_ready()) { let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() }; let res = self.res_of(&gd); self.call("hot_reload", json!([[res]]), Rk::Quiet); }
         self.scan_project_classes();
     }
 

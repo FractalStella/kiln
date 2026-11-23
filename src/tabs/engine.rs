@@ -6,6 +6,8 @@ mod dbg;
 pub mod host;
 mod hub;
 mod icons;
+mod export;
+mod pad;
 mod projset;
 mod studio;
 mod ide_ui;
@@ -35,8 +37,8 @@ enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenSce
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
-pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String }
-impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new() } } }
+pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
+impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), pad: None } } }
 
 #[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant> }
 pub(crate) fn backoff(count: u32) -> Duration { Duration::from_millis(1000 * (1u64 << count.min(4))) }
@@ -127,6 +129,8 @@ impl Engine {
     }
 
     fn pump(&mut self, ctx: &egui::Context) {
+        if self.playing && self.xf.pad.is_none() { self.xf.pad = pad::spawn(ctx.clone()); }
+        if self.playing { let mut evs = vec![]; if let Some(rx) = &self.xf.pad { while let Ok(e) = rx.try_recv() { evs.push(e); } } for e in evs { match e { pad::PadEv::Button(d, b, p) => self.call("joy", json!(["btn", d, b, p]), Rk::Quiet), pad::PadEv::Axis(d, a, v) if d >= 0 => self.call("joy", json!(["axis", d, a, v]), Rk::Quiet), _ => {} } } }
         if let Some(rx) = &self.starting { if let Ok(r) = rx.try_recv() { self.starting = None; match r { Ok(h) => { self.host = Some(h); self.status = "Starting…".into(); self.files_at = Instant::now() - Duration::from_secs(60); } Err(e) => { self.status = e.clone(); notify(Level::Error, e); } } } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
         if let Some(h) = &mut self.host { if !h.alive() { let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); let was = self.scene.as_ref().map(|s| s.path.clone()); self.stop(); self.crash.count += 1; if self.crash.count <= 3 { self.crash.scene = was; self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count)); self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count); notify(Level::Warn, "The engine stopped; restarting it"); } else { self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count); notify(Level::Error, "The engine keeps stopping. Press Start to try again"); } } }
         if let Some(t) = self.crash.retry_at { if self.host.is_none() && self.starting.is_none() { if Instant::now() >= t { self.crash.retry_at = None; self.start(ctx); } else { ctx.request_repaint_after(Duration::from_millis(300)); } } }

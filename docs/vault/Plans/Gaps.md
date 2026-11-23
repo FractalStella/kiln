@@ -26,18 +26,18 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), cherry-pick, interactive rebase, submodules, LFS, blame, side-by-side diff, passphrase ssh keys, OS keyring, ProjMan retirement (your call), Windows/macOS untested
 
 ## R2 Engine host: left out
-- [ ] Windows and macOS engine builds (Linux only); CI to build/ship them
+- [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
 - [ ] C# (.NET) build (module_mono_enabled=no); web export of C# is not in Godot yet
-- [ ] Engine is not bundled in public downloads (170 MB; local install.sh only); licence/credit file shipped next to it (Godot's COPYRIGHT/LICENSE)
+- [~] 2026-11-23 install.sh copies Godot's LICENSE/COPYRIGHT/AUTHORS next to the engine. Left: engine not bundled in public downloads (170 MB), About screen credit list
 - [ ] Kiln's modules saving straight into res:// of the open project ("assets just appear"): not built
 - [x] 2026-11-23 A game that calls change_scene no longer escapes the Play view (Play uses the real root scene, autoloads reload per Play)
 - [ ] Multiple windows, popups, OS dialogs from the game
-- [ ] Gamepad, touch, IME/clipboard, mouse capture forwarded to the game
-- [ ] Hot reload of scripts/assets while playing; play with the real project autoload order checked
+- [~] 2026-11-23 Gamepad forwarded (gilrs -> host joy; button and trigger reach the game in the engine test). Touch already arrives as pointer. Left: IME/clipboard, mouse capture, rumble
+- [~] 2026-11-23 Hot reload of .gd/.kn on save while playing (tested in the engine). Left: scenes and assets, the real project autoload order check
 - [ ] Switching project needs an engine restart (by design)
 - [x] 2026-11-23 Crash recovery: host auto-restarts up to 3 times with backoff and reopens the scene (R8)
 - [ ] Vulkan-only (no GL fallback) on machines without Vulkan; headless test on other GPUs untested
-- [ ] Web/Android export from inside Kiln (export templates, signing keys, keystore) not wired
+- [~] 2026-11-23 Fire: Add export preset (Windows, Linux, macOS, Web, Android; Linux + Web verified by a real export), template status + Download templates (never run for real: 1 GB). Left: Android keystore/signing, macOS notarisation, icons per platform, preset options editor
 
 ## R3 Editor panels: left out
 - [~] 2026-11-23 Done: rotate/scale gizmos 2D+3D, snapping, local/global axes, box select, multi-select (Ctrl-click, move/rotate/scale together), group (xform_test.sh, 15 checks). Left: grid drawing/guides/rulers, shared pivot for multi rotate/scale, multi-select in the Inspector (edits only the primary)

@@ -1,0 +1,47 @@
+use super::*;
+use std::io::Read;
+
+pub(super) const PLATFORMS: &[(&str, &str, &str)] = &[("Windows Desktop", "builds/windows/game.exe", "game.exe"), ("Linux", "builds/linux/game.x86_64", "game.x86_64"), ("macOS", "builds/macos/game.zip", "game.zip"), ("Web", "builds/web/index.html", "index.html"), ("Android", "builds/android/game.apk", "game.apk")];
+
+pub(super) fn preset_text(index: usize, platform: &str, export_path: &str) -> String {
+    let extra = match platform { "Windows Desktop" => "binary_format/architecture=\"x86_64\"\napplication/modify_resources=false\n", "Linux" => "binary_format/architecture=\"x86_64\"\n", "macOS" => "binary_format/architecture=\"universal\"\napplication/bundle_identifier=\"com.example.game\"\n", "Web" => "html/export_icon=true\nvram_texture_compression/for_desktop=true\n", "Android" => "gradle_build/use_gradle_build=false\npackage/unique_name=\"com.example.game\"\narchitectures/arm64-v8a=true\n", _ => "" };
+    format!("[preset.{index}]\n\nname=\"{platform}\"\nplatform=\"{platform}\"\nrunnable=true\nadvanced_options=false\ndedicated_server=false\ncustom_features=\"\"\nexport_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"builds/*\"\nexport_path=\"{export_path}\"\n\n[preset.{index}.options]\n\n{extra}")
+}
+
+pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, String> {
+    let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).ok_or("Unknown platform")?; let f = project.join("export_presets.cfg"); let old = std::fs::read_to_string(&f).unwrap_or_default();
+    if old.contains(&format!("name=\"{platform}\"")) { return Err(format!("There is already a {platform} preset")); }
+    let n = old.lines().filter(|l| l.starts_with("[preset.") && !l.contains(".options")).count(); let mut t = old.trim_end().to_string(); if !t.is_empty() { t.push_str("\n\n"); } t.push_str(&preset_text(n, platform, path));
+    std::fs::write(&f, t).map_err(|e| e.to_string())?; Ok(format!("Added the {platform} preset"))
+}
+
+pub(super) fn template_version(version_line: &str) -> Option<String> { let mut p = version_line.trim().split('.'); let (a, b) = (p.next()?, p.next()?); let third = p.next()?; if third.chars().all(|c| c.is_ascii_digit()) { let status = p.next()?; Some(format!("{a}.{b}.{third}.{status}")) } else { Some(format!("{a}.{b}.{third}")) } }
+pub(super) fn template_url(version: &str) -> Option<String> { let mut p = version.split('.'); let (a, b, c) = (p.next()?, p.next()?, p.next()?); let (tag, status) = if c.chars().all(|x| x.is_ascii_digit()) { (format!("{a}.{b}.{c}"), p.next()?.to_string()) } else { (format!("{a}.{b}"), c.to_string()) }; Some(format!("https://github.com/godotengine/godot-builds/releases/download/{tag}-{status}/Godot_v{tag}-{status}_export_templates.tpz")) }
+pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
+    let base = if cfg!(windows) { std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot")) } else if cfg!(target_os = "macos") { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Godot")) } else { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))).map(|d| d.join("godot")) };
+    base.map(|b| b.join("export_templates").join(version))
+}
+pub(super) fn tool_version() -> Option<String> { let o = std::process::Command::new("godot").arg("--version").output().ok()?; template_version(&String::from_utf8_lossy(&o.stdout)) }
+pub(super) fn templates_ready() -> (Option<String>, bool) { let v = tool_version(); let ok = v.as_ref().and_then(|v| templates_dir(v)).is_some_and(|d| d.join("version.txt").exists()); (v, ok) }
+
+pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String, String> {
+    let v = tool_version().ok_or("The export tool (godot on PATH) was not found")?; let dir = templates_dir(&v).ok_or("No templates folder")?; if dir.join("version.txt").exists() { return Ok(format!("Templates for {v} are already installed")); }
+    let url = template_url(&v).ok_or("Could not work out the download address")?; log(format!("Downloading {url} (about 1 GB)…"));
+    let mut r = ureq::get(&url).call().map_err(|e| format!("Download failed: {e}"))?; let tmp = std::env::temp_dir().join("kiln-templates.tpz"); { let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?; let mut rd = r.body_mut().as_reader(); std::io::copy(&mut rd, &mut f).map_err(|e| e.to_string())?; }
+    log("Unpacking…".into()); let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for i in 0..z.len() { let mut f = z.by_index(i).map_err(|e| e.to_string())?; let Some(name) = f.enclosed_name() else { continue }; let Ok(rel) = name.strip_prefix("templates") else { continue }; if f.is_dir() || rel.as_os_str().is_empty() { continue; } let out = dir.join(rel); if let Some(p) = out.parent() { let _ = std::fs::create_dir_all(p); } let mut buf = vec![]; f.read_to_end(&mut buf).map_err(|e| e.to_string())?; std::fs::write(&out, buf).map_err(|e| e.to_string())?; }
+    let _ = std::fs::remove_file(&tmp); Ok(format!("Installed templates for {v}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn versions_and_urls() { assert_eq!(template_version("4.7.2.stable.official.abcdef\n").as_deref(), Some("4.7.2.stable")); assert_eq!(template_version("4.7.stable.custom_build.5b4e").as_deref(), Some("4.7.stable")); assert_eq!(template_url("4.7.2.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"); assert_eq!(template_url("4.7.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"); }
+    #[test] fn presets_are_added_once_and_numbered() {
+        let d = std::env::temp_dir().join(format!("kiln-exp-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        add_preset(&d, "Linux").unwrap(); add_preset(&d, "Web").unwrap(); assert!(add_preset(&d, "Web").is_err()); let t = std::fs::read_to_string(d.join("export_presets.cfg")).unwrap(); assert!(t.contains("[preset.0]") && t.contains("[preset.1]") && t.contains("[preset.1.options]") && t.contains("platform=\"Web\""));
+        let found = crate::tabs::projects::core::godot_presets(&d); assert_eq!(found.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Linux", "Web"]); let _ = std::fs::remove_dir_all(&d);
+    }
+}
+#[cfg(test)]
+mod dump { use super::*; #[test] #[ignore] fn dump_presets() { let d = PathBuf::from(std::env::var("KILN_DUMP").unwrap()); for (p, _, _) in PLATFORMS { let _ = add_preset(&d, p); } } }
