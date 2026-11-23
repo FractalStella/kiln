@@ -24,7 +24,7 @@ fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => engine::new(), "uidesign" => uidesign::new(), "scenes" => scenes::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => { #[cfg(feature = "m-engine")] { engine::new() } #[cfg(not(feature = "m-engine"))] { unbuilt() } }, "uidesign" => uidesign::new(), "scenes" => scenes::new(),
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),

@@ -108,8 +108,8 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## Roadmap steps not started
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
-- [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2 (R17)
-- [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting (R17)
+- [x] 2026-11-23 Editions: Cargo feature `studio` (no engine, 28 MB vs 43 MB; `./install.sh --studio`, `tools/package.sh studio`), project format 2 (manifest.json, older files load, newer ones warn). Left: Studio users cannot yet download the engine as an add-on from inside Kiln
+- [~] 2026-11-23 EULA.md draft (needs a lawyer), third-party notices regenerated (Godot icons credited), USER_GUIDE Engine section, `tools/package.sh` Linux archive with install script, crash logs already existed. Left: Windows/macOS installers (CI placeholder), website Engine page + release, legal review
 - [ ] Platforms for games: Web (templates), Windows/Linux/Mac, Android pipelines driven from Kiln (R13)
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host (R17)
 

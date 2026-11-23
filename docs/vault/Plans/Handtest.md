@@ -44,3 +44,8 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Hub > Fire > Store art and history; Upload to Steam with a real app
 - [ ] Hub > Text shows cast names and moment titles to translate
 - [ ] Event editor: new VN commands (Background, Show character, NVL, choice time limit)
+
+## R17
+- [ ] `./install.sh --studio` then the Engine tab says it is not built
+- [ ] Open an old project file, save, reopen (format 2)
+- [ ] Run `tools/package.sh` and install from the archive on a clean account

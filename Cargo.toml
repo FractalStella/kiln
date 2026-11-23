@@ -20,7 +20,10 @@ default-members = ["."]
 [features]
 default = ["full"]
 # Every module in the one program (the default). The m-* features stay so modules can become separate downloads later.
-full = ["m-rig", "m-build", "m-animate", "m-paint", "m-texture", "m-story", "m-fonts", "m-audio", "m-assets", "m-scribe", "m-present", "m-database", "m-cut", "m-pixel", "m-board", "m-notes", "m-mind"]
+full = ["m-engine", "studio"]
+# Studio: every creative module without the game engine (smaller; the Engine tab is an optional add-on)
+studio = ["m-rig", "m-build", "m-animate", "m-paint", "m-texture", "m-story", "m-fonts", "m-audio", "m-assets", "m-scribe", "m-present", "m-database", "m-cut", "m-pixel", "m-board", "m-notes", "m-mind"]
+m-engine = []
 m-rig = []
 m-build = []
 m-animate = []

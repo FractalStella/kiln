@@ -36,6 +36,15 @@ Choose **Export for** at the bottom of the rail: Godot, Unity URP or Unity Built
 
 Rig 2D also exports `.glb`, sprite sheets, PNG frames, GIF and APNG. Video export (MP4, WebM, MOV) needs `ffmpeg` installed.
 
+## Building a game with the Engine
+Open the **Engine** tab and pick a project; the engine warms up by itself. Scenes, the inspector, a view with move/rotate/scale tools (Q W E R, Y snaps, T local axes), files with coloured folders, scripts in **Ember** (two syntaxes, either way compiles for every platform) and a debugger all live in the one window.
+- **Kits & Hub** installs game systems into your project (saves, dialogue UI, events, maps, visual novel, gacha, achievements, touch controls, online) and holds your Cast, Moments, Ledger, Text (translations), Goals, Gacha, Online and Project settings.
+- **Fire** builds your game: profiles choose the export preset, which content to leave out, the censor mode, languages, a changelog, zip/itch.io/Steam files and an uncensored patch.
+- Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.
+- **Projects** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing.
+- Other editors can use the Ember language server: `kiln-native --lsp`.
+- Two editions: **Full** (with the engine) and **Studio** (every creative module, no engine). See the licence in EULA.md.
+
 ## Your files
 - **Settings and autosaves:** `~/.local/share/kiln-native` on Linux, `%APPDATA%\Kiln` on Windows.
 - **Updates:** Kiln checks for a new version at start and shows **Update** under the rail. It only installs when you click it.

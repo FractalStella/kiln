@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Kiln and installs it for the current user as `kiln-native`: one program, one window, every module inside it.
 #   ./install.sh          the all-in-one program (default, 43 MB)
+#   ./install.sh --studio the Studio edition: every creative module, no game engine
 #   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
@@ -19,13 +20,19 @@ if [ "$1" = "--split" ]; then
   mkdir -p "$SHARE/plugins"; rm -f "$SHARE"/plugins/libkiln_*.so
   WALL=$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1])).get('wall', [])))" "$SHARE/prefs.json" 2>/dev/null || true)
   for m in $WALL; do [ -f "$D/libkiln_$m.so" ] && install -m644 "$D/libkiln_$m.so" "$SHARE/plugins/"; done
+elif [ "$1" = "--studio" ]; then
+  # Studio edition: every creative module, no game engine (Engine tab shows "not built")
+  (cd "$SRC" && cargo build --release --no-default-features --features studio 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
+  rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
+  rm -rf "$SHARE/engine"; SKIP_ENGINE=1
 else
   (cd "$SRC" && cargo build --release 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
 fi
 GODOT_BIN="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"
-if [ -f "$GODOT_BIN" ]; then
+if [ -z "$SKIP_ENGINE" ] && [ -f "$GODOT_BIN" ]; then
   mkdir -p "$SHARE/engine"; install -m755 "$GODOT_BIN" "$SHARE/engine/kiln-godot"
   GSRC="$(dirname "$(dirname "$GODOT_BIN")")"
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$GSRC/$f" ] && install -m644 "$GSRC/$f" "$SHARE/engine/godot-$f"; done
