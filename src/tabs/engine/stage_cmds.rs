@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) fn list() -> Vec<(String, String)> {
-    let entries: [(&str, &str); 24] = [
+    let entries: [(&str, &str); 27] = [
         ("Stage: add a part", "add_part"),
         ("Stage: new scene", "new_scene"),
         ("Stage: play", "play"),
@@ -26,6 +26,9 @@ pub(super) fn list() -> Vec<(String, String)> {
         ("Stage: settings and shortcuts", "settings"),
         ("Stage: help and shortcuts", "help"),
         ("Stage: edit the points of a shape", "poly"),
+        ("Code: new script", "new_script"),
+        ("Stage: add a script to the selected part", "script_part"),
+        ("Stage: show the profiler", "profiler"),
     ];
     entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect()
 }
@@ -90,6 +93,9 @@ impl Engine {
                 "maximize" => self.xf.maximized = !self.xf.maximized,
                 "stats" => self.xf.stats = !self.xf.stats,
                 "clear_cache" => self.dlg = Some(Dlg::ClearCache),
+                "new_script" => self.open_new_script(None),
+                "script_part" => { let attach = self.selected_part_attach(); self.open_new_script(Some(attach)); }
+                "profiler" => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.bottom = Bottom::Profiler; }
                 "settings" => self.xf.x.settings_open = true,
                 "help" => self.xf.x.help_open = true,
                 "poly" => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }

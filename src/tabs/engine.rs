@@ -45,26 +45,29 @@ mod state_editor;
 mod help;
 mod newgame;
 mod start;
+mod scripts;
+mod assets;
+mod profiler;
 use host::Host;
 use crate::ember::{self, ide as eide, Diag};
 
 const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
 
 #[derive(Clone, Debug)]
-enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Check(String), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick }
+enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Check(String), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String) }
 
 #[derive(Default)] struct Scene { path: String, tree: Value, dirty: bool, can_undo: bool, can_redo: bool, is3d: bool }
-#[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String }
+#[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String, rp: String }
 #[derive(Default, Clone)] struct Pause { frames: Vec<(String, i64, String)>, vars: Vec<(String, i64, String)>, want_vars: usize, frame_sel: usize, error: String, can_continue: bool }
 #[derive(Clone, Copy, PartialEq, Eq)] pub(super) enum FKind { Gd, Kn, Plain }
 pub(super) struct Comp { pub items: Vec<eide::Item2>, pub sel: usize, pub start: usize, pub at: usize }
 #[derive(Clone)] pub(super) struct FindBar { pub q: String, pub repl: String, pub replace: bool, pub case: bool, pub focus: bool }
 #[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, References, Rename, Find(bool), Format, Save, GotoLine, Breakpoint }
 pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: String, pub kind: FKind, pub diags: Vec<Diag>, pub lint_hash: u64, pub lint_at: Instant, pub map: Vec<u32>, pub comp: Option<Comp>, pub goto: Option<(usize, usize)>, pub find: Option<FindBar>, pub outline: bool, pub cursor: usize, pub hover: (u64, usize, Option<String>), pub check_msg: Option<String> }
-#[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
+#[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
-enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
+enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -109,7 +112,7 @@ fn make() -> Engine {
 }
 
 fn parse_props(v: &Value) -> Vec<PropItem> {
-    let all: Vec<PropItem> = v["props"].as_array().map(|a| a.iter().map(|p| PropItem { n: p["n"].as_str().unwrap_or("").into(), t: p["t"].as_i64().unwrap_or(0), h: p["h"].as_i64().unwrap_or(0), hs: p["hs"].as_str().unwrap_or("").into(), s: p["s"].as_str().unwrap_or("").into(), res: p["res"].as_str().unwrap_or("").into(), d: p["d"].as_str().unwrap_or("").into(), cat: p["cat"].as_str().unwrap_or("").into(), group: p["group"].as_str().unwrap_or("").into() }).collect()).unwrap_or_default();
+    let all: Vec<PropItem> = v["props"].as_array().map(|a| a.iter().map(|p| PropItem { n: p["n"].as_str().unwrap_or("").into(), t: p["t"].as_i64().unwrap_or(0), h: p["h"].as_i64().unwrap_or(0), hs: p["hs"].as_str().unwrap_or("").into(), s: p["s"].as_str().unwrap_or("").into(), res: p["res"].as_str().unwrap_or("").into(), d: p["d"].as_str().unwrap_or("").into(), rp: p["rp"].as_str().unwrap_or("").into(), cat: p["cat"].as_str().unwrap_or("").into(), group: p["group"].as_str().unwrap_or("").into() }).collect()).unwrap_or_default();
     let mut blocks: Vec<Vec<PropItem>> = vec![]; for it in all { if !it.cat.is_empty() || blocks.is_empty() { blocks.push(vec![]); } if let Some(b) = blocks.last_mut() { b.push(it); } }
     blocks.reverse(); blocks.into_iter().flatten().collect()
 }
@@ -131,7 +134,7 @@ impl Engine {
         }
         walk(&root, 0, &mut self.files, &self.collapsed);
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn sel_class(&self) -> String { self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string() }
     fn project(&self) -> Option<PathBuf> { let h = self.host.as_ref().map(|h| h.project.clone()); #[cfg(test)] { return h.or_else(|| self.proj.clone()); } #[cfg(not(test))] { h } }
     fn start(&mut self, ctx: &egui::Context) {
@@ -203,7 +206,8 @@ impl Engine {
             Rk::FramesInfo => { self.xf.finfo = v; }
             Rk::Info => { self.info = v; self.info_inflight = false; }
             Rk::Boxed => { let paths: Vec<String> = v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(); if let Some(f) = paths.first().cloned() { self.xf.multi = if paths.len() > 1 { paths } else { vec![] }; self.select(f); } else { self.xf.multi.clear(); } }
-            Rk::Stats => { self.xf.stats_val = v; }
+            Rk::Stats => { self.xf.x.prof.push(profiler::sample_from(&v)); self.xf.stats_val = v; }
+            Rk::Watch(expression) => { self.xf.x.prof.results.insert(expression, (v["ok"].as_bool().unwrap_or(false), v["s"].as_str().unwrap_or("").to_string())); }
             Rk::History => { self.xf.x.history = v["undo"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default(); }
             Rk::Material => { self.xf.x.material = v; }
             Rk::Bones => { self.xf.x.bones = v; }
@@ -253,6 +257,9 @@ impl Engine {
             Act::Call(m, args, rk) => { self.call(m, args, rk); if !matches!(m, "undo" | "redo" | "save" | "play" | "stop" | "focus" | "cam2" | "cam3" | "xbegin" | "anim_seek") { self.need_refresh = true; } if matches!(m, "undo" | "redo" | "anim_new" | "anim_key" | "anim_len") { self.anim_for.clear(); } }
             Act::OpenScene(p) => self.open_scene(p),
             Act::PlayPath(p) => self.play(Some(p)),
+            Act::NewScript(attach) => self.open_new_script(attach),
+            Act::FindUses(resource) => { let results = self.search_project(&resource); self.dlg = Some(Dlg::FindFiles { q: resource, results }); }
+            Act::NewVariant(base) => { if let Some(root) = self.project() { match assets::create_variant(&root, &base) { Ok(made) => { self.files_at = Instant::now() - Duration::from_secs(60); let res = res_path(&root, &made); self.open_scene(res); notify(Level::Success, "Made a variant. Changes you make here only affect it."); } Err(error) => notify(Level::Error, error) } } }
             Act::TogglePolyEdit => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
             Act::ReplaceInFiles { picks, q, repl } => { let (files, lines) = refs::replace_picks(&picks, &q, &repl); for f in self.open_files.iter_mut() { if picks.iter().any(|pick| pick.0 == f.path) { if let Ok(t) = std::fs::read_to_string(&f.path) { f.text = t.clone(); f.saved = t; } } } self.files_at = Instant::now() - Duration::from_secs(60); notify(Level::Success, format!("Replaced {lines} place(s) in {files} file(s)")); }
             Act::ClearCache => { if let Some(p) = self.project() { self.stop(); for sub in ["imported", "shader_cache"] { let _ = std::fs::remove_dir_all(p.join(".godot").join(sub)); } let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg")); self.crash = Crash::default(); notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it."); } }
@@ -339,7 +346,7 @@ impl Tab for Engine {
         self.shortcuts(&ctx, &mut acts);
         match self.xf.station {
             forge::Station::Stage => { let game_full: bool = self.game_active() && self.xf.x.game.maximized && !self.xf.x.game.popped; if game_full { egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| { self.game_pane_ui(ui, &mut acts); }); } else { if !self.xf.maximized { self.draw_left(ui, &mut acts); self.draw_right(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } } if self.game_active() && !self.xf.x.game.popped { self.draw_game_pane(ui, &mut acts); } } if !game_full && self.center != 0 && !self.open_files.is_empty() { } if !game_full { self.draw_center(ui, &mut acts); } }
-            forge::Station::Code => { self.draw_left(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }
+            forge::Station::Code => { self.code_files(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }
             forge::Station::Anvil => { self.anvil_page(ui, &mut acts); }
             _ => { self.station_page(ui, &ctx); }
         }

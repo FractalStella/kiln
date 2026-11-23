@@ -6,7 +6,7 @@ use eframe::egui::{vec2, Color32, RichText};
 
 const PLACE: [&str; 4] = ["position", "rotation", "scale", "size"];
 const LOOK: [&str; 11] = ["visible", "modulate", "self_modulate", "z_index", "texture", "mesh", "material_override", "text", "color", "light_energy", "light_color"];
-const BEHAVE: [&str; 2] = ["script", "process_mode"];
+const BEHAVE: [&str; 1] = ["process_mode"];
 
 struct Spec {
     ancestor: &'static str,
@@ -89,9 +89,11 @@ impl Engine {
         for spec in &matching {
             carded.extend(spec.names.iter().copied());
         }
+        carded.push("script");
         let filtering: bool = !filter.is_empty();
         egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
             if !filtering {
+                self.script_card(ui, acts);
                 for (title, glyph, names) in [("Place", Glyph::Marker, &PLACE[..]), ("Look", Glyph::Sprite, &LOOK[..]), ("Behaviour", Glyph::Script, &BEHAVE[..])] {
                     let rows: Vec<&PropItem> = names.iter().filter_map(|name| self.props.iter().find(|item| is_plain(item) && item.n == *name)).collect();
                     if rows.is_empty() {

@@ -55,3 +55,9 @@ Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start
 - Editors: `dope_sheet.rs`, `poly_edit.rs` (Affine and edge maths in nav.rs), `state_editor.rs`. Host: `anim_key_move/del/ease`, `poly_get/set`, `shape2d(_set)`, `sm*`, `bones`, `bone_set`, `material(_set)`, `anchors`, `env_preset`, `nav_bake`, `history`, `lock`, `meta`, `pseudoloc`, vertex and guide snap in `xdrag`, rect mode, autotile in `tile_paint`.
 - Files: `refs.rs` (reference rewriting on rename, replace in files, ini editing, all unit-tested). `tools/stage_view_test.sh` now has about 60 checks across these calls.
 - Gotcha: `pick` prefers mesh hits over point picks (a group origin no longer steals clicks).
+
+## Scripts, variants, assets, profiler (2026-11-23, night)
+- `scripts.rs`: templates (5 x 3 languages), `create_script`, `runtime_for`/`source_for` (a `.kn` has a generated `.gd` next to it that scenes attach), `script_entries` (hides generated files), the Add a script window, the Script card, the Attach menu, the Code station file list and welcome page. Dlg::NewScript has `template`; Acts `NewScript`, `FindUses`, `NewVariant`.
+- `assets.rs`: import parameter tables and the Import card (edits the `.import` file with `ini_set`, then Reimport), `create_variant` (inherited scene text), `copy_into_project` for OS file drops.
+- `profiler.rs`: `Prof` ring buffer, charts, watch expressions (`play_eval` through the host's Expression class). Host: `_api_open` instantiates inherited scenes with GEN_EDIT_STATE_MAIN_INHERITED, `props` returns `rp` (resource path), `tree` returns `f` (scene file of instanced parts), `stats` has process/physics time, orphans, video memory.
+- Gotcha: attach the compiled `.gd`, open the `.kn`; never list generated `.gd` files.

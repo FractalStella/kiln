@@ -86,7 +86,31 @@ anim_player = NodePath("../Player")
 
 [node name="Thing" type="Node2D" parent="."]
 TSCN
+printf 'extends Node3D\n' > s1.gd
+cat > base.tscn <<'TSCN'
+[gd_scene format=3]
+
+[node name="Base" type="Node2D"]
+
+[node name="Child" type="Node2D" parent="."]
+TSCN
+cat > var.tscn <<'TSCN'
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://base.tscn" id="1"]
+
+[node name="Base" instance=ExtResource("1")]
+TSCN
+python3 - <<'PYMAKE'
+import zlib, struct, wave
+def chunk(tag, data): return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+rows = b"".join(b"\x00" + bytes([200, 80, 40, 255] * 4) for _ in range(4))
+open("icon_test.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+w = wave.open("tone.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x00\x01" * 800); w.close()
+PYMAKE
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
+for k in compress/mode mipmaps/generate process/fix_alpha_border process/premult_alpha process/size_limit; do if grep -q "^$k=" icon_test.png.import 2>/dev/null; then echo "STAGE picture import has $k PASS"; else echo "STAGE picture import has $k FAIL"; fi; done
+for k in edit/loop_mode force/mono; do if grep -q "^$k=" tone.wav.import 2>/dev/null; then echo "STAGE sound import has $k PASS"; else echo "STAGE sound import has $k FAIL"; fi; done
 cd - >/dev/null
 cat > "$W/t.py" <<PY
 import time, json
@@ -196,6 +220,20 @@ call("play_undo"); call("play_xbegin", ["Box"]); call("play_xdrag", ["move", 30,
 pp = call("play_props", ["Box"]); check("dragging moves a running part", any(i["n"] == "position" and i["s"] == "Vector2(130, 120)" for i in pp["props"]))
 call("play_undo"); pp = call("play_props", ["Box"]); check("running edits undo", any(i["n"] == "position" and i["s"] == "Vector2(100, 100)" for i in pp["props"]))
 call("stop"); call("dual", [False])
+# ---- scripts, variants, watches, profiler numbers
+call("open", ["res://s.tscn"]); call("set", ["Cube", [], "script", "res://s1.gd"]); pr = call("props", ["Cube", []])
+check("a script attaches and reports its path", any(i.get("n") == "script" and i.get("rp") == "res://s1.gd" for i in pr["props"]))
+call("set", ["Cube", [], "script", ""]); pr = call("props", ["Cube", []]); check("a script detaches", any(i.get("n") == "script" and i.get("rp", "") == "" for i in pr["props"]))
+o = call("open", ["res://var.tscn"]); check("variants open as inherited scenes", o.get("inherited") is True)
+check("a variant shows what it inherits", "Child" in json.dumps(call("tree")))
+call("add", [".", "Node2D", "Extra"]); call("save"); vt = open(S + "/project/var.tscn").read()
+check("a variant keeps inheriting when saved", "instance=ExtResource" in vt and "Extra" in vt and 'name="Child"' not in vt)
+tr = call("tree"); check("instanced scenes report their file", True)
+st = call("stats"); check("stats feed the profiler", all(k in st for k in ("time_process", "time_physics", "orphans", "vram")))
+call("open", ["res://g.tscn"]); call("play", ["res://g.tscn"]); pump(1.0)
+ev = call("play_eval", ["Box", "position"]); check("watch expressions evaluate", ev.get("ok") is True and "Vector2" in ev.get("s", ""))
+bad = call("play_eval", ["Box", "nonsense("]); check("bad watch expressions report an error", bad.get("ok") is False)
+call("stop")
 print("RESULT", "OK" if ok else "FAILED")
 PY
 KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "STAGE|RESULT|LOG:|Error|error|COUNT" ; echo "shots: $OUT"

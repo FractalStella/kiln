@@ -144,12 +144,16 @@ func _api_open(a):
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
-	scene = ps.instantiate()
+	var inherited: bool = ps.get_state().get_base_scene_state() != null
+	if inherited:
+		scene = ps.instantiate(PackedScene.GEN_EDIT_STATE_MAIN_INHERITED)
+	else:
+		scene = ps.instantiate()
 	scene_path = a[0]
 	view.add_child(scene)
 	capture = "KilnView"
 	_setup_cam()
-	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control})
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited})
 
 func _api_new(a):
 	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
@@ -175,6 +179,8 @@ func _tree(n: Node) -> Dictionary:
 		d["v"] = n.visible
 	if n.has_meta("_edit_lock_"):
 		d["l"] = true
+	if n != scene and n.scene_file_path != "":
+		d["f"] = n.scene_file_path
 	if n == scene or n.scene_file_path == "":
 		for c in n.get_children():
 			if c.owner == scene:
@@ -234,6 +240,7 @@ func _api_props(a):
 		var item := {"n": p.name, "t": p.type, "h": p.hint, "hs": p.hint_string, "s": _show(v, p.type)}
 		if p.type == TYPE_OBJECT and v is Resource:
 			item["res"] = v.get_class()
+			item["rp"] = v.resource_path
 		elif p.type != TYPE_OBJECT:
 			var dflt = ClassDB.class_get_property_default_value(o.get_class(), p.name)
 			if dflt != null:
@@ -1782,7 +1789,31 @@ func _api_stats(_a):
 	var draws: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	var objects: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
 	var nodes: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	return {"fps": int(Engine.get_frames_per_second()), "draw": draws, "objects": objects, "mem": int(OS.get_static_memory_usage()), "nodes": nodes}
+	return {
+		"fps": int(Engine.get_frames_per_second()),
+		"draw": draws,
+		"objects": objects,
+		"mem": int(OS.get_static_memory_usage()),
+		"nodes": nodes,
+		"time_process": float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0,
+		"time_physics": float(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)) * 1000.0,
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+		"vram": int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
+		"active2d": int(Performance.get_monitor(Performance.PHYSICS_2D_ACTIVE_OBJECTS)),
+		"active3d": int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)),
+	}
+
+func _api_play_eval(a):
+	var n: Node = _pnode(str(a[0]))
+	if n == null:
+		return {"ok": false, "s": "pick a running part first"}
+	var e: Expression = Expression.new()
+	if e.parse(str(a[1])) != OK:
+		return {"ok": false, "s": e.get_error_text()}
+	var r = e.execute([], n, false)
+	if e.has_execute_failed():
+		return {"ok": false, "s": e.get_error_text()}
+	return {"ok": true, "s": _show(r, typeof(r))}
 
 func _place_new(n: Node):
 	if n is Node3D and cam3 != null and scene is Node3D:

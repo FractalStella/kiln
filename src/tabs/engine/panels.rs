@@ -20,7 +20,7 @@ fn vec_parts(s: &str) -> Option<(String, Vec<f32>)> {
 
 fn dir_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
     if ui.button("New scene…").clicked() { acts.push(Act::Dlg(Dlg::NewScene { dir: dir.to_path_buf(), name: "new_scene".into(), root: 0 })); ui.close(); }
-    if ui.button("New script…").clicked() { acts.push(Act::Dlg(Dlg::NewScript { dir: dir.to_path_buf(), name: "new_script".into(), attach: None, kind: 0 })); ui.close(); }
+    if ui.button("New script…").clicked() { acts.push(Act::Dlg(Dlg::NewScript { dir: dir.to_path_buf(), name: "new_script".into(), attach: None, kind: 2, template: 0 })); ui.close(); }
     if ui.button("New folder…").clicked() { acts.push(Act::Dlg(Dlg::NewFolder { dir: dir.to_path_buf(), name: "folder".into() })); ui.close(); }
     if ui.button("Show in file manager").clicked() { open_path(dir); ui.close(); }
 }
@@ -163,7 +163,8 @@ impl Engine {
         resp.context_menu(|ui| {
             if ui.button("Add child node…").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() })); ui.close(); }
             if ui.button("Instance scene…").clicked() { let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list })); ui.close(); }
-            if ui.button("New script…").clicked() { if let Some(p) = self.project() { acts.push(Act::Dlg(Dlg::NewScript { dir: p, name: name.to_lowercase().replace(' ', "_"), attach: Some((path.clone(), class.clone())), kind: 0 })); } ui.close(); }
+            if ui.button("Add a script…").clicked() { acts.push(Act::NewScript(Some((path.clone(), class.clone())))); ui.close(); }
+            if let Some(from) = n["f"].as_str().filter(|f| !f.is_empty()) { if ui.button("Open the scene this comes from").clicked() { acts.push(Act::OpenScene(from.to_string())); ui.close(); } }
             ui.separator();
             if ui.button("Rename").clicked() { acts.push(Act::StartRename(path.clone())); ui.close(); }
             if path != "." {
@@ -182,6 +183,7 @@ impl Engine {
     pub(super) fn draw_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         self.dock_panel(ui, super::docking::Dock::Traits, |this, ui| {
             let mut tab = this.insp_tab; theme::segmented(ui, &mut tab, &[(InspTab::Props, "Traits", "Properties of the selected part"), (InspTab::Node, "Wiring", "Groups and signals")]); this.insp_tab = tab;
+            ui.horizontal(|ui| { let attach_to = this.selected_part_attach(); let scene3: bool = this.scene.as_ref().is_some_and(|sc| sc.is3d); let part_parent: String = attach_to.0.clone(); let mut want_all: bool = false; ui.menu_button("+ Add", |ui| { if ui.button("Script...").on_hover_text("Write a script and attach it to this part").clicked() { acts.push(Act::NewScript(Some(attach_to.clone()))); ui.close(); } ui.menu_button("Child part", |ui| { want_all = super::add_part::menu(ui, &part_parent, scene3, acts); }); }); if want_all { acts.push(Act::Dlg(Dlg::AddNode { parent: part_parent, q: String::new(), name: String::new() })); } });
             ui.add_space(4.0);
             if this.sel.is_empty() || this.scene.is_none() { ui.label(egui::RichText::new("Select a part.").color(theme::BONE3)); return; }
             if this.insp_tab == InspTab::Node { this.node_tab(ui, acts); return; }
@@ -213,10 +215,11 @@ impl Engine {
         let names: Vec<String> = self.anims.as_array().map(|a| a.iter().filter_map(|x| x["n"].as_str().map(String::from)).collect()).unwrap_or_default();
         if is_player && !names.contains(&self.anim_cur) { self.anim_cur = names.first().cloned().unwrap_or_default(); }
         self.dock_panel(ui, super::docking::Dock::Shelf, |this, ui| {
-            let mut b = this.bottom; theme::segmented(ui, &mut b, &[(Bottom::Library, "Library", "Scenes, pictures, models, sounds, scripts, cast and moments  Ctrl+Space"), (Bottom::States, "States", "Edit the states of an AnimationTree"), (Bottom::Output, "Output", "What the engine and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Tiles, "Tiles", "Make a tile set from a picture and paint tiles"), (Bottom::Frames, "Frames", "Sprite animations from a sprite sheet"), (Bottom::Audio, "Audio", "Buses, volume and effects"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); this.bottom = b; ui.add_space(4.0);
+            let mut b = this.bottom; theme::segmented(ui, &mut b, &[(Bottom::Library, "Library", "Scenes, pictures, models, sounds, scripts, cast and moments  Ctrl+Space"), (Bottom::States, "States", "Edit the states of an AnimationTree"), (Bottom::Profiler, "Profiler", "Frame time, draw calls, memory and watches while the game runs"), (Bottom::Output, "Output", "What the engine and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Tiles, "Tiles", "Make a tile set from a picture and paint tiles"), (Bottom::Frames, "Frames", "Sprite animations from a sprite sheet"), (Bottom::Audio, "Audio", "Buses, volume and effects"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); this.bottom = b; ui.add_space(4.0);
             match this.bottom {
                 Bottom::Library => this.library_tab(ui, acts),
                 Bottom::States => this.states_panel(ui, acts),
+                Bottom::Profiler => { this.profiler_panel(ui); ui.separator(); this.watches_panel(ui, acts); }
                 Bottom::Output => this.output_panel(ui, acts),
                 Bottom::Tiles => this.tiles_panel(ui, acts),
                 Bottom::Frames => this.frames_panel(ui, acts),
@@ -300,17 +303,7 @@ impl Engine {
                 ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(11.5));
                 ui.horizontal(|ui| { ui.add_enabled_ui(ok, |ui| { if theme::primary_button(ui, "", "Create", "").clicked() { let res = res_path(&proj, &dir.join(&file)); let rn: String = name.trim().trim_end_matches(".tscn").split('_').map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }).collect(); unsaved = Some((format!("{res}|{}|{}", roots[*root], if rn.is_empty() { "Root".to_string() } else { rn }), 9)); close = true; } }); if ui.button("Cancel").clicked() { close = true; } });
             }); }
-            Some(Dlg::NewScript { dir, name, attach, kind }) => { egui::Window::new("New script").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
-                ui.add(egui::TextEdit::singleline(name).hint_text("script name").desired_width(280.0));
-                ui.horizontal(|ui| { ui.radio_value(kind, 0, "GDScript"); ui.radio_value(kind, 1, "Ember, GDScript-like"); ui.radio_value(kind, 2, "Ember, C#-like"); });
-                let ext = if *kind == 0 { "gd" } else { "kn" }; let stem = name.trim().trim_end_matches(".gd").trim_end_matches(".kn").to_string(); let file = format!("{stem}.{ext}"); let ok = !stem.is_empty() && !dir.join(&file).exists() && !dir.join(format!("{stem}.gd")).exists();
-                if let Some((p, c)) = attach { ui.label(egui::RichText::new(format!("Will be attached to {} ({c})", if p == "." { "the root" } else { p })).color(theme::BONE3)); }
-                if *kind > 0 { ui.label(egui::RichText::new("Ember scripts are compiled to a .gd file next to them when you save, so scenes and Godot use that file.").color(theme::BONE3).size(11.0)); }
-                ui.horizontal(|ui| { ui.add_enabled_ui(ok, |ui| { if theme::primary_button(ui, "", "Create", "").clicked() {
-                    let base = attach.as_ref().map(|a| a.1.clone()).unwrap_or_else(|| "Node".into()); let gd_text = format!("extends {base}\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(delta: float) -> void:\n\tpass\n");
-                    let text = if *kind == 2 { crate::ember::convert(&gd_text, crate::ember::Style::Gd, &crate::ember::names::to_pascal(&stem)).unwrap_or(gd_text.clone()) } else { gd_text };
-                    let path = dir.join(&file); if std::fs::write(&path, &text).is_ok() { let genp = if *kind == 0 { path.clone() } else { let st = crate::ember::detect(&text); if let Ok((g, _)) = crate::ember::compile(&text, st) { let _ = std::fs::write(path.with_extension("gd"), format!("{}\n# kiln-generated-from: {file}\n", g.trim_end())); } path.with_extension("gd") }; let res = res_path(&proj, &genp); if let Some((p, _)) = attach { acts.push(Act::Select(p.clone())); acts.push(Act::SetProp("script".into(), res)); } acts.push(Act::OpenFile(path)); acts.push(Act::RefreshFiles); } close = true; } }); if ui.button("Cancel").clicked() { close = true; } });
-            }); }
+            Some(Dlg::NewScript { dir, name, attach, kind, template }) => { if super::scripts::new_script_window(ctx, dir, name, attach, kind, template, &proj, acts) { close = true; } }
             Some(Dlg::NewFolder { dir, name }) => { egui::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.add(egui::TextEdit::singleline(name).desired_width(240.0)); ui.horizontal(|ui| { if theme::primary_button(ui, "", "Create", "").clicked() && !name.trim().is_empty() { let _ = std::fs::create_dir_all(dir.join(name.trim())); acts.push(Act::RefreshFiles); close = true; } if ui.button("Cancel").clicked() { close = true; } }); }); }
             Some(Dlg::RenameFile { path, name }) => { egui::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.add(egui::TextEdit::singleline(name).desired_width(260.0)); ui.label(egui::RichText::new("Scenes, scripts and settings that point at this file are updated too.").color(theme::BONE3).size(11.0)); ui.horizontal(|ui| { if theme::primary_button(ui, "", "Rename", "").clicked() && !name.trim().is_empty() { let to = path.with_file_name(name.trim()); if !to.exists() && std::fs::rename(&*path, &to).is_ok() { let (from_res, to_res) = (res_path(&proj, path), res_path(&proj, &to)); let sidecar_old = PathBuf::from(format!("{}.import", path.display())); if sidecar_old.exists() { let _ = std::fs::rename(&sidecar_old, PathBuf::from(format!("{}.import", to.display()))); } let moved = super::refs::move_references(&proj, &from_res, &to_res); if moved > 0 { notify(Level::Success, format!("Updated {moved} file(s) that pointed at it")); } acts.push(Act::RefreshFiles); } else { notify(Level::Error, "Could not rename"); } close = true; } if ui.button("Cancel").clicked() { close = true; } }); }); }
             Some(Dlg::DeleteFile(path)) => { egui::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.label(format!("Delete {} for good?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())); ui.horizontal(|ui| { if ui.button("Delete").clicked() { let r = if path.is_dir() { std::fs::remove_dir_all(&*path) } else { std::fs::remove_file(&*path) }; if r.is_err() { notify(Level::Error, "Could not delete"); } acts.push(Act::RefreshFiles); close = true; } if ui.button("Cancel").clicked() { close = true; } }); }); }
@@ -347,7 +340,7 @@ impl Engine {
         if project && local.is_none() { if let Some(root) = self.project() { let scenes = super::refs::rename_method_in_scenes(&root, old, new); if scenes > 0 { notify(Level::Info, format!("Updated signal connections in {scenes} scene(s)")); } } }
         notify(Level::Success, format!("Renamed {old} to {new}"));
     }
-    fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
+    pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] }; let mut files = vec![]; let ql = q.to_lowercase();
         fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "tscn" | "tres" | "gdshader" | "cfg" | "godot" | "json" | "md" | "txt")) { out.push(p); } } }
         walk(&root, &mut files); let mut out = vec![];

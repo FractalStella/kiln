@@ -18,6 +18,7 @@ fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let t = if ab.le
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        if self.xf.station == forge::Station::Code && self.open_files.is_empty() { self.code_welcome(ui, acts); return; }
         let mut close: Option<usize> = None; let center = self.center;
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.horizontal(|ui| {
             let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);

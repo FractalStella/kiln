@@ -86,3 +86,11 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Play: Scene and Game side by side, aspect picker, Select/Move/Rotate/Scale a running part, Undo edit, edit a value in the Debugger, Maximise, Pop out
 - [ ] Stage settings (Layout menu): switch navigation style, rebind a key, tick an engine feature; Ctrl+K "Stage: help"
 - [ ] Find in files with Replace with; rename a file in the Library and check scenes that use it; Systems: clear the project cache
+
+## Scripts, variants, assets, profiler (2026-11-23, night)
+- [ ] Stage: select a part, Traits > Script > + New script: pick Ember C#-style, a template, Create; it opens in the editor and the Script card shows the file with Edit, Attach existing and Detach
+- [ ] Traits > + Add > Script...; Library > + New > Script...; right-click a part > Add a script
+- [ ] Code station: the Scripts list, + New, right-click a script (Attach to the selected part, Rename, Find where it is used); with nothing open the page offers the three languages
+- [ ] Library: right-click a scene > New variant of this scene, open it, change something, save; the base scene is untouched; right-click a variant's instance in Parts > Open the scene this comes from
+- [ ] Library: click a picture, change Compression or Mipmaps, Apply; drag a picture file from your file manager into the Library; right-click > Find where it is used
+- [ ] Play, then Profiler tab (charts fill); pick a running part and add a watch like position or velocity.length()

@@ -207,7 +207,7 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.menu_button("+ Scene", |ui| new_scene_menu(ui, &project, acts));
+            ui.menu_button("+ New", |ui| { new_scene_menu(ui, &project, acts); ui.separator(); if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() { acts.push(Act::NewScript(None)); ui.close(); } });
             if theme::quiet_button(ui, "Import", "Import new pictures and sounds").clicked() {
                 acts.push(Act::Reimport);
             }
@@ -230,6 +230,13 @@ impl Engine {
             ui.add_space(8.0);
             ui.label(RichText::new(if self.xf.lib_q.is_empty() { "Nothing here yet. Import pictures and sounds, or make a scene." } else { "Nothing matches that search." }).color(theme::BONE3));
             return;
+        }
+        self.take_dropped_files(ui, acts);
+        let show_import: bool = self.file_sel.as_ref().is_some_and(|picked| !super::assets::params_for(picked).is_empty());
+        if show_import {
+            egui::Panel::right("lib_import").default_size(250.0).size_range(200.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {
+                self.import_card(ui, acts);
+            });
         }
         let grid: bool = self.xf.lib_view == 0;
         let cell: f32 = self.xf.lib_size;
@@ -327,6 +334,10 @@ impl Engine {
                                         acts.push(Act::PlayPath(relative.clone()));
                                         ui.close();
                                     }
+                                    if ui.button("New variant of this scene").on_hover_text("A scene that inherits this one and can change it").clicked() {
+                                        if let Some(path) = &entry.path { acts.push(Act::NewVariant(path.clone())); }
+                                        ui.close();
+                                    }
                                     if ui.button("Add to this scene").clicked() {
                                         acts.push(Act::Call("instance", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                         ui.close();
@@ -362,6 +373,10 @@ impl Engine {
                                         }
                                     }
                                 }
+                            }
+                            if entry.path.is_some() && ui.button("Find where it is used").clicked() {
+                                acts.push(Act::FindUses(relative.clone()));
+                                ui.close();
                             }
                             if let Some(path) = &entry.path {
                                 if ui.button("Copy the res:// path").clicked() {

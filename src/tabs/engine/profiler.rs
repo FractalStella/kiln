@@ -1,0 +1,205 @@
+use super::*;
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke};
+use std::collections::{HashMap, VecDeque};
+
+pub const HISTORY: usize = 360;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Sample {
+    pub fps: f32,
+    pub process_ms: f32,
+    pub physics_ms: f32,
+    pub draws: f32,
+    pub objects: f32,
+    pub nodes: f32,
+    pub memory_mb: f32,
+    pub video_mb: f32,
+    pub orphans: f32,
+}
+
+pub fn sample_from(value: &Value) -> Sample {
+    let number = |key: &str| value[key].as_f64().unwrap_or(0.0) as f32;
+    Sample { fps: number("fps"), process_ms: number("time_process"), physics_ms: number("time_physics"), draws: number("draw"), objects: number("objects"), nodes: number("nodes"), memory_mb: number("mem") / 1048576.0, video_mb: number("vram") / 1048576.0, orphans: number("orphans") }
+}
+
+pub fn nice_top(values: &[f32]) -> f32 {
+    let peak: f32 = values.iter().copied().fold(0.0_f32, f32::max).max(1e-3);
+    let magnitude: f32 = 10.0_f32.powf(peak.log10().floor());
+    for step in [1.0_f32, 2.0, 5.0, 10.0] {
+        if magnitude * step >= peak {
+            return magnitude * step;
+        }
+    }
+    magnitude * 10.0
+}
+
+pub struct Prof {
+    pub samples: VecDeque<Sample>,
+    pub paused: bool,
+    pub watches: Vec<String>,
+    pub results: HashMap<String, (bool, String)>,
+    pub input: String,
+    pub watch_at: Instant,
+}
+
+impl Default for Prof {
+    fn default() -> Self {
+        Prof { samples: VecDeque::new(), paused: false, watches: Vec::new(), results: HashMap::new(), input: String::new(), watch_at: Instant::now() }
+    }
+}
+
+impl Prof {
+    pub fn push(&mut self, sample: Sample) {
+        if self.paused {
+            return;
+        }
+        if self.samples.len() >= HISTORY {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(sample);
+    }
+
+    pub fn series(&self, pick: impl Fn(&Sample) -> f32) -> Vec<f32> {
+        self.samples.iter().map(pick).collect()
+    }
+}
+
+fn chart(ui: &mut egui::Ui, title: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
+    let (rect, _): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter: egui::Painter = ui.painter().clone();
+    painter.rect_filled(rect, 8.0, theme::INK1);
+    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+    let top: f32 = nice_top(values);
+    let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 24.0), rect.max - vec2(8.0, 8.0));
+    for fraction in [0.0_f32, 0.5, 1.0] {
+        let y: f32 = plot.bottom() - plot.height() * fraction;
+        painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, Color32::from_white_alpha(10)));
+    }
+    if values.len() > 1 {
+        let points: Vec<egui::Pos2> = values.iter().enumerate().map(|(index, value)| pos2(plot.left() + plot.width() * index as f32 / (HISTORY - 1) as f32, plot.bottom() - plot.height() * (value / top).clamp(0.0, 1.0))).collect();
+        painter.add(egui::Shape::line(points, Stroke::new(1.6, color)));
+    }
+    let latest: f32 = values.last().copied().unwrap_or(0.0);
+    painter.text(rect.left_top() + vec2(10.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(11.5), theme::BONE2);
+    painter.text(rect.right_top() + vec2(-10.0, 6.0), Align2::RIGHT_TOP, format!("{latest:.1} {unit}"), FontId::monospace(11.0), color);
+    painter.text(plot.left_top() + vec2(2.0, 2.0), Align2::LEFT_TOP, format!("{top}"), FontId::monospace(8.5), theme::BONE3);
+}
+
+impl Engine {
+    pub(super) fn profiler_active(&self) -> bool {
+        self.bottom == Bottom::Profiler && self.playing && !self.xf.x.prof.paused
+    }
+
+    pub(super) fn watch_sync(&mut self) {
+        if !self.playing || self.remote_sel.is_empty() || self.xf.x.prof.watches.is_empty() || self.xf.x.prof.watch_at.elapsed() < Duration::from_millis(600) {
+            return;
+        }
+        self.xf.x.prof.watch_at = Instant::now();
+        let selected: String = self.remote_sel.clone();
+        for expression in self.xf.x.prof.watches.clone() {
+            self.call("play_eval", json!([selected.clone(), expression.clone()]), Rk::Watch(expression));
+        }
+    }
+
+    pub(super) fn profiler_panel(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if !self.playing {
+                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3));
+            } else {
+                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(11.5));
+            }
+            if ui.selectable_label(self.xf.x.prof.paused, if self.xf.x.prof.paused { "Paused" } else { "Pause recording" }).clicked() {
+                self.xf.x.prof.paused = !self.xf.x.prof.paused;
+            }
+            if theme::quiet_button(ui, "Clear", "Start the charts again").clicked() {
+                self.xf.x.prof.samples.clear();
+            }
+        });
+        let width: f32 = ((ui.available_width() - 18.0) / 4.0 - 8.0).max(150.0);
+        let size: egui::Vec2 = vec2(width, 92.0);
+        let prof: &Prof = &self.xf.x.prof;
+        let frame: Vec<f32> = prof.series(|s| s.process_ms + s.physics_ms);
+        let draws: Vec<f32> = prof.series(|s| s.draws);
+        let nodes: Vec<f32> = prof.series(|s| s.nodes);
+        let memory: Vec<f32> = prof.series(|s| s.memory_mb);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            chart(ui, "Frame time", "ms", &frame, Color32::from_rgb(232, 150, 80), size);
+            chart(ui, "Draw calls", "", &draws, Color32::from_rgb(110, 196, 196), size);
+            chart(ui, "Parts running", "", &nodes, Color32::from_rgb(160, 196, 116), size);
+            chart(ui, "Memory", "MB", &memory, Color32::from_rgb(200, 150, 220), size);
+        });
+        if let Some(last) = prof.samples.back() {
+            ui.label(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2));
+        }
+    }
+
+    pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let _ = acts;
+        ui.label(RichText::new(if self.remote_sel.is_empty() { "Pick a running part in the Debugger or the Game view, then watch expressions on it, like position or velocity.length()".to_string() } else { format!("Watching on {}", self.remote_sel) }).color(theme::BONE3).size(11.5));
+        ui.horizontal(|ui| {
+            let response: egui::Response = ui.add(egui::TextEdit::singleline(&mut self.xf.x.prof.input).hint_text("expression, for example position.x * 2").desired_width(280.0));
+            let add: bool = ui.button("Add").clicked() || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            if add && !self.xf.x.prof.input.trim().is_empty() {
+                let expression: String = std::mem::take(&mut self.xf.x.prof.input).trim().to_string();
+                if !self.xf.x.prof.watches.contains(&expression) {
+                    self.xf.x.prof.watches.push(expression);
+                }
+            }
+        });
+        let mut remove: Option<usize> = None;
+        for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.add_sized([240.0, 18.0], egui::Label::new(RichText::new(expression).monospace().size(11.5).color(theme::BONE2)).truncate());
+                match self.xf.x.prof.results.get(expression) {
+                    Some((true, value)) => ui.label(RichText::new(value).monospace().size(11.5).color(theme::BONE)),
+                    Some((false, error)) => ui.label(RichText::new(error).size(11.0).color(Color32::from_rgb(230, 110, 90))),
+                    None => ui.label(RichText::new("...").color(theme::BONE3)),
+                };
+                if ui.small_button("x").on_hover_text("Stop watching").clicked() {
+                    remove = Some(index);
+                }
+            });
+        }
+        if let Some(index) = remove {
+            let gone: String = self.xf.x.prof.watches.remove(index);
+            self.xf.x.prof.results.remove(&gone);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn samples_come_from_the_host_reply() {
+        let reply: Value = json!({"fps": 59, "time_process": 1.5, "time_physics": 0.5, "draw": 120, "objects": 80, "nodes": 300, "mem": 104857600, "vram": 52428800, "orphans": 2});
+        let sample: Sample = sample_from(&reply);
+        assert_eq!((sample.fps, sample.draws, sample.nodes, sample.orphans), (59.0, 120.0, 300.0, 2.0));
+        assert!((sample.memory_mb - 100.0).abs() < 1e-3 && (sample.video_mb - 50.0).abs() < 1e-3);
+        assert_eq!(sample_from(&Value::Null), Sample::default());
+    }
+
+    #[test]
+    fn the_history_is_bounded() {
+        let mut prof: Prof = Prof::default();
+        for index in 0..(HISTORY + 50) {
+            prof.push(Sample { fps: index as f32, ..Default::default() });
+        }
+        assert_eq!(prof.samples.len(), HISTORY);
+        assert_eq!(prof.samples.front().unwrap().fps, 50.0);
+        prof.paused = true;
+        prof.push(Sample::default());
+        assert_eq!(prof.samples.len(), HISTORY);
+        assert_eq!(prof.series(|s| s.fps).len(), HISTORY);
+    }
+
+    #[test]
+    fn chart_tops_are_round_numbers() {
+        assert_eq!(nice_top(&[0.3, 0.7]), 1.0);
+        assert_eq!(nice_top(&[13.0]), 20.0);
+        assert_eq!(nice_top(&[320.0]), 500.0);
+        assert_eq!(nice_top(&[]), 0.001);
+    }
+}

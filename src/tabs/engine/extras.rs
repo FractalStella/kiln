@@ -40,6 +40,9 @@ pub struct Extras {
     pub start_open: bool,
     pub content_at: Instant,
     pub content_on: bool,
+    pub code_q: String,
+    pub import_dirty: bool,
+    pub prof: profiler::Prof,
     pub wizard: start::Wizard,
 }
 
@@ -84,6 +87,9 @@ impl Default for Extras {
             start_open: true,
             content_at: Instant::now() - Duration::from_secs(60),
             content_on: false,
+            code_q: String::new(),
+            import_dirty: false,
+            prof: profiler::Prof::default(),
             wizard: start::Wizard::default(),
         }
     }
