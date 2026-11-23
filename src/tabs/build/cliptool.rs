@@ -2,8 +2,8 @@ use super::*;
 use egui::Align2;
 use emesh::EMesh;
 
-pub struct ClipTool { pub pts: Vec<Vec3>,  pub keep: u8, pub wall: f32 }
-impl Default for ClipTool { fn default() -> Self { ClipTool { pts: vec![], keep: 0, wall: 0.25 } } }
+pub struct ClipTool { pub pts: Vec<Vec3>,  pub keep: u8, pub wall: f32, pub roof: bool, pub carve: bool }
+impl Default for ClipTool { fn default() -> Self { ClipTool { pts: vec![], keep: 0, wall: 0.25, roof: true, carve: true } } }
 
 fn half_space(p: Vec3, n: Vec3, size: f32) -> (EMesh, Mat4) {
     let l = size * 4.0 + 50.0; let m = emesh::make_box(l, l, l); let r = Quat::from_rotation_arc(Vec3::Y, n.normalize());

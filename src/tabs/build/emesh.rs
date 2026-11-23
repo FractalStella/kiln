@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -125,6 +125,14 @@ pub fn make_box(w: f32, h: f32, d: f32) -> EMesh {
     quad_mesh(verts, vec![vec![4, 5, 6, 7], vec![1, 0, 3, 2], vec![5, 1, 2, 6], vec![0, 4, 7, 3], vec![3, 7, 6, 2], vec![0, 1, 5, 4]])
 }
 pub fn make_room(w: f32, h: f32, d: f32) -> EMesh { let mut m = make_box(w, h, d); let a = all_faces(&m); flip_faces(&mut m, &a); m }
+pub fn make_shell(w: f32, h: f32, d: f32, t: f32, roof: bool) -> EMesh {
+    let t = t.min(w.min(h).min(d) * 0.3).max(0.01); let mut m = make_box(w, h, d);
+    if roof { let inner = make_box(w - 2.0 * t, h - 2.0 * t, d - 2.0 * t); append_mesh(&mut m, &inner, &|p| p, true); return m; }
+    let ih = h - t + 0.5; let inner = make_box(w - 2.0 * t, ih, d - 2.0 * t); let dy = -h * 0.5 + t + ih * 0.5;
+    let mut o = m.clone(); let cut = Mat4::from_translation(Vec3::new(0.0, dy, 0.0));
+    let mut c = EMesh::default(); append_mesh(&mut c, &inner, &|p| p, false);
+    super::csg::boolean(&o, &c, cut, super::csg::BoolOp::Subtract).unwrap_or_else(|_| { o = make_box(w, h, d); o })
+}
 pub fn make_plane(w: f32, d: f32, sx: u32, sz: u32) -> EMesh {
     let mut verts = vec![]; let mut faces = vec![];
     for j in 0..=sz { for i in 0..=sx { verts.push([(i as f32 / sx as f32 - 0.5) * w, 0.0, (j as f32 / sz as f32 - 0.5) * d]); } }

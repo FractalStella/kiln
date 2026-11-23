@@ -256,7 +256,7 @@ impl BuildTab {
             Tool::Linked => ("Select linked".into(), "Click a part to select everything connected to it. Shift adds to the selection.".into()),
             Tool::Knife => ("Knife".into(), "Drag from one edge to another to cut, or click several points and press Enter. Shift = edge middle.".into()),
             Tool::Block => ("Block".into(), "Drag the footprint on the grid, then move up and click for height. Esc cancels.".into()),
-            Tool::Room => ("Room".into(), "Drag to draw a hollow room (walls face inward), then click for the ceiling height.".into()),
+            Tool::Room => ("Room".into(), "Drag the floor plan, then click for the height. Solid walls, floor and ceiling (thickness and ceiling in the options bar).".into()),
             Tool::Bone => ("Bone".into(), "Drag to draw a bone. Press on the selected bone's tail to chain. Ctrl+P parents meshes to it.".into()),
             Tool::Pose => ("Pose".into(), "Click a bone and rotate it (W move, E rotate). I keys the selection.".into()),
             Tool::Light => (format!("Light: {}", self.light_kind), "Click a surface to drop a light. Shift+L cycles omni / spot / sun.".into()),
@@ -459,7 +459,7 @@ impl BuildTab {
     }
     fn block_commit(&mut self, scene: &mut BuildScene) {
         let fog = self.tool == Tool::Fog;
-        if let Some((mn, mx)) = self.block_box(scene) { let room = self.block.as_ref().is_some_and(|b| b.room); self.block = None; let m = self.active_mat; if ops::add_block(scene, &mut self.sel, mn, mx, room, m).is_some() { if fog { if let Some(id) = self.sel.active() { let nm = scene.unique_name("Fog", Some(id)); if let Some(o) = scene.obj_mut(id) { o.fog = Some(FogVol::default()); o.collision = Collision::None; o.name = nm; } scene.reindex(); scene.touch(); } } self.commit(scene, if fog { "draw fog wall" } else { "draw block" }); } } else { self.block = None; }
+        if let Some((mn, mx)) = self.block_box(scene) { let room = self.block.as_ref().is_some_and(|b| b.room); self.block = None; let m = self.active_mat; if let Some(nid) = ops::add_block(scene, &mut self.sel, mn, mx, room, m, self.lv.clip.wall, self.lv.clip.roof) { if room && self.lv.clip.carve { match ops::carve_room(scene, nid) { Ok(Some(i)) => { self.sel.set_objs(vec![i], scene); self.toast("Rooms joined: walls opened where they overlap"); } Err(e) => self.toast(&format!("Rooms overlap but could not join: {e}")), _ => {} } } if fog { if let Some(id) = self.sel.active() { let nm = scene.unique_name("Fog", Some(id)); if let Some(o) = scene.obj_mut(id) { o.fog = Some(FogVol::default()); o.collision = Collision::None; o.name = nm; } scene.reindex(); scene.touch(); } } self.commit(scene, if fog { "draw fog wall" } else { "draw block" }); } } else { self.block = None; }
     }
 
     fn bone_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<egui::Pos2>, hovered: bool, pressed: bool, down: bool, released: bool) {

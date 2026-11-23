@@ -321,14 +321,48 @@ pub fn add_bone(scene: &mut BuildScene, sel: &mut Sel, head: Vec3, tail: Vec3, p
     let id = scene.add_object("Bone", ObjKind::Bone); let w = Mat4::from_rotation_translation(q, head); let pm = parent.map(|p| scene.world_of(p)).unwrap_or(Mat4::IDENTITY);
     let o = scene.obj_mut(id).unwrap(); o.set_local(pm.inverse() * w); o.scl = [1.0; 3]; o.parent = parent; o.length = len; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); scene.touch(); id
 }
-pub fn add_block(scene: &mut BuildScene, sel: &mut Sel, mn: Vec3, mx: Vec3, room: bool, active_mat: Option<MatId>) -> Option<ObjId> {
-    let sz = mx - mn; if sz.min_element() < 1e-3 { return None; } let mut m = if room { make_room(sz.x, sz.y, sz.z) } else { make_box(sz.x, sz.y, sz.z) }; for f in m.faces.iter_mut() { f.m = active_mat; }
-    let id = scene.add_mesh_object(if room { "Room" } else { "Block" }, m); let o = scene.obj_mut(id).unwrap(); o.pos = ((mn + mx) * 0.5).to_array(); o.collision = Collision::Trimesh; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); Some(id)
+pub fn add_block(scene: &mut BuildScene, sel: &mut Sel, mn: Vec3, mx: Vec3, room: bool, active_mat: Option<MatId>, wall: f32, roof: bool) -> Option<ObjId> {
+    let sz = mx - mn; if sz.min_element() < 1e-3 { return None; } let mut m = if room { make_shell(sz.x, sz.y, sz.z, wall, roof) } else { make_box(sz.x, sz.y, sz.z) }; for f in m.faces.iter_mut() { f.m = active_mat; }
+    let id = scene.add_mesh_object(if room { "Room" } else { "Block" }, m); let o = scene.obj_mut(id).unwrap(); o.pos = ((mn + mx) * 0.5).to_array(); o.collision = Collision::Trimesh;
+    if room { let t = wall.min(sz.min_element() * 0.3).max(0.01); let top = if roof { mx.y - t } else { mx.y + 0.5 }; o.props.insert("room_out".into(), fmt_boxes(&[(mn, mx)])); o.props.insert("room_in".into(), fmt_boxes(&[(mn + Vec3::splat(t), Vec3::new(mx.x - t, top, mx.z - t))])); }
+    sel.mode = Mode::Object; sel.set_objs(vec![id], scene); Some(id)
+}
+fn fmt_boxes(b: &[(Vec3, Vec3)]) -> String { b.iter().map(|(a, c)| format!("{},{},{},{},{},{}", a.x, a.y, a.z, c.x, c.y, c.z)).collect::<Vec<_>>().join(";") }
+fn parse_boxes(s: &str) -> Vec<(Vec3, Vec3)> { s.split(';').filter_map(|t| { let v: Vec<f32> = t.split(',').filter_map(|x| x.parse().ok()).collect(); (v.len() == 6).then(|| (Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5]))) }).collect() }
+fn box_cutter(b: (Vec3, Vec3)) -> (EMesh, Mat4) { let s = b.1 - b.0; (make_box(s.x, s.y, s.z), Mat4::from_translation((b.0 + b.1) * 0.5)) }
+pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, String> {
+    let Some(n) = scene.obj(new) else { return Ok(None) }; let nin = parse_boxes(n.props.get("room_in").map(|s| s.as_str()).unwrap_or("")); if nin.is_empty() { return Ok(None); }
+    let ni = scene.idx(new).unwrap(); let nw = scene.world_of(new); let (na, nb) = scene.world_bounds(ni, &nw); let eps = 0.01;
+    let others: Vec<ObjId> = scene.objects.iter().filter(|o| o.id != new && o.is_mesh() && o.rot == [0.0; 3] && o.props.contains_key("room_in")).map(|o| o.id).collect();
+    let mut cur = new; let mut merged = 0;
+    for rid in others {
+        let ri = scene.idx(rid).unwrap(); let rw = scene.world_of(rid); let (ra, rb) = scene.world_bounds(ri, &rw);
+        let (cu, cw) = { let i = scene.idx(cur).unwrap(); let w = scene.world_of(cur); let _ = (na, nb); (scene.world_bounds(i, &w), w) }; let _ = cw;
+        if !(ra.cmplt(cu.1 - Vec3::splat(eps)).all() && rb.cmpgt(cu.0 + Vec3::splat(eps)).all()) { continue; }
+        let rin = parse_boxes(scene.obj(rid).unwrap().props.get("room_in").map(|s| s.as_str()).unwrap_or(""));
+        let cin = parse_boxes(scene.obj(cur).unwrap().props.get("room_in").map(|s| s.as_str()).unwrap_or(""));
+        let rout = parse_boxes(scene.obj(rid).unwrap().props.get("room_out").map(|s| s.as_str()).unwrap_or("")); let cout = parse_boxes(scene.obj(cur).unwrap().props.get("room_out").map(|s| s.as_str()).unwrap_or(""));
+        let mut r_mesh = (*scene.obj(rid).unwrap().mesh).clone(); for b in &cin { let (cm, cx) = box_cutter(*b); r_mesh = csg::boolean(&r_mesh, &cm, rw.inverse() * cx, csg::BoolOp::Subtract).or_else(|e| if e.contains("do not overlap") { Ok(r_mesh.clone()) } else { Err(e) })?; }
+        let mut c_mesh = (*scene.obj(cur).unwrap().mesh).clone(); let cwm = scene.world_of(cur); for b in &rout { let (cm, cx) = box_cutter(*b); c_mesh = csg::boolean(&c_mesh, &cm, cwm.inverse() * cx, csg::BoolOp::Subtract).or_else(|e| if e.contains("do not overlap") { Ok(c_mesh.clone()) } else { Err(e) })?; }
+        let x = rw.inverse() * cwm; let mut u = r_mesh; append_mesh(&mut u, &c_mesh, &|p| x.transform_point3(Vec3::from(p)).to_array(), false);
+        let mut allo = rout; allo.extend(cout);
+        let mut all = rin; all.extend(cin);
+        let ro = scene.obj_mut(rid).unwrap(); *ro.mesh_mut() = u; ro.fix_morphs(); ro.props.insert("room_in".into(), fmt_boxes(&all)); ro.props.insert("room_out".into(), fmt_boxes(&allo));
+        let mut del = HashSet::new(); del.insert(cur); scene.delete_objects(&del); cur = rid; merged += 1;
+    }
+    let _ = nin; scene.touch(); Ok((merged > 0).then_some(cur))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn rooms_have_walls_and_join() {
+        let mut s = BuildScene::default(); let mut sel = Sel::default();
+        let a = add_block(&mut s, &mut sel, Vec3::new(0.0, 0.0, 0.0), Vec3::new(6.0, 3.0, 6.0), true, None, 0.25, true).unwrap();
+        assert!(csg::boolean(&s.obj(a).unwrap().mesh, &make_box(1.0, 1.0, 1.0), Mat4::from_translation(Vec3::new(0.0, 0.0, 3.0)), csg::BoolOp::Subtract).is_ok());
+        let b = add_block(&mut s, &mut sel, Vec3::new(4.0, 0.0, 1.0), Vec3::new(10.0, 3.0, 5.0), true, None, 0.25, false).unwrap();
+        let r = carve_room(&mut s, b).unwrap(); assert!(r.is_some()); assert_eq!(s.objects.iter().filter(|o| o.props.contains_key("room_in")).count(), 1);
+    }
     #[test] fn extrude_and_undo_share() {
         let mut s = BuildScene::default(); let mut sel = Sel::default(); let id = s.add_mesh_object("b", make_box(1.0, 1.0, 1.0)); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces.insert(4);
         let snap = s.clone(); extrude(&mut s, &mut sel, 1.0).unwrap(); assert_eq!(s.obj(id).unwrap().mesh.faces.len(), 10); assert_eq!(snap.obj(id).unwrap().mesh.faces.len(), 6);

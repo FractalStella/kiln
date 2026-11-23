@@ -35,3 +35,7 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Install Achievements + Touch kits; Hub > Goals add a goal, play, watch it unlock
 - [ ] KilnUI.open_settings() and open_slots('save') in a real game
 - [ ] Any module's Save dialog now opens inside the project
+
+## R15 (part 1)
+- [ ] Pose tab: save a pose, key two poses at 0 s and 1 s, Export animation (.glb), open it in the Engine tab / another viewer
+- [ ] Copy pose on one figure, Paste pose on another

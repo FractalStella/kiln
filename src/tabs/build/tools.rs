@@ -194,6 +194,7 @@ impl BuildTab {
             Tool::Path => self.path_options(ui),
             Tool::Clip => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Clip").strong()); for (k, l) in [(0u8, "Keep front"), (1, "Keep back"), (2, "Keep both")] { if ui.selectable_label(self.lv.clip.keep == k, l).on_hover_text("Tab cycles").clicked() { self.lv.clip.keep = k; } }
                 ui.separator(); ui.label("Hollow walls"); ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.01..=10.0).suffix(" m")); if ui.button("Hollow selection").clicked() { self.hollow(scene); } }); }
+            Tool::Room => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Room").strong()); ui.label("Wall thickness"); ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.02..=4.0).suffix(" m")); ui.checkbox(&mut self.lv.clip.roof, "Ceiling").on_hover_text("Off leaves the top open"); ui.checkbox(&mut self.lv.clip.carve, "Join rooms").on_hover_text("A room drawn over another one opens the walls between them (like carving in TrenchBroom)"); }); }
             Tool::Poly => self.poly_options(ui, scene),
             Tool::Brush => self.brush_options(ui, scene),
             Tool::Sculpt => self.sculpt_options(ui, scene),

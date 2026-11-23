@@ -5,7 +5,7 @@ impl BuildTab {
         let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g;
         self.ensure_defaults(scene, cx); let m = self.active_mat; let t0 = Instant::now();
         let at = |x: f32, z: f32| ops::Place { x, y: 0.0, z, rot_y: 0.0, snap: true };
-        ops::add_block(scene, &mut self.sel, Vec3::new(-6.0, 0.0, -6.0), Vec3::new(6.0, 3.5, 6.0), true, m);
+        ops::add_block(scene, &mut self.sel, Vec3::new(-6.0, 0.0, -6.0), Vec3::new(6.0, 3.5, 6.0), true, m, 0.25, true);
         for (k, x, z) in [("stairs", 3.5, -3.5), ("pillar", -4.0, -4.0), ("pillar", 4.0, 4.0), ("rock", -3.0, 3.0), ("tree", 2.0, 2.5), ("leafytree", -2.0, -2.0), ("grasspatch", 0.0, 3.5), ("flowers", 1.0, 3.0), ("fern", -1.0, 3.5), ("torus", 0.0, -3.5), ("humanoid", 0.0, 0.0)] {
             let mut pl = at(x, z); if k == "torus" { pl.y = 1.2; } ops::add_primitive(scene, &mut self.sel, cx.shared, k, &pl, m); }
         ops::add_entity(scene, &mut self.sel, "omni", &ops::Place { x: 0.0, y: 0.8, z: 0.0, rot_y: 0.0, snap: false });

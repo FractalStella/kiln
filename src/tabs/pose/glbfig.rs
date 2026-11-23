@@ -19,7 +19,14 @@ fn bounds(v: &[Vec3]) -> ([f32; 3], [f32; 3]) { let (mut lo, mut hi) = (Vec3::sp
 struct Prim { name: String, v: Vec<Vec3>, n: Vec<Vec3>, col: Option<Vec<[f32; 3]>>, base: [f32; 3], w: Vec<[(u8, f32); 3]>, idx: Option<Vec<u32>>, double: bool }
 
 /// A skinned glTF (GLB bytes) of the figure: skeleton, body, clothes, hair. The figure is exported in a T-pose with its proportions baked in, standing on the floor.
-pub fn build(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> {
+pub fn build(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> { build_inner(p, vrm, name, None) }
+
+/// The same figure with an animation: one rotation channel per bone (and hips translation) sampled from the keyframed poses.
+pub fn build_clip(p: &Prop, vrm: bool, name: &str, clip_name: &str, keys: &clips::Keys) -> Result<Vec<u8>, String> {
+    let k = clips::clean(keys); if k.is_empty() { return Err("Add at least one key first".into()); } build_inner(p, vrm, name, Some((clip_name, k)))
+}
+
+fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)>) -> Result<Vec<u8>, String> {
     let h = body_of(p).ok_or("This figure has no body to export")?;
     let mut q = p.clone(); q.pos = [0.0; 3]; q.rot = [0.0; 3]; q.pose = vec![[0.0; 3]; 17]; for (j, e) in preset(2) { q.pose[j] = e; }
     let (wp, m) = human_mats(&q, h); let rest = bulged(&q, h);
@@ -56,8 +63,24 @@ pub fn build(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> {
         let mut nd = json!({"name": BONES[j], "translation": t.to_array(), "rotation": [r.x, r.y, r.z, r.w], "scale": s.to_array()}); if !kids[j].is_empty() { nd["children"] = json!(kids[j]); } nodes.push(nd); }
     let ibm: Vec<f32> = w_final.iter().flat_map(|w| w.inverse().to_cols_array()).collect(); let a_ibm = bin.f32s(&ibm, None, 17, "MAT4", None);
     nodes.push(json!({"name": if name.is_empty() { "Character" } else { name }, "mesh": 0, "skin": 0}));
+    let mut animations = vec![];
+    if let Some((cname, keys)) = &clip {
+        let times: Vec<f32> = keys.iter().map(|k| k.0).collect(); let t_acc = bin.f32s(&times, None, times.len(), "SCALAR", Some(([times[0], 0.0, 0.0], [*times.last().unwrap(), 0.0, 0.0])));
+        let locals: Vec<Vec<(Quat, Vec3)>> = keys.iter().map(|(_, pose)| { let mut qk = q.clone(); qk.pose = pose.clone(); qk.pose.resize(17, [0.0; 3]); let (wk, _) = human_mats(&qk, h); let wf: Vec<Mat4> = wk.iter().map(|w| shift * *w).collect();
+            (0..17).map(|j| { let l = if J[j].0 < 0 { wf[j] } else { wf[J[j].0 as usize].inverse() * wf[j] }; let (_, r, t) = l.to_scale_rotation_translation(); (r, t) }).collect() }).collect();
+        let mut samplers = vec![]; let mut channels = vec![];
+        for j in 0..17 {
+            let mut qs: Vec<Quat> = locals.iter().map(|l| l[j].0).collect(); for i in 1..qs.len() { if qs[i].dot(qs[i - 1]) < 0.0 { qs[i] = -qs[i]; } }
+            let vals: Vec<f32> = qs.iter().flat_map(|r| [r.x, r.y, r.z, r.w]).collect(); let a = bin.f32s(&vals, None, qs.len(), "VEC4", None);
+            samplers.push(json!({"input": t_acc, "output": a, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": j, "path": "rotation"}}));
+        }
+        let tv: Vec<f32> = locals.iter().flat_map(|l| l[0].1.to_array()).collect(); let ta = bin.f32s(&tv, None, locals.len(), "VEC3", None);
+        samplers.push(json!({"input": t_acc, "output": ta, "interpolation": "LINEAR"})); channels.push(json!({"sampler": samplers.len() - 1, "target": {"node": 0, "path": "translation"}}));
+        animations.push(json!({"name": if cname.is_empty() { "Clip" } else { *cname }, "samplers": samplers, "channels": channels}));
+    }
     let mut doc = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": [0, 17]}], "nodes": nodes, "meshes": [{"name": "Body", "primitives": primitives}], "materials": materials,
         "skins": [{"name": "Armature", "joints": (0..17).collect::<Vec<_>>(), "inverseBindMatrices": a_ibm, "skeleton": 0}], "accessors": bin.accs, "bufferViews": bin.views, "buffers": [{"byteLength": bin.data.len()}]});
+    if !animations.is_empty() { doc["animations"] = json!(animations); }
     if vrm {
         let mut hb = serde_json::Map::new(); for (i, b) in VRM_BONES.iter().enumerate() { hb.insert((*b).to_string(), json!({"node": i})); }
         doc["extensionsUsed"] = json!(["VRMC_vrm"]);
@@ -67,6 +90,19 @@ pub fn build(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(28 + js.len() + bd.len()); out.extend_from_slice(b"glTF"); out.extend_from_slice(&2u32.to_le_bytes()); out.extend_from_slice(&((12 + 8 + js.len() + 8 + bd.len()) as u32).to_le_bytes());
     out.extend_from_slice(&(js.len() as u32).to_le_bytes()); out.extend_from_slice(b"JSON"); out.extend_from_slice(&js); out.extend_from_slice(&(bd.len() as u32).to_le_bytes()); out.extend_from_slice(b"BIN\0"); out.extend_from_slice(&bd);
     Ok(out)
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+    #[test] fn animated_export_has_one_clip_with_moving_arms() {
+        let p = figure_prop(1, 0.0, 0.0); let mut a = vec![[0.0f32; 3]; 17]; let mut b = a.clone(); for (j, e) in preset(2) { a[j] = e; } b[5] = [0.0, 0.0, 5.0]; b[8] = [0.0, 0.0, -5.0];
+        let keys: clips::Keys = vec![(0.0, a), (1.5, b)]; let g = build_clip(&p, false, "T", "wave", &keys).expect("export"); let gl = gltf::Gltf::from_slice(&g).expect("loads again"); let blob = gl.blob.clone().unwrap(); let doc = gl.document;
+        assert_eq!(doc.animations().count(), 1); let an = doc.animations().next().unwrap(); assert_eq!(an.name(), Some("wave")); assert_eq!(an.channels().count(), 18);
+        let ch = an.channels().find(|c| c.target().node().name() == Some("LeftUpperArm") && matches!(c.target().property(), gltf::animation::Property::Rotation)).unwrap(); let r = ch.reader(|_| Some(&blob[..])); let t: Vec<f32> = r.read_inputs().unwrap().collect(); assert_eq!(t, vec![0.0, 1.5]);
+        let gltf::animation::util::ReadOutputs::Rotations(rot) = r.read_outputs().unwrap() else { panic!("rotations") }; let q: Vec<[f32; 4]> = rot.into_f32().collect(); let d: f32 = q[0].iter().zip(&q[1]).map(|(x, y)| (x - y).abs()).sum(); assert!(d > 0.2, "the arm must move: {d} {:?}", q);
+        assert!(build_clip(&p, false, "T", "x", &vec![]).is_err());
+    }
 }
 
 #[cfg(test)]
@@ -102,4 +138,10 @@ mod debug_counts {
         eprintln!("jy {:?}", (0..17).map(|j| (j, (h.inv_bind[j].inverse().w_axis.y * 100.0).round() / 100.0)).collect::<Vec<_>>());
         for pc in look::pieces(&p, h, &rest) { eprintln!("{} tris {}", pc.name, pc.t.len()); }
     }
+}
+
+#[cfg(test)]
+mod clip_sample {
+    use super::*;
+    #[test] #[ignore] fn write_clip_sample() { let Ok(d) = std::env::var("KILN_DUMP") else { return }; let p = figure_prop(1, 0.0, 0.0); let mut a = vec![[0.0f32; 3]; 17]; for (j, e) in preset(2) { a[j] = e; } let mut b = vec![[0.0f32; 3]; 17]; b[5] = [0.0, 0.0, 5.0]; b[8] = [0.0, 0.0, -5.0]; let g = build_clip(&p, false, "T", "lower", &vec![(0.0, a), (1.0, b)]).unwrap(); std::fs::create_dir_all(&d).unwrap(); std::fs::write(format!("{d}/clip.glb"), g).unwrap(); }
 }

@@ -8,4 +8,6 @@ Rule from the user: push after every R. If a window must open for tests use DP-2
 
 R7 done (pushed). Roadmap 2 (R8–R17) in [[Engine]] covers every Gaps item; R8 and R9 done; next is R10 (editor core). Then merge `engine` to master and release at R17.
 
+Level Quake pass 2026-11-23 (rooms solid + join, tutorial lesson "Su nivel estilo Quake").
+
 R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in a row at the user's request.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
 mod look;
 mod glbfig;
+mod clips;
 use look::Look;
 
 const SIZES: [(u32, u32); 5] = [(1280, 720), (1920, 1080), (2560, 1440), (1200, 1600), (1080, 1920)];
@@ -541,6 +542,11 @@ impl Pose {
                     fd::save(move || { let d = rfd::FileDialog::new().set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
                         move |path| { if save { let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look}); std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default()).map(|_| format!("Saved {}", path.display())).map_err(|e| e.to_string()) }
                             else { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build(&p, vrm, &name)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) } }); } } },
+            "clip_glb" | "clip_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
+                if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
+                    let vrm = what == "clip_vrm"; let (cname, keys) = clips::STATE.lock().ok().and_then(|g| g.as_ref().map(|s| (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone()))).unwrap_or_default();
+                    let nm = format!("{cname}.{}", if vrm { "vrm" } else { "glb" });
+                    fd::save(move || { let d = rfd::FileDialog::new().set_title("Export the animation").set_file_name(nm); if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } }, move |path| { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) }); } } },
             "char_load" => fd::pick("pose_char", || rfd::FileDialog::new().set_title("A saved character").add_filter("Kiln character", &["kchar"])),
             "mirror" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { if is_mann(p) { mirror(p); } } },
             "floor" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { let lo = lowest(p); p.pos[1] -= if is_mann(p) { lo } else { p.pos[1] }; } },
@@ -607,6 +613,20 @@ impl Pose {
                     theme::section(ui, "Presets"); let gap = ui.spacing().item_spacing.x; let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
                     ui.horizontal_wrapped(|ui| { for (i, n) in PRESETS.iter().enumerate() { if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(12.0))).clicked() { preset_i = Some(i); } } });
                     ui.horizontal(|ui| { if ui.button("Mirror").on_hover_text("Swap left and right (M)").clicked() { todo.push("mirror"); } if ui.button("Reset").on_hover_text("Back to standing").clicked() { preset_i = Some(0); } });
+                    theme::section(ui, "Pose library");
+                    { let mut st = clips::STATE.lock().ok().and_then(|mut g| g.take()).unwrap_or_default(); if !st.loaded { let (a, b) = clips::load_all(); st.poses = a; st.clips = b; st.loaded = true; }
+                      ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("name this pose").desired_width(ui.available_width() - 60.0)); if ui.button("Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.poses.insert(st.name.trim().to_string(), v); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved pose {}", st.name.trim()), Err(e) => e }; } });
+                      ui.horizontal(|ui| { if ui.small_button("Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.copied = Some(v); } if ui.add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small()).clicked() { if let Some(v) = &st.copied { p.pose = v.clone(); } } });
+                      let names: Vec<String> = st.poses.keys().cloned().collect(); let mut del: Option<String> = None; ui.horizontal_wrapped(|ui| { for n in &names { if ui.small_button(n).on_hover_text("Apply this pose").clicked() { if let Some(v) = st.poses.get(n) { p.pose = v.clone(); } } if ui.small_button("×").on_hover_text("Delete").clicked() { del = Some(n.clone()); } } });
+                      if let Some(n) = del { st.poses.remove(&n); let _ = clips::save_all(&st.poses, &st.clips); }
+                      theme::section(ui, "Animation");
+                      ui.horizontal(|ui| { ui.add(theme::drag_value(&mut st.t).range(0.0..=600.0).speed(0.05).suffix(" s")); if ui.button("Key this pose").on_hover_text("Add a keyframe at this time").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.keys.retain(|k| (k.0 - st.t).abs() > 1e-4); st.keys.push((st.t, v)); st.keys = clips::clean(&st.keys); st.t += 0.5; } });
+                      let mut kdel: Option<usize> = None; for (i, (t, pose)) in st.keys.clone().iter().enumerate() { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0)); if ui.small_button("Go").on_hover_text("Show this key").clicked() { p.pose = pose.clone(); } if ui.small_button("×").clicked() { kdel = Some(i); } }); } if let Some(i) = kdel { st.keys.remove(i); }
+                      ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.clip_name).hint_text("clip name").desired_width(ui.available_width() - 100.0)); if ui.button("Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() { st.clips.insert(st.clip_name.trim().to_string(), st.keys.clone()); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved clip {}", st.clip_name.trim()), Err(e) => e }; } });
+                      let cn: Vec<String> = st.clips.keys().cloned().collect(); ui.horizontal_wrapped(|ui| { for n in &cn { if ui.small_button(n).on_hover_text("Load this clip").clicked() { if let Some(k) = st.clips.get(n) { st.keys = k.clone(); st.clip_name = n.clone(); } } } });
+                      ui.horizontal(|ui| { if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("Export animation (.glb)")).clicked() { todo.push("clip_glb"); } if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("(.vrm)")).clicked() { todo.push("clip_vrm"); } });
+                      if !st.msg.is_empty() { ui.label(egui::RichText::new(&st.msg).small().color(theme::BONE3)); }
+                      if let Ok(mut g) = clips::STATE.lock() { *g = Some(st); } }
                     theme::section(ui, "Joint");
                     row(ui, "Joint", |ui| { egui::ComboBox::from_id_salt("pose_joint").width(ui.available_width() - 8.0).selected_text(joint.map_or("Click a body part", |j| JN[j])).show_ui(ui, |ui| { for (j, n) in JN.iter().enumerate() { if ui.selectable_label(joint == Some(j), *n).clicked() { pick_joint = Some(j); } } }); });
                     if let Some(j) = joint { p.pose.resize(17, [0.0; 3]);
