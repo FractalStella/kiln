@@ -33,7 +33,11 @@ static Viewport *kiln_view() {
 	if (!tree || !tree->get_root()) {
 		return nullptr;
 	}
-	return Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath("KilnView")));
+	String name = tree->get("capture");
+	if (name.is_empty()) {
+		name = "KilnView";
+	}
+	return Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath(name)));
 }
 
 static void reply(const std::string &p_text) {
@@ -57,6 +61,22 @@ static std::string run_script(const std::string &p_source) {
 	obj.callp("run", nullptr, 0, ret, ce);
 	if (ce.error != Callable::CallError::CALL_OK) {
 		return "ERR run() failed";
+	}
+	return std::string(String(ret).utf8().get_data());
+}
+
+static std::string run_api(const std::string &p_payload) {
+	MainLoop *loop = OS::get_singleton()->get_main_loop();
+	size_t nl = p_payload.find('\n');
+	String method = String::utf8(p_payload.substr(0, nl).c_str());
+	String json = nl == std::string::npos ? String() : String::utf8(p_payload.c_str() + nl + 1, p_payload.size() - nl - 1);
+	Variant m = method;
+	Variant j = json;
+	const Variant *args[2] = { &m, &j };
+	Callable::CallError ce;
+	Variant ret = loop->callp("api", args, 2, ce);
+	if (ce.error != Callable::CallError::CALL_OK) {
+		return "ERR api call failed";
 	}
 	return std::string(String(ret).utf8().get_data());
 }
@@ -121,6 +141,16 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			std::string src = p_buf.substr(nl + 1, len);
 			p_buf.erase(0, nl + 1 + len);
 			reply(run_script(src));
+			continue;
+		}
+		if (line.rfind("api ", 0) == 0) {
+			size_t len = (size_t)strtoul(line.c_str() + 4, nullptr, 10);
+			if (p_buf.size() < nl + 1 + len) {
+				return;
+			}
+			std::string src = p_buf.substr(nl + 1, len);
+			p_buf.erase(0, nl + 1 + len);
+			reply(run_api(src));
 			continue;
 		}
 		p_buf.erase(0, nl + 1);

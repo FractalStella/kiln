@@ -17,8 +17,8 @@ pub fn shm_path() -> PathBuf {
     base.join(format!("kiln-engine-{}", std::process::id()))
 }
 
-pub fn import_project(bin: &Path, project: &Path) -> Result<(), String> {
-    if project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
+pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
+    if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
     let st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
     if st.success() { Ok(()) } else { Err("The first import of the project failed".into()) }
 }
@@ -51,6 +51,11 @@ impl Host {
     pub fn eval(&mut self, src: &str) -> mpsc::Receiver<String> {
         let (tx, rx) = mpsc::channel(); if let Ok(mut q) = self.waiting.lock() { q.push_back(tx); }
         let _ = self.stdin.write_all(format!("eval {}\n", src.len()).as_bytes()); let _ = self.stdin.write_all(src.as_bytes()); let _ = self.stdin.flush(); rx
+    }
+    pub fn api(&mut self, method: &str, json: &str) -> mpsc::Receiver<String> {
+        let (tx, rx) = mpsc::channel(); if let Ok(mut q) = self.waiting.lock() { q.push_back(tx); }
+        let payload = format!("{method}\n{json}");
+        let _ = self.stdin.write_all(format!("api {}\n", payload.len()).as_bytes()); let _ = self.stdin.write_all(payload.as_bytes()); let _ = self.stdin.flush(); rx
     }
     fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
     pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel}\n", pressed as i32)); }

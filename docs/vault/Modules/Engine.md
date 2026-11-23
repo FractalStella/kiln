@@ -6,6 +6,17 @@
 Godot 4.7 (MIT, Juan Linietsky and contributors: credit in About) is built from source (~/Projects/base/godot-src, tag 4.7-stable) as an EDITOR executable with `engine-patch/` applied: a windowless display server `kiln` (headless + real Vulkan RenderingDevice, no surface) and a host loop (`--kiln-shm <file>`) that: reads commands on stdin, runs one Godot frame, copies the `KilnView` SubViewport to a shared-memory file (header: magic KFRM, w, h, seq; then RGBA). Kiln starts it as a CHILD PROCESS (a Godot crash cannot take Kiln down; switching project = restart), reads frames with pread, draws them as an egui texture, forwards mouse/keys.
 Protocol: Kiln -> host lines `eval <len>\n<gdscript>` (script has `func run()` returning a string), `mouse x y buttons changed pressed wheel`, `key code unicode pressed mods`, `quit`. Host -> Kiln stdout: `\x01KILN READY`, `\x01KILN R <len>\n<reply>`; any other line is Godot's own log.
 Play = load the project's main scene under `KilnView` (a game that calls `change_scene` escapes the view: known limit).
+## R3: Kiln's own editor panels (all in the Engine tab)
+Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with processing disabled, and Kiln draws every panel itself:
+- Scene tree (src/tabs/engine/panels.rs): add/instance/rename/duplicate/delete/reorder, drag to reparent, visibility eye, context menu, script badge.
+- Inspector: every property by type (bool, enum, range, vectors, colour, strings, resources with drill-down and New), filter, Node tab (groups, signals + persistent connections).
+- Viewport (view.rs): 2D (pan/zoom, select, move gizmo, selection box) and 3D (orbit/pan/dolly, axis move gizmo, picking). Undo/redo with coalescing, Save, unsaved prompt.
+- Files dock (create scene/script/folder, rename, delete, add scene/sprite to the scene, Import = headless `--import`), script/shader text editor tabs (Ctrl+S, attach to node), Output, Animation (AnimationPlayer timelines, seek/play, insert keys), Debugger (running game's node tree + properties, errors), Project settings window.
+- API: Kiln sends `api <len>\n<method>\n<json>` to the host, which calls `api()` on the host script (assets/engine/kiln_host.gd, `_api_<method>` functions). Edits use real Godot objects; scenes are saved with PackedScene.
+- Play / Play scene run a fresh copy in a second viewport `KilnPlay` (capture switches); Esc stops.
+- Verified windowless: Python harness (scratchpad apitest.py) for the API, and `KILN_ENGINE_SHOT=<project> KILN_GODOT=<bin> KILN_SHOTS=dir KILN_SHOT_TABS=engine cargo test --release ui_shots -- --ignored` (test-only boot hook; extra KILN_ENGINE_SHOT_SCENE/_SEL/_BOTTOM) for screenshots.
+- NOT done: tile-map painting inside the engine (use the Tiles module), 2D/3D rotate and scale gizmos (use the Inspector), box select, material/shader visual editors, GDScript syntax highlighting (R4), project reimport on rename, editing nodes of an instanced sub-scene in place.
+
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `engine-patch/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
 `scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot.

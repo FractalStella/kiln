@@ -1,10 +1,810 @@
 extends SceneTree
 
+var capture := "KilnView"
+var view: SubViewport
+var play_view: SubViewport
+var scene: Node
+var scene_path := ""
+var undo_stack := []
+var redo_stack := []
+var dirty := false
+var cam3: Camera3D
+var sun3: DirectionalLight3D
+var cam2 := {"zoom": 1.0, "ox": 0.0, "oy": 0.0}
+var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz": 0.0}
+var xold = null
+var xnode = null
+var size := Vector2i(1280, 720)
+
 func _initialize():
-	var vp := SubViewport.new()
-	vp.name = "KilnView"
-	vp.size = Vector2i(1280, 720)
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.handle_input_locally = true
-	root.add_child(vp)
+	view = SubViewport.new()
+	view.name = "KilnView"
+	view.size = size
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.handle_input_locally = true
+	view.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(view)
 	RenderingServer.viewport_set_active(root.get_viewport_rid(), false)
+
+func api(method: String, json: String) -> String:
+	var a = null
+	if json != "":
+		a = JSON.parse_string(json)
+	var name := "_api_" + method
+	if not has_method(name):
+		return JSON.stringify({"ok": false, "err": "unknown call " + method})
+	return JSON.stringify(call(name, a))
+
+func _ok(extra := {}) -> Dictionary:
+	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0}
+	d.merge(extra)
+	return d
+
+func _err(msg: String) -> Dictionary:
+	return {"ok": false, "err": msg}
+
+func _node(path: String) -> Node:
+	if scene == null:
+		return null
+	if path == "." or path == "":
+		return scene
+	return scene.get_node_or_null(path)
+
+func _path(n: Node) -> String:
+	return str(scene.get_path_to(n))
+
+func _own_tree(n: Node):
+	if n != scene:
+		n.owner = scene
+	if n.scene_file_path == "" or n == scene:
+		for c in n.get_children():
+			_own_tree(c)
+
+func _clear_scene():
+	if scene != null:
+		view.remove_child(scene)
+		scene.queue_free()
+		scene = null
+	undo_stack.clear()
+	redo_stack.clear()
+	dirty = false
+
+func _setup_cam():
+	var is3 := scene is Node3D
+	if is3 and cam3 == null:
+		cam3 = Camera3D.new()
+		cam3.name = "KilnCam"
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.2, 0.21, 0.24)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.55, 0.55, 0.6)
+		cam3.environment = env
+		view.add_child(cam3)
+		sun3 = DirectionalLight3D.new()
+		sun3.name = "KilnSun"
+		sun3.rotation = Vector3(-0.9, 0.6, 0)
+		view.add_child(sun3)
+	if cam3 != null:
+		cam3.current = is3
+		sun3.visible = is3
+		_apply_cam3()
+	_apply_cam2()
+
+func _apply_cam2():
+	var z: float = cam2["zoom"]
+	view.canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
+
+func _apply_cam3():
+	if cam3 == null:
+		return
+	var yaw: float = cam3s["yaw"]
+	var pitch: float = cam3s["pitch"]
+	var t := Vector3(cam3s["tx"], cam3s["ty"], cam3s["tz"])
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	cam3.position = t + dir * float(cam3s["dist"])
+	cam3.look_at(t, Vector3.UP)
+
+func _api_open(a):
+	_clear_scene()
+	var ps = load(a[0])
+	if ps == null or not (ps is PackedScene):
+		return _err("Could not load " + str(a[0]))
+	scene = ps.instantiate()
+	scene_path = a[0]
+	view.add_child(scene)
+	capture = "KilnView"
+	_setup_cam()
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control})
+
+func _api_new(a):
+	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
+		return _err("Unknown node type " + str(a[1]))
+	var n: Node = ClassDB.instantiate(a[1])
+	n.name = a[2]
+	var ps := PackedScene.new()
+	ps.pack(n)
+	var e := ResourceSaver.save(ps, a[0])
+	n.free()
+	if e != OK:
+		return _err("Could not save: " + error_string(e))
+	return _api_open([a[0]])
+
+func _desc(n: Node, out: Array):
+	for c in n.get_children():
+		out.append(c)
+		_desc(c, out)
+
+func _tree(n: Node) -> Dictionary:
+	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "i": n != scene and n.scene_file_path != "", "k": []}
+	if n is CanvasItem or n is Node3D:
+		d["v"] = n.visible
+	if n == scene or n.scene_file_path == "":
+		for c in n.get_children():
+			if c.owner == scene:
+				d["k"].append(_tree(c))
+	return d
+
+func _api_tree(_a):
+	if scene == null:
+		return _ok({"tree": null})
+	return _ok({"tree": _tree(scene), "path": scene_path})
+
+func _show(v, t: int) -> String:
+	if v == null:
+		return ""
+	if t == TYPE_OBJECT:
+		if v is Resource:
+			if v.resource_path != "":
+				return v.resource_path
+			return "[" + v.get_class() + "]"
+		return "[" + v.get_class() + "]"
+	if t == TYPE_STRING or t == TYPE_STRING_NAME or t == TYPE_NODE_PATH:
+		return str(v)
+	var s := var_to_str(v)
+	if s.length() > 400:
+		s = s.substr(0, 400) + "..."
+	return s
+
+func _target(a) -> Object:
+	var n = _node(a[0])
+	if n == null:
+		return null
+	var o: Object = n
+	for pn in a[1]:
+		var v = o.get(pn)
+		if v is Object:
+			o = v
+		else:
+			return null
+	return o
+
+func _api_props(a):
+	var o := _target(a)
+	if o == null:
+		return _err("Nothing selected")
+	var out := []
+	for p in o.get_property_list():
+		var u: int = p.usage
+		if u & PROPERTY_USAGE_CATEGORY:
+			out.append({"cat": p.name})
+			continue
+		if u & PROPERTY_USAGE_GROUP or u & PROPERTY_USAGE_SUBGROUP:
+			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP)})
+			continue
+		if not (u & PROPERTY_USAGE_EDITOR):
+			continue
+		var v = o.get(p.name)
+		var item := {"n": p.name, "t": p.type, "h": p.hint, "hs": p.hint_string, "s": _show(v, p.type)}
+		if p.type == TYPE_OBJECT and v is Resource:
+			item["res"] = v.get_class()
+		out.append(item)
+	return _ok({"props": out, "cls": o.get_class()})
+
+func _parse(o: Object, name: String, text: String):
+	var t := TYPE_NIL
+	for p in o.get_property_list():
+		if p.name == name:
+			t = p.type
+			break
+	match t:
+		TYPE_STRING:
+			return text
+		TYPE_STRING_NAME:
+			return StringName(text)
+		TYPE_NODE_PATH:
+			return NodePath(text)
+		TYPE_OBJECT:
+			if text == "":
+				return null
+			if text.begins_with("res://"):
+				return load(text)
+			return o.get(name)
+		_:
+			return str_to_var(text)
+
+func _record(entry: Dictionary):
+	var now := Time.get_ticks_msec()
+	if entry["k"] == "prop" and undo_stack.size() > 0:
+		var last: Dictionary = undo_stack[-1]
+		if last["k"] == "prop" and last["obj"] == entry["obj"] and last["name"] == entry["name"] and now - int(last.get("t", 0)) < 500:
+			last["new"] = entry["new"]
+			last["t"] = now
+			redo_stack.clear()
+			dirty = true
+			return
+	entry["t"] = now
+	undo_stack.append(entry)
+	if undo_stack.size() > 200:
+		undo_stack.pop_front()
+	redo_stack.clear()
+	dirty = true
+
+func _api_set(a):
+	var o := _target([a[0], a[1]])
+	if o == null:
+		return _err("Nothing selected")
+	var name: String = a[2]
+	var old = o.get(name)
+	var nv = _parse(o, name, a[3])
+	if typeof(nv) == TYPE_NIL and a[3] != "" and typeof(old) != TYPE_OBJECT:
+		return _err("Could not read that value")
+	o.set(name, nv)
+	if name == "name" and o is Node:
+		pass
+	_record({"k": "prop", "obj": o, "name": name, "old": old, "new": o.get(name)})
+	return _ok({"s": _show(o.get(name), typeof(o.get(name)))})
+
+func _api_newres(a):
+	var o := _target([a[0], a[1]])
+	if o == null:
+		return _err("Nothing selected")
+	if not ClassDB.class_exists(a[3]) or not ClassDB.can_instantiate(a[3]):
+		return _err("Cannot make " + str(a[3]))
+	var old = o.get(a[2])
+	var r = ClassDB.instantiate(a[3])
+	o.set(a[2], r)
+	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r})
+	return _ok()
+
+func _api_resclasses(a):
+	var out := []
+	for c in ClassDB.get_inheriters_from_class(a[0]):
+		if ClassDB.can_instantiate(c):
+			out.append(c)
+	if ClassDB.can_instantiate(a[0]):
+		out.append(a[0])
+	out.sort()
+	return {"classes": out}
+
+func _api_classes(_a):
+	var out := []
+	for c in ClassDB.get_inheriters_from_class("Node"):
+		if not ClassDB.can_instantiate(c):
+			continue
+		var k := 0
+		if ClassDB.is_parent_class(c, "Node2D"):
+			k = 2
+		elif ClassDB.is_parent_class(c, "Node3D"):
+			k = 3
+		elif ClassDB.is_parent_class(c, "Control"):
+			k = 1
+		out.append({"c": c, "k": k})
+	out.append({"c": "Node", "k": 0})
+	return {"classes": out}
+
+func _rm(n: Node) -> Dictionary:
+	var parent := n.get_parent()
+	var owned := []
+	var all := []
+	_desc(n, all)
+	for d in all:
+		if d.owner == scene:
+			owned.append(d)
+	var e := {"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": owned}
+	parent.remove_child(n)
+	e["present"] = false
+	return e
+
+func _toggle(e: Dictionary):
+	var n: Node = e["node"]
+	if e["present"]:
+		var p: Node = n.get_parent()
+		e["parent"] = p
+		e["idx"] = n.get_index()
+		var owned := []
+		var all := []
+		_desc(n, all)
+		for d in all:
+			if d.owner == scene:
+				owned.append(d)
+		e["owned"] = owned
+		p.remove_child(n)
+		e["present"] = false
+	else:
+		var p: Node = e["parent"]
+		p.add_child(n, true)
+		p.move_child(n, min(int(e["idx"]), p.get_child_count() - 1))
+		n.owner = scene
+		for d in e["owned"]:
+			d.owner = scene
+		e["present"] = true
+
+func _api_add(a):
+	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
+	if not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
+		return _err("Unknown node type " + str(a[1]))
+	var n: Node = ClassDB.instantiate(a[1])
+	n.name = a[2] if a[2] != "" else a[1]
+	parent.add_child(n, true)
+	n.owner = scene
+	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(n)})
+
+func _api_instance(a):
+	var parent = _node(a[0])
+	var ps = load(a[1])
+	if parent == null or ps == null or not (ps is PackedScene):
+		return _err("Could not instance " + str(a[1]))
+	var n: Node = ps.instantiate()
+	parent.add_child(n, true)
+	n.owner = scene
+	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(n)})
+
+func _api_delete(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("Cannot delete the scene root")
+	var e := _rm(n)
+	_record(e)
+	return _ok()
+
+func _api_rename(a):
+	var n = _node(a[0])
+	if n == null:
+		return _err("No node")
+	var old := str(n.name)
+	n.name = a[1]
+	_record({"k": "prop", "obj": n, "name": "name", "old": old, "new": str(n.name)})
+	return _ok({"path": _path(n)})
+
+func _api_dup(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("Cannot duplicate this")
+	var d := n.duplicate()
+	n.get_parent().add_child(d, true)
+	_own_tree(d)
+	_record({"k": "tree", "node": d, "parent": n.get_parent(), "idx": d.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(d)})
+
+func _api_reparent(a):
+	var n = _node(a[0])
+	var np = _node(a[1])
+	if n == null or np == null or n == scene or np == n or n.is_ancestor_of(np):
+		return _err("Cannot move it there")
+	var e1 := _rm(n)
+	np.add_child(n, true)
+	_own_tree(n)
+	if a.size() > 2 and int(a[2]) >= 0:
+		np.move_child(n, min(int(a[2]), np.get_child_count() - 1))
+	_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": np, "new_idx": n.get_index()})
+	return _ok({"path": _path(n)})
+
+func _api_move(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("No node")
+	var p := n.get_parent()
+	var old := n.get_index()
+	p.move_child(n, clampi(int(a[1]), 0, p.get_child_count() - 1))
+	_record({"k": "reparent", "node": n, "old_parent": p, "old_idx": old, "new_parent": p, "new_idx": n.get_index()})
+	return _ok({"path": _path(n)})
+
+func _api_undo(_a):
+	if undo_stack.is_empty():
+		return _ok()
+	var e: Dictionary = undo_stack.pop_back()
+	_apply(e, true)
+	redo_stack.append(e)
+	dirty = true
+	return _ok()
+
+func _api_redo(_a):
+	if redo_stack.is_empty():
+		return _ok()
+	var e: Dictionary = redo_stack.pop_back()
+	_apply(e, false)
+	undo_stack.append(e)
+	dirty = true
+	return _ok()
+
+func _apply(e: Dictionary, backwards: bool):
+	match e["k"]:
+		"prop":
+			e["obj"].set(e["name"], e["old"] if backwards else e["new"])
+		"tree":
+			_toggle(e)
+		"reparent":
+			var n: Node = e["node"]
+			var p: Node = e["old_parent"] if backwards else e["new_parent"]
+			var i: int = e["old_idx"] if backwards else e["new_idx"]
+			n.get_parent().remove_child(n)
+			p.add_child(n, true)
+			_own_tree(n)
+			p.move_child(n, min(i, p.get_child_count() - 1))
+
+func _api_save(a):
+	if scene == null:
+		return _err("No scene open")
+	var path := scene_path
+	if a != null and a.size() > 0:
+		path = a[0]
+	var ps := PackedScene.new()
+	var e := ps.pack(scene)
+	if e != OK:
+		return _err("Could not pack the scene: " + error_string(e))
+	e = ResourceSaver.save(ps, path)
+	if e != OK:
+		return _err("Could not save: " + error_string(e))
+	scene_path = path
+	dirty = false
+	return _ok()
+
+func _api_select(a):
+	return _ok()
+
+func _api_size(a):
+	size = Vector2i(int(a[0]), int(a[1]))
+	view.size = size
+	if play_view != null:
+		play_view.size = size
+	return _ok()
+
+func _api_cam2(a):
+	cam2 = {"zoom": clampf(float(a[0]), 0.02, 64.0), "ox": float(a[1]), "oy": float(a[2])}
+	_apply_cam2()
+	return _ok()
+
+func _api_cam3(a):
+	cam3s = {"yaw": float(a[0]), "pitch": clampf(float(a[1]), -1.5, 1.5), "dist": clampf(float(a[2]), 0.2, 2000.0), "tx": float(a[3]), "ty": float(a[4]), "tz": float(a[5])}
+	_apply_cam3()
+	return _ok()
+
+func _api_focus(a):
+	var n = _node(a[0])
+	if n is Node3D and cam3 != null:
+		var g: Vector3 = n.global_position
+		cam3s["tx"] = g.x
+		cam3s["ty"] = g.y
+		cam3s["tz"] = g.z
+		_apply_cam3()
+		return _ok({"cam3": cam3s})
+	if n is CanvasItem:
+		var p: Vector2 = n.get_global_transform().origin
+		var z: float = cam2["zoom"]
+		cam2["ox"] = size.x * 0.5 - p.x * z
+		cam2["oy"] = size.y * 0.5 - p.y * z
+		_apply_cam2()
+		return _ok({"cam2": cam2})
+	return _ok()
+
+func _api_info(a):
+	var n = _node(a[0])
+	if n == null:
+		return _ok({"k": ""})
+	if n is CanvasItem:
+		var t: Transform2D = n.get_global_transform_with_canvas()
+		var r := Rect2()
+		if n is Control:
+			r = Rect2(Vector2.ZERO, n.size)
+		elif n.has_method("get_rect"):
+			r = n.get_rect()
+		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control})
+	if n is Node3D and cam3 != null:
+		var o: Vector3 = n.global_position
+		if cam3.is_position_behind(o):
+			return _ok({"k": "3d", "behind": true})
+		var so := cam3.unproject_position(o)
+		var axes := []
+		var units := []
+		for i in 3:
+			var d := Vector3.ZERO
+			d[i] = 1.0
+			var sp := cam3.unproject_position(o + d)
+			axes.append([sp.x, sp.y])
+			units.append((sp - so).length())
+		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units})
+	return _ok({"k": ""})
+
+func _all_nodes() -> Array:
+	var out := []
+	if scene != null:
+		out.append(scene)
+		_desc(scene, out)
+	return out
+
+func _api_pick(a):
+	if scene == null:
+		return {"path": ""}
+	var sx: float = a[0]
+	var sy: float = a[1]
+	var nodes := _all_nodes()
+	if scene is Node3D and cam3 != null:
+		var ro := cam3.project_ray_origin(Vector2(sx, sy))
+		var rd := cam3.project_ray_normal(Vector2(sx, sy))
+		var best := ""
+		var bd := 1e20
+		for n in nodes:
+			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible:
+				continue
+			if n is VisualInstance3D and not (n is Light3D):
+				var inv: Transform3D = n.global_transform.affine_inverse()
+				var hit = n.get_aabb().intersects_ray(inv * ro, inv.basis * rd)
+				if hit != null:
+					var wp: Vector3 = n.global_transform * hit
+					var d := ro.distance_to(wp)
+					if d < bd:
+						bd = d
+						best = _path(n)
+			elif n != scene:
+				if not cam3.is_position_behind(n.global_position):
+					if cam3.unproject_position(n.global_position).distance_to(Vector2(sx, sy)) < 14.0:
+						best = _path(n)
+						bd = 0.0
+		return {"path": best}
+	var inv2: Transform2D = view.canvas_transform.affine_inverse()
+	var p: Vector2 = inv2 * Vector2(sx, sy)
+	var zoom: float = cam2["zoom"]
+	var found := ""
+	for n in nodes:
+		if not (n is CanvasItem) or (n != scene and n.owner != scene):
+			continue
+		if not n.is_visible_in_tree():
+			continue
+		if n is Control:
+			if n.get_global_rect().has_point(p):
+				found = _path(n)
+		elif n is Node2D:
+			var hit2 := false
+			if n.has_method("get_rect"):
+				var local: Vector2 = n.get_global_transform().affine_inverse() * p
+				hit2 = n.get_rect().has_point(local)
+			if not hit2 and n.global_position.distance_to(p) < 14.0 / zoom:
+				hit2 = true
+			if hit2:
+				found = _path(n)
+	return {"path": found}
+
+func _api_xbegin(a):
+	var n = _node(a[0])
+	xnode = n
+	xold = n.get("position") if n != null else null
+	return _ok()
+
+func _api_xend(_a):
+	if xnode != null and xold != null and xnode.get("position") != xold:
+		_record({"k": "prop", "obj": xnode, "name": "position", "old": xold, "new": xnode.get("position")})
+	xnode = null
+	xold = null
+	return _ok()
+
+func _api_move2d(a):
+	var n = _node(a[0])
+	if n == null:
+		return _err("No node")
+	var z: float = cam2["zoom"]
+	if n is Node2D or n is Control:
+		var d := Vector2(a[1], a[2]) / z
+		var par = n.get_parent()
+		if par is CanvasItem:
+			d = par.get_global_transform().affine_inverse().basis_xform(d)
+		n.position += d
+	return _ok()
+
+func _api_move3d(a):
+	var n = _node(a[0])
+	if n is Node3D:
+		var d := Vector3.ZERO
+		d[int(a[1])] = float(a[2])
+		n.global_position += d
+	return _ok()
+
+func _api_groups(a):
+	var n = _node(a[0])
+	if n == null:
+		return {"groups": [], "signals": []}
+	var g := []
+	for x in n.get_groups():
+		if not str(x).begins_with("_"):
+			g.append(str(x))
+	var sigs := []
+	for s in n.get_signal_list():
+		var conns := []
+		for c in n.get_signal_connection_list(s.name):
+			if c.flags & CONNECT_PERSIST:
+				var t = c.callable.get_object()
+				conns.append({"to": _path(t) if t is Node and scene.is_ancestor_of(t) or t == scene else "?", "m": str(c.callable.get_method())})
+		sigs.append({"n": s.name, "c": conns})
+	return {"groups": g, "signals": sigs}
+
+func _api_group_set(a):
+	var n = _node(a[0])
+	if n == null:
+		return _err("No node")
+	if a[2]:
+		n.add_to_group(a[1], true)
+	else:
+		n.remove_from_group(a[1])
+	dirty = true
+	return _ok()
+
+func _api_connect(a):
+	var n = _node(a[0])
+	var t = _node(a[2])
+	if n == null or t == null:
+		return _err("Pick two nodes")
+	var c := Callable(t, a[3])
+	if a[4]:
+		if not n.is_connected(a[1], c):
+			n.connect(a[1], c, CONNECT_PERSIST)
+	elif n.is_connected(a[1], c):
+		n.disconnect(a[1], c)
+	dirty = true
+	return _ok()
+
+func _player(path: String) -> AnimationPlayer:
+	var n = _node(path)
+	return n if n is AnimationPlayer else null
+
+func _api_anims(a):
+	var p := _player(a[0])
+	if p == null:
+		return _err("Not an AnimationPlayer")
+	var out := []
+	for nm in p.get_animation_list():
+		var an: Animation = p.get_animation(nm)
+		var tracks := []
+		for i in an.get_track_count():
+			var keys := []
+			for k in an.track_get_key_count(i):
+				keys.append(an.track_get_key_time(i, k))
+			tracks.append({"p": str(an.track_get_path(i)), "t": an.track_get_type(i), "k": keys})
+		out.append({"n": str(nm), "len": an.length, "loop": an.loop_mode != Animation.LOOP_NONE, "tracks": tracks})
+	return _ok({"anims": out})
+
+func _api_anim_new(a):
+	var p := _player(a[0])
+	if p == null:
+		return _err("Not an AnimationPlayer")
+	var lib: AnimationLibrary = p.get_animation_library("")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		p.add_animation_library("", lib)
+	var an := Animation.new()
+	an.length = float(a[2])
+	lib.add_animation(a[1], an)
+	dirty = true
+	return _ok()
+
+func _api_anim_seek(a):
+	var p := _player(a[0])
+	if p == null:
+		return _err("Not an AnimationPlayer")
+	if p.has_animation(a[1]):
+		p.assigned_animation = a[1]
+		p.seek(float(a[2]), true)
+	return _ok()
+
+func _api_anim_key(a):
+	var p := _player(a[0])
+	var tgt = _node(a[2])
+	if p == null or tgt == null or not p.has_animation(a[1]):
+		return _err("Pick an animation and a node")
+	var an: Animation = p.get_animation(a[1])
+	var np := NodePath(str(p.get_node(p.root_node).get_path_to(tgt)) + ":" + a[3])
+	var ti := an.find_track(np, Animation.TYPE_VALUE)
+	if ti < 0:
+		ti = an.add_track(Animation.TYPE_VALUE)
+		an.track_set_path(ti, np)
+	an.track_insert_key(ti, float(a[4]), tgt.get(a[3]))
+	dirty = true
+	return _ok()
+
+func _api_anim_len(a):
+	var p := _player(a[0])
+	if p == null or not p.has_animation(a[1]):
+		return _err("No animation")
+	var an: Animation = p.get_animation(a[1])
+	an.length = float(a[2])
+	dirty = true
+	return _ok()
+
+func _api_play(a):
+	_api_stop(null)
+	var ps = load(a[0])
+	if ps == null or not (ps is PackedScene):
+		return _err("Could not load " + str(a[0]))
+	play_view = SubViewport.new()
+	play_view.name = "KilnPlay"
+	play_view.size = size
+	play_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	play_view.handle_input_locally = true
+	root.add_child(play_view)
+	play_view.add_child(ps.instantiate())
+	capture = "KilnPlay"
+	return _ok()
+
+func _api_stop(_a):
+	if play_view != null:
+		root.remove_child(play_view)
+		play_view.queue_free()
+		play_view = null
+	capture = "KilnView"
+	return _ok()
+
+func _api_play_tree(_a):
+	if play_view == null or play_view.get_child_count() == 0:
+		return {"tree": null}
+	return {"tree": _rtree(play_view.get_child(0), play_view.get_child(0))}
+
+func _rtree(n: Node, r: Node) -> Dictionary:
+	var d := {"n": str(n.name), "c": n.get_class(), "p": str(r.get_path_to(n)), "k": []}
+	for c in n.get_children():
+		d["k"].append(_rtree(c, r))
+	return d
+
+func _api_play_props(a):
+	if play_view == null or play_view.get_child_count() == 0:
+		return _err("Not playing")
+	var r := play_view.get_child(0)
+	var n = r if a[0] == "." else r.get_node_or_null(a[0])
+	if n == null:
+		return _err("Gone")
+	var out := []
+	for p in n.get_property_list():
+		if (p.usage & PROPERTY_USAGE_EDITOR) and not (p.usage & PROPERTY_USAGE_CATEGORY) and not (p.usage & PROPERTY_USAGE_GROUP):
+			out.append({"n": p.name, "t": p.type, "s": _show(n.get(p.name), p.type)})
+	return _ok({"props": out})
+
+func _api_ping(_a):
+	return _ok({"scene": scene_path, "dirty": dirty})
+
+func _api_setting_get(a):
+	var out := {}
+	for k in a[0]:
+		out[k] = _show(ProjectSettings.get_setting(k, ""), typeof(ProjectSettings.get_setting(k, "")))
+	return {"values": out}
+
+func _api_setting_set(a):
+	var cur = ProjectSettings.get_setting(a[0], "")
+	var v = a[1]
+	if typeof(cur) != TYPE_STRING and typeof(cur) != TYPE_NIL:
+		v = str_to_var(a[1])
+	ProjectSettings.set_setting(a[0], v)
+	var e := ProjectSettings.save()
+	return _ok() if e == OK else _err(error_string(e))
+
+func _api_add_image(a):
+	var parent = _node(a[0])
+	var tex = load(a[1])
+	if parent == null or tex == null or not (tex is Texture2D):
+		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new pictures)")
+	var n: Node
+	if scene is Node3D:
+		n = Sprite3D.new()
+		n.texture = tex
+	elif scene is Control:
+		n = TextureRect.new()
+		n.texture = tex
+	else:
+		n = Sprite2D.new()
+		n.texture = tex
+	n.name = str(a[1]).get_file().get_basename()
+	parent.add_child(n, true)
+	n.owner = scene
+	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(n)})
