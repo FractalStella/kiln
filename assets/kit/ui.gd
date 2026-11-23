@@ -177,10 +177,49 @@ func _toggle_skip() -> void:
 
 
 # ---- dialogue ----------------------------------------------------------------
+var nvl := false
+var _nvl_panel: PanelContainer = null
+var _nvl_label: RichTextLabel = null
+
+
+func set_nvl(on: bool) -> void:
+	nvl = on
+	if not on and _nvl_panel != null:
+		_nvl_panel.visible = false
+
+
+func nvl_clear() -> void:
+	if _nvl_label != null:
+		_nvl_label.text = ""
+
+
+func _nvl_add(who: String, text: String) -> void:
+	if _nvl_panel == null:
+		_nvl_panel = PanelContainer.new()
+		_nvl_panel.name = "NvlPanel"
+		_nvl_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_nvl_label = RichTextLabel.new()
+		_nvl_label.bbcode_enabled = true
+		_nvl_label.scroll_following = true
+		_nvl_panel.add_child(_nvl_label)
+		add_child(_nvl_panel)
+	_nvl_panel.visible = true
+	_nvl_label.text += ("[b]%s[/b]  " % who if who != "" else "") + text + "\n\n"
+
+
 func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
 		backlog.pop_front()
+	if nvl:
+		_nvl_add(who, text)
+		if test_mode:
+			return
+		_box.visible = false
+		_menu.visible = true
+		_waiting = true
+		await _wait_advance()
+		return
 	if test_mode:
 		return
 	_box.visible = true
@@ -270,7 +309,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_advance()
 
 
-func choose(options: Array, prompt: String = "") -> int:
+func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0) -> int:
 	if test_mode:
 		return clampi(test_choice, 0, maxi(0, options.size() - 1))
 	_box.visible = prompt != ""
@@ -292,7 +331,23 @@ func choose(options: Array, prompt: String = "") -> int:
 			first = b
 	if first != null:
 		first.grab_focus()
+	var bar: ProgressBar = null
+	if timeout > 0.0:
+		bar = ProgressBar.new()
+		bar.name = "ChoiceTimer"
+		bar.min_value = 0.0
+		bar.max_value = timeout
+		bar.value = timeout
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 8)
+		_choices.add_child(bar)
+		var pick := clampi(default_index, 0, maxi(0, options.size() - 1))
+		var tw := create_tween()
+		tw.tween_property(bar, "value", 0.0, timeout)
+		tw.finished.connect(func() -> void: choice_made.emit(pick))
 	var index: int = await choice_made
+	if bar != null and is_instance_valid(bar):
+		bar.queue_free()
 	_choices.visible = false
 	for c in _choices.get_children():
 		c.queue_free()

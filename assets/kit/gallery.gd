@@ -9,6 +9,12 @@ signal closed
 @export var columns := 4
 @export var title_text := "Gallery"
 
+
+func _hub_t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
 var _grid: GridContainer
 var _filter: OptionButton
 var _count: Label
@@ -26,7 +32,7 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	var title := Label.new()
-	title.text = title_text
+	title.text = _hub_t(title_text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	_count = Label.new()
@@ -73,7 +79,7 @@ func refresh() -> void:
 		var open: bool = hub.is_unlocked(id)
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(200, 130)
-		b.text = str(m.get("title", id)) if open else "???"
+		b.text = _hub_t(str(m.get("title", id))) if open else "???"
 		b.disabled = not open
 		var thumb := str(m.get("thumb", ""))
 		if open and thumb != "" and ResourceLoader.exists(thumb):

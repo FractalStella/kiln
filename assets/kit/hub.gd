@@ -49,8 +49,13 @@ func character(id: String) -> Dictionary:
 	return cast.get(id, {})
 
 
+func tr_text(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
 func character_name(id: String) -> String:
-	return str(character(id).get("name", id))
+	return tr_text(str(character(id).get("name", id)))
 
 
 func portrait(id: String, expression: String = "default") -> Texture2D:

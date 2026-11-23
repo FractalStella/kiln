@@ -277,4 +277,52 @@ func _ready() -> void:
 	sb.pressed.emit()
 	ok("slot screen saves into the slot", S.has_slot(2))
 	S.delete_slot(2)
+	# --- R16: i18n depth
+	var LX = get_node("/root/KilnI18n")
+	ok("plural rules en/fr/ja", LX.plural_category("en", 1) == "one" and LX.plural_category("en", 2) == "other" and LX.plural_category("fr", 0) == "one" and LX.plural_category("ja", 5) == "other")
+	ok("plural rules ru/pl/ar", LX.plural_category("ru", 1) == "one" and LX.plural_category("ru", 3) == "few" and LX.plural_category("ru", 5) == "many" and LX.plural_category("ru", 11) == "many" and LX.plural_category("ru", 21) == "one" and LX.plural_category("pl", 22) == "few" and LX.plural_category("ar", 0) == "zero" and LX.plural_category("ar", 7) == "few")
+	LX.language = "en"
+	ok("tn picks singular/plural in the original", LX.tn("%d coin", "%d coins", 1) == "1 coin" and LX.tn("%d coin", "%d coins", 3) == "3 coins")
+	LX.tables["ru"] = {LX.key_of("%d coin") + "#one": "%d монета", LX.key_of("%d coin") + "#few": "%d монеты", LX.key_of("%d coin") + "#many": "%d монет"}
+	LX.language = "ru"
+	ok("tn uses per-category translations", LX.tn("%d coin", "%d coins", 1) == "1 монета" and LX.tn("%d coin", "%d coins", 3) == "3 монеты" and LX.tn("%d coin", "%d coins", 5) == "5 монет")
+	LX.enable_pseudo = true
+	ok("pseudo language is offered", LX.available().has("pseudo"))
+	LX.language = "pseudo"
+	var ps: String = LX.t("Hello [b]you[/b]")
+	ok("pseudo stretches, accents and keeps tags", ps.begins_with("[Hé") and ps.contains("[b]") and ps.contains("[/b]") and ps.length() > "Hello [b]you[/b]".length())
+	ok("rtl languages are detected", LX.is_rtl("ar") and LX.is_rtl("he-IL") and not LX.is_rtl("en"))
+	var probe := Control.new()
+	add_child(probe)
+	LX.set_language("ar")
+	ok("rtl sets the window direction", probe.is_layout_rtl())
+	LX.set_language("en")
+	ok("ltr restores the direction", not probe.is_layout_rtl())
+	LX.enable_pseudo = false
+	# --- R16: NVL, choice timer, video background
+	U.test_mode = false
+	U.set_nvl(true)
+	U.say("Mira", "First line")
+	await get_tree().process_frame
+	U.advanced.emit()
+	U.say("", "Second line")
+	await get_tree().process_frame
+	var nl: RichTextLabel = U.find_child("NvlPanel", true, false).get_child(0)
+	ok("nvl keeps lines on one page", nl.text.contains("First line") and nl.text.contains("Second line"))
+	U.advanced.emit()
+	U.nvl_clear()
+	ok("nvl clear empties the page", nl.text == "")
+	U.set_nvl(false)
+	var picked := [-1]
+	(func() -> void: picked[0] = await U.choose(["A", "B"], "Pick", 0.3, 1)).call()
+	await get_tree().create_timer(0.15).timeout
+	ok("choice timer bar shows", U.find_child("ChoiceTimer", true, false) != null)
+	await get_tree().create_timer(0.4).timeout
+	ok("choice timer picks the default on timeout", picked[0] == 1)
+	U.test_mode = true
+	var VN = get_node("/root/KilnVN")
+	await VN.set_background("res://bgvideo.ogv", 0.0)
+	ok("video background plays", VN._bg_video != null and VN._bg_video.visible and VN._bg_video.stream != null)
+	await VN.set_background("", 0.0)
+	ok("image background stops the video", not VN._bg_video.visible)
 	print("KITTEST DONE fails=", fails)

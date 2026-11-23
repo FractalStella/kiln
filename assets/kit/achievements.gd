@@ -52,6 +52,11 @@ func percent() -> float:
 	return float(done_ids().size()) / float(list.size()) if list.size() > 0 else 0.0
 
 
+func _tr(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
 func grant(id: String) -> bool:
 	var s := _save()
 	if s == null or is_done(id):
@@ -62,7 +67,7 @@ func grant(id: String) -> bool:
 	if ui != null and not ui.test_mode:
 		for a in list:
 			if a["id"] == id:
-				ui.toast("Achievement: %s" % a.get("name", id), 3.0)
+				ui.toast("%s: %s" % [_tr("Achievement"), _tr(str(a.get("name", id)))], 3.0)
 	return true
 
 

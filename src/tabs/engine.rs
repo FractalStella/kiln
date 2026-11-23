@@ -6,6 +6,7 @@ mod dbg;
 pub mod host;
 mod hub;
 mod icons;
+mod store;
 mod export;
 mod pad;
 mod projset;

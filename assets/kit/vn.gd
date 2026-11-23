@@ -16,6 +16,7 @@ var voice_path := ""
 
 var _layer: CanvasLayer
 var _bg: TextureRect
+var _bg_video: VideoStreamPlayer
 var _stage: Control
 var _nodes := {}
 var _voice: AudioStreamPlayer
@@ -89,6 +90,13 @@ func set_background(path: String, fade_time: float = 0.4) -> void:
 	bg_path = path
 	if _bg == null:
 		return
+	if path.get_extension().to_lower() in ["ogv", "webm"]:
+		_play_bg_video(path)
+		stage_changed.emit()
+		return
+	if _bg_video != null:
+		_bg_video.stop()
+		_bg_video.visible = false
 	var tex: Texture2D = load(path) if path != "" and ResourceLoader.exists(path) else null
 	if fade_time > 0.0 and not _fast() and tex != null:
 		var tw := create_tween()
@@ -102,6 +110,24 @@ func set_background(path: String, fade_time: float = 0.4) -> void:
 		_bg.texture = tex
 		_bg.modulate.a = 1.0
 	stage_changed.emit()
+
+
+func _play_bg_video(path: String) -> void:
+	if _bg_video == null:
+		_bg_video = VideoStreamPlayer.new()
+		_bg_video.name = "BgVideo"
+		_bg_video.expand = true
+		_bg_video.loop = true
+		_bg_video.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_bg_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bg.get_parent().add_child(_bg_video)
+		_bg.get_parent().move_child(_bg_video, _bg.get_index() + 1)
+	var vs = load(path)
+	if vs is VideoStream:
+		_bg_video.stream = vs
+		_bg_video.visible = true
+		_bg.modulate.a = 0.0
+		_bg_video.play()
 
 
 func _slot_x(pos: String) -> float:
@@ -209,6 +235,14 @@ func run_command(c: Dictionary) -> bool:
 			set_voice(str(c.get("path", "")))
 		"clear_stage":
 			clear_stage()
+		"nvl":
+			var ui := get_node_or_null("/root/KilnUI")
+			if ui != null:
+				ui.set_nvl(bool(c.get("on", true)))
+		"nvl_clear":
+			var ui2 := get_node_or_null("/root/KilnUI")
+			if ui2 != null:
+				ui2.nvl_clear()
 		_:
 			return false
 	return true

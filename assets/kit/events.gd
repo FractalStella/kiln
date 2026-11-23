@@ -192,7 +192,7 @@ func _exec(cmds: Array) -> int:
 						shown.append(o)
 				var pick := 0
 				if ui != null:
-					pick = await ui.choose(labels, str(c.get("prompt", "")))
+					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), int(c.get("default", 0)))
 				if pick >= 0 and pick < shown.size():
 					code = await _exec(shown[pick].get("commands", []))
 			"set_switch":

@@ -80,6 +80,53 @@ func logout() -> void:
 	user = ""
 
 
+# ---- account, leaderboards, friends -------------------------------------------------
+func change_password(old_password: String, new_password: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/password", {"old": old_password, "new": new_password})
+	return r["code"] == 200
+
+
+## Keeps your best score per board. mode "high" (default) or "low" (times). Returns {best, rank, improved} or {}.
+func submit_score(board: String, score: float, mode: String = "high") -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/scores/" + board, {"score": score, "mode": mode})
+	return r["json"] if r["code"] == 200 and r["json"] is Dictionary else {}
+
+
+func top_scores(board: String, limit: int = 10, mode: String = "high") -> Array:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/scores/%s?limit=%d&mode=%s" % [board, limit, mode])
+	return r["json"]["top"] if r["code"] == 200 and r["json"] is Dictionary else []
+
+
+func add_friend(name: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/friends", {"name": name})
+	return r["code"] == 200
+
+
+## [{name, mutual}]; mutual means they added you back.
+func friends() -> Array:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/friends")
+	return r["json"] if r["code"] == 200 and r["json"] is Array else []
+
+
+func remove_friend(name: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_DELETE, "/api/friends/" + name)
+	return r["code"] == 200
+
+
+## Everything the server keeps about you (for a "download my data" button).
+func export_my_data() -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_GET, "/api/export")
+	return r["json"] if r["code"] == 200 and r["json"] is Dictionary else {}
+
+
+func delete_account(password: String) -> bool:
+	var r := await _request(HTTPClient.METHOD_POST, "/api/delete-account", {"pass": password})
+	if r["code"] == 200:
+		logout()
+		return true
+	return false
+
+
 # ---- cloud saves -----------------------------------------------------------------
 func list_saves() -> Array:
 	var r := await _request(HTTPClient.METHOD_GET, "/api/saves")
