@@ -102,10 +102,11 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Kits: `censor` and `scene_player` register no autoload (classes used by other kits); kit_test runs on the desktop host only
 
 ## Roadmap steps not started
-- [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
-- [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting
-- [ ] Platforms for games: Web (templates + C# n/a), Windows/Linux/Mac, Android pipelines driven from Kiln
-- [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
+Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
+- [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2 (R17)
+- [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting (R17)
+- [ ] Platforms for games: Web (templates), Windows/Linux/Mac, Android pipelines driven from Kiln (R13)
+- [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host (R17)
 
 ## Done (move finished items here with a date)
 - [x] 2026-11-23 R7 core: KilnVN, KilnI18n, KilnCensor, KilnScenePlayer, KilnGacha, KilnOnline kits (53 in-engine checks + online client against the real server), Kiln server (--serve: accounts, cloud saves, rooms), Hub tabs Gacha/Online/Text, Fire ship step (zip, itch, Steam files, patch, changelog, per-language, history)

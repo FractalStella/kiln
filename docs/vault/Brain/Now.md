@@ -6,4 +6,4 @@ Branch `engine` has R2 + R3 + R4 + R5 + R6 + R7 (pushed after each R; not merged
 Open items: see [[Gaps]] (user wants full coverage; keep it current). Nothing in the Engine tab, Pose Look tab or Model Sculpt tool has been hand-tested with a real mouse/keyboard yet.
 Rule from the user: push after every R. If a window must open for tests use DP-2 (1920px), see [[Gotchas]].
 
-Next: R8+ roadmap for every leftover in [[Gaps]] (user wants 100% coverage), then merge `engine` to master and release.
+R7 done (pushed). Roadmap 2 (R8–R17) in [[Engine]] covers every Gaps item; next is R8 (test rig + stability). Then merge `engine` to master and release at R17.
