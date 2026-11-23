@@ -9,3 +9,5 @@
 - Earlier · Native Rust (eframe/egui + wgpu), not Godot, for the tools; web Kiln removed. Why: browser too slow for heavy canvases; user asked for "a proper language".
 - Earlier · Warm forge look stays; a grey restyle was rejected.
 - Earlier · Adult-game workflow: build neutral, generic tools.
+
+- 2026-11-23 (evening, owner): the Engine is a general-purpose, blank-by-default engine like Godot and Unity. Genre templates, pre-built systems and the Cast/Moments/Flow/Ledger workflow are not the product; they stay only as optional packages. Rejected: genre templates on the start page, a story-pipeline home page, calling the module Godot-in-Kiln. Why: owner wants to build anything and called the premade-systems approach RPG Maker style. See [[Instructions]].

@@ -38,6 +38,8 @@ pub struct Extras {
     pub prefs_hash: u64,
     pub prefs_at: Instant,
     pub start_open: bool,
+    pub content_at: Instant,
+    pub content_on: bool,
     pub wizard: start::Wizard,
 }
 
@@ -80,6 +82,8 @@ impl Default for Extras {
             prefs_hash: 0,
             prefs_at: Instant::now(),
             start_open: true,
+            content_at: Instant::now() - Duration::from_secs(60),
+            content_on: false,
             wizard: start::Wizard::default(),
         }
     }

@@ -281,7 +281,7 @@ impl Tab for Engine {
     fn title(&self) -> &'static str { "Engine" }
     fn commands(&self) -> Vec<(String, String)> { stage_cmds::list() }
     fn run_command(&mut self, id: &str) { self.xf.cmds.push(id.to_string()); }
-    fn help(&self) -> &'static str { "Make your game: start or open one, shape it with Cast, Moments, Flow, Ledger and Fire, build scenes on the Stage and play it on the Anvil." }
+    fn help(&self) -> &'static str { "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         #[cfg(test)] if self.boot { self.boot = false; self.boot_for_shot(&ctx); }
@@ -307,7 +307,7 @@ impl Tab for Engine {
             if !self.status.is_empty() && !(running && ready) { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
             if let Some(s) = &self.scene { ui.label(egui::RichText::new(format!("{}{}", s.path.trim_start_matches("res://"), if s.dirty { " •" } else { "" })).color(theme::BONE3)); }
         }, |ui| {
-            if !on_start { if ui.add(egui::Button::new(egui::RichText::new("Fire").color(theme::EMBER_HI))).on_hover_text("Build for a store or tier. The bar shows how much changed since the last Fire.").clicked() { go_fire = true; } forge::gauge(ui, heat_level, 70.0); }
+            if !on_start { if ui.add(egui::Button::new(egui::RichText::new("Build").color(theme::EMBER_HI))).on_hover_text("Export the game. The bar shows how much changed since the last build.").clicked() { go_fire = true; } forge::gauge(ui, heat_level, 70.0); }
             if running && !on_start { ui.add_enabled_ui(ready, |ui| { if playing { if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() { stop_play = true; } if theme::quiet_button(ui, if paused_now { "Resume" } else { "Pause" }, "Freeze the game  F7").clicked() { want_pause = true; } if theme::quiet_button(ui, "Step", "Run one frame  F8").clicked() { want_step = true; } } else { if theme::primary_button(ui, "", "Play", "Run the project's main scene (F5)").clicked() { play_main = true; } if theme::quiet_button(ui, "Play scene", "Run the open scene (F6)").clicked() { play_scene = true; } } }); if theme::quiet_button(ui, "Restart", "Restart the engine (reloads every script and autoload)").clicked() { want_stop = true; } }
             else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
             if ui.selectable_label(self.show_bottom, "Panels").on_hover_text("Output, Animation and Debugger").clicked() { self.show_bottom = !self.show_bottom; }
@@ -333,7 +333,8 @@ impl Tab for Engine {
         if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
         if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
         if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
-        if let Some(st) = forge::rail(ui, self.xf.station, &self.xf.heat, self.playing) { self.xf.station = st; if st == forge::Station::Stage { self.center = 0; } if st == forge::Station::Code && self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
+        let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
+        if let Some(st) = forge::rail(ui, self.xf.station, &self.xf.heat, self.playing, content_on) { self.xf.station = st; if st == forge::Station::Stage { self.center = 0; } if st == forge::Station::Code && self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
         match self.xf.station {

@@ -21,80 +21,6 @@ impl Default for Wizard {
     }
 }
 
-pub const WAY: [(Station, &str); 6] = [
-    (Station::Cast, "Your characters: portraits, outfits, voices and numbers"),
-    (Station::Moments, "The pieces of content: a picture, a scene, a cutscene"),
-    (Station::Flow, "How the story moves from one thing to the next"),
-    (Station::Ledger, "Kiln keeps track of what the player can unlock"),
-    (Station::Fire, "One press builds your game for each store"),
-    (Station::Anvil, "Play it live while you keep working"),
-];
-
-pub struct Step {
-    pub station: Station,
-    pub title: String,
-    pub detail: String,
-}
-
-pub fn next_step(cast: usize, moments: usize, events: usize, lit: usize, crucibles: usize) -> Step {
-    let make = |station: Station, title: &str, detail: &str| Step { station, title: title.to_string(), detail: detail.to_string() };
-    if cast == 0 {
-        make(Station::Cast, "Add your first character", "Characters are cards. Everything else in the game points at them.")
-    } else if moments == 0 {
-        make(Station::Moments, "Make your first moment", "A moment is one piece of content: a scene, a picture to unlock, a cutscene.")
-    } else if events == 0 {
-        make(Station::Flow, "Write the flow", "Link your moments with events so the story moves.")
-    } else if lit < moments {
-        make(Station::Ledger, "Some moments can never be unlocked", "Open the Ledger to see which ones and what unlocks them.")
-    } else if crucibles == 0 {
-        make(Station::Fire, "Set up your first build", "A crucible is a build for one store or one audience.")
-    } else {
-        make(Station::Anvil, "Play it", "Light the Anvil and try your game. Changes show up while it runs.")
-    }
-}
-
-pub fn way_progress(cast: usize, moments: usize, events: usize, lit: usize, crucibles: usize) -> [bool; 6] {
-    [cast > 0, moments > 0, events > 0, moments > 0 && lit >= moments, crucibles > 0, false]
-}
-
-pub fn next_step_card(ui: &mut egui::Ui, step: &Step, done: [bool; 6]) -> Option<Station> {
-    let mut go: Option<Station> = None;
-    egui::Frame::new().fill(theme::INK2).corner_radius(12.0).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.label(RichText::new("What to do next").size(11.5).color(theme::BONE3));
-                ui.label(RichText::new(&step.title).size(20.0).strong().color(theme::BONE));
-                ui.label(RichText::new(&step.detail).size(12.5).color(theme::BONE2));
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::primary_button(ui, "", "Go", "Open it").clicked() {
-                    go = Some(step.station);
-                }
-            });
-        });
-        ui.add_space(10.0);
-        ui.horizontal_wrapped(|ui| {
-            for (index, (station, _)) in WAY.iter().enumerate() {
-                let name: &str = forge::STATIONS.iter().find(|entry| entry.0 == *station).map(|entry| entry.1).unwrap_or("");
-                let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(112.0, 28.0), egui::Sense::click());
-                let painter: egui::Painter = ui.painter().clone();
-                painter.rect_filled(rect, 14.0, if response.hovered() { theme::INK3 } else { theme::INK1 });
-                painter.rect_stroke(rect, 14.0, Stroke::new(1.0, if done[index] { theme::EMBER_DIM } else { theme::INK3 }), StrokeKind::Inside);
-                forge::glyph(&painter, rect.left_center() + vec2(16.0, 0.0), *station, if done[index] { theme::EMBER_HI } else { theme::BONE3 });
-                painter.text(rect.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, name, FontId::proportional(12.0), if done[index] { theme::BONE } else { theme::BONE2 });
-                if done[index] {
-                    painter.circle_filled(rect.right_center() + vec2(-12.0, 0.0), 3.5, theme::EMBER);
-                }
-                if response.on_hover_text(WAY[index].1).clicked() {
-                    go = Some(*station);
-                }
-            }
-        });
-    });
-    go
-}
-
 impl Engine {
     pub(super) fn open_game(&mut self, path: PathBuf) {
         if !self.projects.contains(&path) {
@@ -142,7 +68,7 @@ impl Engine {
         let mut open: bool = true;
         let mut want_folder: bool = false;
         let index: usize = self.xf.x.wizard.template.min(TEMPLATES.len() - 1);
-        egui::Window::new("Start a new game").open(&mut open).collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(520.0).show(ctx, |ui| {
+        egui::Window::new("New project").open(&mut open).collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(520.0).show(ctx, |ui| {
             let template: &newgame::Template = &TEMPLATES[index];
             ui.label(RichText::new(template.title).size(18.0).strong().color(theme::BONE));
             ui.label(RichText::new(template.blurb).color(theme::BONE2));
@@ -169,7 +95,7 @@ impl Engine {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if theme::primary_button(ui, "", "Make the game", "Create the folder and open it").clicked() {
+                if theme::primary_button(ui, "", "Create the project", "Create the folder and open it").clicked() {
                     match newgame::create(Path::new(&self.xf.x.wizard.folder), &self.xf.x.wizard.name, template, self.xf.x.wizard.git) {
                         Ok(path) => created = Some(path),
                         Err(error) => self.xf.x.wizard.error = error,
@@ -206,27 +132,11 @@ impl Engine {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(RichText::new("Kiln Engine").size(32.0).strong().color(theme::BONE));
-                ui.label(RichText::new("Make games from characters, moments and stories. Kiln builds the machinery around them.").size(14.0).color(theme::BONE2));
-                ui.add_space(16.0);
-                ui.label(RichText::new("How it works").size(13.0).strong().color(theme::EMBER_HI));
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
-                    for (index, (station, line)) in WAY.iter().enumerate() {
-                        let name: &str = forge::STATIONS.iter().find(|entry| entry.0 == *station).map(|entry| entry.1).unwrap_or("");
-                        let (rect, _): (Rect, egui::Response) = ui.allocate_exact_size(vec2(190.0, 92.0), egui::Sense::hover());
-                        let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 10.0, theme::INK2);
-                        painter.rect_stroke(rect, 10.0, Stroke::new(1.0, theme::INK3), StrokeKind::Inside);
-                        forge::glyph(&painter, rect.left_top() + vec2(26.0, 26.0), *station, theme::EMBER_HI);
-                        painter.text(rect.left_top() + vec2(48.0, 26.0), Align2::LEFT_CENTER, format!("{}  {}", index + 1, name), FontId::proportional(14.0), theme::BONE);
-                        let galley = painter.layout(line.to_string(), FontId::proportional(11.5), theme::BONE3, rect.width() - 24.0);
-                        painter.galley(rect.left_top() + vec2(14.0, 46.0), galley, theme::BONE3);
-                    }
-                });
+                ui.label(RichText::new("A game engine for 2D and 3D. Start from nothing and build anything.").size(14.0).color(theme::BONE2));
+                ui.add_space(22.0);
                 ui.add_space(22.0);
                 ui.columns(2, |columns| {
-                    columns[0].label(RichText::new("Start a new game").size(16.0).strong().color(theme::BONE));
+                    columns[0].label(RichText::new("New project").size(16.0).strong().color(theme::BONE));
                     columns[0].add_space(6.0);
                     for index in 0..TEMPLATES.len() {
                         if Self::template_card(&mut columns[0], index) {
@@ -235,19 +145,19 @@ impl Engine {
                         columns[0].add_space(6.0);
                     }
                     columns[1].horizontal(|ui| {
-                        ui.label(RichText::new("Your games").size(16.0).strong().color(theme::BONE));
+                        ui.label(RichText::new("Projects").size(16.0).strong().color(theme::BONE));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if theme::quiet_button(ui, "Refresh", "Look for games again").clicked() {
+                            if theme::quiet_button(ui, "Refresh", "Look for projects again").clicked() {
                                 want_refresh = true;
                             }
-                            if theme::quiet_button(ui, "Open a folder...", "Open a game that lives somewhere else").clicked() {
+                            if theme::quiet_button(ui, "Open a folder...", "Open a project that lives somewhere else").clicked() {
                                 want_pick = true;
                             }
                         });
                     });
                     columns[1].add_space(6.0);
                     if games.is_empty() {
-                        columns[1].label(RichText::new("No games yet. Start one on the left.").color(theme::BONE3));
+                        columns[1].label(RichText::new("No projects yet. Start one on the left.").color(theme::BONE3));
                     }
                     for (path, modified) in &games {
                         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -293,35 +203,6 @@ impl Engine {
         }
         if let Some(path) = open_path {
             self.open_game(path);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_next_step_follows_the_workflow() {
-        assert!(next_step(0, 0, 0, 0, 0).station == Station::Cast);
-        assert!(next_step(2, 0, 0, 0, 0).station == Station::Moments);
-        assert!(next_step(2, 3, 0, 0, 0).station == Station::Flow);
-        assert!(next_step(2, 3, 4, 1, 0).station == Station::Ledger);
-        assert!(next_step(2, 3, 4, 3, 0).station == Station::Fire);
-        assert!(next_step(2, 3, 4, 3, 1).station == Station::Anvil);
-    }
-
-    #[test]
-    fn progress_marks_what_is_done() {
-        assert_eq!(way_progress(0, 0, 0, 0, 0), [false; 6]);
-        assert_eq!(way_progress(1, 2, 1, 2, 1), [true, true, true, true, true, false]);
-        assert_eq!(way_progress(1, 2, 1, 1, 0), [true, true, true, false, false, false]);
-    }
-
-    #[test]
-    fn the_way_covers_each_station_once() {
-        for (index, (station, _)) in WAY.iter().enumerate() {
-            assert!(WAY.iter().skip(index + 1).all(|other| other.0 != *station));
         }
     }
 }

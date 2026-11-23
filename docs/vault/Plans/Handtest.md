@@ -70,9 +70,10 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Play, then Pause (F7), Step (F8), Resume; View > Statistics shows fps and memory
 - [ ] Ctrl+K: type `Stage` to see the Stage commands; Fire button and the bar next to Play
 
-## Start page and new games (2026-11-23)
-- [ ] Engine tab opens on the start page; your games are listed; click one to open it (Forge home shows "What to do next")
-- [ ] Start a new game: pick a template, name it, Choose... a folder, Make the game; it opens on the Forge with starter content; Stage opens its scene; Play shows the intro
+## Start page and new projects (2026-11-23, redone for a general engine)
+- [ ] Engine tab opens on the start page; your projects are listed; click one to open it (Home shows scenes, recent scenes and what changed)
+- [ ] New project: pick 2D, 3D or Empty, name it, Choose... a folder, Create the project; it opens on Home with one scene and nothing installed; Stage opens it; Play runs it
+- [ ] Project > Packages: add one (for example the Content package) and watch Cast, Moments, Flow and Ledger appear on the rail; remove it and they leave
 - [ ] Open a folder... for a game that lives elsewhere; "Switch game" on the Forge and the game button in the top bar return to the start page
 
 ## Batch 3 (2026-11-23, late)

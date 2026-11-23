@@ -195,10 +195,13 @@ impl Engine {
 
     pub(super) fn library_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
+        let content: bool = self.content_installed();
+        if (!content && matches!(self.xf.lib_tab, 6 | 7)) || self.xf.lib_tab == 8 { self.xf.lib_tab = 0; }
         let mut query: String = self.xf.lib_q.clone();
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find: name, *.png, folder/...").desired_width(190.0));
             for (index, (name, tip)) in CHIPS.iter().enumerate() {
+                if (matches!(index, 6 | 7) && !content) || index == 8 { continue; }
                 if ui.selectable_label(self.xf.lib_tab as usize == index, *name).on_hover_text(*tip).clicked() {
                     self.xf.lib_tab = index as u8;
                 }

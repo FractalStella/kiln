@@ -1,5 +1,7 @@
 # Engine: Kiln as a full game engine (2026-11-23)
 
+> **Superseded in part (2026-11-23 evening):** the owner wants a general-purpose engine, an alternative to Godot and Unity, blank by default. The Cast, Moments, Flow, Ledger, Fire, Anvil workflow below is no longer the core product; those features are optional packages. See [[Instructions]] "The point". The route (D, Godot inside, own panels, own language) and the feature checklist still stand.
+
 Status: user wants a general-purpose engine (Godot/Unity breadth), genre tools as extras. That rules C out as the main path. New recommendation: **D · Kiln with Godot inside (LibGodot)**, awaiting confirmation.
 
 ## What the user wants

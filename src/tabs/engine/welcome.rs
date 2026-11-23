@@ -4,7 +4,7 @@ use super::*;
 use eframe::egui::{vec2, Align2, FontId, Rect, RichText, Stroke, StrokeKind};
 
 impl Engine {
-    fn recent_scenes(&self) -> Vec<PathBuf> {
+    pub(super) fn recent_scenes(&self) -> Vec<PathBuf> {
         let mut found: Vec<(std::time::SystemTime, PathBuf)> = self
             .files
             .iter()
@@ -53,7 +53,7 @@ impl Engine {
             }
             ui.add_space(20.0);
             ui.label(RichText::new("Good to know").strong().color(theme::EMBER_HI));
-            for tip in ["Hold the right mouse button in a 3D scene to look around and fly with W A S D.", "Drag a picture or a Cast card from the Library into the view to place it.", "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window."] {
+            for tip in ["Hold the right mouse button in a 3D scene to look around and fly with W A S D.", "Drag a picture, a model or a scene from the Library into the view to place it.", "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window."] {
                 ui.label(RichText::new(tip).size(12.0).color(theme::BONE2));
             }
         });
