@@ -8,6 +8,7 @@ Keep notes short and current: when you change a module, update its note in the s
 - [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
+- [[Instructions]] — current work plan for the Stage (W0 to W8) · [[EngineAudit]] — why it reads as Godot, Unity/Godot parity list
 - [[Gaps]] — EVERYTHING not done yet (full-coverage tracker): update it whenever something is skipped or finished
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist

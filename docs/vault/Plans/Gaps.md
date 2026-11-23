@@ -106,6 +106,16 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Store builds: store art checks (Steam capsule/hero/logo and itch cover sizes), build history viewer, Upload to Steam via steamcmd (never run against Steam). Left: code signing, notarisation, installers, DRM
 - [ ] Kits: `censor` and `scene_player` register no autoload (classes used by other kits); kit_test runs on the desktop host only
 
+## Audit 2026-11-23: found missing ([[EngineAudit]], all closed by packages in [[Instructions]])
+- [ ] W1 Viewport habits: RMB-held freelook + WASD fly, Alt+LMB orbit, MMB pan, Q/W/E/R/T tool keys (1-4 remap must be reverted), ortho toggle + view cube + numpad views, shading modes, 3D floor grid + 2D grid/rulers/guides, 3D selection outline, vertex snap, drop to floor, camera bookmarks, camera latency measurement and idle repaint (currently a constant 16 ms repaint)
+- [ ] W2 Stage chrome: Library redesign (full height, thumbnails, grid, preview, type chips), New scene button + Ctrl+N, Create menu with primitives, floating cards + workspaces + maximise panel, Stage actions in the Ctrl+K palette, undo history, reset to default per property, leftover Godot words in UI text
+- [ ] W3 Parts catalog (Kinds table), per-Kind Traits cards, Kiln icon set replacing the Godot atlas, tree rows without class names, lock/solo, multi-select inspector edit
+- [ ] W4 Cast/Moments/Maps as Library shelves with drag into scenes, heat on tree/Library/Traits rows, Fire gauge in the Stage header
+- [ ] W5 Scene view + Game view, pause/step/frame advance, resolution picker, stats overlay, play in window, live edit of the running scene, console filters
+- [ ] W6 Editors by daily use: dope sheet + curves + record mode, collision/polygon editing, terrains, material editor, anchors/containers, state machines (see R11 lines above)
+- [ ] W7 Editor settings, shortcut editor, themes, docs browser, welcome hub
+- [ ] Stage feedback items from the handoff: unverified WASD fly + 2D layer of 3D scenes (`fly`, `view_mode`), unstarted Library/New scene/cards work (`Xf.lib_tab`, `lib_q`, `new_menu` are unused fields)
+
 ## Roadmap steps not started
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
 - [x] 2026-11-23 Editions: Cargo feature `studio` (no engine, 28 MB vs 43 MB; `./install.sh --studio`, `tools/package.sh studio`), project format 2 (manifest.json, older files load, newer ones warn). Left: Studio users cannot yet download the engine as an add-on from inside Kiln

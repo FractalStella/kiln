@@ -13,3 +13,5 @@ Level Quake pass 2026-11-23 (rooms solid + join, tutorial lesson "Su nivel estil
 R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in a row at the user's request.
 
 **2026-11-23 HANDOFF:** continue from [[Handoff]] (Plans/Handoff.md). Stage UX overhaul in progress and the last edit is unverified.
+
+**2026-11-23 AUDIT (laptop):** the owner says the Stage is "just Godot re-skinned" and wants a whole new engine feel plus every Unity/Godot habit (WASD etc.). Audit in [[EngineAudit]], work plan in [[Instructions]] (W0 build and prove, W1 viewport habits, W2 chrome, W3 Parts catalog + Traits cards, W4 Cast/Moments/heat inside the Stage, W5 play loop, W6 editors, W7 settings, W8 gaps). Nothing built on the laptop yet: no Rust, no engine binary.

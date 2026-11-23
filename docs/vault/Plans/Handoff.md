@@ -1,5 +1,7 @@
 # Handoff (2026-11-23, written mid-R10..R17 pass; read this first on the other machine)
 
+**Update 2026-11-23 (laptop audit):** read [[EngineAudit]] and [[Instructions]] before continuing. They replace section C below ("Still TO DO") with a full plan (W0 to W8). Section B's unverified Stage edit is also wrong on key bindings: tools go back to Q/W/E/R and WASD flies only while the right mouse button is held (decision D1). Sections A, the standing orders and the verify commands below still apply.
+
 Branch: `engine` (never merged to master; release NOT done, needs the user's go). Start: docs/vault/Brain/Now.md, Plans/Engine.md ("Roadmap 2"), Plans/UX.md, Plans/Gaps.md (truth list: ~44 open, 35 partial), Plans/Handtest.md, Plans/Release.md.
 
 ## User's standing orders (emphatic, latest first)
