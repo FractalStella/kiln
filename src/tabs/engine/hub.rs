@@ -1,0 +1,345 @@
+use super::*;
+use eframe::egui::{Color32, RichText};
+
+pub(super) struct KitFile { pub kit: &'static str, pub name: &'static str, pub text: &'static str }
+pub(super) const KIT_FILES: &[KitFile] = &[
+    KitFile { kit: "save", name: "save.gd", text: include_str!("../../../assets/kit/save.gd") },
+    KitFile { kit: "ui", name: "ui.gd", text: include_str!("../../../assets/kit/ui.gd") },
+    KitFile { kit: "events", name: "events.gd", text: include_str!("../../../assets/kit/events.gd") },
+    KitFile { kit: "events", name: "event_node.gd", text: include_str!("../../../assets/kit/event_node.gd") },
+    KitFile { kit: "maps", name: "maps.gd", text: include_str!("../../../assets/kit/maps.gd") },
+    KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../assets/kit/player.gd") },
+    KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../assets/kit/warp.gd") },
+    KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../assets/kit/spawn.gd") },
+    KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../assets/kit/hub.gd") },
+    KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../assets/kit/gallery.gd") },
+];
+const KIT_README: &str = include_str!("../../../assets/kit/README.md");
+pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
+    ("save", "Saves and settings", "Save slots with thumbnails, autosave, version migrations, settings, and the shared state (switches, variables, items).", &[], Some(("KilnSave", "save.gd"))),
+    ("ui", "Dialogue UI", "Text box with typewriter, names, portraits, choices, backlog, auto and skip, fades, shake.", &["save"], Some(("KilnUI", "ui.gd"))),
+    ("events", "Events", "RPG-style event command lists (text, choices, conditions, loops, warps, sounds) plus the KilnEvent node. Works for visual novels too and can run Story (.kdlg) dialogues.", &["save", "ui"], Some(("KilnEvents", "events.gd"))),
+    ("maps", "Maps and collisions", "Map changes with fade, spawn points, a top-down player, warps, camera limits. Uses the TileMapLayer scenes from the Tiles module.", &["save", "ui", "events"], Some(("KilnMaps", "maps.gd"))),
+    ("hub", "Cast, moments and ledger", "Characters, CGs and scenes as data, the unlock ledger, a gallery, content filters and censor variants.", &["save"], Some(("KilnHub", "hub.gd"))),
+];
+
+pub(super) fn kit_dir(project: &Path) -> PathBuf { project.join("addons").join("kiln_kit") }
+
+pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
+    let mut out = sel.clone(); let mut changed = true;
+    while changed { changed = false; for (id, _, _, deps, _) in KITS { if out.contains(id) { for d in *deps { if let Some((k, ..)) = KITS.iter().find(|x| x.0 == *d) { if out.insert(k) { changed = true; } } } } } }
+    out
+}
+
+/// Sets the `[autoload]` entries in the text of a project.godot.
+pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[String]) -> String {
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let start = lines.iter().position(|l| l.trim() == "[autoload]");
+    let start = match start { Some(s) => s, None => { while lines.last().is_some_and(|l| l.trim().is_empty()) { lines.pop(); } lines.push(String::new()); lines.push("[autoload]".into()); lines.push(String::new()); lines.len() - 2 } };
+    let mut end = lines.len(); for (i, l) in lines.iter().enumerate().skip(start + 1) { if l.starts_with('[') { end = i; break; } }
+    let mut body: Vec<String> = lines[start + 1..end].iter().filter(|l| { let n = l.split('=').next().unwrap_or("").trim(); !l.trim().is_empty() && !entries.iter().any(|e| e.0 == n) && !remove.iter().any(|r| r == n) }).cloned().collect();
+    for (n, p) in entries { body.push(format!("{n}=\"*{p}\"")); }
+    let mut out: Vec<String> = lines[..=start].to_vec(); out.push(String::new()); out.extend(body); out.push(String::new()); out.extend(lines[end..].iter().cloned());
+    let mut s = out.join("\n"); while s.ends_with("\n\n") { s.pop(); } if !s.ends_with('\n') { s.push('\n'); } s
+}
+
+pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Result<(), String> {
+    let sel = with_deps(sel); let dir = kit_dir(project); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for f in KIT_FILES { if sel.contains(f.kit) { std::fs::write(dir.join(f.name), f.text).map_err(|e| e.to_string())?; } }
+    std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
+    for d in ["kiln", "events", "events/common"] { let _ = std::fs::create_dir_all(project.join(d)); }
+    let kd = project.join("kiln"); for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] { if sel.contains("hub") && !kd.join(n).exists() { let _ = std::fs::write(kd.join(n), t); } }
+    let pg = project.join("project.godot"); let text = std::fs::read_to_string(&pg).map_err(|e| e.to_string())?;
+    let entries: Vec<(String, String)> = KITS.iter().filter(|k| sel.contains(k.0)).filter_map(|k| k.4.map(|(n, f)| (n.to_string(), format!("res://addons/kiln_kit/{f}")))).collect();
+    let new = set_autoloads(&text, &entries, &[]); if new != text { std::fs::write(&pg, new).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
+pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
+    let dir = kit_dir(project); for f in KIT_FILES { if f.kit == kit { let _ = std::fs::remove_file(dir.join(f.name)); } }
+    if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) { let pg = project.join("project.godot"); if let Ok(t) = std::fs::read_to_string(&pg) { let _ = std::fs::write(&pg, set_autoloads(&t, &[], &[n.to_string()])); } }
+    Ok(())
+}
+
+pub(super) fn kit_state(project: &Path, kit: &str) -> &'static str {
+    let dir = kit_dir(project); let mut any = false; let mut all = true; let mut same = true;
+    for f in KIT_FILES.iter().filter(|f| f.kit == kit) { match std::fs::read_to_string(dir.join(f.name)) { Ok(t) => { any = true; if t != f.text { same = false; } } Err(_) => all = false } }
+    if !any { "Not installed" } else if !all { "Incomplete" } else if !same { "Update available" } else { "Installed" }
+}
+
+// ---------------- events schema
+#[derive(Clone, Copy, PartialEq)] enum K { Text, Multi, Num, Bool, Pick(&'static [&'static str]), Path }
+struct Field { key: &'static str, label: &'static str, kind: K }
+const OPS: &[&str] = &["=", "+=", "-=", "*=", "/="];
+const CMP: &[&str] = &["==", "!=", ">", ">=", "<", "<="];
+const fn f(key: &'static str, label: &'static str, kind: K) -> Field { Field { key, label, kind } }
+const CMDS: &[(&str, &str, &[Field])] = &[
+    ("text", "Show text", &[f("who", "Who (cast id or name)", K::Text), f("face", "Face", K::Text), f("text", "Text", K::Multi)]),
+    ("choice", "Show choices", &[f("prompt", "Prompt", K::Text)]),
+    ("if", "If", &[]), ("loop", "Loop", &[]), ("break_loop", "Break loop", &[]), ("label", "Label", &[f("name", "Name", K::Text)]), ("jump", "Jump to label", &[f("name", "Name", K::Text)]),
+    ("set_switch", "Set switch", &[f("name", "Switch", K::Text), f("value", "On", K::Bool)]), ("toggle_switch", "Toggle switch", &[f("name", "Switch", K::Text)]),
+    ("set_var", "Set variable", &[f("name", "Variable", K::Text), f("op", "Operation", K::Pick(OPS)), f("value", "Value", K::Text)]),
+    ("give_item", "Give item", &[f("item", "Item", K::Text), f("count", "Count", K::Num)]), ("take_item", "Take item", &[f("item", "Item", K::Text), f("count", "Count", K::Num)]),
+    ("wait", "Wait", &[f("seconds", "Seconds", K::Num)]), ("warp", "Go to map", &[f("scene", "Scene", K::Path), f("spawn", "Spawn", K::Text), f("time", "Fade seconds", K::Num)]),
+    ("fade", "Fade screen", &[f("to", "To", K::Pick(&["black", "clear", "#ffffff"])), f("time", "Seconds", K::Num)]), ("shake", "Shake screen", &[f("strength", "Strength", K::Num), f("time", "Seconds", K::Num)]),
+    ("play_sound", "Play sound", &[f("path", "File", K::Path)]), ("play_music", "Play music", &[f("path", "File", K::Path)]), ("stop_music", "Stop music", &[]),
+    ("set_property", "Set a node property", &[f("node", "Node path or group:name", K::Text), f("prop", "Property", K::Text), f("value", "Value (Godot text)", K::Text)]),
+    ("call", "Call a method", &[f("node", "Node path or group:name", K::Text), f("method", "Method", K::Text)]),
+    ("dialogue", "Play a Story dialogue", &[f("file", "Story file (.kdlg)", K::Path), f("graph", "Graph", K::Text)]),
+    ("unlock", "Unlock a moment", &[f("moment", "Moment id", K::Text)]), ("moment", "Play a moment", &[f("id", "Moment id", K::Text)]),
+    ("save", "Autosave", &[]), ("common", "Run a common event", &[f("name", "Name", K::Text)]), ("emit", "Send a signal", &[f("name", "Name", K::Text)]),
+    ("comment", "Comment", &[f("text", "Note", K::Multi)]), ("end", "End event", &[]),
+];
+
+fn parse_scalar(s: &str) -> Value { if let Ok(i) = s.trim().parse::<i64>() { json!(i) } else if let Ok(x) = s.trim().parse::<f64>() { json!(x) } else if s == "true" { json!(true) } else if s == "false" { json!(false) } else { json!(s) } }
+fn show_val(v: &Value) -> String { match v { Value::String(s) => s.clone(), Value::Null => String::new(), o => o.to_string() } }
+
+fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
+    ui.horizontal(|ui| {
+        ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new(fd.label).color(theme::BONE2).size(11.5)));
+        match fd.kind {
+            K::Bool => { let mut b = obj[fd.key].as_bool().unwrap_or(true); if ui.checkbox(&mut b, "").changed() { obj[fd.key] = json!(b); } }
+            K::Pick(opts) => { let cur = show_val(&obj[fd.key]); egui::ComboBox::from_id_salt(("pick", fd.key, ui.id())).selected_text(if cur.is_empty() { opts[0].to_string() } else { cur.clone() }).show_ui(ui, |ui| { for o in opts { if ui.selectable_label(cur == *o, *o).clicked() { obj[fd.key] = json!(o); } } }); }
+            K::Multi => { let mut s = show_val(&obj[fd.key]); if ui.add(egui::TextEdit::multiline(&mut s).desired_rows(2).desired_width(f32::INFINITY)).changed() { obj[fd.key] = json!(s); } }
+            K::Num => { let mut s = show_val(&obj[fd.key]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(90.0)).changed() { obj[fd.key] = parse_scalar(&s); } }
+            K::Text | K::Path => { let mut s = show_val(&obj[fd.key]); let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(if fd.kind == K::Path { 260.0 } else { 200.0 })); if r.changed() { obj[fd.key] = if fd.key == "value" { parse_scalar(&s) } else { json!(s) }; }
+                if fd.kind == K::Path && !files.is_empty() { ui.menu_button("…", |ui| { egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| { for p in files { if ui.button(p).clicked() { obj[fd.key] = json!(p); ui.close(); } } }); }); } }
+        }
+    });
+}
+
+pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
+    let kind = if c.get("switch").is_some() { "switch" } else if c.get("var").is_some() { "var" } else if c.get("item").is_some() { "item" } else if c.get("moment").is_some() { "moment" } else if c.get("flag").is_some() { "flag" } else if c.is_null() || c.as_object().is_some_and(|o| o.is_empty()) { "always" } else { "raw" };
+    ui.horizontal(|ui| {
+        let mut k = kind.to_string(); egui::ComboBox::from_id_salt(("cond", ui.id())).selected_text(kind).width(90.0).show_ui(ui, |ui| { for o in ["always", "switch", "var", "item", "moment", "flag", "raw"] { ui.selectable_value(&mut k, o.to_string(), o); } });
+        if k != kind { *c = match k.as_str() { "switch" => json!({"switch": ["", true]}), "var" => json!({"var": ["", "==", 0]}), "item" => json!({"item": ["", 1]}), "moment" => json!({"moment": ""}), "flag" => json!({"flag": ""}), "raw" => json!({"all": []}), _ => Value::Null }; }
+        let txt = |ui: &mut egui::Ui, v: &mut Value, w: f32| { let mut s = show_val(v); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() { *v = json!(s); } };
+        match kind {
+            "switch" => { if let Some(a) = c["switch"].as_array_mut() { if a.len() < 2 { a.resize(2, json!(true)); } txt(ui, &mut a[0], 140.0); let mut b = a[1].as_bool().unwrap_or(true); if ui.checkbox(&mut b, "is on").changed() { a[1] = json!(b); } } }
+            "var" => { if let Some(a) = c["var"].as_array_mut() { if a.len() < 3 { a.resize(3, json!(0)); } txt(ui, &mut a[0], 120.0); let cur = show_val(&a[1]); egui::ComboBox::from_id_salt(("cmp", ui.id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| { for o in CMP { if ui.selectable_label(cur == *o, *o).clicked() { a[1] = json!(o); } } }); let mut s = show_val(&a[2]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(80.0)).changed() { a[2] = parse_scalar(&s); } } }
+            "item" => { if let Some(a) = c["item"].as_array_mut() { if a.len() < 2 { a.resize(2, json!(1)); } txt(ui, &mut a[0], 120.0); ui.label("at least"); let mut s = show_val(&a[1]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(50.0)).changed() { a[1] = parse_scalar(&s); } } }
+            "moment" => txt(ui, &mut c["moment"], 160.0), "flag" => txt(ui, &mut c["flag"], 160.0),
+            "raw" => { let mut s = serde_json::to_string(c).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(320.0)).changed() { if let Ok(v) = serde_json::from_str::<Value>(&s) { *c = v; } } }
+            _ => {}
+        }
+    });
+}
+
+fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: usize) {
+    let mut del: Option<usize> = None; let mut mv: Option<(usize, i32)> = None; let mut dup: Option<usize> = None; let n = list.len();
+    for i in 0..n {
+        let id = list[i]["c"].as_str().unwrap_or("").to_string(); let label = CMDS.iter().find(|c| c.0 == id).map(|c| c.1).unwrap_or("Unknown");
+        let summary = match id.as_str() { "text" => format!("{}: {}", show_val(&list[i]["who"]), show_val(&list[i]["text"]).chars().take(48).collect::<String>()), "set_switch" | "toggle_switch" => show_val(&list[i]["name"]), "set_var" => format!("{} {} {}", show_val(&list[i]["name"]), show_val(&list[i]["op"]), show_val(&list[i]["value"])), "warp" => show_val(&list[i]["scene"]), "unlock" => show_val(&list[i]["moment"]), "label" | "jump" | "common" | "emit" => show_val(&list[i]["name"]), _ => String::new() };
+        egui::Frame::NONE.fill(theme::INK1).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+            ui.horizontal(|ui| { ui.label(RichText::new(label).color(theme::EMBER_HI).strong()); ui.label(RichText::new(summary).color(theme::BONE3).size(11.5)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("x").on_hover_text("Delete").clicked() { del = Some(i); } if ui.small_button("⧉").on_hover_text("Duplicate").clicked() { dup = Some(i); } if i + 1 < n && ui.small_button("↓").clicked() { mv = Some((i, 1)); } if i > 0 && ui.small_button("↑").clicked() { mv = Some((i, -1)); } }); });
+            if let Some((_, _, fields)) = CMDS.iter().find(|c| c.0 == id).map(|c| (c.0, c.1, c.2)) { for fd in fields { field_ui(ui, &mut list[i], fd, files); } }
+            match id.as_str() {
+                "if" => { ui.label(RichText::new("Condition").color(theme::BONE2).size(11.5)); cond_ui(ui, &mut list[i]["cond"]); ui.label(RichText::new("Then").color(theme::BONE2).size(11.5)); sub_list(ui, &mut list[i], "then", files, depth + 1); ui.label(RichText::new("Else").color(theme::BONE2).size(11.5)); sub_list(ui, &mut list[i], "else", files, depth + 1); }
+                "loop" => sub_list(ui, &mut list[i], "commands", files, depth + 1),
+                "choice" => { let mut opts: Vec<Value> = list[i]["options"].as_array().cloned().unwrap_or_default(); let mut rm: Option<usize> = None; for (k, o) in opts.iter_mut().enumerate() { ui.horizontal(|ui| { ui.label(RichText::new(format!("Option {}", k + 1)).color(theme::BONE2).size(11.5)); let mut s = show_val(&o["text"]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() { o["text"] = json!(s); } if ui.small_button("x").clicked() { rm = Some(k); } }); ui.horizontal(|ui| { ui.label(RichText::new("only if").color(theme::BONE3).size(11.0)); cond_ui(ui, &mut o["cond"]); }); sub_list(ui, o, "commands", files, depth + 1); } if let Some(k) = rm { opts.remove(k); } if ui.small_button("+ Option").clicked() { opts.push(json!({"text": "Option", "commands": []})); } list[i]["options"] = json!(opts); }
+                _ => {}
+            }
+        });
+        ui.add_space(3.0);
+    }
+    if let Some(i) = del { list.remove(i); } if let Some(i) = dup { let c = list[i].clone(); list.insert(i + 1, c); } if let Some((i, d)) = mv { let j = (i as i32 + d) as usize; list.swap(i, j); }
+    ui.menu_button(if depth == 0 { "+ Add command" } else { "+ Add" }, |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (id, label, _) in CMDS { if ui.button(*label).clicked() { let mut v = json!({"c": id}); match *id { "if" => { v["cond"] = Value::Null; v["then"] = json!([]); v["else"] = json!([]); } "loop" => v["commands"] = json!([]), "choice" => v["options"] = json!([{"text": "Yes", "commands": []}, {"text": "No", "commands": []}]), "set_var" => { v["op"] = json!("="); v["value"] = json!(0); } "set_switch" => v["value"] = json!(true), _ => {} } list.push(v); ui.close(); } } }); });
+}
+fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], depth: usize) {
+    let mut v: Vec<Value> = parent[key].as_array().cloned().unwrap_or_default();
+    ui.indent(("sub", key, depth, ui.id()), |ui| cmd_list(ui, &mut v, files, depth)); parent[key] = json!(v);
+}
+
+// ---------------- state
+#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events }
+pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String> }
+
+fn read_array(p: &Path) -> Vec<Value> { std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default() }
+fn write_json(p: &Path, v: &Value) { if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let _ = std::fs::write(p, serde_json::to_string_pretty(v).unwrap_or_default() + "\n"); }
+fn walk_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { if p != root.join("builds") { walk_files(root, &p, out, exts); } } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) { out.push(p); } } }
+
+fn collect_unlocks(v: &Value, out: &mut Vec<String>) { match v { Value::Object(o) => { if o.get("c").and_then(|c| c.as_str()) == Some("unlock") { if let Some(m) = o.get("moment").and_then(|m| m.as_str()) { out.push(m.to_string()); } } for x in o.values() { collect_unlocks(x, out); } } Value::Array(a) => for x in a { collect_unlocks(x, out); }, _ => {} } }
+
+/// Which events unlock which moment, plus problems (unreachable moments, unknown ids).
+pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, String, Vec<String>, Vec<String>)>, Vec<String>) {
+    let mut files = vec![]; walk_files(project, &project.join("events"), &mut files, &["json"]); walk_files(project, &project.join("kiln"), &mut files, &["json"]);
+    let mut sources: HashMap<String, Vec<String>> = HashMap::new(); let mut unknown = vec![]; let ids: HashSet<String> = moments.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
+    for f in files { if f.file_name().is_some_and(|n| ["cast.json", "moments.json", "fire.json", "ledger.json", "build.json"].contains(&n.to_string_lossy().as_ref())) { continue; } if let Ok(t) = std::fs::read_to_string(&f) { if let Ok(v) = serde_json::from_str::<Value>(&t) { let mut u = vec![]; collect_unlocks(&v, &mut u); let rel = res_path(project, &f); for m in u { if !ids.contains(&m) { unknown.push(format!("{rel} unlocks '{m}', which is not in the moments list")); } sources.entry(m).or_default().push(rel.clone()); } } } }
+    let rows = moments.iter().map(|m| { let id = m["id"].as_str().unwrap_or("").to_string(); let tags = m["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(); let src = sources.get(&id).cloned().unwrap_or_default(); (id, m["title"].as_str().unwrap_or("").to_string(), tags, src) }).collect::<Vec<_>>();
+    let mut problems = unknown; for (id, _, _, src) in &rows { if src.is_empty() { problems.push(format!("'{id}' is never unlocked by any event (add an Unlock command)")); } } let mut seen = HashSet::new(); for (id, ..) in &rows { if !seen.insert(id.clone()) { problems.push(format!("Duplicate moment id '{id}'")); } if id.is_empty() { problems.push("A moment has no id".into()); } }
+    (rows, problems)
+}
+
+impl Engine {
+    pub(super) fn open_hub(&mut self) {
+        let Some(p) = self.project() else { return }; let kd = p.join("kiln");
+        let mut events = vec![]; walk_files(&p, &p.join("events"), &mut events, &["json"]); events.sort();
+        let mut files = vec![]; walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]); let mut files: Vec<String> = files.iter().filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot"))).map(|f| res_path(&p, f)).collect(); files.sort();
+        self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files });
+    }
+    fn save_hub(&mut self) {
+        let Some(p) = self.project() else { return }; let Some(h) = &mut self.hub else { return }; let kd = p.join("kiln");
+        if h.dirty { write_json(&kd.join("cast.json"), &json!(h.cast)); write_json(&kd.join("moments.json"), &json!(h.moments)); write_json(&kd.join("fire.json"), &json!(h.fire)); h.dirty = false; }
+        if h.ev_dirty { if let Some(f) = &h.ev_sel { write_json(f, &h.ev); } h.ev_dirty = false; }
+    }
+
+    pub(super) fn hub_ui(&mut self, ctx: &egui::Context) {
+        let Some(proj) = self.project() else { return }; let Some(mut hs) = self.hub.take() else { return };
+        let mut open = true; let mut do_save = false;
+        if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
+        egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| {
+            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists")]);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| { if theme::primary_button(ui, "", "Save", "Write the JSON files in the project").clicked() { do_save = true; } }); }); });
+            ui.separator(); ui.set_min_size(egui::vec2(840.0, 480.0));
+            match hs.tab {
+                HTab::Kits => {
+                    ui.label(RichText::new("Pick what the game needs; the scripts are copied into addons/kiln_kit and registered as autoloads. Everything stays plain GDScript, so the project still opens in Godot.").color(theme::BONE3).size(12.0));
+                    let mut install = false; let mut remove: Option<&'static str> = None;
+                    for (id, name, desc, deps, _) in KITS { let st = kit_state(&proj, id); ui.horizontal(|ui| { let mut on = hs.sel_kits.contains(id); if ui.checkbox(&mut on, "").changed() { if on { hs.sel_kits.insert(id); } else { hs.sel_kits.remove(id); } } ui.vertical(|ui| { ui.horizontal(|ui| { ui.label(RichText::new(*name).strong().color(theme::BONE)); ui.label(RichText::new(st).color(match st { "Installed" => Color32::from_rgb(130, 196, 100), "Update available" | "Incomplete" => theme::EMBER_HI, _ => theme::BONE3 }).size(11.5)); if st != "Not installed" && ui.small_button("Remove").clicked() { remove = Some(id); } }); ui.label(RichText::new(*desc).color(theme::BONE3).size(11.5)); if !deps.is_empty() { ui.label(RichText::new(format!("Needs: {}", deps.join(", "))).color(theme::BONE3).size(10.5)); } }); }); ui.add_space(4.0); }
+                    ui.horizontal(|ui| { if theme::primary_button(ui, "", "Install / update selected", "Copies the files and registers the autoloads").clicked() { install = true; } if theme::quiet_button(ui, "Select all", "").clicked() { hs.sel_kits = KITS.iter().map(|k| k.0).collect(); } });
+                    if install { match install_kits(&proj, &hs.sel_kits) { Ok(_) => { notify(Level::Success, "Kit installed: restart the engine (Shut down, then Start) so the autoloads load"); self.scan_files(); } Err(e) => notify(Level::Error, e) } }
+                    if let Some(k) = remove { let _ = remove_kit(&proj, k); notify(Level::Info, "Removed. Other kits that depend on it may stop working."); }
+                }
+                HTab::Cast => {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if ui.selectable_label(hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if ui.button("+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
+                        ui.separator();
+                        let sel = hs.cast_sel.min(hs.cast.len().saturating_sub(1)); let files = hs.files.clone(); let mut del = false;
+                        if let Some(c) = hs.cast.get_mut(sel) { ui.vertical(|ui| { let mut ch = false; for (k, l) in [("id", "Id (used in events)"), ("name", "Name shown"), ("voice", "Voice bank folder"), ("notes", "Notes")] { ui.horizontal(|ui| { ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new(l).color(theme::BONE2).size(11.5))); let mut s = show_val(&c[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { c[k] = json!(s); ch = true; } }); }
+                            ui.horizontal(|ui| { ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new("Name colour").color(theme::BONE2).size(11.5))); let hex = show_val(&c["color"]); let col = Color32::from_hex(&hex).unwrap_or(theme::EMBER); let mut rgba = col.to_array(); let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0]; if ui.color_edit_button_rgb(&mut f).changed() { rgba = [(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8, 255]; c["color"] = json!(format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2])); ch = true; } });
+                            theme::section(ui, "Portraits (expression: picture)"); let mut ports: Vec<(String, String)> = c["portraits"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), show_val(v))).collect()).unwrap_or_default(); let mut rm: Option<usize> = None; let mut pch = false;
+                            for (i, (k, v)) in ports.iter_mut().enumerate() { ui.horizontal(|ui| { pch |= ui.add(egui::TextEdit::singleline(k).desired_width(100.0)).changed(); pch |= ui.add(egui::TextEdit::singleline(v).desired_width(300.0)).changed(); ui.menu_button("…", |ui| { egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for p in files.iter().filter(|p| p.ends_with(".png") || p.ends_with(".webp")) { if ui.button(p).clicked() { *v = p.clone(); pch = true; ui.close(); } } }); }); if ui.small_button("x").clicked() { rm = Some(i); } }); }
+                            if let Some(i) = rm { ports.remove(i); pch = true; } if ui.small_button("+ Expression").clicked() { ports.push((format!("mood{}", ports.len() + 1), String::new())); pch = true; }
+                            if pch { let mut o = serde_json::Map::new(); for (k, v) in ports { o.insert(k, json!(v)); } c["portraits"] = Value::Object(o); ch = true; }
+                            if ui.button("Delete this character").clicked() { del = true; } if ch { hs.dirty = true; } }); }
+                        if del && sel < hs.cast.len() { hs.cast.remove(sel); hs.dirty = true; }
+                    });
+                }
+                HTab::Moments => {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if ui.selectable_label(hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if ui.button("+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
+                        ui.separator();
+                        let sel = hs.mom_sel.min(hs.moments.len().saturating_sub(1)); let files = hs.files.clone(); let (mut del, mut up, mut down) = (false, false, false); let n = hs.moments.len();
+                        if let Some(m) = hs.moments.get_mut(sel) { ui.vertical(|ui| { let mut ch = false;
+                            for (k, l) in [("id", "Id (used by Unlock commands)"), ("title", "Title"), ("rarity", "Rarity"), ("tier", "Patreon tier")] { ui.horizontal(|ui| { ui.add_sized([180.0, 18.0], egui::Label::new(RichText::new(l).color(theme::BONE2).size(11.5))); let mut s = show_val(&m[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0)).changed() { m[k] = json!(s); ch = true; } }); }
+                            ui.horizontal(|ui| { ui.add_sized([180.0, 18.0], egui::Label::new(RichText::new("Kind").color(theme::BONE2).size(11.5))); let cur = show_val(&m["kind"]); egui::ComboBox::from_id_salt("mom_kind").selected_text(if cur.is_empty() { "scene".into() } else { cur.clone() }).show_ui(ui, |ui| { for k in ["scene", "events", "dialogue"] { if ui.selectable_label(cur == k, k).clicked() { m["kind"] = json!(k); ch = true; } } }); });
+                            for (k, l) in [("path", "Scene / event file / .kdlg"), ("thumb", "Thumbnail picture"), ("graph", "Dialogue graph (dialogue only)")] { ui.horizontal(|ui| { ui.add_sized([180.0, 18.0], egui::Label::new(RichText::new(l).color(theme::BONE2).size(11.5))); let mut s = show_val(&m[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() { m[k] = json!(s); ch = true; } ui.menu_button("…", |ui| { egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| { for p in &files { if ui.button(p).clicked() { m[k] = json!(p); ch = true; ui.close(); } } }); }); }); }
+                            ui.horizontal(|ui| { ui.add_sized([180.0, 18.0], egui::Label::new(RichText::new("Content tags (comma)").color(theme::BONE2).size(11.5))); let mut s = m["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0).hint_text("romance, explicit, ...")).changed() { m["tags"] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } });
+                            theme::section(ui, "Censor variants (build profiles with a censor mode use these)"); let mut vars: Vec<(String, String)> = m["variants"].as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), show_val(v))).collect()).unwrap_or_default(); let mut rm: Option<usize> = None; let mut vch = false;
+                            for (i, (k, v)) in vars.iter_mut().enumerate() { ui.horizontal(|ui| { vch |= ui.add(egui::TextEdit::singleline(k).desired_width(90.0).hint_text("mosaic")).changed(); vch |= ui.add(egui::TextEdit::singleline(v).desired_width(320.0)).changed(); if ui.small_button("x").clicked() { rm = Some(i); } }); }
+                            if let Some(i) = rm { vars.remove(i); vch = true; } if ui.small_button("+ Variant").clicked() { vars.push(("mosaic".into(), String::new())); vch = true; }
+                            if vch { let mut o = serde_json::Map::new(); for (k, v) in vars { o.insert(k, json!(v)); } m["variants"] = Value::Object(o); ch = true; }
+                            ui.horizontal(|ui| { if ui.button("Delete").clicked() { del = true; } if sel > 0 && ui.button("Move up").clicked() { up = true; } if sel + 1 < n && ui.button("Move down").clicked() { down = true; } }); if ch { hs.dirty = true; } }); }
+                        if del && sel < hs.moments.len() { hs.moments.remove(sel); hs.dirty = true; } if up { hs.moments.swap(sel, sel - 1); hs.mom_sel = sel - 1; hs.dirty = true; } if down { hs.moments.swap(sel, sel + 1); hs.mom_sel = sel + 1; hs.dirty = true; }
+                    });
+                }
+                HTab::Ledger => {
+                    ui.horizontal(|ui| { if theme::quiet_button(ui, "Refresh", "Scan events for Unlock commands").clicked() || hs.ledger.is_empty() && !hs.moments.is_empty() { let (r, p) = build_ledger(&proj, &hs.moments); hs.ledger = r; hs.ledger_problems = p; } if theme::quiet_button(ui, "Write kiln/ledger.json", "Save the generated ledger").clicked() { let arr: Vec<Value> = hs.ledger.iter().map(|(id, t, tags, src)| json!({"id": id, "title": t, "tags": tags, "sources": src})).collect(); write_json(&proj.join("kiln").join("ledger.json"), &json!(arr)); notify(Level::Success, "Wrote kiln/ledger.json"); } });
+                    ui.label(RichText::new("The ledger is made from your events: every Unlock command is a source. The gallery, content filters and unlock rules read the same data at run time.").color(theme::BONE3).size(11.5));
+                    if !hs.ledger_problems.is_empty() { theme::section(ui, &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" })); for p in &hs.ledger_problems { ui.label(RichText::new(format!("▲ {p}")).color(Color32::from_rgb(232, 180, 80)).size(12.0)); } }
+                    theme::section(ui, "Moments"); egui::ScrollArea::vertical().id_salt("hub_ledger").max_height(300.0).show(ui, |ui| { for (id, t, tags, src) in &hs.ledger { ui.horizontal(|ui| { ui.add_sized([140.0, 16.0], egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(11.5))); ui.add_sized([150.0, 16.0], egui::Label::new(RichText::new(t).size(12.0))); ui.add_sized([150.0, 16.0], egui::Label::new(RichText::new(tags.join(", ")).color(theme::BONE3).size(11.0))); ui.label(RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") }).color(if src.is_empty() { Color32::from_rgb(232, 180, 80) } else { theme::BONE2 }).size(11.0)); }); } });
+                }
+                HTab::Fire => {
+                    let presets = crate::tabs::projects::core::godot_presets(&proj); let busy = hs.job.is_some(); let mut fire_idx: Option<usize> = None; let tags_all: Vec<String> = { let mut t: Vec<String> = hs.moments.iter().flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default()).filter_map(|x| x.as_str().map(String::from)).collect(); t.sort(); t.dedup(); t };
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if ui.button("+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
+                        ui.separator();
+                        let sel = hs.fire_sel.min(hs.fire.len().saturating_sub(1)); let mut del = false;
+                        if let Some(p) = hs.fire.get_mut(sel) { ui.vertical(|ui| { let mut ch = false;
+                            for (k, l) in [("name", "Profile name"), ("tier", "Patreon tier (info)")] { ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new(l).color(theme::BONE2).size(11.5))); let mut s = show_val(&p[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() { p[k] = json!(s); ch = true; } }); }
+                            ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Godot export preset").color(theme::BONE2).size(11.5))); let cur = show_val(&p["preset"]); egui::ComboBox::from_id_salt("fire_preset").selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() }).show_ui(ui, |ui| { for pr in &presets { if ui.selectable_label(cur == pr.name, format!("{} ({})", pr.name, pr.platform)).clicked() { p["preset"] = json!(pr.name); ch = true; } } }); });
+                            ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Censor mode").color(theme::BONE2).size(11.5))); let cur = show_val(&p["censor"]); egui::ComboBox::from_id_salt("fire_censor").selected_text(if cur.is_empty() { "none".into() } else { cur.clone() }).show_ui(ui, |ui| { for k in ["none", "mosaic", "bars", "blur", "light"] { if ui.selectable_label(cur == k, k).clicked() { p["censor"] = json!(k); ch = true; } } }); });
+                            ui.horizontal(|ui| { ui.add_sized([170.0, 18.0], egui::Label::new(RichText::new("Languages (comma)").color(theme::BONE2).size(11.5))); let mut s = p["languages"].as_array().map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() { p["languages"] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } });
+                            ui.label(RichText::new("Leave out moments with these tags:").color(theme::BONE2).size(11.5)); ui.horizontal_wrapped(|ui| { let mut ex: Vec<String> = p["exclude_tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(); for t in &tags_all { let mut on = ex.contains(t); if ui.checkbox(&mut on, t).changed() { if on { ex.push(t.clone()); } else { ex.retain(|x| x != t); } p["exclude_tags"] = json!(ex); ch = true; } } if tags_all.is_empty() { ui.label(RichText::new("No tags yet: add them in Moments.").color(theme::BONE3).size(11.0)); } });
+                            ui.horizontal(|ui| { ui.add_enabled_ui(!busy && !show_val(&p["preset"]).is_empty(), |ui| { if theme::primary_button(ui, "", "Fire", "Stage a copy of the project for this profile and export it with Godot").clicked() { fire_idx = Some(sel); } }); if ui.button("Delete profile").clicked() { del = true; } }); if ch { hs.dirty = true; } }); }
+                        if del && sel < hs.fire.len() { hs.fire.remove(sel); hs.dirty = true; }
+                    });
+                    if let Some(i) = fire_idx { self.save_hub_data(&proj, &hs); let (tx, rx) = mpsc::channel(); hs.job = Some(rx); hs.log.clear(); let profile = hs.fire[i].clone(); let moments = hs.moments.clone(); let proj2 = proj.clone(); let ctx2 = ctx.clone(); std::thread::spawn(move || { let log = |l: String| { let _ = tx.send(l); ctx2.request_repaint(); }; match fire_profile(&proj2, &profile, &moments, &log) { Ok(out) => log(format!("DONE {}", out.display())), Err(e) => log(format!("FAILED {e}")) } }); }
+                    if hs.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) { hs.job = None; }
+                    egui::ScrollArea::vertical().id_salt("hub_fire_log").max_height(160.0).stick_to_bottom(true).show(ui, |ui| { for l in &hs.log { ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") { Color32::from_rgb(230, 100, 90) } else { theme::BONE2 })); } });
+                }
+                HTab::Events => {
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_events").min_scrolled_height(300.0).max_height(400.0).show(ui, |ui| { for f in hs.events.clone() { let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string(); if ui.selectable_label(hs.ev_sel.as_ref() == Some(&f), name).clicked() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f.clone()); hs.ev_dirty = false; hs.page = 0; } } });
+                            ui.add(egui::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0)); if ui.button("+ Event").clicked() && !hs.new_ev.trim().is_empty() { let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json"))); if !f.exists() { write_json(&f, &json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]})); hs.events.push(f.clone()); hs.events.sort(); hs.ev_sel = Some(f.clone()); hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); hs.page = 0; hs.new_ev.clear(); } } });
+                        ui.separator();
+                        let files = hs.files.clone();
+                        if hs.ev_sel.is_some() { egui::ScrollArea::vertical().id_salt("hub_ev_edit").auto_shrink([false, false]).min_scrolled_height(430.0).max_height(470.0).show(ui, |ui| { ui.vertical(|ui| {
+                            let is_pages = hs.ev.get("pages").is_some(); let before = hs.ev.clone();
+                            if is_pages { let n = hs.ev["pages"].as_array().map(|a| a.len()).unwrap_or(0); ui.horizontal(|ui| { for i in 0..n { if ui.selectable_label(hs.page == i, format!("Page {}", i + 1)).clicked() { hs.page = i; } } if ui.small_button("+ Page").clicked() { hs.ev["pages"].as_array_mut().map(|a| a.push(json!({"trigger": "action", "conditions": null, "commands": []}))); hs.page = n; } if n > 1 && ui.small_button("Delete page").clicked() { let p = hs.page; hs.ev["pages"].as_array_mut().map(|a| a.remove(p.min(n - 1))); hs.page = 0; } });
+                                let pi = hs.page.min(n.saturating_sub(1)); let page = &mut hs.ev["pages"][pi];
+                                ui.horizontal(|ui| { ui.label(RichText::new("Starts when").color(theme::BONE2).size(11.5)); let cur = show_val(&page["trigger"]); egui::ComboBox::from_id_salt("ev_trigger").selected_text(if cur.is_empty() { "action".into() } else { cur.clone() }).show_ui(ui, |ui| { for (k, l) in [("action", "the player presses Accept next to it"), ("touch", "the player walks into it"), ("auto", "the scene starts (once)"), ("parallel", "always, while conditions hold")] { if ui.selectable_label(cur == k, format!("{k}: {l}")).clicked() { page["trigger"] = json!(k); } } }); });
+                                ui.horizontal(|ui| { ui.label(RichText::new("Page applies when").color(theme::BONE2).size(11.5)); cond_ui(ui, &mut page["conditions"]); }); ui.separator();
+                                let mut cmds: Vec<Value> = page["commands"].as_array().cloned().unwrap_or_default(); cmd_list(ui, &mut cmds, &files, 0); page["commands"] = json!(cmds);
+                            } else { let mut cmds: Vec<Value> = hs.ev["commands"].as_array().cloned().unwrap_or_default(); ui.label(RichText::new("Common event: run it from another event with 'Run a common event'.").color(theme::BONE3).size(11.5)); cmd_list(ui, &mut cmds, &files, 0); hs.ev["commands"] = json!(cmds); }
+                            if hs.ev != before { hs.ev_dirty = true; } }); }); } else { ui.label(RichText::new("Pick an event, or make a new one. Put the file on a KilnEvent node (Area2D) in a scene, or use it from other events.").color(theme::BONE3)); }
+                    });
+                }
+            }
+        });
+        if do_save { self.hub = Some(hs); self.save_hub(); hs = self.hub.take().unwrap_or_else(|| unreachable_hub()); }
+        if open { self.hub = Some(hs); } else { self.hub = Some(hs); self.save_hub(); self.hub = None; }
+    }
+
+    fn save_hub_data(&self, proj: &Path, hs: &HubState) { let kd = proj.join("kiln"); write_json(&kd.join("cast.json"), &json!(hs.cast)); write_json(&kd.join("moments.json"), &json!(hs.moments)); write_json(&kd.join("fire.json"), &json!(hs.fire)); if let Some(f) = &hs.ev_sel { if hs.ev_dirty { write_json(f, &hs.ev); } } }
+}
+
+fn unreachable_hub() -> HubState { HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: vec![], moments: vec![], fire: vec![], cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events: vec![], ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files: vec![] } }
+
+fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? { let e = e?; let p = e.path(); if skip(&p) { continue; } let t = to.join(e.file_name()); if p.is_dir() { copy_tree(&p, &t, skip)?; } else { std::fs::copy(&p, &t)?; } }
+    Ok(())
+}
+
+/// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
+pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+    let name = profile["name"].as_str().unwrap_or("profile"); let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let stage = crate::shell::data_dir(false).ok_or("No data folder")?.join("engine").join("stage").join(&slug);
+    log(format!("Staging {name} in {}", stage.display())); let _ = std::fs::remove_dir_all(&stage);
+    let root = project.to_path_buf(); copy_tree(project, &stage, &|p| { let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); n == ".git" || (p.parent() == Some(root.as_path()) && n == "builds") }).map_err(|e| e.to_string())?;
+    let exclude: Vec<String> = profile["exclude_tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(); let censor = profile["censor"].as_str().unwrap_or("none").to_string();
+    let rel = |r: &str| r.trim_start_matches("res://").to_string(); let mut removed = 0; let mut kept: Vec<Value> = vec![];
+    for m in moments {
+        let tags: Vec<String> = m["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
+        let mut drop: Vec<String> = vec![]; let hidden = tags.iter().any(|t| exclude.contains(t));
+        if hidden { for k in ["path", "thumb"] { if let Some(s) = m[k].as_str().filter(|s| !s.is_empty()) { drop.push(s.into()); } } if let Some(v) = m["variants"].as_object() { for (_, p) in v { if let Some(s) = p.as_str() { drop.push(s.into()); } } } if let Some(a) = m["files"].as_array() { for f in a { if let Some(s) = f.as_str() { drop.push(s.into()); } } } }
+        else if censor != "none" { if let Some(v) = m["variants"].as_object() { if v.contains_key(&censor) { if let Some(s) = m["path"].as_str().filter(|s| !s.is_empty()) { drop.push(s.into()); } for (k, p) in v { if *k != censor { if let Some(s) = p.as_str() { drop.push(s.into()); } } } } } }
+        for d in drop { let f = stage.join(rel(&d)); if f.is_file() { let _ = std::fs::remove_file(&f); removed += 1; } }
+        if !hidden { kept.push(m.clone()); }
+    }
+    log(format!("Removed {removed} file(s) of left-out content"));
+    write_json(&stage.join("kiln").join("moments.json"), &json!(kept));
+    write_json(&stage.join("kiln").join("build.json"), &json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": profile["languages"], "tier": profile["tier"]}));
+    let preset_name = profile["preset"].as_str().unwrap_or("").to_string(); let presets = crate::tabs::projects::core::godot_presets(&stage); let pr = presets.iter().find(|p| p.name == preset_name).cloned().ok_or("That export preset is not in the project (Godot: Project > Export)")?;
+    log(format!("Exporting preset {} with Godot…", pr.name)); let l2 = |s: String| log(s);
+    crate::tabs::projects::release::godot_build(&stage, &pr, &l2).map(|p| p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn autoload_editing() {
+        let t = "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n";
+        let a = set_autoloads(t, &[("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())], &[]); assert!(a.contains("[autoload]\n\nKilnSave=\"*res://addons/kiln_kit/save.gd\""), "{a}");
+        let b = set_autoloads(&a, &[("KilnUI".into(), "res://addons/kiln_kit/ui.gd".into()), ("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())], &[]); assert_eq!(b.matches("KilnSave=").count(), 1); assert!(b.contains("KilnUI="));
+        let c = set_autoloads(&b, &[], &["KilnUI".into()]); assert!(!c.contains("KilnUI") && c.contains("KilnSave"));
+        assert!(c.contains("[display]") && c.contains("window/size/viewport_width=640"));
+    }
+    #[test] fn install_and_state() {
+        let d = std::env::temp_dir().join(format!("kiln-kit-test-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
+        let sel: HashSet<&'static str> = ["maps"].into_iter().collect(); assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("ui") && with_deps(&sel).contains("events"));
+        install_kits(&d, &sel).unwrap(); assert!(d.join("addons/kiln_kit/maps.gd").is_file() && d.join("addons/kiln_kit/save.gd").is_file()); assert_eq!(kit_state(&d, "maps"), "Installed"); assert_eq!(kit_state(&d, "hub"), "Not installed");
+        let pg = std::fs::read_to_string(d.join("project.godot")).unwrap(); assert!(pg.contains("KilnMaps=\"*res://addons/kiln_kit/maps.gd\"") && pg.contains("KilnEvents="));
+        std::fs::write(d.join("addons/kiln_kit/maps.gd"), "x").unwrap(); assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
+        remove_kit(&d, "maps").unwrap(); assert!(!d.join("addons/kiln_kit/maps.gd").exists()); assert!(!std::fs::read_to_string(d.join("project.godot")).unwrap().contains("KilnMaps"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn ledger_finds_problems() {
+        let d = std::env::temp_dir().join(format!("kiln-ledger-test-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("events")).unwrap();
+        std::fs::write(d.join("events/a.json"), r#"{"pages":[{"commands":[{"c":"if","then":[{"c":"unlock","moment":"cg1"}]},{"c":"unlock","moment":"ghost"}]}]}"#).unwrap();
+        let moments = vec![json!({"id": "cg1", "title": "One", "tags": ["x"]}), json!({"id": "cg2", "title": "Two"})];
+        let (rows, problems) = build_ledger(&d, &moments); assert_eq!(rows[0].3.len(), 1); assert!(problems.iter().any(|p| p.contains("ghost")) && problems.iter().any(|p| p.contains("'cg2' is never unlocked")), "{problems:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

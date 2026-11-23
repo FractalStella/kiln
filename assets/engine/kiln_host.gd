@@ -2,7 +2,6 @@ extends SceneTree
 
 var capture := "KilnView"
 var view: SubViewport
-var play_view: SubViewport
 var scene: Node
 var scene_path := ""
 var undo_stack := []
@@ -24,7 +23,6 @@ func _initialize():
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(view)
-	RenderingServer.viewport_set_active(root.get_viewport_rid(), false)
 
 func api(method: String, json: String) -> String:
 	var a = null
@@ -460,8 +458,8 @@ func _api_select(a):
 func _api_size(a):
 	size = Vector2i(int(a[0]), int(a[1]))
 	view.size = size
-	if play_view != null:
-		play_view.size = size
+	if playing:
+		root.size = size
 	return _ok()
 
 func _api_cam2(a):
@@ -723,33 +721,54 @@ func _api_anim_len(a):
 	dirty = true
 	return _ok()
 
+var playing := false
+
+func _reload_autoloads():
+	for p in ProjectSettings.get_property_list():
+		var pn: String = p.name
+		if not pn.begins_with("autoload/"):
+			continue
+		var aname := pn.substr(9)
+		var path := str(ProjectSettings.get_setting(pn))
+		path = path.trim_prefix("*")
+		var old := root.get_node_or_null(aname)
+		if old != null:
+			root.remove_child(old)
+			old.queue_free()
+		var res = load(path)
+		if res == null:
+			continue
+		var node: Node = res.instantiate() if res is PackedScene else res.new()
+		node.name = aname
+		root.add_child(node)
+
 func _api_play(a):
 	_api_stop(null)
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
-	play_view = SubViewport.new()
-	play_view.name = "KilnPlay"
-	play_view.size = size
-	play_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	play_view.handle_input_locally = true
-	root.add_child(play_view)
-	play_view.add_child(ps.instantiate())
-	capture = "KilnPlay"
+	_reload_autoloads()
+	root.size = size
+	var inst: Node = ps.instantiate()
+	root.add_child(inst)
+	current_scene = inst
+	capture = "root"
+	playing = true
 	return _ok()
 
 func _api_stop(_a):
-	if play_view != null:
-		root.remove_child(play_view)
-		play_view.queue_free()
-		play_view = null
+	if playing:
+		if current_scene != null:
+			current_scene.queue_free()
+			current_scene = null
+			playing = false
 	capture = "KilnView"
 	return _ok()
 
 func _api_play_tree(_a):
-	if play_view == null or play_view.get_child_count() == 0:
+	if not playing or current_scene == null:
 		return {"tree": null}
-	return {"tree": _rtree(play_view.get_child(0), play_view.get_child(0))}
+	return {"tree": _rtree(current_scene, current_scene)}
 
 func _rtree(n: Node, r: Node) -> Dictionary:
 	var d := {"n": str(n.name), "c": n.get_class(), "p": str(r.get_path_to(n)), "k": []}
@@ -758,9 +777,9 @@ func _rtree(n: Node, r: Node) -> Dictionary:
 	return d
 
 func _api_play_props(a):
-	if play_view == null or play_view.get_child_count() == 0:
+	if not playing or current_scene == null:
 		return _err("Not playing")
-	var r := play_view.get_child(0)
+	var r := current_scene
 	var n = r if a[0] == "." else r.get_node_or_null(a[0])
 	if n == null:
 		return _err("Gone")

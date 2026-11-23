@@ -1,0 +1,22 @@
+# Kiln Kit (R5): game systems for the Engine
+- Source: assets/kit/*.gd (runtime, plain GDScript), src/tabs/engine/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs 23 checks inside the real engine, no window).
+- See [[Modules/Engine]] · [[Ember]] · [[Engine]] · [[Gaps]]
+
+## What gets installed (Engine > Kits & Hub > Kits)
+Files go to `res://addons/kiln_kit/`, autoloads are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
+- **KilnSave** (save.gd): slots + thumbnails, autosave (slot 0), versioned payload + migrations, collectors/restorers for extra data, settings (user://kiln_settings.json: text speed, auto delay, volumes, fullscreen, content filters...), shared state: switches, variables, items, seen lines, unlocked moments, flags.
+- **KilnUI** (ui.gd): text box (typewriter, name, portrait, bbcode), choices (keyboard/gamepad focus), backlog, Auto/Skip (skip-read-only unless the setting says otherwise), fade, shake, toast, `test_mode` for automated tests.
+- **KilnEvents** (events.gd) + **KilnEvent** node (event_node.gd): RPG-Maker-style command lists in JSON: text, choice, if/else with conditions (switch/var/item/moment/flag, all/any/not), loop/break, label/jump, set/toggle switch, set var (= += -= *= /=, rand), items, wait, warp, fade, shake, sounds/music, set property, call, Story dialogue (.kdlg via the Story add-on), unlock/play moment, save, common event, emit, end. Event pages with triggers action/touch/auto/parallel and `once`.
+- **KilnMaps** (maps.gd) + KilnPlayer, KilnWarp, KilnSpawn: map change with fade, spawn markers, camera limits from TileMapLayer bounds. Collisions: walls on layer 1 (TileSet physics from the Tiles module's "solid" tiles), player layer 2, events/warps layer 4.
+- **KilnHub** (hub.gd) + KilnGallery (gallery.gd): cast, moments, ledger of unlocks, gallery with tag filter and completion %, build profile (excluded tags, censor variant) and the player's own content filters.
+
+## Data edited in Kiln (Hub window)
+- Cast `res://kiln/cast.json`, Moments `kiln/moments.json` (kind scene/events/dialogue, path, tags, rarity, tier, thumb, censor variants), Fire profiles `kiln/fire.json`, events `res://events/*.json` (`events/common/` = common events).
+- Ledger tab: scans every event for Unlock commands, lists moments with their sources, warns about moments never unlocked and unknown ids, writes `kiln/ledger.json`.
+- Fire tab: per profile (export preset, left-out tags, censor mode, languages, tier): stages a copy of the project in data_dir/engine/stage/<profile>, deletes files of left-out moments (and the uncensored file when a censor variant exists), writes kiln/build.json, exports with Godot (needs godot on PATH + export templates, like the Projects Release tab).
+
+## The workflow words
+Cast = characters (cast.json) · Moments = content pieces (moments.json) · Flow = event files + Story (.kdlg) dialogues · Ledger = generated unlock registry (+ gallery) · Fire = build profiles. Anvil (live reload while you edit) is not built.
+
+## Play now runs the game as the real current scene
+Host Play adds the scene to the root window and captures the root viewport, so change_scene, get_tree().current_scene, autoload state (reloaded each Play) behave like a real run.

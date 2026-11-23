@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="TestProj"
+
+[autoload]
+
+KilnSave="*res://addons/kiln_kit/save.gd"
+KilnUI="*res://addons/kiln_kit/ui.gd"
+KilnEvents="*res://addons/kiln_kit/events.gd"
+KilnMaps="*res://addons/kiln_kit/maps.gd"
+KilnHub="*res://addons/kiln_kit/hub.gd"

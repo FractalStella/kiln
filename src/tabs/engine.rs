@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 mod dbg;
 pub mod host;
+mod hub;
 mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
@@ -40,7 +41,7 @@ pub struct Engine {
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
     open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
-    pending_locate: Option<(String, i64)>, requested: HashSet<String>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
+    hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
 
 fn bin_path() -> Option<PathBuf> {
@@ -59,7 +60,7 @@ pub fn new() -> Box<dyn Tab> {
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
         files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], center: 0, bottom: Bottom::Output, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(),
-        pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) })
+        hub: None, pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) })
 }
 
 fn parse_props(v: &Value) -> Vec<PropItem> {
@@ -76,7 +77,7 @@ fn find<'a>(n: &'a Value, path: &str) -> Option<&'a Value> {
 pub(super) fn res_path(project: &Path, p: &Path) -> String { format!("res://{}", p.strip_prefix(project).unwrap_or(p).to_string_lossy().replace('\\', "/")) }
 
 impl Engine {
-    fn scan_files(&mut self) {
+    pub(super) fn scan_files(&mut self) {
         self.files_at = Instant::now(); self.files.clear(); let Some(root) = self.host.as_ref().map(|h| h.project.clone()).or_else(|| self.proj.clone()) else { return };
         fn walk(d: &Path, depth: usize, out: &mut Vec<(PathBuf, usize, bool)>, collapsed: &HashSet<PathBuf>) {
             let mut v: Vec<PathBuf> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).collect();
@@ -219,7 +220,7 @@ impl Tab for Engine {
         let mut acts: Vec<Act> = vec![];
         let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let playing = self.playing;
         let (dirty, can_undo, can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
-        let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
+        let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
         theme::top_bar(ui, "engine", |ui| {
             let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No Godot project".into());
             ui.add_enabled_ui(!running && !starting, |ui| { egui::ComboBox::from_id_salt("engine_proj").selected_text(cur).width(180.0).show_ui(ui, |ui| { for p in self.projects.clone() { let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); if ui.selectable_label(self.proj.as_ref() == Some(&p), n).clicked() { sel_proj = Some(p); } } }); if theme::quiet_button(ui, "Other…", "Pick a folder with a project.godot").clicked() { want_pick = true; } if theme::quiet_button(ui, "Refresh", "Look for Godot projects again").clicked() { want_refresh = true; } });
@@ -228,6 +229,7 @@ impl Tab for Engine {
                 ui.add_enabled_ui(has_scene && dirty, |ui| { if theme::quiet_button(ui, "Save", "Save the scene (Ctrl+S)").clicked() { do_save = true; } });
                 ui.add_enabled_ui(can_undo, |ui| { if theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked() { acts.push(Act::Call("undo", Value::Null, Rk::Quiet)); } });
                 ui.add_enabled_ui(can_redo, |ui| { if theme::quiet_button(ui, "Redo", "Ctrl+Shift+Z").clicked() { acts.push(Act::Call("redo", Value::Null, Rk::Quiet)); } });
+                if theme::quiet_button(ui, "Kits & Hub", "Install game systems (saves, events, maps, gallery) and edit cast, moments, events, build profiles").clicked() { want_hub = true; }
                 if theme::quiet_button(ui, "Project settings", "Name, main scene, window size, renderer").clicked() { acts.push(Act::Dlg(Dlg::Settings(SETTINGS.iter().map(|(k, _)| (k.to_string(), String::new())).collect()))); }
             }
             if !self.status.is_empty() && !(running && ready) { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
@@ -241,6 +243,7 @@ impl Tab for Engine {
         if want_pick { fd::pick_folder("engine_pick", || rfd::FileDialog::new()); }
         if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } self.proj = Some(p); } else { notify(Level::Warn, "That folder has no project.godot"); } } }
         if want_refresh { self.projects = super::projects::godot_projects(); if self.proj.is_none() { self.proj = self.projects.first().cloned(); } }
+        if want_hub { if self.hub.is_some() { self.hub = None; } else { self.open_hub(); } }
         if want_start { self.start(&ctx); }
         if want_stop { self.stop(); }
         if stop_play { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; }
@@ -257,6 +260,7 @@ impl Tab for Engine {
         if self.show_bottom { self.draw_bottom(ui, &mut acts); }
         self.draw_center(ui, &mut acts);
         self.dialogs(&ctx, &mut acts);
+        self.hub_ui(&ctx);
         for a in acts { self.run(a); }
         self.housekeeping(&ctx);
     }
@@ -273,6 +277,7 @@ impl Engine {
                 if let Ok(fp) = crate::dev_env("KILN_ENGINE_SHOT_FILE") { let p = PathBuf::from(fp); self.run(Act::OpenFile(p.clone())); self.scan_project_classes();
                     if let Ok(b) = crate::dev_env("KILN_ENGINE_SHOT_BP") { let lines: std::collections::BTreeSet<u32> = b.split(',').filter_map(|x| x.parse().ok()).collect(); if let Some(l) = lines.iter().next() { self.exec = Some((p.clone(), *l)); } self.breakpoints.insert(p.clone(), lines); }
                     for _ in 0..30 { self.housekeeping(ctx); self.pump(ctx); if let Some(f) = self.open_files.last_mut() { f.lint_hash = 0; let st = Self::style_of(f); let _ = eide::lint(&f.text, st, &self.db, &self.project_classes); } std::thread::sleep(Duration::from_millis(40)); }
+                    if let Ok(t) = crate::dev_env("KILN_ENGINE_SHOT_HUB") { self.open_hub(); if let Some(h) = &mut self.hub { h.tab = match t.as_str() { "cast" => hub::HTab::Cast, "moments" => hub::HTab::Moments, "ledger" => hub::HTab::Ledger, "fire" => hub::HTab::Fire, "events" => hub::HTab::Events, _ => hub::HTab::Kits }; if h.tab == hub::HTab::Events { if let Some(f) = h.events.iter().find(|f| f.ends_with("demo.json")).cloned().or_else(|| h.events.first().cloned()) { h.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); h.ev_sel = Some(f); } } } }
                     if crate::dev_env("KILN_ENGINE_SHOT_PAUSED").is_ok() { self.paused = Some(Pause { frames: vec![("res://scripts/Mover.gd".into(), 14, "_process".into()), ("res://main.gd".into(), 3, "_ready".into())], vars: vec![("dir".into(), 0, "Vector2(1, 0)".into()), ("delta".into(), 0, "0.016".into()), ("_hp".into(), 1, "10".into()), ("speed".into(), 1, "120".into()), ("PI".into(), 2, "3.14159".into())], error: String::new(), ..Default::default() }); }
                     if let Ok(c) = crate::dev_env("KILN_ENGINE_SHOT_COMPLETE") { let mut it = c.split(','); let (l, col): (usize, usize) = (it.next().and_then(|x| x.parse().ok()).unwrap_or(0), it.next().and_then(|x| x.parse().ok()).unwrap_or(0)); if let Some(f) = self.open_files.last_mut() { let st = Self::style_of(f); let (start, items) = eide::complete(&f.text, st, l, col, &self.db, &self.project_classes); let mut idx = 0; for (i, ln) in f.text.split('\n').enumerate() { if i == l { idx += col.min(ln.chars().count()); break; } idx += ln.chars().count() + 1; } let mut sidx = 0; for (i, ln) in f.text.split('\n').enumerate() { if i == l { sidx += start; break; } sidx += ln.chars().count() + 1; } f.comp = Some(Comp { items, sel: 0, start: sidx, at: idx }); f.cursor = idx; self.pending_sel = Some((idx, idx)); } }
                 }

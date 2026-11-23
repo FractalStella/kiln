@@ -1,0 +1,270 @@
+extends Node
+## Kiln Kit: saves, settings and the shared game state (switches, variables, items).
+## Autoload name: KilnSave
+
+signal saved(slot: int)
+signal loaded(slot: int)
+signal settings_changed(key: String)
+
+const FORMAT := 1
+const AUTOSAVE_SLOT := 0
+const SETTINGS_FILE := "user://kiln_settings.json"
+
+var dir := "user://kiln_saves"
+## Bump this when your saved data changes, and register a migration for the old number.
+var game_version := 1
+var play_time := 0.0
+var data := {}
+var settings := {}
+
+var _collectors: Array[Callable] = []
+var _restorers: Array[Callable] = []
+var _migrations := {}
+
+
+func _init() -> void:
+	reset_data()
+	settings = _default_settings()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	DirAccess.make_dir_recursive_absolute(dir)
+	load_settings()
+
+
+func _process(delta: float) -> void:
+	play_time += delta
+
+
+func _default_settings() -> Dictionary:
+	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "en", "filters": [], "skip_unseen": false}
+
+
+func reset_data() -> void:
+	data = {"switches": {}, "vars": {}, "items": {}, "seen": {}, "unlocked": {}, "flags": {}}
+	play_time = 0.0
+
+
+# ---- shared state ----------------------------------------------------------
+func get_switch(name: String) -> bool:
+	return bool(data["switches"].get(name, false))
+
+
+func set_switch(name: String, value: bool = true) -> void:
+	data["switches"][name] = value
+
+
+func get_var(name: String, default_value: Variant = 0) -> Variant:
+	return data["vars"].get(name, default_value)
+
+
+func set_var(name: String, value: Variant) -> void:
+	data["vars"][name] = value
+
+
+func add_item(id: String, count: int = 1) -> void:
+	data["items"][id] = int(data["items"].get(id, 0)) + count
+	if data["items"][id] <= 0:
+		data["items"].erase(id)
+
+
+func take_item(id: String, count: int = 1) -> bool:
+	if item_count(id) < count:
+		return false
+	add_item(id, -count)
+	return true
+
+
+func item_count(id: String) -> int:
+	return int(data["items"].get(id, 0))
+
+
+func mark_seen(key: String) -> void:
+	data["seen"][key] = true
+
+
+func was_seen(key: String) -> bool:
+	return data["seen"].has(key)
+
+
+func set_flag(name: String, value: Variant = true) -> void:
+	data["flags"][name] = value
+
+
+func get_flag(name: String, default_value: Variant = false) -> Variant:
+	return data["flags"].get(name, default_value)
+
+
+# ---- slots -------------------------------------------------------------------
+func slot_file(slot: int) -> String:
+	return "%s/slot_%d.sav" % [dir, slot]
+
+
+func thumb_file(slot: int) -> String:
+	return "%s/slot_%d.png" % [dir, slot]
+
+
+## Anything that must be saved besides `data`: return a Dictionary, it is stored and handed to restorers.
+func add_collector(collector: Callable) -> void:
+	_collectors.append(collector)
+
+
+## Called after a load with the "extra" dictionary the collectors made.
+func add_restorer(restorer: Callable) -> void:
+	_restorers.append(restorer)
+
+
+## `migrate` receives the old payload (Dictionary) and returns the upgraded one.
+func register_migration(from_version: int, migrate: Callable) -> void:
+	_migrations[from_version] = migrate
+
+
+func has_slot(slot: int) -> bool:
+	return FileAccess.file_exists(slot_file(slot))
+
+
+func delete_slot(slot: int) -> void:
+	for p in [slot_file(slot), thumb_file(slot)]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+
+func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> bool:
+	var extra := {}
+	for c in _collectors:
+		var part = c.call()
+		if part is Dictionary:
+			extra.merge(part, true)
+	var scene_path := ""
+	if get_tree() != null and get_tree().current_scene != null:
+		scene_path = get_tree().current_scene.scene_file_path
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "extra": extra, "meta": meta}
+	var f := FileAccess.open(slot_file(slot), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(var_to_str(payload))
+	f.close()
+	var img := thumbnail if thumbnail != null else _grab_thumbnail()
+	if img != null:
+		img.save_png(thumb_file(slot))
+	saved.emit(slot)
+	return true
+
+
+func autosave(meta: Dictionary = {}) -> bool:
+	meta["auto"] = true
+	return save_game(AUTOSAVE_SLOT, meta)
+
+
+func _grab_thumbnail() -> Image:
+	var vp := get_viewport()
+	if vp == null:
+		return null
+	var tex := vp.get_texture()
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+	return img
+
+
+## Reads and upgrades a slot without applying it. Returns {} when missing or broken.
+func read_slot(slot: int) -> Dictionary:
+	if not has_slot(slot):
+		return {}
+	var text := FileAccess.get_file_as_string(slot_file(slot))
+	var payload = str_to_var(text)
+	if not (payload is Dictionary) or not payload.has("data"):
+		return {}
+	var guard := 0
+	while int(payload.get("game_version", 1)) < game_version and guard < 100:
+		var from := int(payload.get("game_version", 1))
+		if not _migrations.has(from):
+			break
+		payload = _migrations[from].call(payload)
+		payload["game_version"] = from + 1
+		guard += 1
+	return payload
+
+
+func load_game(slot: int) -> bool:
+	var payload := read_slot(slot)
+	if payload.is_empty():
+		return false
+	data = payload["data"]
+	for k in ["switches", "vars", "items", "seen", "unlocked", "flags"]:
+		if not data.has(k):
+			data[k] = {}
+	play_time = float(payload.get("play_time", 0.0))
+	call_deferred("_finish_load", payload, slot)
+	return true
+
+
+func _finish_load(payload: Dictionary, slot: int) -> void:
+	var scene_path: String = payload.get("scene", "")
+	var tree := get_tree()
+	if scene_path != "" and (tree.current_scene == null or tree.current_scene.scene_file_path != scene_path):
+		tree.change_scene_to_file(scene_path)
+		await tree.process_frame
+		await tree.process_frame
+	for r in _restorers:
+		r.call(payload.get("extra", {}))
+	loaded.emit(slot)
+
+
+func list_slots(max_slots: int = 30) -> Array:
+	var out := []
+	for i in range(max_slots):
+		if not has_slot(i):
+			continue
+		var p := read_slot(i)
+		if p.is_empty():
+			continue
+		var thumb: Texture2D = null
+		if FileAccess.file_exists(thumb_file(i)):
+			var img := Image.load_from_file(thumb_file(i))
+			if img != null:
+				thumb = ImageTexture.create_from_image(img)
+		out.append({"slot": i, "time": p.get("time", 0), "play_time": p.get("play_time", 0.0), "meta": p.get("meta", {}), "scene": p.get("scene", ""), "thumb": thumb})
+	return out
+
+
+# ---- settings ----------------------------------------------------------------
+func get_setting(key: String, default_value: Variant = null) -> Variant:
+	return settings.get(key, default_value)
+
+
+func set_setting(key: String, value: Variant, store: bool = true) -> void:
+	settings[key] = value
+	apply_settings()
+	if store:
+		save_settings()
+	settings_changed.emit(key)
+
+
+func load_settings() -> void:
+	settings = _default_settings()
+	if FileAccess.file_exists(SETTINGS_FILE):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_FILE))
+		if parsed is Dictionary:
+			settings.merge(parsed, true)
+	apply_settings()
+
+
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_FILE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(settings, "\t"))
+		f.close()
+
+
+func apply_settings() -> void:
+	for pair in [["Master", "master"], ["Music", "music"], ["SFX", "sfx"], ["Voice", "voice"]]:
+		var idx := AudioServer.get_bus_index(pair[0])
+		if idx >= 0:
+			AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(0.0001, float(settings.get(pair[1], 1.0)))))
+	if DisplayServer.get_name() != "headless" and DisplayServer.get_name() != "kiln":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)

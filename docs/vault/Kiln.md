@@ -5,6 +5,7 @@ Keep notes short and current: when you change a module, update its note in the s
 
 - [[Brain]] — working memory: Now, Decisions, Gotchas, Why, Log (read Now first)
 - [[Engine]] — plan: Kiln as a full game engine
+- [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
 - [[Gaps]] — EVERYTHING not done yet (full-coverage tracker): update it whenever something is skipped or finished
 - [[Workflow]] — build, install, test, release, website

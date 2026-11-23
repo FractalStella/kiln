@@ -3,7 +3,7 @@ use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use std::{path::{Path, PathBuf}, sync::mpsc};
 pub(crate) mod core;
 mod net;
-mod release;
+pub(crate) mod release;
 use core::{Kind, Project, Row};
 
 #[derive(Clone, Copy, PartialEq)] enum Filter { All, Godot, Web, Software, Other }

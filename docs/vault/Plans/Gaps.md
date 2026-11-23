@@ -28,7 +28,8 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] C# (.NET) build (module_mono_enabled=no); web export of C# is not in Godot yet
 - [ ] Engine is not bundled in public downloads (170 MB; local install.sh only); licence/credit file shipped next to it (Godot's COPYRIGHT/LICENSE)
 - [ ] Kiln's modules saving straight into res:// of the open project ("assets just appear"): not built
-- [ ] A game that calls change_scene escapes the Play view; multiple windows, popups, OS dialogs from the game
+- [x] 2026-11-23 A game that calls change_scene no longer escapes the Play view (Play uses the real root scene, autoloads reload per Play)
+- [ ] Multiple windows, popups, OS dialogs from the game
 - [ ] Gamepad, touch, IME/clipboard, mouse capture forwarded to the game
 - [ ] Hot reload of scripts/assets while playing; play with the real project autoload order checked
 - [ ] Switching project needs an engine restart (by design); crash recovery/auto-restart of the host
@@ -66,9 +67,22 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Visual Studio parity beyond the above: solution explorer features, test runner, task runner, code metrics, snippets manager, extensions, live share, AI assistant, an LSP/DAP server so other editors can use Ember
 - [ ] Ember for C# runtime users: Kiln compiles to GDScript only; real C# (.NET) projects are not supported
 
+## R5 General kits: left out
+- [ ] Never used by hand: the Kits & Hub window (every tab), installing kits into a real project, Fire on a real export preset, KilnUI with a real mouse/keyboard/gamepad, gallery, KilnPlayer movement and warps (the runtime logic has 23 in-engine checks; UI/screens were screenshot-checked only for Events)
+- [ ] Maps: no map editor or importer inside the Engine (use the Tiles module's "Godot scene" export, then add KilnSpawn/KilnWarp/KilnEvent nodes by hand); no Y-sort/layers helpers, no pathfinding/NPC movement, no animated player sprites, no top-down vs side-view switch, no tile-based collision authoring beyond the Tiles "solid" flag
+- [ ] Events: no editor preview/run-in-place, no undo inside the event editor, no copy/paste of commands between events, no variables list/autocomplete of known switches/items, no move-route/NPC movement commands, no battle/shop/inventory UI commands, no parallel-process scheduling beyond a per-frame loop, no timers, no screen tint/weather/picture commands, no choice conditions editor beyond one condition, no Expression/script command (use "Call a method")
+- [ ] Dialogue UI: no voice playback per line, no per-character text speed/voice blips, no rollback (only a backlog), no ruby/furigana, no text-box skins/themes editor, no tap-to-skip typing settings screen, no history replay of voice, no translation (language) switching of lines
+- [ ] Saves: no cloud sync, no encryption/checksum, no save-slot UI screen (only list_slots data), no per-slot screenshot override from Kiln, no multi-profile support, no autosave triggers other than the Autosave command
+- [ ] Hub: gallery is basic (grid, tag filter, replay) - no music room, voice room, scene replay with outfit choice, locked silhouettes from thumbnails, or unlock-all for patrons; no character creator, no relationship/stat tracking, no schedules, no wardrobe; cast portraits are static images (no Rig/Model integration, no lip-sync)
+- [ ] Fire: no store packaging (zip/itch/Steam from the profile), no censored patch export (separate patch for Steam), no per-language builds, no tier gating at run time, no changelog, no build log history; excluded content is removed by file only (references inside other scenes/events are not rewritten); `files` per moment must be listed by hand (not auto-detected); needs godot on PATH and installed export templates
+- [ ] Ledger: unlock rules other than "an event unlocks it", no rarity/pity logic, no achievements export, no completion % per tag
+- [ ] Flow: Story (.kdlg) integration is a one-way "play this dialogue" command; no shared variables between Story and KilnSave except through function callbacks; no flow graph overview of events/moments
+- [ ] Anvil (live hot reload of module saves into the running game) not built
+- [ ] "Modules save straight into the project" for Rig/Model/Paint etc. still not built (still export-to-folder)
+- [ ] Kit scripts target GDScript on desktop/web; Android touch input, safe areas and virtual joystick are not provided
+
 ## Roadmap steps not started
 - [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
-- [ ] R5 General kits: events/dialogue system, save system, UI runtime, maps + collisions, Cast/Moments/Flow/Ledger/Fire workflow
 - [ ] R6 3D: Model module upgrades, character creator, VRM/glTF/FBX import, posing
 - [ ] R7 Add-ons: VN kit, H-scene player, gacha, store builds with censor modes/content filters, cloud saves + accounts + multiplayer server, localisation tooling
 - [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting
@@ -76,6 +90,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
 
 ## Done (move finished items here with a date)
+- [x] 2026-11-23 R5 core: Kiln Kit (saves/settings/state, dialogue UI, events interpreter + event node, maps/player/warp/spawn, hub/gallery), Kits & Hub window (kit installer, cast, moments, ledger, fire profiles, event editor), Play runs the real current scene (see R5 left out)
 - [x] 2026-11-23 R4 core: Ember language (two syntaxes, compile to GDScript, convert, format), lint, IntelliSense, hover, go to definition/references/rename, Problems, outline, find/replace/in files, breakpoints + call stack + variables + stepping over the real Godot debugger protocol, source control tab (see R4 left out)
 - [x] 2026-11-23 R1 core: list, git, GitHub token, clone/pull/push, branches, issues, tasks, builds, itch, zip, Steam files, changelog, templates (untested by hand)
 - [x] 2026-11-23 R2 core: windowless Godot host, frames in Kiln, input, play

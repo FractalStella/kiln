@@ -37,6 +37,9 @@ static Viewport *kiln_view() {
 	if (name.is_empty()) {
 		name = "KilnView";
 	}
+	if (name == "root") {
+		return tree->get_root();
+	}
 	return Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath(name)));
 }
 

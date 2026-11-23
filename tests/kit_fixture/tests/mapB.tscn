@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/kiln_kit/spawn.gd" id="1"]
+[ext_resource type="Script" path="res://addons/kiln_kit/player.gd" id="2"]
+
+[node name="MapB" type="Node2D"]
+
+[node name="Door" type="Marker2D" parent="."]
+position = Vector2(100, 50)
+script = ExtResource("1")
+spawn_name = "door"
+
+[node name="Player" type="CharacterBody2D" parent="."]
+script = ExtResource("2")
+camera_follow = false
