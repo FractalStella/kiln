@@ -3,7 +3,7 @@ use eframe::egui::{pos2, vec2, Rect, Stroke};
 use crate::ember::ide as eide;
 
 fn open_path(p: &Path) { let s = p.to_string_lossy().to_string(); let _ = if cfg!(windows) { std::process::Command::new("explorer").arg(&s).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(&s).spawn() } else { std::process::Command::new("xdg-open").arg(&s).spawn() }; }
-fn kind_of(p: &Path) -> &'static str { match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() { "tscn" | "scn" => "scene", "gd" | "gdshader" | "gdshaderinc" | "cfg" | "json" | "md" | "txt" | "csv" | "tres" | "godot" | "ini" | "import" => "text", "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" => "image", _ => "other" } }
+fn kind_of(p: &Path) -> &'static str { match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() { "tscn" | "scn" => "scene", "gd" | "gdshader" | "gdshaderinc" | "cfg" | "json" | "md" | "txt" | "csv" | "tres" | "godot" | "ini" | "import" => "text", "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" => "image", "glb" | "gltf" | "fbx" => "model", _ => "other" } }
 
 fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {
     let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| cur.to_string());
@@ -86,7 +86,7 @@ impl Engine {
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag()); let pa = ui.painter();
                     if sel || resp.hovered() { pa.rect_filled(rect, 3.0, if sel { theme::INK3 } else { theme::INK2 }); }
                     let x = rect.left() + 4.0 + *depth as f32 * 12.0; let collapsed = self.collapsed.contains(p);
-                    let (glyph, col) = if *is_dir { (if collapsed { "▸" } else { "▾" }, theme::BONE2) } else { match kind { "scene" => ("◆", Color32::from_rgb(120, 170, 240)), "text" => ("≡", theme::BONE2), "image" => ("▣", Color32::from_rgb(120, 200, 150)), _ => ("·", theme::BONE3) } };
+                    let (glyph, col) = if *is_dir { (if collapsed { "▸" } else { "▾" }, theme::BONE2) } else { match kind { "scene" => ("◆", Color32::from_rgb(120, 170, 240)), "text" => ("≡", theme::BONE2), "image" => ("▣", Color32::from_rgb(120, 200, 150)), "model" => ("◈", Color32::from_rgb(232, 150, 110)), _ => ("·", theme::BONE3) } };
                     pa.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, glyph, egui::FontId::proportional(12.0), col); pa.text(pos2(x + 14.0, rect.center().y), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), theme::BONE);
                     if resp.clicked() { acts.push(if *is_dir { Act::ToggleDir(p.clone()) } else { Act::FileSel(p.clone()) }); }
                     if resp.double_clicked() && !*is_dir { acts.push(match kind { "scene" => Act::OpenScene(res_path(&proj, p)), "text" => Act::OpenFile(p.clone()), _ => Act::FileSel(p.clone()) }); }
@@ -94,6 +94,7 @@ impl Engine {
                         if *is_dir { dir_menu(ui, p, acts); } else {
                             if kind == "scene" { if ui.button("Open").clicked() { acts.push(Act::OpenScene(res_path(&proj, p))); ui.close(); } if ui.button("Add to scene").clicked() { acts.push(Act::Call("instance", json!([if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, res_path(&proj, p)]), Rk::Mut)); ui.close(); } }
                             if kind == "text" && ui.button("Open").clicked() { acts.push(Act::OpenFile(p.clone())); ui.close(); }
+                            if kind == "model" && ui.button("Add to scene as 3D model").clicked() { acts.push(Act::Call("instance", json!([if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, res_path(&proj, p)]), Rk::Mut)); ui.close(); }
                             if kind == "image" && ui.button("Add to scene as sprite").clicked() { acts.push(Act::Call("add_image", json!([if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, res_path(&proj, p)]), Rk::Mut)); ui.close(); }
                         }
                         if ui.button("Copy res:// path").clicked() { ui.ctx().copy_text(res_path(&proj, p)); ui.close(); }

@@ -81,15 +81,24 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] "Modules save straight into the project" for Rig/Model/Paint etc. still not built (still export-to-folder)
 - [ ] Kit scripts target GDScript on desktop/web; Android touch input, safe areas and virtual joystick are not provided
 
+## R6 3D: left out
+- [ ] Never used by hand: the Look tab UI, Save/Load character, the Sculpt mesh tool with a real mouse, Extrude individually and Cylinder/Sphere UV buttons in the real windows, FBX import from the Model/Pose dialogs (conversion itself is tested with a Blender-made FBX), exported GLB/VRM opened in Blender and a real VRM viewer (only Godot and the gltf crate loaded them)
+- [ ] Character creator: no face morphs/shape keys (eyes, nose, mouth, jaw), no skin textures/makeup/tattoos, no body hair, no teeth/tongue/inner mouth, no nails, no fingers (hands are one block), no breast/body physics, no clothing that follows pose better than a shell (shells clip when posed hard), no clothing layers (one top, one bottom, one pair of shoes), no accessories (glasses, hats, jewellery, bags), no hairstyles beyond 6 blocky ones (no hair cards/strands/physics), clothing is flat-coloured (no patterns/textures), eyes are basic spheres, no expression/blendshape system, no outfit presets library, no age/race presets, no random-by-seed button for body shape, no character thumbnails in a library
+- [ ] Export: neutral T-pose only (no animation, no current-pose export), single material colours (no textures), no LODs, no collision, no VRM expressions/lookAt/spring bones/first-person meta, VRM licence fields are fixed placeholders, 17 bones only (no fingers/toes/jaw/eyes), no FBX export, no bake-to-Model button (open the GLB in Model)
+- [ ] Import: VRM expressions (blendshapes) are listed but not usable in Pose; VRM materials (MToon) are not read; FBX needs the Kiln engine installed; .blend/.dae still need Blender; FBX animation clips are converted but untested; no retargeting of animations between characters, no humanoid auto-rig for arbitrary meshes beyond the existing fit
+- [ ] Posing: no pose library UI (poses are presets only; characters save the body not a pose), no pose keyframes/timeline, no hands/fingers, no face poses, no IK targets beyond the reach drag, no pose copy between characters, no pose-to-animation export to Animate
+- [ ] Model: sculpt has no dynamic topology/remesh, no masks, no layers/stamps, no multires, no undo of a single stroke inside a drag (one undo per stroke), no pressure support, no crease/clay/snake-hook/cloth brushes, no vertex-colour sculpt paint; no proportional editing, vertex snapping or edge slide yet; no retopology tools; no auto-UV by angle/seam (existing Packed/grid/view only); no weight-paint upgrades; no VRM export from Model
+- [ ] Engine: exported characters are plain GLB (Godot import settings, animation retargeting and VRM add-on not handled)
+
 ## Roadmap steps not started
 - [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
-- [ ] R6 3D: Model module upgrades, character creator, VRM/glTF/FBX import, posing
 - [ ] R7 Add-ons: VN kit, H-scene player, gacha, store builds with censor modes/content filters, cloud saves + accounts + multiplayer server, localisation tooling
 - [ ] Public release: installer, docs, EULA/licence (Kiln has none), website pages for Engine, About/credits complete, crash reporting
 - [ ] Platforms for games: Web (templates + C# n/a), Windows/Linux/Mac, Android pipelines driven from Kiln
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
 
 ## Done (move finished items here with a date)
+- [x] 2026-11-23 R6 core: character creator in Pose (Look tab, outfits, hair, save/load .kchar), skinned GLB + VRM 1.0 export (engine-verified), FBX import through the engine (no Blender), VRM reading, Model sculpt mesh tool + extrude individually + cylinder/sphere UV (see R6 left out)
 - [x] 2026-11-23 R5 core: Kiln Kit (saves/settings/state, dialogue UI, events interpreter + event node, maps/player/warp/spawn, hub/gallery), Kits & Hub window (kit installer, cast, moments, ledger, fire profiles, event editor), Play runs the real current scene (see R5 left out)
 - [x] 2026-11-23 R4 core: Ember language (two syntaxes, compile to GDScript, convert, format), lint, IntelliSense, hover, go to definition/references/rename, Problems, outline, find/replace/in files, breakpoints + call stack + variables + stepping over the real Godot debugger protocol, source control tab (see R4 left out)
 - [x] 2026-11-23 R1 core: list, git, GitHub token, clone/pull/push, branches, issues, tasks, builds, itch, zip, Steam files, changelog, templates (untested by hand)

@@ -1,4 +1,6 @@
 pub mod clip;
+pub mod convert;
+pub mod vrm;
 pub mod groupclip;
 pub mod psd;
 pub mod gltf_rig;

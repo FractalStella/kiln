@@ -168,7 +168,9 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
 }
 
 pub fn import_file(scene: &mut BuildScene, shared: &mut Shared, p: &Path) -> Result<(Report, Vec<ObjId>)> {
-    let bytes = std::fs::read(p)?; let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string(); import_into(scene, shared, &bytes, p.parent(), &stem)
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string(); let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
+    let src = if is_fbx { crate::import::convert::fbx_to_glb(p).map_err(|e| anyhow::anyhow!(e))? } else { p.to_path_buf() };
+    let bytes = std::fs::read(&src); let r = bytes.map_err(anyhow::Error::from).and_then(|b| import_into(scene, shared, &b, if is_fbx { p.parent() } else { src.parent() }, &stem)); if is_fbx { let _ = std::fs::remove_file(&src); } r
 }
 
 #[cfg(test)]

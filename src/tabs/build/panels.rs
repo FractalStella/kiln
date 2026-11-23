@@ -73,7 +73,7 @@ impl BuildTab {
             let label = if level { format!("Export to {engine}") } else { "Export".to_string() };
             let r = crate::theme::primary_button(ui, "export", &label, if level { "Export the level: a ready-to-drag engine bundle or a plain glTF" } else { "Export the model: glTF for any 3D app, or a ready-to-drag engine bundle" });
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); this.export_menu(ui, scene, cx); });
-            if crate::theme::quiet_button(ui, "Import…", "Import a .glb / .gltf (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { crate::tabs::fd::pick("build_import", || rfd::FileDialog::new().add_filter("glTF", &["glb", "gltf"])); }
+            if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { crate::tabs::fd::pick("build_import", || rfd::FileDialog::new().add_filter("3D models (glTF, VRM, FBX)", &["glb", "gltf", "vrm", "fbx"])); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.add_enabled(this.undo_idx > 0, egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() { this.do_undo(scene); }
                 if ui.add_enabled(this.undo_idx + 1 < this.undo.len(), egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z")).clicked() { this.do_redo(scene); }
@@ -217,6 +217,7 @@ impl BuildTab {
         let o = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()); let n = self.sel.sub_count(); let vs = o.map_or(0, |o| self.sel.sel_verts(&o.mesh).len()); let ec = self.sel.edges.len(); let edge = self.sel.mode == Mode::Edge; let holes = o.map_or(0, |o| meshtools::open_edges(&o.mesh).len());
         let mut out = None; let some = "Select something first";
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: MeshOp| { let r = ui.add_enabled(on, egui::Button::new(l).shortcut_text(k)); let r = if tip.is_empty() { r } else { r.on_hover_text(tip) }; if r.on_disabled_hover_text(off).clicked() { out = Some(op); ui.close(); } };
+        row(ui, self.sel.mode == Mode::Face && !self.sel.faces.is_empty(), "Extrude individually", "", "Pull each selected face out along its own normal", "Select faces first (press 3)", MeshOp::ExtrudeEach);
         row(ui, vs >= 3, "Fill", "F", "Make a face through the selected vertices or edges", "Select at least 3 vertices or 2 connected edges", MeshOp::Fill);
         row(ui, edge && ec >= 2, "Bridge edge loops", "", "Join two edge loops with faces. Alt+click selects a loop, Shift+Alt+click adds another", "In edge mode, select two edge loops", MeshOp::Bridge);
         ui.menu_button("Merge", |ui| { ui.set_min_width(170.0);
@@ -243,6 +244,7 @@ impl BuildTab {
     pub(super) fn mesh_op(&mut self, scene: &mut BuildScene, op: MeshOp) {
         match op {
             MeshOp::MergeCenter => self.run(scene, |s, sel| ops::merge_center(s, sel, false)), MeshOp::Collapse => self.run(scene, |s, sel| ops::merge_center(s, sel, true)), MeshOp::ByDistance => { let e = self.merge_eps; self.run(scene, |s, sel| ops::weld(s, sel, e)); } MeshOp::MergeTool => self.set_tool(Tool::Merge),
+            MeshOp::ExtrudeEach => { let d = self.extrude_dist; self.run(scene, |s, sel| ops::extrude_individual(s, sel, d)); }
             MeshOp::Fill => { let m = self.active_mat; self.run(scene, |s, sel| ops::fill_selection(s, sel, m)); } MeshOp::Bridge => self.run(scene, |s, sel| ops::bridge_selection(s, sel)),
             MeshOp::Dissolve => self.run(scene, |s, sel| ops::dissolve_selection(s, sel)), MeshOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)), MeshOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
             MeshOp::Smooth => self.run(scene, |s, sel| { let id = sel.active().ok_or("Select a mesh")?; let o = s.obj_mut(id).ok_or("Select a mesh")?; let vs = sel.sel_verts(&o.mesh); meshtools::smooth(o.mesh_mut(), Some(&vs), 0.5); s.touch(); Ok("smooth") }),
@@ -257,7 +259,8 @@ impl BuildTab {
         let (rep, roots) = import::import_file(scene, cx.shared, p).map_err(|e| e.to_string())?;
         self.sel.mode = Mode::Object; self.sel.set_objs(roots, scene); if self.active_mat.is_none_or(|m| scene.mat(m).is_none()) { self.active_mat = scene.materials.first().map(|m| m.id); }
         self.commit(scene, "import glb"); self.focus(scene); let warn = match rep.warnings.len() { 0 => String::new(), 1 => format!(" - warning: {}", rep.warnings[0]), n => format!(" - {n} warnings, first: {}", rep.warnings[0]) };
-        Ok(format!("Imported {}: {}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
+        let vrm = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vrm") || e.eq_ignore_ascii_case("glb")) { std::fs::read(p).ok().and_then(|b| crate::import::vrm::parse(&b)).map(|v| format!(" - VRM {} \"{}\" by {}: {} humanoid bones, {} expressions", v.version, v.name, v.author, v.bones.len(), v.expressions.len())).unwrap_or_default() } else { String::new() };
+        Ok(format!("Imported {}: {}{vrm}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary()))
     }
     pub(super) fn write_bundle(&self, scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
         let files = glb::engine_bundle(scene, shared, dir)?;
@@ -283,7 +286,7 @@ impl BuildTab {
             gap(ui);
             grid(ui, &mut |ui| {
                 for (t, icon, l, k, tip) in [(Tool::Extrude, "extrude", "Extrude", key("E", "Shift+E"), "Press a face and drag to pull it out"), (Tool::Inset, "inset", "Inset", key("I", "I"), "Press a face and drag to make a smaller face inside it"), (Tool::Bevel, "bevel", "Bevel", key("Ctrl+B", "Shift+B"), "Press an edge and drag to round it off"),
-                    (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
+                    (Tool::Brush, "sculpt", "Sculpt mesh", key("Shift+Q", "Shift+Q"), "Drag on a mesh to push, pull, smooth, flatten, pinch or grab it"), (Tool::LoopCut, "loopcut", "Loop cut", key("Ctrl+R", "K"), "Hover an edge to preview a ring of cuts, click to cut"), (Tool::Knife, "knife", "Knife", key("K", "V"), "Click points on edges, Enter slices the faces"), (Tool::Hole, "hole", "Hole", "O", "Pick a shape, drag on a surface to size it, Enter cuts"),
                     (Tool::Subdivide, "subdiv", "Subdivide", "U", "Click a face to split it, or round the whole mesh"), (Tool::Merge, "merge", "Merge", key("M", "Shift+M"), "Drag a vertex onto another to fuse them"), (Tool::Separate, "separate", "Separate", key("P", "Shift+P"), "Click a part to make it its own object"), (Tool::Mirror, "mirror", "Mirror", "Shift+X", "Flip a mesh, or copy one side onto the other"),
                     (Tool::Linked, "linked", "Select linked", "L", "Click a part to select everything connected to it")] { if self.kind.allows(t) && tb(ui, self.tool == t, icon, l, k, tip) { self.set_tool(t); } }
             });
@@ -605,7 +608,7 @@ impl BuildTab {
 
 enum DropMat { Existing(MatId), Texture(u32, String) }
 #[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Modifiers, ApplyMods, Origin, Union, Intersect, Subtract, Hollow, Hide, Isolate }
-#[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { MergeCenter, Collapse, ByDistance, MergeTool, Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { ExtrudeEach, MergeCenter, Collapse, ByDistance, MergeTool, Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
 impl Tab for BuildTab {
     fn id(&self) -> &'static str { match self.kind { Kind::Model => "model", Kind::Level => "level" } }
     fn title(&self) -> &'static str { match self.kind { Kind::Model => "MODEL", Kind::Level => "LEVEL" } }
@@ -627,7 +630,7 @@ impl Tab for BuildTab {
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { if self.has_options(scene) { egui::Frame::new().fill(crate::theme::INK2).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| { ui.set_width(ui.available_width()); self.tool_options(ui, scene); }); } self.viewport(ui, scene, cx); });
     }
     fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
-        if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf")) { return false; }
+        if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb") || e.eq_ignore_ascii_case("gltf") || e.eq_ignore_ascii_case("vrm") || e.eq_ignore_ascii_case("fbx")) { return false; }
         let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g;
         match self.import_path(scene, cx, p) { Ok(m) => { self.toast(m); true } Err(e) => { self.toast(format!("Import failed: {e}")); false } }
     }

@@ -124,6 +124,11 @@ pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude needs selected faces (press 3)".into()); }
     with_mesh(scene, sel, "extrude", |o, s| { let f = s.faces.clone(); extrude_faces(o.mesh_mut(), &f, dist); })
 }
+/// Extrudes every selected face on its own, along its own normal (Blender's "Extrude Individual Faces").
+pub fn extrude_individual(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
+    if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude individually needs selected faces (press 3)".into()); }
+    with_mesh(scene, sel, "extrude individually", |o, s| { let mut fs: Vec<usize> = s.faces.iter().copied().collect(); fs.sort_unstable(); for f in fs { super::emesh::extrude_faces(o.mesh_mut(), &[f].into_iter().collect(), dist); } })
+}
 pub fn inset(scene: &mut BuildScene, sel: &mut Sel, t: f32) -> R { if sel.mode != Mode::Face { return Err("Inset needs faces".into()); } with_mesh(scene, sel, "inset", |o, s| { let f = s.faces.clone(); inset_faces(o.mesh_mut(), &f, t); }) }
 pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
     let label = if smooth { "smooth subdivide" } else { "subdivide" };
@@ -335,4 +340,13 @@ mod tests {
     }
     #[test] fn paint_changes_colors() { let mut s = BuildScene::default(); let id = s.add_mesh_object("a", make_box(2.0, 2.0, 2.0)); paint_at(&mut s, id, Vec3::new(1.0, 1.0, 1.0), 1.5, [1.0, 0.0, 0.0], 1.0); assert!(s.obj(id).unwrap().mesh.faces.iter().any(|f| f.c.is_some())); }
     #[test] fn humanoid_is_parented() { let mut s = BuildScene::default(); let mut sel = Sel::default(); let mut sh = Shared::default(); let id = add_primitive(&mut s, &mut sel, &mut sh, "humanoid", &Place { x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, snap: true }, None).unwrap(); assert_eq!(s.objects.len(), 17); assert!(s.objects.iter().filter(|o| o.parent.is_none()).count() == 1 && s.obj(id).is_some()); }
+}
+
+#[cfg(test)]
+mod individual_tests {
+    use super::*;
+    #[test] fn extrude_individual_pulls_each_face_on_its_own() {
+        let mut s = BuildScene::default(); let id = s.add_mesh_object("Box", super::super::emesh::make_box(1.0, 1.0, 1.0)); let mut sel = Sel::default(); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces = [0usize, 1].into_iter().collect();
+        let (v0, f0) = { let m = &s.obj(id).unwrap().mesh; (m.verts.len(), m.faces.len()) }; extrude_individual(&mut s, &mut sel, 0.3).unwrap(); let m = &s.obj(id).unwrap().mesh; assert_eq!(m.verts.len(), v0 + 8, "each face gets its own four new points"); assert_eq!(m.faces.len(), f0 + 8, "and four wall faces each");
+    }
 }

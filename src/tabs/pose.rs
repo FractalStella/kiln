@@ -3,6 +3,9 @@ use eframe::egui::{self, pos2, vec2, Color32, PointerButton, Rect};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
+mod look;
+mod glbfig;
+use look::Look;
 
 const SIZES: [(u32, u32); 5] = [(1280, 720), (1920, 1080), (2560, 1440), (1200, 1600), (1080, 1920)];
 const SETS: [&str; 4] = ["Posing corner", "Grid floor", "White void", "Room"];
@@ -57,8 +60,8 @@ fn body_preset(i: usize) -> Body { let d = Body::default(); match i {
     4 => Body { head: 0.9, shoulders: 1.25, chest: 1.2, waist: 0.95, hips: 0.95, groin: 1.0, upper_arms: 1.25, thighs: 1.15, calves: 1.15, neck: 1.2, legs: 1.06, arms: 1.03, hands: 1.1, feet: 1.05, ..d },
     _ => d } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Prop { kind: u8, mesh: Option<usize>, pos: [f32; 3],  rot: [f32; 3], size: [f32; 3], color: [u8; 3], height: f32, build: f32, body: Body, pose: Vec<[f32; 3]>,  figure: u8, custom: u64 }
-impl Default for Prop { fn default() -> Self { Prop { kind: 1, mesh: None, pos: [0.0; 3], rot: [0.0; 3], size: [1.0; 3], color: [205, 205, 205], height: 1.75, build: 1.0, body: Body::default(), pose: vec![], figure: 0, custom: 0 } } }
+struct Prop { kind: u8, mesh: Option<usize>, pos: [f32; 3],  rot: [f32; 3], size: [f32; 3], color: [u8; 3], height: f32, build: f32, body: Body, pose: Vec<[f32; 3]>,  figure: u8, custom: u64, look: Look }
+impl Default for Prop { fn default() -> Self { Prop { kind: 1, mesh: None, pos: [0.0; 3], rot: [0.0; 3], size: [1.0; 3], color: [205, 205, 205], height: 1.75, build: 1.0, body: Body::default(), pose: vec![], figure: 0, custom: 0, look: Look::default() } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct View { pos: [f32; 3], yaw: f32, pitch: f32, fov: f32 }
 impl Default for View { fn default() -> Self { look(Vec3::new(2.4, 1.45, 3.3), Vec3::new(0.0, 0.9, 0.0)) } }
@@ -162,7 +165,9 @@ fn bone_words(name: &str) -> Vec<String> {
     const BODY: [&str; 15] = ["thigh", "upperarm", "forearm", "hand", "foot", "calf", "clavicle", "shin", "arm", "leg", "upleg", "toe", "shoulder", "knee", "elbow"];
     out.into_iter().flat_map(|t| { for pre in ["l", "r"] { if let Some(rest) = t.strip_prefix(pre) { if BODY.contains(&rest) { return vec![pre.to_string(), rest.to_string()]; } } } vec![t] }).collect()
 }
+static VRM_ROLES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (u8, i8)>>> = std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 fn bone_role(name: &str) -> Option<(u8, i8)> {
+    if let Some(r) = VRM_ROLES.lock().ok().and_then(|g| g.get(name).copied()) { return Some(r); }
     let tk = bone_words(name); let has = |w: &str| tk.iter().any(|t| t == w); let pre = |w: &str| tk.iter().any(|t| t.starts_with(w));
     for bad in ["twist", "roll", "ik", "pole", "target", "end", "nub", "ctrl", "mch", "helper", "jiggle", "tweak", "socket", "adjust", "null", "offset", "weapon", "prop", "breast", "boob", "butt", "hair", "skirt", "tail", "thumb", "index", "middle", "ring", "pinky", "finger", "eye", "jaw", "tongue", "lip", "brow", "cheek", "ear", "nose", "teeth", "corrective", "piston", "dummy", "attach", "carpal", "metacarpal", "physics", "dyn", "cloth"] { if tk.iter().any(|t| t == bad || (bad.len() > 3 && t.starts_with(bad))) { return None; } }
     let side = if has("l") || has("left") { 1 } else if has("r") || has("right") { -1 } else { 0 }; let (arm, leg) = (has("arm"), has("leg"));
@@ -312,27 +317,32 @@ fn fk_h(off: &[Vec3; 17], base: Mat4, q: impl Fn(usize) -> Quat, s: &[Vec3; 17])
 fn human_mats(p: &Prop, h: &Human) -> ([Mat4; 17], [Mat4; 17]) {
     let s: [Vec3; 17] = std::array::from_fn(|j| kfac(p, j)); let wp = fk_h(&h.off, base_mat(p), |j| jq(p, j), &s); (wp, std::array::from_fn(|j| wp[j] * Mat4::from_scale(s[j]) * h.inv_bind[j]))
 }
-fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {
-    let (_, m) = human_mats(p, h); let y = &p.body; let amt = [y.bust.clamp(0.0, 3.0) * 0.045, (y.glutes.clamp(0.0, 3.0) - 1.0) * 0.045, y.groin.clamp(0.0, 3.0) * 0.02].map(|a| a * h.h / 1.7);
-    let v: Vec<Vec3> = h.v.iter().enumerate().map(|(i, x)| {
+fn bulged(p: &Prop, h: &Human) -> Vec<Vec3> {
+    let y = &p.body; let amt = [y.bust.clamp(0.0, 3.0) * 0.045, (y.glutes.clamp(0.0, 3.0) - 1.0) * 0.045, y.groin.clamp(0.0, 3.0) * 0.02].map(|a| a * h.h / 1.7);
+    h.v.iter().enumerate().map(|(i, x)| {
         let mut x = *x; for (k, c, r) in &h.bulges { let a = amt[*k as usize]; if a == 0.0 { continue; } let d = x - *c;
             if *k == 2 { let d2 = d.length_squared(); if d2 < 9.0 * r * r { x += h.n[i] * a * (-d2 / (r * r)).exp(); } continue; }
             let fwd = if *k == 0 { Vec3::Z } else { -Vec3::Z }; if d.dot(fwd) < -0.6 * r || h.n[i].dot(fwd) < -0.1 { continue; }
             let dy = if (*k == 0) == (d.y > 0.0) { d.y * 0.75 } else { d.y * 1.25 }; let q = (Vec2::new(d.x, dy).length() / r).powi(2); if q > 5.0 { continue; }
             let dir = (h.n[i] * 0.55 + fwd * 0.45 + if *k == 0 { -Vec3::Y * 0.12 } else { Vec3::ZERO }).normalize_or_zero(); x += dir * a * (-q * 1.2).exp(); }
-        h.w[i].iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |acc, (b, wt)| acc + m[*b as usize].transform_point3(x) * *wt) }).collect();
+        x }).collect()
+}
+fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {
+    let (_, m) = human_mats(p, h); let rest = bulged(p, h);
+    let v: Vec<Vec3> = rest.iter().enumerate().map(|(i, x)| h.w[i].iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |acc, (b, wt)| acc + m[*b as usize].transform_point3(*x) * *wt)).collect();
     let n = normals(&v, &h.t); (v, n)
 }
 fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default(); let mut tmp = None; let name = p.file_stem().map_or_else(|| "Figure".into(), |s| s.to_string_lossy().to_string());
-    let src = if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
+    let src = if ext == "fbx" && crate::import::convert::engine_bin().is_some() { let out = crate::import::convert::fbx_to_glb(p)?; tmp = Some(out.clone()); out } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
         let py = "import bpy, sys\na = sys.argv[sys.argv.index('--') + 1:]\nsrc, out = a[0], a[1]\next = src.lower().rsplit('.', 1)[-1]\nif ext == 'fbx': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=src)\nelif ext == 'dae': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.wm.collada_import(filepath=src)\nfor ob in bpy.data.objects:\n    if ob.type == 'ARMATURE': ob.data.pose_position = 'REST'\nbpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_animations=False, export_skins=True)\n";
         let mut cmd = std::process::Command::new("blender"); cmd.arg("-b"); if ext == "blend" { cmd.arg(p); } cmd.args(["--python-expr", py, "--"]).arg(p).arg(&out);
         let st = cmd.output().map_err(|_| "Reading .fbx, .blend and .dae needs Blender installed (or export the model as .glb)".to_string())?;
         if !out.exists() { return Err(format!("Blender couldn't convert {}: {}", p.display(), String::from_utf8_lossy(&st.stderr).lines().last().unwrap_or(""))); } tmp = Some(out.clone()); out
     } else { p.to_path_buf() };
-    let rig = if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "gltf")) {
+    if let Ok(mut g) = VRM_ROLES.lock() { g.clear(); if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "vrm")) { if let Ok(b) = std::fs::read(&src) { if let Some(v) = crate::import::vrm::parse(&b) { *g = crate::import::vrm::roles(&b, &v); } } } }
+    let rig = if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "gltf" | "vrm")) {
         let mut sc = crate::tabs::build::model::BuildScene::default(); let mut sh = crate::tabs::Shared::default(); let r = crate::tabs::build::import::import_file(&mut sc, &mut sh, &src).map_err(|e| e.to_string());
         if let Some(t) = &tmp { let _ = std::fs::remove_file(t); } r?;
         match rig_from_scene(&sc, &sh, &name) { Some(r) => r, None => { let m = rooms::mesh_from_scene(&sc, &sh, None, &name); let (v, t, c) = weld(&m); fit_rig(v, t, c, name.clone()).ok_or(NO_FIT)? } }
@@ -373,6 +383,13 @@ fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mesh>], sel_id
     if is_mann(p) && p.figure > 0 { if let Some(h) = body_of(p) { let (v, n) = skin(p, h);
         let plain = p.color == [255, 255, 255];
         for (k, t) in h.t.iter().enumerate() { let id = idp | (h.dom[k] as u32 + 1); let own = h.cols.as_ref().map(|c| rgbf(c[k])); let b0 = match own { Some(o) if plain => o, Some(o) => [0, 1, 2].map(|i| o[i] * base[i]), None => base }; let c = if id == sel_id { mix(b0, EMBER, 0.5) } else { b0 }; out.push(T { v: t.map(|i| v[i as usize]), n: t.map(|i| n[i as usize]), c, id, env: 0 }); }
+        let rest = bulged(p, h); let (_, m) = human_mats(p, h);
+        for pc in look::pieces(p, h, &rest) {
+            let sv: Vec<Vec3> = pc.v.iter().zip(&pc.w).map(|(x, w)| w.iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |a, (b, wt)| a + m[*b as usize].transform_point3(*x) * *wt)).collect();
+            let sn: Vec<Vec3> = pc.n.iter().zip(&pc.w).map(|(x, w)| w.iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |a, (b, wt)| a + Mat3::from_mat4(m[*b as usize]) * *x * *wt).normalize_or_zero()).collect();
+            for (k, t) in pc.t.iter().enumerate() { let id = idp | (pc.src[k] as u32 + 1); let c = if id == sel_id { mix(pc.color, EMBER, 0.5) } else { pc.color };
+                out.push(T { v: t.map(|i| sv[i as usize]), n: t.map(|i| sn[i as usize]), c, id, env: 0 });
+                if pc.double { out.push(T { v: [sv[t[0] as usize], sv[t[2] as usize], sv[t[1] as usize]], n: [-sn[t[0] as usize], -sn[t[2] as usize], -sn[t[1] as usize]], c, id, env: 0 }); } } }
         return; } }
     if is_mann(p) { let w = fk(p);
         for j in 0..17 { let id = idp | (j as u32 + 1); let col = if id == sel_id { mix(base, EMBER, 0.5) } else { base }; let (c, r) = shape(p, j);
@@ -517,6 +534,14 @@ impl Pose {
             "dup" => if let Some(k) = self.sel { let s = self.sc_mut(); if let Some(p) = s.props.get(k).cloned() { let mut p = p; p.pos[0] += 0.6; s.props.push(p); self.sel = Some(s.props.len() - 1); } },
             "delete" => if let Some(k) = self.sel.take() { self.joint = None; let s = self.sc_mut(); if k < s.props.len() { s.props.remove(k); } },
             "turn" | "turnback" => if let Some(k) = self.sel { let d = if what == "turn" { 15.0 } else { -15.0 }; if let Some(p) = self.sc_mut().props.get_mut(k) { p.rot[0] = (p.rot[0] + d).rem_euclid(360.0); } },
+            "look_random" => if let Some(k) = self.sel { let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64); if let Some(p) = self.sc_mut().props.get_mut(k) { look::randomize(&mut p.look, seed); } },
+            "char_save" | "char_glb" | "char_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
+                if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
+                    let (vrm, save) = (what == "char_vrm", what == "char_save"); let nm = format!("character.{}", if save { "kchar" } else if vrm { "vrm" } else { "glb" });
+                    fd::save(move || { let d = rfd::FileDialog::new().set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
+                        move |path| { if save { let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look}); std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default()).map(|_| format!("Saved {}", path.display())).map_err(|e| e.to_string()) }
+                            else { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build(&p, vrm, &name)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) } }); } } },
+            "char_load" => fd::pick("pose_char", || rfd::FileDialog::new().set_title("A saved character").add_filter("Kiln character", &["kchar"])),
             "mirror" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { if is_mann(p) { mirror(p); } } },
             "floor" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { let lo = lowest(p); p.pos[1] -= if is_mann(p) { lo } else { p.pos[1] }; } },
             "frame" => { let f = self.focus(); let tall = self.sel.and_then(|i| self.sc().props.get(i)).map_or(1.8, |p| if is_mann(p) { if self.joint.is_some_and(|j| j > 0) { 0.8 } else { p.height } } else { p.size[1].max(p.size[0]) }); let s = self.sc_mut(); let c = cam_of(&s.view); let at = f; s.view.pos = (at - c.fwd * (tall * 1.9 + 0.4)).into(); }
@@ -551,7 +576,7 @@ impl Pose {
             if resp.drag_started() { self.carry = Some(Carry::Custom(k)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Custom(k), at); } }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend / .dae (read through Blender if it's installed). It should stand in a T- or A-pose").clicked() {
-            fd::pick("pose_fig", || rfd::FileDialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "obj", "fbx", "blend", "dae"])); }
+            fd::pick("pose_fig", || rfd::FileDialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
         theme::section(ui, "Add a prop");
         for (k, name) in PROPS.iter().enumerate().skip(1) { let c = [205, 205, 205]; let resp = row(ui, name, c, self.carry == Some(Carry::Prop(k as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Prop(k as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Prop(k as u8), at); } }
@@ -577,7 +602,7 @@ impl Pose {
                         if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take it out of the scene").clicked() { todo.push("delete"); }
                         if theme::tool_button(ui, "duplicate", false, "Duplicate", "Shift+D", "Another one next to it").clicked() { todo.push("dup"); } }); });
                 let p = &mut self.sc_mut().props[k]; let mann = is_mann(p);
-                if mann { if let Some(t) = theme::tab_bar(ui, &["Pose", "Body", "Place"], insp as usize) { insp = t as u8; } ui.add_space(2.0); } else { insp = 2; }
+                if mann { if let Some(t) = theme::tab_bar(ui, &["Pose", "Body", "Look", "Place"], insp as usize) { insp = t as u8; } ui.add_space(2.0); } else { insp = 3; }
                 if mann && insp == 0 {
                     theme::section(ui, "Presets"); let gap = ui.spacing().item_spacing.x; let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
                     ui.horizontal_wrapped(|ui| { for (i, n) in PRESETS.iter().enumerate() { if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(12.0))).clicked() { preset_i = Some(i); } } });
@@ -603,13 +628,14 @@ impl Pose {
                         ui.horizontal(|ui| { ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); ui.add(theme::slider(v, r).max_decimals(2)); }); }
                     if ui.small_button("Average body").clicked() { *b = Body::default(); }
                 }
-                if insp == 2 {
+                if mann && insp == 2 && p.figure > 0 { look::ui(ui, p, &mut todo); } else if mann && insp == 2 { ui.label(egui::RichText::new("The wooden mannequin has no clothes or hair: pick Woman, Man or a stylised figure in the Body tab.").small().color(theme::BONE3)); }
+                if insp == 3 {
                     theme::section(ui, "Place");
                     row(ui, "Position", |ui| { for a in 0..3 { dv(ui, &mut p.pos[a], 0.01, ""); } });
                     row(ui, "Turn", |ui| { dv(ui, &mut p.rot[0], 1.0, "°"); ui.label(egui::RichText::new("tilt").small().color(theme::BONE3)); dv(ui, &mut p.rot[1], 1.0, "°"); dv(ui, &mut p.rot[2], 1.0, "°"); });
                     if ui.button("To floor").on_hover_text("Stand it on the floor").clicked() { todo.push("floor"); }
                     if !mann { theme::section(ui, "Size"); row(ui, "Size", |ui| { for a in 0..3 { ui.add(theme::drag_value(&mut p.size[a]).range(0.05..=20.0).speed(0.01)); } }); }
-                    theme::section(ui, "Look");
+                    theme::section(ui, "Colour");
                     row(ui, "Colour", |ui| { ui.color_edit_button_srgb(&mut p.color).on_hover_text(if p.mesh.is_some() { "White keeps the mesh's own colours" } else { "" }); });
                     ui.label(egui::RichText::new("In the view: drag slides it on the floor, Shift+drag raises it, Ctrl+drag turns it").small().color(theme::BONE3));
                 }
@@ -644,6 +670,7 @@ impl Tab for Pose {
         if let Some(p) = fd::take("pose_fig") { let (tx, rx) = std::sync::mpsc::channel(); self.pending = Some(rx); let ctx2 = ui.ctx().clone(); std::thread::spawn(move || { let r = import_figure(&p); let _ = tx.send(r); ctx2.request_repaint(); }); }
         if let Some(rx) = &self.pending { match rx.try_recv() { Ok(Ok((m, key))) => { self.pending = None; notify(Level::Success, if m.rigged { format!("{}: posed with its own skeleton", m.name) } else { format!("{}: no skeleton in the file, so Kiln fitted one", m.name) }); if !self.figures.iter().any(|f| f.0 == key) { self.figures.push((key, Arc::new(m))); } let k = self.figures.iter().position(|f| f.0 == key).unwrap_or(0); let at = self.spot(); self.add(Carry::Custom(k), at); self.rev += 1; }
             Ok(Err(e)) => { self.pending = None; notify(Level::Error, e); } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None, Err(_) => {} } }
+        if let Some(path) = fd::take("pose_char") { match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) { Some(c) if c["kiln_character"].is_number() => { if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { let f = c["figure"].as_u64().unwrap_or(1) as u8; if f > 0 && f < 5 { p.figure = f; } if let Some(v) = c["height"].as_f64() { p.height = v as f32; } if let Some(v) = c["build"].as_f64() { p.build = v as f32; } if let Ok(v) = serde_json::from_value(c["color"].clone()) { p.color = v; } if let Ok(v) = serde_json::from_value(c["body"].clone()) { p.body = v; } if let Ok(v) = serde_json::from_value(c["look"].clone()) { p.look = v; } } } else { notify(Level::Warn, "Pick a figure in the scene first"); } } _ => notify(Level::Error, "That is not a Kiln character file") } }
         if let Some(p) = fd::take("pose_mesh") { match rooms::mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); if self.doc.scenes.is_empty() { self.doc.scenes.push(Scene::new(0)); } self.fix_sel();
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect(); let cur = self.cur(); let nsc = names.len();

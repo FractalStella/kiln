@@ -68,6 +68,7 @@ impl BuildTab {
             Tool::Clip => { let enter = ctx.input(|i| i.key_pressed(Key::Enter)); self.clip_input(scene, rect, in_rect(ptr), hovered, pressed, (enter, false, false, false)); }
             Tool::Measure => { let pt = ui.painter_at(rect); self.measure_input(scene, rect, in_rect(ptr), hovered, pressed, &pt); }
             Tool::Poly => { let k = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Backspace))); self.poly_input(scene, rect, in_rect(ptr), hovered, pressed, k); }
+            Tool::Brush => self.brush_input(scene, rect, in_rect(ptr), hovered, pressed, down, released, mods, cx.dt),
             Tool::Sculpt => self.sculpt_input(scene, cx, rect, in_rect(ptr), hovered, pressed, down, released, mods),
             Tool::Scatter => self.scatter_input(scene, rect, in_rect(ptr), hovered, pressed, down, released, mods),
             Tool::Path => { self.vp_alt = mods.alt; let go = std::mem::take(&mut self.path_go); let k = ctx.input(|i| (i.key_pressed(Key::Enter) || go, i.key_pressed(Key::Escape), i.key_pressed(Key::Backspace))); self.path_input(scene, rect, in_rect(ptr), hovered, pressed, k); }
@@ -236,6 +237,7 @@ impl BuildTab {
             Tool::Clip => ("Clip".into(), "Select brushes, then click 2 points in a flat view (or 3 on surfaces). Tab: which side stays. Enter cuts, Backspace removes a point.".into()),
             Tool::Measure => ("Measure".into(), "Click two points: the distance and its x / y / z parts show in the view.".into()),
             Tool::Poly => ("Poly shape".into(), "Click the outline on the floor (any shape), Enter or a click on the first point raises it to the height above.".into()),
+            Tool::Brush => ("Sculpt mesh".into(), "Drag on a mesh: Draw, Inflate, Smooth, Flatten, Pinch or Grab. Shift reverses, [ ] brush size. Subdivide the mesh first for fine detail.".into()),
             Tool::Sculpt => ("Terrain".into(), "Make a terrain above, then drag over it: Raise, Lower, Smooth, Flatten or Paint. Shift lowers, [ ] brush size.".into()),
             Tool::Scatter => ("Scatter".into(), "Pick what to scatter above (the selected object), then drag over surfaces. Shift erases.".into()),
             Tool::Path => ("Corridor / wall / stairs".into(), "Click points on the floor; Enter or a click on the last point builds it. Backspace removes a point, Alt bends freely.".into()),
@@ -545,6 +547,8 @@ impl BuildTab {
                 Key::L => if self.sel.sub_count() > 0 { ops::select_linked(scene, &mut self.sel); } else { self.set_tool(Tool::Linked); }, Key::Equals => ops::grow(scene, &mut self.sel), Key::K => self.set_tool(Tool::LoopCut),
                 Key::G => { if self.tool == Tool::Select && self.grab_ready(scene) { self.grab_req = true; } else if self.tool != Tool::Select { self.snap = !self.snap; } }
                 Key::Escape => { if self.add_menu.take().is_some() {} else if self.gdrag.is_some() { self.cancel_modal(scene); } else if self.merge_from.is_some() { self.merge_from = None; } else if self.modal.is_some() { self.modal_cancel(scene); } else if self.hole.drag.is_some() { self.hole.drag = None; } else if self.hole_return && self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.cutter)) { self.cancel_hole(scene); } else if !self.knife.is_empty() { self.knife.clear(); } else if self.block.is_some() { self.block = None; } else if self.bone.is_some() { self.bone = None; } else if self.tool != Tool::Select { self.set_tool(Tool::Select); } else { ops::select_none(scene, &mut self.sel); } }
+                Key::OpenBracket | Key::CloseBracket if self.tool == Tool::Brush => { self.brush.radius = (self.brush.radius * if k == Key::CloseBracket { 1.15 } else { 1.0 / 1.15 }).clamp(0.01, 5.0); }
+                Key::Q if m.shift && self.kind == Kind::Model => self.set_tool(Tool::Brush),
                 Key::Tab if self.tool.modes().len() < 2 => { let note = self.tool.mode_note(); self.toast(note); }
                 Key::Tab => { if self.sel.mode == Mode::Object { let m2 = self.last_edit_mode; self.set_mode(scene, m2); } else { self.last_edit_mode = self.sel.mode; self.set_mode(scene, Mode::Object); } }
                 Key::OpenBracket | Key::CloseBracket if self.tool == Tool::ModelPaint => { self.mp.size = (self.mp.size + if k == Key::CloseBracket { 1.0 } else { -1.0 }).clamp(1.0, 32.0); }

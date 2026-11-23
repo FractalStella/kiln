@@ -385,9 +385,9 @@ impl Shell {
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if self.dlg.is_some() { return; } let start = self.dialog_dir();
         let rx = crate::tabs::dialog_thread(ctx, move || {
-            let all = [crate::suite::ext(), "kiln", "md", "csv", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
+            let all = [crate::suite::ext(), "kiln", "md", "csv", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "vrm", "fbx", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
             let mine = [crate::suite::ext(), "kiln"]; let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &mine[..if mine[0] == "kiln" { 1 } else { 2 }]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &["png", "jpg", "jpeg"])
-                .add_filter("3D models and rigs (.glb .gltf)", &["glb", "gltf"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
+                .add_filter("3D models and rigs (.glb .gltf .vrm .fbx)", &["glb", "gltf", "vrm", "fbx"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
                 .add_filter("Godot shaders", &["gdshader"]);
             if let Some(dir) = start { d = d.set_directory(dir); } d.pick_file() });
         self.dlg = Some((Dlg::Open, rx));
