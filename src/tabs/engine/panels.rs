@@ -147,6 +147,7 @@ impl Engine {
                 if idx + 1 < count && ui.button("Move down").clicked() { acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut)); ui.close(); }
                 if ui.button("Delete").clicked() { acts.push(Act::Call("delete", json!([path.clone()]), Rk::Mut)); acts.push(Act::Select(".".into())); ui.close(); }
             }
+            if !kids.is_empty() && path != "." && ui.button("Ungroup (move children up)").clicked() { acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut)); acts.push(Act::Select(".".into())); ui.close(); }
             if ui.button("Focus in view").clicked() { acts.push(Act::Select(path.clone())); acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus)); ui.close(); }
             if ui.button("Copy node path").clicked() { ui.ctx().copy_text(path.clone()); ui.close(); }
         });

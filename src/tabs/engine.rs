@@ -6,6 +6,7 @@ mod dbg;
 pub mod host;
 mod hub;
 mod icons;
+mod projset;
 mod studio;
 mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
@@ -34,8 +35,8 @@ enum Act { Multi(String), Select(String), Call(&'static str, Value, Rk), OpenSce
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
-pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32) }
-impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0) } } }
+pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String> }
+impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![] } } }
 
 #[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant> }
 pub(crate) fn backoff(count: u32) -> Duration { Duration::from_millis(1000 * (1u64 << count.min(4))) }
@@ -158,7 +159,7 @@ impl Engine {
         if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
         match k {
-            Rk::Open(path) => if v["ok"] == Value::Bool(true) { self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; },
+            Rk::Open(path) => if v["ok"] == Value::Bool(true) { if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; },
             Rk::Tree => if let Some(s) = &mut self.scene { s.tree = v["tree"].clone(); },
             Rk::Props(p, sub) => if (p.clone(), sub.clone()) == self.props_for { self.props = parse_props(&v); self.props_cls = v["cls"].as_str().unwrap_or("").into(); },
             Rk::Info => { self.info = v; self.info_inflight = false; }
@@ -347,7 +348,7 @@ mod crash_tests {
     }
     #[test] fn hub_tabs_draw_without_panicking() {
         let proj = temp_project(); let mut e = make(); e.proj = Some(proj.clone()); e.open_hub(); let ctx = egui::Context::default();
-        for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text] {
+        for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text, hub::HTab::Project] {
             if let Some(h) = &mut e.hub { h.tab = t; }
             for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { e.hub_ui(ui.ctx()); }); }
         }

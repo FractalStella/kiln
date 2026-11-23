@@ -4,6 +4,7 @@ use eframe::egui::{pos2, vec2, Pos2, Rect, Stroke};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Drag { Box, Pan, Orbit, PanScene, Move2d, Rotate2d, Scale2d(u8), Move3d(usize), Rotate3d(usize, f32), Scale3d(usize) }
 
+pub(super) fn godot_key_pub(k: egui::Key) -> Option<i64> { godot_key(k) }
 fn godot_key(k: egui::Key) -> Option<i64> {
     use egui::Key::*;
     let s = |n: i64| 4194304 + n;
@@ -27,6 +28,7 @@ impl Engine {
                 let mut st = self.xf.step; if self.xf.snap && ui.add(egui::DragValue::new(&mut st).range(0.01..=1000.0).speed(0.5).prefix("step ")).changed() { self.xf.step = st; }
                 ui.separator();
             }
+            if center == 0 && self.xf.tabs.len() > 1 { let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default(); let mut close_tab: Option<usize> = None; let mut go: Option<String> = None; for (i, t) in self.xf.tabs.clone().iter().enumerate() { let n = t.rsplit('/').next().unwrap_or(t); if ui.selectable_label(*t == cur, n).on_hover_text(t).clicked() && *t != cur { go = Some(t.clone()); } if ui.small_button("×").on_hover_text("Close this scene").clicked() { close_tab = Some(i); } ui.add_space(4.0); } if let Some(i) = close_tab { let t = self.xf.tabs.remove(i); if t == cur { go = self.xf.tabs.last().cloned(); } } if let Some(t) = go { if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); } acts.push(Act::OpenScene(t)); } ui.separator(); }
             if ui.selectable_label(center == 0, format!("{}{}", if self.scene.as_ref().is_some_and(|s| s.is3d) { "3D" } else { "2D" }, if dirty { " •" } else { "" })).on_hover_text("The scene view").clicked() { self.center = 0; }
             for (i, f) in self.open_files.iter().enumerate() { let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); if ui.selectable_label(center == i + 1, format!("{}{}", n, if f.text != f.saved { " •" } else { "" })).clicked() { self.center = i + 1; } if ui.small_button("x").on_hover_text("Close").clicked() { close = Some(i); } }
         }); });

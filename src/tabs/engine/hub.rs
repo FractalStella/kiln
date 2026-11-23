@@ -163,8 +163,8 @@ fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], 
 }
 
 // ---------------- state
-#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events, Gacha, Online, Text }
-pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String>, pub st: super::studio::Studio }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events, Gacha, Online, Text, Project }
+pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String>, pub st: super::studio::Studio, pub ps: super::projset::ProjSet }
 
 fn read_array(p: &Path) -> Vec<Value> { std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default() }
 fn write_json(p: &Path, v: &Value) { if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let _ = std::fs::write(p, serde_json::to_string_pretty(v).unwrap_or_default() + "\n"); }
@@ -188,7 +188,7 @@ impl Engine {
         let Some(p) = self.project() else { return }; let kd = p.join("kiln");
         let mut events = vec![]; walk_files(&p, &p.join("events"), &mut events, &["json"]); events.sort();
         let mut files = vec![]; walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]); let mut files: Vec<String> = files.iter().filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot"))).map(|f| res_path(&p, f)).collect(); files.sort();
-        self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files, st: Default::default() });
+        self.hub = Some(HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: read_array(&kd.join("cast.json")), moments: read_array(&kd.join("moments.json")), fire: read_array(&kd.join("fire.json")), cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events, ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files, st: Default::default(), ps: Default::default() });
     }
     fn save_hub(&mut self) {
         let Some(p) = self.project() else { return }; let Some(h) = &mut self.hub else { return }; let kd = p.join("kiln");
@@ -201,7 +201,7 @@ impl Engine {
         let mut open = true; let mut do_save = false;
         if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
         egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations")]);
+            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names")]);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| { if theme::primary_button(ui, "", "Save", "Write the JSON files in the project").clicked() { do_save = true; } }); }); });
             ui.separator(); ui.set_min_size(egui::vec2(840.0, 480.0));
             match hs.tab {
@@ -277,6 +277,7 @@ impl Engine {
                 HTab::Gacha => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::gacha_ui(ui, &mut hs.st, &proj); }
                 HTab::Online => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::online_ui(ui, &mut hs.st, &proj, ctx); }
                 HTab::Text => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::text_ui(ui, &mut hs.st, &proj); }
+                HTab::Project => { super::projset::ui(ui, &mut hs.ps, &proj); }
                 HTab::Events => {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_events").min_scrolled_height(300.0).max_height(400.0).show(ui, |ui| { for f in hs.events.clone() { let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string(); if ui.selectable_label(hs.ev_sel.as_ref() == Some(&f), name).clicked() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f.clone()); hs.ev_dirty = false; hs.page = 0; } } });
@@ -303,7 +304,7 @@ impl Engine {
     fn save_hub_data(&self, proj: &Path, hs: &HubState) { let kd = proj.join("kiln"); write_json(&kd.join("cast.json"), &json!(hs.cast)); write_json(&kd.join("moments.json"), &json!(hs.moments)); write_json(&kd.join("fire.json"), &json!(hs.fire)); if let Some(f) = &hs.ev_sel { if hs.ev_dirty { write_json(f, &hs.ev); } } }
 }
 
-fn unreachable_hub() -> HubState { HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: vec![], moments: vec![], fire: vec![], cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events: vec![], ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files: vec![], st: Default::default() } }
+fn unreachable_hub() -> HubState { HubState { tab: HTab::Kits, sel_kits: HashSet::new(), cast: vec![], moments: vec![], fire: vec![], cast_sel: 0, mom_sel: 0, fire_sel: 0, dirty: false, events: vec![], ev_sel: None, ev: Value::Null, ev_dirty: false, page: 0, new_ev: String::new(), ledger: vec![], ledger_problems: vec![], job: None, log: vec![], files: vec![], st: Default::default(), ps: Default::default() } }
 
 fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;

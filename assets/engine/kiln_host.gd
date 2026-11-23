@@ -730,6 +730,23 @@ func _api_group(a):
 		_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": g, "new_idx": n.get_index()})
 	return _ok({"path": _path(g)})
 
+func _api_ungroup(a):
+	var g = _node(a[0])
+	if g == null or g == scene:
+		return _err("Pick a group inside the scene")
+	var par: Node = g.get_parent()
+	var idx := g.get_index()
+	var kids := g.get_children()
+	for k in kids:
+		var e1 := _rm(k)
+		par.add_child(k, true)
+		_own_tree(k)
+		par.move_child(k, min(idx, par.get_child_count() - 1))
+		idx += 1
+		_record({"k": "reparent", "node": k, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": par, "new_idx": k.get_index()})
+	_record(_rm(g))
+	return _ok()
+
 func _api_pick_rect(a):
 	if scene == null:
 		return _ok({"paths": []})

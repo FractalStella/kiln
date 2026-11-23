@@ -41,7 +41,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## R3 Editor panels: left out
 - [~] 2026-11-23 Done: rotate/scale gizmos 2D+3D, snapping, local/global axes, box select, multi-select (Ctrl-click, move/rotate/scale together), group (xform_test.sh, 15 checks). Left: grid drawing/guides/rulers, shared pivot for multi rotate/scale, multi-select in the Inspector (edits only the primary)
-- [~] 2026-11-23 Done: copy/paste (Ctrl+C/V), duplicate (Ctrl+D), delete, group (Ctrl+G, several undo steps), tree filter. Left: ungroup, make root, editable children, inherited scenes, scene tabs
+- [~] 2026-11-23 Done: copy/paste (Ctrl+C/V), duplicate (Ctrl+D), delete, group (Ctrl+G, several undo steps), tree filter. Left: make root, editable children, inherited scenes (done: tabs strip, switching saves)
 - [~] 2026-11-23 Files drag onto tree rows (scenes/models instance, images add sprites). Left: drop into the viewport at the cursor, drag nodes in the viewport to reparent
 - [ ] Control layout tools: anchor presets, container sizing flags, theme editor
 - [ ] 2D: TileMap/TileSet editor, SpriteFrames editor, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
@@ -49,7 +49,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys)
 - [ ] Inspector: Array/Dictionary/PackedArray editors, NodePath picker, resource picker dialog and resource save/load, flags/layers editors, unit sliders, undo for resource edits inside sub-resources
 - [ ] Node tab: signal connect dialog with method picker/arguments, group manager
-- [ ] Project settings: full tree, Input Map, Autoloads, layer names, plugins, localisation; export presets editor; import dock (per-file import settings)
+- [~] 2026-11-23 Hub > Project tab: Input actions (keys; verified loading in the engine), Autoloads, Layer names (tests). Left (R11): full settings tree, plugins, export presets editor, import dock; pad/mouse input events can be kept but not edited
 - [ ] Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace in files, breakpoints, stepping (R4); documentation browser/help
 - [ ] Debugger: breakpoints, stack, profiler, monitors, network profiler, live edit of the running scene, remote scene editing, error-to-source jump
 - [ ] Editor settings, themes, shortcut editor, layouts, command palette inside the engine
