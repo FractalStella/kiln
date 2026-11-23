@@ -5,6 +5,7 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::mpsc, ti
 mod dbg;
 pub mod host;
 mod hub;
+mod icons;
 mod studio;
 mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
@@ -33,7 +34,11 @@ enum Act { Select(String), Call(&'static str, Value, Rk), OpenScene(String), Ope
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
+#[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant> }
+pub(crate) fn backoff(count: u32) -> Duration { Duration::from_millis(1000 * (1u64 << count.min(4))) }
+
 pub struct Engine {
+    crash: Crash, fcol: icons::FolderColors,
     bin: Option<PathBuf>, projects: Vec<PathBuf>, proj: Option<PathBuf>, host: Option<Host>, starting: Option<mpsc::Receiver<Result<Host, String>>>, status: String,
     tex: Option<egui::TextureHandle>, frame_size: (usize, usize), want: (u32, u32), want_since: Instant, sent_size: (u32, u32), fps: (Instant, u32, u32),
     pending: Vec<(mpsc::Receiver<String>, Rk)>, scene: Option<Scene>, sel: String, props: Vec<PropItem>, props_for: (String, Vec<String>), props_cls: String, sub: Vec<String>, info: Value, info_inflight: bool, need_refresh: bool, groups: Value,
@@ -50,18 +55,20 @@ fn bin_path() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" })).filter(|p| p.is_file())
 }
 
-pub fn new() -> Box<dyn Tab> {
+pub fn new() -> Box<dyn Tab> { Box::new(make()) }
+
+fn make() -> Engine {
     #[cfg(test)] let shot = crate::dev_env("KILN_ENGINE_SHOT").ok().map(PathBuf::from);
     #[cfg(not(test))] let shot: Option<PathBuf> = None;
     let projects = super::projects::godot_projects(); let now = Instant::now();
     let booting = shot.is_some(); let projects = if let Some(p) = &shot { vec![p.clone()] } else { projects };
-    Box::new(Engine { bin: bin_path(), proj: projects.first().cloned(), projects, host: None, starting: None, status: String::new(), tex: None, frame_size: (0, 0), want: (1280, 720), want_since: now, sent_size: (0, 0), fps: (now, 0, 0),
+    Engine { crash: Crash::default(), fcol: Default::default(), bin: bin_path(), proj: projects.first().cloned(), projects, host: None, starting: None, status: String::new(), tex: None, frame_size: (0, 0), want: (1280, 720), want_since: now, sent_size: (0, 0), fps: (now, 0, 0),
         pending: vec![], scene: None, sel: String::new(), props: vec![], props_for: (String::new(), vec![]), props_cls: String::new(), sub: vec![], info: Value::Null, info_inflight: false, need_refresh: false, groups: Value::Null,
         expanded: HashSet::new(), rename: None, classes: vec![], resclasses: HashMap::new(), dlg: None, insp_tab: InspTab::Props, prop_filter: String::new(),
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
         files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], center: 0, bottom: Bottom::Output, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(),
-        hub: None, pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) })
+        hub: None, pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
 
 fn parse_props(v: &Value) -> Vec<PropItem> {
@@ -88,7 +95,7 @@ impl Engine {
         walk(&root, 0, &mut self.files, &self.collapsed);
     }
     fn call(&mut self, m: &str, args: Value, k: Rk) { if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
-    fn project(&self) -> Option<PathBuf> { self.host.as_ref().map(|h| h.project.clone()) }
+    fn project(&self) -> Option<PathBuf> { let h = self.host.as_ref().map(|h| h.project.clone()); #[cfg(test)] { return h.or_else(|| self.proj.clone()); } #[cfg(not(test))] { h } }
     fn start(&mut self, ctx: &egui::Context) {
         let (Some(bin), Some(p)) = (self.bin.clone(), self.proj.clone()) else { return };
         let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
@@ -116,8 +123,10 @@ impl Engine {
 
     fn pump(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.starting { if let Ok(r) = rx.try_recv() { self.starting = None; match r { Ok(h) => { self.host = Some(h); self.status = "Starting…".into(); self.files_at = Instant::now() - Duration::from_secs(60); } Err(e) => { self.status = e.clone(); notify(Level::Error, e); } } } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
-        if let Some(h) = &mut self.host { if !h.alive() { let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); self.stop(); self.status = format!("The engine stopped. {tail}"); } }
-        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); let main = self.main_scene(); if let Some(m) = main { self.open_scene(m); } } }
+        if let Some(h) = &mut self.host { if !h.alive() { let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); let was = self.scene.as_ref().map(|s| s.path.clone()); self.stop(); self.crash.count += 1; if self.crash.count <= 3 { self.crash.scene = was; self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count)); self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count); notify(Level::Warn, "The engine stopped; restarting it"); } else { self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count); notify(Level::Error, "The engine keeps stopping. Press Start to try again"); } } }
+        if let Some(t) = self.crash.retry_at { if self.host.is_none() && self.starting.is_none() { if Instant::now() >= t { self.crash.retry_at = None; self.start(ctx); } else { ctx.request_repaint_after(Duration::from_millis(300)); } } }
+        if self.host.as_ref().is_some_and(|h| h.is_ready()) { let since = *self.crash.stable_since.get_or_insert_with(Instant::now); if since.elapsed() > Duration::from_secs(30) { self.crash.count = 0; } } else { self.crash.stable_since = None; }
+        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); let main = self.crash.scene.take().or_else(|| self.main_scene()); if let Some(m) = main { self.open_scene(m); } } }
         let mut done = vec![]; let mut i = 0; while i < self.pending.len() { if let Ok(r) = self.pending[i].0.try_recv() { let (_, k) = self.pending.remove(i); done.push((k, r)); } else { i += 1; } }
         for (k, r) in done { let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null); self.handle(k, v); }
         self.pump_debug();
@@ -245,8 +254,8 @@ impl Tab for Engine {
         if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } self.proj = Some(p); } else { notify(Level::Warn, "That folder has no project.godot"); } } }
         if want_refresh { self.projects = super::projects::godot_projects(); if self.proj.is_none() { self.proj = self.projects.first().cloned(); } }
         if want_hub { if self.hub.is_some() { self.hub = None; } else { self.open_hub(); } }
-        if want_start { self.start(&ctx); }
-        if want_stop { self.stop(); }
+        if want_start { self.crash = Crash::default(); self.start(&ctx); }
+        if want_stop { self.crash = Crash::default(); self.stop(); }
         if stop_play { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; }
         if play_main { if has_scene && dirty { self.call("save", json!([]), Rk::Saved(false)); } self.play(None); }
         if play_scene { if let Some(s) = &self.scene { let p = s.path.clone(); if s.dirty { self.call("save", json!([]), Rk::Saved(true)); } else { self.play(Some(p)); } } }
@@ -311,4 +320,23 @@ pub(super) fn color_for(class: &str) -> Color32 {
     else if class.ends_with("3D") { Color32::from_rgb(232, 110, 110) }
     else if matches!(class, "Control" | "Label" | "Button" | "Panel" | "TextureRect" | "ColorRect" | "RichTextLabel" | "LineEdit" | "TextEdit" | "HBoxContainer" | "VBoxContainer" | "GridContainer" | "MarginContainer" | "CenterContainer" | "PanelContainer" | "ScrollContainer" | "TabContainer" | "HSlider" | "VSlider" | "ProgressBar" | "CheckBox" | "OptionButton" | "ItemList" | "Tree" | "SpinBox") || class.ends_with("Container") || class.ends_with("Button") { Color32::from_rgb(130, 200, 120) }
     else { Color32::from_rgb(190, 190, 200) }
+}
+
+#[cfg(test)]
+mod crash_tests {
+    use super::*;
+    fn temp_project() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("kiln-smoke-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("events")).unwrap(); std::fs::create_dir_all(d.join("kiln")).unwrap();
+        std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap(); std::fs::write(d.join("events/a.json"), r#"[{"c":"text","text":"Hello"},{"c":"choice","options":[{"text":"Yes"}]}]"#).unwrap();
+        std::fs::write(d.join("kiln/gacha.json"), r#"{"banners":[{"id":"b","name":"B","cost":{"currency":"gems","amount":1},"top":"5","mid":"4","rates":{"5":0.01,"4":0.1,"3":0.89},"pool":{"5":["a"]},"featured":{},"pity":{"hard":90}}]}"#).unwrap(); d
+    }
+    #[test] fn hub_tabs_draw_without_panicking() {
+        let proj = temp_project(); let mut e = make(); e.proj = Some(proj.clone()); e.open_hub(); let ctx = egui::Context::default();
+        for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text] {
+            if let Some(h) = &mut e.hub { h.tab = t; }
+            for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { e.hub_ui(ui.ctx()); }); }
+        }
+        assert!(e.hub.is_some()); let _ = std::fs::remove_dir_all(&proj);
+    }
+    #[test] fn backoff_grows_and_caps() { assert_eq!(backoff(1), Duration::from_secs(2)); assert_eq!(backoff(3), Duration::from_secs(8)); assert_eq!(backoff(9), Duration::from_secs(16)); }
 }

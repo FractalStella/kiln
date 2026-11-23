@@ -6,7 +6,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
 - [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
 - [ ] Engine audio in Play (sound output never listened to)
-- [ ] No automated tests exist for projects/* or engine/* (only the windowless harness + screenshots)
+- [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
 ## R1 Projects (ProjMan port): left out
 - [ ] Merge / rebase / conflict UI (pull is fast-forward only)
@@ -32,7 +32,8 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Multiple windows, popups, OS dialogs from the game
 - [ ] Gamepad, touch, IME/clipboard, mouse capture forwarded to the game
 - [ ] Hot reload of scripts/assets while playing; play with the real project autoload order checked
-- [ ] Switching project needs an engine restart (by design); crash recovery/auto-restart of the host
+- [ ] Switching project needs an engine restart (by design)
+- [x] 2026-11-23 Crash recovery: host auto-restarts up to 3 times with backoff and reopens the scene (R8)
 - [ ] Vulkan-only (no GL fallback) on machines without Vulkan; headless test on other GPUs untested
 - [ ] Web/Android export from inside Kiln (export templates, signing keys, keystore) not wired
 
@@ -54,6 +55,8 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Translation/localisation editor; audio bus layout editor; sound preview
 - [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
+
+- [ ] Godot look (user request 2026-11-23): done so far = real editor icons for nodes/files/folders, folder colours (project_metadata.cfg). Still to do (R10): Godot-style toolbar (2D/3D/Script/AssetLib switch, Play/Pause/Stop icons), dock tabs with icons, tree arrow/eye/script/signal icons in the scene tree, Inspector section headers with class icons + resource pickers look, viewport background/grid/guides like Godot, console colours, optional full "Godot theme" for the Engine tab (grey #2b2f38-style palette) next to the Kiln forge theme, Godot's own gizmo icons in the viewport
 
 ## R4 Language + IDE: left out
 - [ ] Never used by hand: typing in the editor (completion popup, auto-indent, key shortcuts), gutter clicks, breakpoints with a real play session in Kiln, rename/refs dialogs, find in files, Source control tab, Convert/Format buttons (compiled and screenshot-checked only; the language, lint/complete/refs and the debugger protocol have unit/live tests)

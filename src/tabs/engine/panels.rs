@@ -78,7 +78,7 @@ impl Engine {
                 if theme::quiet_button(ui, "Rescan", "Look at the folder again").clicked() { acts.push(Act::RefreshFiles); }
                 if theme::quiet_button(ui, "Search", "Find text in every script and scene (Ctrl+Shift+F)").clicked() { acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] })); }
             }); });
-            let Some(proj) = self.project() else { return };
+            let Some(proj) = self.project() else { return }; self.fcol.ensure(&proj); let fcol_snapshot = self.fcol.map.clone(); let mut fcol = icons::FolderColors::default(); fcol.map = fcol_snapshot; let mut fcol_set: Option<(PathBuf, Option<&'static str>)> = None;
             egui::ScrollArea::vertical().id_salt("eng_files").auto_shrink([false, false]).show(ui, |ui| {
                 let root_resp = ui.add(egui::Label::new(egui::RichText::new("res://").color(theme::BONE2)).sense(egui::Sense::click())); root_resp.context_menu(|ui| dir_menu(ui, &proj, acts));
                 for (p, depth, is_dir) in &self.files {
@@ -86,12 +86,14 @@ impl Engine {
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag()); let pa = ui.painter();
                     if sel || resp.hovered() { pa.rect_filled(rect, 3.0, if sel { theme::INK3 } else { theme::INK2 }); }
                     let x = rect.left() + 4.0 + *depth as f32 * 12.0; let collapsed = self.collapsed.contains(p);
-                    let (glyph, col) = if *is_dir { (if collapsed { "▸" } else { "▾" }, theme::BONE2) } else { match kind { "scene" => ("◆", Color32::from_rgb(120, 170, 240)), "text" => ("≡", theme::BONE2), "image" => ("▣", Color32::from_rgb(120, 200, 150)), "model" => ("◈", Color32::from_rgb(232, 150, 110)), _ => ("·", theme::BONE3) } };
-                    pa.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, glyph, egui::FontId::proportional(12.0), col); pa.text(pos2(x + 14.0, rect.center().y), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), theme::BONE);
+                    let cy = rect.center().y; let ctx = ui.ctx().clone();
+                    if *is_dir { icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 5.0, cy), vec2(14.0, 14.0)), if collapsed { "GuiTreeArrowRight" } else { "GuiTreeArrowDown" }, theme::BONE2); icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 23.0, cy), vec2(16.0, 16.0)), "Folder", fcol.color_of(&proj, p)); }
+                    else { icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 23.0, cy), vec2(16.0, 16.0)), icons::file_icon(p), Color32::WHITE); }
+                    pa.text(pos2(x + 36.0, cy), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), theme::BONE);
                     if resp.clicked() { acts.push(if *is_dir { Act::ToggleDir(p.clone()) } else { Act::FileSel(p.clone()) }); }
                     if resp.double_clicked() && !*is_dir { acts.push(match kind { "scene" => Act::OpenScene(res_path(&proj, p)), "text" => Act::OpenFile(p.clone()), _ => Act::FileSel(p.clone()) }); }
                     resp.context_menu(|ui| {
-                        if *is_dir { dir_menu(ui, p, acts); } else {
+                        if *is_dir { dir_menu(ui, p, acts); ui.separator(); ui.menu_button("Set folder color", |ui| { for (n, c) in icons::FOLDER_PALETTE { let r = ui.button(egui::RichText::new(format!("● {n}")).color(Color32::from_rgb(c[0], c[1], c[2]))); if r.clicked() { fcol_set = Some((p.clone(), Some(n))); ui.close(); } } if ui.button("Default").clicked() { fcol_set = Some((p.clone(), None)); ui.close(); } }); } else {
                             if kind == "scene" { if ui.button("Open").clicked() { acts.push(Act::OpenScene(res_path(&proj, p))); ui.close(); } if ui.button("Add to scene").clicked() { acts.push(Act::Call("instance", json!([if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, res_path(&proj, p)]), Rk::Mut)); ui.close(); } }
                             if kind == "text" && ui.button("Open").clicked() { acts.push(Act::OpenFile(p.clone())); ui.close(); }
                             if kind == "model" && ui.button("Add to scene as 3D model").clicked() { acts.push(Act::Call("instance", json!([if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, res_path(&proj, p)]), Rk::Mut)); ui.close(); }
@@ -104,6 +106,7 @@ impl Engine {
                     });
                 }
             });
+            if let Some((d, c)) = fcol_set { self.fcol.set(&d, c); }
         }));
     }
 
@@ -114,10 +117,10 @@ impl Engine {
         let drop_hover = resp.dnd_hover_payload::<String>().is_some();
         if sel || resp.hovered() || drop_hover { pa.rect_filled(rect, 3.0, if drop_hover { theme::EMBER_DIM } else if sel { theme::INK3 } else { theme::INK2 }); }
         let x = rect.left() + 4.0 + depth as f32 * 14.0;
-        if !kids.is_empty() { pa.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, if open { "▾" } else { "▸" }, egui::FontId::proportional(12.0), theme::BONE2); }
-        pa.circle_filled(pos2(x + 20.0, rect.center().y), 4.0, color_for(&class));
+        if !kids.is_empty() { icons::paint(ui.ctx(), pa, Rect::from_center_size(pos2(x + 4.0, rect.center().y), vec2(14.0, 14.0)), if open { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::BONE2); }
+        icons::paint(ui.ctx(), pa, Rect::from_center_size(pos2(x + 21.0, rect.center().y), vec2(16.0, 16.0)), icons::class_icon(&class), Color32::WHITE);
         let mut right = rect.right() - 6.0;
-        if let Some(v) = n["v"].as_bool() { let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0)); let er_resp = ui.interact(er, ui.id().with(("eye", &path)), egui::Sense::click()); ui.painter().text(er.center(), egui::Align2::CENTER_CENTER, if v { "◉" } else { "○" }, egui::FontId::proportional(12.0), if v { theme::BONE2 } else { theme::BONE3 }); if er_resp.clicked() { acts.push(Act::Call("set", json!([path.clone(), [], "visible", (!v).to_string()]), Rk::Mut)); } right -= 20.0; }
+        if let Some(v) = n["v"].as_bool() { let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0)); let er_resp = ui.interact(er, ui.id().with(("eye", &path)), egui::Sense::click()); icons::paint(ui.ctx(), ui.painter(), er.shrink(1.0), if v { "GuiVisibilityVisible" } else { "GuiVisibilityHidden" }, if v { theme::BONE2 } else { theme::BONE3 }); if er_resp.clicked() { acts.push(Act::Call("set", json!([path.clone(), [], "visible", (!v).to_string()]), Rk::Mut)); } right -= 20.0; }
         if n["s"].as_bool() == Some(true) { ui.painter().text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, "S", egui::FontId::monospace(11.0), theme::EMBER_HI); right -= 14.0; }
         if n["i"].as_bool() == Some(true) { ui.painter().text(pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, "⧉", egui::FontId::proportional(11.0), theme::BONE3); }
         if self.rename.as_deref() == Some(path.as_str()) {
