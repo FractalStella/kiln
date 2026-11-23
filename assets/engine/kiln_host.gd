@@ -509,13 +509,29 @@ func _api_info(a):
 		var so := cam3.unproject_position(o)
 		var axes := []
 		var units := []
+		var bas: Basis = n.global_transform.basis.orthonormalized() if bool(xsnap["local"]) else Basis.IDENTITY
 		for i in 3:
-			var d := Vector3.ZERO
-			d[i] = 1.0
+			var d: Vector3 = _col(bas, i)
 			var sp := cam3.unproject_position(o + d)
 			axes.append([sp.x, sp.y])
 			units.append((sp - so).length())
-		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units})
+		var avg: float = maxf((units[0] + units[1] + units[2]) / 3.0, 0.001)
+		var rad := 70.0 / avg
+		var rings := []
+		for i in 3:
+			var u: Vector3 = _col(bas, (i + 1) % 3)
+			var w: Vector3 = _col(bas, (i + 2) % 3)
+			var pts := []
+			for k in 49:
+				var th := TAU * float(k) / 48.0
+				var wp: Vector3 = o + (u * cos(th) + w * sin(th)) * rad
+				if cam3.is_position_behind(wp):
+					pts.append(null)
+				else:
+					var q := cam3.unproject_position(wp)
+					pts.append([q.x, q.y])
+			rings.append(pts)
+		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units, "rg": rings})
 	return _ok({"k": ""})
 
 func _all_nodes() -> Array:
@@ -577,18 +593,178 @@ func _api_pick(a):
 				found = _path(n)
 	return {"path": found}
 
+var xsnap := {"on": false, "move": 8.0, "rot": 15.0, "scale": 0.1, "local": false}
+
+func _api_snap(a):
+	var d: Dictionary = a[0]
+	for k in d:
+		xsnap[k] = d[k]
+	return _ok()
+
+var xlist := []
+
 func _api_xbegin(a):
-	var n = _node(a[0])
-	xnode = n
-	xold = n.get("position") if n != null else null
+	xlist = []
+	var paths = a[0] if a[0] is Array else [a[0]]
+	for pth in paths:
+		var n = _node(pth)
+		if n == null:
+			continue
+		var st := {}
+		if n is Node3D:
+			st = {"t": n.transform, "g": n.global_transform}
+		elif n is Node2D or n is Control:
+			st = {"position": n.position, "rotation": n.rotation, "scale": n.scale}
+		if not st.is_empty():
+			xlist.append({"node": n, "state": st})
+	xnode = xlist[0]["node"] if xlist.size() > 0 else null
 	return _ok()
 
 func _api_xend(_a):
-	if xnode != null and xold != null and xnode.get("position") != xold:
-		_record({"k": "prop", "obj": xnode, "name": "position", "old": xold, "new": xnode.get("position")})
+	var group := xlist.size() > 1
+	for e in xlist:
+		var n = e["node"]
+		var st: Dictionary = e["state"]
+		if n is Node3D:
+			if n.transform != st["t"]:
+				_record({"k": "prop", "obj": n, "name": "transform", "old": st["t"], "new": n.transform})
+		else:
+			for k in ["position", "rotation", "scale"]:
+				if n.get(k) != st[k]:
+					_record({"k": "prop", "obj": n, "name": k, "old": st[k], "new": n.get(k)})
+	xlist = []
 	xnode = null
-	xold = null
 	return _ok()
+
+func _api_xdrag(a):
+	if xlist.is_empty():
+		return _err("No drag")
+	for e in xlist:
+		_xdrag_one(e["node"], e["state"], a)
+	return _ok()
+
+func _xdrag_one(n, xstate: Dictionary, a):
+	var mode := str(a[0])
+	if n is Node3D:
+		var axis := Vector3.ZERO
+		axis[int(a[1])] = 1.0
+		var g: Transform3D = xstate["g"]
+		var dir: Vector3 = g.basis * axis if bool(xsnap["local"]) else axis
+		dir = dir.normalized()
+		if mode == "move":
+			var amt := _snapf(float(a[2]), float(xsnap["move"]))
+			n.global_position = g.origin + dir * amt
+		elif mode == "rotate":
+			var ang := deg_to_rad(_snapf(rad_to_deg(float(a[2])), float(xsnap["rot"])))
+			var b := Basis(dir, ang) * g.basis
+			n.global_transform = Transform3D(b, g.origin)
+		elif mode == "scale":
+			var f := maxf(_snapf(float(a[2]), float(xsnap["scale"])), 0.001)
+			var t: Transform3D = xstate["t"]
+			var v := Vector3.ONE
+			v[int(a[1])] = f
+			n.transform = Transform3D(t.basis * Basis.from_scale(v), t.origin)
+		return
+	var z: float = cam2["zoom"]
+	if mode == "move":
+		var d := Vector2(a[1], a[2]) / z
+		var par = n.get_parent()
+		if par is CanvasItem:
+			d = par.get_global_transform().affine_inverse().basis_xform(d)
+		var p: Vector2 = xstate["position"] + d
+		var st := float(xsnap["move"])
+		n.position = Vector2(_snapf(p.x, st), _snapf(p.y, st))
+	elif mode == "rotate":
+		n.rotation = deg_to_rad(_snapf(rad_to_deg(float(xstate["rotation"]) + float(a[1])), float(xsnap["rot"])))
+	elif mode == "scale":
+		var sc: Vector2 = xstate["scale"]
+		var r := sc * Vector2(float(a[1]), float(a[2]))
+		var ss := float(xsnap["scale"])
+		n.scale = Vector2(_snapf(r.x, ss), _snapf(r.y, ss))
+
+var clip := []
+
+func _api_copy(a):
+	for c in clip:
+		c.free()
+	clip = []
+	for pth in a[0]:
+		var n = _node(pth)
+		if n != null and n != scene:
+			clip.append(n.duplicate())
+	return _ok({"count": clip.size()})
+
+func _api_paste(a):
+	var parent = _node(a[0])
+	if parent == null:
+		return _err("No parent")
+	if clip.is_empty():
+		return _err("Nothing copied")
+	var out := []
+	for c in clip:
+		var d: Node = c.duplicate()
+		parent.add_child(d, true)
+		_own_tree(d)
+		_record({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
+		out.append(_path(d))
+	return _ok({"paths": out})
+
+func _api_group(a):
+	var first = _node(a[0][0])
+	if first == null or first == scene:
+		return _err("Pick nodes first")
+	var par: Node = first.get_parent()
+	var cls := "Node3D" if first is Node3D else ("Node2D" if first is Node2D else ("Control" if first is Control else "Node"))
+	var g: Node = ClassDB.instantiate(cls)
+	g.name = "Group"
+	par.add_child(g, true)
+	g.owner = scene
+	_record({"k": "tree", "node": g, "parent": par, "idx": g.get_index(), "present": true, "owned": []})
+	for pth in a[0]:
+		var n = _node(pth)
+		if n == null or n == scene or n == g or n.is_ancestor_of(g):
+			continue
+		var e1 := _rm(n)
+		g.add_child(n, true)
+		_own_tree(n)
+		_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": g, "new_idx": n.get_index()})
+	return _ok({"path": _path(g)})
+
+func _api_pick_rect(a):
+	if scene == null:
+		return _ok({"paths": []})
+	var x0 := minf(float(a[0]), float(a[2]))
+	var y0 := minf(float(a[1]), float(a[3]))
+	var x1 := maxf(float(a[0]), float(a[2]))
+	var y1 := maxf(float(a[1]), float(a[3]))
+	var r := Rect2(x0, y0, x1 - x0, y1 - y0)
+	var out := []
+	for n in _all_nodes():
+		if n == scene or n.owner != scene:
+			continue
+		if n is Node3D and cam3 != null:
+			if not cam3.is_position_behind(n.global_position) and r.has_point(cam3.unproject_position(n.global_position)):
+				out.append(_path(n))
+		elif n is CanvasItem and n.is_visible_in_tree():
+			var inv: Transform2D = view.canvas_transform
+			var sp: Vector2 = inv * n.get_global_transform().origin if not (n is Control) else inv * n.get_global_rect().get_center()
+			if r.has_point(sp):
+				out.append(_path(n))
+	return _ok({"paths": out})
+
+func _col(b: Basis, i: int) -> Vector3:
+	match i:
+		0:
+			return b.x
+		1:
+			return b.y
+		_:
+			return b.z
+
+func _snapf(v: float, step: float) -> float:
+	if bool(xsnap["on"]) and step > 0.0:
+		return snappedf(v, step)
+	return v
 
 func _api_move2d(a):
 	var n = _node(a[0])

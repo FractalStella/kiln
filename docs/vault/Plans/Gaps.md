@@ -40,9 +40,9 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Web/Android export from inside Kiln (export templates, signing keys, keystore) not wired
 
 ## R3 Editor panels: left out
-- [ ] Rotate and scale gizmos (2D and 3D), snapping, grid/guides/rulers, local/global axes, box select, multi-select and group edits
-- [ ] Copy/paste nodes, group/ungroup, scene tree search/filter, "make root", editable children of instanced scenes, inherited scenes, scene tabs (one scene at a time)
-- [ ] Drag files into the viewport/tree to add them; drag nodes in the viewport to reparent
+- [~] 2026-11-23 Done: rotate/scale gizmos 2D+3D, snapping, local/global axes, box select, multi-select (Ctrl-click, move/rotate/scale together), group (xform_test.sh, 15 checks). Left: grid drawing/guides/rulers, shared pivot for multi rotate/scale, multi-select in the Inspector (edits only the primary)
+- [~] 2026-11-23 Done: copy/paste (Ctrl+C/V), duplicate (Ctrl+D), delete, group (Ctrl+G, several undo steps), tree filter. Left: ungroup, make root, editable children, inherited scenes, scene tabs
+- [~] 2026-11-23 Files drag onto tree rows (scenes/models instance, images add sprites). Left: drop into the viewport at the cursor, drag nodes in the viewport to reparent
 - [ ] Control layout tools: anchor presets, container sizing flags, theme editor
 - [ ] 2D: TileMap/TileSet editor, SpriteFrames editor, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
 - [ ] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation
@@ -58,7 +58,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
 
-- [ ] Godot look (user request 2026-11-23): done so far = real editor icons for nodes/files/folders, folder colours (project_metadata.cfg). Still to do (R10): Godot-style toolbar (2D/3D/Script/AssetLib switch, Play/Pause/Stop icons), dock tabs with icons, tree arrow/eye/script/signal icons in the scene tree, Inspector section headers with class icons + resource pickers look, viewport background/grid/guides like Godot, console colours, optional full "Godot theme" for the Engine tab (grey #2b2f38-style palette) next to the Kiln forge theme, Godot's own gizmo icons in the viewport
+- [~] Identity (user 2026-11-23): Kiln keeps its own forge look; Godot is hidden. Done: engine starts by itself (no Start button), Engine-tab wording has no Godot, familiar icons + folder colours kept. Still to do (R10): Kiln-styled toolbar polish, fire gauge/heat states, rename remaining engine-log Godot banner in Output, project picker without project.godot wording, Play/Pause/Stop icons
 
 ## R4 Language + IDE: left out
 - [ ] Never used by hand: typing in the editor (completion popup, auto-indent, key shortcuts), gutter clicks, breakpoints with a real play session in Kiln, rename/refs dialogs, find in files, Source control tab, Convert/Format buttons (compiled and screenshot-checked only; the language, lint/complete/refs and the debugger protocol have unit/live tests)

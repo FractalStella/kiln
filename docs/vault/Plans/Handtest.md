@@ -9,3 +9,8 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Online tab: Run a local server, Test connection
 - [ ] Text tab: add a language, Fill blanks, Export CSV, edit one line, Save
 - [ ] Fire: profile with Zip + changelog + version; run it on a real export preset
+
+## R10 (so far)
+- [ ] Engine tab opens and warms up by itself; switching the project in the picker restarts it
+- [ ] W/E/R/Q tools, Y snap, T local axes in 2D and 3D; drag arrows/rings/squares; Ctrl-click several nodes and move them together; drag a box in Select mode
+- [ ] Ctrl+C / Ctrl+V / Ctrl+D / Delete / Ctrl+G on selected nodes; filter box in the scene tree; drag a .tscn from Files onto a node

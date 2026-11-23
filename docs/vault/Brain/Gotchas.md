@@ -18,3 +18,5 @@ Shell
 - If a window must open (Kiln or Godot), put it on the 1920 px monitor, never the big one: it kicks the user's fullscreen apps away. Check `hyprctl monitors` first.
 
 - Engine test harness (no window): `tools/engine_harness.py` + `tools/kit_test.sh` (needs KILN_GODOT). Windowless screenshots of the Engine tab: see Modules/Engine (KILN_ENGINE_SHOT_* env, extra KILN_ENGINE_SHOT_FILE/HUB/BP/COMPLETE/PAUSED; the FILE var must be set for the later hooks to run).
+
+- Identity rule (2026-11-23): never add UI text saying Godot or a Start-engine step; engine starts itself. Familiar conventions (icons, folder colours) yes, a Godot-style re-skin no.

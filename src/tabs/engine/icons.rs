@@ -27,6 +27,12 @@ pub(super) fn paint(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, na
     });
 }
 
+pub(super) fn icon_button(ui: &mut egui::Ui, name: &str, on: bool, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(26.0, 24.0), egui::Sense::click());
+    if on || resp.hovered() { ui.painter().rect_filled(rect, 4.0, if on { theme::EMBER_DIM } else { theme::INK2 }); }
+    paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)), name, if on { Color32::WHITE } else { Color32::from_gray(205) }); resp.on_hover_text(tip)
+}
+
 pub(super) fn class_icon(class: &str) -> &'static str {
     if let Some(n) = NAMES.lines().find(|n| *n == class) { return n; }
     if class.ends_with("3D") { "Node3D" } else if class.ends_with("2D") { "Node2D" } else if class.ends_with("Container") || class.ends_with("Button") || class.ends_with("Label") || class.ends_with("Edit") || class.ends_with("Bar") { "Control" } else { "Node" }

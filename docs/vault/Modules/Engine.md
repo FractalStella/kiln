@@ -27,3 +27,6 @@ See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSe
 - `pkill -f scons` inside a Bash call kills the call itself: use `pgrep -f 'godot-venv/bin/sco[n]s'`.
 - Windows/macOS hosts not built yet; GDScript host only (no C# build: module_mono_enabled=no).
 - First start imports the project headless (`--import`), then starts the host.
+
+## R10 transform tools
+Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start, snapping done host-side), `xend` (one undo entry per changed property), `copy/paste/group/pick_rect`. `info` for 3D also returns `rg` (projected rings for the rotate gizmo). Client: Xf state in engine.rs, view.rs draws gizmos by tool (Q/W/E/R, Y snap, T local). Test: tools/xform_test.sh.

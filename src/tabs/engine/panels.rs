@@ -71,10 +71,11 @@ impl Engine {
             ui.horizontal(|ui| { theme::section(ui, "Scene"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::quiet_button(ui, "+ Node", "Add a node under the selected one").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: if self.sel.is_empty() { ".".into() } else { self.sel.clone() }, q: String::new(), name: String::new() })); }
             }); });
+            ui.add(egui::TextEdit::singleline(&mut self.xf.filter).hint_text("Filter nodes (name or type)").desired_width(f32::INFINITY));
             egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h * 0.5).auto_shrink([false, false]).show(ui, |ui| { match &self.scene { Some(s) if !s.tree.is_null() => self.tree_row(ui, &s.tree, 0, 0, 1, acts), _ => { ui.label(egui::RichText::new("No scene open. Double-click one in Files, or make a new scene.").color(theme::BONE3)); } } });
             ui.add_space(6.0);
             ui.horizontal(|ui| { theme::section(ui, "Files"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::quiet_button(ui, "Import", "Import new pictures and sounds (runs Godot's importer)").clicked() { acts.push(Act::Reimport); }
+                if theme::quiet_button(ui, "Import", "Import new pictures and sounds ").clicked() { acts.push(Act::Reimport); }
                 if theme::quiet_button(ui, "Rescan", "Look at the folder again").clicked() { acts.push(Act::RefreshFiles); }
                 if theme::quiet_button(ui, "Search", "Find text in every script and scene (Ctrl+Shift+F)").clicked() { acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] })); }
             }); });
@@ -90,6 +91,7 @@ impl Engine {
                     if *is_dir { icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 5.0, cy), vec2(14.0, 14.0)), if collapsed { "GuiTreeArrowRight" } else { "GuiTreeArrowDown" }, theme::BONE2); icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 23.0, cy), vec2(16.0, 16.0)), "Folder", fcol.color_of(&proj, p)); }
                     else { icons::paint(&ctx, pa, Rect::from_center_size(pos2(x + 23.0, cy), vec2(16.0, 16.0)), icons::file_icon(p), Color32::WHITE); }
                     pa.text(pos2(x + 36.0, cy), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), theme::BONE);
+                    if resp.drag_started() && !*is_dir { resp.dnd_set_drag_payload(res_path(&proj, p)); }
                     if resp.clicked() { acts.push(if *is_dir { Act::ToggleDir(p.clone()) } else { Act::FileSel(p.clone()) }); }
                     if resp.double_clicked() && !*is_dir { acts.push(match kind { "scene" => Act::OpenScene(res_path(&proj, p)), "text" => Act::OpenFile(p.clone()), _ => Act::FileSel(p.clone()) }); }
                     resp.context_menu(|ui| {
@@ -112,7 +114,8 @@ impl Engine {
 
     fn tree_row(&self, ui: &mut egui::Ui, n: &Value, depth: usize, idx: usize, count: usize, acts: &mut Vec<Act>) {
         let path = n["p"].as_str().unwrap_or(".").to_string(); let name = n["n"].as_str().unwrap_or("").to_string(); let class = n["c"].as_str().unwrap_or("").to_string();
-        let kids: Vec<&Value> = n["k"].as_array().map(|a| a.iter().collect()).unwrap_or_default(); let open = self.expanded.contains(&path); let sel = self.sel == path;
+        if !self.xf.filter.is_empty() && !subtree_matches(n, &self.xf.filter.to_lowercase()) { return; }
+        let kids: Vec<&Value> = n["k"].as_array().map(|a| a.iter().collect()).unwrap_or_default(); let filtering = !self.xf.filter.is_empty(); let open = self.expanded.contains(&path) || filtering; let sel = self.sel == path || self.xf.multi.contains(&path);
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), egui::Sense::click_and_drag()); let pa = ui.painter();
         let drop_hover = resp.dnd_hover_payload::<String>().is_some();
         if sel || resp.hovered() || drop_hover { pa.rect_filled(rect, 3.0, if drop_hover { theme::EMBER_DIM } else if sel { theme::INK3 } else { theme::INK2 }); }
@@ -128,10 +131,10 @@ impl Engine {
             let er = Rect::from_min_max(pos2(x + 30.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0)); let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id)); ui.data_mut(|d| d.insert_temp(id, buf.clone())); if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
             if r.lost_focus() { if ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != name && !buf.trim().is_empty() { acts.push(Act::Call("rename", json!([path.clone(), buf.trim()]), Rk::Mut)); } ui.data_mut(|d| d.remove::<String>(id)); acts.push(Act::EndRename); }
         } else { ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{name}"), egui::FontId::proportional(13.0), theme::BONE); ui.painter().text(pos2(x + 30.0 + name.len() as f32 * 7.2 + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, &class, egui::FontId::proportional(10.5), theme::BONE3); }
-        if resp.clicked() { if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) { acts.push(Act::Toggle(path.clone())); } acts.push(Act::Select(path.clone())); }
+        if resp.clicked() { if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) { acts.push(Act::Toggle(path.clone())); } if ui.input(|i| i.modifiers.command || i.modifiers.shift) { acts.push(Act::Multi(path.clone())); } else { acts.push(Act::Select(path.clone())); } }
         if resp.double_clicked() { acts.push(Act::StartRename(path.clone())); }
         if resp.drag_started() && path != "." { resp.dnd_set_drag_payload(path.clone()); }
-        if let Some(p) = resp.dnd_release_payload::<String>() { if *p != path { acts.push(Act::Reparent((*p).clone(), path.clone())); } }
+        if let Some(p) = resp.dnd_release_payload::<String>() { if p.starts_with("res://") { if p.ends_with(".tscn") || p.ends_with(".scn") { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("add_image", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } } else if *p != path { acts.push(Act::Reparent((*p).clone(), path.clone())); } }
         resp.context_menu(|ui| {
             if ui.button("Add child node…").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() })); ui.close(); }
             if ui.button("Instance scene…").clicked() { let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list })); ui.close(); }
@@ -192,7 +195,7 @@ impl Engine {
         let names: Vec<String> = self.anims.as_array().map(|a| a.iter().filter_map(|x| x["n"].as_str().map(String::from)).collect()).unwrap_or_default();
         if is_player && !names.contains(&self.anim_cur) { self.anim_cur = names.first().cloned().unwrap_or_default(); }
         egui::Panel::bottom("eng_bottom").default_size(190.0).size_range(100.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            let mut b = self.bottom; theme::segmented(ui, &mut b, &[(Bottom::Output, "Output", "What Godot and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); self.bottom = b; ui.add_space(4.0);
+            let mut b = self.bottom; theme::segmented(ui, &mut b, &[(Bottom::Output, "Output", "What the engine and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); self.bottom = b; ui.add_space(4.0);
             match self.bottom {
                 Bottom::Output => { let lines: Vec<String> = self.host.as_ref().and_then(|h| h.log.lock().ok().map(|l| l.iter().rev().take(300).rev().cloned().collect())).unwrap_or_default(); egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| { for l in &lines { let c = if l.contains("ERROR") { Color32::from_rgb(230, 100, 90) } else if l.contains("WARNING") { Color32::from_rgb(232, 180, 80) } else { theme::BONE2 }; ui.label(egui::RichText::new(l).monospace().size(11.5).color(c)); } }); }
                 Bottom::Anim => {
@@ -326,6 +329,10 @@ impl Engine {
         for p in files { let Ok(t) = std::fs::read_to_string(&p) else { continue }; for (i, l) in t.lines().enumerate() { if l.to_lowercase().contains(&ql) { out.push((p.clone(), i as u32, l.trim().chars().take(140).collect())); if out.len() >= 400 { return out; } } } }
         out
     }
+}
+
+pub(super) fn subtree_matches(n: &Value, q: &str) -> bool {
+    n["n"].as_str().is_some_and(|x| x.to_lowercase().contains(q)) || n["c"].as_str().is_some_and(|x| x.to_lowercase().contains(q)) || n["k"].as_array().is_some_and(|a| a.iter().any(|k| subtree_matches(k, q)))
 }
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {
