@@ -1,7 +1,7 @@
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use std::{path::{Path, PathBuf}, sync::mpsc};
-mod core;
+pub(crate) mod core;
 mod net;
 mod release;
 use core::{Kind, Project, Row};

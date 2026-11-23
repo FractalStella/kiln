@@ -17,6 +17,9 @@ Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with 
 - Verified windowless: Python harness (scratchpad apitest.py) for the API, and `KILN_ENGINE_SHOT=<project> KILN_GODOT=<bin> KILN_SHOTS=dir KILN_SHOT_TABS=engine cargo test --release ui_shots -- --ignored` (test-only boot hook; extra KILN_ENGINE_SHOT_SCENE/_SEL/_BOTTOM) for screenshots.
 - NOT done: tile-map painting inside the engine (use the Tiles module), 2D/3D rotate and scale gizmos (use the Inspector), box select, material/shader visual editors, GDScript syntax highlighting (R4), project reimport on rename, editing nodes of an instanced sub-scene in place.
 
+## R4: language + IDE
+See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Source control. New host calls: `class_list`, `class_info`, `check_script`.
+
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `engine-patch/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
 `scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot.

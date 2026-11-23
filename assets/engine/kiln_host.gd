@@ -808,3 +808,49 @@ func _api_add_image(a):
 	n.owner = scene
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(n)})
+
+func _tname(t: int) -> String:
+	return type_string(t) if t != TYPE_NIL else "Variant"
+
+func _api_class_list(_a):
+	var out := []
+	for c in ClassDB.get_class_list():
+		out.append(str(c) + ":" + str(ClassDB.get_parent_class(c)))
+	out.sort()
+	return {"classes": out}
+
+func _api_class_info(a):
+	var c: String = a[0]
+	if not ClassDB.class_exists(c):
+		return _err("no class " + c)
+	var methods := []
+	for m in ClassDB.class_get_method_list(c, true):
+		if str(m.name).begins_with("_") and not (m.flags & METHOD_FLAG_VIRTUAL):
+			continue
+		var args := []
+		for ar in m.args:
+			args.append(str(ar.name) + ":" + (ar.class_name if ar.class_name != "" else _tname(ar.type)))
+		var r := ""
+		if m.return.type != TYPE_NIL or m.return.class_name != "":
+			r = m.return.class_name if m.return.class_name != "" else _tname(m.return.type)
+		methods.append({"n": m.name, "a": args, "r": r, "s": bool(m.flags & METHOD_FLAG_STATIC), "v": bool(m.flags & METHOD_FLAG_VIRTUAL)})
+	var props := []
+	for p in ClassDB.class_get_property_list(c, true):
+		if p.usage & PROPERTY_USAGE_EDITOR or p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			props.append({"n": p.name, "t": p.class_name if p.class_name != "" else _tname(p.type)})
+	var sigs := []
+	for s in ClassDB.class_get_signal_list(c, true):
+		var args := []
+		for ar in s.args:
+			args.append(str(ar.name) + ":" + (ar.class_name if ar.class_name != "" else _tname(ar.type)))
+		sigs.append({"n": s.name, "a": args})
+	var consts := []
+	for k in ClassDB.class_get_integer_constant_list(c, true):
+		consts.append(k)
+	return {"parent": ClassDB.get_parent_class(c), "methods": methods, "props": props, "signals": sigs, "consts": consts}
+
+func _api_check_script(a):
+	var gd := GDScript.new()
+	gd.source_code = a[0]
+	var e := gd.reload()
+	return _ok({"code": e, "msg": error_string(e)})

@@ -24,9 +24,9 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
 }
 
 impl Host {
-    pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>) -> Result<Host, String> {
+    pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> {
         let shm = shm_path(); let _ = std::fs::remove_file(&shm);
-        let mut child = Command::new(bin).arg("--path").arg(project).arg("--script").arg(script).args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm)
+        let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } let mut child = cmd.arg("--path").arg(project).arg("--script").arg(script).args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
         let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let log: Arc<Mutex<Vec<String>>> = Arc::default();

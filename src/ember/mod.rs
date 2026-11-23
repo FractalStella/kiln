@@ -1,0 +1,46 @@
+pub mod ast;
+pub mod emit;
+pub mod ide;
+pub mod lex;
+pub mod names;
+pub mod parse;
+
+pub use ast::{Diag, Script, Style};
+
+pub fn detect(src: &str) -> Style {
+    let mut cs = 0; let mut gd = 0;
+    for l in src.lines().take(80) { let t = l.trim(); if t.is_empty() { continue; } if t.ends_with(';') || t.ends_with('{') || t.starts_with("using ") || t.starts_with("public ") || t.starts_with("private ") || t.starts_with("//") { cs += 1; } if t.ends_with(':') || t.starts_with("func ") || t.starts_with("extends ") || t.starts_with("var ") || t.starts_with('#') || t.starts_with("class_name ") || t.starts_with('@') { gd += 1; } }
+    if cs > gd { Style::Cs } else { Style::Gd }
+}
+
+pub fn parse(src: &str, style: Style) -> Result<Script, Diag> { parse::parse(src, style) }
+
+/// Parses as much as possible: every syntax error is collected and its line blanked, so completion, hover and lint keep working while the code is half typed.
+pub fn parse_lenient(src: &str, style: Style) -> (Script, Vec<Diag>) {
+    let mut lines: Vec<String> = src.lines().map(String::from).collect(); let mut errs: Vec<Diag> = vec![];
+    for _ in 0..14 {
+        let text = lines.join("\n");
+        match parse::parse(&text, style) { Ok(s) => return (s, errs), Err(d) => { let l = d.line as usize; if errs.iter().any(|e| e.line == d.line) || l >= lines.len() { errs.push(d); return (Script::default(), errs); } let keep = lines[l].chars().take_while(|c| c.is_whitespace()).count(); let _ = keep; lines[l] = String::new(); errs.push(d); } }
+    }
+    (Script::default(), errs)
+}
+
+pub fn compile(src: &str, style: Style) -> Result<(String, Vec<u32>), Diag> {
+    match style {
+        Style::Gd => { parse::parse(src, Style::Gd)?; let n = src.lines().count() as u32; Ok((src.to_string(), (0..n).collect())) }
+        Style::Cs => { let mut s = parse::parse(src, Style::Cs)?; names::cs_to_gd(&mut s); Ok(emit::gd(&s)) }
+    }
+}
+
+pub fn convert(src: &str, from: Style, class_hint: &str) -> Result<String, Diag> {
+    let mut s = parse::parse(src, from)?;
+    match from { Style::Gd => { names::gd_to_cs(&mut s); Ok(emit::cs(&s, class_hint).0) } Style::Cs => { names::cs_to_gd(&mut s); Ok(emit::gd(&s).0) } }
+}
+
+#[cfg(test)]
+mod tests;
+
+pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag> {
+    let s = parse::parse(src, style)?;
+    Ok(match style { Style::Gd => emit::gd(&s).0, Style::Cs => emit::cs(&s, class_hint).0 })
+}

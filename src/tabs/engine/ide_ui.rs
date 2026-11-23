@@ -1,0 +1,247 @@
+use super::*;
+use crate::ember::{self, ide, Diag, Style};
+use eframe::egui::{pos2, text::{CCursor, CCursorRange, LayoutJob, TextFormat}, vec2, FontId, Rect, Stroke};
+use std::hash::{Hash, Hasher};
+
+pub(super) fn hash_of(s: &str) -> u64 { let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
+pub(super) fn kind_of_path(p: &Path) -> FKind { match p.extension().and_then(|e| e.to_str()).unwrap_or("") { "gd" => FKind::Gd, "kn" => FKind::Kn, _ => FKind::Plain } }
+
+fn char_idx(text: &str, line: usize, col: usize) -> usize { let mut idx = 0; for (i, l) in text.split('\n').enumerate() { if i == line { return idx + col.min(l.chars().count()); } idx += l.chars().count() + 1; } text.chars().count() }
+fn line_col(text: &str, idx: usize) -> (usize, usize) { let (mut line, mut col) = (0, 0); for (i, c) in text.chars().enumerate() { if i == idx { break; } if c == '\n' { line += 1; col = 0; } else { col += 1; } } (line, col) }
+fn splice(text: &mut String, a: usize, b: usize, ins: &str) { let bi = |i: usize| text.char_indices().nth(i).map(|x| x.0).unwrap_or(text.len()); let (x, y) = (bi(a), bi(b)); text.replace_range(x..y, ins); }
+fn line_range(text: &str, line: usize) -> (usize, usize) { let mut idx = 0; for (i, l) in text.split('\n').enumerate() { let n = l.chars().count(); if i == line { return (idx, idx + n); } idx += n + 1; } (idx, idx) }
+
+pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> LayoutJob {
+    let mut job = LayoutJob::default(); let cs: Vec<char> = text.chars().collect(); let n = cs.len(); let mut i = 0;
+    let kw: &[&str] = if style == Style::Gd { ide::KEYWORDS_GD } else { ide::KEYWORDS_CS };
+    let col_kw = Color32::from_rgb(240, 140, 90); let col_ty = Color32::from_rgb(110, 175, 240); let col_str = Color32::from_rgb(150, 205, 120); let col_num = Color32::from_rgb(220, 180, 110); let col_cm = Color32::from_rgb(120, 108, 100); let col_fn = Color32::from_rgb(235, 220, 170); let col_an = Color32::from_rgb(190, 150, 230);
+    let mut push = |s: &str, c: Color32| { job.append(s, 0.0, TextFormat { font_id: font.clone(), color: c, ..Default::default() }); };
+    while i < n {
+        let c = cs[i]; let s0 = i;
+        if !plain && ((style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '/')) { while i < n && cs[i] != '\n' { i += 1; } push(&cs[s0..i].iter().collect::<String>(), col_cm); }
+        else if !plain && style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '*' { i += 2; while i + 1 < n && !(cs[i] == '*' && cs[i + 1] == '/') { i += 1; } i = (i + 2).min(n); push(&cs[s0..i].iter().collect::<String>(), col_cm); }
+        else if !plain && (c == '"' || c == '\'') { let q = c; i += 1; while i < n && cs[i] != q && cs[i] != '\n' { if cs[i] == '\\' { i += 1; } i += 1; } i = (i + 1).min(n); push(&cs[s0..i].iter().collect::<String>(), col_str); }
+        else if !plain && c.is_ascii_digit() { while i < n && (cs[i].is_ascii_alphanumeric() || cs[i] == '.' || cs[i] == '_') { i += 1; } push(&cs[s0..i].iter().collect::<String>(), col_num); }
+        else if !plain && (c == '@' || c == '$') { i += 1; while i < n && (cs[i].is_alphanumeric() || matches!(cs[i], '_' | '/')) { i += 1; } push(&cs[s0..i].iter().collect::<String>(), col_an); }
+        else if !plain && (c.is_alphabetic() || c == '_') { while i < n && (cs[i].is_alphanumeric() || cs[i] == '_') { i += 1; } let w: String = cs[s0..i].iter().collect(); let mut j = i; while j < n && cs[j] == ' ' { j += 1; } let call = j < n && cs[j] == '(';
+            push(&w, if kw.contains(&w.as_str()) { col_kw } else if crate::ember::names::is_type(&w) { col_ty } else if call { col_fn } else { theme::BONE }); }
+        else { i += 1; while i < n && !(cs[i].is_alphanumeric() || matches!(cs[i], '_' | '#' | '"' | '\'' | '@' | '$' | '/')) { i += 1; } push(&cs[s0..i].iter().collect::<String>(), theme::BONE2); }
+    }
+    job
+}
+
+fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) { let mut pts = vec![]; let mut x = a.x; let mut up = false; while x < b.x { pts.push(pos2(x, a.y + if up { 0.0 } else { 2.0 })); x += 2.0; up = !up; } pts.push(pos2(b.x, a.y)); if pts.len() > 1 { p.add(egui::Shape::line(pts, Stroke::new(1.0, c))); } }
+
+impl Engine {
+    pub(super) fn new_open_file(&self, path: PathBuf, text: String) -> OpenFile {
+        OpenFile { kind: kind_of_path(&path), saved: text.clone(), text, path, diags: vec![], lint_hash: 0, lint_at: Instant::now() - Duration::from_secs(5), map: vec![], comp: None, goto: None, find: None, outline: false, cursor: 0, hover: (0, 0, None), check_msg: None }
+    }
+    pub(super) fn res_of(&self, p: &Path) -> String { self.project().map(|r| res_path(&r, p)).unwrap_or_default() }
+    pub(super) fn style_of(f: &OpenFile) -> Style { match f.kind { FKind::Gd => Style::Gd, FKind::Kn => ember::detect(&f.text), FKind::Plain => Style::Gd } }
+    pub(super) fn is_code(f: &OpenFile) -> bool { !matches!(f.kind, FKind::Plain) }
+    fn class_hint(f: &OpenFile) -> String { let stem = f.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(); crate::ember::names::to_pascal(&stem) }
+
+    /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
+    pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
+        if let Err(e) = std::fs::write(&f.path, &f.text) { notify(Level::Error, format!("Could not save: {e}")); return; }
+        f.saved = f.text.clone();
+        if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let res = self.res_of(&f.path.with_extension("gd")); if self.host.as_ref().is_some_and(|h| h.is_ready()) { self.call("check_script", json!([gd]), Rk::Check(res)); } } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
+        else if f.kind == FKind::Gd && self.host.as_ref().is_some_and(|h| h.is_ready()) { let res = self.res_of(&f.path); self.call("check_script", json!([f.text.clone()]), Rk::Check(res)); }
+        self.scan_project_classes();
+    }
+
+    pub(super) fn compile_kn(&self, kn: &Path, text: &str) -> Result<(String, Vec<u32>), Diag> {
+        let style = ember::detect(text); let (gd, map) = ember::compile(text, style)?; let out = kn.with_extension("gd");
+        let marker = format!("# kiln-generated-from: {}", kn.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        if let Ok(old) = std::fs::read_to_string(&out) { if !old.trim_end().ends_with(&marker) && !old.is_empty() { return Err(Diag::err(0, 0, format!("{} exists and was not made by Kiln: rename one of them", out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))); } }
+        let body = format!("{}\n{}\n", gd.trim_end(), marker); if std::fs::read_to_string(&out).ok().as_deref() != Some(&body) { let _ = std::fs::write(&out, body); }
+        Ok((gd, map))
+    }
+
+    pub(super) fn compile_all(&mut self) -> bool {
+        let Some(root) = self.project() else { return true }; let mut ok = true;
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "kn") { out.push(p); } } }
+        let mut files = vec![]; walk(&root, &mut files);
+        for p in files { let text = self.open_files.iter().find(|f| f.path == p).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&p).ok()).unwrap_or_default(); if let Err(d) = self.compile_kn(&p, &text) { notify(Level::Error, format!("{}:{}: {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), d.line + 1, d.msg)); ok = false; } }
+        ok
+    }
+
+    pub(super) fn scan_project_classes(&mut self) {
+        let Some(root) = self.project() else { return }; let mut classes: Vec<String> = vec![]; let mut parents = HashMap::new();
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+        let mut files = vec![]; walk(&root, &mut files);
+        for p in files { if let Ok(t) = std::fs::read_to_string(&p) { let mut name = None; let mut ext = String::new(); for l in t.lines().take(12) { let l = l.trim(); if let Some(n) = l.strip_prefix("class_name ") { name = Some(n.split_whitespace().next().unwrap_or("").trim_end_matches(',').to_string()); if let Some(i) = l.find(" extends ") { ext = l[i + 9..].trim().to_string(); } } else if let Some(e) = l.strip_prefix("extends ") { ext = e.trim().to_string(); } } if let Some(n) = name.filter(|n| !n.is_empty()) { classes.push(n.clone()); parents.insert(n, ext); } } }
+        self.db.user_classes = parents; self.project_classes = classes;
+        let mut autoloads = HashSet::new(); if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) { let mut inside = false; for l in t.lines() { if l.starts_with('[') { inside = l.trim() == "[autoload]"; } else if inside { if let Some((n, _)) = l.split_once('=') { autoloads.insert(n.trim().to_string()); } } } } self.db.autoloads = autoloads;
+    }
+
+    pub(super) fn bp_target(&self, f: &OpenFile, src_line: u32) -> Option<(String, i64)> {
+        match f.kind { FKind::Gd => Some((self.res_of(&f.path), src_line as i64 + 1)), FKind::Kn => { let map = if f.map.is_empty() { ember::compile(&f.text, ember::detect(&f.text)).ok()?.1 } else { f.map.clone() }; let i = map.iter().position(|m| *m == src_line)?; Some((self.res_of(&f.path.with_extension("gd")), i as i64 + 1)) } FKind::Plain => None }
+    }
+    pub(super) fn toggle_breakpoint(&mut self, f: &OpenFile, line: u32) {
+        let set = self.breakpoints.entry(f.path.clone()).or_default(); let on = if set.contains(&line) { set.remove(&line); false } else { set.insert(line); true };
+        if let (Some((res, gl)), Some(d)) = (self.bp_target(f, line), &self.dbg) { if d.is_connected() { d.send("breakpoint", vec![dbg::Var::Str(res), dbg::Var::Int(gl), dbg::Var::Bool(on)]); } }
+    }
+    pub(super) fn sync_breakpoints(&mut self) {
+        let Some(d) = &self.dbg else { return }; let mut sends = vec![];
+        for (p, lines) in &self.breakpoints { let text = self.open_files.iter().find(|f| &f.path == p).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(p).ok()).unwrap_or_default(); let mut f = self.new_open_file(p.clone(), text); if f.kind == FKind::Kn { f.map = ember::compile(&f.text, ember::detect(&f.text)).map(|x| x.1).unwrap_or_default(); } for l in lines { if let Some((res, gl)) = self.bp_target(&f, *l) { sends.push((res, gl)); } } }
+        d.send("set_skip_breakpoints", vec![dbg::Var::Bool(false)]); for (res, gl) in sends { d.send("breakpoint", vec![dbg::Var::Str(res), dbg::Var::Int(gl), dbg::Var::Bool(true)]); }
+    }
+
+    /// Opens the source for a Godot location (res:// path and 1-based line), mapping generated GDScript back to the Ember file.
+    pub(super) fn locate_and_open(&mut self, res: &str, line: i64) {
+        let Some(root) = self.project() else { return }; let rel = res.trim_start_matches("res://"); let gd = root.join(rel); let kn = gd.with_extension("kn");
+        let (path, l0) = if kn.is_file() && std::fs::read_to_string(&gd).map(|t| t.contains("kiln-generated-from")).unwrap_or(false) { let text = self.open_files.iter().find(|f| f.path == kn).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&kn).ok()).unwrap_or_default(); let map = ember::compile(&text, ember::detect(&text)).map(|x| x.1).unwrap_or_default(); (kn, map.get((line - 1).max(0) as usize).copied().unwrap_or((line - 1).max(0) as u32)) } else { (gd, (line - 1).max(0) as u32) };
+        self.run(Act::OpenFile(path.clone())); if let Some(i) = self.open_files.iter().position(|f| f.path == path) { self.open_files[i].goto = Some((l0 as usize, 0)); } self.exec = Some((path, l0));
+    }
+
+    pub(super) fn draw_file(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let i = self.center.saturating_sub(1); if i >= self.open_files.len() { self.center = 0; return; }
+        let mut f = self.open_files.remove(i); self.edit_file(ui, &mut f, acts); self.open_files.insert(i, f);
+    }
+
+    fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
+        let ctx = ui.ctx().clone(); let style = Self::style_of(f); let code = Self::is_code(f); let res = self.res_of(&f.path);
+        if code && hash_of(&f.text) != f.lint_hash && f.lint_at.elapsed() > Duration::from_millis(250) { f.lint_hash = hash_of(&f.text); f.lint_at = Instant::now(); f.diags = ide::lint(&f.text, style, &self.db, &self.project_classes); if let Some(m) = &f.check_msg { if f.diags.iter().all(|d| d.warn) { f.diags.push(Diag::err(0, 0, m.clone())); } } ctx.request_repaint_after(Duration::from_millis(300)); }
+        else if code && hash_of(&f.text) != f.lint_hash { ctx.request_repaint_after(Duration::from_millis(280)); }
+        let (cl, cc) = line_col(&f.text, f.cursor); let errs = f.diags.iter().filter(|d| !d.warn).count(); let warns = f.diags.len() - errs;
+        let (mut do_save, mut do_format, mut do_convert, mut do_find, mut do_goline, mut do_outline) = (false, false, false, false, false, false);
+        let paused = self.paused.is_some();
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(&res).color(theme::BONE3));
+            let badge = match f.kind { FKind::Gd => "GDScript".to_string(), FKind::Kn => format!("Ember · {}", if style == Style::Cs { "C#-like" } else { "GDScript-like" }), FKind::Plain => "text".into() }; ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(11.5));
+            if theme::quiet_button(ui, "Save", "Ctrl+S").clicked() { do_save = true; }
+            if code { if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() { do_format = true; } if theme::quiet_button(ui, match f.kind { FKind::Kn => if style == Style::Cs { "To GDScript-like" } else { "To C#-like" }, _ => "To Ember C#-like" }, "Rewrite this script in the other style").clicked() { do_convert = true; } }
+            if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() { do_find = true; } if theme::quiet_button(ui, "Go to line", "Ctrl+G").clicked() { do_goline = true; } if theme::quiet_button(ui, "Outline", "Show the symbols of this script").clicked() { do_outline = true; }
+            if f.kind == FKind::Gd || f.kind == FKind::Kn { let _ = paused; }
+            ui.label(egui::RichText::new(format!("Ln {}, Col {}   {} error{}  {} warning{}", cl + 1, cc + 1, errs, if errs == 1 { "" } else { "s" }, warns, if warns == 1 { "" } else { "s" })).color(if errs > 0 { Color32::from_rgb(230, 110, 100) } else { theme::BONE3 }).size(11.5));
+        }); });
+        if do_save { self.save_open_file(f); }
+        if do_format { match ember::format(&f.text, style, &Self::class_hint(f)) { Ok(t) => { f.text = t; } Err(d) => notify(Level::Error, format!("Cannot format: line {}: {}", d.line + 1, d.msg)) } }
+        if do_convert { match f.kind {
+            FKind::Kn => match ember::convert(&f.text, style, &Self::class_hint(f)) { Ok(t) => f.text = t, Err(d) => notify(Level::Error, format!("Cannot convert: line {}: {}", d.line + 1, d.msg)) },
+            _ => match ember::convert(&f.text, Style::Gd, &Self::class_hint(f)) { Ok(t) => { let p = f.path.with_extension("kn"); if p.exists() { notify(Level::Warn, "A .kn file with that name exists already"); } else if std::fs::write(&p, &t).is_ok() { notify(Level::Success, "Made the C#-like Ember version next to it"); acts.push(Act::OpenFile(p)); acts.push(Act::RefreshFiles); } } Err(d) => notify(Level::Error, format!("Cannot convert: line {}: {}", d.line + 1, d.msg)) },
+        } }
+        if do_find { f.find = Some(FindBar { q: String::new(), repl: String::new(), replace: false, case: false, focus: true }); }
+        if do_goline { acts.push(Act::Dlg(Dlg::GotoLine(String::new()))); } if do_outline { f.outline = !f.outline; }
+        if let Some(p) = self.paused.clone() { egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) })).color(theme::EMBER_HI)); if theme::primary_button(ui, "", "Continue", "F5").clicked() { acts.push(Act::Debug("continue")); } if theme::quiet_button(ui, "Step into", "F11").clicked() { acts.push(Act::Debug("step")); } if theme::quiet_button(ui, "Step over", "F10").clicked() { acts.push(Act::Debug("next")); } if theme::quiet_button(ui, "Step out", "Shift+F11").clicked() { acts.push(Act::Debug("out")); } }); }); }
+        // find bar
+        let mut find_next: Option<bool> = None; let mut replace_one = false; let mut replace_all = false; let mut close_find = false;
+        if let Some(fb) = &mut f.find { egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut fb.q).hint_text("Find").desired_width(180.0)); if fb.focus { r.request_focus(); fb.focus = false; } if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { find_next = Some(!ui.input(|i| i.modifiers.shift)); r.request_focus(); }
+            if fb.replace { ui.add(egui::TextEdit::singleline(&mut fb.repl).hint_text("Replace").desired_width(160.0)); }
+            ui.checkbox(&mut fb.case, "Aa"); if ui.button("↑").clicked() { find_next = Some(false); } if ui.button("↓").clicked() { find_next = Some(true); }
+            if ui.button(if fb.replace { "Hide replace" } else { "Replace…" }).clicked() { fb.replace = !fb.replace; } if fb.replace { if ui.button("Replace").clicked() { replace_one = true; } if ui.button("All").clicked() { replace_all = true; } }
+            let n = if fb.q.is_empty() { 0 } else if fb.case { f.text.matches(&fb.q).count() } else { f.text.to_lowercase().matches(&fb.q.to_lowercase()).count() }; ui.label(egui::RichText::new(format!("{n} found")).color(theme::BONE3).size(11.5)); if ui.button("x").clicked() { close_find = true; }
+        }); }); }
+        if let Some(fb) = f.find.clone() { if !fb.q.is_empty() {
+            let hay = if fb.case { f.text.clone() } else { f.text.to_lowercase() }; let nd = if fb.case { fb.q.clone() } else { fb.q.to_lowercase() }; let nl = nd.chars().count();
+            let positions: Vec<usize> = hay.match_indices(&nd).map(|(b, _)| hay[..b].chars().count()).collect();
+            if let Some(fwd) = find_next { if !positions.is_empty() { let cur = f.cursor; let pick = if fwd { positions.iter().find(|p| **p >= cur + if f.cursor > 0 { 0 } else { 0 } && **p > cur.saturating_sub(0).min(usize::MAX).saturating_sub(if cur == 0 { 1 } else { 0 })).or(positions.first()) } else { positions.iter().rev().find(|p| **p + nl <= cur.saturating_sub(1)).or(positions.last()) }; if let Some(p) = pick { let (l, c) = line_col(&f.text, *p); f.goto = Some((l, c)); self.pending_sel = Some((*p, *p + nl)); } } }
+            if replace_one { if let Some(p) = positions.iter().find(|p| **p >= f.cursor.saturating_sub(nl)) { splice(&mut f.text, *p, *p + nl, &fb.repl); } }
+            if replace_all { for p in positions.iter().rev() { splice(&mut f.text, *p, *p + nl, &fb.repl); } }
+        } }
+        if close_find { f.find = None; }
+        // editor
+        let id = egui::Id::new(("ide_edit", &f.path)); let focused = ctx.memory(|m| m.has_focus(id));
+        if focused { self.editor_keys(&ctx, f, id, style, code, acts); }
+        let font = FontId::monospace(13.5); let plain = !code; let fcl = font.clone();
+        let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| { let mut job = highlight(buf.as_str(), style, plain, fcl.clone()); job.wrap.max_width = wrap; ui.ctx().fonts_mut(|fo| fo.layout_job(job)) };
+        let mut gutter_click: Option<u32> = None; let mut def_req: Option<usize> = None; let outline_w = if f.outline { 200.0 } else { 0.0 };
+        let syms = if f.outline && code { let (mut s, _) = ember::parse_lenient(&f.text, style); if style == Style::Cs { ember::names::cs_to_gd(&mut s); } Some(ide::symbols(&s)) } else { None };
+        let avail = ui.available_size_before_wrap(); let mut jump: Option<u32> = None;
+        ui.horizontal_top(|ui| {
+            egui::ScrollArea::both().id_salt(("ide_scroll", &f.path)).auto_shrink([false, false]).max_width((avail.x - outline_w).max(100.0)).show(ui, |ui| { ui.horizontal_top(|ui| {
+                let gx = ui.cursor().left(); ui.add_space(60.0);
+                let mut te = egui::TextEdit::multiline(&mut f.text).id(id).font(egui::TextStyle::Monospace).layouter(&mut layouter).desired_width(f32::INFINITY).desired_rows(((avail.y - 60.0) / 17.0).max(8.0) as usize).lock_focus(true).frame(egui::Frame::NONE);
+                if let Some((a, b)) = self.pending_sel.take() { let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default(); st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b)))); st.store(&ctx, id); ctx.memory_mut(|m| m.request_focus(id)); te = te.id(id); }
+                let out = te.show(ui); let top = out.galley_pos; let galley = out.galley.clone(); let painter = ui.painter();
+                if let Some(r) = out.cursor_range { f.cursor = r.primary.index.0; }
+                if let Some((l, c)) = f.goto.take() { let idx = char_idx(&f.text, l, c); let rc = galley.pos_from_cursor(CCursor::new(idx)); let target = Rect::from_min_size(top + rc.min.to_vec2(), vec2(10.0, 24.0)); ui.scroll_to_rect(target.expand2(vec2(0.0, 60.0)), Some(egui::Align::Center)); let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default(); if self.pending_sel.is_none() { st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx)))); st.store(&ctx, id); f.cursor = idx; } }
+                // gutter
+                let mut line = 0u32; let bps = self.breakpoints.get(&f.path).cloned().unwrap_or_default(); let exec = self.exec.as_ref().filter(|e| e.0 == f.path).map(|e| e.1);
+                let gutter = Rect::from_min_max(pos2(gx, out.response.rect.top()), pos2(gx + 56.0, out.response.rect.bottom()));
+                let (cur_line, _) = line_col(&f.text, f.cursor);
+                for row in &galley.rows { let y = top.y + row.pos.y; let r = Rect::from_min_size(pos2(gx, y), vec2(56.0, row.height()));
+                    if line as usize == cur_line && focused { painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8)); }
+                    if exec == Some(line) { painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22)); painter.text(pos2(gx + 4.0, y + row.height() * 0.5), egui::Align2::LEFT_CENTER, "▶", FontId::proportional(11.0), theme::EMBER_HI); }
+                    if bps.contains(&line) { painter.circle_filled(pos2(gx + 8.0, y + row.height() * 0.5), 4.5, Color32::from_rgb(225, 70, 60)); }
+                    if let Some(d) = f.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) { painter.circle_filled(pos2(gx + 22.0, y + row.height() * 0.5), 3.0, if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); }
+                    painter.text(pos2(gx + 52.0, y + row.height() * 0.5), egui::Align2::RIGHT_CENTER, (line + 1).to_string(), FontId::monospace(11.5), if line as usize == cur_line { theme::BONE } else { theme::BONE3 });
+                    let _ = r; if row.ends_with_newline || true { if row.ends_with_newline { line += 1; } } }
+                let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click()); if gr.clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_click = Some(l); break; } if row.ends_with_newline { l += 1; } } } }
+                // squiggles
+                for d in &f.diags { let a = char_idx(&f.text, d.line as usize, d.col as usize); let b = char_idx(&f.text, d.line as usize, d.end.max(d.col + 1) as usize); let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b))); if (ra.min.y - rb.min.y).abs() < 1.0 { zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0), if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); } }
+                // hover and ctrl+click
+                if out.response.hovered() { if let Some(pp) = ui.input(|i| i.pointer.hover_pos()) { let c = galley.cursor_from_pos(pp - top); let idx = c.index.0; let (hl, hc) = line_col(&f.text, idx); let mut tip: Vec<String> = f.diags.iter().filter(|d| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize).map(|d| d.msg.clone()).collect(); if code { if f.hover.0 != hash_of(&f.text) || f.hover.1 != idx { f.hover = (hash_of(&f.text), idx, ide::hover(&f.text, style, hl, hc, &self.db)); } if let Some(h) = &f.hover.2 { tip.push(h.clone()); } } if !tip.is_empty() { egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| { ui.set_max_width(420.0); for t in &tip { ui.label(egui::RichText::new(t).monospace().size(12.0)); } }); } if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) { def_req = Some(idx); } } }
+                // completion popup
+                if out.response.changed() && focused && code { let (l, c) = line_col(&f.text, f.cursor); let before: String = f.text.split('\n').nth(l).unwrap_or("").chars().take(c).collect(); let trig = before.chars().last().is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.'); if trig { let (start, items) = ide::complete(&f.text, style, l, c, &self.db, &self.project_classes); let dot = before.ends_with('.'); if !items.is_empty() && (dot || c > start) && !(items.len() == 1 && items[0].label == before.chars().skip(start).collect::<String>()) { f.comp = Some(Comp { items, sel: 0, start: char_idx(&f.text, l, start), at: f.cursor }); } else { f.comp = None; } } else { f.comp = None; } }
+                if f.comp.as_ref().is_some_and(|c| c.at != f.cursor && !out.response.changed()) { f.comp = None; }
+                if let Some(cp) = &mut f.comp { let rc = galley.pos_from_cursor(CCursor::new(f.cursor)); let at = top + rc.left_bottom().to_vec2() + vec2(0.0, 2.0); let mut chosen: Option<usize> = None;
+                    egui::Area::new(id.with("comp")).order(egui::Order::Foreground).fixed_pos(at).show(&ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(280.0); let from = cp.sel.saturating_sub(5); for (k, it) in cp.items.iter().enumerate().skip(from).take(10) { let col = match it.kind { 'f' | 'm' => Color32::from_rgb(235, 220, 170), 'p' | 'v' => theme::BONE, 's' => Color32::from_rgb(190, 150, 230), 't' => Color32::from_rgb(110, 175, 240), 'k' => Color32::from_rgb(240, 140, 90), _ => theme::BONE2 }; let r = ui.selectable_label(k == cp.sel, egui::RichText::new(format!("{}  {}", it.kind, it.label)).monospace().color(col)); if r.clicked() { chosen = Some(k); } } if let Some(it) = cp.items.get(cp.sel) { ui.separator(); ui.label(egui::RichText::new(&it.detail).size(11.5).color(theme::BONE3)); } }); });
+                    if let Some(k) = chosen { cp.sel = k; self.comp_accept = true; } }
+            }); });
+            if let Some(s) = &syms { egui::Frame::NONE.show(ui, |ui| { ui.set_width(outline_w); ui.vertical(|ui| { theme::section(ui, "Outline"); egui::ScrollArea::vertical().id_salt("ide_outline").auto_shrink([false, false]).show(ui, |ui| { for m in &s.members { let (g, c) = match m.kind { ide::SymKind::Func => ("ƒ", Color32::from_rgb(235, 220, 170)), ide::SymKind::Signal => ("⚡", Color32::from_rgb(190, 150, 230)), ide::SymKind::Class | ide::SymKind::Enum => ("◇", Color32::from_rgb(110, 175, 240)), ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::BONE2), _ => ("v", theme::BONE) }; if ui.add(egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0)).sense(egui::Sense::click())).clicked() { jump = Some(m.line); } } }); }); }); }
+        });
+        if let Some(l) = jump { f.goto = Some((l as usize, 0)); }
+        if let Some(l) = gutter_click { self.toggle_breakpoint(f, l); }
+        if self.comp_accept { self.comp_accept = false; self.accept_completion(&ctx, f, id); }
+        if let Some(idx) = def_req { let (l, c) = line_col(&f.text, idx); if let Some((dl, dc)) = ide::definition(&f.text, style, l, c) { f.goto = Some((dl as usize, dc as usize)); } }
+        // actions requested by editor_keys
+        if let Some(a) = self.editor_action.take() { match a {
+            EditorAct::Definition => { let (l, c) = line_col(&f.text, f.cursor); if let Some((dl, dc)) = ide::definition(&f.text, style, l, c) { f.goto = Some((dl as usize, dc as usize)); } else { notify(Level::Info, "No definition in this script"); } }
+            EditorAct::References => { let (l, c) = line_col(&f.text, f.cursor); if let Some((w, _, _)) = ide::word_at(&f.text, l, c) { let range = ide::function_range(&f.text, style, l as u32).filter(|_| self.is_local(f, style, &w, l)); let mut rows: Vec<(PathBuf, u32, u32, String)> = vec![]; for (a, b, _) in ide::references(&f.text, style, &w, range) { rows.push((f.path.clone(), a, b, f.text.split('\n').nth(a as usize).unwrap_or("").trim().to_string())); } if range.is_none() { rows.extend(self.project_refs(&w, &f.path, style)); } acts.push(Act::Dlg(Dlg::Refs(format!("References to {w}"), rows))); } }
+            EditorAct::Rename => { let (l, c) = line_col(&f.text, f.cursor); if let Some((w, _, _)) = ide::word_at(&f.text, l, c) { let local = self.is_local(f, style, &w, l); acts.push(Act::Dlg(Dlg::Rename { path: f.path.clone(), old: w.clone(), new: w, project: false, local_line: if local { Some(l as u32) } else { None } })); } }
+            EditorAct::Find(replace) => { f.find = Some(FindBar { q: String::new(), repl: String::new(), replace, case: false, focus: true }); }
+            EditorAct::Format => { if let Ok(t) = ember::format(&f.text, style, &Self::class_hint(f)) { f.text = t; } }
+            EditorAct::Save => self.save_open_file(f),
+            EditorAct::GotoLine => acts.push(Act::Dlg(Dlg::GotoLine(String::new()))),
+            EditorAct::Breakpoint => { let (l, _) = line_col(&f.text, f.cursor); self.toggle_breakpoint(f, l as u32); }
+        } }
+    }
+
+    fn is_local(&self, f: &OpenFile, style: Style, w: &str, line: usize) -> bool { let (mut s, _) = ember::parse_lenient(&f.text, style); if style == Style::Cs { ember::names::cs_to_gd(&mut s); } let l = ide::locals_at(&s, line as u32); l.iter().any(|x| x.name == w || (style == Style::Cs && ember::names::to_snake(&x.name) == ember::names::to_snake(w))) }
+
+    pub(super) fn project_refs(&self, w: &str, skip: &Path, style: Style) -> Vec<(PathBuf, u32, u32, String)> {
+        let Some(root) = self.project() else { return vec![] }; let mut files = vec![];
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd" || x == "kn") { out.push(p); } } }
+        walk(&root, &mut files); let mut rows = vec![];
+        for p in files { if p == skip { continue; } let Ok(t) = std::fs::read_to_string(&p) else { continue }; let st = if p.extension().is_some_and(|x| x == "kn") { ember::detect(&t) } else { Style::Gd }; let _ = style; for (a, b, _) in ide::references(&t, st, w, None) { rows.push((p.clone(), a, b, t.split('\n').nth(a as usize).unwrap_or("").trim().to_string())); } }
+        rows
+    }
+
+    fn accept_completion(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id) {
+        let Some(cp) = f.comp.take() else { return }; let Some(it) = cp.items.get(cp.sel) else { return };
+        splice(&mut f.text, cp.start, f.cursor, &it.insert); let idx = cp.start + it.insert.chars().count(); let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default(); st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx)))); st.store(ctx, id); f.cursor = idx; ctx.memory_mut(|m| m.request_focus(id));
+    }
+
+    fn editor_keys(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id, style: Style, code: bool, _acts: &mut Vec<Act>) {
+        use egui::{Key, Modifiers};
+        let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+        let (a, b) = st.cursor.char_range().map(|r| { let (x, y) = (r.primary.index.0, r.secondary.index.0); (x.min(y), x.max(y)) }).unwrap_or((f.cursor, f.cursor));
+        let set_cursor = |ctx: &egui::Context, st: &mut egui::text_edit::TextEditState, a: usize, b: usize| { st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b)))); st.clone().store(ctx, id); };
+        let kc = |ctx: &egui::Context, m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if let Some(cp) = &mut f.comp {
+            if kc(ctx, Modifiers::NONE, Key::ArrowDown) { cp.sel = (cp.sel + 1).min(cp.items.len() - 1); return; } if kc(ctx, Modifiers::NONE, Key::ArrowUp) { cp.sel = cp.sel.saturating_sub(1); return; }
+            if kc(ctx, Modifiers::NONE, Key::Escape) { f.comp = None; return; }
+            if kc(ctx, Modifiers::NONE, Key::Enter) || kc(ctx, Modifiers::NONE, Key::Tab) { self.comp_accept = true; return; }
+        }
+        let cmd = Modifiers::COMMAND;
+        if kc(ctx, cmd, Key::S) { self.editor_action = Some(EditorAct::Save); return; }
+        if kc(ctx, cmd, Key::F) { self.editor_action = Some(EditorAct::Find(false)); return; } if kc(ctx, cmd, Key::H) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, cmd, Key::G) { self.editor_action = Some(EditorAct::GotoLine); return; }
+        if !code { return; }
+        if kc(ctx, Modifiers::NONE, Key::F12) { self.editor_action = Some(EditorAct::Definition); return; } if kc(ctx, Modifiers::SHIFT, Key::F12) { self.editor_action = Some(EditorAct::References); return; } if kc(ctx, Modifiers::NONE, Key::F2) { self.editor_action = Some(EditorAct::Rename); return; } if kc(ctx, Modifiers::NONE, Key::F9) { self.editor_action = Some(EditorAct::Breakpoint); return; }
+        if kc(ctx, Modifiers::ALT | Modifiers::SHIFT, Key::F) { self.editor_action = Some(EditorAct::Format); return; }
+        if kc(ctx, cmd, Key::Space) { let (l, c) = line_col(&f.text, f.cursor); let (start, items) = ide::complete(&f.text, style, l, c, &self.db, &self.project_classes); if !items.is_empty() { f.comp = Some(Comp { items, sel: 0, start: char_idx(&f.text, l, start), at: f.cursor }); } return; }
+        let comment = if style == Style::Gd { "# " } else { "// " };
+        let (la, _) = line_col(&f.text, a); let (lb, _) = line_col(&f.text, b); let lb = if b > a && line_col(&f.text, b).1 == 0 && lb > la { lb - 1 } else { lb };
+        if kc(ctx, cmd, Key::Slash) { let lines: Vec<String> = f.text.split('\n').map(String::from).collect(); let all = (la..=lb).all(|l| lines.get(l).is_some_and(|x| x.trim().is_empty() || x.trim_start().starts_with(comment.trim()))); let mut out = lines.clone(); for l in la..=lb { if let Some(x) = out.get_mut(l) { if x.trim().is_empty() { continue; } let ind = x.len() - x.trim_start().len(); if all { let rest = x[ind..].trim_start_matches(comment.trim()).trim_start_matches(' ').to_string(); *x = format!("{}{}", &x[..ind], rest); } else { *x = format!("{}{}{}", &x[..ind], comment, &x[ind..]); } } } f.text = out.join("\n"); return; }
+        if kc(ctx, cmd, Key::D) { let (s0, e0) = line_range(&f.text, lb); let first = line_range(&f.text, la).0; let block: String = f.text.chars().skip(first).take(e0 - first).collect(); splice(&mut f.text, e0, e0, &format!("\n{block}")); let shift = e0 - first + 1; set_cursor(ctx, &mut st, a + shift, b + shift); let _ = s0; return; }
+        if kc(ctx, Modifiers::COMMAND | Modifiers::SHIFT, Key::K) { let first = line_range(&f.text, la).0; let (_, e0) = line_range(&f.text, lb); let end = (e0 + 1).min(f.text.chars().count()); let start = if end == f.text.chars().count() && first > 0 { first - 1 } else { first }; splice(&mut f.text, start, end, ""); set_cursor(ctx, &mut st, start, start); return; }
+        if kc(ctx, Modifiers::ALT, Key::ArrowUp) || kc(ctx, Modifiers::ALT, Key::ArrowDown) { let up = ctx.input(|i| i.key_down(Key::ArrowUp)); let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); if up && la > 0 { let l = lines.remove(la - 1); lines.insert(lb, l); let sh = lines[lb].chars().count() + 1; f.text = lines.join("\n"); set_cursor(ctx, &mut st, a.saturating_sub(sh), b.saturating_sub(sh)); } else if !up && lb + 1 < lines.len() { let l = lines.remove(lb + 1); lines.insert(la, l); let sh = lines[la].chars().count() + 1; f.text = lines.join("\n"); set_cursor(ctx, &mut st, a + sh, b + sh); } return; }
+        let unit = if style == Style::Gd { "\t" } else { "    " };
+        if kc(ctx, Modifiers::SHIFT, Key::Tab) { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if x.starts_with('\t') { x.remove(0); } else { let n = x.chars().take(4).take_while(|c| *c == ' ').count(); x.drain(..n); } } } f.text = lines.join("\n"); return; }
+        if kc(ctx, Modifiers::NONE, Key::Tab) { if la != lb { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if !x.is_empty() { x.insert_str(0, unit); } } } f.text = lines.join("\n"); } else { splice(&mut f.text, a, b, unit); let n = a + unit.chars().count(); set_cursor(ctx, &mut st, n, n); } return; }
+        if kc(ctx, Modifiers::NONE, Key::Enter) { let (l, c) = line_col(&f.text, a); let line = f.text.split('\n').nth(l).unwrap_or("").to_string(); let before: String = line.chars().take(c).collect(); let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect(); let trimmed = before.trim_end(); let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') }; let after: String = line.chars().skip(c).collect(); let mut ins = format!("\n{indent}{}", if opens { unit } else { "" }); let n_cursor = ins.chars().count(); if style == Style::Cs && opens && after.trim_start().starts_with('}') { ins.push_str(&format!("\n{indent}")); } splice(&mut f.text, a, b, &ins); let pos = a + n_cursor; set_cursor(ctx, &mut st, pos, pos); }
+    }
+}

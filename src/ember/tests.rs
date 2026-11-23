@@ -1,0 +1,175 @@
+use super::*;
+
+const GD: &str = "@tool
+class_name Player
+extends CharacterBody2D
+
+signal died(amount: int)
+signal healed
+
+enum State { IDLE, RUN = 5 }
+
+const MAX_SPEED = 300.0
+@export var speed: float = 200.0
+@export_range(0, 10) var lives: int = 3
+@onready var sprite: Sprite2D = $Sprite2D
+var hp := 10
+var names: Array[String] = []
+
+# movement
+func _physics_process(delta: float) -> void:
+\tvar dir := Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")
+\tvelocity = dir * speed
+\tif Input.is_action_just_pressed(\"jump\") and is_on_floor():
+\t\tvelocity.y = -MAX_SPEED  # jump
+\telif dir.x != 0:
+\t\tsprite.flip_h = dir.x < 0
+\telse:
+\t\tpass
+\tfor i in range(3):
+\t\thp += i
+\tfor n in names:
+\t\tprint(n)
+\twhile hp > 100:
+\t\thp -= 1
+\tmove_and_slide()
+\tmatch hp:
+\t\t1, 2:
+\t\t\tprint(\"low\")
+\t\t_:
+\t\t\tprint(\"ok\")
+
+func take_damage(amount: int = 1) -> bool:
+\thp -= amount
+\tif hp <= 0:
+\t\tdied.emit(amount)
+\t\treturn true
+\treturn false
+
+static func helper(x) -> int:
+\treturn x * 2 if x > 0 else -x
+
+class Inner extends Node:
+\tvar a = 1
+";
+
+#[test] fn gd_parses_and_converts_to_cs_and_back() {
+    let cs = convert(GD, Style::Gd, "Player").expect("gd->cs");
+    assert!(cs.contains("public partial class Player : CharacterBody2D"), "{cs}");
+    assert!(cs.contains("public override") == false);
+    assert!(cs.contains("[Export] public float Speed = 200.0;"), "{cs}");
+    assert!(cs.contains("MoveAndSlide();"), "{cs}");
+    assert!(cs.contains("Input.IsActionJustPressed(\"jump\") && IsOnFloor()"), "{cs}");
+    assert!(cs.contains("signal Died(int amount);"), "{cs}");
+    assert!(cs.contains("for (int i = 0; i < 3; i++)"), "{cs}");
+    assert!(cs.contains("switch (Hp)"), "{cs}");
+    let back = convert(&cs, Style::Cs, "Player").expect(&format!("cs->gd\n{cs}"));
+    let a = parse(GD, Style::Gd).unwrap(); let b = parse(&back, Style::Gd).expect(&format!("reparse\n{back}"));
+    assert_eq!(strip(&a), strip(&b), "round trip differs:\n{back}\n----\n{cs}");
+}
+
+fn strip(s: &Script) -> String {
+    let mut t = s.clone(); fn clean(items: &mut Vec<ast::Item>) { items.retain(|i| !matches!(i, ast::Item::Blank | ast::Item::Comment(_))); for i in items.iter_mut() { if let ast::Item::Inner(x) = i { clean(&mut x.items); } } } clean(&mut t.items);
+    let mut d = format!("{:?}", t);
+    for key in ["end_line: ", "line: ", "col: "] { while let Some(i) = d.find(key) { let mut j = i + key.len(); while d[j..].starts_with(|c: char| c.is_ascii_digit()) { j += 1; } let tail = if d[j..].starts_with(", ") { 2 } else { 0 }; d.replace_range(i..j + tail, ""); } }
+    d.replace("Some(\":=\")", "None").replace("ret: Some(\"void\")", "ret: None").replace("Some(\" jump\")", "Some(\"jump\")")
+}
+
+#[test] fn cs_compiles_to_gd() {
+    let src = r#"
+using Godot;
+
+[Tool]
+public partial class Mover : Node2D
+{
+    [Export] public float Speed = 120.5f;
+    [Export(PropertyHint.Range, "0,10")] public int Lives = 3;
+    private int _hp = 10;
+    public const int MaxHp = 100;
+    [Signal] public delegate void DiedEventHandler(int amount);
+    private Sprite2D _sprite;
+
+    public override void _Ready()
+    {
+        _sprite = GetNode<Sprite2D>("Sprite2D");
+        GD.Print($"hp {_hp}");
+    }
+
+    public override void _Process(double delta)
+    {
+        var dir = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+        Position += dir * Speed * (float)delta;
+        if (Input.IsActionPressed("jump") && _hp > 0) { _hp--; }
+        else if (!IsOnFloor()) { _hp++; }
+        foreach (var n in new int[] { 1, 2 }) { GD.Print(n); }
+        for (int i = 0; i < 3; i++) { Mathf.Clamp(i, 0, 2); }
+        switch (_hp) { case 1: case 2: GD.Print("low"); break; default: break; }
+        var v = Vector2.Zero;
+        EmitSignal(SignalName.Died, 1);
+    }
+
+    public bool TakeDamage(int amount = 1) { _hp -= amount; return _hp <= 0; }
+}
+"#;
+    let (gd, map) = compile(src, Style::Cs).expect("compile");
+    assert!(gd.contains("@tool"), "{gd}");
+    assert!(gd.contains("extends Node2D"), "{gd}");
+    assert!(gd.contains("@export var speed: float = 120.5"), "{gd}");
+    assert!(gd.contains("@export_range(0, 10) var lives: int = 3"), "{gd}");
+    assert!(gd.contains("const MAX_HP: int = 100"), "{gd}");
+    assert!(gd.contains("signal died(amount: int)"), "{gd}");
+    assert!(gd.contains("func _ready()"), "{gd}");
+    assert!(gd.contains("_sprite = get_node(\"Sprite2D\") as Sprite2D"), "{gd}");
+    assert!(gd.contains("print(\"hp %s\" % [_hp])"), "{gd}");
+    assert!(gd.contains("position += dir * speed * float(delta)"), "{gd}");
+    assert!(gd.contains("Input.is_action_pressed(\"jump\") and _hp > 0"), "{gd}");
+    assert!(gd.contains("elif not is_on_floor():"), "{gd}");
+    assert!(gd.contains("for i in range(3):"), "{gd}");
+    assert!(gd.contains("clamp(i, 0, 2)"), "{gd}");
+    assert!(gd.contains("1, 2:"), "{gd}");
+    assert!(gd.contains("var v = Vector2.ZERO"), "{gd}");
+    assert!(gd.contains("died.emit(1)"), "{gd}");
+    assert!(gd.contains("func take_damage(amount: int = 1) -> bool:"), "{gd}");
+    assert_eq!(map.len(), gd.lines().count());
+    parse(&gd, Style::Gd).expect(&format!("generated GDScript does not parse:\n{gd}"));
+}
+
+#[test] fn errors_have_positions() {
+    let e = parse("func f(:\n\tpass\n", Style::Gd).unwrap_err(); assert_eq!(e.line, 0);
+    let e = parse("public class A { void F() { int x = ; } }", Style::Cs).unwrap_err(); assert!(e.msg.contains("expression"), "{}", e.msg);
+}
+
+#[test] fn detects_style() { assert_eq!(detect(GD), Style::Gd); assert_eq!(detect("public partial class A : Node\n{\n    int x = 1;\n}\n"), Style::Cs); }
+
+#[test] fn names() { assert_eq!(names::to_snake("MoveAndSlide"), "move_and_slide"); assert_eq!(names::to_snake("_PhysicsProcess"), "_physics_process"); assert_eq!(names::to_pascal("move_and_slide"), "MoveAndSlide"); assert_eq!(names::to_upper_snake("MaxHp"), "MAX_HP"); assert_eq!(names::to_pascal("MAX_SPEED"), "MaxSpeed"); }
+
+fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), ide::ClassInfo { parent: "CanvasItem".into(), methods: vec![ide::Method { n: "rotate".into(), args: vec!["radians:float".into()], r: String::new(), ..Default::default() }], props: vec![("position".into(), "Vector2".into())], ..Default::default() }); for c in ["CanvasItem", "Node", "Object"] { d.info.insert(c.into(), Default::default()); } d.info.insert("Node".into(), ide::ClassInfo { methods: vec![ide::Method { n: "get_node".into(), args: vec!["path:NodePath".into()], r: "Node".into(), ..Default::default() }, ide::Method { n: "queue_free".into(), ..Default::default() }], ..Default::default() }); d }
+
+#[test] fn lint_finds_problems() {
+    let src = "extends Node2D\nconst MAX = 3\nfunc f(a, b = 1) -> int:\n\tvar unused = 1\n\tMAX = 4\n\treturn 1\n\tprint(\"dead\")\nfunc g():\n\tf()\n\tundefined_thing()\n\tvar x = f(1, 2, 3)\n\trotate(1.0)\n";
+    let d = ide::lint(src, Style::Gd, &db(), &[]); let msgs: Vec<String> = d.iter().map(|x| format!("{}:{}", x.line, x.msg)).collect();
+    assert!(msgs.iter().any(|m| m.contains("Unused variable 'unused'")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Cannot assign to the constant")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unreachable")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("8:")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unknown identifier 'undefined_thing'")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("10:")), "{msgs:?}");
+    assert!(!msgs.iter().any(|m| m.contains("rotate")), "{msgs:?}");
+}
+#[test] fn completes_members_and_locals() {
+    let src = "extends Node2D\nvar speed := 1.0\nfunc f():\n\tvar v: Vector2 = Vector2(1, 2)\n\tspe\n\tv.\n\tposition.\n\tget_n\n";
+    let mut d = db(); d.info.insert("Vector2".into(), ide::ClassInfo { methods: vec![ide::Method { n: "normalized".into(), r: "Vector2".into(), ..Default::default() }, ide::Method { n: "length".into(), r: "float".into(), ..Default::default() }], ..Default::default() }); d.parents.insert("Vector2".into(), String::new());
+    let (_, a) = ide::complete(src, Style::Gd, 4, 4, &d, &[]); assert!(a.iter().any(|i| i.label == "speed"), "no speed");
+    let (_, b) = ide::complete(src, Style::Gd, 5, 3, &d, &[]); assert!(b.iter().any(|i| i.label == "normalized") && b.iter().any(|i| i.label == "x"), "vector members missing");
+    let (_, c) = ide::complete(src, Style::Gd, 6, 10, &d, &[]); assert!(c.iter().any(|i| i.label == "normalized"), "position members missing");
+    let (_, e) = ide::complete(src, Style::Gd, 7, 6, &d, &[]); assert!(e.iter().any(|i| i.label == "get_node"), "get_node missing");
+}
+#[test] fn references_and_definition() {
+    let src = "extends Node\nvar hp = 1\nfunc a(hp2):\n\tvar x = hp\n\treturn x\nfunc b():\n\tvar x = 2\n\thp += x\n\tother.hp = 3\n";
+    let r = ide::references(src, Style::Gd, "x", ide::function_range(src, Style::Gd, 3)); assert_eq!(r.len(), 2, "{r:?}");
+    let r = ide::references(src, Style::Gd, "hp", None); assert_eq!(r.len(), 3, "{r:?}");
+    assert_eq!(ide::definition(src, Style::Gd, 7, 2), Some((1, 4)));
+    assert_eq!(ide::definition(src, Style::Gd, 4, 8), Some((3, 5)));
+    assert!(ide::hover(src, Style::Gd, 7, 2, &db()).unwrap().contains("var hp"));
+}
+#[test] fn cs_lint_and_complete() {
+    let src = "public partial class A : Node2D\n{\n    public int Hp = 3;\n    public void Run()\n    {\n        var v = new Vector2(1, 2);\n        Hp = (int)v.X;\n    }\n}\n";
+    let d = ide::lint(src, Style::Cs, &db(), &[]); assert!(d.iter().all(|x| x.warn || x.msg.is_empty()), "{d:?}");
+    let (_, c) = ide::complete("public partial class A : Node2D\n{\n    public void Run()\n    {\n        Pos\n    }\n}\n", Style::Cs, 4, 11, &db(), &[]); assert!(c.iter().any(|i| i.label == "Position"), "Position missing");
+}

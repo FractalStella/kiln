@@ -27,20 +27,6 @@ impl Engine {
         if self.center == 0 { self.draw_view(ui, acts); } else { self.draw_file(ui, acts); }
     }
 
-    fn draw_file(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let Some(proj) = self.project() else { return }; let i = self.center - 1; let sel = self.sel.clone();
-        let Some(f) = self.open_files.get_mut(i) else { self.center = 0; return };
-        let res = res_path(&proj, &f.path); let is_gd = f.path.extension().is_some_and(|e| e == "gd");
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&res).color(theme::BONE3));
-                if theme::quiet_button(ui, "Save", "Ctrl+S").clicked() && std::fs::write(&f.path, &f.text).is_ok() { f.saved = f.text.clone(); notify(Level::Success, "Saved"); }
-                if is_gd && !sel.is_empty() && theme::quiet_button(ui, "Attach to selected node", "Set the selected node's script").clicked() { if std::fs::write(&f.path, &f.text).is_ok() { f.saved = f.text.clone(); } acts.push(Act::SetProp("script".into(), res.clone())); }
-            });
-            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::TextEdit::multiline(&mut f.text).code_editor().desired_width(f32::INFINITY).desired_rows(40).lock_focus(true)); });
-        });
-    }
-
     fn draw_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let ctx = ui.ctx().clone(); let ppp = ctx.pixels_per_point(); let is3d = self.scene.as_ref().is_some_and(|s| s.is3d);
         let avail = ui.available_rect_before_wrap();

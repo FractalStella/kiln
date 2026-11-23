@@ -54,9 +54,20 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
 
+## R4 Language + IDE: left out
+- [ ] Never used by hand: typing in the editor (completion popup, auto-indent, key shortcuts), gutter clicks, breakpoints with a real play session in Kiln, rename/refs dialogs, find in files, Source control tab, Convert/Format buttons (compiled and screenshot-checked only; the language, lint/complete/refs and the debugger protocol have unit/live tests)
+- [ ] Language: properties with get/set, generics beyond collections, general `for` loops, block lambdas in GDScript-like files, string formats other than `%s`, operator overloading, `async` methods, events/delegates beyond signals, `ref/out`, attributes beyond Export/Tool/GlobalClass/Signal/Onready, `Key.*`/`MouseButton.*` are the only enum prefixes translated (others become UPPER_SNAKE guesses), name mapping is heuristic (a user member named like an API member can clash)
+- [ ] The "two syntaxes interchangeably" promise: converting loses `:=` inference and `-> void` on round trips, trailing multi-line expression layout, and some comments inside expressions
+- [ ] No Ember type checker: lint knows your types only through annotations/inference of simple cases; wrong argument types and return types are not reported; engine-side type errors only appear after save via Godot's check (line numbers best-effort)
+- [ ] IntelliSense: no signature-help popup while typing arguments, no snippets beyond virtual methods, no fuzzy auto-import, scene-aware `$Node` types, enum members, inner-class members, `preload`ed class members, generic Array element methods beyond a short list
+- [ ] Editor: multi-cursor, bracket matching and auto-close, code folding, minimap, word wrap option, split editors, diff/merge view, blame, spell check, tab/space settings, themes, font size, drag text, undo grouping controls (uses the text box's own undo), code actions/quick fixes, organize imports, rename file updating references, move/extract method, call hierarchy, find implementations, rename updating signal connections in .tscn files
+- [ ] Debugger: conditional/data/function breakpoints, watch expressions and evaluate, hover values, editing variables, expanding objects/arrays in the Variables list, break on errors toggle (breaks on all errors), pause button while running, hot reload of scripts while playing, step into engine code, multi-thread, remote debugging of exported builds, a profiler, performance monitors
+- [ ] Source control tab: per-file staging, diff, discard, branches, push/pull (use the Projects tab)
+- [ ] Visual Studio parity beyond the above: solution explorer features, test runner, task runner, code metrics, snippets manager, extensions, live share, AI assistant, an LSP/DAP server so other editors can use Ember
+- [ ] Ember for C# runtime users: Kiln compiles to GDScript only; real C# (.NET) projects are not supported
+
 ## Roadmap steps not started
 - [ ] R0 leftovers: Studio / Engine editions split (Cargo `engine` feature, optional add-on download), project format v2
-- [ ] R4 Language + IDE: two-style language (C#-like/GDScript-like) with convert, compiler to GDScript, IntelliSense, lint, debugger, refactoring, git inside IDE, Visual-Studio-class features
 - [ ] R5 General kits: events/dialogue system, save system, UI runtime, maps + collisions, Cast/Moments/Flow/Ledger/Fire workflow
 - [ ] R6 3D: Model module upgrades, character creator, VRM/glTF/FBX import, posing
 - [ ] R7 Add-ons: VN kit, H-scene player, gacha, store builds with censor modes/content filters, cloud saves + accounts + multiplayer server, localisation tooling
@@ -65,6 +76,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host
 
 ## Done (move finished items here with a date)
+- [x] 2026-11-23 R4 core: Ember language (two syntaxes, compile to GDScript, convert, format), lint, IntelliSense, hover, go to definition/references/rename, Problems, outline, find/replace/in files, breakpoints + call stack + variables + stepping over the real Godot debugger protocol, source control tab (see R4 left out)
 - [x] 2026-11-23 R1 core: list, git, GitHub token, clone/pull/push, branches, issues, tasks, builds, itch, zip, Steam files, changelog, templates (untested by hand)
 - [x] 2026-11-23 R2 core: windowless Godot host, frames in Kiln, input, play
 - [x] 2026-11-23 R3 core: scene tree, inspector, viewports + move gizmo, files, scripts, output, animation, debugger, settings
