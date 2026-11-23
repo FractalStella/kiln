@@ -14,3 +14,9 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Engine tab opens and warms up by itself; switching the project in the picker restarts it
 - [ ] W/E/R/Q tools, Y snap, T local axes in 2D and 3D; drag arrows/rings/squares; Ctrl-click several nodes and move them together; drag a box in Select mode
 - [ ] Ctrl+C / Ctrl+V / Ctrl+D / Delete / Ctrl+G on selected nodes; filter box in the scene tree; drag a .tscn from Files onto a node
+
+## R11 (part 1)
+- [ ] Bottom panel Tiles: add a TileMapLayer, pick a sheet, Make tile set, tick Paint, drag in the view (Shift erases), Ctrl+Z
+- [ ] Frames: add an AnimatedSprite2D, pick a sheet + columns/rows, Make animation, Play
+- [ ] Audio: add a bus, slide volume, add an effect, Save layout
+- [ ] Inspector: NodePath picker (⌖) and resource file picker (…) on a property that takes them

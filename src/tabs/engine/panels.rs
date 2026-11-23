@@ -27,7 +27,18 @@ fn dir_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
 
 enum Out { None, Set(String), Push, Clear, NewRes(String) }
 
-fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses: &HashMap<String, Vec<String>>, want_classes: &mut Option<String>) -> Out {
+pub(super) struct Pk<'a> { pub files: &'a [(PathBuf, usize, bool)], pub proj: &'a Path, pub tree: Option<&'a Value>, pub sel: &'a str }
+
+fn flat_nodes(n: &Value, out: &mut Vec<String>) { if let Some(p) = n["p"].as_str() { out.push(p.to_string()); } for k in n["k"].as_array().into_iter().flatten() { flat_nodes(k, out); } }
+pub(super) fn relative_path(from: &str, to: &str) -> String {
+    let f: Vec<&str> = if from == "." { vec![] } else { from.split('/').collect() }; let t: Vec<&str> = if to == "." { vec![] } else { to.split('/').collect() };
+    let c = f.iter().zip(&t).take_while(|(a, b)| a == b).count(); let mut parts: Vec<&str> = vec![".."; f.len() - c]; parts.extend(&t[c..]); if parts.is_empty() { ".".into() } else { parts.join("/") }
+}
+fn class_exts(hs: &str) -> Vec<&'static str> {
+    let mut v = vec![]; for c in hs.split(',') { v.extend(match c.trim() { "Texture2D" | "Texture" | "CompressedTexture2D" | "ImageTexture" => vec!["png", "jpg", "jpeg", "webp", "svg"], "PackedScene" => vec!["tscn", "scn", "glb", "gltf"], "AudioStream" => vec!["ogg", "wav", "mp3"], "Script" | "GDScript" => vec!["gd"], "Font" | "FontFile" => vec!["ttf", "otf", "woff"], "Shader" => vec!["gdshader"], "Mesh" | "ArrayMesh" => vec!["glb", "tres", "res"], "Material" | "ShaderMaterial" | "StandardMaterial3D" => vec!["tres", "res"], "Theme" | "StyleBox" | "Resource" => vec!["tres", "res"], _ => vec![] }); } v
+}
+
+fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses: &HashMap<String, Vec<String>>, want_classes: &mut Option<String>, pk: &Pk) -> Out {
     let id = egui::Id::new((salt, &it.n));
     let mut out = Out::None;
     match it.t {
@@ -41,7 +52,9 @@ fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses: &HashMap<
             } else { let mut v = cur; if ui.add(egui::DragValue::new(&mut v).speed(1.0)).changed() { out = Out::Set(v.to_string()); } }
         }
         3 => { let mut v: f64 = it.s.trim().parse().unwrap_or(0.0); let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse().ok()).unwrap_or(0.0); let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 }); if it.h == 1 { let mut p = it.hs.split(','); if let (Some(a), Some(b)) = (p.next().and_then(|x| x.trim().parse::<f64>().ok()), p.next().and_then(|x| x.trim().parse::<f64>().ok())) { dv = dv.range(a..=b); } } if ui.add(dv).changed() { out = Out::Set(format!("{v}")); } }
-        4 | 21 | 22 => { let ml = it.t == 4 && it.h == 18; if let Some(t) = text_field(ui, id, &it.s, ml) { out = Out::Set(t); } }
+        22 => { ui.horizontal(|ui| { if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); } ui.menu_button("⌖", |ui| { let mut all = vec![]; if let Some(t) = pk.tree { flat_nodes(t, &mut all); } egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for n in all { if ui.button(&n).clicked() { out = Out::Set(relative_path(pk.sel, &n)); ui.close(); } } }); }).response.on_hover_text("Pick a node in this scene"); }); }
+        27 | 28 | 29..=38 => { if let Some(t) = text_field(ui, id, &it.s, true) { out = Out::Set(t); } }
+        4 | 21 => { let ml = it.t == 4 && it.h == 18; if let Some(t) = text_field(ui, id, &it.s, ml) { out = Out::Set(t); } }
         5 | 6 | 9 | 10 | 12 => {
             if let Some((name, mut v)) = vec_parts(&it.s) { let int = name.ends_with('i'); let mut ch = false; ui.horizontal(|ui| { for x in v.iter_mut() { ch |= ui.add(egui::DragValue::new(x).speed(if int { 1.0 } else { 0.05 })).changed(); } }); if ch { let parts: Vec<String> = v.iter().map(|x| if int { format!("{}", x.round() as i64) } else { format!("{x}") }).collect(); out = Out::Set(format!("{name}({})", parts.join(", "))); } }
             else if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); }
@@ -55,6 +68,7 @@ fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses: &HashMap<
             else {
                 ui.horizontal(|ui| {
                     if it.h == 17 && !it.hs.is_empty() { let base = it.hs.split(',').next().unwrap_or("").to_string(); ui.menu_button("New ▾", |ui| { if let Some(l) = resclasses.get(&base) { egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for c in l { if ui.button(c).clicked() { out = Out::NewRes(c.clone()); ui.close(); } } }); } else { *want_classes = Some(base.clone()); ui.label("Loading…"); } }); }
+                    let exts = class_exts(&it.hs); ui.menu_button("…", |ui| { egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (p, _, d) in pk.files { if *d { continue; } let e = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase(); if !exts.is_empty() && !exts.contains(&e.as_str()) { continue; } let r = res_path(pk.proj, p); if ui.button(&r).clicked() { out = Out::Set(r); ui.close(); } } }); }).response.on_hover_text("Pick a file from the project");
                     if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); }
                 });
             }
@@ -112,6 +126,52 @@ impl Engine {
         }));
     }
 
+    fn image_files(&self) -> Vec<String> { let proj = self.project().unwrap_or_default(); self.files.iter().filter(|(p, _, d)| !*d && p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_ascii_lowercase().as_str()))).map(|(p, _, _)| res_path(&proj, p)).collect() }
+
+    fn img_combo(&mut self, ui: &mut egui::Ui, salt: &str) { let imgs = self.image_files(); let cur = self.xf.pick_img.clone(); egui::ComboBox::from_id_salt(salt).selected_text(if cur.is_empty() { "choose a picture".to_string() } else { cur.clone() }).width(240.0).show_ui(ui, |ui| { for i in imgs { if ui.selectable_label(cur == i, &i).clicked() { self.xf.pick_img = i; } } }); }
+
+    fn tiles_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        if self.sel_class() != "TileMapLayer" { ui.label(egui::RichText::new("Select a TileMapLayer node in the scene tree (add one with + Node).").color(theme::BONE3)); return; }
+        let sel = self.sel.clone(); let has = self.xf.tinfo["has_set"].as_bool().unwrap_or(false);
+        if !has {
+            ui.label(egui::RichText::new("This layer has no tiles yet. Pick a sprite sheet and the size of one tile.").color(theme::BONE2));
+            ui.horizontal(|ui| { self.img_combo(ui, "tile_img"); ui.add(egui::DragValue::new(&mut self.xf.tw.0).range(1..=512).prefix("w ")); ui.add(egui::DragValue::new(&mut self.xf.tw.1).range(1..=512).prefix("h ")); if theme::primary_button(ui, "", "Make tile set", "Cut the picture into tiles").clicked() && !self.xf.pick_img.is_empty() { acts.push(Act::Call("tileset_make", json!([sel.clone(), self.xf.pick_img.clone(), self.xf.tw.0, self.xf.tw.1]), Rk::Mut)); } });
+            return;
+        }
+        let tex_path = self.xf.tinfo["texture"].as_str().unwrap_or("").to_string(); let grid = (self.xf.tinfo["grid"][0].as_i64().unwrap_or(1).max(1), self.xf.tinfo["grid"][1].as_i64().unwrap_or(1).max(1));
+        ui.horizontal(|ui| { ui.checkbox(&mut self.xf.paint, "Paint in the view").on_hover_text("Drag in the scene view to paint; hold Shift to erase"); ui.label(egui::RichText::new(format!("tile {},{}   ·   {} painted cells", self.xf.tsel.0, self.xf.tsel.1, self.xf.tinfo["cells"].as_i64().unwrap_or(0))).color(theme::BONE3).size(11.5)); });
+        if self.xf.ttex.as_ref().map(|t| t.0.as_str()) != Some(tex_path.as_str()) && !tex_path.is_empty() { if let Some(proj) = self.project() { if let Ok(img) = image::open(proj.join(tex_path.trim_start_matches("res://"))) { let rgba = img.to_rgba8(); let t = ui.ctx().load_texture("tile_palette", egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), egui::TextureOptions::NEAREST); self.xf.ttex = Some((tex_path.clone(), t)); } } }
+        if let Some((_, t)) = &self.xf.ttex { let avail = vec2(ui.available_width().min(520.0), 170.0); let ts = t.size_vec2(); let sc = (avail.x / ts.x).min(avail.y / ts.y).min(4.0); let size = ts * sc; let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click()); ui.painter().image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            let (cw, ch) = (size.x / grid.0 as f32, size.y / grid.1 as f32); for x in 0..=grid.0 { ui.painter().line_segment([pos2(rect.left() + x as f32 * cw, rect.top()), pos2(rect.left() + x as f32 * cw, rect.bottom())], Stroke::new(0.5, Color32::from_white_alpha(50))); } for y in 0..=grid.1 { ui.painter().line_segment([pos2(rect.left(), rect.top() + y as f32 * ch), pos2(rect.right(), rect.top() + y as f32 * ch)], Stroke::new(0.5, Color32::from_white_alpha(50))); }
+            let sr = Rect::from_min_size(pos2(rect.left() + self.xf.tsel.0 as f32 * cw, rect.top() + self.xf.tsel.1 as f32 * ch), vec2(cw, ch)); ui.painter().rect_stroke(sr, 0.0, Stroke::new(2.0, theme::EMBER), egui::StrokeKind::Inside);
+            if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) { self.xf.tsel = ((((p.x - rect.left()) / cw) as i64).clamp(0, grid.0 - 1), (((p.y - rect.top()) / ch) as i64).clamp(0, grid.1 - 1)); self.xf.paint = true; } }
+    }
+
+    fn audio_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let buses: Vec<Value> = self.xf.ainfo["buses"].as_array().cloned().unwrap_or_default();
+        egui::ScrollArea::vertical().id_salt("eng_audio").max_height(180.0).show(ui, |ui| { for (i, b) in buses.iter().enumerate() { ui.horizontal(|ui| {
+            ui.add_sized([100.0, 18.0], egui::Label::new(egui::RichText::new(b["n"].as_str().unwrap_or("")).strong().color(theme::EMBER_HI)));
+            let mut db = b["db"].as_f64().unwrap_or(0.0); if ui.add(egui::Slider::new(&mut db, -60.0..=12.0).suffix(" dB").fixed_decimals(1)).changed() { acts.push(Act::Call("bus_set", json!([i, "db", db]), Rk::Quiet)); }
+            let mut m = b["mute"].as_bool().unwrap_or(false); if ui.checkbox(&mut m, "mute").changed() { acts.push(Act::Call("bus_set", json!([i, "mute", m]), Rk::Quiet)); } let mut so = b["solo"].as_bool().unwrap_or(false); if ui.checkbox(&mut so, "solo").changed() { acts.push(Act::Call("bus_set", json!([i, "solo", so]), Rk::Quiet)); }
+            ui.label(egui::RichText::new(format!("→ {}", b["send"].as_str().unwrap_or(""))).color(theme::BONE3).size(11.0));
+            for (k, f) in b["fx"].as_array().into_iter().flatten().enumerate() { if ui.small_button(format!("{} ×", f.as_str().unwrap_or("").trim_start_matches("AudioEffect"))).on_hover_text("Remove effect").clicked() { acts.push(Act::Call("bus_set", json!([i, "fx_remove", k]), Rk::Quiet)); } }
+            ui.menu_button("+ effect", |ui| { for e in ["Reverb", "Delay", "Chorus", "Compressor", "Limiter", "Distortion", "LowPassFilter", "HighPassFilter", "Amplify", "PitchShift"] { if ui.button(e).clicked() { acts.push(Act::Call("bus_set", json!([i, "fx_add", format!("AudioEffect{e}")]), Rk::Quiet)); ui.close(); } } });
+            if i > 0 && ui.small_button("Delete").clicked() { acts.push(Act::Call("bus_set", json!([i, "remove", 0]), Rk::Quiet)); } }); } });
+        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.xf.new_bus).hint_text("Music, Voice, Effects…").desired_width(160.0)); if ui.button("Add bus").clicked() && !self.xf.new_bus.trim().is_empty() { acts.push(Act::Call("bus_add", json!([self.xf.new_bus.trim()]), Rk::Quiet)); self.xf.new_bus.clear(); } if theme::primary_button(ui, "", "Save layout", "Write default_bus_layout.tres and use it in the game").clicked() { acts.push(Act::Call("bus_save", Value::Null, Rk::Quiet)); } });
+    }
+
+    fn frames_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        if self.sel_class() != "AnimatedSprite2D" { ui.label(egui::RichText::new("Select an AnimatedSprite2D node in the scene tree.").color(theme::BONE3)); return; }
+        let sel = self.sel.clone();
+        ui.horizontal(|ui| { self.img_combo(ui, "frames_img"); ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns ")); ui.add(egui::DragValue::new(&mut self.xf.fcols.1).range(1..=64).prefix("rows ")); ui.add(egui::TextEdit::singleline(&mut self.xf.fname).desired_width(80.0)); ui.add(egui::DragValue::new(&mut self.xf.ffps).range(1.0..=120.0).suffix(" fps")); if theme::primary_button(ui, "", "Make animation", "Cut the sheet into frames").clicked() && !self.xf.pick_img.is_empty() && !self.xf.fname.trim().is_empty() { acts.push(Act::Call("frames_make", json!([sel.clone(), self.xf.pick_img.clone(), self.xf.fcols.0, self.xf.fcols.1, self.xf.fname.trim(), self.xf.ffps]), Rk::Quiet)); } });
+        let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
+        for a in anims { let name = a["n"].as_str().unwrap_or("").to_string(); ui.horizontal(|ui| {
+            ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new(&name).monospace().color(theme::EMBER_HI))); ui.label(egui::RichText::new(format!("{} frames", a["frames"].as_i64().unwrap_or(0))).color(theme::BONE3).size(11.5));
+            let mut fps = a["fps"].as_f64().unwrap_or(8.0); if ui.add(egui::DragValue::new(&mut fps).range(1.0..=120.0).suffix(" fps")).changed() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "fps", fps]), Rk::Quiet)); }
+            let mut lp = a["loop"].as_bool().unwrap_or(true); if ui.checkbox(&mut lp, "loop").changed() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "loop", lp]), Rk::Quiet)); }
+            if ui.small_button("Use").clicked() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "use", 0]), Rk::Quiet)); } if ui.small_button("Play").clicked() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "play", 0]), Rk::Quiet)); } if ui.small_button("Stop").clicked() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "stop", 0]), Rk::Quiet)); } if ui.small_button("Delete").clicked() { acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), "delete", 0]), Rk::Quiet)); } }); }
+    }
+
     fn tree_row(&self, ui: &mut egui::Ui, n: &Value, depth: usize, idx: usize, count: usize, acts: &mut Vec<Act>) {
         let path = n["p"].as_str().unwrap_or(".").to_string(); let name = n["n"].as_str().unwrap_or("").to_string(); let class = n["c"].as_str().unwrap_or("").to_string();
         if !self.xf.filter.is_empty() && !subtree_matches(n, &self.xf.filter.to_lowercase()) { return; }
@@ -162,14 +222,14 @@ impl Engine {
             if self.insp_tab == InspTab::Node { self.node_tab(ui, acts); return; }
             ui.horizontal_wrapped(|ui| { let sel_name = self.sel.rsplit('/').next().unwrap_or(".").to_string(); if ui.link(format!("{} ({})", if self.sel == "." { "root".to_string() } else { sel_name }, if self.sub.is_empty() { self.props_cls.clone() } else { "node".into() })).clicked() { acts.push(Act::PopSub(0)); } for (i, s) in self.sub.iter().enumerate() { ui.label("›"); if ui.link(s).clicked() { acts.push(Act::PopSub(i + 1)); } } });
             ui.add(egui::TextEdit::singleline(&mut self.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
-            let q = self.prop_filter.to_lowercase(); let salt = format!("{}|{:?}", self.sel, self.sub); let mut want_classes: Option<String> = None; let mut skip_group = false;
+            let q = self.prop_filter.to_lowercase(); let salt = format!("{}|{:?}", self.sel, self.sub); let mut want_classes: Option<String> = None; let mut skip_group = false; let proj_dir = self.project().unwrap_or_default(); let sel_now = self.sel.clone(); let pk = Pk { files: &self.files, proj: &proj_dir, tree: self.scene.as_ref().map(|s| &s.tree), sel: &sel_now };
             egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
                 for it in &self.props {
                     if !it.cat.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&it.cat).strong().color(theme::EMBER_HI)); skip_group = false; continue; }
                     if !it.group.is_empty() { ui.label(egui::RichText::new(&it.group).color(theme::BONE2).size(11.5)); continue; }
                     if !q.is_empty() && !it.n.to_lowercase().contains(&q) { continue; } if skip_group { continue; }
                     let mut out = Out::None;
-                    ui.horizontal(|ui| { ui.add_sized([118.0, 18.0], egui::Label::new(egui::RichText::new(it.n.replace('_', " ")).color(theme::BONE2).size(12.0)).truncate()); out = prop_edit(ui, it, &salt, &self.resclasses, &mut want_classes); });
+                    ui.horizontal(|ui| { ui.add_sized([118.0, 18.0], egui::Label::new(egui::RichText::new(it.n.replace('_', " ")).color(theme::BONE2).size(12.0)).truncate()); out = prop_edit(ui, it, &salt, &self.resclasses, &mut want_classes, &pk); });
                     match out { Out::Set(t) => acts.push(Act::SetProp(it.n.clone(), t)), Out::Push => acts.push(Act::PushSub(it.n.clone())), Out::Clear => acts.push(Act::SetProp(it.n.clone(), String::new())), Out::NewRes(c) => acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), it.n.clone(), c]), Rk::Mut)), Out::None => {} }
                 }
             });
@@ -196,9 +256,12 @@ impl Engine {
         let names: Vec<String> = self.anims.as_array().map(|a| a.iter().filter_map(|x| x["n"].as_str().map(String::from)).collect()).unwrap_or_default();
         if is_player && !names.contains(&self.anim_cur) { self.anim_cur = names.first().cloned().unwrap_or_default(); }
         egui::Panel::bottom("eng_bottom").default_size(190.0).size_range(100.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            let mut b = self.bottom; theme::segmented(ui, &mut b, &[(Bottom::Output, "Output", "What the engine and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); self.bottom = b; ui.add_space(4.0);
+            let mut b = self.bottom; theme::segmented(ui, &mut b, &[(Bottom::Output, "Output", "What the engine and your game print"), (Bottom::Problems, "Problems", "Errors and warnings in your scripts"), (Bottom::Anim, "Animation", "AnimationPlayer timelines"), (Bottom::Tiles, "Tiles", "Make a tile set from a picture and paint tiles"), (Bottom::Frames, "Frames", "Sprite animations from a sprite sheet"), (Bottom::Audio, "Audio", "Buses, volume and effects"), (Bottom::Debug, "Debugger", "Breakpoints, call stack, variables, the running game"), (Bottom::Git, "Source control", "Changes and commits")]); self.bottom = b; ui.add_space(4.0);
             match self.bottom {
                 Bottom::Output => { let lines: Vec<String> = self.host.as_ref().and_then(|h| h.log.lock().ok().map(|l| l.iter().rev().take(300).rev().cloned().collect())).unwrap_or_default(); egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| { for l in &lines { let c = if l.contains("ERROR") { Color32::from_rgb(230, 100, 90) } else if l.contains("WARNING") { Color32::from_rgb(232, 180, 80) } else { theme::BONE2 }; ui.label(egui::RichText::new(l).monospace().size(11.5).color(c)); } }); }
+                Bottom::Tiles => self.tiles_panel(ui, acts),
+                Bottom::Frames => self.frames_panel(ui, acts),
+                Bottom::Audio => self.audio_panel(ui, acts),
                 Bottom::Anim => {
                     if !is_player { ui.label(egui::RichText::new("Select an AnimationPlayer node in the scene tree.").color(theme::BONE3)); return; }
                     let sel = self.sel.clone(); let cur = self.anim_cur.clone(); let anim = self.anims.as_array().and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&cur))).cloned(); let len = anim.as_ref().and_then(|a| a["len"].as_f64()).unwrap_or(1.0) as f32;

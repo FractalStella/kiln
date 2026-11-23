@@ -223,7 +223,7 @@ func _parse(o: Object, name: String, text: String):
 
 func _record(entry: Dictionary):
 	var now := Time.get_ticks_msec()
-	if entry["k"] == "prop" and undo_stack.size() > 0:
+	if entry["k"] == "prop" and undo_stack.size() > 0 and not entry.get("nomerge", false):
 		var last: Dictionary = undo_stack[-1]
 		if last["k"] == "prop" and last["obj"] == entry["obj"] and last["name"] == entry["name"] and now - int(last.get("t", 0)) < 500:
 			last["new"] = entry["new"]
@@ -745,6 +745,204 @@ func _api_ungroup(a):
 		idx += 1
 		_record({"k": "reparent", "node": k, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": par, "new_idx": k.get_index()})
 	_record(_rm(g))
+	return _ok()
+
+var tile_old = null
+
+func _api_tile_info(a):
+	var n = _node(a[0])
+	if n == null or not (n is TileMapLayer):
+		return _ok({"kind": ""})
+	var ts: TileSet = n.tile_set
+	if ts == null:
+		return _ok({"kind": "tilemap", "has_set": false})
+	var src: TileSetAtlasSource = ts.get_source(ts.get_source_id(0)) if ts.get_source_count() > 0 else null
+	if src == null or src.texture == null:
+		return _ok({"kind": "tilemap", "has_set": false})
+	var sz := src.get_atlas_grid_size()
+	return _ok({"kind": "tilemap", "has_set": true, "texture": src.texture.resource_path, "tile": [ts.tile_size.x, ts.tile_size.y], "grid": [sz.x, sz.y], "cells": n.get_used_cells().size()})
+
+func _api_tileset_make(a):
+	var n = _node(a[0])
+	if n == null or not (n is TileMapLayer):
+		return _err("Pick a TileMapLayer node")
+	var tex = load(a[1])
+	if tex == null or not (tex is Texture2D):
+		return _err("Could not load the picture")
+	var tw := int(a[2])
+	var th := int(a[3])
+	if tw < 1 or th < 1:
+		return _err("Tile size must be at least 1")
+	var ts := TileSet.new()
+	ts.tile_size = Vector2i(tw, th)
+	var src := TileSetAtlasSource.new()
+	src.texture = tex
+	src.texture_region_size = Vector2i(tw, th)
+	var gx: int = int(tex.get_width()) / tw
+	var gy: int = int(tex.get_height()) / th
+	for y in gy:
+		for x in gx:
+			src.create_tile(Vector2i(x, y))
+	ts.add_source(src)
+	var old = n.tile_set
+	n.tile_set = ts
+	_record({"k": "prop", "obj": n, "name": "tile_set", "old": old, "new": ts})
+	return _ok({"grid": [gx, gy]})
+
+func _cell_at(n: TileMapLayer, sx: float, sy: float) -> Vector2i:
+	var p: Vector2 = view.canvas_transform.affine_inverse() * Vector2(sx, sy)
+	return n.local_to_map(n.to_local(p))
+
+func _api_tile_begin(a):
+	var n = _node(a[0])
+	tile_old = n.tile_map_data if n is TileMapLayer else null
+	return _ok()
+
+func _api_tile_paint(a):
+	var n = _node(a[0])
+	if not (n is TileMapLayer) or n.tile_set == null:
+		return _err("No tile set")
+	var c := _cell_at(n, float(a[1]), float(a[2]))
+	if bool(a[5]):
+		n.erase_cell(c)
+	else:
+		n.set_cell(c, n.tile_set.get_source_id(0), Vector2i(int(a[3]), int(a[4])), 0)
+	return _ok({"cell": [c.x, c.y]})
+
+func _api_tile_end(a):
+	var n = _node(a[0])
+	if n is TileMapLayer and tile_old != null and n.tile_map_data != tile_old:
+		_record({"k": "prop", "obj": n, "name": "tile_map_data", "old": tile_old, "new": n.tile_map_data, "nomerge": true})
+	tile_old = null
+	return _ok()
+
+func _api_frames_info(a):
+	var n = _node(a[0])
+	if n == null or not (n is AnimatedSprite2D):
+		return _ok({"kind": ""})
+	var sf: SpriteFrames = n.sprite_frames
+	if sf == null:
+		return _ok({"kind": "frames", "has": false})
+	var anims := []
+	for an in sf.get_animation_names():
+		anims.append({"n": str(an), "frames": sf.get_frame_count(an), "fps": sf.get_animation_speed(an), "loop": sf.get_animation_loop(an)})
+	return _ok({"kind": "frames", "has": true, "anims": anims, "current": str(n.animation)})
+
+func _api_frames_make(a):
+	var n = _node(a[0])
+	if n == null or not (n is AnimatedSprite2D):
+		return _err("Pick an AnimatedSprite2D node")
+	var tex = load(a[1])
+	if tex == null or not (tex is Texture2D):
+		return _err("Could not load the picture")
+	var cols := maxi(1, int(a[2]))
+	var rows := maxi(1, int(a[3]))
+	var name := str(a[4])
+	var sf: SpriteFrames = n.sprite_frames
+	var old = sf
+	if sf == null:
+		sf = SpriteFrames.new()
+		if sf.has_animation("default"):
+			sf.remove_animation("default")
+	if sf.has_animation(name):
+		sf.remove_animation(name)
+	sf.add_animation(name)
+	sf.set_animation_speed(name, float(a[5]))
+	sf.set_animation_loop(name, true)
+	var fw: int = int(tex.get_width()) / cols
+	var fh: int = int(tex.get_height()) / rows
+	for y in rows:
+		for x in cols:
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = Rect2(x * fw, y * fh, fw, fh)
+			sf.add_frame(name, at)
+	n.sprite_frames = sf
+	n.animation = name
+	_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": old, "new": sf})
+	return _ok({"frames": cols * rows})
+
+func _api_frames_set(a):
+	var n = _node(a[0])
+	if n == null or not (n is AnimatedSprite2D) or n.sprite_frames == null:
+		return _err("No frames")
+	var sf: SpriteFrames = n.sprite_frames
+	var name := str(a[1])
+	if not sf.has_animation(name):
+		return _err("No such animation")
+	match str(a[2]):
+		"fps":
+			sf.set_animation_speed(name, float(a[3]))
+		"loop":
+			sf.set_animation_loop(name, bool(a[3]))
+		"delete":
+			sf.remove_animation(name)
+		"use":
+			n.animation = name
+		"play":
+			n.play(name)
+		"stop":
+			n.stop()
+	dirty = true
+	return _ok()
+
+func _api_bus_list(_a):
+	var out := []
+	for i in AudioServer.bus_count:
+		var fx := []
+		for k in AudioServer.get_bus_effect_count(i):
+			fx.append(AudioServer.get_bus_effect(i, k).get_class())
+		out.append({"n": AudioServer.get_bus_name(i), "db": AudioServer.get_bus_volume_db(i), "mute": AudioServer.is_bus_mute(i), "solo": AudioServer.is_bus_solo(i), "send": str(AudioServer.get_bus_send(i)), "fx": fx})
+	return _ok({"buses": out})
+
+func _api_bus_set(a):
+	var i := int(a[0])
+	if i < 0 or i >= AudioServer.bus_count:
+		return _err("No such bus")
+	match str(a[1]):
+		"db":
+			AudioServer.set_bus_volume_db(i, float(a[2]))
+		"mute":
+			AudioServer.set_bus_mute(i, bool(a[2]))
+		"solo":
+			AudioServer.set_bus_solo(i, bool(a[2]))
+		"name":
+			AudioServer.set_bus_name(i, str(a[2]))
+		"send":
+			AudioServer.set_bus_send(i, str(a[2]))
+		"remove":
+			if i == 0:
+				return _err("The Master bus cannot be removed")
+			AudioServer.remove_bus(i)
+		"fx_add":
+			if not ClassDB.class_exists(str(a[2])) or not ClassDB.is_parent_class(str(a[2]), "AudioEffect"):
+				return _err("Not an audio effect")
+			AudioServer.add_bus_effect(i, ClassDB.instantiate(str(a[2])))
+		"fx_remove":
+			AudioServer.remove_bus_effect(i, int(a[2]))
+	return _ok()
+
+func _api_bus_add(a):
+	AudioServer.add_bus()
+	var i := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, str(a[0]))
+	AudioServer.set_bus_send(i, "Master")
+	return _ok()
+
+func _api_bus_save(_a):
+	var layout := AudioServer.generate_bus_layout()
+	var e := ResourceSaver.save(layout, "res://default_bus_layout.tres")
+	if e != OK:
+		return _err(error_string(e))
+	ProjectSettings.set_setting("audio/buses/default_bus_layout", "res://default_bus_layout.tres")
+	ProjectSettings.save()
+	return _ok()
+
+func _api_bus_load(_a):
+	if ResourceLoader.exists("res://default_bus_layout.tres"):
+		var l = load("res://default_bus_layout.tres")
+		if l is AudioBusLayout:
+			AudioServer.set_bus_layout(l)
 	return _ok()
 
 func _api_pick_rect(a):

@@ -2,7 +2,7 @@ use super::*;
 use eframe::egui::{pos2, vec2, Pos2, Rect, Stroke};
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Drag { Box, Pan, Orbit, PanScene, Move2d, Rotate2d, Scale2d(u8), Move3d(usize), Rotate3d(usize, f32), Scale3d(usize) }
+pub(super) enum Drag { Paint, Box, Pan, Orbit, PanScene, Move2d, Rotate2d, Scale2d(u8), Move3d(usize), Rotate3d(usize, f32), Scale3d(usize) }
 
 pub(super) fn godot_key_pub(k: egui::Key) -> Option<i64> { godot_key(k) }
 fn godot_key(k: egui::Key) -> Option<i64> {
@@ -104,7 +104,8 @@ impl Engine {
             let Some(p) = resp.interact_pointer_pos() else { return }; let (vx, vy) = to_view(p);
             let (prim, sec, mid) = ctx.input(|i| (i.pointer.button_down(egui::PointerButton::Primary), i.pointer.button_down(egui::PointerButton::Secondary), i.pointer.button_down(egui::PointerButton::Middle)));
             self.xf.acc = (0.0, 0.0); self.xf.ang_acc = 0.0;
-            self.view_drag = if sec { Some(if is3d { Drag::Orbit } else { Drag::Pan }) } else if mid || (prim && alt) { Some(if is3d { Drag::PanScene } else { Drag::Pan }) } else if prim {
+            let painting = self.xf.paint && prim && !alt && !is3d && self.sel_class() == "TileMapLayer" && self.bottom == Bottom::Tiles;
+            self.view_drag = if painting { let s = self.sel.clone(); self.call("tile_begin", json!([s.clone()]), Rk::Quiet); let sh = ctx.input(|i| i.modifiers.shift); let t = self.xf.tsel; self.call("tile_paint", json!([s, vx, vy, t.0, t.1, sh]), Rk::Quiet); Some(Drag::Paint) } else if sec { Some(if is3d { Drag::Orbit } else { Drag::Pan }) } else if mid || (prim && alt) { Some(if is3d { Drag::PanScene } else { Drag::Pan }) } else if prim {
                 if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
                     let (det, ox, oy) = (gt[0] * gt[3] - gt[1] * gt[2], vx - gt[4], vy - gt[5]); let dist = (ox * ox + oy * oy).sqrt();
                     let inside = if det.abs() > 1e-6 { let lx = (gt[3] * ox - gt[2] * oy) / det; let ly = (-gt[1] * ox + gt[0] * oy) / det; Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3])).contains(pos2(lx, ly)) } else { false };
@@ -123,6 +124,7 @@ impl Engine {
         }
         if resp.dragged() { if let Some(d) = self.view_drag { let dp = resp.drag_delta(); let (dx, dy) = (dp.x / k, dp.y / k); self.xf.acc.0 += dx; self.xf.acc.1 += dy; let (ax, ay) = self.xf.acc; let cur = resp.interact_pointer_pos().map(to_view).unwrap_or((0.0, 0.0)); match d {
             Drag::Box => { self.xf.box_b = cur; }
+            Drag::Paint => { let s = self.sel.clone(); let sh = ctx.input(|i| i.modifiers.shift); let t = self.xf.tsel; self.call("tile_paint", json!([s, cur.0, cur.1, t.0, t.1, sh]), Rk::Quiet); }
             Drag::Pan => { self.cam2[1] += dx; self.cam2[2] += dy; self.send_cams(); }
             Drag::Orbit => { self.cam3[0] -= dp.x * 0.008; self.cam3[1] = (self.cam3[1] + dp.y * 0.008).clamp(-1.5, 1.5); self.send_cams(); }
             Drag::PanScene => { let (yaw, dist) = (self.cam3[0], self.cam3[2]); let (rx, rz) = (yaw.cos(), -yaw.sin()); let f = dist * 0.0015 * if k > 0.0 { 1.0 / k.max(0.2) } else { 1.0 }; self.cam3[3] += -rx * dx * f; self.cam3[5] += -rz * dx * f; self.cam3[4] += dy * f; self.send_cams(); }
@@ -133,7 +135,8 @@ impl Engine {
             Drag::Rotate3d(i, sign) => { if o3.len() == 2 { let a = (cur.1 - o3[1]).atan2(cur.0 - o3[0]); let mut dd = a - self.xf.ang_last; while dd > std::f32::consts::PI { dd -= std::f32::consts::TAU; } while dd < -std::f32::consts::PI { dd += std::f32::consts::TAU; } self.xf.ang_last = a; self.xf.ang_acc += dd * sign; let t = self.xf.ang_acc; self.call("xdrag", json!(["rotate", i, t]), Rk::Quiet); } }
             Drag::Scale3d(i) => { if ax3.len() == 3 && ax3[i].len() == 2 { let dir = vec2(ax3[i][0] - o3[0], ax3[i][1] - o3[1]); if dir.length() > 0.5 { let amount = vec2(ax, ay).dot(dir.normalized()) * k; self.call("xdrag", json!(["scale", i, (1.0 + amount / 60.0).max(0.01)]), Rk::Quiet); } } }
         } } }
-        if resp.drag_stopped() { if self.view_drag == Some(Drag::Box) { if let Some(a) = self.xf.box_a.take() { let b = self.xf.box_b; if (a.0 - b.0).abs() + (a.1 - b.1).abs() > 4.0 { self.call("pick_rect", json!([a.0, a.1, b.0, b.1]), Rk::Boxed); } } } if matches!(self.view_drag, Some(Drag::Move2d | Drag::Rotate2d | Drag::Scale2d(_) | Drag::Move3d(_) | Drag::Rotate3d(..) | Drag::Scale3d(_))) { self.call("xend", Value::Null, Rk::Quiet); self.need_refresh = true; } self.view_drag = None; }
+        if resp.drag_stopped() { if self.view_drag == Some(Drag::Paint) { let s = self.sel.clone(); self.call("tile_end", json!([s]), Rk::Quiet); self.need_refresh = true; }
+            if self.view_drag == Some(Drag::Box) { if let Some(a) = self.xf.box_a.take() { let b = self.xf.box_b; if (a.0 - b.0).abs() + (a.1 - b.1).abs() > 4.0 { self.call("pick_rect", json!([a.0, a.1, b.0, b.1]), Rk::Boxed); } } } if matches!(self.view_drag, Some(Drag::Move2d | Drag::Rotate2d | Drag::Scale2d(_) | Drag::Move3d(_) | Drag::Rotate3d(..) | Drag::Scale3d(_))) { self.call("xend", Value::Null, Rk::Quiet); self.need_refresh = true; } self.view_drag = None; }
         if hov && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id)) { for (key, t) in [(egui::Key::Q, 0u8), (egui::Key::W, 1), (egui::Key::E, 2), (egui::Key::R, 3)] { if ctx.input(|i| i.key_pressed(key) && !i.modifiers.any()) { self.xf.tool = t; } } if ctx.input(|i| i.key_pressed(egui::Key::Y) && !i.modifiers.any()) { self.xf.snap = !self.xf.snap; } if ctx.input(|i| i.key_pressed(egui::Key::T) && !i.modifiers.any()) { self.xf.local = !self.xf.local; } }
         if resp.clicked_by(egui::PointerButton::Primary) { if let Some(p) = resp.interact_pointer_pos() { let (vx, vy) = to_view(p); self.call("pick", json!([vx, vy]), Rk::Picked); } }
         if hov && !shift_k && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id)) && ctx.input(|i| i.key_pressed(egui::Key::F)) && !self.sel.is_empty() { let s = self.sel.clone(); self.call("focus", json!([s]), Rk::Focus); }

@@ -44,17 +44,17 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Done: copy/paste (Ctrl+C/V), duplicate (Ctrl+D), delete, group (Ctrl+G, several undo steps), tree filter. Left: make root, editable children, inherited scenes (done: tabs strip, switching saves)
 - [~] 2026-11-23 Files drag onto tree rows (scenes/models instance, images add sprites). Left: drop into the viewport at the cursor, drag nodes in the viewport to reparent
 - [ ] Control layout tools: anchor presets, container sizing flags, theme editor
-- [ ] 2D: TileMap/TileSet editor, SpriteFrames editor, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
+- [~] 2026-11-23 Done: Tiles panel (make a tile set from a sheet, palette, paint/erase in the view with undo) and Frames panel (sprite sheet to animation, fps/loop/play). Left: terrains/autotiles, multiple atlas sources, tile collision/physics layers, scene tiles, SpriteFrames from separate images, frame reorder, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
 - [ ] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation
 - [ ] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys)
-- [ ] Inspector: Array/Dictionary/PackedArray editors, NodePath picker, resource picker dialog and resource save/load, flags/layers editors, unit sliders, undo for resource edits inside sub-resources
+- [~] 2026-11-23 Done: NodePath picker (relative paths), file picker for resources, Array/Dictionary/Packed arrays as editable text. Left: structured array/dict editors, resource save/load as file, flags/layers editors, unit sliders, undo for sub-resource edits
 - [ ] Node tab: signal connect dialog with method picker/arguments, group manager
 - [~] 2026-11-23 Hub > Project tab: Input actions (keys; verified loading in the engine), Autoloads, Layer names (tests). Left (R11): full settings tree, plugins, export presets editor, import dock; pad/mouse input events can be kept but not edited
 - [ ] Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace in files, breakpoints, stepping (R4); documentation browser/help
 - [ ] Debugger: breakpoints, stack, profiler, monitors, network profiler, live edit of the running scene, remote scene editing, error-to-source jump
 - [ ] Editor settings, themes, shortcut editor, layouts, command palette inside the engine
 - [ ] Version control inside the Engine (Projects tab is separate); undo for file operations
-- [ ] Translation/localisation editor; audio bus layout editor; sound preview
+- [~] 2026-11-23 Audio panel (buses, volume, mute/solo, effects, save layout; tested in engine). Translation editing = Hub > Text. Left: sound preview, bus routing UI, per-effect parameters
 - [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
 

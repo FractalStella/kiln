@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Windowless check of the tile, sprite-frames and audio-bus host APIs in the real engine. Needs KILN_GODOT.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
+printf 'config_version=5\n[application]\nconfig/name="X"\n' > project.godot
+python3 - <<'PY'
+from PIL import Image
+im = Image.new("RGBA", (64, 32), (200, 100, 50, 255)); im.save("sheet.png")
+PY
+printf '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="T" type="TileMapLayer" parent="."]\n\n[node name="A" type="AnimatedSprite2D" parent="."]\n' > c.tscn
+"${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true
+cd - >/dev/null
+cat > "$W/t.py" <<'PY'
+ok = True
+def check(n, c):
+    global ok; print("CONTENT", n, "PASS" if c else "FAIL"); ok = ok and c
+call("open", ["res://c.tscn"])
+check("no tile set yet", call("tile_info", ["T"])["has_set"] is False)
+check("tile set made", call("tileset_make", ["T", "res://sheet.png", 16, 16])["grid"] == [4, 2])
+call("tile_begin", ["T"]); call("tile_paint", ["T", 100, 100, 1, 0, False]); call("tile_paint", ["T", 120, 100, 2, 1, False]); call("tile_end", ["T"])
+check("two cells painted", call("tile_info", ["T"])["cells"] == 2)
+call("tile_begin", ["T"]); call("tile_paint", ["T", 100, 100, 0, 0, True]); call("tile_end", ["T"]); check("erase", call("tile_info", ["T"])["cells"] == 1)
+call("undo"); check("undo erase", call("tile_info", ["T"])["cells"] == 2)
+check("frames made", call("frames_make", ["A", "res://sheet.png", 4, 2, "walk", 8])["frames"] == 8)
+check("frames set fps", call("frames_set", ["A", "walk", "fps", 12])["ok"] and call("frames_info", ["A"])["anims"][0]["fps"] == 12)
+call("frames_set", ["A", "walk", "delete", 0]); check("frames delete", call("frames_info", ["A"])["anims"] == [])
+check("bus add", call("bus_add", ["Music"])["ok"]); b = call("bus_list")["buses"]; check("bus listed", b[-1]["n"] == "Music" and b[-1]["send"] == "Master")
+call("bus_set", [len(b) - 1, "db", -6]); call("bus_set", [len(b) - 1, "fx_add", "AudioEffectReverb"]); b = call("bus_list")["buses"]; check("bus db and effect", b[-1]["db"] == -6 and b[-1]["fx"] == ["AudioEffectReverb"])
+check("master cannot be removed", call("bus_set", [0, "remove", 0])["ok"] is False)
+check("bus saved", call("bus_save")["ok"])
+print("RESULT", "OK" if ok else "FAILED")
+PY
+KILN_HARNESS_DIR="$W" python3 tools/engine_harness.py "$W/t.py" 2>&1 | grep -E "CONTENT|RESULT|LOG:"
