@@ -17,6 +17,7 @@ for target in ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]:
         if p["id"] in seen and p["source"]: pk[(p["name"], p["version"])] = p
 out = ["Kiln includes the following third-party software and fonts. Thanks to their authors.\n"]
 out.append("FONTS\n=====\nInter, Chakra Petch and JetBrains Mono, SIL Open Font License 1.1\n")
+out.append("GAME ENGINE\n===========\nGodot Engine 4.7, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).\n")
 out.append("3D MODELS\n=========\nHuman Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).\nUniversal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (public domain). Pose's stylised figures.\n")
 for f in ["assets/fonts/Inter-LICENSE.txt", "assets/fonts/OFL.txt"]:
     out.append(open(f, errors="replace").read())

@@ -1,0 +1,59 @@
+#include "display_server_kiln.h"
+
+#include "drivers/vulkan/rendering_context_driver_vulkan.h"
+#include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "servers/rendering/rendering_device.h"
+
+Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
+	Vector<String> drivers;
+	drivers.push_back("vulkan");
+	return drivers;
+}
+
+DisplayServer *DisplayServerKiln::create_func(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+	DisplayServerKiln *ds = memnew(DisplayServerKiln);
+	r_error = ds->init(p_rendering_driver);
+	if (r_error != OK) {
+		memdelete(ds);
+		return nullptr;
+	}
+	return ds;
+}
+
+void DisplayServerKiln::register_driver() {
+	register_create_function("kiln", create_func, get_rendering_drivers_func);
+}
+
+bool DisplayServerKiln::has_feature(DisplayServerEnums::Feature p_feature) const {
+	return false;
+}
+
+Error DisplayServerKiln::init(const String &p_driver) {
+	context = memnew(RenderingContextDriverVulkan);
+	Error err = context->initialize();
+	if (err != OK) {
+		memdelete(context);
+		context = nullptr;
+		return err;
+	}
+	device = memnew(RenderingDevice);
+	err = device->initialize(context);
+	if (err != OK) {
+		memdelete(device);
+		device = nullptr;
+		memdelete(context);
+		context = nullptr;
+		return err;
+	}
+	RendererCompositorRD::make_current();
+	return OK;
+}
+
+DisplayServerKiln::~DisplayServerKiln() {
+	if (device) {
+		memdelete(device);
+	}
+	if (context) {
+		memdelete(context);
+	}
+}

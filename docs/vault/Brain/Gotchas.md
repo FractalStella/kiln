@@ -14,3 +14,5 @@ Testing
 Shell
 - zsh does not word-split `$VAR`: use `xargs -0`. `grep` is ugrep. `echo ==` fails in zsh.
 - .claude/worktrees holds ~20 stale worktrees: exclude them from find/grep.
+
+- If a window must open (Kiln or Godot), put it on the 1920 px monitor, never the big one: it kicks the user's fullscreen apps away. Check `hyprctl monitors` first.

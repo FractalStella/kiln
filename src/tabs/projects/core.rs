@@ -232,3 +232,12 @@ pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
     for (rel, text) in files { let f = dest.join(&rel); if let Some(p) = f.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())?; } std::fs::write(f, text).map_err(|e| e.to_string())?; }
     init_repo(dest)
 }
+
+pub fn godot_projects(root: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for d in visible_dirs(root) {
+        if d.join("project.godot").exists() { out.push(d); continue; }
+        for s in visible_dirs(&d) { if s.join("project.godot").exists() { out.push(s); } }
+    }
+    out
+}

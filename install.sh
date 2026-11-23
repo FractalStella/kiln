@@ -24,6 +24,8 @@ else
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
 fi
+GODOT_BIN="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"
+if [ -f "$GODOT_BIN" ]; then mkdir -p "$SHARE/engine"; install -m755 "$GODOT_BIN" "$SHARE/engine/kiln-godot"; fi
 mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"; cp "$SRC/assets/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"
 cat > "$HOME/.local/bin/kiln-native" <<LAUNCH
 #!/usr/bin/env bash

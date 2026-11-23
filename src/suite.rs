@@ -31,16 +31,17 @@ pub const MODULES: &[Module] = &[
     Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
     Module { id: "jams", group: "planning", title: "Jams", tagline: "Game jam tracker", blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first", tabs: &["jams"], ext: "" },
     Module { id: "projects", group: "planning", title: "Projects", tagline: "Projects and git", blurb: "Every project on your PC in one list: git status, commits, history and new projects from templates, with git built in", tabs: &["projects"], ext: "" },
+    Module { id: "engine", group: "game", title: "Engine", tagline: "Run Godot inside Kiln", blurb: "Open a Godot project and play it inside Kiln's own window, with no separate Godot window", tabs: &["engine"], ext: "" },
     Module { id: "ui", group: "game", title: "UI", tagline: "Menus for Godot", blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes", tabs: &["uidesign"], ext: "kui" },
     Module { id: "scenes", group: "game", title: "Scenes", tagline: "Click-through scenes", blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project", tabs: &["scenes"], ext: "kscenes" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "uidesign", "scenes", "library"];
+pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "engine", "uidesign", "scenes", "library"];
 
 pub fn built(id: &str) -> bool { let id = base_id(id); (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "rig" => cfg!(feature = "m-rig"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "engine" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }

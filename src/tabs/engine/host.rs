@@ -1,0 +1,71 @@
+use std::{collections::VecDeque, fs::File, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, Command, Stdio}, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}};
+
+pub struct Frame { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
+
+pub struct Host {
+    child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub log: Arc<Mutex<Vec<String>>>,
+    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf,
+}
+
+fn read_at(f: &File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
+    #[cfg(unix)] { std::os::unix::fs::FileExt::read_at(f, buf, off) }
+    #[cfg(windows)] { std::os::windows::fs::FileExt::seek_read(f, buf, off) }
+}
+
+pub fn shm_path() -> PathBuf {
+    let base = if Path::new("/dev/shm").is_dir() { PathBuf::from("/dev/shm") } else { std::env::temp_dir() };
+    base.join(format!("kiln-engine-{}", std::process::id()))
+}
+
+pub fn import_project(bin: &Path, project: &Path) -> Result<(), String> {
+    if project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
+    let st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
+    if st.success() { Ok(()) } else { Err("The first import of the project failed".into()) }
+}
+
+impl Host {
+    pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>) -> Result<Host, String> {
+        let shm = shm_path(); let _ = std::fs::remove_file(&shm);
+        let mut child = Command::new(bin).arg("--path").arg(project).arg("--script").arg(script).args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
+        let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
+        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let log: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let mut rd = BufReader::new(out); let mut line = vec![];
+            loop {
+                line.clear(); if rd.read_until(b'\n', &mut line).unwrap_or(0) == 0 { break; }
+                let t = String::from_utf8_lossy(&line).trim_end().to_string();
+                if let Some(rest) = t.strip_prefix("\u{1}KILN ") {
+                    if rest == "READY" { r2.store(true, Ordering::Release); }
+                    else if let Some(n) = rest.strip_prefix("R ").and_then(|n| n.parse::<usize>().ok()) { let mut buf = vec![0u8; n]; if rd.read_exact(&mut buf).is_err() { break; } if let Some(tx) = w2.lock().ok().and_then(|mut q| q.pop_front()) { let _ = tx.send(String::from_utf8_lossy(&buf).into_owned()); } }
+                } else if let Ok(mut l) = l2.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); }
+                if let Some(c) = &c2 { c.request_repaint(); }
+            }
+        });
+        let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
+        Ok(Host { child, stdin, waiting, ready, log, shm, file: None, seq: 0, project: project.to_path_buf() })
+    }
+    pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
+    pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
+    pub fn eval(&mut self, src: &str) -> mpsc::Receiver<String> {
+        let (tx, rx) = mpsc::channel(); if let Ok(mut q) = self.waiting.lock() { q.push_back(tx); }
+        let _ = self.stdin.write_all(format!("eval {}\n", src.len()).as_bytes()); let _ = self.stdin.write_all(src.as_bytes()); let _ = self.stdin.flush(); rx
+    }
+    fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
+    pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel}\n", pressed as i32)); }
+    pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods}\n", pressed as i32)); }
+    pub fn frame(&mut self) -> Option<Frame> {
+        if self.file.is_none() { self.file = File::open(&self.shm).ok(); }
+        let f = self.file.as_ref()?; let mut head = [0u8; 16]; if read_at(f, &mut head, 0).ok()? < 16 { return None; }
+        if u32::from_le_bytes(head[0..4].try_into().ok()?) != 0x4B46524D { return None; }
+        let (w, h, seq) = (u32::from_le_bytes(head[4..8].try_into().ok()?) as usize, u32::from_le_bytes(head[8..12].try_into().ok()?) as usize, u32::from_le_bytes(head[12..16].try_into().ok()?));
+        if seq == self.seq || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 { return None; }
+        let mut rgba = vec![0u8; w * h * 4]; let mut got = 0; while got < rgba.len() { let n = read_at(f, &mut rgba[got..], 16 + got as u64).ok()?; if n == 0 { return None; } got += n; }
+        self.seq = seq; Some(Frame { w, h, rgba })
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) { let _ = self.stdin.write_all(b"quit\n"); let _ = self.stdin.flush(); std::thread::sleep(std::time::Duration::from_millis(150)); let _ = self.child.kill(); let _ = self.child.wait(); let _ = std::fs::remove_file(&self.shm); }
+}

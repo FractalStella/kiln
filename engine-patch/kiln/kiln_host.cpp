@@ -1,0 +1,220 @@
+#include "kiln_host.h"
+
+#include "core/input/input_event.h"
+#include "servers/display/display_server.h"
+#include "main/main.h"
+#include "modules/gdscript/gdscript.h"
+#include "os_linuxbsd.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/viewport.h"
+#include "scene/main/window.h"
+#include "scene/resources/image_texture.h"
+
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+static const size_t SHM_CAP = 16 + (size_t)4096 * 2304 * 4;
+
+struct ShmHeader {
+	uint32_t magic;
+	uint32_t width;
+	uint32_t height;
+	std::atomic<uint32_t> seq;
+};
+
+static Viewport *kiln_view() {
+	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	if (!tree || !tree->get_root()) {
+		return nullptr;
+	}
+	return Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath("KilnView")));
+}
+
+static void reply(const std::string &p_text) {
+	char head[48];
+	int n = snprintf(head, sizeof(head), "\x01KILN R %zu\n", p_text.size());
+	fwrite(head, 1, n, stdout);
+	fwrite(p_text.data(), 1, p_text.size(), stdout);
+	fflush(stdout);
+}
+
+static std::string run_script(const std::string &p_source) {
+	Ref<GDScript> script;
+	script.instantiate();
+	script->set_source_code(String::utf8(p_source.c_str(), p_source.size()));
+	if (script->reload() != OK) {
+		return "ERR script did not compile";
+	}
+	Variant obj = script->call("new");
+	Callable::CallError ce;
+	Variant ret;
+	obj.callp("run", nullptr, 0, ret, ce);
+	if (ce.error != Callable::CallError::CALL_OK) {
+		return "ERR run() failed";
+	}
+	return std::string(String(ret).utf8().get_data());
+}
+
+static void do_mouse(float x, float y, int buttons, int changed, int pressed, float wheel) {
+	Viewport *vp = kiln_view();
+	if (!vp) {
+		return;
+	}
+	Vector2 pos(x, y);
+	if (changed) {
+		Ref<InputEventMouseButton> b;
+		b.instantiate();
+		b->set_position(pos);
+		b->set_global_position(pos);
+		b->set_button_index((MouseButton)changed);
+		b->set_pressed(pressed != 0);
+		b->set_button_mask((BitField<MouseButtonMask>)buttons);
+		if (wheel != 0) {
+			b->set_factor(wheel);
+		}
+		vp->push_input(b);
+	} else {
+		Ref<InputEventMouseMotion> m;
+		m.instantiate();
+		m->set_position(pos);
+		m->set_global_position(pos);
+		m->set_button_mask((BitField<MouseButtonMask>)buttons);
+		vp->push_input(m);
+	}
+}
+
+static void do_key(int keycode, int unicode, int pressed, int mods) {
+	Viewport *vp = kiln_view();
+	if (!vp) {
+		return;
+	}
+	Ref<InputEventKey> k;
+	k.instantiate();
+	k->set_keycode((Key)keycode);
+	k->set_physical_keycode((Key)keycode);
+	k->set_unicode(unicode);
+	k->set_pressed(pressed != 0);
+	k->set_shift_pressed(mods & 1);
+	k->set_ctrl_pressed(mods & 2);
+	k->set_alt_pressed(mods & 4);
+	vp->push_input(k);
+}
+
+static void handle_commands(std::string &p_buf, bool &r_quit) {
+	for (;;) {
+		size_t nl = p_buf.find('\n');
+		if (nl == std::string::npos) {
+			return;
+		}
+		std::string line = p_buf.substr(0, nl);
+		if (line.rfind("eval ", 0) == 0) {
+			size_t len = (size_t)strtoul(line.c_str() + 5, nullptr, 10);
+			if (p_buf.size() < nl + 1 + len) {
+				return;
+			}
+			std::string src = p_buf.substr(nl + 1, len);
+			p_buf.erase(0, nl + 1 + len);
+			reply(run_script(src));
+			continue;
+		}
+		p_buf.erase(0, nl + 1);
+		float x, y, w;
+		int b, c, p, kc, u, m;
+		if (sscanf(line.c_str(), "mouse %f %f %d %d %d %f", &x, &y, &b, &c, &p, &w) == 6) {
+			do_mouse(x, y, b, c, p, w);
+		} else if (sscanf(line.c_str(), "key %d %d %d %d", &kc, &u, &p, &m) == 4) {
+			do_key(kc, u, p, m);
+		} else if (line == "quit") {
+			r_quit = true;
+			return;
+		}
+	}
+}
+
+static void capture(ShmHeader *p_shm) {
+	Viewport *vp = kiln_view();
+	if (!vp) {
+		return;
+	}
+	Ref<Image> img = vp->get_texture()->get_image();
+	if (img.is_null() || img->is_empty()) {
+		return;
+	}
+	if (img->get_format() != Image::FORMAT_RGBA8) {
+		img->convert(Image::FORMAT_RGBA8);
+	}
+	size_t bytes = (size_t)img->get_width() * img->get_height() * 4;
+	if (bytes + 16 > SHM_CAP) {
+		return;
+	}
+	Vector<uint8_t> data = img->get_data();
+	memcpy(reinterpret_cast<uint8_t *>(p_shm) + 16, data.ptr(), bytes);
+	p_shm->width = img->get_width();
+	p_shm->height = img->get_height();
+	p_shm->seq.fetch_add(1, std::memory_order_release);
+}
+
+int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
+	int fd = open(p_shm_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+	if (fd < 0 || ftruncate(fd, SHM_CAP) != 0) {
+		return EXIT_FAILURE;
+	}
+	void *map = mmap(nullptr, SHM_CAP, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (map == MAP_FAILED) {
+		return EXIT_FAILURE;
+	}
+	ShmHeader *shm = reinterpret_cast<ShmHeader *>(map);
+	shm->magic = 0x4B46524D;
+	shm->width = 0;
+	shm->height = 0;
+	shm->seq.store(0);
+
+	MainLoop *loop = OS::get_singleton()->get_main_loop();
+	if (!loop) {
+		return EXIT_FAILURE;
+	}
+	loop->initialize();
+	fprintf(stdout, "\x01KILN READY\n");
+	fflush(stdout);
+
+	std::string buf;
+	bool quit = false;
+	uint64_t next_frame = OS::get_singleton()->get_ticks_usec();
+	while (!quit) {
+		uint64_t now = OS::get_singleton()->get_ticks_usec();
+		if (now < next_frame) {
+			OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)4000));
+			continue;
+		}
+		next_frame = MAX(next_frame + 16666, now - 16666);
+		struct pollfd pfd = { 0, POLLIN, 0 };
+		while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+			char tmp[65536];
+			ssize_t n = read(0, tmp, sizeof(tmp));
+			if (n <= 0) {
+				quit = true;
+				break;
+			}
+			buf.append(tmp, (size_t)n);
+		}
+		handle_commands(buf, quit);
+		if (quit) {
+			break;
+		}
+		DisplayServer::get_singleton()->process_events();
+		if (Main::iteration()) {
+			break;
+		}
+		capture(shm);
+	}
+	loop->finalize();
+	munmap(map, SHM_CAP);
+	close(fd);
+	return EXIT_SUCCESS;
+}

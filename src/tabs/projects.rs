@@ -33,6 +33,11 @@ pub fn new() -> Box<dyn Tab> {
     p.refresh(); Box::new(p)
 }
 
+pub fn godot_projects() -> Vec<PathBuf> {
+    let root = net::dir().and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir()).unwrap_or_else(default_root);
+    core::godot_projects(&root)
+}
+
 fn open_url(u: &str) { let _ = if cfg!(windows) { std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(u).spawn() } else { std::process::Command::new("xdg-open").arg(u).spawn() }; }
 
 impl Projects {

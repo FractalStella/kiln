@@ -24,7 +24,7 @@ fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "uidesign" => uidesign::new(), "scenes" => scenes::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => engine::new(), "uidesign" => uidesign::new(), "scenes" => scenes::new(),
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),
@@ -145,7 +145,7 @@ fn tab_blurb(id: &str) -> &'static str { match id {
     "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
     "paint" => "Paint textures", "generate" => "Generate textures procedurally", "patterns" => "Tileable patterns", "shaders" => "Shaders and screen effects", "nodes" => "Animation node graphs",
     "scribe" => "Write documents in Markdown with a page header and footer", "present" => "Slides and a presenter view", "database" => "Tables with formulas, sorting and CSV",
-    "board" => "Task board: cards, labels, due dates", "jams" => "Game jams: deadlines, themes, rules and your entries", "projects" => "Your projects: git status, commits, history, new projects", "notes" => "Linked notes and a project wiki", "mind" => "Mind maps and idea boards", "pixel" => "Pixel art and sprite animation", "cut" => "Video editor for trailers and cutscenes",
+    "board" => "Task board: cards, labels, due dates", "jams" => "Game jams: deadlines, themes, rules and your entries", "projects" => "Your projects: git status, commits, history, new projects", "engine" => "Run a Godot project inside Kiln", "notes" => "Linked notes and a project wiki", "mind" => "Mind maps and idea boards", "pixel" => "Pixel art and sprite animation", "cut" => "Video editor for trailers and cutscenes",
     "dialogue" => "Branching dialogue", "font" => "Make a font: draw each character here, or print a template, fill it in and scan it. Exports .ttf", "studio" => "Record and clean up voice lines", "music" => "Tracker: compose music and sounds", "daw" => "Arrange audio tracks and mix", "library" => "Every asset made in Kiln, ready to export",
     _ => "" } }
 fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), "ANIMATE" => "Animate".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }

@@ -2,7 +2,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; pub mod uidesign; pub mod scenes;
+pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; pub mod engine; pub mod uidesign; pub mod scenes;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
@@ -261,4 +261,4 @@ mod godot_export_check {
         put("audio/loop.wav", &crate::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16));
     }
 }
-pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "jams" => "Jams", "projects" => "Projects", "uidesign" => "UI", "scenes" => "Scenes", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }
+pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "jams" => "Jams", "projects" => "Projects", "engine" => "Engine", "uidesign" => "UI", "scenes" => "Scenes", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }
