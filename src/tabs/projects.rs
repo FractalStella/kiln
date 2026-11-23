@@ -3,6 +3,9 @@ use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use std::{path::{Path, PathBuf}, sync::mpsc};
 pub(crate) mod core;
 pub mod net;
+pub mod vcs;
+pub mod remote;
+mod tools;
 pub(crate) mod release;
 use core::{Kind, Project, Row};
 
@@ -20,7 +23,7 @@ pub struct Projects {
     changes: Vec<(char, String)>, rows: Vec<Row>, msg: String, new: Option<NewForm>, presets: Vec<core::Preset>, shown: Option<(PathBuf, Page)>,
     cfg: net::Cfg, job: Option<Job>, log: Vec<String>, clone: Option<CloneForm>, repos: Option<Result<Vec<net::Repo>, String>>, repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
     account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
-    task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>),
+    task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools,
 }
 
 fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join("Projects")).unwrap_or_else(|| PathBuf::from(".")) }
@@ -29,7 +32,7 @@ pub fn new() -> Box<dyn Tab> {
     let root = net::dir().and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir()).unwrap_or_else(default_root);
     let mut p = Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
         cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
-        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]) };
+        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default() };
     p.refresh(); Box::new(p)
 }
 
@@ -157,6 +160,7 @@ impl Tab for Projects {
         egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal(|ui| { ui.heading(p.name()); ui.label(egui::RichText::new(p.label()).color(kind_col(p.kind))); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() { acts.push(Act::Open); }
+                if p.is_git && theme::quiet_button(ui, "Git tools", "Stage files, diffs, stash, tags, merge, conflicts, pull requests").clicked() { self.tools.open = true; }
                 if p.is_git { ui.add_enabled_ui(!busy, |ui| {
                     if p.remote.is_empty() { if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() { acts.push(Act::Publish(self.private)); } ui.checkbox(&mut self.private, "private"); }
                     else { if theme::quiet_button(ui, "Push", "Send your commits to origin").clicked() { acts.push(Act::Push); } if theme::quiet_button(ui, "Pull", "Fetch and fast-forward from origin").clicked() { acts.push(Act::Pull); } }
@@ -262,6 +266,7 @@ impl Tab for Projects {
 impl Projects {
     fn windows(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        if let Some(p) = self.current().cloned() { if self.tools.open { let slug = net::github_slug(&p.remote); if self.tools.show(&ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) { self.refresh_selected(); } } }
         if let Some(f) = &mut self.new {
             let (mut create, mut cancel) = (false, false);
             let err = core::valid_name(&f.name).err().or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));

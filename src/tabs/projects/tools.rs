@@ -1,0 +1,104 @@
+use super::{net, remote, vcs};
+use crate::theme;
+use eframe::egui::{self, Color32, RichText};
+use std::{path::Path, sync::mpsc, time::Duration};
+
+#[derive(Clone, Copy, PartialEq, Default)] pub enum TTab { #[default] Files, Branches, Merge, GitHub, Setup }
+
+#[derive(Default)]
+pub struct GitTools {
+    pub open: bool, tab: TTab, files: Vec<vcs::FileState>, loaded_for: String, diff: Option<(String, bool, String)>, msg: String, amend: bool, stash_msg: String, tag_name: String, tag_msg: String,
+    branch_new: String, rename_to: String, rename_from: String, merge_with: String, out: String, conflict: Option<(String, String)>,
+    issue_title: String, issue_body: String, pr_head: String, pr_base: String, num: String, comment: String, verdict: usize, net_rx: Option<mpsc::Receiver<Result<String, String>>>,
+    device: Option<(remote::Device, std::time::Instant)>, dev_rx: Option<mpsc::Receiver<Result<remote::Poll, String>>>, dev_state: String, ignore_pick: usize, license_pick: usize, owner: String,
+}
+
+fn badge(c: Option<char>) -> RichText { match c { Some(x) => RichText::new(x.to_string()).monospace().color(match x { 'A' => Color32::from_rgb(130, 196, 100), 'D' => Color32::from_rgb(230, 100, 90), _ => Color32::from_rgb(232, 180, 80) }), None => RichText::new(" ").monospace() } }
+
+impl GitTools {
+    fn reload(&mut self, p: &Path) { self.files = vcs::file_states(p); self.loaded_for = p.to_string_lossy().into_owned(); }
+    fn run(&mut self, p: &Path, r: Result<String, String>) { self.out = match r { Ok(m) => m, Err(e) => format!("▲ {e}") }; self.reload(p); }
+    fn bg(&mut self, ctx: &egui::Context, f: impl FnOnce() -> Result<String, String> + Send + 'static) { let (tx, rx) = mpsc::channel(); self.net_rx = Some(rx); let c = ctx.clone(); std::thread::spawn(move || { let _ = tx.send(f()); c.request_repaint(); }); }
+
+    pub fn show(&mut self, ctx: &egui::Context, path: &Path, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) -> bool {
+        if !self.open { return false; } let mut cfg_changed = false; let mut open = true; let key = path.to_string_lossy().into_owned(); if self.loaded_for != key { self.reload(path); self.out.clear(); self.diff = None; }
+        if let Some(rx) = &self.net_rx { if let Ok(r) = rx.try_recv() { self.out = match r { Ok(m) => m, Err(e) => format!("▲ {e}") }; self.net_rx = None; } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
+        if let Some(rx) = &self.dev_rx { if let Ok(r) = rx.try_recv() { self.dev_rx = None; match r { Ok(remote::Poll::Token(t)) => { cfg.token = t.clone(); if let Ok(l) = net::login(&t) { cfg.login = l; } net::save(cfg); cfg_changed = true; self.device = None; self.dev_state = "Signed in".into(); } Ok(remote::Poll::Wait(s)) => { if let Some(d) = &mut self.device { d.0.interval = s; } } Ok(remote::Poll::Failed(m)) => { self.dev_state = m; self.device = None; } Err(e) => { self.dev_state = e; } } } }
+        if let Some((d, t)) = &self.device { if self.dev_rx.is_none() && t.elapsed().as_secs() >= d.interval { let (cl, dev) = (cfg.oauth_client.clone(), remote::Device { device_code: d.device_code.clone(), user_code: String::new(), url: String::new(), interval: d.interval, expires: d.expires }); let (tx, rx) = mpsc::channel(); self.dev_rx = Some(rx); let c = ctx.clone(); if let Some(dd) = &mut self.device { dd.1 = std::time::Instant::now(); } std::thread::spawn(move || { let _ = tx.send(remote::device_poll(&cl, &dev)); c.request_repaint(); }); } ctx.request_repaint_after(Duration::from_secs(1)); }
+        egui::Window::new("Git tools").open(&mut open).default_size([640.0, 520.0]).show(ctx, |ui| {
+            ui.horizontal(|ui| { theme::segmented(ui, &mut self.tab, &[(TTab::Files, "Files", "Stage, diff, commit, stash"), (TTab::Branches, "Branches & tags", "Branches, tags, rebase, revert"), (TTab::Merge, "Merge", "Merge and resolve conflicts"), (TTab::GitHub, "GitHub", "Issues, pull requests, reviews, sign in"), (TTab::Setup, "Setup", "Editor, .gitignore, licence, steamcmd")]); ui.label(RichText::new(format!("on {branch}")).color(theme::BONE3)); });
+            ui.add_space(6.0);
+            match self.tab {
+                TTab::Files => {
+                    ui.horizontal(|ui| { if ui.button("Stage all").clicked() { let r = vcs::stage_all(path).map(|_| "Staged everything".into()); self.run(path, r); } if ui.button("Refresh").clicked() { self.reload(path); } });
+                    egui::ScrollArea::vertical().id_salt("gt_files").max_height(170.0).show(ui, |ui| { let files = self.files.clone(); for f in files { ui.horizontal(|ui| {
+                        let mut st = f.staged.is_some(); if ui.checkbox(&mut st, "").on_hover_text("Staged: goes in the next commit").changed() { let r = if st { vcs::stage(path, &f.path) } else { vcs::unstage(path, &f.path) }.map(|_| String::new()); self.run(path, r); }
+                        ui.label(badge(f.staged)); ui.label(badge(f.unstaged)); if f.conflicted { ui.label(RichText::new("conflict").color(Color32::from_rgb(230, 100, 90)).size(11.0)); }
+                        if ui.selectable_label(self.diff.as_ref().is_some_and(|d| d.0 == f.path), &f.path).clicked() { let staged = f.staged.is_some() && f.unstaged.is_none(); let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| e); self.diff = Some((f.path.clone(), staged, d)); }
+                        if ui.small_button("Discard").on_hover_text("Throw away your edits to this file").clicked() { let r = vcs::discard(path, &f.path).map(|_| format!("Discarded {}", f.path)); self.run(path, r); self.diff = None; } }); } });
+                    if let Some((f, staged, d)) = &self.diff { ui.label(RichText::new(format!("{f} ({})", if *staged { "staged" } else { "unstaged" })).color(theme::BONE2).size(11.5)); egui::ScrollArea::vertical().id_salt("gt_diff").max_height(170.0).show(ui, |ui| { for l in d.lines() { let c = if l.starts_with('+') { Color32::from_rgb(130, 196, 100) } else if l.starts_with('-') { Color32::from_rgb(230, 100, 90) } else { theme::BONE3 }; ui.label(RichText::new(l).monospace().size(11.0).color(c)); } }); }
+                    ui.add(egui::TextEdit::multiline(&mut self.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text("Commit message"));
+                    ui.horizontal(|ui| { ui.checkbox(&mut self.amend, "Amend the last commit"); if self.amend && self.msg.is_empty() { self.msg = vcs::amend_message(path); } if theme::primary_button(ui, "", "Commit staged", "Commit only the staged files").clicked() { let r = vcs::commit_staged(path, &self.msg, self.amend).map(|h| format!("Committed {h}")); if r.is_ok() { self.msg.clear(); self.amend = false; } self.run(path, r); } });
+                    ui.separator(); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0)); if ui.button("Stash changes").clicked() { let r = vcs::stash_save(path, &self.stash_msg).map(|_| "Stashed".into()); self.run(path, r); } });
+                    for s in vcs::stash_list(path) { let idx: usize = s.split(':').next().and_then(|n| n.parse().ok()).unwrap_or(0); ui.horizontal(|ui| { ui.label(RichText::new(&s).size(11.5)); if ui.small_button("Pop").clicked() { let r = vcs::stash_pop(path, idx).map(|_| "Applied the stash".into()); self.run(path, r); } if ui.small_button("Drop").clicked() { let r = vcs::stash_drop(path, idx).map(|_| "Dropped".into()); self.run(path, r); } }); }
+                }
+                TTab::Branches => {
+                    for (b, cur) in vcs::branches(path) { ui.horizontal(|ui| { ui.label(RichText::new(if cur { format!("● {b}") } else { format!("  {b}") }).color(if cur { theme::EMBER_HI } else { theme::BONE })); if !cur { if ui.small_button("Switch").clicked() { let r = net::checkout(path, &b).map(|_| format!("On {b}")); self.run(path, r); } if ui.small_button("Delete").clicked() { let r = vcs::branch_delete(path, &b).map(|_| format!("Deleted {b}")); self.run(path, r); } if ui.small_button("Rebase current onto it").clicked() { let r = vcs::rebase(path, &b); self.run(path, r); } } if ui.small_button("Rename").clicked() { self.rename_from = b.clone(); self.rename_to = b.clone(); } }); }
+                    if !self.rename_from.is_empty() { ui.horizontal(|ui| { ui.label(format!("Rename {} to", self.rename_from)); ui.add(egui::TextEdit::singleline(&mut self.rename_to).desired_width(140.0)); if ui.button("Rename").clicked() { let r = vcs::branch_rename(path, &self.rename_from, self.rename_to.trim()).map(|_| "Renamed".into()); self.rename_from.clear(); self.run(path, r); } }); }
+                    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.branch_new).hint_text("new-branch").desired_width(160.0)); if ui.button("New branch").clicked() { let r = net::new_branch(path, self.branch_new.trim()).map(|_| format!("On {}", self.branch_new.trim())); self.run(path, r); } });
+                    ui.separator(); theme::section(ui, "Tags");
+                    for t in vcs::tags(path) { ui.horizontal(|ui| { ui.label(RichText::new(&t).monospace()); if ui.small_button("Delete").clicked() { let r = vcs::tag_delete(path, &t).map(|_| "Deleted".into()); self.run(path, r); } }); }
+                    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tag_name).hint_text("v1.0").desired_width(100.0)); ui.add(egui::TextEdit::singleline(&mut self.tag_msg).hint_text("note (optional)").desired_width(200.0)); if ui.button("Tag the last commit").clicked() { let r = vcs::tag_create(path, self.tag_name.trim(), &self.tag_msg).map(|_| format!("Tagged {}", self.tag_name.trim())); self.run(path, r); } });
+                    ui.separator(); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("commit hash").desired_width(160.0)); if ui.button("Revert that commit").clicked() { let r = vcs::revert(path, self.num.trim()).map(|_| "Reverted: review and commit".into()); self.run(path, r); } });
+                }
+                TTab::Merge => {
+                    if vcs::in_merge(path) { ui.label(RichText::new("A merge is in progress").color(theme::EMBER_HI)); } 
+                    ui.horizontal(|ui| { egui::ComboBox::from_id_salt("gt_merge").selected_text(if self.merge_with.is_empty() { "choose branch".into() } else { self.merge_with.clone() }).show_ui(ui, |ui| { for (b, cur) in vcs::branches(path) { if !cur { ui.selectable_value(&mut self.merge_with, b.clone(), b); } } }); if ui.button(format!("Merge into {branch}")).clicked() && !self.merge_with.is_empty() { let r = vcs::merge(path, &self.merge_with).map(|m| match m { vcs::Merged::UpToDate => "Already up to date".to_string(), vcs::Merged::FastForward => "Fast-forwarded".into(), vcs::Merged::Merged(h) => format!("Merged ({h})"), vcs::Merged::Conflicts(c) => format!("Conflicts in {}: resolve below", c.join(", ")) }); self.run(path, r); } if vcs::in_merge(path) && ui.button("Abort merge").clicked() { let r = vcs::merge_abort(path).map(|_| "Merge aborted".into()); self.run(path, r); } });
+                    let conflicted: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
+                    for f in conflicted { ui.horizontal(|ui| { ui.label(RichText::new(&f).color(Color32::from_rgb(230, 100, 90))); if ui.small_button("Keep mine").clicked() { let r = vcs::resolve(path, &f, "ours").map(|_| format!("Resolved {f} with your version")); self.run(path, r); } if ui.small_button("Take theirs").clicked() { let r = vcs::resolve(path, &f, "theirs").map(|_| format!("Resolved {f} with theirs")); self.run(path, r); } if ui.small_button("Edit by hand").clicked() { self.conflict = Some((f.clone(), vcs::conflict_text(path, &f))); } }); }
+                    let mut done = false; if let Some((f, t)) = &mut self.conflict { ui.label(RichText::new(format!("{f}: remove the <<<<<<< ======= >>>>>>> lines you do not want")).size(11.5).color(theme::BONE2)); egui::ScrollArea::vertical().id_salt("gt_conf").max_height(200.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10)); }); if ui.button("Save and mark resolved").clicked() { let _ = std::fs::write(path.join(&*f), t.as_bytes()); let r = vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")); self.out = match r { Ok(m) => m, Err(e) => format!("▲ {e}") }; done = true; } } if done { self.conflict = None; self.reload(path); }
+                    if vcs::in_merge(path) { ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.msg).hint_text("Merge message").desired_width(260.0)); if ui.button("Finish the merge").clicked() { let m = if self.msg.trim().is_empty() { "Merge".to_string() } else { self.msg.clone() }; let r = vcs::finish_merge(path, &m).map(|h| format!("Merge committed ({h})")); self.run(path, r); } }); }
+                }
+                TTab::GitHub => {
+                    let tok = cfg.token.clone();
+                    ui.label(RichText::new(if cfg.login.is_empty() { "Not signed in".to_string() } else { format!("Signed in as {}", cfg.login) }).color(theme::BONE2));
+                    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut cfg.oauth_client).hint_text("OAuth app client id").desired_width(220.0)); if ui.button("Sign in with GitHub").on_hover_text("Device login: no token to copy").clicked() { net::save(cfg); match remote::device_start(&cfg.oauth_client) { Ok(d) => { self.dev_state = format!("Open {} and type {}", d.url, d.user_code); self.device = Some((d, std::time::Instant::now())); } Err(e) => self.dev_state = e } } });
+                    if !self.dev_state.is_empty() { ui.label(RichText::new(&self.dev_state).size(12.0).color(theme::BONE)); }
+                    ui.separator();
+                    let Some(slug) = slug.map(String::from) else { ui.label("This project has no GitHub remote yet: use Publish first."); return; };
+                    ui.label(RichText::new(&slug).monospace().color(theme::BONE3));
+                    ui.add(egui::TextEdit::singleline(&mut self.issue_title).hint_text("Title").desired_width(f32::INFINITY)); ui.add(egui::TextEdit::multiline(&mut self.issue_body).hint_text("Details").desired_rows(3).desired_width(f32::INFINITY));
+                    ui.horizontal(|ui| { if ui.button("New issue").clicked() { let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone()); self.bg(ctx, move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}"))); }
+                        ui.add(egui::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0)); ui.label("→"); ui.add(egui::TextEdit::singleline(&mut self.pr_base).hint_text("main").desired_width(100.0));
+                        if ui.button("Open pull request").clicked() { let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() }; let base = if self.pr_base.is_empty() { "main".to_string() } else { self.pr_base.clone() }; let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone()); self.bg(ctx, move || remote::create_pr(&k, &s, &t, &b, &head, &base).map(|u| format!("Opened {u}"))); } });
+                    ui.separator();
+                    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("#").desired_width(50.0)); ui.add(egui::TextEdit::singleline(&mut self.comment).hint_text("Comment or review text").desired_width(280.0)); egui::ComboBox::from_id_salt("gt_verdict").selected_text(["comment", "approve", "request changes"][self.verdict]).show_ui(ui, |ui| { for (i, n) in ["comment", "approve", "request changes"].iter().enumerate() { ui.selectable_value(&mut self.verdict, i, *n); } }); });
+                    ui.horizontal(|ui| { let n: u64 = self.num.trim().trim_start_matches('#').parse().unwrap_or(0);
+                        if ui.button("Comment").clicked() { let (s, c, k) = (slug.clone(), self.comment.clone(), tok.clone()); self.bg(ctx, move || remote::comment(&k, &s, n, &c).map(|u| format!("Commented {u}"))); }
+                        if ui.button("Submit review").clicked() { let (s, c, k, v) = (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]); self.bg(ctx, move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}"))); }
+                        if ui.button("Close").clicked() { let (s, k) = (slug.clone(), tok.clone()); self.bg(ctx, move || remote::close_issue(&k, &s, n).map(|_| "Closed".into())); } });
+                }
+                TTab::Setup => {
+                    ui.horizontal(|ui| { egui::ComboBox::from_id_salt("gt_ign").selected_text(vcs::GITIGNORES[self.ignore_pick].0).show_ui(ui, |ui| { for (i, g) in vcs::GITIGNORES.iter().enumerate() { ui.selectable_value(&mut self.ignore_pick, i, g.0); } }); if ui.button("Add .gitignore lines").clicked() { let r = vcs::add_ignore_and_license(path, Some(vcs::GITIGNORES[self.ignore_pick].0), None, "").map(|_| "Updated .gitignore".into()); self.run(path, r); } });
+                    ui.horizontal(|ui| { egui::ComboBox::from_id_salt("gt_lic").selected_text(vcs::LICENSES[self.license_pick].0).show_ui(ui, |ui| { for (i, g) in vcs::LICENSES.iter().enumerate() { ui.selectable_value(&mut self.license_pick, i, g.0); } }); ui.add(egui::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0)); if ui.button("Write LICENSE").clicked() { let r = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim()).map(|_| "Wrote LICENSE".into()); self.run(path, r); } });
+                    let key = path.to_string_lossy().into_owned(); let mut pc = cfg.projects.get(&key).cloned().unwrap_or_default();
+                    ui.horizontal(|ui| { ui.label("Open this project with"); if ui.add(egui::TextEdit::singleline(&mut pc.editor).hint_text("code  /  godot --editor --path  /  …").desired_width(260.0)).changed() { cfg.projects.insert(key.clone(), pc.clone()); net::save(cfg); cfg_changed = true; } if ui.button("Open now").clicked() { self.out = remote::open_with(&pc.editor, path).map(|_| "Started".to_string()).unwrap_or_else(|e| format!("▲ {e}")); } });
+                    ui.horizontal(|ui| { if ui.button("Download steamcmd").on_hover_text("From Valve's own download").clicked() { self.bg(ctx, || remote::steamcmd(&|_| {}).map(|p| format!("steamcmd ready at {}", p.display()))); } ui.label(RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys").color(theme::BONE3).size(11.5)); });
+                }
+            }
+            if !self.out.is_empty() { ui.add_space(6.0); ui.label(RichText::new(&self.out).size(12.0).color(if self.out.starts_with('▲') { Color32::from_rgb(230, 100, 90) } else { theme::BONE })); }
+        });
+        if !open { self.open = false; } cfg_changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn every_page_draws() {
+        let d = std::env::temp_dir().join(format!("kiln-tools-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); let r = git2::Repository::init(&d).unwrap(); r.config().unwrap().set_str("user.name", "T").unwrap(); r.config().unwrap().set_str("user.email", "t@t").unwrap(); std::fs::write(d.join("a.txt"), "x").unwrap();
+        let ctx = egui::Context::default(); let mut t = GitTools { open: true, ..Default::default() }; let mut cfg = net::Cfg::default();
+        for tab in [TTab::Files, TTab::Branches, TTab::Merge, TTab::GitHub, TTab::Setup] { t.tab = tab; for _ in 0..2 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { t.show(ui.ctx(), &d, "main", Some("a/b"), &mut cfg); }); } }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

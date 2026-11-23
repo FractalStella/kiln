@@ -54,7 +54,8 @@ egui-wgpu = "0.37.0"
 # only to switch on the bundled emoji faces: the Font workspace labels emoji packs with them and borrows them as fallback glyphs
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = "1.1.10"
-git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "vendored-openssl"] }
+tar = "0.4"
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }

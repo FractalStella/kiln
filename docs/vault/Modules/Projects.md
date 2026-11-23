@@ -13,3 +13,6 @@ Top bar: kind filter, search | **New project** (primary), More (Clone from GitHu
 - Build runs `godot --headless --export-release` from PATH (bundled Godot comes with the Engine, R2); export templates must already be installed.
 - butler downloads itself into data_dir/projects/butler on first push. steamcmd is NOT bundled (must be installed).
 - Templates: Godot 2D/3D, static, landing, multi-page, Vite, blank.
+
+## R9 additions
+vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device flow, steamcmd; tools.rs = the Git tools window (Files, Branches & tags, Merge, GitHub, Setup). net.rs credentials try ssh-agent then ~/.ssh keys.

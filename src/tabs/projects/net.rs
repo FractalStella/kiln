@@ -6,22 +6,30 @@ use std::{collections::HashMap, io::{BufRead, BufReader}, path::{Path, PathBuf},
 #[derive(Serialize, Deserialize, Default, Clone, Debug)] #[serde(default)]
 pub struct Task { pub text: String, pub done: bool }
 #[derive(Serialize, Deserialize, Default, Clone, Debug)] #[serde(default)]
-pub struct ProjCfg { pub itch: String, pub steam_app: String, pub steam_depot: String, pub tasks: Vec<Task>, pub milestones: Vec<Task>, pub last_build: HashMap<String, String> }
+pub struct ProjCfg { pub editor: String, pub itch: String, pub steam_app: String, pub steam_depot: String, pub tasks: Vec<Task>, pub milestones: Vec<Task>, pub last_build: HashMap<String, String> }
 #[derive(Serialize, Deserialize, Default, Clone, Debug)] #[serde(default)]
-pub struct Cfg { pub token: String, pub login: String, pub itch_key: String, pub projects: HashMap<String, ProjCfg> }
+pub struct Cfg { pub oauth_client: String, pub steamcmd: String, pub token: String, pub login: String, pub itch_key: String, pub projects: HashMap<String, ProjCfg> }
 
 pub fn dir() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("projects")) }
 pub fn load() -> Cfg { dir().and_then(|d| std::fs::read_to_string(d.join("config.json")).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
-pub fn save(c: &Cfg) { if let Some(d) = dir() { let _ = std::fs::create_dir_all(&d); if let Ok(t) = serde_json::to_string_pretty(c) { let _ = std::fs::write(d.join("config.json"), t); } } }
+pub fn save(c: &Cfg) { if let Some(d) = dir() { let _ = std::fs::create_dir_all(&d); if let Ok(t) = serde_json::to_string_pretty(c) { let f = d.join("config.json"); let _ = std::fs::write(&f, t); #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)); } } } }
 
 fn e(x: git2::Error) -> String { x.message().to_string() }
-fn cb(token: String) -> RemoteCallbacks<'static> { let mut c = RemoteCallbacks::new(); c.credentials(move |_, _, _| Cred::userpass_plaintext("x-access-token", &token)); c }
+pub fn ssh_key_files() -> Vec<PathBuf> { let h = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default().join(".ssh"); ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|n| h.join(n)).filter(|p| p.is_file()).collect() }
+fn cb(token: String) -> RemoteCallbacks<'static> {
+    let mut c = RemoteCallbacks::new(); let mut tries = 0usize;
+    c.credentials(move |_, user, allowed| {
+        tries += 1; if tries > 6 { return Err(git2::Error::from_str("Authentication failed (no working ssh key or token)")); }
+        if allowed.contains(git2::CredentialType::SSH_KEY) { let u = user.unwrap_or("git"); if tries == 1 { if let Ok(c) = Cred::ssh_key_from_agent(u) { return Ok(c); } } let keys = ssh_key_files(); if let Some(k) = keys.get(tries.saturating_sub(2)) { return Cred::ssh_key(u, None, k, None); } return Err(git2::Error::from_str("No ssh key found in ~/.ssh and no ssh-agent running")); }
+        Cred::userpass_plaintext("x-access-token", &token)
+    }); c
+}
 
-pub fn clone_ok(url: &str) -> bool { url.starts_with("https://") && !url.contains(char::is_whitespace) }
+pub fn clone_ok(url: &str) -> bool { (url.starts_with("https://") || url.starts_with("ssh://") || url.starts_with("git@")) && !url.contains(char::is_whitespace) }
 pub fn repo_name(url: &str) -> String { url.split(['?', '#']).next().unwrap_or("").trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("").trim_end_matches(".git").to_string() }
 
 pub fn clone(url: &str, dest: &Path, token: &str) -> Result<(), String> {
-    if !clone_ok(url) { return Err("Use an https:// URL".into()); }
+    if !clone_ok(url) { return Err("Use an https:// or ssh (git@host:user/repo) URL".into()); }
     let mut f = FetchOptions::new(); f.remote_callbacks(cb(token.to_string()));
     RepoBuilder::new().fetch_options(f).clone(url, dest).map(|_| ()).map_err(e)
 }
@@ -33,7 +41,12 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     let fh = repo.find_reference("FETCH_HEAD").and_then(|r| repo.reference_to_annotated_commit(&r)).map_err(e)?;
     let (an, _) = repo.merge_analysis(&[&fh]).map_err(e)?;
     if an.is_up_to_date() { return Ok("Already up to date".into()); }
-    if !an.is_fast_forward() { return Err("Both sides changed: this needs a merge, which Kiln doesn't do yet".into()); }
+    if !an.is_fast_forward() {
+        repo.merge(&[&fh], None, Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?; let mut idx = repo.index().map_err(e)?;
+        if idx.has_conflicts() { let c: Vec<String> = idx.conflicts().map_err(e)?.flatten().filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok())).collect(); return Err(format!("Both sides changed {}. Open the Changes page to resolve it", c.join(", "))); }
+        let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?; let sig = repo.signature().map_err(|_| "Set your name and email first".to_string())?; let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?; let theirs = repo.find_commit(fh.id()).map_err(e)?;
+        repo.commit(Some("HEAD"), &sig, &sig, "Merge remote changes", &tree, &[&head, &theirs]).map_err(e)?; repo.cleanup_state().map_err(e)?; return Ok("Pulled and merged".into());
+    }
     let head = repo.head().map_err(e)?; let name = head.name().ok_or("Detached HEAD")?.to_string();
     repo.find_reference(&name).map_err(e)?.set_target(fh.id(), "pull").map_err(e)?;
     repo.checkout_head(Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?;
@@ -50,9 +63,10 @@ pub fn push(path: &Path, token: &str) -> Result<String, String> {
     Ok(format!("Pushed {b}"))
 }
 
-fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<Value, String> {
+pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<Value, String> {
     let auth = format!("Bearer {token}");
     let mut resp = match (method, body) {
+        ("PATCH", Some(b)) => ureq::patch(url).header("Authorization", &auth).header("User-Agent", "kiln").header("Accept", "application/vnd.github+json").send_json(b),
         ("POST", Some(b)) => ureq::post(url).header("Authorization", &auth).header("User-Agent", "kiln").header("Accept", "application/vnd.github+json").send_json(b),
         _ => ureq::get(url).header("Authorization", &auth).header("User-Agent", "kiln").header("Accept", "application/vnd.github+json").call(),
     }.map_err(|x| match x { ureq::Error::StatusCode(401) => "GitHub rejected the token".to_string(), ureq::Error::StatusCode(c) => format!("GitHub error {c}"), o => o.to_string() })?;

@@ -9,19 +9,21 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
 ## R1 Projects (ProjMan port): left out
-- [ ] Merge / rebase / conflict UI (pull is fast-forward only)
-- [ ] SSH remotes (https + token only)
-- [ ] "Log in with GitHub" (OAuth device flow needs a registered app); token is stored in plain text
-- [ ] Per-file staging, diff viewer, stash, amend, revert, tag creation, branch delete/rename
-- [ ] Create/comment on pull requests and issues, review (only list)
-- [ ] GitHub .gitignore templates and licences (only built-in Godot/web ignore)
-- [ ] Bundled steamcmd (Steam upload needs steamcmd installed)
+- [x] 2026-11-23 Merge / rebase / conflict UI (Git tools > Merge; pull now merges and reports conflicts) [untested by hand]
+- [x] 2026-11-23 SSH remotes (ssh-agent, then ~/.ssh ed25519/ecdsa/rsa keys without passphrase) [untested against a real server; passphrase-protected keys not supported]
+- [~] 2026-11-23 Device-flow login built (needs your own OAuth app client id; parsing unit-tested, never run against GitHub); token file is chmod 600 but not in an OS keyring
+- [x] 2026-11-23 Per-file staging, diff viewer, discard, stash, amend, revert, tags, branch delete/rename (vcs.rs, tested on temp repos)
+- [x] 2026-11-23 Create issue/PR, comment, review, close (request building unit-tested; never sent to GitHub)
+- [x] 2026-11-23 .gitignore (Godot, Rust, Python, Node, Unity, Web) and licence (MIT, CC0, Proprietary) templates; not offered in the New project form yet
+- [x] 2026-11-23 steamcmd download button (Git tools > Setup); the Release page upload still looks for steamcmd on PATH [untested]
 - [ ] Bundled Godot + export templates for builds (builds use `godot` on PATH and installed templates) -> R2 follow-up
 - [ ] DLsite/Fanza packaging beyond a zip (no mosaic/censor builds, no store metadata)
 - [ ] Patreon posting through its API (only copy-to-clipboard draft)
-- [ ] Project-level editor/tool choice for "Open", per-project settings beyond itch/Steam ids
+- [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
 - [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
 - [ ] The old Python ProjMan is still installed (retire after hand-testing)
+
+- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), cherry-pick, interactive rebase, submodules, LFS, blame, side-by-side diff, passphrase ssh keys, OS keyring, ProjMan retirement (your call), Windows/macOS untested
 
 ## R2 Engine host: left out
 - [ ] Windows and macOS engine builds (Linux only); CI to build/ship them
