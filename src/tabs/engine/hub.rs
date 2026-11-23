@@ -11,6 +11,10 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../assets/kit/player.gd") },
     KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../assets/kit/warp.gd") },
     KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../assets/kit/spawn.gd") },
+    KitFile { kit: "maps", name: "npc.gd", text: include_str!("../../../assets/kit/npc.gd") },
+    KitFile { kit: "maps", name: "path.gd", text: include_str!("../../../assets/kit/path.gd") },
+    KitFile { kit: "achievements", name: "achievements.gd", text: include_str!("../../../assets/kit/achievements.gd") },
+    KitFile { kit: "touch", name: "touch.gd", text: include_str!("../../../assets/kit/touch.gd") },
     KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../assets/kit/hub.gd") },
     KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../assets/kit/gallery.gd") },
     KitFile { kit: "vn", name: "vn.gd", text: include_str!("../../../assets/kit/vn.gd") },
@@ -32,6 +36,8 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
     ("censor", "Censor regions", "Mosaic, bars, blur or light over marked regions of a scene or CG, driven by the build's censor mode.", &["hub"], None),
     ("scene_player", "Scene player", "Plays scene moments with layered animation, timed lines and voice, for adult or story scenes.", &["save", "ui", "hub", "vn", "censor"], None),
     ("gacha", "Gacha", "Banners, soft and hard pity, 50/50 featured items, sparks, daily login and stamina.", &["save"], Some(("KilnGacha", "gacha.gd"))),
+    ("achievements", "Achievements", "Goals defined as data (variables, switches, items, gallery completion) that unlock by themselves and toast.", &["save", "ui", "hub"], Some(("KilnAchievements", "achievements.gd"))),
+    ("touch", "Touch controls", "On-screen stick and buttons for phones and tablets that press your input actions; safe-area helper.", &["ui"], None),
     ("online", "Online", "Accounts, cloud saves and rooms through the Kiln server.", &["save"], Some(("KilnOnline", "online.gd"))),
 ];
 
@@ -163,7 +169,7 @@ fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], 
 }
 
 // ---------------- state
-#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events, Gacha, Online, Text, Project }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum HTab { Kits, Cast, Moments, Ledger, Fire, Events, Gacha, Online, Text, Project, Goals }
 pub(super) struct HubState { pub tab: HTab, pub sel_kits: HashSet<&'static str>, pub cast: Vec<Value>, pub moments: Vec<Value>, pub fire: Vec<Value>, pub cast_sel: usize, pub mom_sel: usize, pub fire_sel: usize, pub dirty: bool, pub events: Vec<PathBuf>, pub ev_sel: Option<PathBuf>, pub ev: Value, pub ev_dirty: bool, pub page: usize, pub new_ev: String, pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>, pub ledger_problems: Vec<String>, pub job: Option<mpsc::Receiver<String>>, pub log: Vec<String>, pub files: Vec<String>, pub st: super::studio::Studio, pub ps: super::projset::ProjSet }
 
 fn read_array(p: &Path) -> Vec<Value> { std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_array().cloned()).unwrap_or_default() }
@@ -201,7 +207,7 @@ impl Engine {
         let mut open = true; let mut do_save = false;
         if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
         egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names")]);
+            ui.horizontal(|ui| { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names"), (HTab::Goals, "Goals", "Achievements")]);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| { if theme::primary_button(ui, "", "Save", "Write the JSON files in the project").clicked() { do_save = true; } }); }); });
             ui.separator(); ui.set_min_size(egui::vec2(840.0, 480.0));
             match hs.tab {
@@ -278,6 +284,7 @@ impl Engine {
                 HTab::Gacha => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::gacha_ui(ui, &mut hs.st, &proj); }
                 HTab::Online => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::online_ui(ui, &mut hs.st, &proj, ctx); }
                 HTab::Text => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::text_ui(ui, &mut hs.st, &proj); }
+                HTab::Goals => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::goals_ui(ui, &mut hs.st, &proj); }
                 HTab::Project => { super::projset::ui(ui, &mut hs.ps, &proj); }
                 HTab::Events => {
                     ui.horizontal(|ui| {

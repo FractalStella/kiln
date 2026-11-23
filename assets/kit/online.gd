@@ -53,7 +53,7 @@ func _request(method: int, path: String, body: Variant = null, raw: PackedByteAr
 	var res: Array = await req.request_completed
 	req.queue_free()
 	var bytes: PackedByteArray = res[3]
-	return {"code": int(res[1]), "json": JSON.parse_string(bytes.get_string_from_utf8()) if bytes.size() > 0 else null, "body": bytes, "headers": res[2]}
+	return {"code": int(res[1]), "json": JSON.parse_string(bytes.get_string_from_utf8()) if bytes.size() > 0 and (bytes[0] == 123 or bytes[0] == 91) else null, "body": bytes, "headers": res[2]}
 
 
 func register(name: String, password: String) -> bool:

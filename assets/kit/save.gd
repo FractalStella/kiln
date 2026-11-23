@@ -5,12 +5,17 @@ extends Node
 signal saved(slot: int)
 signal loaded(slot: int)
 signal settings_changed(key: String)
+signal corrupt(slot: int)
 
 const FORMAT := 1
 const AUTOSAVE_SLOT := 0
 const SETTINGS_FILE := "user://kiln_settings.json"
 
 var dir := "user://kiln_saves"
+## Set to turn on encrypted save files (leave empty for readable text).
+var encrypt_key := ""
+## Profiles keep separate save folders (player 1, player 2...). "" is the default profile.
+var profile := ""
 ## Bump this when your saved data changes, and register a migration for the old number.
 var game_version := 1
 var play_time := 0.0
@@ -97,12 +102,31 @@ func get_flag(name: String, default_value: Variant = false) -> Variant:
 
 
 # ---- slots -------------------------------------------------------------------
+func _root() -> String:
+	return dir if profile == "" else "%s/profile_%s" % [dir, profile]
+
+
 func slot_file(slot: int) -> String:
-	return "%s/slot_%d.sav" % [dir, slot]
+	return "%s/slot_%d.sav" % [_root(), slot]
 
 
 func thumb_file(slot: int) -> String:
-	return "%s/slot_%d.png" % [dir, slot]
+	return "%s/slot_%d.png" % [_root(), slot]
+
+
+func set_profile(name: String) -> void:
+	profile = name.validate_filename()
+	DirAccess.make_dir_recursive_absolute(_root())
+
+
+func list_profiles() -> Array:
+	var out := [""]
+	var d := DirAccess.open(dir)
+	if d != null:
+		for sub in d.get_directories():
+			if sub.begins_with("profile_"):
+				out.append(sub.trim_prefix("profile_"))
+	return out
 
 
 ## Anything that must be saved besides `data`: return a Dictionary, it is stored and handed to restorers.
@@ -140,10 +164,16 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
 	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "extra": extra, "meta": meta}
-	var f := FileAccess.open(slot_file(slot), FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(_root())
+	var body := var_to_str(payload)
+	var f: FileAccess
+	if encrypt_key != "":
+		f = FileAccess.open_encrypted_with_pass(slot_file(slot), FileAccess.WRITE, encrypt_key)
+	else:
+		f = FileAccess.open(slot_file(slot), FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(var_to_str(payload))
+	f.store_string("KSAVE1 %s\n%s" % [body.md5_text(), body])
 	f.close()
 	var img := thumbnail if thumbnail != null else _grab_thumbnail()
 	if img != null:
@@ -175,7 +205,30 @@ func _grab_thumbnail() -> Image:
 func read_slot(slot: int) -> Dictionary:
 	if not has_slot(slot):
 		return {}
-	var text := FileAccess.get_file_as_string(slot_file(slot))
+	var text := ""
+	var head := FileAccess.open(slot_file(slot), FileAccess.READ)
+	var encrypted := false
+	if head != null:
+		encrypted = head.get_buffer(4).get_string_from_ascii() == "GDEC"
+		head.close()
+	if encrypted:
+		if encrypt_key == "":
+			return {}
+		var ef := FileAccess.open_encrypted_with_pass(slot_file(slot), FileAccess.READ, encrypt_key)
+		if ef == null:
+			corrupt.emit(slot)
+			return {}
+		text = ef.get_as_text()
+		ef.close()
+	else:
+		text = FileAccess.get_file_as_string(slot_file(slot))
+	if text.begins_with("KSAVE1 "):
+		var nl := text.find("\n")
+		var sum := text.substr(7, nl - 7)
+		text = text.substr(nl + 1)
+		if text.md5_text() != sum:
+			corrupt.emit(slot)
+			return {}
 	var payload = str_to_var(text)
 	if not (payload is Dictionary) or not payload.has("data"):
 		return {}

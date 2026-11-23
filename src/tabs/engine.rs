@@ -107,10 +107,10 @@ impl Engine {
         let (Some(bin), Some(p)) = (self.bin.clone(), self.proj.clone()) else { return };
         let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
         let _ = std::fs::create_dir_all(&dir); let script = dir.join("kiln_host.gd"); let _ = std::fs::write(&script, HOST_SCRIPT);
-        let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
+        crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
@@ -353,11 +353,12 @@ mod crash_tests {
     fn temp_project() -> PathBuf {
         let d = std::env::temp_dir().join(format!("kiln-smoke-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("events")).unwrap(); std::fs::create_dir_all(d.join("kiln")).unwrap();
         std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap(); std::fs::write(d.join("events/a.json"), r#"[{"c":"text","text":"Hello"},{"c":"choice","options":[{"text":"Yes"}]}]"#).unwrap();
+        std::fs::write(d.join("kiln/achievements.json"), r#"[{"id":"rich","name":"Rich","desc":"","cond":{"var":["gold",">=",100]}},{"id":"door","name":"Door","desc":"","cond":{"switch":"door"}},{"id":"g","name":"G","desc":"","cond":{"completion":[">=",0.5]}}]"#).unwrap();
         std::fs::write(d.join("kiln/gacha.json"), r#"{"banners":[{"id":"b","name":"B","cost":{"currency":"gems","amount":1},"top":"5","mid":"4","rates":{"5":0.01,"4":0.1,"3":0.89},"pool":{"5":["a"]},"featured":{},"pity":{"hard":90}}]}"#).unwrap(); d
     }
     #[test] fn hub_tabs_draw_without_panicking() {
         let proj = temp_project(); let mut e = make(); e.proj = Some(proj.clone()); e.open_hub(); let ctx = egui::Context::default();
-        for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text, hub::HTab::Project] {
+        for t in [hub::HTab::Kits, hub::HTab::Cast, hub::HTab::Moments, hub::HTab::Ledger, hub::HTab::Fire, hub::HTab::Events, hub::HTab::Gacha, hub::HTab::Online, hub::HTab::Text, hub::HTab::Project, hub::HTab::Goals] {
             if let Some(h) = &mut e.hub { h.tab = t; }
             for _ in 0..3 { let _ = ctx.run_ui(egui::RawInput::default(), |ui| { e.hub_ui(ui.ctx()); }); }
         }

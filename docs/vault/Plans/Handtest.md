@@ -30,3 +30,8 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Play, plug a gamepad, check it drives the game
 - [ ] Edit a script while playing: the change shows without restarting
 - [ ] Hub > Fire > Add export preset, then Fire a Linux and a Web profile
+
+## R14 (part 1)
+- [ ] Install Achievements + Touch kits; Hub > Goals add a goal, play, watch it unlock
+- [ ] KilnUI.open_settings() and open_slots('save') in a real game
+- [ ] Any module's Save dialog now opens inside the project

@@ -170,4 +170,111 @@ func _ready() -> void:
 	add_child(cr)
 	await get_tree().process_frame
 	ok("censor region builds its shader", cr.visible and cr.material is ShaderMaterial)
+	# --- R14: saves (encryption, checksum, profiles), path, npc, achievements, touch, screens
+	S.reset_data()
+	S.set_var("gold", 11)
+	S.encrypt_key = "secret"
+	ok("encrypted save writes", S.save_game(7, {"k": 1}))
+	ok("encrypted save reads back", not S.read_slot(7).is_empty())
+	var head := FileAccess.open(S.slot_file(7), FileAccess.READ)
+	ok("encrypted file is not plain text", head.get_buffer(4).get_string_from_ascii() == "GDEC")
+	head.close()
+	S.encrypt_key = ""
+	ok("encrypted save refuses without the key", S.read_slot(7).is_empty())
+	S.encrypt_key = "wrong"
+	ok("encrypted save refuses a wrong key", S.read_slot(7).is_empty())
+	S.encrypt_key = ""
+	S.save_game(8)
+	var tf := FileAccess.open(S.slot_file(8), FileAccess.READ)
+	var raw := tf.get_as_text()
+	tf.close()
+	var tw := FileAccess.open(S.slot_file(8), FileAccess.WRITE)
+	tw.store_string(raw.replace("11", "99"))
+	tw.close()
+	var seen_corrupt := [false]
+	S.corrupt.connect(func(_s: int) -> void: seen_corrupt[0] = true)
+	ok("edited save fails its checksum", S.read_slot(8).is_empty() and seen_corrupt[0])
+	S.set_profile("p2")
+	ok("profiles keep separate slots", not S.has_slot(7))
+	S.save_game(1)
+	ok("profile slot exists and listed", S.has_slot(1) and S.list_profiles().has("p2"))
+	S.set_profile("")
+	S.delete_slot(7)
+	S.delete_slot(8)
+	var kp := KilnPath.new().setup(Vector2i(12, 12), Vector2i(16, 16))
+	for y in range(0, 10):
+		kp.set_blocked(Vector2i(5, y))
+	var route := kp.find(Vector2(8, 8), Vector2(168, 8))
+	var through := false
+	for pt in route:
+		if kp.to_cell(pt).x == 5 and kp.to_cell(pt).y < 10:
+			through = true
+	ok("path goes around a wall", route.size() > 11 and not through)
+	kp.set_blocked(Vector2i(5, 10))
+	kp.set_blocked(Vector2i(5, 11))
+	ok("path is empty when walled in", kp.find(Vector2(8, 8), Vector2(168, 8)).is_empty())
+	var npc := KilnNPC.new()
+	npc.speed = 400.0
+	add_child(npc)
+	npc.global_position = Vector2.ZERO
+	var arrived := [false]
+	npc.arrived.connect(func() -> void: arrived[0] = true)
+	npc.walk_path([Vector2(20, 0), Vector2(20, 20)] as Array[Vector2])
+	for i in 60:
+		await get_tree().physics_frame
+	ok("npc walks a path and arrives", arrived[0] and npc.global_position.distance_to(Vector2(20, 20)) < 1.0)
+	var A = get_node("/root/KilnAchievements")
+	A.list = [{"id": "rich", "name": "Rich", "cond": {"var": ["gold", ">=", 5]}}, {"id": "both", "cond": {"all": [{"var": ["gold", ">=", 5]}, {"switch": "door"}]}}, {"id": "never", "cond": {"var": ["gold", ">", 1000]}}]
+	S.reset_data()
+	S.set_var("gold", 7)
+	var got: Array = A.check_all()
+	ok("achievement granted by a condition", got == ["rich"] and A.is_done("rich"))
+	ok("achievement not granted twice", A.check_all().is_empty())
+	S.set_switch("door", true)
+	ok("achievement with all-conditions", A.check_all() == ["both"] and not A.is_done("never") and is_equal_approx(A.percent(), 2.0 / 3.0))
+	InputMap.add_action("t_left")
+	InputMap.add_action("t_right")
+	InputMap.add_action("t_a")
+	var tc := KilnTouch.new()
+	tc.always_show = true
+	tc.action_left = "t_left"
+	tc.action_right = "t_right"
+	tc.buttons = {"t_a": "A"}
+	tc.size = Vector2(800, 480)
+	add_child(tc)
+	tc.size = Vector2(800, 480)
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 0
+	t1.pressed = true
+	t1.position = Vector2(100, 300)
+	tc._input(t1)
+	var drag1 := InputEventScreenDrag.new()
+	drag1.index = 0
+	drag1.position = Vector2(170, 300)
+	tc._input(drag1)
+	ok("touch stick presses right", Input.is_action_pressed("t_right") and not Input.is_action_pressed("t_left"))
+	t1.pressed = false
+	tc._input(t1)
+	ok("touch stick releases", not Input.is_action_pressed("t_right"))
+	var t2 := InputEventScreenTouch.new()
+	t2.index = 1
+	t2.pressed = true
+	t2.position = Vector2(730, 410)
+	tc._input(t2)
+	ok("touch button presses its action", Input.is_action_pressed("t_a"))
+	t2.pressed = false
+	tc._input(t2)
+	ok("touch button releases", not Input.is_action_pressed("t_a"))
+	U.open_settings()
+	await get_tree().process_frame
+	var slider: HSlider = U.find_child("text_speed", true, false)
+	ok("settings screen has controls", slider != null and U.find_child("skip_unread", true, false) != null)
+	slider.value = 33
+	ok("settings screen writes settings", is_equal_approx(float(S.get_setting("text_speed")), 33.0))
+	var sp2 = U.open_slots("save", 3)
+	await get_tree().process_frame
+	var sb: Button = sp2.find_child("Slot2", true, false)
+	sb.pressed.emit()
+	ok("slot screen saves into the slot", S.has_slot(2))
+	S.delete_slot(2)
 	print("KITTEST DONE fails=", fails)

@@ -89,13 +89,13 @@ pub(super) fn import_csv(text: &str, table: &mut BTreeMap<String, String>) -> us
 
 #[derive(Default)]
 pub(super) struct Studio { pub loaded: bool, pub gacha: Value, pub gsel: usize, pub sim: Option<Sim>, pub sim_n: u64, pub online: Value, pub server: Option<crate::server::Handle>, pub health: Option<mpsc::Receiver<String>>, pub msg: String,
-    pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool }
+    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool }
 
 impl Studio {
     pub fn load(&mut self, p: &Path) {
         let kd = p.join("kiln"); self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
         self.online = std::fs::read_to_string(kd.join("online.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"server": "http://127.0.0.1:8787", "poll_ms": 400}));
-        self.source = extract_texts(p); self.langs = languages(p); if self.sim_n == 0 { self.sim_n = 100_000; }
+        self.goals = std::fs::read_to_string(kd.join("achievements.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default(); self.source = extract_texts(p); self.langs = languages(p); if self.sim_n == 0 { self.sim_n = 100_000; }
         if self.lang.is_empty() || !self.langs.contains(&self.lang) { self.lang = self.langs.first().cloned().unwrap_or_default(); } self.table = if self.lang.is_empty() { BTreeMap::new() } else { read_table(p, &self.lang) }; self.loaded = true;
     }
 }
@@ -153,6 +153,22 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
     theme::section(ui, "Putting it online");
     ui.label(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before you Fire the build.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE3));
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("online.json"), serde_json::to_string_pretty(&st.online).unwrap_or_default() + "\n"); }
+}
+
+pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
+    let mut save = false; let mut del: Option<usize> = None;
+    ui.label(RichText::new("Goals unlock by themselves while the game runs (KilnAchievements checks every second) and show a toast. Progress is kept in the save file.").color(theme::BONE3).size(11.5));
+    egui::ScrollArea::vertical().id_salt("goals_rows").max_height(340.0).show(ui, |ui| { for i in 0..st.goals.len() { ui.group(|ui| {
+        let g = &mut st.goals[i];
+        for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0)] { row(ui, l, |ui| { let mut s = g[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() { g[k] = json!(s); save = true; } }); }
+        let kind = ["var", "switch", "item", "unlocked_count", "completion"].iter().find(|k| g["cond"].get(**k).is_some()).copied().unwrap_or("var");
+        row(ui, "When", |ui| { egui::ComboBox::from_id_salt(("goal_kind", i)).selected_text(match kind { "var" => "a variable", "switch" => "a switch is on", "item" => "you hold an item", "unlocked_count" => "gallery unlocks", _ => "gallery completion" }).show_ui(ui, |ui| { for (k, l) in [("var", "a variable"), ("switch", "a switch is on"), ("item", "you hold an item"), ("unlocked_count", "gallery unlocks"), ("completion", "gallery completion")] { if ui.selectable_label(kind == k, l).clicked() && kind != k { g["cond"] = match k { "var" => json!({"var": ["gold", ">=", 100]}), "switch" => json!({"switch": "door"}), "item" => json!({"item": ["key", ">=", 1]}), "unlocked_count" => json!({"unlocked_count": [">=", 5]}), _ => json!({"completion": [">=", 0.5]}) }; save = true; } } }); });
+        if kind == "switch" { row(ui, "Switch", |ui| { let mut s = g["cond"]["switch"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(160.0)).changed() { g["cond"]["switch"] = json!(s); save = true; } }); }
+        else { let arr = g["cond"][kind].as_array().cloned().unwrap_or_default(); let off = if matches!(kind, "var" | "item") { 1 } else { 0 }; row(ui, "Rule", |ui| { let mut arr = arr.clone(); if off == 1 { let mut n = arr.first().and_then(|x| x.as_str()).unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut n).desired_width(110.0)).changed() { arr[0] = json!(n); save = true; } } let mut op = arr.get(off).and_then(|x| x.as_str()).unwrap_or(">=").to_string(); egui::ComboBox::from_id_salt(("goal_op", i)).selected_text(op.clone()).width(50.0).show_ui(ui, |ui| { for o in [">=", ">", "==", "<=", "<", "!="] { if ui.selectable_label(op == o, o).clicked() { op = o.to_string(); arr[off] = json!(o); save = true; } } }); let mut v = arr.get(off + 1).and_then(|x| x.as_f64()).unwrap_or(0.0); if ui.add(egui::DragValue::new(&mut v).speed(if kind == "completion" { 0.01 } else { 1.0 })).changed() { arr[off + 1] = if kind == "completion" { json!(v) } else { json!(v as i64) }; save = true; } g["cond"][kind] = json!(arr); }); }
+        if ui.small_button("Delete").clicked() { del = Some(i); } }); } });
+    if let Some(i) = del { st.goals.remove(i); save = true; }
+    if ui.button("+ Goal").clicked() { let n = st.goals.len() + 1; st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}})); save = true; }
+    if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("achievements.json"), serde_json::to_string_pretty(&st.goals).unwrap_or_default() + "\n"); }
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {

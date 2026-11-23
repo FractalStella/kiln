@@ -368,3 +368,110 @@ func open_backlog() -> void:
 			row.add_child(vb)
 		_log_list.add_child(row)
 	_log_panel.visible = true
+
+
+# ---- settings and save-slot screens -------------------------------------------
+var _settings_panel: PanelContainer = null
+
+
+func open_settings() -> void:
+	if _settings_panel != null and is_instance_valid(_settings_panel):
+		_settings_panel.queue_free()
+	var save := _save()
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(420, 0)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Settings"
+	box.add_child(title)
+	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0], ["voice_volume", "Voice volume", 0.0, 1.0, 1.0], ["music_volume", "Music volume", 0.0, 1.0, 1.0], ["sfx_volume", "Effects volume", 0.0, 1.0, 1.0]]
+	for r in rows:
+		var row := HBoxContainer.new()
+		var l := Label.new()
+		l.text = r[1]
+		l.custom_minimum_size = Vector2(150, 0)
+		row.add_child(l)
+		var sl := HSlider.new()
+		sl.name = r[0]
+		sl.min_value = r[2]
+		sl.max_value = r[3]
+		sl.step = 0.01 if r[3] <= 1.0 else 1.0
+		sl.custom_minimum_size = Vector2(220, 0)
+		sl.value = float(_setting(r[0], r[4]))
+		var key: String = r[0]
+		sl.value_changed.connect(func(v: float) -> void:
+			if save != null:
+				save.set_setting(key, v))
+		row.add_child(sl)
+		box.add_child(row)
+	var checks := [["skip_unread", "Skip unread text", false], ["fullscreen", "Full screen", false]]
+	for c in checks:
+		var cb := CheckBox.new()
+		cb.name = c[0]
+		cb.text = c[1]
+		cb.button_pressed = bool(_setting(c[0], c[2]))
+		var key2: String = c[0]
+		cb.toggled.connect(func(on: bool) -> void:
+			if save != null:
+				save.set_setting(key2, on))
+		box.add_child(cb)
+	var i18n := get_node_or_null("/root/KilnI18n")
+	if i18n != null:
+		var ob := OptionButton.new()
+		ob.name = "language"
+		var langs: Array = i18n.available()
+		for i in langs.size():
+			ob.add_item(str(langs[i]))
+			if str(langs[i]) == i18n.language:
+				ob.select(i)
+		ob.item_selected.connect(func(i: int) -> void:
+			i18n.set_language(str(langs[i])))
+		box.add_child(ob)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void:
+		if save != null:
+			save.save_settings()
+		panel.queue_free())
+	box.add_child(close)
+	add_child(panel)
+	_settings_panel = panel
+
+
+## Shows a list of save slots. mode "save" writes to the chosen slot, "load" loads it. Returns the panel.
+func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
+	var save := _save()
+	var panel := PanelContainer.new()
+	panel.name = "SlotScreen"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Save game" if mode == "save" else "Load game"
+	box.add_child(title)
+	var existing := {}
+	if save != null:
+		for e in save.list_slots(count + 1):
+			existing[int(e["slot"])] = e
+	for i in range(1, count + 1):
+		var b := Button.new()
+		b.name = "Slot%d" % i
+		var info: Dictionary = existing.get(i, {})
+		b.text = "Slot %d  -  %s" % [i, Time.get_datetime_string_from_unix_time(int(info["time"])) if not info.is_empty() else "empty"]
+		b.disabled = save == null or (mode == "load" and info.is_empty())
+		var slot := i
+		b.pressed.connect(func() -> void:
+			if mode == "save":
+				save.save_game(slot, {})
+			else:
+				save.load_game(slot)
+			panel.queue_free())
+		box.add_child(b)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void: panel.queue_free())
+	box.add_child(close)
+	add_child(panel)
+	return panel
