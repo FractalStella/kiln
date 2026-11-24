@@ -2,3 +2,4 @@ target
 *.tmp
 .claude/
 dist/
+assets/mascot/*.psd
