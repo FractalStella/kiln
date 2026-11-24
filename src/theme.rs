@@ -383,6 +383,8 @@ pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) 
     let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
     egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0); add(ui); });
 }
+/// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
+pub fn named(resp: egui::Response, label: &str) -> egui::Response { let id = resp.id; resp.ctx.accesskit_node_builder(id, |n| n.set_label(label)); resp }
 pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click()); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip })); let on = ui.is_enabled(); let hot = resp.hovered() && on;
     if ui.is_rect_visible(rect) { let p = ui.painter();

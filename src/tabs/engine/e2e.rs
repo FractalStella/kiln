@@ -452,3 +452,19 @@ fn e2e_monkey_clicks_visible_controls_without_crashing() {
     }
     println!("monkey clicked {} controls, e.g. {:?}", clicked.len(), clicked.iter().take(10).collect::<Vec<_>>());
 }
+
+#[test] #[ignore]
+fn e2e_edit_a_number_in_the_inspector_and_save() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "InspEdit");
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    click(&mut h, "+ Part"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    click(&mut h, "Sprite (Sprite)"); wait_frames(&mut h, 3);
+    println!("inspector controls: {:?}", labels(&h).into_iter().filter(|l| l.contains("position") || l.contains("rotation") || l.contains("scale")).collect::<Vec<_>>());
+    click(&mut h, "position x"); h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A); h.run_steps(1);
+    h.event(egui::Event::Text("120".into())); h.run_steps(2); h.key_press(egui::Key::Enter); h.run_steps(4); wait_frames(&mut h, 2);
+    click(&mut h, "Save"); wait_frames(&mut h, 3);
+    let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
+    assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the part:\n{saved}");
+}

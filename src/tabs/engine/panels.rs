@@ -9,6 +9,7 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
     let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| cur.to_string());
     if !ui.memory(|m| m.has_focus(id)) { buf = cur.to_string(); }
     let r = if multiline { ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(3)) } else { ui.add(egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY)) };
+    if let Some(name) = ui.data(|d| d.get_temp::<String>(id.with("label"))) { theme::named(r.clone(), &name); }
     ui.data_mut(|d| d.insert_temp(id, buf.clone()));
     if r.lost_focus() && buf != cur { Some(buf) } else { None }
 }
@@ -41,22 +42,23 @@ fn class_exts(hs: &str) -> Vec<&'static str> {
 pub(super) fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses: &HashMap<String, Vec<String>>, want_classes: &mut Option<String>, pk: &Pk) -> Out {
     let id = egui::Id::new((salt, &it.n));
     let mut out = Out::None;
+    let label: String = it.n.replace('_', " "); ui.data_mut(|d| d.insert_temp(id.with("label"), label.clone()));
     match it.t {
-        1 => { let mut b = it.s == "true"; if ui.checkbox(&mut b, "").changed() { out = Out::Set(b.to_string()); } }
+        1 => { let mut b = it.s == "true"; if theme::named(ui.checkbox(&mut b, ""), &label).changed() { out = Out::Set(b.to_string()); } }
         2 => {
             let cur: i64 = it.s.trim().parse().unwrap_or(0);
             if it.h == 2 && !it.hs.is_empty() {
                 let mut idx = 0i64; let items: Vec<(String, i64)> = it.hs.split(',').map(|e| { let (n, v) = e.split_once(':').map(|(a, b)| (a.to_string(), b.trim().parse().unwrap_or(idx))).unwrap_or((e.to_string(), idx)); idx = v + 1; (n, v) }).collect();
                 let txt = items.iter().find(|(_, v)| *v == cur).map(|(n, _)| n.clone()).unwrap_or_else(|| cur.to_string());
                 egui::ComboBox::from_id_salt(id).selected_text(txt).width(ui.available_width() - 6.0).show_ui(ui, |ui| { for (n, v) in &items { if ui.selectable_label(*v == cur, n).on_hover_text(format!("{n} = {v}")).clicked() { out = Out::Set(v.to_string()); } } });
-            } else { let mut v = cur; if ui.add(egui::DragValue::new(&mut v).speed(1.0)).changed() { out = Out::Set(v.to_string()); } }
+            } else { let mut v = cur; if theme::named(ui.add(egui::DragValue::new(&mut v).speed(1.0)), &label).changed() { out = Out::Set(v.to_string()); } }
         }
-        3 => { let mut v: f64 = it.s.trim().parse().unwrap_or(0.0); let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse().ok()).unwrap_or(0.0); let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 }); if it.h == 1 { let mut p = it.hs.split(','); if let (Some(a), Some(b)) = (p.next().and_then(|x| x.trim().parse::<f64>().ok()), p.next().and_then(|x| x.trim().parse::<f64>().ok())) { dv = dv.range(a..=b); } } if ui.add(dv).changed() { out = Out::Set(format!("{v}")); } }
+        3 => { let mut v: f64 = it.s.trim().parse().unwrap_or(0.0); let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse().ok()).unwrap_or(0.0); let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 }); if it.h == 1 { let mut p = it.hs.split(','); if let (Some(a), Some(b)) = (p.next().and_then(|x| x.trim().parse::<f64>().ok()), p.next().and_then(|x| x.trim().parse::<f64>().ok())) { dv = dv.range(a..=b); } } if theme::named(ui.add(dv), &label).changed() { out = Out::Set(format!("{v}")); } }
         22 => { ui.horizontal(|ui| { if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); } ui.menu_button("⌖", |ui| { let mut all = vec![]; if let Some(t) = pk.tree { flat_nodes(t, &mut all); } egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for n in all { if ui.button(&n).clicked() { out = Out::Set(relative_path(pk.sel, &n)); ui.close(); } } }); }).response.on_hover_text("Pick a node in this scene"); }); }
         27 | 28 | 29..=38 => { if let Some(t) = text_field(ui, id, &it.s, true) { out = Out::Set(t); } }
         4 | 21 => { let ml = it.t == 4 && it.h == 18; if let Some(t) = text_field(ui, id, &it.s, ml) { out = Out::Set(t); } }
         5 | 6 | 9 | 10 | 12 => {
-            if let Some((name, mut v)) = vec_parts(&it.s) { let int = name.ends_with('i'); let mut ch = false; ui.horizontal(|ui| { for x in v.iter_mut() { ch |= ui.add(egui::DragValue::new(x).speed(if int { 1.0 } else { 0.05 })).changed(); } }); if ch { let parts: Vec<String> = v.iter().map(|x| if int { format!("{}", x.round() as i64) } else { format!("{x}") }).collect(); out = Out::Set(format!("{name}({})", parts.join(", "))); } }
+            if let Some((name, mut v)) = vec_parts(&it.s) { let int = name.ends_with('i'); let mut ch = false; ui.horizontal(|ui| { for (k, x) in v.iter_mut().enumerate() { ch |= theme::named(ui.add(egui::DragValue::new(x).speed(if int { 1.0 } else { 0.05 })), &format!("{label} {}", ["x", "y", "z", "w"].get(k).copied().unwrap_or(""))).changed(); } }); if ch { let parts: Vec<String> = v.iter().map(|x| if int { format!("{}", x.round() as i64) } else { format!("{x}") }).collect(); out = Out::Set(format!("{name}({})", parts.join(", "))); } }
             else if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); }
         }
         20 => {
