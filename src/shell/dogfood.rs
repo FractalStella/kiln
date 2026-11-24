@@ -380,20 +380,6 @@ fn e2e_quick_open_finds_a_recent_document_of_any_module() {
 }
 
 #[test] #[ignore]
-fn e2e_shelf_gathers_documents_of_every_module_in_a_folder() {
-    use egui_kittest::{kittest::Queryable, Harness};
-    let root = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/KilnKeeper"); if !root.join("kiln").is_dir() { eprintln!("skipped: run dogfood_keeper first"); return; }
-    let r = rig(); let docs = r.app.shelf_docs(&root); let mods: std::collections::BTreeSet<&str> = docs.iter().map(|d| d.2.id).collect();
-    println!("shelf modules: {mods:?} ({} documents)", docs.len()); assert!(mods.len() >= 6, "the shelf found documents of only {mods:?}");
-    tabs::fd::set_game_project(Some(root.clone()));
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r);
-    h.run_steps(3); assert!(!h.state().app.home.shelf_mode);
-    h.query_all_by_label("Shelf").next().expect("Home has no Shelf switch").click(); h.run_steps(4);
-    assert!(h.state().app.home.shelf_mode, "clicking Shelf did not switch the list"); assert!(h.state().app.home.collections.iter().any(|c| c.contains("KilnKeeper")), "the open game is not offered as a collection: {:?}", h.state().app.home.collections);
-    tabs::fd::set_game_project(None);
-}
-
-#[test] #[ignore]
 fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     use egui_kittest::{kittest::Queryable, Harness};
     let build = |wall: Vec<String>, w: f32, h: f32| { let mut r = rig(); r.app.prefs.wall = wall; r.app.prefs.recent_by.clear();

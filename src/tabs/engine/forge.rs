@@ -216,7 +216,7 @@ impl Engine {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             ui.horizontal(|ui| { ui.vertical(|ui| { ui.label(RichText::new(&name).size(30.0).strong().color(theme::BONE)); ui.label(RichText::new(if heat.last_fire == 0 { "never built".to_string() } else { format!("last built {}", ago(now, heat.last_fire)) }).size(12.5).color(theme::BONE3)); });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::primary_button(ui, "", "Play", "Run the game").clicked() { light = true; } if ui.add(egui::Button::new(RichText::new("Build…").strong().color(theme::EMBER_HI))).on_hover_text("Export the game").clicked() { go = Some(Station::Fire); } if theme::quiet_button(ui, "Switch project", "Open another project or create a new one").clicked() { switch = true; } }); });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::quiet_button(ui, "Switch project", "Open another project or create a new one").clicked() { switch = true; } }); });
             ui.add_space(10.0); ui.horizontal(|ui| { gauge(ui, heat.level(), (ui.available_width() - 130.0).clamp(160.0, 640.0)); ui.label(RichText::new(if heat.hot.is_empty() { "nothing changed since the last build".to_string() } else { format!("{} file(s) changed since the last build", heat.hot.len()) }).size(12.5).color(if heat.hot.is_empty() { theme::BONE3 } else { theme::EMBER_HI })); });
             ui.add_space(18.0);
             ui.add_space(14.0);

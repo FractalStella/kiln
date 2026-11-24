@@ -1409,14 +1409,36 @@ func _apply_run_opts() -> void:
 	debug_paths_hint = bool(run_opts.get("paths", false))
 	debug_navigation_hint = bool(run_opts.get("navigation", false))
 
+var loading := false
+var load_path := ""
+
 func _api_play(a):
 	paused = false
 	_apply_run_opts()
 	_api_stop(null)
 	_refresh_scripts()
-	var ps = ResourceLoader.load(a[0], "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
+	load_path = str(a[0])
+	var e := ResourceLoader.load_threaded_request(load_path, "PackedScene", true, ResourceLoader.CACHE_MODE_REPLACE_DEEP)
+	if e != OK:
+		return _err("Could not load " + load_path + ". Open the Output tab for the error.")
+	loading = true
+	capture = "root"
+	return _ok({"loading": true})
+
+func _poll_load() -> void:
+	var progress := []
+	var st := ResourceLoader.load_threaded_get_status(load_path, progress)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	loading = false
+	var ps = null
+	if st == ResourceLoader.THREAD_LOAD_LOADED:
+		ps = ResourceLoader.load_threaded_get(load_path)
 	if ps == null or not (ps is PackedScene):
-		return _err("Could not load " + str(a[0]) + ". Open the Output tab for the error (a script in this scene may have a mistake).")
+		printerr("ERROR: Could not load " + load_path + " (a script or asset in this scene has a problem).")
+		capture = "KilnView"
+		print("\u0001KILN GAMEQUIT")
+		return
 	_free_autoloads()
 	_stash_edit_groups()
 	_reload_autoloads()
@@ -1426,7 +1448,6 @@ func _api_play(a):
 	current_scene = inst
 	capture = "root"
 	playing = true
-	return _ok()
 
 func _release_pressed() -> void:
 	for c in range(32, 127) + range(4194304, 4194304 + 256):
@@ -1449,6 +1470,7 @@ func _release_pressed() -> void:
 
 func _api_stop(_a):
 	paused = false
+	loading = false
 	if playing:
 		_release_pressed()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1993,6 +2015,8 @@ func _tick_gizmo2():
 	gizmo2.queue_redraw()
 
 func _process(_delta: float) -> bool:
+	if loading:
+		_poll_load()
 	if pause_after:
 		if step_armed:
 			paused = true

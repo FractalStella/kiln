@@ -189,8 +189,9 @@ impl Engine {
         painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
-            let text: &str = if waited.as_secs() >= 8 { "No picture from the game yet.\nIf this stays, the engine program is out of date (run ./install.sh) or the scene failed: see Output." } else { "Starting the game..." };
-            painter.text(response.rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(14.0), theme::BONE3);
+            let name: String = self.project().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
+            boot_screen(&painter, response.rect, ctx.input(|i| i.time), &name, waited.as_secs());
+            ctx.request_repaint_after(Duration::from_millis(33));
             return;
         };
         let (frame_w, frame_h): (f32, f32) = (self.xf.x.game.frame.0 as f32 / ppp, self.xf.x.game.frame.1 as f32 / ppp);
@@ -589,4 +590,17 @@ mod native_size_tests {
         std::fs::write(dir.join("project.godot"), "[display]\n\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\n").unwrap();
         assert_eq!(native_game_size(&dir), (320, 180));
     }
+}
+
+pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, project: &str, waited: u64) {
+    painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 11, 10));
+    let c = rect.center();
+    theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, time as f32);
+    painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(30.0, theme::logo_font()), theme::BONE);
+    let text: String = if waited >= 45 { "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string() } else if project.is_empty() { "Loading the game".to_string() } else { format!("Loading {project}") };
+    painter.text(c + vec2(0.0, 28.0), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), theme::BONE2);
+    let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
+    painter.rect_filled(bar, 3.0, theme::INK2);
+    let t: f32 = ((time * 0.8).fract()) as f32; let w: f32 = 90.0; let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
+    painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::EMBER);
 }
