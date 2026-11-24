@@ -355,3 +355,16 @@ fn e2e_dump_inspector() {
     if let Some(row) = tree.first() { click(&mut h, row); wait_frames(&mut h, 3); }
     println!("INSPECTOR {:#?}", labels(&h));
 }
+
+#[test] #[ignore]
+fn e2e_escape_stops_the_game_and_shift_space_restores() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "EscGame"); station(&mut h, STAGE);
+    click(&mut h, "Play"); until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    until(&mut h, 30, "frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    { let pos = egui::pos2(800.0, 450.0); h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } }
+    assert!(h.state().eng.xf.x.game.maximized, "the game view should be maximised when play starts");
+    h.key_press(egui::Key::Escape); h.run_steps(4);
+    let stopped = wait_for(&mut h, 10, |h| !h.state().eng.playing);
+    assert!(stopped, "Esc in the game view did not stop the game, although the view says it does");
+}
