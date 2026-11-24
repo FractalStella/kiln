@@ -29,8 +29,19 @@ fn adopt_in(parent: &Path, version: &str) -> bool {
     let want = parent.join(version); if has_templates(&want) { return true; } let mm = version.split('.').take(2).collect::<Vec<_>>().join(".");
     let Ok(rd) = std::fs::read_dir(parent) else { return false };
     for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n != version && n.starts_with(&format!("{mm}.")) && n.ends_with(".stable") && has_templates(&e.path()) {
-        #[cfg(unix)] { let _ = std::fs::remove_dir(&want); if std::os::unix::fs::symlink(e.path(), &want).is_ok() { return true; } } } }
+        let _ = std::fs::remove_dir(&want);
+        #[cfg(unix)] { if std::os::unix::fs::symlink(e.path(), &want).is_ok() { return true; } }
+        #[cfg(windows)] { if std::os::windows::fs::symlink_dir(e.path(), &want).is_ok() { return true; } }
+        if link_tree(&e.path(), &want).is_ok() && has_templates(&want) { return true; }
+        let _ = std::fs::remove_dir_all(&want);
+    } }
     false
+}
+/// Hard-links every file (no extra disk space, no administrator rights on NTFS); copies when the two folders are on different drives.
+fn link_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)?.flatten() { let (a, b) = (e.path(), to.join(e.file_name())); if a.is_dir() { link_tree(&a, &b)?; } else if std::fs::hard_link(&a, &b).is_err() { std::fs::copy(&a, &b)?; } }
+    Ok(())
 }
 pub(super) fn templates_ready() -> (Option<String>, bool) { let v = tool_version(); let ok = v.as_ref().is_some_and(|v| adopt_close_templates(v)); (v, ok) }
 
@@ -47,6 +58,7 @@ pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String,
 mod tests {
     use super::*;
     #[test] fn close_template_sets_are_reused() { let d = std::env::temp_dir().join(format!("kiln-tpl-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("4.7.2.stable")).unwrap(); std::fs::write(d.join("4.7.2.stable/linux_release.x86_64"), b"x").unwrap(); assert!(!adopt_in(&d, "4.8.stable")); assert!(adopt_in(&d, "4.7.stable")); assert!(has_templates(&d.join("4.7.stable"))); let _ = std::fs::remove_dir_all(&d); }
+    #[test] fn template_folders_can_be_linked_without_symlinks() { let d = std::env::temp_dir().join(format!("kiln-link-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("a/sub")).unwrap(); std::fs::write(d.join("a/linux_release.x86_64"), b"x").unwrap(); std::fs::write(d.join("a/sub/f"), b"y").unwrap(); link_tree(&d.join("a"), &d.join("b")).unwrap(); assert!(has_templates(&d.join("b")) && d.join("b/sub/f").is_file()); let _ = std::fs::remove_dir_all(&d); }
     #[test] fn presets_pack_dialogue_files() { assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.kdlg\"")); }
     #[test] fn versions_and_urls() { assert_eq!(template_version("4.7.2.stable.official.abcdef\n").as_deref(), Some("4.7.2.stable")); assert_eq!(template_version("4.7.stable.custom_build.5b4e").as_deref(), Some("4.7.stable")); assert_eq!(template_url("4.7.2.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"); assert_eq!(template_url("4.7.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"); }
     #[test] fn presets_are_added_once_and_numbered() {
