@@ -435,6 +435,11 @@ fn col(c: [f32; 4]) -> String { format!("Color({}, {}, {}, {})", f(c[0]), f(c[1]
 fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n") }
 
 impl Tab for UiDesign {
+    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+        if self.doc.screens.is_empty() { return vec![]; }
+        let files = self.godot_files("{{RES}}"); let n = self.doc.screens.len();
+        vec![crate::tabs::library::Provided { source: "ui".into(), kind: crate::tabs::library::AssetKind::Other, name: "UI screens".into(), detail: crate::pl(format!("{n} screen(s)")), files: std::sync::Arc::new(move || files.clone()) }]
+    }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.template("title"); self.template("options"); self.scr = 0; }
     fn id(&self) -> &'static str { "uidesign" }
     fn title(&self) -> &'static str { "UI" }

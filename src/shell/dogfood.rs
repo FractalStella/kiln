@@ -143,7 +143,7 @@ fn dogfood_keeper() {
 
     let mut fx = serde_json::to_value(particles::sample_effect()).unwrap(); fx["name"] = "FurnaceFire".into();
     r.load("particles", &vec![("effect.json".into(), serde_json::to_vec(&fx).unwrap())]); r.frames("particles", 2);
-    doc(&root, "particles", "furnace_fire", r.save("particles")); r.export("particles", "godot", &root.join("assets/fx"));
+    assert!(r.provided("particles") > 0, "particles does not offer its effect to the Library"); doc(&root, "particles", "furnace_fire", r.save("particles")); r.export("particles", "godot", &root.join("assets/fx"));
     let tscn = std::fs::read_to_string(root.join("assets/tiles/map.tscn")).unwrap(); assert!(tscn.contains("res://assets/tiles/map.tres"), "tiles export did not use project-relative res:// paths: {tscn:.200}");
     let fxs = std::fs::read_to_string(root.join("assets/fx/furnacefire.tscn")).unwrap(); assert!(fxs.contains("res://assets/fx/furnacefire_0.png"), "particles export paths");
 

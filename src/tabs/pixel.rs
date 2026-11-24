@@ -17,14 +17,14 @@ const TOOLS: [(Tool, &str, &str); 6] = [(Tool::Pencil, "Pencil", "B"), (Tool::Er
 pub struct Pixel {
     meta: Meta,  cels: Vec<Vec<Vec<u8>>>, rev: u64, frame: usize, layer: usize, tool: Tool, color: [u8; 4], zoom: f32, pan: Vec2, mirror: bool, onion: bool,
     play_at: Option<f64>, undo: Vec<(usize, usize, Vec<u8>)>, redo: Vec<(usize, usize, Vec<u8>)>, tex: Option<(egui::TextureHandle, (u64, usize, bool))>,
-    last: Option<(i32, i32)>, shape: Option<((i32, i32), Vec<u8>)>, scale: u32, new_size: (u32, u32), todo: Vec<&'static str>,
+    last: Option<(i32, i32)>, shape: Option<((i32, i32), Vec<u8>)>, scale: u32, fill_box: bool, new_size: (u32, u32), todo: Vec<&'static str>,
     filled: (u64, Vec<Vec<bool>>),
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pixel::fresh()) }
 fn blank(w: u32, h: u32) -> Vec<u8> { vec![0; (w * h * 4) as usize] }
 pub fn upscale(px: &[u8], w: u32, h: u32, s: u32) -> Vec<u8> { let mut o = Vec::with_capacity((w * h * s * s * 4) as usize); for y in 0..h * s { for x in 0..w * s { let i = (((y / s) * w + x / s) * 4) as usize; o.extend_from_slice(&px[i..i + 4]); } } o }
 impl Pixel {
-    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![], filled: (u64::MAX, vec![]) } }
+    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, fill_box: false, pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![], filled: (u64::MAX, vec![]) } }
     fn touch(&mut self) { self.rev += 1; }
     fn cel(&mut self) -> &mut Vec<u8> { &mut self.cels[self.frame][self.layer] }
     fn checkpoint(&mut self) { let c = self.cels[self.frame][self.layer].clone(); self.undo.push((self.frame, self.layer, c)); if self.undo.len() > 80 { self.undo.remove(0); } self.redo.clear(); }
@@ -161,6 +161,7 @@ impl Tab for Pixel {
             ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
             ui.separator();
             ui.checkbox(&mut self.mirror, "Mirror").on_hover_text("Draw the same on the other half");
+            ui.checkbox(&mut self.fill_box, "Filled box").on_hover_text("The Box tool paints a solid rectangle instead of an outline");
             ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Show the previous frame faintly");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -231,7 +232,7 @@ impl Tab for Pixel {
                 Tool::Line | Tool::Rect => { self.checkpoint(); self.shape = Some((at, self.cels[self.frame][self.layer].clone())); }
                 _ => { self.checkpoint(); self.plot(at.0, at.1, ink); self.last = Some(at); self.touch(); } } }
             else if down && resp.dragged() { match (&self.shape, self.last) {
-                (Some((from, base)), _) => { let (from, base) = (*from, base.clone()); *self.cel() = base; if self.tool == Tool::Line { self.line(from, at, ink); } else { for (a, b) in [((from.0, from.1), (at.0, from.1)), ((at.0, from.1), (at.0, at.1)), ((at.0, at.1), (from.0, at.1)), ((from.0, at.1), (from.0, from.1))] { self.line(a, b, ink); } } self.touch(); }
+                (Some((from, base)), _) => { let (from, base) = (*from, base.clone()); *self.cel() = base; if self.tool == Tool::Line { self.line(from, at, ink); } else { if self.fill_box { for y in from.1.min(at.1)..=from.1.max(at.1) { self.line((from.0, y), (at.0, y), ink); } } for (a, b) in [((from.0, from.1), (at.0, from.1)), ((at.0, from.1), (at.0, at.1)), ((at.0, at.1), (from.0, at.1)), ((from.0, at.1), (from.0, from.1))] { self.line(a, b, ink); } } self.touch(); }
                 (None, Some(l)) if l != at => { self.line(l, at, ink); self.last = Some(at); self.touch(); } _ => {} } }
             if released { self.last = None; self.shape = None; }
         });

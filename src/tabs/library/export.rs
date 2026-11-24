@@ -179,7 +179,7 @@ fn with_res_paths(root: &Path, rel: &str, bytes: &[u8]) -> Vec<u8> {
     let Ok(text) = std::str::from_utf8(bytes) else { return bytes.to_vec() }; if !text.contains("{{RES}}") { return bytes.to_vec(); }
     let dir = Path::new(rel).parent().map(|d| d.to_string_lossy().replace('\\', "/")).unwrap_or_default();
     let base = crate::tabs::fd::res_prefix(root); let prefix = if dir.is_empty() { base } else { format!("{base}{dir}/") };
-    text.replace("{{RES}}", &prefix).into_bytes()
+    text.replace("{{RES}}/", &prefix).replace("{{RES}}", &prefix).into_bytes()
 }
 fn write(root: &Path, rel: &str, bytes: &[u8]) -> std::io::Result<()> { let bytes: &[u8] = &with_res_paths(root, rel, bytes); let p = root.join(rel); if rel.ends_with(".import") && p.exists() { return Ok(()); } if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; } std::fs::write(p, bytes) }
 
@@ -217,7 +217,7 @@ mod tests {
         let ids: HashMap<u32, String> = an.keys().map(|k| (*k, "scroll".to_string())).collect();
         let items = super::super::items::build_items(&s, &sc, &ids, &[], &[]); (s, sc, an, items)
     }
-    #[test] fn provided_resources_get_project_paths() { let root = std::env::temp_dir().join("kiln-respath"); let b = with_res_paths(&root, "textures/a.tres", b"path=\"{{RES}}a.png\""); assert_eq!(String::from_utf8(b).unwrap(), "path=\"res://textures/a.png\""); assert_eq!(with_res_paths(&root, "x/y.png", b"{{RES}}"), b"{{RES}}".to_vec()); }
+    #[test] fn provided_resources_get_project_paths() { let root = std::env::temp_dir().join("kiln-respath"); let b = with_res_paths(&root, "textures/a.tres", b"path=\"{{RES}}a.png\""); assert_eq!(String::from_utf8(b).unwrap(), "path=\"res://textures/a.png\""); assert_eq!(with_res_paths(&root, "x/y.png", b"{{RES}}"), b"{{RES}}".to_vec()); assert_eq!(String::from_utf8(with_res_paths(&root, "ui/m.tscn", b"p=\"{{RES}}/m.gd\"")).unwrap(), "p=\"res://ui/m.gd\""); }
     #[test] fn plan_layout_and_unique_names() {
         let (s, sc, an, items) = setup(); let mut p = Plan::new(&s, &sc, &an, ExportOpts::default());
         for it in &items { p.add_item(it, &[]); } p.add_level();

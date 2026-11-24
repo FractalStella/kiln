@@ -137,6 +137,13 @@ impl Particles {
     }
 }
 impl Tab for Particles {
+    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+        if self.fx == Effect::default() && self.custom_png.is_empty() { return vec![]; }
+        let name = self.file_name(); let scene = godot_scene(&self.fx, &name).replace(&format!("res://{name}_"), &format!("{{{{RES}}}}{name}_"));
+        let mut files: Vec<(String, Vec<u8>)> = vec![(format!("{name}.tscn"), scene.into_bytes())];
+        for (i, e) in self.fx.emitters.iter().enumerate().filter(|(_, e)| e.on) { files.push((format!("{name}_{i}.png"), if e.look == 5 && !self.custom_png.is_empty() { self.custom_png.clone() } else { crate::project::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8).unwrap_or_default() })); }
+        vec![crate::tabs::library::Provided { source: "particles".into(), kind: crate::tabs::library::AssetKind::Other, name: format!("Effect {}", self.fx.name), detail: crate::pl(format!("{} emitter(s)", self.fx.emitters.iter().filter(|e| e.on).count())), files: std::sync::Arc::new(move || files.clone()) }]
+    }
     fn id(&self) -> &'static str { "particles" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { let mut e = preset("Fire"); e.extend(preset("Sparks")); self.fx.emitters = e; self.fx.name = "Campfire".into(); self.sim = Sim::new(); for _ in 0..90 { self.sim.step(&self.fx, 1.0 / 30.0); } }
     fn title(&self) -> &'static str { "PARTICLES" }
