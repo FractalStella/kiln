@@ -329,3 +329,19 @@ fn e2e_engine_crash_recovers_by_itself() {
     click(&mut h, "Play"); until(&mut h, 30, "playing again after recovery", |h| h.state().eng.playing);
     until(&mut h, 30, "a frame after recovery", |h| h.state().eng.xf.x.game.tex.is_some());
 }
+
+#[test] #[ignore]
+fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "EmberGame");
+    std::fs::write(proj.join("hello.kn"), "public partial class Hello : Node2D {\n    public void _Ready() { print(\"KILN_EMBER_OK\"); }\n}\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("hello.gd")).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "playing an Ember script", |h| h.state().eng.playing);
+    until(&mut h, 20, "Ember script output", |h| log_has(h, "KILN_EMBER_OK"));
+    assert!(proj.join("hello.gd").is_file(), "Play did not compile hello.kn to hello.gd");
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    std::fs::write(proj.join("hello.kn"), "public partial class Hello : Node2D {\n    public void _Ready( { print(\n}\n").unwrap();
+    click(&mut h, "Play"); wait_frames(&mut h, 3);
+    assert!(!h.state().eng.playing, "a script that does not compile still started the game");
+}

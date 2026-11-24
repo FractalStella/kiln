@@ -24,3 +24,6 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 
 **2026-11-24:** pulled engine @ 7dcb9fa, installed. Fixed Game pane hang (stale engine binary, see [[Gotchas]]). Clunk audit with ordered fixes in [[ClunkAudit]]; next: P0-1/2 version lock + visible errors, then P1 latency items (4,5,7,8).
 **2026-11-24 (plan):** owner wants a big-bang UI redesign later: [[Redesign]] (two shells: Kiln = modules, Kiln Studio = engine-first; asset-bound module editors; Rewind/heat/Ledger/share). Naming now: Kiln = no engine, Kiln Studio = with engine. First do the dogfood game ([[Dogfood]]) through the real UI; needs ydotool installed by the owner.
+
+**2026-11-24 (night, owner asleep):** E2E suite + dogfood games done; see [[Dogfood]] (24 hiccups, nearly all fixed) and [[ClunkAudit]] status. Everything committed on `engine`, installed, NOT pushed or released. Open: [[Redesign]] (owner's call), Fonts assets, idle flag/resize debounce/request ids, 4.7 templates reuse on Windows (copy instead of symlink).
+
