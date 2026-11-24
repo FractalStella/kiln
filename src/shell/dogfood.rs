@@ -231,3 +231,13 @@ fn dogfood_ember() {
     put(&root, "scenes/main.tscn", b"[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n");
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }
+
+#[test] #[ignore]
+fn library_offers_the_latest_edit_not_a_stale_copy() {
+    let mut r = rig();
+    let sheet = || -> Vec<u8> { let (_, list) = crate::tabs::library::provided_snapshot(); list.iter().filter(|p| p.source == "pixel").flat_map(|p| (p.files)()).find(|f| f.0 == "pixel_sheet.png").map(|f| f.1).unwrap_or_default() };
+    r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150)); r.frames("pixel", 2); r.app.publish_assets(); let first = sheet();
+    assert!(!first.is_empty(), "pixel offered nothing to the Library");
+    r.load("pixel", &pixel_doc(&[slag(0), slag(1)], 150)); r.frames("pixel", 2); r.app.publish_assets(); let second = sheet();
+    assert_ne!(first, second, "the Library still offers the old sprite after it was edited (same name, same frame count)");
+}

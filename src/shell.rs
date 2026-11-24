@@ -126,7 +126,7 @@ pub struct Shell {
     open: Vec<&'static Module>, touched: bool,
     content_rect: Option<egui::Rect>, thumb_at: u64, thumb_last: Instant,
     fetching: HashMap<&'static str, mpsc::Receiver<Result<(), String>>>, fetch_tried: bool,
-    auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: Instant, frame: u64, asset_sig: HashMap<&'static str, String>,
+    auto_shot: Option<(PathBuf, u32)>, scenario_done: bool, last: Instant, frame: u64, asset_sig: HashMap<&'static str, String>, asset_rev: HashMap<&'static str, u64>,
     show_prefs: bool, about: Option<Vec<String>>, palette: Option<Palette>, data_dir: Option<PathBuf>, session: Option<Session>, prefs: Prefs, prefs_saved: Prefs, prefs_at: Instant, prefs_warned: bool, help: bool,
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     crashed: Option<(usize, String)>,
@@ -167,7 +167,7 @@ impl Shell {
         let script = match crate::dev_env("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
         let shot_frame = crate::dev_env("KILN_INPUT_END_FRAME").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| script.as_ref().map_or(0, |s| s.end_frame + 6));
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
-        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(),
+        let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(), asset_rev: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
             show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
@@ -180,6 +180,15 @@ impl Shell {
         s
     }
 
+    fn publish_assets(&mut self) {
+        for i in 0..self.tabs.len() { let tab = &self.tabs[i]; let id = self.tabs[i].id(); let rev = tab.revision();
+        if rev.is_some_and(|r| self.asset_rev.get(id) == Some(&r)) { continue; }
+        let Ok(list) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.assets())) else { continue };
+        let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
+        let changed = rev.is_some_and(|r| self.asset_rev.get(id) != Some(&r)) && (!list.is_empty() || self.asset_sig.contains_key(id));
+        if let Some(r) = rev { self.asset_rev.insert(id, r); }
+        if changed || self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } }
+    }
     fn tabs_of(&self, m: &Module) -> Vec<usize> { if let Some(v) = self.inst_tabs.get(m.id) { return v.clone(); } m.tabs.iter().filter_map(|t| self.tabs.iter().position(|x| x.id() == *t)).collect() }
     fn new_instance(&mut self, m: &'static Module) {
         let base = suite::module(suite::base_id(m.id)).unwrap_or(m);
@@ -781,9 +790,7 @@ impl eframe::App for Shell {
             return;
         };
         if self.module.is_none() { return; }
-        if self.frame % 60 == 0 { for i in 0..self.tabs.len() { let tab = &self.tabs[i]; let Ok(list) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.assets())) else { continue }; let id = self.tabs[i].id();
-            let sig = list.iter().map(|a| format!("{}|{}|{:?}", a.name, a.detail, a.kind as u8)).collect::<Vec<_>>().join(";");
-            if self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } } }
+        if self.frame % 60 == 0 { self.publish_assets(); }
         self.shared.sync_events();
         let cur = self.cur; let away = self.is_popped(_module.id); let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
