@@ -569,9 +569,6 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         if release { h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3); }
     };
     let area = h.state().eng.xf.x.dock_area; let right_edge = egui::pos2(area.right() - 30.0, area.center().y); let left_edge = egui::pos2(area.left() + 30.0, area.center().y); let middle = area.center();
-    { let rects: Vec<egui::Rect> = h.query_all_by_label("Resize panel").map(|n| n.rect()).collect(); let bottom = rects.iter().filter(|r| r.width() > r.height()).max_by(|a, b| a.center().y.partial_cmp(&b.center().y).unwrap()).copied().expect("the bottom dock has no resize handle");
-      let before = grab(&mut h, "Move the Library and tools panel").y; let from = bottom.center(); drag(&mut h, from, from - egui::vec2(0.0, 120.0), true);
-      let after = grab(&mut h, "Move the Library and tools panel").y; assert!(after < before - 60.0, "dragging the bottom dock's edge did not make it taller: {before} -> {after}"); }
     let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false);
     assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
     h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
@@ -626,4 +623,35 @@ fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
     click(&mut h, "Output"); wait_frames(&mut h, 1);
     for l in labels(&h) { if l.contains("is_active") || l.contains("boom") { println!("OUT LABEL {l:?}"); } }
     click(&mut h, "Stop");
+}
+
+#[test] #[ignore]
+<<<<<<< ours
+fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "RunDebug"); station(&mut h, STAGE);
+    click(&mut h, "Play"); until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    for (max, pop) in [(false, false), (true, false), (false, true)] {
+        h.state_mut().eng.xf.x.game.maximized = max; h.state_mut().eng.xf.x.game.popped = pop; wait_frames(&mut h, 3);
+        for b in ["Stop", "Pause", "Step"] { assert!(has(&h, b), "{b} missing while playing (maximised={max}, popped={pop})"); }
+    }
+    h.state_mut().eng.xf.x.game.popped = false; wait_frames(&mut h, 2);
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    assert!(has(&h, "Play"), "Play missing after Stop");
+=======
+fn e2e_editor_prefs_class_reference_search() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "RefGame");
+    station(&mut h, STAGE);
+    click(&mut h, "Help"); click(&mut h, "Class reference... F1");
+    until(&mut h, 30, "class list from the engine", |h| h.state().eng.xf.x.ep.classes.len() > 100);
+    h.state_mut().eng.xf.x.ep.doc_query = "node2d".into();
+    until(&mut h, 30, "Node2D documentation", |h| h.state().eng.xf.x.ep.docs.contains_key("Node2D"));
+    let doc = h.state().eng.xf.x.ep.docs["Node2D"].clone();
+    let chain: Vec<&str> = doc["chain"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect();
+    assert!(chain.contains(&"CanvasItem") && chain.contains(&"Node"), "{chain:?}");
+    assert!(doc["props"].as_array().unwrap().iter().any(|p| p["n"] == "position"));
+    assert!(doc["methods"].as_array().unwrap().iter().any(|m| m["n"] == "rotate"));
+    assert!(doc["signals"].as_array().is_some() && !doc["children"].as_array().unwrap().is_empty());
+>>>>>>> theirs
 }

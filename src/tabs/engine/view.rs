@@ -72,7 +72,7 @@ impl Engine {
 
         if !is3d && self.xf.nav.grid { grid2d::draw_grid(&painter, resp.rect, &mapper); }
         if !is3d && self.xf.nav.rulers { let mut shown = self.xf.nav.guides.clone(); if let Some(g) = self.xf.nav.drawing_guide { shown.push(g); } grid2d::draw_guides(&painter, resp.rect, &mapper, &shown); grid2d::draw_rulers(&painter, resp.rect, &mapper); }
-        let k_info = self.info["k"].as_str().unwrap_or("").to_string(); let f32s = |v: &Value| v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>()).unwrap_or_default();
+        let k_info = self.info["k"].as_str().unwrap_or("").to_string(); let stale_gizmos: bool = (self.xf.nav.is_busy() || want != self.sent_size) && self.view_drag.is_none(); let k_info = if stale_gizmos { String::new() } else { k_info }; let f32s = |v: &Value| v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>()).unwrap_or_default();
         let (gt, rr) = (f32s(&self.info["gt"]), f32s(&self.info["r"])); let o3 = f32s(&self.info["o"]); let units = f32s(&self.info["u"]);
         let ax3: Vec<Vec<f32>> = self.info["ax"].as_array().map(|a| a.iter().map(f32s).collect()).unwrap_or_default();
         let ember = Stroke::new(1.5, theme::EMBER);

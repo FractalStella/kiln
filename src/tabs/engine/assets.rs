@@ -6,6 +6,7 @@ pub enum Kind {
     Bool,
     Choice(&'static [&'static str]),
     Number(f64, f64),
+    Text,
 }
 
 pub struct Param {
@@ -17,29 +18,67 @@ pub struct Param {
 
 const IMAGE: &[Param] = &[
     Param { key: "compress/mode", label: "Compression", tip: "How the picture is stored in the game", kind: Kind::Choice(&["Lossless", "Lossy", "Compressed for the GPU", "Uncompressed for the GPU", "Basis Universal"]) },
+    Param { key: "compress/lossy_quality", label: "Lossy quality", tip: "0 is smallest, 1 is best (lossy only)", kind: Kind::Number(0.0, 1.0) },
+    Param { key: "compress/normal_map", label: "Normal map", tip: "Treat the picture as a normal map", kind: Kind::Choice(&["Detect", "Enable", "Disabled"]) },
     Param { key: "mipmaps/generate", label: "Mipmaps", tip: "Smaller copies so far-away pictures do not shimmer", kind: Kind::Bool },
+    Param { key: "mipmaps/limit", label: "Mipmap limit", tip: "Stop making smaller copies after this many (-1 for all)", kind: Kind::Number(-1.0, 32.0) },
     Param { key: "process/fix_alpha_border", label: "Fix edges", tip: "Removes the light halo around cut-out pictures", kind: Kind::Bool },
     Param { key: "process/premult_alpha", label: "Premultiply alpha", tip: "Blends transparent pictures more accurately", kind: Kind::Bool },
+    Param { key: "process/normal_map_invert_y", label: "Flip normal Y", tip: "For normal maps made for other tools", kind: Kind::Bool },
     Param { key: "process/size_limit", label: "Size limit", tip: "Shrinks anything bigger than this many pixels (0 keeps it)", kind: Kind::Number(0.0, 16384.0) },
+    Param { key: "detect_3d/compress_to", label: "When used in 3D", tip: "What to do when a 3D material uses this picture", kind: Kind::Choice(&["Disabled", "Compressed for the GPU", "Basis Universal"]) },
 ];
 
 const MODEL: &[Param] = &[
+    Param { key: "nodes/root_type", label: "Root type", tip: "Kind of the top part, blank keeps the default", kind: Kind::Text },
+    Param { key: "nodes/root_name", label: "Root name", tip: "Name of the top part, blank keeps the file name", kind: Kind::Text },
     Param { key: "nodes/root_scale", label: "Scale", tip: "Multiplies the whole model", kind: Kind::Number(0.001, 1000.0) },
+    Param { key: "nodes/apply_root_scale", label: "Apply scale", tip: "Bake the scale into the meshes", kind: Kind::Bool },
     Param { key: "meshes/ensure_tangents", label: "Tangents", tip: "Needed for normal maps", kind: Kind::Bool },
     Param { key: "meshes/generate_lods", label: "Levels of detail", tip: "Simpler copies for when it is far away", kind: Kind::Bool },
+    Param { key: "meshes/create_shadow_meshes", label: "Shadow meshes", tip: "Simpler copies used only for casting shadows", kind: Kind::Bool },
     Param { key: "meshes/light_baking", label: "Light baking", tip: "How baked lighting treats it", kind: Kind::Choice(&["Disabled", "Static", "Static with lightmaps", "Dynamic"]) },
+    Param { key: "meshes/lightmap_texel_size", label: "Lightmap texel", tip: "Lightmap detail, smaller is sharper", kind: Kind::Number(0.001, 100.0) },
+    Param { key: "gltf/embedded_image_handling", label: "Embedded pictures", tip: "What to do with pictures and materials inside the file", kind: Kind::Choice(&["Discard", "Extract to files", "Embed"]) },
     Param { key: "animation/import", label: "Animations", tip: "Bring the animations in", kind: Kind::Bool },
+    Param { key: "animation/fps", label: "Animation rate", tip: "Frames per second to sample at", kind: Kind::Number(1.0, 240.0) },
+    Param { key: "animation/trimming", label: "Trim animations", tip: "Cut empty time from the start and end", kind: Kind::Bool },
 ];
 
 const WAV: &[Param] = &[
     Param { key: "edit/loop_mode", label: "Loop", tip: "What happens when the sound ends", kind: Kind::Choice(&["Detect from the file", "Off", "Forward", "Ping-pong", "Backward"]) },
+    Param { key: "edit/loop_begin", label: "Loop begin", tip: "Sample to restart from", kind: Kind::Number(0.0, 1.0e9) },
+    Param { key: "edit/loop_end", label: "Loop end", tip: "Sample to loop back at (-1 for the end)", kind: Kind::Number(-1.0, 1.0e9) },
+    Param { key: "edit/trim", label: "Trim silence", tip: "Cut quiet bits from the ends", kind: Kind::Bool },
+    Param { key: "edit/normalize", label: "Normalise", tip: "Make it as loud as it can be without clipping", kind: Kind::Bool },
     Param { key: "force/mono", label: "Mono", tip: "Mix to one channel", kind: Kind::Bool },
+    Param { key: "force/8_bit", label: "8 bit", tip: "Smaller and rougher", kind: Kind::Bool },
+    Param { key: "force/max_rate", label: "Limit sample rate", tip: "Lower the sample rate to the value below", kind: Kind::Bool },
+    Param { key: "force/max_rate_hz", label: "Max rate (Hz)", tip: "Highest sample rate to keep", kind: Kind::Number(11025.0, 192000.0) },
+    Param { key: "compress/mode", label: "Format", tip: "How it is stored", kind: Kind::Choice(&["Uncompressed", "Compressed in memory (ADPCM)", "Quite OK Audio"]) },
 ];
 
 const COMPRESSED_AUDIO: &[Param] = &[
     Param { key: "loop", label: "Loop", tip: "Start over when it ends", kind: Kind::Bool },
     Param { key: "loop_offset", label: "Loop from", tip: "Seconds into the sound to restart from", kind: Kind::Number(0.0, 3600.0) },
+    Param { key: "bpm", label: "Tempo", tip: "Beats per minute, for music that syncs", kind: Kind::Number(0.0, 400.0) },
+    Param { key: "beat_count", label: "Beats", tip: "How many beats long", kind: Kind::Number(0.0, 100000.0) },
+    Param { key: "bar_beats", label: "Beats per bar", tip: "Time signature top number", kind: Kind::Number(1.0, 32.0) },
 ];
+
+const CSV: &[Param] = &[
+    Param { key: "compress", label: "Compress", tip: "Store the table smaller", kind: Kind::Bool },
+    Param { key: "delimiter", label: "Separator", tip: "Character between columns", kind: Kind::Choice(&["Comma", "Semicolon", "Tab"]) },
+];
+
+pub const IMAGE_PRESETS: &[(&str, &[(&str, &str)])] = &[
+    ("2D pixel art", &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "false"), ("detect_3d/compress_to", "0")]),
+    ("3D texture", &[("compress/mode", "2"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "true"), ("compress/normal_map", "0")]),
+    ("UI", &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "true"), ("process/premult_alpha", "false")]),
+    ("Normal map", &[("compress/mode", "2"), ("compress/normal_map", "1"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "false")]),
+];
+
+pub const PIXEL_FILTER: (&str, &str, &str) = ("rendering", "textures/canvas_textures/default_texture_filter", "0");
 
 pub fn params_for(path: &Path) -> &'static [Param] {
     match path.extension().and_then(|extension| extension.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
@@ -47,8 +86,47 @@ pub fn params_for(path: &Path) -> &'static [Param] {
         "glb" | "gltf" | "fbx" | "obj" | "dae" => MODEL,
         "wav" => WAV,
         "ogg" | "mp3" => COMPRESSED_AUDIO,
+        "csv" => CSV,
         _ => &[],
     }
+}
+
+pub fn is_model(path: &Path) -> bool {
+    params_for(path).as_ptr() == MODEL.as_ptr()
+}
+
+pub fn is_image(path: &Path) -> bool {
+    params_for(path).as_ptr() == IMAGE.as_ptr()
+}
+
+pub fn animation_names(path: &Path) -> Vec<String> {
+    let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
+    let json_bytes: &[u8] = if bytes.starts_with(b"glTF") && bytes.len() > 20 {
+        let length: usize = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]) as usize;
+        bytes.get(20..20 + length).unwrap_or(&[])
+    } else {
+        &bytes
+    };
+    let Ok(doc) = serde_json::from_slice::<Value>(json_bytes) else { return Vec::new() };
+    doc["animations"].as_array().map(|list| list.iter().enumerate().map(|(index, animation)| animation["name"].as_str().map(String::from).unwrap_or_else(|| format!("animation_{index}"))).collect()).unwrap_or_default()
+}
+
+pub fn loop_subresources(names: &[String]) -> String {
+    let entries: Vec<String> = names.iter().map(|name| format!("\"{name}\": {{\"settings/loop_mode\": 1}}")).collect();
+    format!("{{\"animations\": {{{}}}}}", entries.join(", "))
+}
+
+pub fn importer_name(sidecar_text: &str) -> Option<String> {
+    ini_get(sidecar_text, "remap", "importer").map(|name| name.trim_matches('"').to_string()).filter(|name| !name.is_empty())
+}
+
+pub fn set_import_default(project_text: &str, sidecar_text: &str, params: &[Param]) -> Option<String> {
+    let importer: String = importer_name(sidecar_text)?;
+    let entries: Vec<String> = params.iter().filter_map(|param| read_value(sidecar_text, param.key).map(|value| format!("\"{}\": {}", param.key, value))).collect();
+    if entries.is_empty() {
+        return None;
+    }
+    Some(ini_set(project_text, "importer_defaults", &importer, &format!("{{{}}}", entries.join(", "))))
 }
 
 pub fn sidecar(path: &Path) -> PathBuf {
@@ -150,6 +228,12 @@ impl Engine {
                             }
                         });
                     }
+                    Kind::Text => {
+                        let mut value: String = current.trim_matches('"').to_string();
+                        if ui.add(egui::TextEdit::singleline(&mut value).desired_width(ui.available_width() - 6.0)).changed() {
+                            updated = write_value(&updated, param.key, &format!("\"{value}\""));
+                        }
+                    }
                     Kind::Number(low, high) => {
                         let mut value: f64 = current.parse().unwrap_or(0.0);
                         if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
@@ -159,6 +243,51 @@ impl Engine {
                 }
             });
         }
+        let mut set_default: bool = false;
+        let mut reimport: bool = false;
+        if is_image(&path) {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Preset").color(theme::BONE2).size(12.0));
+                egui::ComboBox::from_id_salt("import_preset").selected_text("Choose...").show_ui(ui, |ui| {
+                    for (name, keys) in IMAGE_PRESETS {
+                        if ui.selectable_label(false, *name).clicked() {
+                            for (key, value) in *keys {
+                                updated = write_value(&updated, key, value);
+                            }
+                            if *name == "2D pixel art" {
+                                self.set_project_setting(PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2);
+                            }
+                        }
+                    }
+                });
+            }).response.on_hover_text("Fills the settings below. Pixel art also sets the project's default texture filter to Nearest");
+        }
+        if is_model(&path) && theme::quiet_button(ui, "Loop all animations", "Mark every animation in the file as looping").clicked() {
+            let names: Vec<String> = animation_names(&path);
+            if names.is_empty() {
+                notify(Level::Info, "No animations found in this file");
+            } else {
+                updated = write_value(&updated, "_subresources", &loop_subresources(&names));
+            }
+        }
+        if matches!(path.extension().and_then(|e| e.to_str()), Some("csv" | "po")) {
+            ui.label(RichText::new("Translations: add the imported file under Project settings, Localization, to use it.").color(theme::BONE3).size(11.5));
+        }
+        ui.horizontal(|ui| {
+            if theme::quiet_button(ui, "Reimport", "Import it again now").clicked() {
+                reimport = true;
+            }
+            if theme::quiet_button(ui, "Set as default for this type", "New files of this kind will start with these settings").clicked() {
+                set_default = true;
+            }
+        });
+        if set_default {
+            self.save_import_default(&updated, params);
+        }
+        if reimport {
+            self.xf.x.import_dirty = false;
+            acts.push(Act::Reimport);
+        }
         if updated != text {
             let _ = std::fs::write(&side, &updated);
             self.xf.x.import_dirty = true;
@@ -166,6 +295,29 @@ impl Engine {
         if self.xf.x.import_dirty && theme::primary_button(ui, "", "Apply", "Import it again with these settings").clicked() {
             self.xf.x.import_dirty = false;
             acts.push(Act::Reimport);
+        }
+    }
+
+    fn set_project_setting(&mut self, section: &str, key: &str, value: &str) {
+        let Some(project) = self.project() else { return };
+        let path: PathBuf = project.join("project.godot");
+        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
+        let updated: String = ini_set(&text, section, key, value);
+        if updated != text {
+            let _ = std::fs::write(&path, updated);
+        }
+    }
+
+    fn save_import_default(&mut self, sidecar_text: &str, params: &[Param]) {
+        let Some(project) = self.project() else { return };
+        let path: PathBuf = project.join("project.godot");
+        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
+        match set_import_default(&text, sidecar_text, params) {
+            Some(updated) => {
+                let _ = std::fs::write(&path, updated);
+                notify(Level::Success, "Saved as the default for this type");
+            }
+            None => notify(Level::Info, "Nothing to save yet"),
         }
     }
 
@@ -197,10 +349,10 @@ mod tests {
 
     #[test]
     fn each_kind_of_file_has_its_settings() {
-        assert_eq!(params_for(Path::new("a.PNG")).len(), 5);
-        assert_eq!(params_for(Path::new("a.glb")).len(), 5);
-        assert_eq!(params_for(Path::new("a.wav")).len(), 2);
-        assert_eq!(params_for(Path::new("a.ogg")).len(), 2);
+        assert_eq!(params_for(Path::new("a.PNG")).len(), 10);
+        assert!(params_for(Path::new("a.glb")).len() > 10 && params_for(Path::new("a.wav")).len() > 5);
+        assert_eq!(params_for(Path::new("a.csv")).len(), 2);
+        assert!(is_model(Path::new("a.glb")) && is_image(Path::new("a.png")) && !is_image(Path::new("a.wav")));
         assert!(params_for(Path::new("a.json")).is_empty());
         assert_eq!(sidecar(Path::new("art/a.png")), PathBuf::from("art/a.png.import"));
     }
@@ -214,6 +366,20 @@ mod tests {
         assert!(edited.contains("importer=\"texture\""));
         let added: String = write_value(text, "process/fix_alpha_border", "true");
         assert_eq!(read_value(&added, "process/fix_alpha_border").as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn defaults_go_into_importer_defaults_and_loops_name_every_animation() {
+        let sidecar: &str = "[remap]\n\nimporter=\"texture\"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=true\n";
+        let project: String = set_import_default("[application]\n\nconfig/name=\"X\"\n", sidecar, IMAGE).unwrap();
+        assert_eq!(ini_get(&project, "importer_defaults", "texture").unwrap(), "{\"compress/mode\": 0, \"mipmaps/generate\": true}");
+        assert!(set_import_default("", "[remap]\n", IMAGE).is_none());
+        assert_eq!(loop_subresources(&["Walk".into(), "Run".into()]), "{\"animations\": {\"Walk\": {\"settings/loop_mode\": 1}, \"Run\": {\"settings/loop_mode\": 1}}}");
+        let dir: PathBuf = temp("gltf");
+        let file: PathBuf = dir.join("a.gltf");
+        std::fs::write(&file, "{\"animations\": [{\"name\": \"Idle\"}, {}]}").unwrap();
+        assert_eq!(animation_names(&file), vec!["Idle".to_string(), "animation_1".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

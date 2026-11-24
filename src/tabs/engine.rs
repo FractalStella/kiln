@@ -9,6 +9,7 @@ mod icons;
 mod forge;
 mod store;
 mod export;
+mod export_ui;
 mod pad;
 mod projset;
 mod studio;
@@ -387,6 +388,7 @@ impl Engine {
         if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
         if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
+        if forge::is_content(self.xf.station) { let mut st = self.xf.station; egui::Panel::top("eng_story_tabs").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| { theme::segmented(ui, &mut st, &[(forge::Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (forge::Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (forge::Station::Flow, "Flow", "The story map"), (forge::Station::Ledger, "Ledger", "What the player can unlock")]); }); }); self.xf.station = st; }
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();

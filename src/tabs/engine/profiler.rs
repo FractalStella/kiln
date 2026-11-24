@@ -129,6 +129,17 @@ impl Engine {
             chart(ui, "Parts running", "", &nodes, Color32::from_rgb(160, 196, 116), size);
             chart(ui, "Memory", "MB", &memory, Color32::from_rgb(200, 150, 220), size);
         });
+        let fps: Vec<f32> = prof.series(|s| s.fps);
+        let objects: Vec<f32> = prof.series(|s| s.objects);
+        let video: Vec<f32> = prof.series(|s| s.video_mb);
+        let orphans: Vec<f32> = prof.series(|s| s.orphans);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            chart(ui, "FPS", "", &fps, Color32::from_rgb(120, 200, 120), size);
+            chart(ui, "Objects drawn", "", &objects, Color32::from_rgb(230, 190, 90), size);
+            chart(ui, "Video memory", "MB", &video, Color32::from_rgb(130, 160, 230), size);
+            chart(ui, "Orphan parts", "", &orphans, Color32::from_rgb(220, 110, 110), size);
+        });
         if let Some(last) = prof.samples.back() {
             ui.label(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2));
         }
