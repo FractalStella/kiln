@@ -184,6 +184,7 @@ fn dogfood_keeper() {
         if let Some(t) = tres { let txt = std::fs::read_to_string(&t).unwrap(); assert!(txt.contains("res://assets/kiln/textures/") && !txt.contains("{{RES}}"), "sprite frames path not patched: {txt}"); }
         assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
     }
+    { let pf = root.join("project.godot"); let t = std::fs::read_to_string(&pf).unwrap_or_default(); if !t.contains("default_texture_filter") { std::fs::write(&pf, format!("{}\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n", t.trim_end())).unwrap(); } }
     put(&root, "scripts/main.gd", include_bytes!("../../tests/dogfood/keeper_main.gd")); put(&root, "scenes/main.tscn", include_bytes!("../../tests/dogfood/keeper_main.tscn")); put(&root, "README.md", include_bytes!("../../tests/dogfood/keeper_README.md")); put(&root, "export_presets.cfg", include_bytes!("../../tests/dogfood/export_presets_linux.cfg"));
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }
@@ -322,7 +323,7 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
 #[test] #[ignore]
 fn audit_every_tab_for_widgets_without_an_accessible_name() {
     use egui_kittest::Harness;
-    let ids: Vec<&'static str> = rig().app.tabs.iter().map(|t| t.id()).collect(); let mut report: Vec<String> = vec![];
+    let only = std::env::var("KILN_AUDIT_ONLY").ok(); let ids: Vec<&'static str> = rig().app.tabs.iter().map(|t| t.id()).filter(|id| only.as_deref().is_none_or(|o| o == *id)).collect(); let mut report: Vec<String> = vec![];
     for id in ids {
         let mut r = rig(); let i = r.idx(id);
         { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx))); }
@@ -330,4 +331,26 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
         if let Err(e) = res { let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); report.push(format!("{id}: {}", msg.lines().take(5).collect::<Vec<_>>().join(" | "))); }
     }
     println!("ACCESSIBILITY AUDIT ({} tabs with unnamed widgets)\n{}", report.len(), report.join("\n"));
+}
+
+#[test] #[ignore]
+fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    use crate::tabs::engine::newgame;
+    let Some(bin) = std::env::var_os("KILN_GODOT") else { eprintln!("skipped: set KILN_GODOT"); return };
+    let dir = std::env::temp_dir().join(format!("kiln-shellkeys-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+    let t = newgame::TEMPLATES.iter().find(|t| t.id == "two_d").unwrap(); let proj = newgame::create(&dir, "ShellKeys", t, false).unwrap();
+    let marker = dir.join("keys.txt");
+    std::fs::write(proj.join("k.gd"), format!("extends Node2D\nvar seen := {{}}\nfunc note(n):\n\tif not seen.has(n):\n\t\tseen[n] = true\n\t\tvar f = FileAccess.open(\"{m}\", FileAccess.READ_WRITE if FileAccess.file_exists(\"{m}\") else FileAccess.WRITE)\n\t\tf.seek_end()\n\t\tf.store_line(n)\n\t\tf.close()\nfunc _unhandled_input(e):\n\tif e is InputEventKey and e.pressed:\n\t\tif e.keycode == KEY_SPACE: note(\"SPACE\")\n\t\tif e.keycode == KEY_ENTER: note(\"ENTER\")\n\t\tif e.keycode == KEY_TAB: note(\"TAB\")\nfunc _process(_d):\n\tif Input.is_physical_key_pressed(KEY_LEFT): note(\"LEFT\")\n\tif Input.is_physical_key_pressed(KEY_D): note(\"D\")\n", m = marker.display())).unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://k.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    unsafe { std::env::set_var("KILN_ENGINE_SHOT", &proj); std::env::set_var("KILN_GODOT", &bin); }
+    let mut r = rig(); r.app.switch_to(suite::module("engine"));
+    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r);
+    let step = |h: &mut Harness<Rig>, secs: u64| { let t = std::time::Instant::now(); while t.elapsed().as_secs() < secs { h.run_steps(2); std::thread::sleep(std::time::Duration::from_millis(40)); } };
+    let t0 = std::time::Instant::now(); while h.query_all_by_label("Play").next().is_none() { h.run_steps(2); std::thread::sleep(std::time::Duration::from_millis(50)); assert!(t0.elapsed().as_secs() < 90, "the Engine never became ready inside the Shell"); }
+    h.query_all_by_label("Play").next().unwrap().click(); h.run_steps(3); step(&mut h, 6);
+    for k in [egui::Key::Space, egui::Key::Enter, egui::Key::Tab] { h.key_press(k); h.run_steps(3); }
+    h.key_down(egui::Key::ArrowLeft); h.key_down(egui::Key::D); step(&mut h, 2); h.key_up(egui::Key::ArrowLeft); h.key_up(egui::Key::D); step(&mut h, 1);
+    let seen = std::fs::read_to_string(&marker).unwrap_or_default(); println!("keys the game saw: {seen:?}");
+    for want in ["SPACE", "ENTER", "TAB", "LEFT", "D"] { assert!(seen.lines().any(|l| l == want), "the game never saw {want}: it saw {seen:?} (focus is probably taken away from the game, or egui eats the key)"); }
 }

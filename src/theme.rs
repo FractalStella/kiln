@@ -39,6 +39,7 @@ pub fn card() -> egui::Frame {
 pub fn bar_card() -> egui::Frame { card().inner_margin(egui::Margin::symmetric(10, 6)) }
 
 pub fn apply(ctx: &egui::Context) {
+    #[cfg(any(feature = "accesskit", test))] crate::a11y::install(ctx);
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert("jbmono".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/JetBrainsMono.ttf")).into());
     fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into());

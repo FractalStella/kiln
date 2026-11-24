@@ -10,6 +10,7 @@ pub mod ember;
 pub mod server;
 pub mod lsp;
 pub mod theme;
+pub mod a11y;
 pub mod texgen;
 pub mod export;
 pub mod psd;

@@ -50,15 +50,19 @@ pub struct Game {
     pub dual_sent: bool,
     pub buttons: i32,
     pub last_pos: Option<(f32, f32)>,
+    pub focused_once: bool,
     pub drag: bool,
     pub acc: (f32, f32),
 }
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, drag: false, acc: (0.0, 0.0) }
+        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0) }
     }
 }
+
+/// Pixel art must stay sharp when the game is enlarged; a shrunk frame is still smoothed.
+const GAME_FILTER: egui::TextureOptions = egui::TextureOptions { magnification: egui::TextureFilter::Nearest, minification: egui::TextureFilter::Linear, wrap_mode: egui::TextureWrapMode::ClampToEdge, mipmap_mode: None };
 
 impl Engine {
     pub(super) fn game_active(&self) -> bool {
@@ -110,6 +114,7 @@ impl Engine {
             if self.xf.x.game.maximized && ui.button("Restore").clicked() {
                 self.xf.x.game.maximized = false;
             }
+            ui.label(egui::RichText::new("Esc stops the game").size(11.0).color(theme::BONE3));
         });
     }
 
@@ -133,13 +138,16 @@ impl Engine {
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {
-                    Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
-                    None => self.xf.x.game.tex = Some(ctx.load_texture("engine_game", image, egui::TextureOptions::LINEAR)),
+                    Some(texture) => texture.set(image, GAME_FILTER),
+                    None => self.xf.x.game.tex = Some(ctx.load_texture("engine_game", image, GAME_FILTER)),
                 }
             }
         }
         ctx.request_repaint_after(Duration::from_millis(16));
-        let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
+        let playing_mode: bool = self.xf.x.game.mode == 0;
+        let sense: egui::Sense = if playing_mode { egui::Sense::DRAG | egui::Sense::FOCUSABLE } else { egui::Sense::click_and_drag() };
+        let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(avail.size(), sense);
+        crate::tabs::keyboard_owner(response.id);
         painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
@@ -153,13 +161,16 @@ impl Engine {
         let k: f32 = scale / ppp;
         painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
-        if response.clicked() || response.drag_started() {
+        if response.clicked() || response.drag_started() || (response.hovered() && ctx.input(|input| input.pointer.any_pressed())) || !self.xf.x.game.focused_once {
             response.request_focus();
+            self.xf.x.game.focused_once = true;
+        }
+        if response.has_focus() {
+            ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }));
         }
         let mode: u8 = self.xf.x.game.mode;
         if mode == 0 {
             self.game_forward_input(&response, &to_view);
-            painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "Click the game to give it keyboard focus. Esc stops.", egui::FontId::proportional(11.0), theme::BONE3);
             return;
         }
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);

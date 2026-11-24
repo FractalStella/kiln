@@ -55,8 +55,9 @@ pub fn clean_name(name: &str) -> String {
 
 pub fn project_file(name: &str, template: &Template) -> String {
     let stretch: &str = if template.starter == Starter::TwoD { "window/stretch/mode=\"canvas_items\"\n" } else { "" };
+    let crisp: &str = if template.starter == Starter::TwoD { "\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n" } else { "" };
     format!(
-        "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}",
+        "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
         template.size.0, template.size.1
     )
 }
@@ -113,6 +114,8 @@ mod tests {
         dir
     }
 
+    #[test]
+    fn two_d_projects_keep_pixels_sharp() { let t = TEMPLATES.iter().find(|t| t.starter == Starter::TwoD).unwrap(); let f = project_file("X", t); assert!(f.contains("default_texture_filter=0") && f.contains("snap_2d_transforms_to_pixel=true")); let t3 = TEMPLATES.iter().find(|t| t.starter == Starter::ThreeD).unwrap(); assert!(!project_file("X", t3).contains("default_texture_filter")); }
     #[test]
     fn names_become_folder_safe() {
         assert_eq!(clean_name("  My  Project: part/1 "), "My Project part 1");
