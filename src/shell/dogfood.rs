@@ -91,6 +91,7 @@ impl Rig {
     }
     fn load(&mut self, id: &str, e: &E) { let i = self.idx(id); let g = self.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; let m: HashMap<String, Vec<u8>> = e.iter().cloned().collect(); self.app.tabs[i].load_entries(&m, &mut cx); }
     fn save(&mut self, id: &str) -> E { let i = self.idx(id); let g = self.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; self.app.tabs[i].save_entries(&mut cx) }
+    fn provided(&mut self, id: &str) -> usize { let i = self.idx(id); self.app.tabs[i].assets().len() }
     fn frames(&mut self, id: &str, n: usize) {
         let i = self.idx(id); let g = self.app.gpu.clone();
         for f in 0..n {
@@ -121,7 +122,7 @@ fn dogfood_keeper() {
 
     for (name, frames, ms) in [("keeper", vec![keeper(0), keeper(1)], 150u32), ("ember", vec![ember(0), ember(1)], 200), ("slag", vec![slag(0), slag(1)], 300), ("smith", vec![smith()], 100)] {
         r.load("pixel", &pixel_doc(&frames, ms)); r.frames("pixel", 2); let saved = r.save("pixel");
-        report.push(format!("pixel {name}: saved {} entries", saved.len()));
+        report.push(format!("pixel {name}: saved {} entries", saved.len())); assert!(r.provided("pixel") > 0, "pixel does not offer its sprite to the Library");
         doc(&root, "pixel", name, saved);
         for (f, i) in frames.iter().enumerate() { put(&root, &format!("assets/sprites/{name}_{f}.png"), &i.png()); }
     }
@@ -132,12 +133,12 @@ fn dogfood_keeper() {
     let pal: Vec<[u8; 4]> = vec![[255, 163, 0, 255]];
     let map = serde_json::json!({"w": 20, "h": 11, "sets": [{"name": "Forge", "w": 128, "h": 32, "tile": 32, "spacing": 0, "solid": [2, 3], "template": 0}], "layers": [{"name": "Ground", "visible": true, "opacity": 1.0, "cells": cells}], "palette": pal});
     r.load("tiles", &vec![("map.json".into(), serde_json::to_vec(&map).unwrap()), ("set/0.png".into(), t.png())]); r.frames("tiles", 2);
-    doc(&root, "tiles", "forge_room", r.save("tiles")); r.export("tiles", "godot", &root.join("assets/tiles"));
+    assert!(r.provided("tiles") > 0, "tiles does not offer its tileset to the Library"); doc(&root, "tiles", "forge_room", r.save("tiles")); r.export("tiles", "godot", &root.join("assets/tiles"));
 
     let snds = sounds(); let list: Vec<serde_json::Value> = snds.iter().enumerate().map(|(i, (n, tags, cat, s))| serde_json::json!({"id": i + 1, "name": n, "ext": "wav", "tags": tags.split(',').collect::<Vec<_>>(), "cat": cat, "rating": 4, "notes": "", "trim": [0.0, 0.0], "gain_db": 0.0, "fade": [0.0, 0.0], "normalise": false, "len": s.len() as f32 / 44100.0})).collect();
     let mut fe: E = vec![("sounds.json".into(), serde_json::to_vec(&serde_json::json!({"sounds": list, "next": snds.len() + 1})).unwrap())];
     for (i, (n, _, _, s)) in snds.iter().enumerate() { fe.push((format!("s/{}.wav", i + 1), wav(s))); put(&root, &format!("assets/audio/{}.wav", n.to_lowercase().replace(' ', "_")), &wav(s)); }
-    r.load("foley", &fe); r.frames("foley", 2); let fs = r.save("foley"); report.push(format!("foley: saved {} entries (expected {})", fs.len(), 1 + snds.len())); doc(&root, "foley", "keeper_sounds", fs);
+    r.load("foley", &fe); r.frames("foley", 2); assert_eq!(r.provided("foley"), snds.len(), "foley should offer every sound to the Library"); let fs = r.save("foley"); report.push(format!("foley: saved {} entries (expected {})", fs.len(), 1 + snds.len())); doc(&root, "foley", "keeper_sounds", fs);
 
     let mut fx = serde_json::to_value(particles::sample_effect()).unwrap(); fx["name"] = "FurnaceFire".into();
     r.load("particles", &vec![("effect.json".into(), serde_json::to_vec(&fx).unwrap())]); r.frames("particles", 2);
@@ -160,5 +161,58 @@ fn dogfood_keeper() {
     let ds = r.save("dialogue"); report.push(format!("dialogue: saved {} entries", ds.len())); doc(&root, "story", "smith_intro", ds);
     let files = addon::build_files(&d, "kiln_keeper", &|_| None); report.push(format!("dialogue addon: {} files", files.len())); addon::write_dir(&root, &files).unwrap();
 
+    std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
+}
+
+#[test] #[ignore]
+fn dogfood_ember() {
+    use crate::tabs::build::{glb, levelgen::{self, GenKind, GenOpts}, model::BuildScene, ops::{self, Place}, sel::Sel};
+    use crate::texgen::{defs, lab::{Family, Lab, LabTex}, ui::Vals};
+    use crate::tabs::engine::newgame;
+    let Ok(parent) = std::env::var("KILN_DOGFOOD3D") else { return }; let parent = PathBuf::from(parent); let mut r = rig(); let mut report: Vec<String> = vec![];
+    let root = parent.join("EmberRun"); let _ = std::fs::remove_dir_all(&root);
+    let t = newgame::TEMPLATES.iter().find(|t| t.id == "three_d").expect("3d template"); newgame::create(&parent, "EmberRun", t, false).unwrap();
+    tabs::fd::set_game_project(Some(root.clone()));
+
+    let lab = Lab::global(&r.app.gpu); let mut shared = tabs::Shared::default();
+    let mut tex = |key: &str, name: &str| { let i = defs::GENS.iter().position(|d| d.id == key).unwrap_or_else(|| panic!("no generator {key}")); let d = &defs::GENS[i]; let v = Vals::new(d.params, d.colors);
+        let t = LabTex::new(&lab.gpu, 256, 256); lab.render_gen(Family::Gen, i as u32, 3, &v.p, &v.c, &t); let px = t.read(&lab.gpu); (shared.add_texture(name, 256, 256, px.clone()), px) };
+    let (floor_tex, floor_px) = tex("cobble", "Stone floor"); let (wall_tex, wall_px) = tex("brick", "Brick wall");
+    report.push(format!("texture: generated cobble + brick ({} + {} bytes)", floor_px.len(), wall_px.len()));
+    put(&root, "assets/textures/cobble.png", &crate::project::png(256, 256, &floor_px, image::ExtendedColorType::Rgba8).unwrap());
+
+    let mut scene = BuildScene::default(); scene.name = "ember_arena".into(); let mut sel = Sel::default();
+    let mat_floor = scene.new_material("StoneFloor", Some(floor_tex)); let mat_wall = scene.new_material("BrickWall", Some(wall_tex));
+    let mat_gem = scene.new_material("EmberGem", None); { let m = scene.mat_mut(mat_gem).unwrap(); m.color = [1.0, 0.55, 0.1]; m.emissive = [1.0, 0.45, 0.05]; m.emissive_strength = 2.0; }
+    let mut o = GenOpts::default(); o.kind = GenKind::Maze; o.w = 15; o.h = 15; o.cell = 3.0; o.height = 3.0; o.wall = 0.3; o.ceiling = false; o.lights = false; o.spawn = false; o.seed = 7;
+    let plan = levelgen::make_plan(&o); let [floors, walls, _] = levelgen::plan_boxes(&plan, o.cell, o.height, o.wall, false);
+    let span = |m: &glam::Mat4| { let c = m.w_axis.truncate(); let h = glam::Vec3::new(m.x_axis.x, m.y_axis.y, m.z_axis.z) * 0.5; (c - h, c + h) };
+    for m in &floors { let (a, b) = span(m); ops::add_block(&mut scene, &mut sel, a, b, false, Some(mat_floor), 0.0, false); }
+    for m in &walls { let (a, b) = span(m); ops::add_block(&mut scene, &mut sel, a, b, false, Some(mat_wall), 0.0, false); }
+    report.push(format!("level: maze {}x{} -> {} floor runs, {} wall runs", plan.w, plan.h, floors.len(), walls.len()));
+    let open: Vec<(usize, usize)> = (0..plan.h).flat_map(|z| (0..plan.w).map(move |x| (x, z))).filter(|(x, z)| plan.f[*z][*x]).collect();
+    let at = |(x, z): (usize, usize)| (-(plan.w as f32) * o.cell * 0.5 + (x as f32 + 0.5) * o.cell, -(plan.h as f32) * o.cell * 0.5 + (z as f32 + 0.5) * o.cell);
+    let start = open[0]; let (sx, sz) = at(start);
+    ops::add_entity(&mut scene, &mut sel, "spawn", &Place { x: sx, y: 0.0, z: sz, rot_y: 0.0, snap: false });
+    ops::add_entity(&mut scene, &mut sel, "dir", &Place { x: 0.0, y: 8.0, z: 0.0, rot_y: 0.6, snap: false });
+    for k in 0..8 { let cell = open[(k + 1) * open.len() / 9]; let (gx, gz) = at(cell);
+        if let Some(id) = ops::add_primitive(&mut scene, &mut sel, &mut shared, "sphere", &Place { x: gx, y: 0.7, z: gz, rot_y: 0.0, snap: false }, Some(mat_gem)) { let ob = scene.obj_mut(id).unwrap(); ob.name = format!("Gem{k}"); ob.scl = [0.45; 3]; } }
+    scene.reindex(); scene.touch();
+    let files = glb::godot_bundle(&scene, &shared, "res://assets/arena").unwrap(); report.push(format!("model/level export: {} files ({})", files.len(), files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>().join(", ")));
+    for (n, b) in &files { put(&root, &format!("assets/arena/{n}"), b); }
+    for (name, frames, ms) in [("gem", vec![ember(0), ember(1)], 200u32)] { r.load("pixel", &pixel_doc(&frames, ms)); r.frames("pixel", 1); doc(&root, "pixel", name, r.save("pixel")); }
+    let snds = sounds(); for (n, _, _, s) in &snds { put(&root, &format!("assets/audio/{}.wav", n.to_lowercase().replace(' ', "_")), &wav(s)); }
+    r.load("foley", &{ let list: Vec<serde_json::Value> = snds.iter().enumerate().map(|(i, (n, tags, cat, s))| serde_json::json!({"id": i + 1, "name": n, "ext": "wav", "tags": tags.split(',').collect::<Vec<_>>(), "cat": cat, "rating": 4, "notes": "", "trim": [0.0, 0.0], "gain_db": 0.0, "fade": [0.0, 0.0], "normalise": false, "len": s.len() as f32 / 44100.0})).collect();
+        let mut e: E = vec![("sounds.json".into(), serde_json::to_vec(&serde_json::json!({"sounds": list, "next": snds.len() + 1})).unwrap())]; for (i, (_, _, _, s)) in snds.iter().enumerate() { e.push((format!("s/{}.wav", i + 1), wav(s))); } e }); doc(&root, "foley", "ember_sounds", r.save("foley"));
+
+    let mut d = Dialogue::default(); let nar = Character::new("Warden", "#ffa300"); let nid = nar.id.clone(); d.characters.push(nar); let mut g = Graph::new("intro");
+    let mut l1 = Node::new(Ty::Line, 260.0, 60.0); l1.speaker = nid.clone(); l1.text = "The maze woke up. Collect every ember gem before the slag finds you.".into();
+    let mut l2 = Node::new(Ty::Line, 480.0, 60.0); l2.speaker = nid.clone(); l2.text = "Move with WASD. Walls are solid, gems are not.".into(); let end = Node::new(Ty::End, 700.0, 60.0);
+    l1.next = l2.id.clone(); l2.next = end.id.clone(); let st = g.start.clone(); if let Some(s) = g.node_mut(&st) { s.next = l1.id.clone(); } g.nodes.extend([l1, l2, end]); d.graphs.push(g);
+    addon::write_dir(&root, &addon::build_files(&d, "ember_run", &|_| None)).unwrap();
+    doc(&root, "story", "intro", vec![("doc.json".into(), serde_json::to_vec(&serde_json::json!({"dialogue": d, "images": [], "next_img": 0, "gid": "", "charid": ""})).unwrap())]);
+
+    put(&root, "scripts/main.gd", include_bytes!("../../tests/dogfood/ember_main.gd"));
+    put(&root, "scenes/main.tscn", b"[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n");
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }

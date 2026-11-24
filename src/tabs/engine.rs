@@ -43,7 +43,7 @@ mod dope_sheet;
 mod poly_edit;
 mod state_editor;
 mod help;
-mod newgame;
+pub(crate) mod newgame;
 mod start;
 mod scripts;
 mod assets;

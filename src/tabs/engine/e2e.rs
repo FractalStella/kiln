@@ -169,3 +169,21 @@ fn e2e_engine_plays_twice_and_restarts() {
     }
     click(&mut h, "Restart"); until(&mut h, 90, "host ready after Restart", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
 }
+
+#[test] #[ignore]
+fn e2e_dogfood_games_open_play_without_errors() {
+    if !need_engine() { return; }
+    let games = std::env::var("KILN_GAMES").unwrap_or_else(|_| format!("{h}/Projects/KilnKeeper:{h}/Projects/EmberRun", h = std::env::var("HOME").unwrap_or_default()));
+    for g in games.split(':').map(PathBuf::from).filter(|p| p.join("project.godot").is_file()) {
+        let mut h = app();
+        h.state_mut().eng.open_game(g.clone()); h.run_steps(3);
+        until(&mut h, 120, &format!("{} host ready", g.display()), |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+        station(&mut h, STAGE); click(&mut h, "Play");
+        until(&mut h, 30, &format!("{} playing", g.display()), |h| h.state().eng.playing);
+        until(&mut h, 30, &format!("{} first frame", g.display()), |h| h.state().eng.xf.x.game.tex.is_some());
+        wait_frames(&mut h, 4);
+        let bad: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("ERROR") || s.contains("SCRIPT ERROR") || s.contains("Parse Error")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+        assert!(bad.is_empty(), "{} printed engine errors:\n{}", g.display(), bad.join("\n"));
+        click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    }
+}

@@ -3,7 +3,7 @@ use egui::{pos2, vec2, Color32, Key, PointerButton, Rect};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex, OnceLock, RwLock}, time::Instant};
 
-pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; pub mod modifiers; mod modpanel; mod level; mod levelgen; mod texlevel; mod play; mod checker; mod cliptool; mod shapes; mod terrain; pub mod entities; pub mod sprite; mod panels; mod viewport; mod scenario; mod mpaint; pub mod sculptmesh; mod brush;
+pub mod csg; pub mod meshtools; mod tools; mod uv_editor; pub mod multisel; pub mod emesh; pub mod model; pub mod bvh; pub mod camera; pub mod sel; pub mod helpers; pub mod render; pub mod picker; pub mod gizmo; pub mod foliage; pub mod ops; pub mod glb; pub mod import; pub mod bevel; pub mod atlas; pub mod modelpaint; pub mod modifiers; mod modpanel; mod level; pub(crate) mod levelgen; mod texlevel; mod play; mod checker; mod cliptool; mod shapes; mod terrain; pub mod entities; pub mod sprite; mod panels; mod viewport; mod scenario; mod mpaint; pub mod sculptmesh; mod brush;
 use camera::*; use helpers::*; use model::*; use sel::*;
 
 static SCENE: OnceLock<Arc<RwLock<BuildScene>>> = OnceLock::new();

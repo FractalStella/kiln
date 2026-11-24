@@ -391,6 +391,10 @@ impl Tiles {
     }
 }
 impl Tab for Tiles {
+    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+        self.map.sets.iter().enumerate().filter_map(|(i, set)| { let sheet = self.sheets.get(i)?; let png = sheet.png.clone(); if png.is_empty() { return None; } let file = format!("{}.png", crate::tabs::library::export::slug(&set.name));
+            Some(crate::tabs::library::Provided { source: "tiles".into(), kind: crate::tabs::library::AssetKind::Tex, name: format!("Tileset {}", set.name), detail: format!("{}x{} tiles of {} px", set.cols(), set.rows(), set.tile), files: std::sync::Arc::new(move || vec![(file.clone(), png.to_vec())]) }) }).collect()
+    }
     fn id(&self) -> &'static str { "tiles" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let cols: [[u8; 3]; 8] = [[86, 150, 70], [78, 140, 64], [150, 110, 70], [128, 128, 132], [60, 120, 190], [214, 190, 130], [86, 150, 70], [110, 110, 116]];
