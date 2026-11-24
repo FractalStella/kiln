@@ -241,3 +241,17 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
     r.load("pixel", &pixel_doc(&[slag(0), slag(1)], 150)); r.frames("pixel", 2); r.app.publish_assets(); let second = sheet();
     assert_ne!(first, second, "the Library still offers the old sprite after it was edited (same name, same frame count)");
 }
+
+#[test] #[ignore]
+fn dogfood_animated_texture_shader_compiles_in_the_engine() {
+    use crate::tabs::library::{export::{self, ExportOpts, Plan}, items};
+    use crate::texgen::anim::{build_quick, QuickOpts};
+    let Ok(dir) = std::env::var("KILN_DOGFOOD_SHADERS") else { return }; let dir = PathBuf::from(dir); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+    let r = rig(); let mut s = tabs::Shared::default(); let a = s.add_texture("Lava", 8, 8, vec![200; 256]);
+    let mut anims = HashMap::new(); let mut ids = HashMap::new();
+    for kind in ["scroll", "pulse", "flicker", "wave"] { if let Some(g) = build_quick(&QuickOpts { kind: kind.into(), ..Default::default() }) { if kind == "scroll" { anims.insert(a, Arc::new(g)); ids.insert(a, kind.to_string()); } } }
+    let scene = crate::tabs::build::model::BuildScene::default(); let list = items::build_items(&s, &scene, &ids, &[], &[]);
+    let mut plan = Plan::new(&s, &scene, &anims, ExportOpts::shader_only()); for it in &list { plan.add_item(it, &[]); }
+    let progress = std::sync::atomic::AtomicUsize::new(0); let rep = export::run(&plan, &dir, &r.app.gpu, &progress); println!("exported {} files, errors {:?}", rep.files, rep.errors);
+    for f in walk_files(&dir) { println!("  {f}"); }
+}
