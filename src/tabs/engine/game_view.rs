@@ -44,6 +44,8 @@ pub struct Game {
     pub tex: Option<egui::TextureHandle>,
     pub frame: (usize, usize),
     pub want: (u32, u32),
+    pub native: (u32, u32),
+    pub native_at: Instant,
     pub want_since: Instant,
     pub blank_since: Option<Instant>,
     pub sent: (u32, u32),
@@ -62,7 +64,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -139,12 +141,13 @@ impl Engine {
         let ctx: egui::Context = ui.ctx().clone();
         let ppp: f32 = ctx.pixels_per_point();
         let avail: Rect = ui.available_rect_before_wrap();
-        let want: (u32, u32) = fit_size(self.xf.x.game.aspect, (avail.width() * ppp, avail.height() * ppp));
-        if want != self.xf.x.game.want {
-            self.xf.x.game.want = want;
-            self.xf.x.game.want_since = Instant::now();
+        if self.xf.x.game.native_at.elapsed().as_secs() >= 2 || self.xf.x.game.native.0 == 0 {
+            self.xf.x.game.native_at = Instant::now();
+            if let Some(project) = self.project() { self.xf.x.game.native = native_game_size(&project); }
         }
-        if want != self.xf.x.game.sent && self.xf.x.game.want_since.elapsed().as_millis() > 250 {
+        let want: (u32, u32) = self.xf.x.game.native;
+        self.xf.x.game.want = want;
+        if want != self.xf.x.game.sent && want.0 > 0 {
             self.xf.x.game.sent = want;
             self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
         }
@@ -192,7 +195,7 @@ impl Engine {
         let mode: u8 = self.xf.x.game.mode;
         if mode == 0 {
             let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
-            let margin: (f32, f32) = (((sent.0 as f32 - frame.0 as f32) * 0.5).max(0.0), ((sent.1 as f32 - frame.1 as f32) * 0.5).max(0.0));
+            let margin: (f32, f32) = (0.0, 0.0); let _ = (sent, frame);
             self.game_forward_input(&response, image, &to_view, margin);
             return;
         }
@@ -544,5 +547,29 @@ mod tests {
     fn sizes_are_clamped_for_the_frame_buffer() {
         assert_eq!(fit_size(0, (10.0, 10.0)), (64, 64));
         assert_eq!(fit_size(0, (9000.0, 9000.0)), (4096, 2304));
+    }
+}
+
+pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
+    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let read = |key: &str| -> Option<u32> { text.lines().find_map(|line| line.trim().strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).and_then(|value| value.trim().parse::<u32>().ok())) };
+    let width: u32 = read("window/size/window_width_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_width")).unwrap_or(1152);
+    let height: u32 = read("window/size/window_height_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_height")).unwrap_or(648);
+    (width.clamp(64, 3840), height.clamp(64, 2160))
+}
+
+#[cfg(test)]
+mod native_size_tests {
+    use super::*;
+
+    #[test]
+    fn the_game_runs_at_the_size_the_project_asks_for() {
+        let dir = std::env::temp_dir().join(format!("kiln-native-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(native_game_size(&dir), (1152, 648));
+        std::fs::write(dir.join("project.godot"), "[display]\n\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\nwindow/size/window_width_override=1280\nwindow/size/window_height_override=720\n").unwrap();
+        assert_eq!(native_game_size(&dir), (1280, 720));
+        std::fs::write(dir.join("project.godot"), "[display]\n\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\n").unwrap();
+        assert_eq!(native_game_size(&dir), (320, 180));
     }
 }

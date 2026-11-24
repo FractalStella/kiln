@@ -285,7 +285,10 @@ static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 		String cap = tree->get("capture");
 		if (dual && cap == "root") {
 			Viewport *edit = Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath("KilnView")));
-			capture(p_shm, edit);
+			static int edit_tick = 0;
+			if ((edit_tick++ % 4) == 0) {
+				capture(p_shm, edit);
+			}
 			capture(p_shm2, tree->get_root(), 1);
 			return;
 		}

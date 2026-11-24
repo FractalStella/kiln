@@ -14,6 +14,7 @@ var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz":
 var xold = null
 var xnode = null
 var size := Vector2i(1280, 720)
+var game_px := Vector2i(0, 0)
 var show_grid: bool = true
 var show_gizmos: bool = true
 var ortho: bool = false
@@ -1371,7 +1372,7 @@ func _api_play(a):
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]) + ". Open the Output tab for the error (a script in this scene may have a mistake).")
 	_reload_autoloads()
-	root.size = size
+	root.size = game_px if (dual and game_px.x > 0) else size
 	var inst: Node = ps.instantiate()
 	root.add_child(inst)
 	current_scene = inst
@@ -2073,8 +2074,9 @@ func _api_dual(a):
 	return _ok({"dual": dual})
 
 func _api_game_size(a):
+	game_px = Vector2i(maxi(int(a[0]), 64), maxi(int(a[1]), 64))
 	if playing:
-		root.size = Vector2i(maxi(int(a[0]), 64), maxi(int(a[1]), 64))
+		root.size = game_px
 	return _ok()
 
 func _entry_label(e: Dictionary) -> String:
