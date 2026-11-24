@@ -72,6 +72,30 @@ impl Engine {
         Ok((gd, map))
     }
 
+    pub(super) fn check_scripts(&mut self) -> bool {
+        let (Some(root), Some(bin)) = (self.project(), self.bin.clone()) else { return true };
+        let since: std::time::SystemTime = self.xf.x.scripts_checked;
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+        let mut files = vec![]; walk(&root, &mut files);
+        files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
+        files.truncate(12);
+        let mut lines: Vec<String> = vec![];
+        for file in &files {
+            let text = self.open_files.iter().find(|f| &f.path == file).map(|f| f.text.clone());
+            if let Some(t) = text { let _ = std::fs::write(file, t); }
+            let rel = format!("res://{}", file.strip_prefix(&root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
+            let Ok(out) = std::process::Command::new(&bin).args(["--headless", "--path"]).arg(&root).args(["--check-only", "--script", &rel]).output() else { continue };
+            let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+            let mut keep = false;
+            for l in text.lines() { if l.starts_with("SCRIPT ERROR") || l.starts_with("ERROR: Failed to load script") { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
+        }
+        if lines.is_empty() { self.xf.x.scripts_checked = std::time::SystemTime::now(); return true; }
+        if let Some(h) = &self.host { if let Ok(mut log) = h.log.lock() { log.extend(lines.iter().cloned()); } }
+        notify(Level::Error, lines.first().cloned().unwrap_or_else(|| "A script has an error".into()));
+        self.bottom = Bottom::Output; self.show_bottom = true;
+        false
+    }
+
     pub(super) fn compile_all(&mut self) -> bool {
         let Some(root) = self.project() else { return true }; let mut ok = true;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "kn") { out.push(p); } } }

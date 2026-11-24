@@ -216,7 +216,7 @@ fn e2e_script_output_reaches_the_engine_log_and_compile_errors_are_reported() {
     std::fs::write(proj.join("hello.gd"), "extends Node2D\nfunc _ready(:\n\tprint(\n").unwrap();
     println!("LOG BEFORE 2nd PLAY: {:?}", h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.clone()).unwrap_or_default())); click(&mut h, "Play"); let t0 = Instant::now(); while t0.elapsed() < Duration::from_secs(15) && h.state().eng.playing && !h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().rev().take(20).any(|s| s.contains("rror")))) { h.run_steps(2); std::thread::sleep(Duration::from_millis(100)); }
     let reported = h.state().eng.playing == false || h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("rror"))));
-    assert!(reported, "a script with a syntax error was started silently: no error shown and the game kept running; playing={} status={:?} log tail={:?}", h.state().eng.playing, h.state().eng.status, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default()));
+    assert!(reported, "a script with a syntax error was started silently: no error shown and the game kept running; playing={} status={:?} log tail={:?}", h.state().eng.playing, h.state().eng.status, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(30).cloned().collect::<Vec<_>>()).unwrap_or_default()));
 }
 
 #[test] #[ignore]

@@ -229,7 +229,8 @@ impl Engine {
         self.game_host = None;
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let native: (u32, u32) = game_view::native_game_size(&project); let want: (u32, u32) = if self.xf.x.game.want.0 > 0 { self.xf.x.game.want } else { native };
-        let port: Option<u16> = self.dbg.as_ref().map(|d| d.port);
+        let wants_debugger: bool = self.breakpoints.values().any(|set| !set.is_empty()) || run_debug::opts().break_on_errors;
+        let port: Option<u16> = if wants_debugger { self.dbg.as_ref().map(|d| d.port) } else { None };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
             Ok(h) => { self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
@@ -239,6 +240,7 @@ impl Engine {
 
     fn play(&mut self, path: Option<String>) {
         if !self.compile_all() { return; }
+        if !self.check_scripts() { return; }
         if inproc() && self.xf.x.game.host_used && self.host.is_some() { self.pending_play = Some(path); self.xf.x.game.host_used = false; notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…"); self.crash = Crash::default(); self.stop(); return; }
         self.xf.x.game.host_used = true;
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
@@ -281,6 +283,8 @@ impl Engine {
         if connected && !self.dbg_connected { self.dbg_connected = true; self.sync_breakpoints(); }
         if !connected { self.dbg_connected = false; }
         for m in msgs { match m.name.as_str() {
+            "error" if self.game_host.is_some() => { let d = &m.data; let t = |i: usize| d.get(i).map(|x| x.text()).unwrap_or_default(); let warn = d.get(9).is_some_and(|x| x.int() != 0); let msg = if t(8).is_empty() { t(7) } else { t(8) }; let line = d.get(6).map(|x| x.int()).unwrap_or(0);
+                if let Some(h) = &self.host { if let Ok(mut l) = h.log.lock() { l.push(format!("{}: {}", if warn { "WARNING" } else { "SCRIPT ERROR" }, msg)); l.push(format!("          at: {} ({}:{})", t(5), t(4), line)); } } }
             "debug_enter" => { if !run_debug::opts().break_on_errors && run_debug::is_error_stop(&m.data.get(1).map(|x| x.text()).unwrap_or_default()) { if let Some(d) = &self.dbg { d.send("continue", vec![]); } continue; } self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), can_continue: m.data.first().map(|x| x.int() != 0).unwrap_or(true), ..Default::default() }); if let Some(d) = &self.dbg { d.send("get_stack_dump", vec![]); } }
             "stack_dump" => { let n = m.data.first().map(|x| x.int()).unwrap_or(0) as usize; let mut frames = vec![]; for i in 0..n / 3 { if m.data.len() > 3 + i * 3 { frames.push((m.data[1 + i * 3].text(), m.data[2 + i * 3].int(), m.data[3 + i * 3].text())); } }
                 let foreign = frames.first().is_some_and(|f| !f.0.starts_with("res://")); if foreign || frames.is_empty() { if let Some(d) = &self.dbg { d.send("continue", vec![]); } self.paused = None; continue; }

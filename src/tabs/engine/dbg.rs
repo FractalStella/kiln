@@ -68,7 +68,7 @@ pub struct Dbg { pub port: u16, pub rx: mpsc::Receiver<Msg>, stream: Arc<Mutex<O
 impl Dbg {
     pub fn listen(ctx: Option<eframe::egui::Context>) -> Option<Dbg> {
         let l = TcpListener::bind("127.0.0.1:0").ok()?; let port = l.local_addr().ok()?.port(); let (tx, rx) = mpsc::channel(); let stream: Arc<Mutex<Option<TcpStream>>> = Arc::default(); let connected = Arc::new(Mutex::new(false)); let (s2, c2) = (stream.clone(), connected.clone());
-        std::thread::spawn(move || {
+        std::thread::spawn(move || { loop {
             let Ok((mut conn, _)) = l.accept() else { return }; let _ = conn.set_nodelay(true);
             if let Ok(w) = conn.try_clone() { if let Ok(mut g) = s2.lock() { *g = Some(w); } } if let Ok(mut c) = c2.lock() { *c = true; }
             if let Some(c) = &ctx { c.request_repaint(); }
@@ -79,7 +79,8 @@ impl Dbg {
                 if let Some(c) = &ctx { c.request_repaint(); }
             }
             if let Ok(mut c) = c2.lock() { *c = false; }
-        });
+            if let Ok(mut g) = s2.lock() { *g = None; }
+        } });
         Some(Dbg { port, rx, stream, connected })
     }
     pub fn is_connected(&self) -> bool { self.connected.lock().map(|c| *c).unwrap_or(false) }
