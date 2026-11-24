@@ -37,6 +37,13 @@ func _initialize():
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	view.use_taa = false
+	view.use_debanding = false
+	view.mesh_lod_threshold = 3.0
+	view.positional_shadow_atlas_size = 1024
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
 	_strip_autoloads()
 	RenderingServer.set_debug_generate_wireframes(true)

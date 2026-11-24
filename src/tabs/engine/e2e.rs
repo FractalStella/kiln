@@ -764,3 +764,23 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     println!("USABILITY ({}):\n{}", report.len(), report.join("\n"));
     assert!(report.is_empty(), "{} usability violations", report.len());
 }
+
+#[test] #[ignore]
+fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "Parity");
+    std::fs::write(proj.join("auto.gd"), "extends Node\nfunc _ready():\n\tprint(\"PARITY autoload ready\")\n").unwrap();
+    std::fs::write(proj.join("hello.gd"), "extends Node2D\nfunc _enter_tree():\n\tprint(\"PARITY main enter\")\nfunc _ready():\n\tprint(\"PARITY main ready\")\n\tprint(\"PARITY autoload present \", get_node_or_null(\"/root/Auto\") != null)\n\tprint(\"PARITY edit scene visible to groups \", get_tree().get_nodes_in_group(\"parity_group\").size())\nfunc _process(_d):\n\tprint(\"PARITY first frame\")\n\tget_tree().quit()\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://hello.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\" groups=[\"parity_group\"]]\nscript = ExtResource(\"1\")\n").unwrap();
+    let cfg = std::fs::read_to_string(proj.join("project.godot")).unwrap(); std::fs::write(proj.join("project.godot"), format!("{cfg}\n[autoload]\n\nAuto=\"*res://auto.gd\"\n")).unwrap();
+    let bin = bin_path().expect("engine binary");
+    let out = std::process::Command::new(&bin).args(["--headless", "--path"]).arg(&proj).args(["--quit-after", "60"]).output().expect("plain run");
+    let plain: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.starts_with("PARITY")).map(String::from).collect();
+    assert!(plain.len() >= 4, "the plain Godot run printed {plain:?}");
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    if let Some(host) = h.state().eng.host.as_ref() { if let Ok(mut l) = host.log.lock() { l.clear(); } }
+    click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing || h.state().eng.game_host.is_some());
+    until(&mut h, 40, "game finished by itself", |h| !h.state().eng.playing);
+    let kiln: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.starts_with("PARITY")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert_eq!(kiln, plain, "Kiln and plain Godot must run the same game the same way");
+}

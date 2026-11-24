@@ -96,7 +96,7 @@ static std::string run_api(const std::string &p_payload) {
 
 static void kiln_deliver(Viewport *vp, const Ref<InputEvent> &p_event) {
 	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
-	if (tree && String(tree->get("capture")) == "root") {
+	if (g_game || (tree && String(tree->get("capture")) == "root")) {
 		Input::get_singleton()->parse_input_event(p_event);
 	} else {
 		vp->push_input(p_event);
