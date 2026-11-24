@@ -789,11 +789,15 @@ fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
 fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     if !need_engine() { return; }
     let mut h = app();
+    if let Ok(sz) = std::env::var("KILN_ORBIT_PRESIZE") { if let Some((w, hh)) = sz.split_once('x') { h.set_size(egui::vec2(w.parse().unwrap_or(1600.0), hh.parse().unwrap_or(900.0))); h.run_steps(2); } }
     if let Ok(existing) = std::env::var("KILN_ORBIT_PROJECT") { h.state_mut().eng.open_game(PathBuf::from(existing)); h.run_steps(3); until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); } else { new_game(&mut h, "3D project", "Orbit"); }
     station(&mut h, STAGE); wait_frames(&mut h, 3);
-    let start = Instant::now(); let mut frames_seen = 0u32; let mut last_seq = h.state().eng.fps.1;
-    for step in 0..120 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); let now_seq = h.state().eng.fps.1; if now_seq != last_seq { frames_seen += now_seq.wrapping_sub(last_seq).min(4); last_seq = now_seq; } }
-    let secs = start.elapsed().as_secs_f32(); let fps = frames_seen as f32 / secs;
+    if h.state().eng.scene.is_none() { let proj = h.state().eng.project().unwrap(); let mut found: Option<String> = None; for (p, _, d) in &h.state().eng.files { if !*d && p.extension().is_some_and(|e| e == "tscn") && !p.to_string_lossy().contains("addons") { found = Some(res_path(&proj, p)); break; } } if let Some(f) = found { println!("opening {f}"); h.state_mut().eng.run(Act::OpenScene(f)); wait_frames(&mut h, 4); } }
+    if let Ok(sz) = std::env::var("KILN_ORBIT_SIZE") { until(&mut h, 30, "first scene picture", |h| h.state().eng.tex.is_some()); let before = h.state().eng.frame_size; if let Some((w, hh)) = sz.split_once('x') { h.set_size(egui::vec2(w.parse().unwrap_or(1600.0), hh.parse().unwrap_or(900.0))); } wait_frames(&mut h, 3); println!("RESIZE frame {:?} -> {:?}", before, h.state().eng.frame_size); }
+    let start = Instant::now(); let mut samples: Vec<u32> = vec![];
+    for step in 0..300 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); if step >= 100 && step % 10 == 0 { samples.push(h.state().eng.fps.2 as u32); } }
+    let secs = start.elapsed().as_secs_f32(); samples.sort(); let fps = samples.get(samples.len() / 2).copied().unwrap_or(0) as f32;
     println!("SCENE VIEW while orbiting: {fps:.1} fps over {secs:.1}s, camera latency {:.0} ms", h.state().eng.xf.x.latency_ms);
+    if true { println!("DIAG scene={:?} tex={} frame={:?} log={:?}", h.state().eng.scene.as_ref().map(|s| s.path.clone()), h.state().eng.tex.is_some(), h.state().eng.frame_size, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default())); }
     assert!(fps >= 20.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
 }
