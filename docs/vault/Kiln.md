@@ -9,6 +9,7 @@ Keep notes short and current: when you change a module, update its note in the s
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
 - [[Instructions]] — current work plan for the Stage (W0 to W8) · [[EngineAudit]] — why it reads as Godot, Unity/Godot parity list
+- [[Dogfood]] — two sample games, 38-row hiccup report, how the E2E suite works (`tools/e2e.sh`) · [[ClunkAudit]] — speed and feel audit with status · [[Redesign]] — planned two-shell redesign (owner's call) · `docs/ENGINE_GUIDE.md` — making a game, step by step
 - [[Gaps]] — EVERYTHING not done yet (full-coverage tracker): update it whenever something is skipped or finished
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
