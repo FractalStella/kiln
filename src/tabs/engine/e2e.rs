@@ -485,3 +485,15 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     click(&mut h, "Story"); assert!(h.state().eng.xf.station == forge::Station::Systems, "without the Content package Story leads to Packages");
     click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 0);
 }
+
+#[test] #[ignore]
+fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "Drawer"); station(&mut h, STAGE); wait_frames(&mut h, 2);
+    assert!(!has(&h, "Content drawer"), "the drawer should start closed");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Space); h.run_steps(4);
+    assert!(has(&h, "Content drawer") && has(&h, "Close drawer"), "Ctrl+Space did not open the content drawer; visible: {:?}", labels(&h));
+    click(&mut h, "Close drawer"); h.run_steps(2); assert!(!has(&h, "Content drawer"), "the close button left the drawer open");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Space); h.run_steps(4); assert!(has(&h, "Content drawer"));
+    h.key_press(egui::Key::Escape); h.run_steps(3); assert!(!has(&h, "Content drawer"), "Esc did not close the drawer");
+}

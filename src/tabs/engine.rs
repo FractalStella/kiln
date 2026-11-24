@@ -37,6 +37,7 @@ mod welcome;
 mod refs;
 mod settings;
 mod docking;
+mod drawer;
 mod stage_prefs;
 mod game_view;
 mod dope_sheet;
@@ -373,6 +374,7 @@ impl Tab for Engine {
         self.settings_window(&ctx);
         self.help_window(&ctx);
         self.game_window(&ctx, &mut acts);
+        self.content_drawer(&ctx, &mut acts);
         for a in acts { self.run(a); }
         self.sync_stage();
         self.housekeeping(&ctx);
@@ -412,7 +414,7 @@ impl Engine {
         if self.playing { let (pause_key, step_key) = (self.xf.x.settings.key("pause"), self.xf.x.settings.key("step")); if ctx.input(|i| i.key_pressed(pause_key)) { self.toggle_pause(); } if ctx.input(|i| i.key_pressed(step_key)) { self.step_game(); } }
         if ctx.input(|i| i.key_pressed(egui::Key::Comma) && i.modifiers.command) { self.xf.x.settings_open = true; }
         if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.shift && !i.modifiers.command) { self.xf.maximized = !self.xf.maximized; }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; }
+        if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { if self.xf.station == forge::Station::Stage && !self.playing { self.xf.x.drawer = !self.xf.x.drawer; self.xf.x.drawer_dragged = false; } else { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; } }
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
         if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }

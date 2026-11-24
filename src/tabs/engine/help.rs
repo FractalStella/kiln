@@ -44,7 +44,7 @@ impl Engine {
                             ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::BONE2));
                             ui.end_row();
                         }
-                        for (label, keys) in [("New scene", "Ctrl+N"), ("Library", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, Esc")] {
+                        for (label, keys) in [("New scene", "Ctrl+N"), ("Content drawer (Library over the view)", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, Esc")] {
                             ui.label(label);
                             ui.label(RichText::new(keys).monospace().color(theme::BONE2));
                             ui.end_row();
