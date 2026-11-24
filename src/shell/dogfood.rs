@@ -278,11 +278,13 @@ fn dogfood_planning_modules() {
     for (n, t) in [("design.md", design), ("items.csv", items), ("tasks.csv", tasks), ("pitch.md", pitch), ("lore.md", design)] { std::fs::write(tmp.join(n), t).unwrap(); }
     for tab in ["scribe", "database", "notes", "board", "mind", "present"] {
         let i = r.idx(tab); let g = r.app.gpu.clone(); let mut accepted: Vec<&str> = vec![];
-        for f in ["design.md", "items.csv", "tasks.csv", "pitch.md"] {
+        let want: &[&str] = match tab { "scribe" | "mind" => &["design.md"], "database" => &["items.csv"], "notes" => &["lore.md"], "board" => &["tasks.csv"], _ => &["pitch.md"] };
+        for f in want.iter().copied() {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             if r.app.tabs[i].open_path_active(&tmp.join(f), &mut cx) { accepted.push(f); r.frames(tab, 2); break; }
         }
         let saved = r.save(tab); report.push(format!("{tab}: accepted {:?}, saved {} entries", accepted, saved.len()));
+        assert!(!accepted.is_empty() && !saved.is_empty(), "{tab} did not import {want:?} (accepted {accepted:?}, saved {} entries)", saved.len());
         if !saved.is_empty() { let m = match tab { "database" => "database", "present" => "present", "scribe" => "scribe", other => other }; doc(&root, m, &format!("keeper_{tab}"), saved); }
     }
     for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "animate", "pose", "rig2d", "world", "model"] {

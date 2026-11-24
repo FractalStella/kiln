@@ -16,6 +16,17 @@ pub struct Present {
     play: bool, step: u32, t0: f64, prev: Option<usize>, notes: bool,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Present::fresh()) }
+impl Present {
+    /// One slide per heading: a first `#` makes the title slide, a heading with bullets a content slide, a lone heading a section slide.
+    fn import_markdown(&mut self, text: &str) -> bool {
+        let mut chunks: Vec<Vec<&str>> = vec![]; for line in text.lines() { if line.trim_start().starts_with('#') { chunks.push(vec![line]); } else if let Some(c) = chunks.last_mut() { c.push(line); } }
+        if chunks.is_empty() { return false; }
+        let mut deck = Deck::default(); deck.slides.clear();
+        for (i, c) in chunks.iter().enumerate() { let body = c.iter().skip(1).filter(|l| !l.trim().is_empty()).count(); let layout: u8 = if i == 0 { 0 } else if body == 0 { 2 } else { 1 };
+            let src = c.join("\n"); let objs = from_markdown(&src, layout, &mut deck.next_id); deck.slides.push(Slide { objs, ..Default::default() }); }
+        self.deck = deck; self.cur = 0; self.sel.clear(); true
+    }
+}
 
 fn c32(c: [u8; 4]) -> Color32 { Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]) }
 fn fit(r: Rect) -> Rect { let w = r.width().min(r.height() * SW / SH); Rect::from_center_size(r.center(), vec2(w, w * SH / SW)) }
@@ -360,6 +371,10 @@ impl Present {
 }
 
 impl Tab for Present {
+    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
+        let Ok(text) = std::fs::read_to_string(p) else { return false }; self.import_markdown(&text)
+    }
     fn id(&self) -> &'static str { "present" }
     fn title(&self) -> &'static str { "PRESENT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

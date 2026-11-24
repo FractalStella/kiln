@@ -303,6 +303,11 @@ impl Mind {
 }
 
 impl Tab for Mind {
+    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
+        let Ok(text) = std::fs::read_to_string(p) else { return false }; let outline = crate::tabs::office::md::md_to_outline(&text); if outline.trim().is_empty() { return false; }
+        let at = self.centre(); self.sel = self.doc.import_outline(&outline, at); true
+    }
     fn id(&self) -> &'static str { "mind" }
     fn title(&self) -> &'static str { "MIND" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {

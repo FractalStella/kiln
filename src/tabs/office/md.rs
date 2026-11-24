@@ -91,3 +91,25 @@ mod tests {
         assert_eq!(esc("<a&b>"), "&lt;a&amp;b&gt;");
     }
 }
+
+/// Markdown headings and bullets as an indented `- ` outline (headings are levels, bullets sit under their heading, plain lines are leaves).
+pub fn md_to_outline(text: &str) -> String {
+    let (mut out, mut level) = (String::new(), 0usize);
+    for line in text.lines() {
+        let t = line.trim_end(); let tt = t.trim_start(); if tt.is_empty() { continue; }
+        if let Some(h) = tt.strip_prefix('#') { let n = 1 + h.chars().take_while(|c| *c == '#').count(); let title = h.trim_start_matches('#').trim(); if title.is_empty() { continue; } level = n; out += &format!("{}- {title}\n", "  ".repeat(n - 1)); }
+        else if tt.starts_with(['-', '*', '+']) { let indent = (t.len() - tt.len()) / 2; out += &format!("{}- {}\n", "  ".repeat(level + indent), tt.trim_start_matches(['-', '*', '+']).trim()); }
+        else { out += &format!("{}- {tt}\n", "  ".repeat(level)); }
+    }
+    out
+}
+
+#[cfg(test)]
+mod outline_tests {
+    use super::md_to_outline;
+    #[test] fn headings_and_bullets_become_an_indented_outline() {
+        let o = md_to_outline("# Game\n\n## Loop\n- Collect\n  - Embers\n- Avoid\n## Cast\nSmith\n");
+        assert_eq!(o, "- Game\n  - Loop\n    - Collect\n      - Embers\n    - Avoid\n  - Cast\n    - Smith\n");
+    }
+}
+

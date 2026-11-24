@@ -44,6 +44,12 @@ impl Notes {
     }
 }
 impl Tab for Notes {
+    fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        if p.is_dir() { self.import_dir(p); return true; }
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
+        let Ok(text) = std::fs::read_to_string(p) else { return false }; let title = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Note".into());
+        match self.find(&title) { Some(i) => { self.doc.notes[i].text = text; self.cur = i; } None => { self.doc.notes.push(Note { title, folder: String::new(), text, pinned: false }); self.cur = self.doc.notes.len() - 1; } } true
+    }
     fn id(&self) -> &'static str { "notes" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let n = |t: &str, f: &str, x: &str| Note { title: t.into(), folder: f.into(), text: x.into(), pinned: false };

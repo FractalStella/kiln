@@ -256,6 +256,26 @@ impl Board {
         if from.is_none() { let n = self.doc.boards.len(); bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()]; bd.icon = ICONS[(n * 7) % ICONS.len()].to_string(); bd.key = format!("B{}", n + 1); }
         self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; if from.is_none() { self.settings = Some(k); }
     }
+    /// A table of tasks becomes a board: the status column makes the columns, the task column makes the cards, every other column goes into the card text.
+    fn import_csv(&mut self, text: &str, sep: char, name: &str) -> bool {
+        let rows = crate::tabs::office::csv::parse_csv(text, sep); let Some(head) = rows.first() else { return false };
+        let find = |keys: &[&str]| head.iter().position(|h| keys.iter().any(|k| h.trim().eq_ignore_ascii_case(k)));
+        let Some(title_col) = find(&["task", "title", "name", "card", "item", "summary"]).or(Some(0)) else { return false };
+        let status_col = find(&["status", "state", "column", "stage", "list"]); let who_col = find(&["who", "owner", "assignee", "assigned"]); let due_col = find(&["due", "date", "deadline"]);
+        if rows.len() < 2 { return false; }
+        let state_of = |n: &str| match n.trim().to_lowercase().as_str() { "backlog" | "idea" | "ideas" => 0u8, "doing" | "in progress" | "wip" | "started" | "review" => 2, "done" | "finished" | "complete" | "completed" | "shipped" => 3, _ => 1 };
+        let mut bd = Bd { name: name.to_string(), columns: vec![], ..Bd::default() }; let n = self.doc.boards.len(); bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()]; bd.icon = ICONS[(n * 7) % ICONS.len()].to_string(); bd.key = format!("B{}", n + 1);
+        for r in &rows[1..] {
+            let title = r.get(title_col).map(|t| t.trim().to_string()).unwrap_or_default(); if title.is_empty() { continue; }
+            let status = status_col.and_then(|c| r.get(c)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| "To do".into());
+            let ci = match bd.columns.iter().position(|c| c.name.eq_ignore_ascii_case(&status)) { Some(i) => i, None => { let st = state_of(&status); let color = [[130, 120, 112], [92, 160, 232], [232, 180, 80], [130, 196, 100]][st as usize]; bd.columns.push(Column { name: status.clone(), state: st, color, ..Column::default() }); bd.columns.len() - 1 } };
+            bd.next_id += 1; let t = today_s();
+            let extra: Vec<String> = head.iter().enumerate().filter(|(i, _)| *i != title_col && Some(*i) != status_col && Some(*i) != who_col && Some(*i) != due_col).filter_map(|(i, h)| r.get(i).filter(|v| !v.trim().is_empty()).map(|v| format!("{}: {}", h.trim(), v.trim()))).collect();
+            bd.columns[ci].cards.push(Card { id: bd.next_id, title, text: extra.join("\n"), who: who_col.and_then(|c| r.get(c)).cloned().unwrap_or_default(), due: due_col.and_then(|c| r.get(c)).cloned().unwrap_or_default(), created: t.clone(), log: vec![(t, "Imported".into())], ..Card::default() });
+        }
+        if bd.columns.is_empty() { return false; }
+        self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; true
+    }
     fn delete_board(&mut self, k: usize) {
         if self.doc.boards.len() <= 1 || k >= self.doc.boards.len() { return; }
         let ids: Vec<u32> = self.doc.boards[k].columns.iter().flat_map(|c| c.cards.iter()).flat_map(|c| c.images.iter().copied()).collect(); for i in ids { self.imgs.remove(&i); }
@@ -712,6 +732,7 @@ impl Tab for Board {
     fn revision(&self) -> Option<u64> { Some(self.rev) }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        if matches!(ext.as_str(), "csv" | "tsv") { let sep = if ext == "tsv" { '\t' } else { ',' }; let name = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Imported".into()); return match std::fs::read_to_string(p) { Ok(t) => self.import_csv(&t, sep, &name), Err(_) => false }; }
         if self.picked.len() != 1 || !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { return false; }
         match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { self.add_image(w, h, px); true } None => false }
     }
