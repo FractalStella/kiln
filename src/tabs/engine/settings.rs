@@ -68,7 +68,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { style: NavStyle::Unity, fly_speed: 1.0, inertia: true, grid: true, max_on_play: false, keys: BTreeMap::new() }
+        Settings { style: NavStyle::Unity, fly_speed: 1.0, inertia: true, grid: true, max_on_play: true, keys: BTreeMap::new() }
     }
 }
 
@@ -106,7 +106,7 @@ impl Settings {
             fly_speed: value["fly"].as_f64().unwrap_or(1.0).clamp(0.05, 40.0) as f32,
             inertia: value["inertia"].as_bool().unwrap_or(true),
             grid: value["grid"].as_bool().unwrap_or(true),
-            max_on_play: value["max_on_play"].as_bool().unwrap_or(false),
+            max_on_play: value["max_on_play"].as_bool().unwrap_or(true),
             keys,
         }
     }
