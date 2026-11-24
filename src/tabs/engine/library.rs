@@ -487,7 +487,7 @@ impl Engine {
         let dir: String = self.xf.x.lib_dir.clone();
         let mut go: Option<String> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = theme::GAP;
             let mut crumbs: Vec<(String, String)> = vec![("Project".into(), String::new())];
             let mut acc: String = String::new();
             for part in dir.split('/').filter(|part| !part.is_empty()) {
@@ -532,6 +532,7 @@ impl Engine {
         let here: PathBuf = if self.xf.x.lib_dir.is_empty() { project.clone() } else { project.join(&self.xf.x.lib_dir) };
         let mut query: String = self.xf.lib_q.clone();
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(theme::GAP, theme::GAP);
             ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find: name, *.png, folder/...").desired_width(190.0));
             for (index, (name, tip)) in CHIPS.iter().enumerate() {
                 if (matches!(index, 6 | 7) && !content) || index == 8 { continue; }

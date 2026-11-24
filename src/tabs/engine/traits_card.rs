@@ -64,18 +64,18 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
         ui.add_space(4.0);
         add_rows(ui);
     });
-    ui.add_space(6.0);
+    ui.add_space(theme::GAP);
 }
 
 impl Engine {
     fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
         let mut out: Out = Out::None;
-        ui.horizontal(|ui| {
-            let label = ui.add_sized([104.0, 18.0], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
+        theme::row(ui, |ui| {
+            let label = ui.add_sized([112.0, theme::ROW_H], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
             if item.t == 24 { label.context_menu(|ui| self.res_slot_menu(ui, item, acts)); }
             out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
             let changed: bool = !item.d.is_empty() && item.d != item.s && item.res.is_empty();
-            if changed && ui.small_button("↺").on_hover_text("Back to the default").clicked() {
+            if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
                 out = Out::Set(item.d.clone());
             }
         });

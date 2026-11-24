@@ -45,6 +45,16 @@ const MODEL: &[Param] = &[
     Param { key: "animation/trimming", label: "Trim animations", tip: "Cut empty time from the start and end", kind: Kind::Bool },
 ];
 
+const MODEL_ADV: &[Param] = &[
+    Param { key: "nodes/import_as_skeleton_bones", label: "Skeleton bones", tip: "Treat every node as a bone, for rigs exported without skins", kind: Kind::Bool },
+    Param { key: "skins/use_named_skins", label: "Named skins", tip: "Keep the skin names from the file", kind: Kind::Bool },
+    Param { key: "meshes/force_disable_compression", label: "No mesh compression", tip: "Store meshes at full precision", kind: Kind::Bool },
+    Param { key: "animation/remove_immutable_tracks", label: "Drop still tracks", tip: "Leave out animation tracks that never change", kind: Kind::Bool },
+    Param { key: "animation/import_rest_as_RESET", label: "Rest pose as RESET", tip: "Add a RESET animation holding the rest pose", kind: Kind::Bool },
+    Param { key: "gltf/naming_version", label: "Naming rules", tip: "Which engine version's rules name the parts", kind: Kind::Choice(&["Godot 4.0 or 4.1", "Godot 4.2 or later"]) },
+    Param { key: "import_script/path", label: "Import script", tip: "A script that edits the model while it imports", kind: Kind::Text },
+];
+
 const WAV: &[Param] = &[
     Param { key: "edit/loop_mode", label: "Loop", tip: "What happens when the sound ends", kind: Kind::Choice(&["Detect from the file", "Off", "Forward", "Ping-pong", "Backward"]) },
     Param { key: "edit/loop_begin", label: "Loop begin", tip: "Sample to restart from", kind: Kind::Number(0.0, 1.0e9) },
@@ -89,6 +99,51 @@ pub fn params_for(path: &Path) -> &'static [Param] {
         "csv" => CSV,
         _ => &[],
     }
+}
+
+pub fn advanced_for(path: &Path) -> &'static [Param] {
+    if is_model(path) && matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("glb" | "gltf")) { MODEL_ADV } else { &[] }
+}
+
+pub fn importer_defaults(project_text: &str) -> Vec<(String, Vec<(String, String)>)> {
+    let mut out: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for importer in ["texture", "scene", "wav", "oggvorbisstr", "mp3", "csv_translation"] {
+        if let Some(raw) = ini_get(project_text, "importer_defaults", importer) {
+            let entries: Vec<(String, String)> = parse_dict(&raw);
+            if !entries.is_empty() { out.push((importer.to_string(), entries)); }
+        }
+    }
+    out
+}
+
+pub fn parse_dict(raw: &str) -> Vec<(String, String)> {
+    let body: &str = raw.trim().trim_start_matches('{').trim_end_matches('}');
+    let (mut parts, mut depth, mut quoted, mut start): (Vec<&str>, i32, bool, usize) = (Vec::new(), 0, false, 0);
+    for (index, character) in body.char_indices() {
+        match character { '"' => quoted = !quoted, '{' | '[' | '(' if !quoted => depth += 1, '}' | ']' | ')' if !quoted => depth -= 1, ',' if !quoted && depth == 0 => { parts.push(&body[start..index]); start = index + 1; } _ => {} }
+    }
+    parts.push(&body[start..]);
+    parts.into_iter().filter_map(|part| { let part: &str = part.trim(); let rest: &str = part.strip_prefix('"')?; let end: usize = rest.find('"')?; let value: &str = rest[end + 1..].trim_start().strip_prefix(':')?; Some((rest[..end].to_string(), value.trim().to_string())) }).collect()
+}
+
+pub fn format_dict(entries: &[(String, String)]) -> String {
+    format!("{{{}}}", entries.iter().map(|(key, value)| format!("\"{key}\": {value}")).collect::<Vec<_>>().join(", "))
+}
+
+pub fn write_importer_defaults(project_text: &str, importer: &str, entries: &[(String, String)]) -> String {
+    if entries.is_empty() { return super::pcfg::remove(project_text, &format!("importer_defaults/{importer}")); }
+    ini_set(project_text, "importer_defaults", importer, &format_dict(entries))
+}
+
+pub fn apply_preset_defaults(project_text: &str, preset: &str) -> Option<String> {
+    let keys: &[(&str, &str)] = IMAGE_PRESETS.iter().find(|entry| entry.0 == preset)?.1;
+    let mut entries: Vec<(String, String)> = importer_defaults(project_text).into_iter().find(|entry| entry.0 == "texture").map(|entry| entry.1).unwrap_or_default();
+    for (key, value) in keys {
+        match entries.iter_mut().find(|entry| entry.0 == *key) { Some(entry) => entry.1 = value.to_string(), None => entries.push((key.to_string(), value.to_string())) }
+    }
+    let mut text: String = write_importer_defaults(project_text, "texture", &entries);
+    if preset == "2D pixel art" { text = ini_set(&text, PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2); }
+    Some(text)
 }
 
 pub fn is_model(path: &Path) -> bool {
@@ -185,6 +240,43 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
     made
 }
 
+fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String) {
+    let current: String = read_value(text, param.key).unwrap_or_default();
+    theme::row(ui, |ui| {
+        ui.add_sized([110.0, theme::ROW_H], egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate()).on_hover_text(param.tip);
+        match &param.kind {
+            Kind::Bool => {
+                let mut on: bool = current == "true";
+                if ui.checkbox(&mut on, "").changed() {
+                    *updated = write_value(updated, param.key, if on { "true" } else { "false" });
+                }
+            }
+            Kind::Choice(options) => {
+                let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
+                egui::ComboBox::from_id_salt(("import", param.key)).selected_text(options[index]).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
+                    for (choice, label) in options.iter().enumerate() {
+                        if ui.selectable_label(choice == index, *label).clicked() {
+                            *updated = write_value(updated, param.key, &choice.to_string());
+                        }
+                    }
+                });
+            }
+            Kind::Text => {
+                let mut value: String = current.trim_matches('"').to_string();
+                if ui.add(egui::TextEdit::singleline(&mut value).desired_width(ui.available_width() - 6.0)).changed() {
+                    *updated = write_value(updated, param.key, &format!("\"{value}\""));
+                }
+            }
+            Kind::Number(low, high) => {
+                let mut value: f64 = current.parse().unwrap_or(0.0);
+                if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
+                    *updated = write_value(updated, param.key, &format!("{value}"));
+                }
+            }
+        }
+    });
+}
+
 impl Engine {
     pub(super) fn import_card(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(path) = self.file_sel.clone() else {
@@ -208,38 +300,13 @@ impl Engine {
         };
         let mut updated: String = text.clone();
         for param in params {
-            let current: String = read_value(&text, param.key).unwrap_or_default();
-            ui.horizontal(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0))).on_hover_text(param.tip);
-                match &param.kind {
-                    Kind::Bool => {
-                        let mut on: bool = current == "true";
-                        if ui.checkbox(&mut on, "").changed() {
-                            updated = write_value(&updated, param.key, if on { "true" } else { "false" });
-                        }
-                    }
-                    Kind::Choice(options) => {
-                        let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
-                        egui::ComboBox::from_id_salt(("import", param.key)).selected_text(options[index]).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
-                            for (choice, label) in options.iter().enumerate() {
-                                if ui.selectable_label(choice == index, *label).clicked() {
-                                    updated = write_value(&updated, param.key, &choice.to_string());
-                                }
-                            }
-                        });
-                    }
-                    Kind::Text => {
-                        let mut value: String = current.trim_matches('"').to_string();
-                        if ui.add(egui::TextEdit::singleline(&mut value).desired_width(ui.available_width() - 6.0)).changed() {
-                            updated = write_value(&updated, param.key, &format!("\"{value}\""));
-                        }
-                    }
-                    Kind::Number(low, high) => {
-                        let mut value: f64 = current.parse().unwrap_or(0.0);
-                        if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
-                            updated = write_value(&updated, param.key, &format!("{value}"));
-                        }
-                    }
+            param_row(ui, param, &text, &mut updated);
+        }
+        let advanced: &'static [Param] = advanced_for(&path);
+        if !advanced.is_empty() {
+            ui.collapsing("Advanced", |ui| {
+                for param in advanced {
+                    param_row(ui, param, &text, &mut updated);
                 }
             });
         }
@@ -295,6 +362,43 @@ impl Engine {
         if self.xf.x.import_dirty && theme::primary_button(ui, "", "Apply", "Import it again with these settings").clicked() {
             self.xf.x.import_dirty = false;
             acts.push(Act::Reimport);
+        }
+    }
+
+    pub(super) fn import_defaults_page(&mut self, ui: &mut egui::Ui) {
+        let Some(project) = self.project() else { ui.label(RichText::new("Open a project first.").color(theme::BONE3)); return };
+        let path: PathBuf = project.join("project.godot");
+        let text: String = std::fs::read_to_string(&path).unwrap_or_default();
+        ui.label(RichText::new("New files of each kind start with these settings. Saved in project.godot.").color(theme::BONE3).size(11.5));
+        theme::section(ui, "Picture presets");
+        let mut updated: Option<String> = None;
+        theme::row(ui, |ui| {
+            for (name, _) in IMAGE_PRESETS {
+                if theme::sbtn(ui, *name).on_hover_text("Make this the default for new pictures").clicked() { updated = apply_preset_defaults(&text, name); }
+            }
+        });
+        let defaults = importer_defaults(&text);
+        if defaults.is_empty() { ui.label(RichText::new("No defaults yet. Pick a preset above, or use Set as default for this type in the file import settings.").color(theme::BONE3).size(11.5)); }
+        for (importer, entries) in &defaults {
+            theme::section(ui, &format!("{} importer", importer));
+            let mut edited: Vec<(String, String)> = entries.clone();
+            let mut changed: bool = false;
+            theme::grid(("import_defaults", importer)).show(ui, |ui| {
+                let mut remove: Option<usize> = None;
+                for (index, (key, value)) in edited.iter_mut().enumerate() {
+                    theme::cell_label(ui, key.as_str());
+                    let response = ui.add(egui::TextEdit::singleline(value).desired_width(160.0));
+                    if response.lost_focus() { changed = true; }
+                    if theme::sbtn(ui, "Remove").clicked() { remove = Some(index); }
+                    ui.end_row();
+                }
+                if let Some(index) = remove { edited.remove(index); changed = true; }
+            });
+            if theme::sbtn(ui, "Clear all for this importer").clicked() { edited.clear(); changed = true; }
+            if changed { updated = Some(write_importer_defaults(&text, importer, &edited)); }
+        }
+        if let Some(new_text) = updated {
+            if new_text != text { match std::fs::write(&path, new_text) { Ok(_) => notify(Level::Success, "Import defaults saved"), Err(error) => notify(Level::Error, error.to_string()) } }
         }
     }
 
@@ -380,6 +484,19 @@ mod tests {
         std::fs::write(&file, "{\"animations\": [{\"name\": \"Idle\"}, {}]}").unwrap();
         assert_eq!(animation_names(&file), vec!["Idle".to_string(), "animation_1".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_advanced_and_default_pages_read_and_write_dicts() {
+        assert!(!advanced_for(Path::new("a.glb")).is_empty() && advanced_for(Path::new("a.png")).is_empty() && advanced_for(Path::new("a.fbx")).is_empty());
+        let dict: Vec<(String, String)> = parse_dict("{\"compress/mode\": 0, \"mipmaps/generate\": false, \"_subresources\": {\"a\": {\"x\": 1, \"y\": 2}}}");
+        assert_eq!(dict.len(), 3); assert_eq!(dict[2].0, "_subresources"); assert_eq!(parse_dict(&format_dict(&dict)), dict);
+        let project: String = apply_preset_defaults("config_version=5\n", "2D pixel art").unwrap();
+        assert!(project.contains("importer_defaults") && project.contains("default_texture_filter"));
+        let read: Vec<(String, Vec<(String, String)>)> = importer_defaults(&project); assert_eq!(read[0].0, "texture"); assert!(read[0].1.iter().any(|e| e.0 == "mipmaps/generate" && e.1 == "false"));
+        let again: String = apply_preset_defaults(&project, "UI").unwrap(); let back = importer_defaults(&again); assert!(back[0].1.iter().any(|e| e.0 == "process/fix_alpha_border" && e.1 == "true"));
+        let cleared: String = write_importer_defaults(&again, "texture", &[]); assert!(importer_defaults(&cleared).is_empty());
+        assert!(apply_preset_defaults("", "nope").is_none());
     }
 
     #[test]

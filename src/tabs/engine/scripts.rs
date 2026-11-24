@@ -137,8 +137,9 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
     let mut close: bool = false;
     egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(460.0).show(ctx, |ui| {
         ui.label(RichText::new("Name").color(theme::BONE3).size(11.5));
-        ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
-        ui.add_space(6.0);
+        let name_box = ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
+        theme::autofocus(&name_box);
+        ui.add_space(theme::GAP);
         ui.label(RichText::new("Language").color(theme::BONE3).size(11.5));
         for (value, label, blurb) in LANGUAGES {
             ui.radio_value(kind, value, label).on_hover_text(blurb);
@@ -164,9 +165,11 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
             ui.label(RichText::new("A script with that name already exists.").color(Color32::from_rgb(230, 110, 90)));
         }
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
+        if theme::esc_pressed(ctx) { close = true; }
+        theme::row(ui, |ui| {
             ui.add_enabled_ui(!stem.is_empty() && !clash, |ui| {
-                if theme::primary_button(ui, "", "Create", "Create the file and open it").clicked() {
+                if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
                     let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
                     match create_script(dir, name, *kind, *template, &base) {
                         Ok((source, runtime)) => {
@@ -212,7 +215,7 @@ impl Engine {
         card(ui, "Script", Glyph::Script, |ui| {
             if item.rp.is_empty() {
                 ui.label(RichText::new("Attach a script to define the behaviour of this part.").color(theme::BONE3).size(11.5));
-                ui.horizontal(|ui| {
+                theme::row(ui, |ui| {
                     if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this part").clicked() {
                         acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
                     }
@@ -223,12 +226,12 @@ impl Engine {
             let runtime: PathBuf = project.join(item.rp.trim_start_matches("res://"));
             let source: PathBuf = source_for(&runtime);
             let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            ui.horizontal(|ui| {
+            theme::row(ui, |ui| {
                 ui.label(RichText::new(file).strong().color(theme::BONE));
                 ui.label(RichText::new(language_label(&source)).size(11.0).color(theme::EMBER_HI));
             });
             ui.label(RichText::new(item.rp.clone()).size(10.5).color(theme::BONE3));
-            ui.horizontal(|ui| {
+            theme::row(ui, |ui| {
                 if theme::primary_button(ui, "", "Edit", "Open the script in the editor").clicked() {
                     acts.push(Act::OpenFile(source.clone()));
                 }

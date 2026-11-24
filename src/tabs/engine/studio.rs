@@ -106,12 +106,12 @@ impl Studio {
     }
 }
 
-fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([150.0, 18.0], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); add(ui); }); }
+fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); add(ui); }); }
 
 pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false;
     ui.label(RichText::new("Banners with soft and hard pity, 50/50 featured items, a spark counter, daily login rewards and stamina. The same numbers drive the KilnGacha autoload at run time.").color(theme::BONE3).size(11.5));
-    ui.horizontal(|ui| {
+    theme::row(ui, |ui| {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
             for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if ui.selectable_label(st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
@@ -132,7 +132,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
               let top = b["top"].as_str().unwrap_or("5").to_string();
               for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
             }
-            ui.horizontal(|ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if ui.button("Delete banner").clicked() { del = true; } });
+            theme::row(ui, |ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if ui.button("Delete banner").clicked() { del = true; } });
             if let Some(s) = &st.sim { let n = s.pulls.max(1) as f64;
                 ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(12.0).color(theme::BONE));
                 ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(11.5).color(theme::BONE3)); }
@@ -147,7 +147,7 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
     ui.label(RichText::new("Accounts, cloud saves and rooms for multiplayer, through the KilnOnline autoload. The server is part of Kiln: run it here to test, or on a machine you own with  kiln-rs --serve --host 0.0.0.0 --port 8787 --data /srv/kiln.").color(theme::BONE3).size(11.5));
     row(ui, "Server address", |ui| { let mut s = st.online["server"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() { st.online["server"] = json!(s); save = true; } });
     row(ui, "Room poll (ms)", |ui| { let mut v = st.online["poll_ms"].as_i64().unwrap_or(400); if ui.add(egui::DragValue::new(&mut v).range(100..=5000)).changed() { st.online["poll_ms"] = json!(v); save = true; } });
-    ui.horizontal(|ui| {
+    theme::row(ui, |ui| {
         if ui.button("Test connection").clicked() { let url = format!("{}/api/health", st.online["server"].as_str().unwrap_or("").trim_end_matches('/')); let (tx, rx) = mpsc::channel(); st.health = Some(rx); let c = ctx.clone(); std::thread::spawn(move || { let r = match ureq::get(&url).config().timeout_global(Some(Duration::from_secs(4))).build().call() { Ok(_) => "Server answered".to_string(), Err(e) => format!("No answer: {e}") }; let _ = tx.send(r); c.request_repaint(); }); }
         if st.server.is_none() { if ui.button("Run a local server").clicked() { let dd = crate::shell::data_dir(false).map(|d| d.join("engine").join("server")).unwrap_or_else(|| proj.join(".kiln-server")); let port = st.online["server"].as_str().and_then(|s| s.rsplit(':').next()).and_then(|p| p.trim_end_matches('/').parse::<u16>().ok()).unwrap_or(8787); match crate::server::spawn(&format!("127.0.0.1:{port}"), &dd) { Ok(h) => { st.msg = format!("Local server on port {} (data in {})", h.port, dd.display()); st.server = Some(h); } Err(e) => st.msg = format!("Could not start: {e}") } } }
         else if ui.button("Stop local server").clicked() { if let Some(h) = st.server.take() { h.stop(); } st.msg = "Local server stopped".into(); }
@@ -171,7 +171,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         row(ui, "When", |ui| { egui::ComboBox::from_id_salt(("goal_kind", i)).selected_text(match kind { "var" => "a variable", "switch" => "a switch is on", "item" => "you hold an item", "unlocked_count" => "gallery unlocks", _ => "gallery completion" }).show_ui(ui, |ui| { for (k, l) in [("var", "a variable"), ("switch", "a switch is on"), ("item", "you hold an item"), ("unlocked_count", "gallery unlocks"), ("completion", "gallery completion")] { if ui.selectable_label(kind == k, l).clicked() && kind != k { g["cond"] = match k { "var" => json!({"var": ["gold", ">=", 100]}), "switch" => json!({"switch": "door"}), "item" => json!({"item": ["key", ">=", 1]}), "unlocked_count" => json!({"unlocked_count": [">=", 5]}), _ => json!({"completion": [">=", 0.5]}) }; save = true; } } }); });
         if kind == "switch" { row(ui, "Switch", |ui| { let mut s = g["cond"]["switch"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(160.0)).changed() { g["cond"]["switch"] = json!(s); save = true; } }); }
         else { let arr = g["cond"][kind].as_array().cloned().unwrap_or_default(); let off = if matches!(kind, "var" | "item") { 1 } else { 0 }; row(ui, "Rule", |ui| { let mut arr = arr.clone(); if off == 1 { let mut n = arr.first().and_then(|x| x.as_str()).unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut n).desired_width(110.0)).changed() { arr[0] = json!(n); save = true; } } let mut op = arr.get(off).and_then(|x| x.as_str()).unwrap_or(">=").to_string(); egui::ComboBox::from_id_salt(("goal_op", i)).selected_text(op.clone()).width(50.0).show_ui(ui, |ui| { for o in [">=", ">", "==", "<=", "<", "!="] { if ui.selectable_label(op == o, o).clicked() { op = o.to_string(); arr[off] = json!(o); save = true; } } }); let mut v = arr.get(off + 1).and_then(|x| x.as_f64()).unwrap_or(0.0); if ui.add(egui::DragValue::new(&mut v).speed(if kind == "completion" { 0.01 } else { 1.0 })).changed() { arr[off + 1] = if kind == "completion" { json!(v) } else { json!(v as i64) }; save = true; } g["cond"][kind] = json!(arr); }); }
-        if ui.small_button("Delete").clicked() { del = Some(i); } }); } });
+        if theme::sbtn(ui, "Delete").clicked() { del = Some(i); } }); } });
     if let Some(i) = del { st.goals.remove(i); save = true; }
     if ui.button("+ Goal").clicked() { let n = st.goals.len() + 1; st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}})); save = true; }
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("achievements.json"), serde_json::to_string_pretty(&st.goals).unwrap_or_default() + "\n"); }
@@ -179,7 +179,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     ui.label(RichText::new("Every line of dialogue and every choice in the project's events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.").color(theme::BONE3).size(11.5));
-    ui.horizontal(|ui| {
+    theme::row(ui, |ui| {
         if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() { st.source = extract_texts(proj); }
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));
         ui.separator();
@@ -191,7 +191,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     });
     if st.lang.is_empty() { return; }
     let done = st.source.keys().filter(|k| st.table.get(*k).is_some_and(|t| !t.is_empty())).count(); let total = st.source.len().max(1);
-    ui.horizontal(|ui| { ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())));
+    theme::row(ui, |ui| { ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())));
         if ui.button("Export CSV").clicked() { let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::write(&out, to_csv(&st.source, &st.table)) { Ok(_) => format!("Wrote {}", out.display()), Err(e) => e.to_string() }; }
         if ui.button("Import CSV").clicked() { let f = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::read_to_string(&f) { Ok(t) => { let n = import_csv(&t, &mut st.table); st.tdirty = true; format!("Imported {n} translation(s) from {}", f.display()) } Err(_) => format!("Put the CSV at {}", f.display()) }; }
         if ui.button("Fill blanks with source").on_hover_text("Copies the original line into every empty slot so the game never shows a gap").clicked() { for (k, s) in &st.source { if st.table.get(k).is_none_or(|t| t.is_empty()) { st.table.insert(k.clone(), s.clone()); } } st.tdirty = true; }
@@ -202,7 +202,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
     egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
         let keys: Vec<String> = st.source.keys().filter(|k| st.filter.is_empty() || st.source[*k].to_lowercase().contains(&st.filter.to_lowercase())).take(400).cloned().collect();
-        for k in keys { ui.horizontal(|ui| { ui.add_sized([300.0, 18.0], egui::Label::new(RichText::new(&st.source[&k]).size(12.0).color(theme::BONE2)).truncate()); let mut t = st.table.get(&k).cloned().unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0)).changed() { st.table.insert(k.clone(), t); st.tdirty = true; } }); }
+        for k in keys { theme::row(ui, |ui| { ui.add_sized([300.0, theme::ROW_H], egui::Label::new(RichText::new(&st.source[&k]).size(12.0).color(theme::BONE2)).truncate()); let mut t = st.table.get(&k).cloned().unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0)).changed() { st.table.insert(k.clone(), t); st.tdirty = true; } }); }
     });
 }
 

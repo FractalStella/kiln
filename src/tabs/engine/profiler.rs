@@ -33,6 +33,19 @@ pub fn nice_top(values: &[f32]) -> f32 {
     magnitude * 10.0
 }
 
+pub fn stats(values: &[f32]) -> (f32, f32, f32) {
+    if values.is_empty() { return (0.0, 0.0, 0.0); }
+    let low: f32 = values.iter().copied().fold(f32::MAX, f32::min);
+    let high: f32 = values.iter().copied().fold(f32::MIN, f32::max);
+    (low, values.iter().sum::<f32>() / values.len() as f32, high)
+}
+
+pub fn value_at(values: &[f32], fraction: f32) -> Option<f32> {
+    if values.is_empty() { return None; }
+    let index: usize = ((fraction.clamp(0.0, 1.0) * (HISTORY - 1) as f32).round() as usize).min(values.len() - 1);
+    values.get(index).copied()
+}
+
 pub struct Prof {
     pub samples: VecDeque<Sample>,
     pub paused: bool,
@@ -65,7 +78,7 @@ impl Prof {
 }
 
 fn chart(ui: &mut egui::Ui, title: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
-    let (rect, _): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
     painter.rect_filled(rect, 8.0, theme::INK1);
     painter.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
@@ -83,6 +96,15 @@ fn chart(ui: &mut egui::Ui, title: &str, unit: &str, values: &[f32], color: Colo
     painter.text(rect.left_top() + vec2(10.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(11.5), theme::BONE2);
     painter.text(rect.right_top() + vec2(-10.0, 6.0), Align2::RIGHT_TOP, format!("{latest:.1} {unit}"), FontId::monospace(11.0), color);
     painter.text(plot.left_top() + vec2(2.0, 2.0), Align2::LEFT_TOP, format!("{top}"), FontId::monospace(8.5), theme::BONE3);
+    let (low, mean, high): (f32, f32, f32) = stats(values);
+    painter.text(plot.right_top() + vec2(-2.0, 2.0), Align2::RIGHT_TOP, format!("min {low:.1}  avg {mean:.1}  max {high:.1}"), FontId::monospace(8.5), theme::BONE3);
+    if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
+        let fraction: f32 = (pointer.x - plot.left()) / plot.width();
+        if let Some(value) = value_at(values, fraction) {
+            painter.line_segment([pos2(pointer.x, plot.top()), pos2(pointer.x, plot.bottom())], Stroke::new(1.0, Color32::from_white_alpha(60)));
+            painter.text(pos2(pointer.x, plot.bottom() - 2.0), Align2::CENTER_BOTTOM, format!("{value:.1} {unit}"), FontId::monospace(10.0), Color32::WHITE);
+        }
+    }
 }
 
 impl Engine {
@@ -161,13 +183,13 @@ impl Engine {
         let mut remove: Option<usize> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
-                ui.add_sized([240.0, 18.0], egui::Label::new(RichText::new(expression).monospace().size(11.5).color(theme::BONE2)).truncate());
+                ui.add_sized([240.0, theme::ROW_H], egui::Label::new(RichText::new(expression).monospace().size(11.5).color(theme::BONE2)).truncate());
                 match self.xf.x.prof.results.get(expression) {
                     Some((true, value)) => ui.label(RichText::new(value).monospace().size(11.5).color(theme::BONE)),
                     Some((false, error)) => ui.label(RichText::new(error).size(11.0).color(Color32::from_rgb(230, 110, 90))),
                     None => ui.label(RichText::new("...").color(theme::BONE3)),
                 };
-                if ui.small_button("x").on_hover_text("Stop watching").clicked() {
+                if theme::sbtn(ui, "x").on_hover_text("Stop watching").clicked() {
                     remove = Some(index);
                 }
             });
@@ -204,6 +226,20 @@ mod tests {
         prof.push(Sample::default());
         assert_eq!(prof.samples.len(), HISTORY);
         assert_eq!(prof.series(|s| s.fps).len(), HISTORY);
+    }
+
+    #[test]
+    fn monitors_report_min_average_max_and_hover_values() {
+        assert_eq!(stats(&[]), (0.0, 0.0, 0.0));
+        assert_eq!(stats(&[2.0, 4.0, 6.0]), (2.0, 4.0, 6.0));
+        assert_eq!(value_at(&[1.0, 2.0, 3.0], 0.0), Some(1.0));
+        assert_eq!(value_at(&[1.0, 2.0, 3.0], 1.0), Some(3.0));
+        assert_eq!(value_at(&[], 0.5), None);
+        let mut prof: Prof = Prof::default();
+        for index in 0..10 { prof.push(Sample { fps: 60.0 - index as f32, draws: 100.0 + index as f32, objects: 5.0, memory_mb: 200.0, ..Default::default() }); }
+        assert_eq!(stats(&prof.series(|s| s.fps)).2, 60.0);
+        assert_eq!(stats(&prof.series(|s| s.draws)).0, 100.0);
+        assert_eq!(stats(&prof.series(|s| s.memory_mb)).1, 200.0);
     }
 
     #[test]

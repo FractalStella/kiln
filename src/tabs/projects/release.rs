@@ -5,9 +5,9 @@ type Log<'a> = &'a (dyn Fn(String) + Sync);
 
 pub fn slug(name: &str) -> String { let mut o = String::new(); for c in name.to_lowercase().chars() { if c.is_alphanumeric() { o.push(c); } else if !o.ends_with('-') { o.push('-'); } } o.trim_matches('-').to_string() }
 pub fn channel(p: &Preset) -> String { match p.platform.as_str() { "Windows Desktop" => "windows".into(), "Linux" | "Linux/X11" => "linux".into(), "macOS" => "osx".into(), "Web" => "html5".into(), "Android" => "android".into(), _ => slug(&p.name) } }
-fn ext(platform: &str) -> &'static str { match platform { "Windows Desktop" => ".exe", "Linux" | "Linux/X11" => ".x86_64", "macOS" => ".zip", "Android" => ".apk", _ => "" } }
+pub fn ext(platform: &str) -> &'static str { match platform { "Windows Desktop" => ".exe", "Linux" | "Linux/X11" => ".x86_64", "macOS" => ".zip", "Android" => ".apk", _ => "" } }
 
-fn project_name(path: &Path) -> String {
+pub fn project_name(path: &Path) -> String {
     let t = std::fs::read_to_string(path.join("project.godot")).unwrap_or_default();
     let n = t.lines().find_map(|l| l.strip_prefix("config/name=\"").and_then(|v| v.strip_suffix('"'))).unwrap_or("");
     let c: String = n.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();

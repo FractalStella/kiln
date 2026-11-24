@@ -64,7 +64,7 @@ pub fn apply(ctx: &egui::Context) {
         (TextStyle::Heading, FontId::new(14.0, semibold())), (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)), (TextStyle::Button, FontId::new(13.0, FontFamily::Name("medium".into()))),
         (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ].into();
-    style.spacing.item_spacing = vec2(8.0, 6.0); style.spacing.button_padding = vec2(10.0, 4.0); style.spacing.interact_size = vec2(32.0, 26.0);
+    spacing_rules(&mut style);
     style.spacing.slider_width = 120.0; style.spacing.slider_rail_height = 4.0; style.interaction.tooltip_delay = 0.35; style.spacing.indent = 16.0; style.spacing.scroll.bar_width = 10.0; style.spacing.scroll.floating = false; style.spacing.scroll.handle_min_length = 28.0;
     style.spacing.scroll.bar_inner_margin = 3.0; style.spacing.scroll.bar_outer_margin = 1.0; style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.dormant_background_opacity = 0.5; style.spacing.scroll.active_background_opacity = 0.8; style.spacing.scroll.interact_background_opacity = 1.0;
@@ -633,5 +633,38 @@ mod overlap_tests {
             assert_eq!(elide(p, "short", &font, 200.0, true), "short"); assert_eq!(elide(p, "", &font, 10.0, false), "");
             assert_eq!(elide(p, long, &font, 1.0, false), "");
         });
+    }
+}
+
+pub const GAP: f32 = 8.0;
+pub const ROW_H: f32 = 28.0;
+pub const LABEL_W: f32 = 150.0;
+pub fn spacing_rules(style: &mut egui::Style) { style.spacing.item_spacing = vec2(GAP, GAP); style.spacing.button_padding = vec2(12.0, 5.0); style.spacing.interact_size = vec2(32.0, ROW_H); style.spacing.combo_height = 320.0; }
+pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = GAP; ui.spacing_mut().button_padding = vec2(12.0, 5.0); ui.set_min_height(ROW_H); add(ui) }).inner
+}
+pub fn grid(id: impl std::hash::Hash + std::fmt::Debug) -> egui::Grid { egui::Grid::new(id).spacing([GAP * 2.0, GAP]).min_row_height(ROW_H) }
+pub fn cell_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response { ui.add(egui::Label::new(text.into().color(BONE2)).truncate()) }
+pub fn sbtn(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response { ui.add(egui::Button::new(text).min_size(vec2(0.0, 24.0))) }
+pub fn sbtn_on(ui: &mut egui::Ui, on: bool, text: impl Into<egui::WidgetText>) -> egui::Response { ui.add_enabled(on, egui::Button::new(text).min_size(vec2(0.0, 24.0))) }
+pub fn enter_pressed(ui: &egui::Ui) -> bool { ui.input(|i| i.key_pressed(egui::Key::Enter)) }
+pub fn esc_pressed(ctx: &egui::Context) -> bool { ctx.input(|i| i.key_pressed(egui::Key::Escape)) }
+pub fn enter_ctx(ctx: &egui::Context) -> bool { ctx.input(|i| i.key_pressed(egui::Key::Enter)) }
+pub fn submitted(ui: &egui::Ui, r: &egui::Response) -> bool { r.lost_focus() && enter_pressed(ui) }
+pub fn autofocus(r: &egui::Response) { if r.ctx.memory(|m| m.focused().is_none()) { r.request_focus(); } }
+pub fn focus(ctx: &egui::Context, id: egui::Id) { ctx.memory_mut(|m| m.request_focus(id)); }
+
+#[cfg(test)]
+mod spacing_tests {
+    use super::*;
+    #[test] fn spacing_rules_keep_a_minimum_gap_and_row_height() { let mut s = egui::Style::default(); spacing_rules(&mut s); assert!(s.spacing.item_spacing.x >= 8.0 && s.spacing.item_spacing.y >= 8.0); assert!(s.spacing.interact_size.y >= 28.0); assert!(s.spacing.button_padding.x >= 10.0); }
+    #[test] fn adjacent_buttons_never_touch() {
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(500.0, 120.0)).with_context_setup(|c| apply(c)).build_ui(|ui| { row(ui, |ui| { ui.label("path"); let _ = sbtn(ui, "Browse"); let _ = sbtn(ui, "Clear"); let _ = ui.button("Reset"); }); });
+        h.run();
+        use egui_kittest::kittest::Queryable;
+        let r = |h: &egui_kittest::Harness<'_>, l: &str| h.get_by_label(l).rect();
+        let (b, c, d) = (r(&h, "Browse"), r(&h, "Clear"), r(&h, "Reset"));
+        assert!(c.min.x - b.max.x >= 8.0 - 0.01 && d.min.x - c.max.x >= 8.0 - 0.01, "{b:?} {c:?} {d:?}");
+        assert!(h.get_by_label("path").rect().max.x + 7.99 <= b.min.x);
     }
 }

@@ -188,14 +188,15 @@ impl Engine {
                     let r = ui.add(egui::TextEdit::singleline(text).desired_width(340.0));
                     if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    ui.horizontal(|ui| { if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() { done = true; } if ui.button("Cancel").clicked() { keep = false; } });
+                    theme::row(ui, |ui| { if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() { done = true; } if ui.button("Cancel").clicked() { keep = false; } });
                     let _ = kind;
+                    if theme::esc_pressed(ctx) { keep = false; }
                 });
             }
             Ask::Confirm { msg, .. } => {
                 egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     ui.label(msg.as_str());
-                    ui.horizontal(|ui| { if theme::primary_button(ui, "", "Yes", "").clicked() { done = true; } if ui.button("Cancel").clicked() { keep = false; } });
+                    ui.horizontal(|ui| { if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) { done = true; } if ui.button("Cancel").clicked() || theme::esc_pressed(ctx) { keep = false; } });
                 });
             }
             Ask::Pick { title, items, q, kind } => {

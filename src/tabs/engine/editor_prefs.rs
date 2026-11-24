@@ -25,6 +25,8 @@ pub struct EditorPrefs {
     pub freelook_keys: u8,
     pub show_hidden: bool,
     pub new_file_dir: String,
+    pub tooltip_delay: f32,
+    pub confirm_discard: bool,
 }
 
 impl Default for EditorPrefs {
@@ -49,6 +51,8 @@ impl Default for EditorPrefs {
             freelook_keys: 0,
             show_hidden: false,
             new_file_dir: String::new(),
+            tooltip_delay: 0.35,
+            confirm_discard: true,
         }
     }
 }
@@ -80,6 +84,7 @@ impl EditorPrefs {
         self.snap_step = self.snap_step.clamp(0.001, 1000.0);
         self.autosave_minutes = self.autosave_minutes.min(240);
         self.accent = self.accent.min(3);
+        self.tooltip_delay = self.tooltip_delay.clamp(0.0, 3.0);
         self
     }
 }
@@ -91,10 +96,11 @@ fn prefs_file() -> Option<PathBuf> {
 const CATS: [&str; 6] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Shortcuts"];
 const ACCENTS: [(&str, Color32); 4] = [("Ember", Color32::from_rgb(214, 106, 48)), ("Moss", Color32::from_rgb(110, 160, 84)), ("Sky", Color32::from_rgb(86, 148, 214)), ("Violet", Color32::from_rgb(150, 110, 210))];
 
-const ITEMS: [(usize, &str, &str, &str); 19] = [
+const ITEMS: [(usize, &str, &str, &str); 21] = [
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
+    (0, "tooltip_delay", "Tooltip delay (seconds)", "How long to hover before a tip appears"),
     (1, "code_font", "Code font size", "Size of the script editor text"),
     (1, "tab_size", "Tab size", "Spaces a tab is worth"),
     (1, "line_numbers", "Line numbers", "Numbers in the script editor margin"),
@@ -109,14 +115,44 @@ const ITEMS: [(usize, &str, &str, &str); 19] = [
     (2, "invert_y", "Invert vertical look", "Flip up and down when orbiting"),
     (2, "freelook_keys", "Free-look keys", "Which keys fly the camera"),
     (3, "show_hidden", "Show hidden files", "List files starting with a dot"),
+    (3, "confirm_discard", "Ask before discarding changes", "Off saves the scene first instead of asking"),
     (3, "new_file_dir", "New file folder", "Where new files go, relative to the project (blank for assets)"),
     (4, "autosave_minutes", "Autosave scene every (minutes)", "0 turns it off; saves only a changed scene"),
 ];
+
+pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &str) {
+    match id {
+        "ui_scale" => prefs.ui_scale = defaults.ui_scale,
+        "compact" => prefs.compact = defaults.compact,
+        "accent" => prefs.accent = defaults.accent,
+        "tooltip_delay" => prefs.tooltip_delay = defaults.tooltip_delay,
+        "code_font" => prefs.code_font = defaults.code_font,
+        "tab_size" => prefs.tab_size = defaults.tab_size,
+        "line_numbers" => prefs.line_numbers = defaults.line_numbers,
+        "minimap" => prefs.minimap = defaults.minimap,
+        "auto_indent" => prefs.auto_indent = defaults.auto_indent,
+        "trim_whitespace" => prefs.trim_whitespace = defaults.trim_whitespace,
+        "external_editor" => prefs.external_editor = defaults.external_editor.clone(),
+        "grid_size" => prefs.grid_size = defaults.grid_size,
+        "snap_step" => prefs.snap_step = defaults.snap_step,
+        "look_sensitivity" => prefs.look_sensitivity = defaults.look_sensitivity,
+        "invert_x" => prefs.invert_x = defaults.invert_x,
+        "invert_y" => prefs.invert_y = defaults.invert_y,
+        "freelook_keys" => prefs.freelook_keys = defaults.freelook_keys,
+        "show_hidden" => prefs.show_hidden = defaults.show_hidden,
+        "confirm_discard" => prefs.confirm_discard = defaults.confirm_discard,
+        "new_file_dir" => prefs.new_file_dir = defaults.new_file_dir.clone(),
+        "autosave_minutes" => prefs.autosave_minutes = defaults.autosave_minutes,
+        _ => {}
+    }
+}
 
 fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
     match id {
         "ui_scale" => drop(ui.add(egui::Slider::new(&mut prefs.ui_scale, 0.6..=2.5).step_by(0.05))),
         "compact" => drop(ui.checkbox(&mut prefs.compact, "")),
+        "tooltip_delay" => drop(ui.add(egui::Slider::new(&mut prefs.tooltip_delay, 0.0..=3.0).step_by(0.05))),
+        "confirm_discard" => drop(ui.checkbox(&mut prefs.confirm_discard, "")),
         "accent" => {
             egui::ComboBox::from_id_salt("ep_accent").selected_text(ACCENTS[prefs.accent as usize % 4].0).show_ui(ui, |ui| {
                 for (index, (name, _)) in ACCENTS.iter().enumerate() {
@@ -384,6 +420,9 @@ impl Engine {
             ctx.all_styles_mut(|style| style.visuals.selection.bg_fill = color.gamma_multiply(0.5));
             self.xf.x.ep.accent_set = prefs.accent;
         }
+        if (ctx.global_style().interaction.tooltip_delay - prefs.tooltip_delay).abs() > 0.001 {
+            ctx.all_styles_mut(|style| style.interaction.tooltip_delay = prefs.tooltip_delay);
+        }
     }
 
     fn autosave_tick(&mut self) {
@@ -432,8 +471,23 @@ impl Engine {
                             }
                         }
                     });
+                    if query.is_empty() && cat != 5 && theme::sbtn(ui, "Reset this page to defaults").clicked() {
+                        let defaults: EditorPrefs = EditorPrefs::default();
+                        for (item_cat, id, _, _) in ITEMS {
+                            if item_cat == cat {
+                                reset_item(&mut self.xf.x.ep.prefs, &defaults, id);
+                            }
+                        }
+                    }
                     if (query.is_empty() && cat == 5) || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0)) {
                         ui.label(RichText::new("Keys and mouse navigation live in the stage settings.").color(theme::BONE3).size(11.5));
+                        theme::grid("ep_keys").show(ui, |ui| {
+                            for (action, label, _) in super::settings::ACTIONS {
+                                theme::cell_label(ui, label);
+                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::EMBER_HI));
+                                ui.end_row();
+                            }
+                        });
                         if ui.button("Open keys and navigation").clicked() {
                             stage_keys = true;
                         }
@@ -693,6 +747,25 @@ mod tests {
         for (cat, _, _, _) in ITEMS {
             assert!(cat < CATS.len());
         }
+        for cat in 0..5 {
+            assert!(ITEMS.iter().any(|item| item.0 == cat), "category {} has no settings", CATS[cat]);
+        }
+    }
+
+    #[test]
+    fn every_setting_can_be_reset_and_new_ones_persist() {
+        let defaults: EditorPrefs = EditorPrefs::default();
+        let mut prefs: EditorPrefs = EditorPrefs { ui_scale: 2.0, compact: true, accent: 2, tooltip_delay: 1.5, code_font: 20.0, tab_size: 2, line_numbers: false, minimap: true, auto_indent: false, trim_whitespace: true, autosave_minutes: 9, external_editor: "x".into(), grid_size: 4.0, snap_step: 3.0, look_sensitivity: 2.0, invert_x: true, invert_y: true, freelook_keys: 1, show_hidden: true, new_file_dir: "a".into(), confirm_discard: false };
+        for (_, id, _, _) in ITEMS {
+            reset_item(&mut prefs, &defaults, id);
+        }
+        assert_eq!(prefs, defaults);
+        let dir: PathBuf = temp("new-prefs");
+        let file: PathBuf = dir.join("p.json");
+        EditorPrefs { tooltip_delay: 1.2, confirm_discard: false, ..EditorPrefs::default() }.save_to(&file);
+        let back: EditorPrefs = EditorPrefs::load_from(&file);
+        assert_eq!((back.tooltip_delay, back.confirm_discard), (1.2, false));
+        assert_eq!(EditorPrefs { tooltip_delay: 99.0, ..EditorPrefs::default() }.clamped().tooltip_delay, 3.0);
     }
 
     #[test]

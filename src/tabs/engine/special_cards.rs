@@ -54,8 +54,8 @@ impl Engine {
                 }
                 return;
             }
-            ui.horizontal(|ui| {
-                ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
+            theme::row(ui, |ui| {
+                ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
                 let mut colour: Color32 = to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
                 if ui.color_edit_button_srgba(&mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
@@ -64,8 +64,8 @@ impl Engine {
             for (label, name) in [("Metal", "metallic"), ("Roughness", "roughness"), ("Glow", "emission_energy_multiplier")] {
                 let mut value: f32 = self.material_value(name).and_then(|text| text.parse().ok()).unwrap_or(0.0);
                 let top: f32 = if name == "emission_energy_multiplier" { 8.0 } else { 1.0 };
-                ui.horizontal(|ui| {
-                    ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                theme::row(ui, |ui| {
+                    ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
                     if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
                         self.set_material(acts, name, format!("{value:.3}"));
                         if name == "emission_energy_multiplier" {
@@ -108,7 +108,7 @@ impl Engine {
     fn layout_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         card(ui, "Anchor", Glyph::Panel, |ui| {
             for row in ANCHOR_GRID {
-                ui.horizontal(|ui| {
+                theme::row(ui, |ui| {
                     for (preset, tip) in row {
                         let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
                         let painter: egui::Painter = ui.painter().clone();
@@ -120,9 +120,9 @@ impl Engine {
                     }
                 });
             }
-            ui.horizontal(|ui| {
+            theme::row(ui, |ui| {
                 for (preset, label, tip) in ANCHOR_WIDE {
-                    if ui.small_button(label).on_hover_text(tip).clicked() {
+                    if theme::sbtn(ui, label).on_hover_text(tip).clicked() {
                         acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
                     }
                 }
@@ -143,8 +143,8 @@ impl Engine {
                         continue;
                     }
                     let mut angles: [f32; 3] = [rotation[0] as f32, rotation[1] as f32, rotation[2] as f32];
-                    ui.horizontal(|ui| {
-                        ui.add_sized([84.0, 18.0], egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate());
+                    theme::row(ui, |ui| {
+                        ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate());
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {
                             changed |= ui.add(egui::DragValue::new(angle).speed(0.5).suffix("°")).changed();

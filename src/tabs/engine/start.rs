@@ -70,6 +70,8 @@ impl Engine {
         let mut open: bool = true;
         let mut want_folder: bool = false;
         let index: usize = self.xf.x.wizard.template.min(TEMPLATES.len() - 1);
+        let enter: bool = theme::enter_ctx(ctx);
+        if theme::esc_pressed(ctx) { open = false; }
         egui::Window::new("New project").open(&mut open).collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(520.0).show(ctx, |ui| {
             let template: &newgame::Template = &TEMPLATES[index];
             ui.label(RichText::new(template.title).size(18.0).strong().color(theme::BONE));
@@ -79,12 +81,13 @@ impl Engine {
                 ui.label(RichText::new(format!("•  {line}")).size(12.0).color(theme::BONE3));
             }
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.add_sized([70.0, 20.0], egui::Label::new("Name"));
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.wizard.name).desired_width(f32::INFINITY));
+            theme::row(ui, |ui| {
+                ui.add_sized([70.0, theme::ROW_H], egui::Label::new("Name"));
+                let name_box = ui.add(egui::TextEdit::singleline(&mut self.xf.x.wizard.name).desired_width(f32::INFINITY));
+                theme::autofocus(&name_box);
             });
-            ui.horizontal(|ui| {
-                ui.add_sized([70.0, 20.0], egui::Label::new("Folder"));
+            theme::row(ui, |ui| {
+                ui.add_sized([70.0, theme::ROW_H], egui::Label::new("Folder"));
                 ui.add(egui::TextEdit::singleline(&mut self.xf.x.wizard.folder).desired_width(ui.available_width() - 90.0));
                 if ui.button("Choose...").clicked() {
                     want_folder = true;
@@ -97,7 +100,7 @@ impl Engine {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if theme::primary_button(ui, "", "Create the project", "Create the folder and open it").clicked() {
+                if theme::primary_button(ui, "", "Create the project", "Create the folder and open it (Enter)").clicked() || enter {
                     match newgame::create(Path::new(&self.xf.x.wizard.folder), &self.xf.x.wizard.name, template, self.xf.x.wizard.git) {
                         Ok(path) => created = Some(path),
                         Err(error) => self.xf.x.wizard.error = error,

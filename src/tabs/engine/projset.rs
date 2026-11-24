@@ -115,7 +115,7 @@ pub(super) fn scan_plugins(proj: &Path, text: &str) -> Vec<Plugin> {
 #[derive(Default)]
 pub(super) struct ProjSet {
     pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
-    pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>,
+    pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>, pub new_key: Option<i64>, pub focus_name: bool, pub new_trans: String,
 }
 
 impl ProjSet {
@@ -154,73 +154,139 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if st.sub != Sub::General && !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); }
 }
 
+fn ev_chip(ui: &mut egui::Ui, text: String, tip: &str) -> bool { theme::sbtn(ui, format!("{text} ×")).on_hover_text(tip).clicked() }
+fn name_cell(ui: &mut egui::Ui, text: &str, col: Color32) { ui.add_sized([theme::LABEL_W, theme::ROW_H], egui::Label::new(RichText::new(text).monospace().color(col)).truncate()); }
+
+fn add_new_action(st: &mut ProjSet) -> bool {
+    let n = st.new_action.trim().to_lowercase().replace(' ', "_");
+    if n.is_empty() { crate::tabs::notify(crate::tabs::Level::Warn, "Type a name for the action first, for example jump"); return false; }
+    if st.actions.iter().any(|a| a.name == n) { crate::tabs::notify(crate::tabs::Level::Warn, format!("There is already an action called {n}")); return false; }
+    st.actions.push(Action { name: n, deadzone: 0.5, keys: st.new_key.take().into_iter().collect(), ..Default::default() }); st.new_action.clear(); st.focus_name = true; true
+}
+
 fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Actions are stored in project.godot. Restart the engine after changing them.");
     if let Some(i) = st.listen { if let Some(k) = ui.input(|inp| inp.events.iter().find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })) { if let Some(a) = st.actions.get_mut(i) { if !a.keys.contains(&k) { a.keys.push(k); } } let acts = st.actions.clone(); st.listen = None; st.edit(proj, |t| write_actions(t, &acts)); } }
-    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); ui.checkbox(&mut st.builtin, "Show built-in ui_* actions"); });
+    theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); ui.checkbox(&mut st.builtin, "Show built-in ui_* actions"); });
     let f = st.afilter.trim().to_lowercase(); let mut del: Option<usize> = None; let mut changed = false;
-    egui::ScrollArea::vertical().id_salt("ps_input").max_height(ui.available_height() - 50.0).show(ui, |ui| {
-        for i in 0..st.actions.len() {
-            if !f.is_empty() && !st.actions[i].name.to_lowercase().contains(&f) { continue; }
-            let is_b = BUILTINS.iter().any(|b| b.0 == st.actions[i].name);
-            ui.horizontal_wrapped(|ui| {
-                ui.add_sized([130.0, 18.0], egui::Label::new(RichText::new(&st.actions[i].name).monospace().color(theme::EMBER_HI)));
-                let keys = st.actions[i].keys.clone(); let mut rm: Option<usize> = None; for (ki, k) in keys.iter().enumerate() { if ui.small_button(format!("{} ×", key_name(*k))).on_hover_text("Remove this key").clicked() { rm = Some(ki); } }
-                if let Some(ki) = rm { st.actions[i].keys.remove(ki); changed = true; }
-                let evs = st.actions[i].ev.clone(); let mut rme: Option<usize> = None; for (ei, e) in evs.iter().enumerate() { if ui.small_button(format!("{} ×", ev_name(e))).on_hover_text("Remove this event").clicked() { rme = Some(ei); } }
-                if let Some(ei) = rme { st.actions[i].ev.remove(ei); changed = true; }
-                if st.listen == Some(i) { ui.label(RichText::new("press a key…").color(theme::EMBER_HI)); } else if ui.small_button("+ key").clicked() { st.listen = Some(i); }
-                ui.menu_button("+ mouse", |ui| { for b in 1..=9usize { if ui.button(MOUSE[b]).clicked() { st.actions[i].ev.push(Ev::Mouse(b as i64)); changed = true; ui.close(); } } });
-                ui.menu_button("+ pad", |ui| { for (b, n) in PAD.iter().enumerate() { if ui.button(*n).clicked() { st.actions[i].ev.push(Ev::JoyBtn(b as i64)); changed = true; ui.close(); } } ui.separator(); for (a, n) in AXES.iter().enumerate() { for sg in [-1i64, 1] { if ui.button(format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() { st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg)); changed = true; ui.close(); } } } });
-                let mut dz = st.actions[i].deadzone; if ui.add(egui::DragValue::new(&mut dz).range(0.0..=1.0).speed(0.01).prefix("deadzone ")).changed() { st.actions[i].deadzone = dz; }
-                if ui.small_button(if is_b { "Reset" } else { "Delete" }).on_hover_text(if is_b { "Remove the override and use the built-in keys again" } else { "Delete this action" }).clicked() { del = Some(i); }
-            });
-        }
-        if st.builtin { theme::section(ui, "Built-in actions"); for (n, d, keys) in BUILTINS { if st.actions.iter().any(|a| a.name == *n) || (!f.is_empty() && !n.contains(&f)) { continue; } ui.horizontal(|ui| { ui.add_sized([130.0, 18.0], egui::Label::new(RichText::new(*n).monospace().color(theme::BONE2))); ui.label(RichText::new(format!("built in: {d}")).size(11.5).color(theme::BONE3)); if ui.small_button("Override").on_hover_text("Copy the default keys into the project so you can change them").clicked() { st.actions.push(Action { name: n.to_string(), deadzone: 0.5, keys: keys.to_vec(), ..Default::default() }); changed = true; } }); } }
+    egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
+        theme::grid("ps_input_grid").show(ui, |ui| {
+            for h in ["Action", "Keys and buttons", "Add", "Deadzone", ""] { ui.label(RichText::new(h).size(10.5).color(theme::BONE3)); } ui.end_row();
+            for i in 0..st.actions.len() {
+                if !f.is_empty() && !st.actions[i].name.to_lowercase().contains(&f) { continue; }
+                let is_b = BUILTINS.iter().any(|b| b.0 == st.actions[i].name);
+                name_cell(ui, &st.actions[i].name.clone(), theme::EMBER_HI);
+                ui.horizontal(|ui| {
+                    let keys = st.actions[i].keys.clone(); let mut rm: Option<usize> = None; for (ki, k) in keys.iter().enumerate() { if ev_chip(ui, key_name(*k), "Remove this key") { rm = Some(ki); } }
+                    if let Some(ki) = rm { st.actions[i].keys.remove(ki); changed = true; }
+                    let evs = st.actions[i].ev.clone(); let mut rme: Option<usize> = None; for (ei, e) in evs.iter().enumerate() { if ev_chip(ui, ev_name(e), "Remove this event") { rme = Some(ei); } }
+                    if let Some(ei) = rme { st.actions[i].ev.remove(ei); changed = true; }
+                    if keys.is_empty() && evs.is_empty() { ui.label(RichText::new("nothing yet").size(11.5).color(theme::BONE3)); }
+                });
+                ui.horizontal(|ui| {
+                    if st.listen == Some(i) { ui.label(RichText::new("press a key…").color(theme::EMBER_HI)); } else if theme::sbtn(ui, "+ key").clicked() { st.listen = Some(i); }
+                    ui.menu_button("+ mouse", |ui| { for b in 1..=9usize { if ui.button(MOUSE[b]).clicked() { st.actions[i].ev.push(Ev::Mouse(b as i64)); changed = true; ui.close(); } } });
+                    ui.menu_button("+ pad", |ui| { for (b, n) in PAD.iter().enumerate() { if ui.button(*n).clicked() { st.actions[i].ev.push(Ev::JoyBtn(b as i64)); changed = true; ui.close(); } } ui.separator(); for (a, n) in AXES.iter().enumerate() { for sg in [-1i64, 1] { if ui.button(format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() { st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg)); changed = true; ui.close(); } } } });
+                });
+                let mut dz = st.actions[i].deadzone; if ui.add(egui::DragValue::new(&mut dz).range(0.0..=1.0).speed(0.01)).changed() { st.actions[i].deadzone = dz; }
+                if theme::sbtn(ui, if is_b { "Reset" } else { "Delete" }).on_hover_text(if is_b { "Remove the override and use the built-in keys again" } else { "Delete this action" }).clicked() { del = Some(i); }
+                ui.end_row();
+            }
+            if st.builtin { for (n, d, keys) in BUILTINS { if st.actions.iter().any(|a| a.name == *n) || (!f.is_empty() && !n.contains(&f)) { continue; } name_cell(ui, n, theme::BONE2); ui.label(RichText::new(format!("built in: {d}")).size(11.5).color(theme::BONE3)); ui.label(""); ui.label(""); if theme::sbtn(ui, "Override").on_hover_text("Copy the default keys into the project so you can change them").clicked() { st.actions.push(Action { name: n.to_string(), deadzone: 0.5, keys: keys.to_vec(), ..Default::default() }); changed = true; } ui.end_row(); } }
+        });
     });
     if let Some(i) = del { st.actions.remove(i); changed = true; }
-    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.new_action).hint_text("new action, e.g. jump").desired_width(180.0)); if ui.button("Add action").clicked() { let n = st.new_action.trim().to_lowercase().replace(' ', "_"); if n.is_empty() { crate::tabs::notify(crate::tabs::Level::Warn, "Type a name for the action first, for example jump"); } else if st.actions.iter().any(|a| a.name == n) { crate::tabs::notify(crate::tabs::Level::Warn, format!("There is already an action called {n}")); } else { st.actions.push(Action { name: n, deadzone: 0.5, ..Default::default() }); st.new_action.clear(); changed = true; } } });
+    ui.separator();
+    let name_id = egui::Id::new("ps_new_action"); let cap_id = egui::Id::new("ps_new_key");
+    theme::row(ui, |ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("new action, e.g. jump").desired_width(180.0));
+        if theme::submitted(ui, &r) && !st.new_action.trim().is_empty() { changed |= add_new_action(st); }
+        let was = ui.data(|d| d.get_temp::<bool>(cap_id)).unwrap_or(false);
+        let label = match (st.new_key, was) { (_, true) => "press a key…".to_string(), (Some(k), _) => format!("Key: {}", key_name(k)), _ => "Key (Tab)".to_string() };
+        let cap = ui.add(egui::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click())).on_hover_text("Tab here from the name, then press the key. Enter adds the action");
+        if cap.clicked() { cap.request_focus(); }
+        let capturing = cap.has_focus(); ui.data_mut(|d| d.insert_temp(cap_id, capturing));
+        if capturing {
+            ui.memory_mut(|m| m.set_focus_lock_filter(cap.id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() }));
+            let keys: Vec<egui::Key> = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e { Some(*key) } else { None }).collect());
+            for k in keys { match k { egui::Key::Enter => { if !st.new_action.trim().is_empty() { changed |= add_new_action(st); } } egui::Key::Tab | egui::Key::Escape => {} other => { if let Some(g) = super::view::godot_key_pub(other) { st.new_key = Some(g); } } } }
+        }
+        if theme::sbtn(ui, "Add action").clicked() { changed |= add_new_action(st); }
+        if st.focus_name { st.focus_name = false; theme::focus(ui.ctx(), name_id); }
+    });
     if changed { let acts = st.actions.clone(); st.edit(proj, |t| write_actions(t, &acts)); }
 }
 
 fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Autoloads start with the game, in this order. A singleton is reachable by its name from every script.");
     let list = st.autoloads.clone(); let mut new = list.clone(); let mut dirty = false; let mut pick: Option<PickFor> = None;
-    for (i, (n, p, s)) in list.iter().enumerate() { ui.horizontal(|ui| {
-        ui.add_sized([140.0, 18.0], egui::Label::new(RichText::new(n).monospace().color(theme::EMBER_HI)));
-        ui.label(RichText::new(p).size(11.5).color(theme::BONE2));
-        let mut sg = *s; if ui.checkbox(&mut sg, "Singleton").changed() { new[i].2 = sg; dirty = true; }
-        if ui.small_button("Change").clicked() { pick = Some(PickFor::AutoRow(i)); }
-        if ui.add_enabled(i > 0, egui::Button::new("Up").small()).clicked() { new.swap(i, i - 1); dirty = true; }
-        if ui.add_enabled(i + 1 < list.len(), egui::Button::new("Down").small()).clicked() { new.swap(i, i + 1); dirty = true; }
-        if ui.small_button("Remove").clicked() { new.remove(i); dirty = true; } }); if dirty { break; } }
+    theme::grid("ps_auto_grid").show(ui, |ui| {
+        for h in ["Name", "Path", "Singleton", "", "", "", ""] { ui.label(RichText::new(h).size(10.5).color(theme::BONE3)); } ui.end_row();
+        for (i, (n, p, s)) in list.iter().enumerate() {
+            name_cell(ui, n, theme::EMBER_HI);
+            ui.add_sized([300.0, theme::ROW_H], egui::Label::new(RichText::new(p).size(11.5).color(theme::BONE2)).truncate());
+            let mut sg = *s; if ui.checkbox(&mut sg, "").changed() { new[i].2 = sg; dirty = true; }
+            if theme::sbtn(ui, "Change").clicked() { pick = Some(PickFor::AutoRow(i)); }
+            if theme::sbtn_on(ui, i > 0, "Up").clicked() { new.swap(i, i - 1); dirty = true; }
+            if theme::sbtn_on(ui, i + 1 < list.len(), "Down").clicked() { new.swap(i, i + 1); dirty = true; }
+            if theme::sbtn(ui, "Remove").clicked() { new.remove(i); dirty = true; }
+            ui.end_row(); if dirty { break; }
+        }
+    });
     if list.is_empty() { info(ui, "No autoloads yet"); }
-    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.new_auto.0).hint_text("Name").desired_width(110.0)); ui.add(egui::TextEdit::singleline(&mut st.new_auto.1).hint_text("res://path/script.gd").desired_width(260.0)); if ui.small_button("Browse").clicked() { pick = Some(PickFor::AutoNew); }
-        if ui.button("Add autoload").clicked() && !st.new_auto.0.trim().is_empty() && st.new_auto.1.starts_with("res://") { new.push((st.new_auto.0.trim().to_string(), st.new_auto.1.trim().to_string(), true)); st.new_auto = Default::default(); dirty = true; } });
+    ui.separator();
+    let (nid, pid) = (egui::Id::new("ps_auto_name"), egui::Id::new("ps_auto_path"));
+    theme::row(ui, |ui| {
+        let rn = ui.add(egui::TextEdit::singleline(&mut st.new_auto.0).id(nid).hint_text("Name").desired_width(theme::LABEL_W)); let rp = ui.add(egui::TextEdit::singleline(&mut st.new_auto.1).id(pid).hint_text("res://path/script.gd").desired_width(300.0));
+        if theme::sbtn(ui, "Browse").clicked() { pick = Some(PickFor::AutoNew); }
+        let add = theme::sbtn(ui, "Add autoload").clicked();
+        if theme::submitted(ui, &rn) && !st.new_auto.0.trim().is_empty() && st.new_auto.1.trim().is_empty() { theme::focus(ui.ctx(), pid); }
+        else if add || theme::submitted(ui, &rn) || theme::submitted(ui, &rp) {
+            let path = { let t = st.new_auto.1.trim(); if t.is_empty() || t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) } };
+            if !st.new_auto.0.trim().is_empty() && path.len() > 6 && path.starts_with("res://") { new.push((st.new_auto.0.trim().to_string(), path, true)); st.new_auto = Default::default(); dirty = true; theme::focus(ui.ctx(), nid); }
+        }
+    });
     if let Some(pf) = pick { st.pick = Some(pf); fd::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "cs", "kn"])); }
     if dirty { st.edit(proj, |t| write_autoloads3(t, &new)); }
 }
 
 fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    ui.horizontal(|ui| { let cur = st.kind; egui::ComboBox::from_id_salt("ps_layers").selected_text(LAYER_KINDS[cur].1).show_ui(ui, |ui| { for (i, k) in LAYER_KINDS.iter().enumerate() { if ui.selectable_label(cur == i, k.1).clicked() { st.kind = i; st.layers = read_layers(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), k.0); } } }); if theme::quiet_button(ui, "Save names", "Write layer names to project.godot").clicked() { let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone()); st.edit(proj, |t| write_layers(t, k, &n)); } });
-    egui::ScrollArea::vertical().id_salt("ps_layer_rows").auto_shrink([false, false]).show(ui, |ui| { for i in 0..32 { ui.horizontal(|ui| { ui.add_sized([28.0, 16.0], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0))); ui.add(egui::TextEdit::singleline(&mut st.layers[i]).desired_width(240.0)); }); } });
+    theme::row(ui, |ui| { let cur = st.kind; egui::ComboBox::from_id_salt("ps_layers").selected_text(LAYER_KINDS[cur].1).show_ui(ui, |ui| { for (i, k) in LAYER_KINDS.iter().enumerate() { if ui.selectable_label(cur == i, k.1).clicked() { st.kind = i; st.layers = read_layers(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), k.0); } } }); if theme::quiet_button(ui, "Save names", "Write layer names to project.godot (Enter in a name does this too)").clicked() { let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone()); st.edit(proj, |t| write_layers(t, k, &n)); } });
+    let mut save = false;
+    egui::ScrollArea::vertical().id_salt("ps_layer_rows").auto_shrink([false, false]).show(ui, |ui| { theme::grid("ps_layer_grid").show(ui, |ui| { for i in 0..32 { ui.add_sized([28.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0))); let r = ui.add(egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::new(("ps_layer", i))).desired_width(260.0)); if theme::submitted(ui, &r) { save = true; if i < 31 { theme::focus(ui.ctx(), egui::Id::new(("ps_layer", i + 1))); } } ui.end_row(); } }); });
+    if save { let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone()); st.edit(proj, |t| write_layers(t, k, &n)); }
 }
 
 fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Global groups can be used from any scene without adding nodes to them first.");
     let mut new = st.groups.clone(); let mut dirty = false;
-    for i in 0..new.len() { ui.horizontal(|ui| { ui.add_sized([140.0, 18.0], egui::Label::new(RichText::new(&new[i].0).monospace().color(theme::EMBER_HI))); let r = ui.add(egui::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(280.0)); if r.lost_focus() && new[i].1 != st.groups[i].1 { dirty = true; } if ui.small_button("Remove").clicked() { new.remove(i); dirty = true; } }); if dirty { break; } }
+    theme::grid("ps_group_grid").show(ui, |ui| {
+        for i in 0..new.len() { name_cell(ui, &new[i].0.clone(), theme::EMBER_HI); let r = ui.add(egui::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(300.0)); if r.lost_focus() && new[i].1 != st.groups[i].1 { dirty = true; } if theme::sbtn(ui, "Remove").clicked() { new.remove(i); dirty = true; } ui.end_row(); if dirty { break; } }
+    });
     if new.is_empty() { info(ui, "No global groups yet"); }
-    ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.new_group.0).hint_text("group name").desired_width(140.0)); ui.add(egui::TextEdit::singleline(&mut st.new_group.1).hint_text("description").desired_width(280.0)); if ui.button("Add group").clicked() { let n = st.new_group.0.trim().replace(' ', "_"); if !n.is_empty() && !new.iter().any(|g| g.0 == n) { new.push((n, st.new_group.1.trim().to_string())); st.new_group = Default::default(); dirty = true; } } });
+    ui.separator();
+    let (nid, did) = (egui::Id::new("ps_group_name"), egui::Id::new("ps_group_desc"));
+    theme::row(ui, |ui| {
+        let rn = ui.add(egui::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("group name").desired_width(theme::LABEL_W)); let rd = ui.add(egui::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("description").desired_width(300.0));
+        let add = theme::sbtn(ui, "Add group").clicked();
+        if theme::submitted(ui, &rn) && !st.new_group.0.trim().is_empty() && st.new_group.1.trim().is_empty() { theme::focus(ui.ctx(), did); }
+        else if add || theme::submitted(ui, &rn) || theme::submitted(ui, &rd) { let n = st.new_group.0.trim().replace(' ', "_"); if !n.is_empty() && !new.iter().any(|g| g.0 == n) { new.push((n, st.new_group.1.trim().to_string())); st.new_group = Default::default(); dirty = true; theme::focus(ui.ctx(), nid); } }
+    });
     if dirty { st.edit(proj, |t| write_groups(t, &new)); }
 }
 
 fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Translation files (.csv, .po, .translation) loaded when the game starts.");
     let mut l = st.trans.clone(); let mut dirty = false;
-    for i in 0..l.len() { ui.horizontal(|ui| { ui.label(RichText::new(&l[i]).size(12.0).color(theme::BONE2)); if ui.small_button("Remove").clicked() { l.remove(i); dirty = true; } }); if dirty { break; } }
+    theme::grid("ps_trans_grid").show(ui, |ui| { for i in 0..l.len() { ui.add_sized([380.0, theme::ROW_H], egui::Label::new(RichText::new(&l[i]).size(12.0).color(theme::BONE2)).truncate()); if theme::sbtn(ui, "Remove").clicked() { l.remove(i); dirty = true; } ui.end_row(); if dirty { break; } } });
     if l.is_empty() { info(ui, "No translations added"); }
-    if ui.button("Add translations").clicked() { st.pick = Some(PickFor::Trans); fd::pick_many("ps_pick2", pick_dialog(proj, &["csv", "po", "mo", "translation"])); }
+    let tid = egui::Id::new("ps_trans_path");
+    theme::row(ui, |ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut st.new_trans).id(tid).hint_text("res://translations/text.csv").desired_width(300.0));
+        let add = theme::sbtn(ui, "Add").clicked();
+        if add || theme::submitted(ui, &r) { let t = st.new_trans.trim(); if !t.is_empty() { let p = if t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }; if !l.contains(&p) { l.push(p); } st.new_trans.clear(); dirty = true; theme::focus(ui.ctx(), tid); } }
+        if theme::sbtn(ui, "Browse").clicked() { st.pick = Some(PickFor::Trans); fd::pick_many("ps_pick2", pick_dialog(proj, &["csv", "po", "mo", "translation"])); }
+    });
     if dirty { st.edit(proj, |t| write_list(t, TRANS_KEY, &l)); }
     theme::section(ui, "Pseudolocalization");
     let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(); let key = "internationalization/pseudolocalization/use_pseudolocalization"; let mut on = pcfg::get(&t, key).as_deref() == Some("true");
@@ -232,7 +298,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Plugins found in res://addons. Enabled plugins are saved to project.godot.");
     if st.plugins.is_empty() { info(ui, "No plugins in this project"); }
     let mut flip: Option<usize> = None;
-    for (i, p) in st.plugins.iter().enumerate() { ui.horizontal(|ui| { let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { flip = Some(i); } ui.vertical(|ui| { ui.label(RichText::new(format!("{} {}", p.name, p.version)).color(theme::BONE)); let d = [p.desc.clone(), if p.author.is_empty() { String::new() } else { format!("by {}", p.author) }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("  "); if !d.is_empty() { info(ui, &d); } }); }); }
+    theme::grid("ps_plugin_grid").show(ui, |ui| { for (i, p) in st.plugins.iter().enumerate() { let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { flip = Some(i); } ui.add_sized([200.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{} {}", p.name, p.version)).color(theme::BONE)).truncate()); let d = [p.desc.clone(), if p.author.is_empty() { String::new() } else { format!("by {}", p.author) }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("  "); ui.label(RichText::new(d).size(11.5).color(theme::BONE3)); ui.end_row(); } });
     if let Some(i) = flip { let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir); let mut on = read_list(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), PLUGIN_KEY); if st.plugins[i].enabled { on.retain(|x| *x != path); } else { on.push(path); } st.edit(proj, |t| write_list(t, PLUGIN_KEY, &on)); }
 }
 
@@ -259,5 +325,46 @@ mod more_tests {
         let a = read_actions(T); assert_eq!(a[0].ev, vec![Ev::Mouse(1), Ev::JoyAxis(4, 1), Ev::JoyBtn(2)]); assert_eq!(a[0].deadzone, 0.3);
         let mut b = a.clone(); b[0].ev.remove(0); b[0].ev.push(Ev::JoyAxis(0, -1)); b[0].deadzone = 0.2; let w = write_actions(T, &b); let back = read_actions(&w); assert_eq!(back[0].ev, vec![Ev::JoyAxis(4, 1), Ev::JoyBtn(2), Ev::JoyAxis(0, -1)]); assert_eq!(back[0].deadzone, 0.2);
         let mut c = a.clone(); c[0].deadzone = 0.9; assert_eq!(read_actions(&write_actions(T, &c))[0].deadzone, 0.9);
+    }
+}
+
+#[cfg(test)]
+mod e2e_keyboard {
+    use super::*;
+    use egui_kittest::{kittest::Queryable, Harness};
+    use egui::accesskit::Role;
+    type H<'a> = Harness<'a, (ProjSet, PathBuf)>;
+    fn page(sub: Sub, name: &str) -> H<'static> {
+        let d = std::env::temp_dir().join(format!("kiln-kbd-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
+        let mut st = ProjSet::default(); st.sub = sub;
+        let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).with_context_setup(|c| theme::apply(c)).build_ui_state(|ui, s: &mut (ProjSet, PathBuf)| { let p = s.1.clone(); super::ui(ui, &mut s.0, &p); }, (st, d)); h.run_steps(3); h
+    }
+    fn last_field(h: &mut H) { let n = h.query_all_by_role(Role::TextInput).last().expect("a text field"); n.focus(); h.run_steps(2); }
+    fn text(h: &mut H, t: &str) { h.query_all_by_role(Role::TextInput).last().unwrap().type_text(t); h.run_steps(2); }
+    fn key(h: &mut H, k: egui::Key) { h.key_press(k); h.run_steps(3); }
+    fn saved(h: &H) -> String { std::fs::read_to_string(h.state().1.join("project.godot")).unwrap() }
+
+    #[test] fn e2e_input_three_actions_by_keyboard_only() {
+        let mut h = page(Sub::Input, "input"); last_field(&mut h);
+        for (name, k, code) in [("jump", egui::Key::Space, 32i64), ("fire", egui::Key::F, 70), ("dash", egui::Key::Q, 81)] {
+            text(&mut h, name); key(&mut h, egui::Key::Tab); key(&mut h, k); key(&mut h, egui::Key::Enter);
+            assert!(h.state().0.actions.iter().any(|a| a.name == name && a.keys == vec![code]), "{name} missing after keyboard add: {:?}", h.state().0.actions.iter().map(|a| (&a.name, &a.keys)).collect::<Vec<_>>());
+        }
+        let a = read_actions(&saved(&h)); assert_eq!(a.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["jump", "fire", "dash"]);
+        assert!(h.state().0.new_action.is_empty());
+    }
+    #[test] fn e2e_autoloads_name_path_enter_adds_and_refocuses() {
+        let mut h = page(Sub::Autoloads, "auto"); last_field(&mut h);
+        let n = h.query_all_by_role(Role::TextInput).count(); assert!(n >= 2); let first = h.query_all_by_role(Role::TextInput).nth(n - 2).unwrap(); first.focus(); h.run_steps(2);
+        for (name, path) in [("Game", "res://game.gd"), ("Audio", "audio.gd")] { text_at(&mut h, n - 2, name); key(&mut h, egui::Key::Enter); text_at(&mut h, n - 1, path); key(&mut h, egui::Key::Enter); }
+        assert_eq!(h.state().0.autoloads.iter().map(|a| (a.0.as_str(), a.1.as_str())).collect::<Vec<_>>(), vec![("Game", "res://game.gd"), ("Audio", "res://audio.gd")]); assert!(saved(&h).contains("[autoload]"));
+    }
+    fn text_at(h: &mut H, i: usize, t: &str) { let n = h.query_all_by_role(Role::TextInput).count(); let _ = n; let node = h.query_all_by_role(Role::TextInput).nth(i).unwrap(); if !node.is_focused() { node.focus(); h.run_steps(2); } h.query_all_by_role(Role::TextInput).nth(i).unwrap().type_text(t); h.run_steps(2); }
+    #[test] fn e2e_groups_and_translations_enter_adds() {
+        let mut h = page(Sub::Groups, "groups"); let n = h.query_all_by_role(Role::TextInput).count(); h.query_all_by_role(Role::TextInput).nth(n - 2).unwrap().focus(); h.run_steps(2);
+        text_at(&mut h, n - 2, "enemies"); key(&mut h, egui::Key::Enter); text_at(&mut h, n - 1, "hostile"); key(&mut h, egui::Key::Enter);
+        assert_eq!(h.state().0.groups, vec![("enemies".to_string(), "hostile".to_string())]);
+        let mut h = page(Sub::Locale, "loc"); last_field(&mut h); let n = h.query_all_by_role(Role::TextInput).count(); text_at(&mut h, n - 1, "i18n/text.csv"); key(&mut h, egui::Key::Enter);
+        assert_eq!(h.state().0.trans, vec!["res://i18n/text.csv".to_string()]);
     }
 }

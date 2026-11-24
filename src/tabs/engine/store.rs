@@ -27,17 +27,17 @@ pub(super) fn history(project: &Path) -> Vec<Value> { let mut h = std::fs::read_
 
 pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
     let h = history(project); if h.is_empty() { ui.label(RichText::new("No builds yet.").color(theme::BONE3)); return; }
-    egui::ScrollArea::vertical().id_salt("fire_history").max_height(150.0).show(ui, |ui| { for e in h.iter().take(60) { ui.horizontal(|ui| {
+    egui::ScrollArea::vertical().id_salt("fire_history").max_height(150.0).show(ui, |ui| { for e in h.iter().take(60) { theme::row(ui, |ui| {
         let t = e["time"].as_u64().unwrap_or(0); ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(11.0).color(theme::BONE3));
         ui.label(RichText::new(format!("{} {}{}", e["profile"].as_str().unwrap_or(""), e["version"].as_str().unwrap_or(""), e["tag"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" ({t})")).unwrap_or_default())).size(12.0));
-        for a in e["artifacts"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) { if ui.small_button(a.rsplit('/').next().unwrap_or(a)).on_hover_text(a).clicked() { let dir = Path::new(a); let _ = if cfg!(windows) { std::process::Command::new("explorer").arg(dir.parent().unwrap_or(dir)).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(dir.parent().unwrap_or(dir)).spawn() } else { std::process::Command::new("xdg-open").arg(dir.parent().unwrap_or(dir)).spawn() }; } } }); } });
+        for a in e["artifacts"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) { if theme::sbtn(ui, a.rsplit('/').next().unwrap_or(a)).on_hover_text(a).clicked() { let dir = Path::new(a); let _ = if cfg!(windows) { std::process::Command::new("explorer").arg(dir.parent().unwrap_or(dir)).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(dir.parent().unwrap_or(dir)).spawn() } else { std::process::Command::new("xdg-open").arg(dir.parent().unwrap_or(dir)).spawn() }; } } }); } });
 }
 
 pub(super) fn fmt_time(secs: u64) -> String { let days = (secs / 86400) as i64; let (mut y, mut d) = (1970i64, days); loop { let yl = if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 366 } else { 365 }; if d >= yl { d -= yl; y += 1; } else { break; } } let ml = [31, if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]; let mut m = 0; while d >= ml[m] { d -= ml[m]; m += 1; } format!("{y}-{:02}-{:02} {:02}:{:02}", m + 1, d + 1, (secs % 86400) / 3600, (secs % 3600) / 60) }
 
 pub(super) fn checks_ui(ui: &mut egui::Ui, project: &Path, title: &str, specs: &[Spec]) {
     ui.label(RichText::new(title).color(theme::BONE2).size(11.5));
-    for (what, ok, note) in check(project, specs) { ui.horizontal(|ui| { ui.label(RichText::new(if ok { "✓" } else { "✗" }).color(if ok { Color32::from_rgb(130, 196, 100) } else { Color32::from_rgb(230, 100, 90) })); ui.label(RichText::new(format!("{what}   {note}")).size(11.5).color(theme::BONE3)); }); }
+    for (what, ok, note) in check(project, specs) { theme::row(ui, |ui| { ui.label(RichText::new(if ok { "✓" } else { "✗" }).color(if ok { Color32::from_rgb(130, 196, 100) } else { Color32::from_rgb(230, 100, 90) })); ui.label(RichText::new(format!("{what}   {note}")).size(11.5).color(theme::BONE3)); }); }
 }
 
 #[cfg(test)]

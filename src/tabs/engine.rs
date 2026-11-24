@@ -58,6 +58,8 @@ mod start;
 mod scripts;
 mod assets;
 mod profiler;
+mod svgprev;
+mod presets_ed;
 use host::Host;
 use crate::ember::{self, ide as eide, Diag};
 
@@ -220,7 +222,7 @@ impl Engine {
         if close { self.xf.x.main_prompt = false; }
     }
     fn open_scene(&mut self, res: String) {
-        if self.scene.as_ref().is_some_and(|s| s.dirty) { self.dlg = Some(Dlg::Unsaved(res)); return; }
+        if self.scene.as_ref().is_some_and(|s| s.dirty) { if self.xf.x.ep.prefs.confirm_discard { self.dlg = Some(Dlg::Unsaved(res)); return; } self.call("save", json!([]), Rk::Saved(false)); }
         self.call("open", json!([res.clone()]), Rk::Open(res)); self.center = 0;
     }
     fn play(&mut self, path: Option<String>) {

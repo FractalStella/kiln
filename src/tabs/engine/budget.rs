@@ -40,9 +40,9 @@ impl Engine {
         if stale { self.xf.x.budget = Some((Instant::now(), measure(project))); }
         let Some((_, b)) = self.xf.x.budget.clone() else { return };
         theme::card().show(ui, |ui| {
-            ui.horizontal(|ui| { ui.label(RichText::new("Budget").strong().size(14.0).color(theme::BONE)); ui.label(RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total))).size(12.0).color(theme::BONE3)); });
+            theme::row(ui, |ui| { ui.label(RichText::new("Budget").strong().size(14.0).color(theme::BONE)); ui.label(RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total))).size(12.0).color(theme::BONE3)); });
             let width = ui.available_width().min(560.0); let total = b.total.max(1) as f32;
-            for (name, size) in &b.kinds { ui.horizontal(|ui| { ui.add_sized([150.0, 16.0], egui::Label::new(RichText::new(*name).size(12.0).color(theme::BONE2))); let (rect, _) = ui.allocate_exact_size(vec2(width - 230.0, 10.0), egui::Sense::hover()); ui.painter().rect_filled(rect, 3.0, theme::INK0); let w = rect.width() * (*size as f32 / total); ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::EMBER); ui.label(RichText::new(mb(*size)).size(11.5).color(theme::BONE3)); }); }
+            for (name, size) in &b.kinds { theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(*name).size(12.0).color(theme::BONE2))); let (rect, _) = ui.allocate_exact_size(vec2(width - 230.0, 10.0), egui::Sense::hover()); ui.painter().rect_filled(rect, 3.0, theme::INK0); let w = rect.width() * (*size as f32 / total); ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::EMBER); ui.label(RichText::new(mb(*size)).size(11.5).color(theme::BONE3)); }); }
             if !b.biggest.is_empty() { ui.add_space(4.0); ui.label(RichText::new("Biggest files").size(11.5).color(theme::BONE2)); for (name, size) in &b.biggest { ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(11.5).color(theme::BONE3)); } }
             for w in &b.warnings { ui.label(RichText::new(format!("• {w}")).size(11.5).color(theme::WARN)); }
         });

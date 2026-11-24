@@ -168,6 +168,7 @@ impl Engine {
         let mut restart: bool = false;
         let mut feature_change: Vec<(String, bool)> = Vec::new();
         let mut rebind: Option<String> = self.xf.x.rebinding.clone();
+        let was_rebinding: bool = rebind.is_some();
         let captured: Option<egui::Key> = if rebind.is_some() { ctx.input(|input| input.events.iter().find_map(|event| if let egui::Event::Key { key, pressed: true, .. } = event { Some(*key) } else { None })) } else { None };
         if let (Some(action), Some(key)) = (rebind.clone(), captured) {
             if key == egui::Key::Escape {
@@ -178,10 +179,11 @@ impl Engine {
             }
         }
         egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| {
-            ui.horizontal(|ui| {
+            theme::row(ui, |ui| {
                 ui.selectable_value(&mut self.xf.x.settings_tab, 0, "Navigation");
                 ui.selectable_value(&mut self.xf.x.settings_tab, 1, "Keys");
                 ui.selectable_value(&mut self.xf.x.settings_tab, 2, "Engine features");
+                ui.selectable_value(&mut self.xf.x.settings_tab, 3, "Import defaults");
             });
             ui.separator();
             match self.xf.x.settings_tab {
@@ -197,21 +199,22 @@ impl Engine {
                     ui.checkbox(&mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts");
                 }
                 1 => {
-                    egui::Grid::new("keys_grid").num_columns(3).spacing([14.0, 6.0]).show(ui, |ui| {
+                    theme::grid("keys_grid").num_columns(3).show(ui, |ui| {
                         for (action, label, _) in ACTIONS {
                             ui.label(label);
                             let name: String = self.xf.x.settings.key_name(action);
                             let waiting: bool = rebind.as_deref() == Some(action);
-                            if ui.button(if waiting { "press a key...".to_string() } else { name }).on_hover_text("Click, then press a key to assign it. Esc cancels.").clicked() {
+                            if ui.add(egui::Button::new(if waiting { "press a key...".to_string() } else { name }).min_size(egui::vec2(120.0, theme::ROW_H - 4.0))).on_hover_text("Click, then press a key to assign it. Esc cancels.").clicked() {
                                 rebind = Some(action.to_string());
                             }
-                            if self.xf.x.settings.keys.contains_key(action) && ui.small_button("reset").clicked() {
+                            if self.xf.x.settings.keys.contains_key(action) && theme::sbtn(ui, "reset").clicked() {
                                 self.xf.x.settings.keys.remove(action);
                             }
                             ui.end_row();
                         }
                     });
                 }
+                3 => self.import_defaults_page(ui),
                 _ => {
                     ui.label(egui::RichText::new("These are saved in the project and apply the next time the engine starts.").color(theme::BONE3).size(11.5));
                     for (section, key, label, tip, default) in FEATURES {
@@ -220,13 +223,14 @@ impl Engine {
                             feature_change.push((format!("{section}|{key}"), on));
                         }
                     }
-                    ui.add_space(6.0);
+                    ui.add_space(theme::GAP);
                     if ui.button("Restart the engine now").clicked() {
                         restart = true;
                     }
                 }
             }
         });
+        if theme::esc_pressed(ctx) && !was_rebinding { open = false; }
         self.xf.x.rebinding = rebind;
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {

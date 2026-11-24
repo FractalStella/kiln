@@ -15,6 +15,19 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, Strin
     std::fs::write(&f, t).map_err(|e| e.to_string())?; Ok(format!("Added the {platform} preset"))
 }
 
+pub(super) fn export_args(debug: bool, pack: &str) -> &'static str { if !pack.is_empty() { "--export-pack" } else if debug { "--export-debug" } else { "--export-release" } }
+pub(super) fn build(path: &Path, p: &crate::tabs::projects::core::Preset, profile: &Value, log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+    use crate::tabs::projects::release as rel;
+    let debug = profile["debug"].as_bool().unwrap_or(false); let pack = match profile["pack"].as_str().unwrap_or("") { "pck" => "pck", "zip" => "zip", _ => "" };
+    if !debug && pack.is_empty() { return rel::godot_build(path, p, log); }
+    let out = rel::build_dir(path, p); let _ = std::fs::remove_dir_all(&out); std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let name = rel::project_name(path); let target = if !pack.is_empty() { out.join(format!("{name}.{pack}")) } else if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{name}{}", rel::ext(&p.platform))) };
+    log(format!("Building {} ({}) -> {}", p.name, if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() }, target.display()));
+    crate::tabs::projects::net::run(std::process::Command::new(crate::tabs::projects::core::godot_tool()).args(["--headless", "--path"]).arg(path).args([export_args(debug, pack), p.name.as_str()]).arg(&target), log)?;
+    if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
+    Ok(out)
+}
+
 pub(super) fn template_version(version_line: &str) -> Option<String> { let mut p = version_line.trim().split('.'); let (a, b) = (p.next()?, p.next()?); let third = p.next()?; if third.chars().all(|c| c.is_ascii_digit()) { let status = p.next()?; Some(format!("{a}.{b}.{third}.{status}")) } else { Some(format!("{a}.{b}.{third}")) } }
 pub(super) fn template_url(version: &str) -> Option<String> { let mut p = version.split('.'); let (a, b, c) = (p.next()?, p.next()?, p.next()?); let (tag, status) = if c.chars().all(|x| x.is_ascii_digit()) { (format!("{a}.{b}.{c}"), p.next()?.to_string()) } else { (format!("{a}.{b}"), c.to_string()) }; Some(format!("https://github.com/godotengine/godot-builds/releases/download/{tag}-{status}/Godot_v{tag}-{status}_export_templates.tpz")) }
 pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
@@ -59,6 +72,7 @@ mod tests {
     use super::*;
     #[test] fn close_template_sets_are_reused() { let d = std::env::temp_dir().join(format!("kiln-tpl-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("4.7.2.stable")).unwrap(); std::fs::write(d.join("4.7.2.stable/linux_release.x86_64"), b"x").unwrap(); assert!(!adopt_in(&d, "4.8.stable")); assert!(adopt_in(&d, "4.7.stable")); assert!(has_templates(&d.join("4.7.stable"))); let _ = std::fs::remove_dir_all(&d); }
     #[test] fn template_folders_can_be_linked_without_symlinks() { let d = std::env::temp_dir().join(format!("kiln-link-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("a/sub")).unwrap(); std::fs::write(d.join("a/linux_release.x86_64"), b"x").unwrap(); std::fs::write(d.join("a/sub/f"), b"y").unwrap(); link_tree(&d.join("a"), &d.join("b")).unwrap(); assert!(has_templates(&d.join("b")) && d.join("b/sub/f").is_file()); let _ = std::fs::remove_dir_all(&d); }
+    #[test] fn debug_and_pack_modes_pick_the_godot_flag() { assert_eq!(export_args(false, ""), "--export-release"); assert_eq!(export_args(true, ""), "--export-debug"); assert_eq!(export_args(true, "pck"), "--export-pack"); assert_eq!(export_args(false, "zip"), "--export-pack"); }
     #[test] fn presets_pack_dialogue_files() { assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.kdlg\"")); }
     #[test] fn versions_and_urls() { assert_eq!(template_version("4.7.2.stable.official.abcdef\n").as_deref(), Some("4.7.2.stable")); assert_eq!(template_version("4.7.stable.custom_build.5b4e").as_deref(), Some("4.7.stable")); assert_eq!(template_url("4.7.2.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"); assert_eq!(template_url("4.7.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"); }
     #[test] fn presets_are_added_once_and_numbered() {

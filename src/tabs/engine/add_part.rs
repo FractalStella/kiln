@@ -52,7 +52,9 @@ fn card(ui: &mut egui::Ui, known: &Kind) -> bool {
 pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, classes: &[(String, i64)], acts: &mut Vec<Act>) -> bool {
     let mut close: bool = false;
     egui::Window::new("Add a part").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(600.0).show(ctx, |ui| {
-        ui.add(egui::TextEdit::singleline(query).hint_text("Search: light, button, sound, solid...").desired_width(f32::INFINITY));
+        let qr = ui.add(egui::TextEdit::singleline(query).hint_text("Search: light, button, sound, solid...").desired_width(f32::INFINITY));
+        theme::autofocus(&qr);
+        if theme::esc_pressed(ctx) { close = true; }
         ui.label(RichText::new(format!("goes under {}", if parent == "." { "the root".to_string() } else { parent.to_string() })).color(theme::BONE3).size(11.5));
         let matches: Vec<&'static Kind> = kinds::search(query);
         egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {

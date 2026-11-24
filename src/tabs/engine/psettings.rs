@@ -168,7 +168,7 @@ fn to_res(proj: &Path, p: &Path) -> String { if p.starts_with(proj) { super::res
 fn preview(ctx: &egui::Context, proj: &Path, res: &str) -> Option<(egui::TextureId, egui::Vec2)> {
     let id = egui::Id::new(("ps_preview", res)); if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) { return t.map(|h| (h.id(), h.size_vec2())); }
     let path = proj.join(res.trim_start_matches("res://"));
-    let tex = image::open(&path).ok().map(|im| { let im = im.thumbnail(320, 180).to_rgba8(); ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) });
+    let tex = if res.to_lowercase().ends_with(".svg") { std::fs::read_to_string(&path).ok().and_then(|t| super::svgprev::rasterize(&t, 320, 180)).map(|(w, h, px)| ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), egui::TextureOptions::LINEAR)) } else { image::open(&path).ok().map(|im| { let im = im.thumbnail(320, 180).to_rgba8(); ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) }) };
     let out = tex.as_ref().map(|t| (t.id(), t.size_vec2())); ctx.data_mut(|d| d.insert_temp(id, tex)); out
 }
 
@@ -192,10 +192,10 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         Kind::Str | Kind::Text | Kind::Raw | Kind::File(_) | Kind::Dir | Kind::Image => {
             let quoted = !matches!(r.kind, Kind::Raw); let cur = if quoted { pcfg::unquote(&r.val) } else { r.val.clone() };
             if let Some(t) = st.text_field(ui, &r.name, &cur, 260.0) { ev = Some(Ev::Val(if quoted { pcfg::quote(&t) } else { t }, true)); }
-            if matches!(r.kind, Kind::File(_) | Kind::Dir | Kind::Image) { if ui.small_button("Browse").clicked() { ev = Some(Ev::Browse); } if !cur.is_empty() && ui.small_button("Clear").clicked() { ev = Some(Ev::Val("\"\"".into(), true)); } }
+            if matches!(r.kind, Kind::File(_) | Kind::Dir | Kind::Image) { if theme::sbtn(ui, "Browse").clicked() { ev = Some(Ev::Browse); } if !cur.is_empty() && theme::sbtn(ui, "Clear").clicked() { ev = Some(Ev::Val("\"\"".into(), true)); } }
         }
     }
-    if matches!(r.kind, Kind::Image) { let cur = pcfg::unquote(&r.val); if cur.ends_with(".svg") { ui.label(RichText::new("vector picture").size(11.0).color(theme::BONE3)); } else if let Some((tex, sz)) = (!cur.is_empty()).then(|| preview(ui.ctx(), proj, &cur)).flatten() { let k = (160.0 / sz.x).min(90.0 / sz.y).min(1.0); ui.image((tex, sz * k)); } }
+    if matches!(r.kind, Kind::Image) { let cur = pcfg::unquote(&r.val); if let Some((tex, sz)) = (!cur.is_empty()).then(|| preview(ui.ctx(), proj, &cur)).flatten() { let k = (160.0 / sz.x).min(90.0 / sz.y).min(1.0); ui.image((tex, sz * k)); } }
     ev
 }
 
@@ -244,7 +244,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                     let mut ev = None;
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| { ui.set_width(300.0); ui.horizontal(|ui| { ui.label(RichText::new(if r.changed() { "●" } else { " " }).color(theme::EMBER).size(10.0)).on_hover_text("Changed from the default"); let name = if adv && !r.basic { r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ") } else { r.label.clone() }; ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name); }); if !r.desc.is_empty() { ui.label(RichText::new(&r.desc).size(11.0).color(theme::BONE3)); } });
-                        ui.vertical(|ui| { ui.horizontal(|ui| { ev = editor(st, ui, &r, proj); if r.changed() && ui.small_button("Reset").on_hover_text(format!("Back to {}", r.def)).clicked() { ev = Some(Ev::Reset); } }); });
+                        ui.vertical(|ui| { theme::row(ui, |ui| { ev = editor(st, ui, &r, proj); if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked() { ev = Some(Ev::Reset); } }); });
                     });
                     ui.add_space(3.0);
                     match ev {
