@@ -243,7 +243,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                     if head != last { if !head.is_empty() { theme::section(ui, &head); } last = head; }
                     let mut ev = None;
                     ui.horizontal_top(|ui| {
-                        ui.vertical(|ui| { ui.set_width(300.0); ui.horizontal(|ui| { ui.label(RichText::new(if r.changed() { "●" } else { " " }).color(theme::EMBER).size(10.0)).on_hover_text("Changed from the default"); let name = if adv && !r.basic { r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ") } else { r.label.clone() }; ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name); }); if !r.desc.is_empty() { ui.label(RichText::new(&r.desc).size(11.0).color(theme::BONE3)); } });
+                        ui.vertical(|ui| { ui.set_width(300.0); ui.horizontal(|ui| { ui.label(RichText::new(if r.changed() { "●" } else { " " }).color(theme::EMBER).size(11.0)).on_hover_text("Changed from the default"); let name = if adv && !r.basic { r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ") } else { r.label.clone() }; ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name); }); if !r.desc.is_empty() { ui.label(RichText::new(&r.desc).size(11.0).color(theme::BONE3)); } });
                         ui.vertical(|ui| { theme::row(ui, |ui| { ev = editor(st, ui, &r, proj); if r.changed() && theme::sbtn(ui, "Reset").on_hover_text(format!("Back to {}", r.def)).clicked() { ev = Some(Ev::Reset); } }); });
                     });
                     ui.add_space(3.0);

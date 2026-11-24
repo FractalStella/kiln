@@ -115,7 +115,6 @@ impl Engine {
             .collect();
         let rows: Vec<(Vec<String>, usize)> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown.into_iter().map(|g| (g, 1)).collect() };
         let project: PathBuf = self.project().unwrap_or_default();
-        if rows.is_empty() { crate::mascot::scene(ui, ui.available_rect_before_wrap(), "state_empty_output", "output", None); }
         egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for (lines, count) in &rows {

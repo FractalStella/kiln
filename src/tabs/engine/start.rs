@@ -141,10 +141,10 @@ impl Engine {
         let mut chosen_template: Option<usize> = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(28))).show_inside(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
-            { let full = ui.max_rect(); if full.width() > 1000.0 { crate::mascot::scene(ui, egui::Rect::from_min_max(egui::pos2(full.right() - full.width() * 0.34, full.top() + full.height() * 0.22), full.right_bottom()), "start_page", "", None); } }
+            crate::wallpaper::draw(ui, ui.max_rect(), "engine");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(RichText::new("Kiln Engine").size(32.0).strong().color(theme::BONE));
-                ui.label(RichText::new(if crate::mascot::config().talk { crate::mascot::say("start", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400)) } else { "A game engine for 2D and 3D.".to_string() }).size(14.0).color(theme::BONE2));
+                ui.label(RichText::new("A game engine for 2D and 3D.").size(14.0).color(theme::BONE2));
                 ui.add_space(22.0);
                 ui.add_space(22.0);
                 ui.columns(2, |columns| {

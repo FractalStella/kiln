@@ -32,6 +32,7 @@ impl Home {
         let hole = !missing.is_empty() || wall.is_empty();
         let p = ui.painter().clone();
         theme::heat_lines(ui, rect, 0.9);
+        crate::wallpaper::draw(ui, rect, "home");
         if self.embers {
             let now = ctx.input(|i| i.time); let bed = rect.bottom(); let mut seed = self.seed; let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; (seed >> 8) as f32 / 16_777_216.0 };
             if self.sparks.len() < 18 && rnd() < 0.08 { let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28); self.sparks.push(Spark { x, born: now, rise, life, sway }); }
@@ -41,7 +42,7 @@ impl Home {
             if ctx.input(|i| i.focused) { ctx.request_repaint_after(std::time::Duration::from_millis(40)); }
         }
         let f = self.find.trim().to_lowercase(); let hit = |m: &suite::Module| f.is_empty() || m.title.to_lowercase().contains(&f) || m.blurb.to_lowercase().contains(&f);
-        let panel = (rect.width() >= 880.0).then(|| { let w = (rect.width() * 0.27).clamp(300.0, 380.0); Rect::from_min_max(rect.min + vec2(24.0, 24.0), pos2(rect.left() + 24.0 + w, rect.bottom() - 24.0)) });
+        let panel: Option<Rect> = None; let _unused = (rect.width() >= 880.0).then(|| { let w = (rect.width() * 0.27).clamp(300.0, 380.0); Rect::from_min_max(rect.min + vec2(24.0, 24.0), pos2(rect.left() + 24.0 + w, rect.bottom() - 24.0)) });
         let area = Rect::from_min_max(pos2(panel.map_or(rect.left() + 24.0, |p| p.right() + 32.0), rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
         let aw: f32 = area.width().min(1480.0); let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
         let (gap, th) = (10.0f32, 80.0f32); let cols: usize = (((aw + gap) / 262.0).floor() as usize).clamp(1, 7); let tw: f32 = (aw - (cols as f32 - 1.0) * gap) / cols as f32;
@@ -69,21 +70,36 @@ impl Home {
                     let p = ui.painter(); p.rect_filled(r, 16.0, if on { Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 70) } else if resp.hovered() { theme::INK3 } else { theme::INK2 });
                     p.rect_stroke(r, 16.0, Stroke::new(1.0, if on { *col } else { Color32::from_rgba_unmultiplied(255, 236, 220, 18) }), egui::StrokeKind::Inside); p.galley(pos2(r.left() + 14.0, r.center().y - gal.size().y * 0.5), gal, if on { Color32::WHITE } else { theme::BONE2 });
                     if resp.clicked() { self.cat = *idx; } } }); ui.add_space(18.0); }
-            let browsing = self.cat == 0 && f.is_empty();
-            if browsing {
-                let mut jump: Vec<(&'static suite::Module, Option<&PathBuf>)> = vec![];
-                for (_, file, m) in recent { if wall.iter().any(|w| w.id == m.id) && !jump.iter().any(|j| j.0.id == m.id) { jump.push((*m, Some(file))); } if jump.len() >= cols.min(4) { break; } }
-                let starting: bool = jump.is_empty(); if starting && wall.len() > 6 { for id in ["engine", "pixel", "texture", "model"] { if let Some(m) = wall.iter().find(|m| m.id == id) { jump.push((*m, None)); } } jump.truncate(cols.min(4)); }
-                if !jump.is_empty() {
-                    ui.label(egui::RichText::new(if starting { "START HERE" } else { "JUMP BACK IN" }).font(egui::FontId::new(13.0, theme::logo_font())).color(theme::EMBER_HI)); ui.add_space(6.0);
-                    let (row, _) = ui.allocate_exact_size(vec2(aw, th + 6.0), egui::Sense::hover());
-                    for (k, (m, file)) in jump.iter().enumerate() { let r = Rect::from_min_size(pos2(row.left() + k as f32 * (tw + gap), row.top()), vec2(tw, th));
-                        let resp = ui.interact(r, ui.scope_id().with(("jump", m.id)), egui::Sense::click()); let sub = file.map(|f| file_name(f)); brick_tile(&q, r, m, resp.hovered(), resp.is_pointer_button_down_on(), sub.as_deref(), true);
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", m.title, sub.clone().unwrap_or_default())));
-                        if resp.clicked() { match file { Some(fp) => acts.push(Act::OpenFile(m, (*fp).clone())), None => acts.push(Act::Open(m)) } }
-                        resp.on_hover_cursor(egui::CursorIcon::PointingHand); }
-                    ui.add_space(22.0);
+            let browsing = self.cat == 0;
+            let shown_recent: Vec<&(SystemTime, PathBuf, &'static suite::Module)> = recent.iter().filter(|x| wall.iter().any(|w| w.id == x.2.id) && (f.is_empty() || file_name(&x.1).to_lowercase().contains(&f))).take(cols * 2).collect();
+            if browsing && !shown_recent.is_empty() {
+                let (hr, _) = ui.allocate_exact_size(vec2(aw, 26.0), egui::Sense::hover());
+                q.text(pos2(hr.left() + 2.0, hr.center().y), egui::Align2::LEFT_CENTER, "RECENT FILES", egui::FontId::new(14.0, theme::logo_font()), theme::EMBER_HI);
+                ui.add_space(6.0);
+                let card_h: f32 = 72.0; let rows: usize = shown_recent.len().div_ceil(cols);
+                let (area, _) = ui.allocate_exact_size(vec2(aw, rows as f32 * (card_h + gap)), egui::Sense::hover());
+                for (k, (when, file, m)) in shown_recent.iter().map(|x| (&x.0, &x.1, x.2)).enumerate() {
+                    let r = Rect::from_min_size(pos2(area.left() + (k % cols) as f32 * (tw + gap), area.top() + (k / cols) as f32 * (card_h + gap)), vec2(tw, card_h));
+                    let resp = ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click());
+                    q.rect_filled(r, 9.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
+                    q.rect_stroke(r, 9.0, Stroke::new(1.0, if resp.hovered() { theme::a_ember(150) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }), egui::StrokeKind::Inside);
+                    let th = Rect::from_min_size(r.left_top() + vec2(8.0, 8.0), vec2(82.0, card_h - 16.0));
+                    match self.preview(&ctx, file) { Some(tex) => { let sz = tex.size_vec2(); let kk = (th.width() / sz.x).max(th.height() / sz.y); let uv = vec2(th.width() / (sz.x * kk), th.height() / (sz.y * kk)); q.image(tex.id(), th, Rect::from_min_max(pos2(0.0, 0.0), uv.to_pos2()), Color32::WHITE); }
+                        None => { let g = hearth::glaze(m.id); q.rect_filled(th, 5.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 26)); hearth::mark(&q, m.id, th.center(), 0.7, g); } }
+                    q.rect_stroke(th, 5.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+                    let tx = th.right() + 12.0; let room = r.right() - tx - 10.0;
+                    theme::text_fit(&q, pos2(tx, r.center().y - 12.0), egui::Align2::LEFT_CENTER, &file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()), egui::FontId::new(14.0, theme::semibold()), theme::BONE, room, true);
+                    theme::text_fit(&q, pos2(tx, r.center().y + 10.0), egui::Align2::LEFT_CENTER, &format!("{}  ·  {}", m.title, ago(*when)), egui::FontId::proportional(12.0), theme::BONE3, room, false);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", file_name(file), m.title)));
+                    if resp.on_hover_text(format!("{}\n{}", file.display(), folder(file))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { acts.push(Act::OpenFile(m, file.clone())); }
                 }
+                ui.add_space(14.0);
+            } else if browsing && f.is_empty() && wall.len() > 6 && recent.is_empty() {
+                let (hr, _) = ui.allocate_exact_size(vec2(aw, 26.0), egui::Sense::hover());
+                q.text(pos2(hr.left() + 2.0, hr.center().y), egui::Align2::LEFT_CENTER, "START HERE", egui::FontId::new(14.0, theme::logo_font()), theme::EMBER_HI); ui.add_space(6.0);
+                let (row, _) = ui.allocate_exact_size(vec2(aw, th + 6.0), egui::Sense::hover());
+                for (k, id) in ["engine", "pixel", "texture", "model"].iter().filter(|id| wall.iter().any(|m| m.id == **id)).take(cols.min(4)).enumerate() { if let Some(m) = wall.iter().find(|m| m.id == *id) { let r = Rect::from_min_size(pos2(row.left() + k as f32 * (tw + gap), row.top()), vec2(tw, th)); let resp = ui.interact(r, ui.scope_id().with(("start", m.id)), egui::Sense::click()); brick_tile(&q, r, m, resp.hovered(), resp.is_pointer_button_down_on(), None, true); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} start", m.title))); if resp.clicked() { acts.push(Act::Open(m)); } resp.on_hover_cursor(egui::CursorIcon::PointingHand); } }
+                ui.add_space(22.0);
             }
             for (gi, (g, label)) in suite::GROUPS.iter().enumerate() {
                 if self.cat != 0 && self.cat != gi + 1 { continue; }
@@ -118,7 +134,6 @@ impl Home {
             }
             if wall.is_empty() && f.is_empty() {
                 let (rr, _) = ui.allocate_exact_size(vec2(aw.min(560.0), 150.0), egui::Sense::hover()); float_card(&q, rr);
-                crate::mascot::peek(ui, "empty_wall", Rect::from_min_max(pos2(rr.right() - 170.0, rr.top() - 60.0), rr.right_bottom()), crate::mascot::Anchor::BottomRight, 0.0);
                 let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
                 inner.label(egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" }).font(egui::FontId::new(18.0, theme::logo_font())).color(theme::BONE));
                 inner.add_space(4.0); inner.label(egui::RichText::new(if missing.is_empty() { "Install a Kiln module and it shows up here." } else { "Each module is a tool of its own. Set the ones you use into your wall and they stay there." }).size(13.0).color(theme::BONE2)); inner.add_space(12.0);
@@ -134,16 +149,6 @@ impl Home {
         }); });
         if let Some(pr) = panel {
             float_card(&p, pr);
-            let hero_h: f32 = (pr.height() * 0.46).min(430.0);
-            if recent.len() as f32 <= ((pr.height() - 250.0 - hero_h) / 66.0).max(0.0) {
-                let card = ui.painter().with_clip_rect(pr);
-                let _ = &card;
-                if let Some(r) = crate::mascot::peek(ui, "home_hero", Rect::from_min_max(pos2(pr.left() + 6.0, pr.bottom() - hero_h), pr.right_bottom()), crate::mascot::Anchor::BottomRight, 0.0) {
-                    let seed: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400);
-                    let at = Rect::from_min_size(pos2(pr.left() + 18.0, (r.top() - 64.0).max(pr.top() + 150.0)), vec2(pr.width() - 36.0, 52.0));
-                    crate::mascot::bubble(&ui.painter().with_clip_rect(pr), at, &crate::mascot::say("home", seed), pos2(r.center().x, r.top() + 30.0), Color32::from_rgb(44, 34, 31), Color32::from_rgb(240, 226, 208));
-                }
-            }
             ui.scope_builder(egui::UiBuilder::new().max_rect(pr.shrink2(vec2(18.0, 18.0))), |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
                 ui.add_space(14.0);
