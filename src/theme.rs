@@ -576,22 +576,25 @@ pub fn text_fit(p: &egui::Painter, at: egui::Pos2, align: egui::Align2, text: &s
 
 #[cfg(test)]
 pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
-    fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>) {
+    fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>, cropped: &mut Vec<String>) {
         match shape {
-            Shape::Vec(list) => { for inner in list { collect(inner, clip, found); } }
+            Shape::Vec(list) => { for inner in list { collect(inner, clip, found, cropped); } }
             Shape::Text(text) => {
                 let raw: String = text.galley.text().to_string(); if raw.trim().is_empty() || text.opacity_factor <= 0.01 { return; }
                 for row in &text.galley.rows {
                     if row.row.glyphs.is_empty() { continue; }
-                    let visible: Rect = row.rect_without_leading_space().translate(text.pos.to_vec2()).intersect(clip);
+                    let full: Rect = row.rect_without_leading_space().translate(text.pos.to_vec2());
+                    let visible: Rect = full.intersect(clip);
                     if visible.width() > 2.0 && visible.height() > 2.0 { found.push((visible, raw.clone())); }
+                    let small_box: bool = clip.width() < 260.0 && clip.height() < 260.0 && clip.width() > 8.0;
+                    if small_box && full.width() * full.height() > 1.0 && (visible.width() * visible.height()) / (full.width() * full.height()) < 0.88 && visible.width() > 0.0 { cropped.push(format!("{raw:?} is cropped by its box {:?} (text {:?})", clip, full)); }
                 }
             }
             _ => {}
         }
     }
-    let mut found: Vec<(Rect, String)> = Vec::new();
-    for clipped in &out.shapes { collect(&clipped.shape, clipped.clip_rect, &mut found); }
+    let mut found: Vec<(Rect, String)> = Vec::new(); let mut cropped: Vec<String> = Vec::new();
+    for clipped in &out.shapes { collect(&clipped.shape, clipped.clip_rect, &mut found, &mut cropped); }
     let mut report: Vec<String> = Vec::new();
     for a in 0..found.len() {
         for b in (a + 1)..found.len() {
@@ -602,6 +605,7 @@ pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
             if small > 0.0 && area / small > 0.2 && both.width() > 3.0 && both.height() > 3.0 { report.push(format!("{ta:?} {:?} overlaps {tb:?} {:?}", ra, rb)); }
         }
     }
+    cropped.sort(); cropped.dedup(); report.extend(cropped);
     report
 }
 

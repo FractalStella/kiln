@@ -183,8 +183,10 @@ impl Engine {
                 let (cur_line, _) = line_col(&f.text, f.cursor);
                 for row in &galley.rows { let y = top.y + row.pos.y; let r = Rect::from_min_size(pos2(gx, y), vec2(56.0, row.height()));
                     if line as usize == cur_line && focused { painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8)); }
-                    if exec == Some(line) { painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22)); painter.text(pos2(gx + 4.0, y + row.height() * 0.5), egui::Align2::LEFT_CENTER, "▶", FontId::proportional(11.0), theme::EMBER_HI); }
-                    if bps.contains(&line) { painter.circle_filled(pos2(gx + 8.0, y + row.height() * 0.5), 4.5, Color32::from_rgb(225, 70, 60)); }
+                    if exec == Some(line) { painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22)); }
+                    let mid = pos2(gx + 9.0, y + row.height() * 0.5);
+                    if bps.contains(&line) { painter.circle_filled(mid, 5.0, Color32::from_rgb(225, 70, 60)); }
+                    if exec == Some(line) { painter.add(egui::Shape::convex_polygon(vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)], if bps.contains(&line) { Color32::WHITE } else { theme::EMBER_HI }, Stroke::NONE)); }
                     if let Some(d) = f.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) { painter.circle_filled(pos2(gx + 22.0, y + row.height() * 0.5), 3.0, if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); }
                     painter.text(pos2(gx + 52.0, y + row.height() * 0.5), egui::Align2::RIGHT_CENTER, (line + 1).to_string(), FontId::monospace(11.5), if line as usize == cur_line { theme::BONE } else { theme::BONE3 });
                     let _ = r; if row.ends_with_newline || true { if row.ends_with_newline { line += 1; } } }

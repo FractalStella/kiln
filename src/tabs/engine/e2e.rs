@@ -601,3 +601,22 @@ fn e2e_convert_to_ember_keeps_the_game_playable() {
     assert!(acts.iter().any(|a| matches!(a, Act::CloseFile(p) if *p == gd)) && acts.iter().any(|a| matches!(a, Act::OpenFile(p) if *p == dir.join("hero.kn"))));
     let mut again = vec![]; eng.convert_gd_file(dir.join("hero.kn"), &converted, &mut again); assert!(again.is_empty(), "converting twice must not change anything");
 }
+
+#[test] #[ignore]
+fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "RuntimeErr");
+    std::fs::create_dir_all(proj.join("scripts")).unwrap();
+    std::fs::write(proj.join("scripts/boom.gd"), "extends Control\nfunc _process(_d):\n\tif is_active():\n\t\tprint(\"x\")\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/boom.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Control\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    until(&mut h, 20, "the runtime error in the engine log", |h| h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("is_active")))));
+    let log: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().take(8).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    println!("RAW LOG: {log:#?}");
+    wait_frames(&mut h, 1);
+    for l in labels(&h) { if l.contains("is_active") || l.contains("boom") { println!("LABEL {l:?}"); } }
+    click(&mut h, "Output"); wait_frames(&mut h, 1);
+    for l in labels(&h) { if l.contains("is_active") || l.contains("boom") { println!("OUT LABEL {l:?}"); } }
+    click(&mut h, "Stop");
+}

@@ -69,10 +69,10 @@ pub(super) fn rail(ui: &mut egui::Ui, cur: Station, heat: &Heat, live: bool, con
             let (rect, resp) = ui.allocate_exact_size(vec2(68.0, 52.0), egui::Sense::click()); let on = *s == cur; let hot = heat.count(*s);
             let pa = ui.painter(); if on { pa.rect_filled(rect, 6.0, theme::INK2); pa.rect_filled(Rect::from_min_size(rect.left_top() + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, theme::EMBER); } else if resp.hovered() { pa.rect_filled(rect, 6.0, theme::INK1); }
             let col = if on { theme::EMBER_HI } else if hot > 0 { theme::EMBER } else { theme::BONE3 };
-            if hot > 0 && !on { pa.circle_filled(rect.center_top() + vec2(14.0, 10.0), 8.0 + (hot as f32).min(6.0), theme::EMBER.gamma_multiply(0.12)); }
+            if hot > 0 && !on { pa.circle_filled(rect.center_top() + vec2(0.0, 20.0), 16.0 + (hot as f32).min(6.0), theme::EMBER.gamma_multiply(0.14)); }
             glyph(pa, rect.center_top() + vec2(0.0, 20.0), *s, col); pa.text(rect.center_bottom() + vec2(0.0, -10.0), egui::Align2::CENTER_CENTER, *name, egui::FontId::proportional(11.5), if on { theme::BONE } else { theme::BONE2 });
-            if hot > 0 { pa.circle_filled(rect.right_top() + vec2(-9.0, 9.0), 3.0, theme::EMBER); }
-            if *s == Station::Anvil && live { pa.circle_filled(rect.right_top() + vec2(-9.0, 9.0), 3.5, Color32::from_rgb(90, 190, 255)); }
+            if hot > 0 { pa.circle_filled(rect.center_top() + vec2(13.0, 8.0), 3.0, theme::EMBER); }
+            if *s == Station::Anvil && live { pa.circle_filled(rect.center_top() + vec2(13.0, 8.0), 3.5, Color32::from_rgb(90, 190, 255)); }
             if resp.on_hover_text(*tip).clicked() { go = Some(*s); }
         }
     });

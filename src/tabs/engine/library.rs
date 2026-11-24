@@ -595,7 +595,7 @@ impl Engine {
         }
         let width: f32 = ui.available_width();
         let columns: usize = if grid { ((width / (cell + 8.0)).floor() as usize).max(1) } else { 1 };
-        let row_height: f32 = if grid { cell + 26.0 } else { 24.0 };
+        let row_height: f32 = if grid { cell + 34.0 } else { 24.0 };
         let total_rows: usize = entries.len().div_ceil(columns);
         let selected: Option<PathBuf> = self.file_sel.clone();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
@@ -626,7 +626,7 @@ impl Engine {
                         let tint: Color32 = kinds::family_color(kinds::Family::Other);
                         let folder_tint: Color32 = if is_folder { entry.path.as_ref().map(|dir| self.fcol.color_of(&project, dir)).unwrap_or(tint) } else { tint };
                         if grid {
-                            let picture: Rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(rect.width() - 8.0, rect.height() - 26.0));
+                            let picture: Rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(rect.width() - 8.0, rect.height() - 34.0));
                             let texture: Option<TextureId> = entry.thumb.as_ref().and_then(|relative| thumb(&ctx, &project, relative, &mut budget));
                             match texture {
                                 Some(id) => {
@@ -643,9 +643,9 @@ impl Engine {
                                 }
                             }
                             let room: f32 = rect.width() - 12.0;
-                            theme::text_fit(&painter, rect.left_bottom() + vec2(6.0, -12.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(11.5), theme::BONE, room, true);
+                            theme::text_fit(&painter, rect.center_bottom() + vec2(0.0, -21.0), Align2::CENTER_CENTER, &entry.title, FontId::proportional(11.5), theme::BONE, room, true);
                             if !entry.sub.is_empty() {
-                                theme::text_fit(&painter, rect.left_bottom() + vec2(6.0, -2.0), Align2::LEFT_CENTER, &entry.sub, FontId::proportional(9.5), theme::BONE3, room, false);
+                                theme::text_fit(&painter, rect.center_bottom() + vec2(0.0, -9.0), Align2::CENTER_CENTER, &entry.sub, FontId::proportional(9.5), theme::BONE3, room, false);
                             }
                         } else {
                             if is_folder {
