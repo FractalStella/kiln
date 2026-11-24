@@ -2,13 +2,14 @@ use crate::{hearth, suite, theme};
 use eframe::egui::{self, epaint::Shadow, pos2, vec2, Color32, Painter, Rect, Stroke};
 use std::{path::{Path, PathBuf}, time::SystemTime};
 
-pub enum Act { Open(&'static suite::Module), OpenFile(&'static suite::Module, PathBuf), Add(&'static suite::Module), Remove(&'static suite::Module), OpenDialog }
+pub enum Act { Open(&'static suite::Module), OpenFile(&'static suite::Module, PathBuf), Add(&'static suite::Module), Remove(&'static suite::Module), OpenDialog, AddCollection, PickCollection(usize), RemoveCollection(usize) }
 
 struct Spark { x: f32, born: f64, rise: f32, life: f32, sway: f32 }
 pub struct Home {  pub downloading: Vec<&'static suite::Module>,  pub embers: bool,  pub thumbs: Option<PathBuf>,
+    pub shelf_mode: bool, pub collections: Vec<String>, pub collection: usize,
     sparks: Vec<Spark>, seed: u32, previews: std::collections::HashMap<PathBuf, (SystemTime, Option<egui::TextureHandle>)>, find: String, adding: bool }
 
-impl Default for Home { fn default() -> Self { Home { downloading: vec![], embers: true, thumbs: None, sparks: vec![], seed: 0x2545_F491, previews: Default::default(), find: String::new(), adding: false } } }
+impl Default for Home { fn default() -> Self { Home { downloading: vec![], embers: true, thumbs: None, shelf_mode: false, collections: vec![], collection: 0, sparks: vec![], seed: 0x2545_F491, previews: Default::default(), find: String::new(), adding: false } } }
 pub fn thumb_path(dir: &Path, file: &Path) -> PathBuf { let mut h = 0xcbf2_9ce4_8422_2325u64; for b in file.display().to_string().bytes() { h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3); } dir.join(format!("{h:016x}.png")) }
 fn file_name(p: &Path) -> String { p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string()) }
 pub fn ago(t: SystemTime) -> String {
@@ -95,11 +96,15 @@ impl Home {
                     self.find.clear();
                 }
                 ui.add_space(14.0);
-                ui.horizontal(|ui| { ui.label(egui::RichText::new("RECENT FILES").font(egui::FontId::new(12.5, theme::logo_font())).color(theme::BONE2));
+                ui.horizontal(|ui| { theme::segmented(ui, &mut self.shelf_mode, &[(false, "Recent", "Files you saved or opened in any module"), (true, "Shelf", "Every Kiln document inside a folder or game project, from all modules")]);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new(egui::RichText::new("Open…").small()).frame(false)).on_hover_text("Open any Kiln file (Ctrl+O)").clicked() { acts.push(Act::OpenDialog); } }); });
+                if self.shelf_mode { ui.horizontal(|ui| {
+                    if self.collections.is_empty() { ui.label(egui::RichText::new("Add a folder (or open a game in the Engine) to gather its documents from every module here.").size(12.0).color(theme::BONE3)); }
+                    else { let cur = self.collection.min(self.collections.len() - 1); egui::ComboBox::from_id_salt("home_collection").selected_text(self.collections[cur].clone()).width(260.0).show_ui(ui, |ui| { for (i, n) in self.collections.iter().enumerate() { if ui.selectable_label(i == cur, n).clicked() { acts.push(Act::PickCollection(i)); } } }); if ui.small_button("Remove").on_hover_text("Forget this collection (the files stay)").clicked() { acts.push(Act::RemoveCollection(cur)); } }
+                    if ui.small_button("Add folder…").on_hover_text("A collection is just a folder: every Kiln document inside it shows up here").clicked() { acts.push(Act::AddCollection); } }); }
                 ui.add_space(4.0);
                 let rows: Vec<&(SystemTime, PathBuf, &'static suite::Module)> = recent.iter().filter(|x| f.is_empty() || file_name(&x.1).to_lowercase().contains(&f) || x.2.title.to_lowercase().contains(&f)).collect();
-                if rows.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new(if recent.is_empty() { "Files you save or open in any module show up here." } else { "No recent file matches." }).color(theme::BONE3)); }
+                if rows.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new(if recent.is_empty() { if self.shelf_mode { "Nothing from the Kiln modules in this collection yet." } else { "Files you save or open in any module show up here." } } else { "No recent file matches." }).color(theme::BONE3)); }
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (t, file, m) in rows {
                         let preview = self.preview(&ctx, file);

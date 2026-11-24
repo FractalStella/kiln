@@ -43,7 +43,7 @@ impl Tab for Unbuilt { fn id(&self) -> &'static str { self.0 } fn title(&self) -
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
 pub struct Prefs {  pub open_tabs: Vec<String>,  pub still: bool,  pub no_heat: bool, pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>,  pub engine: u8,  pub ui_scale: f32, pub rail_small: bool,
      pub wall: Vec<String>,  pub recent_by: BTreeMap<String, Vec<String>>,  pub last_by: BTreeMap<String, String>,
-     pub popped: Vec<String>,  pub popped_size: BTreeMap<String, [f32; 2]> }
+     pub popped: Vec<String>,  pub popped_size: BTreeMap<String, [f32; 2]>,  pub collections: Vec<String>,  pub collection: usize }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> { project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?) }
@@ -188,6 +188,13 @@ impl Shell {
         let changed = rev.is_some_and(|r| self.asset_rev.get(id) != Some(&r)) && (!list.is_empty() || self.asset_sig.contains_key(id));
         if let Some(r) = rev { self.asset_rev.insert(id, r); }
         if changed || self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) { self.asset_sig.insert(id, sig); library::provide(id, list); } }
+    }
+    /// Every Kiln document (any module) inside a collection folder, newest first.
+    fn shelf_docs(&self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
+        fn walk(d: &std::path::Path, out: &mut Vec<PathBuf>, depth: u8) { if depth > 5 || out.len() > 400 { return; } for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().to_string(); if n.starts_with('.') || n == "builds" { continue; } if p.is_dir() { walk(&p, out, depth + 1); } else { out.push(p); } } }
+        let mut files = vec![]; walk(folder, &mut files, 0);
+        let mut docs: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = files.into_iter().filter_map(|p| { let ext = p.extension()?.to_str()?.to_ascii_lowercase(); let m = suite::MODULES.iter().find(|m| m.ext == ext && suite::built(m.id))?; Some((mtime(&p), p, m)) }).collect();
+        docs.sort_by(|a, b| b.0.cmp(&a.0)); docs.truncate(60); docs
     }
     fn tabs_of(&self, m: &Module) -> Vec<usize> { if let Some(v) = self.inst_tabs.get(m.id) { return v.clone(); } m.tabs.iter().filter_map(|t| self.tabs.iter().position(|x| x.id() == *t)).collect() }
     fn new_instance(&mut self, m: &'static Module) {
@@ -776,10 +783,17 @@ impl eframe::App for Shell {
             let downloading: Vec<&'static Module> = self.fetching.keys().filter_map(|id| suite::module(id)).collect(); self.home.downloading = downloading;
             let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = wall.iter().flat_map(|m| self.prefs.recent(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
             recent.sort_by(|a, b| b.0.cmp(&a.0)); recent.truncate(12);
+            let mut names: Vec<String> = self.prefs.collections.clone(); if let Some(g) = crate::tabs::fd::game_project().map(|g| g.display().to_string()) { if !names.contains(&g) { names.insert(0, g); } }
+            self.home.collections = names.clone(); self.home.collection = self.prefs.collection;
+            if self.home.shelf_mode { if let Some(folder) = names.get(self.prefs.collection.min(names.len().saturating_sub(1))) { recent = self.shelf_docs(std::path::Path::new(folder)); } else { recent.clear(); } }
+            if let Some(mut v) = crate::tabs::fd::take_many("collection_add") { if let Some(p) = v.pop() { let s = p.display().to_string(); if !self.prefs.collections.contains(&s) { self.prefs.collections.push(s); } self.prefs.collection = self.prefs.collections.len().saturating_sub(1) + usize::from(crate::tabs::fd::game_project().is_some()); self.home.shelf_mode = true; } }
             self.home.embers = !self.prefs.still; self.home.thumbs = self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
             let mut acts = vec![]; egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { acts = self.home.ui(ui, &wall, &recent); });
             for a in acts { match a {
                 home::Act::Open(m) => self.switch_to(Some(m)),
+                home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || rfd::FileDialog::new().set_title("Folder to gather Kiln documents from")),
+                home::Act::PickCollection(i) => self.prefs.collection = i,
+                home::Act::RemoveCollection(i) => { let g = crate::tabs::fd::game_project().map(|g| g.display().to_string()); let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g))); if i >= offset { let k = i - offset; if k < self.prefs.collections.len() { self.prefs.collections.remove(k); } } self.prefs.collection = 0; }
                 home::Act::OpenFile(m, p) => { self.switch_to(Some(m)); if self.project_path.as_deref() != Some(p.as_path()) { self.request(Act::Open(p), ctx); } }
                 home::Act::Add(m) => { if suite::built(m.id) { if !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); } } else { self.fetch_module(m, ctx); } }
                 home::Act::Remove(m) => { self.prefs.wall.retain(|w| w != m.id); }

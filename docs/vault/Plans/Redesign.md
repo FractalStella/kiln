@@ -1,4 +1,4 @@
-# Redesign: two shells, one engine that stands out (plan, 2026-11-24, NOT started)
+# Redesign: two shells, one engine that stands out (plan 2026-11-24; first implementation 2026-11-24 night, see Status)
 
 Owner brief: the UI is still "very Godot-y and indie/newbie"; Kiln feels like "a software inside a software". Study other engines, find what makes Kiln stand out, redesign **Kiln Studio** (the edition WITH the engine) around the engine and **Kiln** (modules only) around the module vibe. Do it as one big bulk when the owner says go. Competitor notes below come from my knowledge of the products, not a fresh web study: re-check anything you plan to copy.
 
@@ -69,3 +69,16 @@ D. Kiln shell: shelf, collections, personas, quick open.
 E. Signature features: Rewind, heat overlay, Ledger budgets, share.
 F. Hand-test every workspace with a real mouse (see [[Dogfood]]), then polish.
 Rough size: weeks, not days; A+B+C first because they change what the product is. [[ClunkAudit]] P0/P1 comes before or inside A, since a slow Stage undoes any new look.
+
+## Status (implemented 2026-11-24 night)
+Done and tested (see `src/tabs/engine/e2e.rs`, `src/shell/dogfood.rs`):
+- **Workspaces** (section 4): a strip under the Engine top bar, Scene / Art / Motion / Audio / Story / Code / Test / Ship; each sets station, bottom panel and Library filter (`docking.rs`: `WORKSPACES`, `apply_workspace`). Also fixed the top-bar overflow at 1280 px by moving the scene path next to it.
+- **Content Drawer** (section 4): Ctrl+Space slides the Library over the viewport, hides while an asset is dragged, closes on drop or Esc (`drawer.rs`).
+- **Asset-bound editing** (section 3, point 1): double-click a picture, dialogue or module document in the Library and its module (Pixel, Story, any module for its own documents; Foley read-only) opens as a tab inside the Engine and writes back to the file (`embed.rs`). Not done: live reload of a running game while you edit.
+- **Quick Open** (section 5): Ctrl+P and Ctrl+K find recent documents of every module (`shell.rs` `palette_window`).
+- **Shelf / Collections** (section 5): Home has a Recent / Shelf switch; a collection is a folder (plus the open game) and the shelf lists every Kiln document inside it, from all modules (`shell.rs` `shelf_docs`).
+- **Send to game** (section 5): Library button, all modules' assets into the open game with correct paths.
+- **Budget** (section 3, point 5): Build station card with size by kind, biggest files and warnings (`budget.rs`).
+- **Look**: crisp pixel rendering, nothing painted over the game, workspace strip and drawer in the existing warm forge identity; the broader token/type-scale rework was not done because it needs your eye on screenshots.
+Deliberately not built (owner decision 2026-11-24): Rewind and one-click share link.
+
