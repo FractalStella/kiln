@@ -1,5 +1,6 @@
 #include "kiln_host.h"
 
+#include "core/input/input.h"
 #include "core/input/input_event.h"
 #include "core/object/callable_mp.h"
 #include "servers/rendering/rendering_device.h"
@@ -87,6 +88,15 @@ static std::string run_api(const std::string &p_payload) {
 	return std::string(String(ret).utf8().get_data());
 }
 
+static void kiln_deliver(Viewport *vp, const Ref<InputEvent> &p_event) {
+	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	if (tree && String(tree->get("capture")) == "root") {
+		Input::get_singleton()->parse_input_event(p_event);
+	} else {
+		vp->push_input(p_event);
+	}
+}
+
 static void do_mouse(float x, float y, int buttons, int changed, int pressed, float wheel) {
 	Viewport *vp = kiln_view();
 	if (!vp) {
@@ -104,14 +114,14 @@ static void do_mouse(float x, float y, int buttons, int changed, int pressed, fl
 		if (wheel != 0) {
 			b->set_factor(wheel);
 		}
-		vp->push_input(b);
+		kiln_deliver(vp, b);
 	} else {
 		Ref<InputEventMouseMotion> m;
 		m.instantiate();
 		m->set_position(pos);
 		m->set_global_position(pos);
 		m->set_button_mask((BitField<MouseButtonMask>)buttons);
-		vp->push_input(m);
+		kiln_deliver(vp, m);
 	}
 }
 
@@ -129,7 +139,7 @@ static void do_key(int keycode, int unicode, int pressed, int mods) {
 	k->set_shift_pressed(mods & 1);
 	k->set_ctrl_pressed(mods & 2);
 	k->set_alt_pressed(mods & 4);
-	vp->push_input(k);
+	kiln_deliver(vp, k);
 }
 
 static bool g_live = false;

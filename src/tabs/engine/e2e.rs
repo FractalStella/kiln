@@ -224,3 +224,18 @@ fn e2e_pause_and_step() {
     click(&mut h, "Step"); wait_frames(&mut h, 1);
     click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
 }
+
+#[test] #[ignore]
+fn e2e_keyboard_reaches_a_polling_game() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "KeysGame");
+    std::fs::write(proj.join("keys.gd"), "extends Node2D\nfunc _process(_d):\n\tif Input.is_physical_key_pressed(KEY_D):\n\t\tprint(\"KILN_KEY_POLL_OK\")\n\t\tset_process(false)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://keys.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    { let pos = egui::pos2(900.0, 500.0); h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } } wait_frames(&mut h, 1);
+    h.key_down(egui::Key::D); h.run_steps(3); wait_frames(&mut h, 2);
+    let ok = wait_for(&mut h, 10, |h| h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("KILN_KEY_POLL_OK")))));
+    h.key_up(egui::Key::D);
+    assert!(ok, "pressing D in the game view never reached Input.is_physical_key_pressed in the game");
+}

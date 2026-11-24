@@ -38,6 +38,10 @@ func _initialize():
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(view)
 	RenderingServer.set_debug_generate_wireframes(true)
+	debug_collisions_hint = false
+	node_added.connect(_hide_editor_layer_from_game)
+	debug_navigation_hint = false
+	debug_paths_hint = false
 
 func api(method: String, json: String) -> String:
 	var a = null
@@ -1463,8 +1467,13 @@ func _line_node(node_name: String, mesh: ArrayMesh, no_depth: bool) -> MeshInsta
 	mi.material_override = _line_material(no_depth)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 16384.0
+	mi.layers = 1 << 19
 	view.add_child(mi)
 	return mi
+
+func _hide_editor_layer_from_game(n: Node) -> void:
+	if n is Camera3D and view != null and not view.is_ancestor_of(n):
+		n.cull_mask &= ~(1 << 19)
 
 func _make_helpers():
 	var sh: Shader = Shader.new()
@@ -1478,6 +1487,7 @@ func _make_helpers():
 	grid3.mesh = plane
 	grid3.material_override = gm
 	grid3.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grid3.layers = 1 << 19
 	view.add_child(grid3)
 	outline_mesh = ArrayMesh.new()
 	helpers_mesh = ArrayMesh.new()

@@ -30,7 +30,7 @@ func _ready() -> void:
 	player = _capsule(spawn, Color(1.0, 0.64, 0.0))
 	slag = _capsule(spawn + Vector3(18, 0, 18), Color(0.37, 0.34, 0.31))
 	cam = Camera3D.new()
-	cam.position = Vector3(0, 10, 8)
+	cam.position = spawn + Vector3(0, 10, 8)
 	cam.rotation_degrees = Vector3(-52, 0, 0)
 	add_child(cam)
 	var layer := CanvasLayer.new()
