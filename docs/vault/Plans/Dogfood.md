@@ -1,4 +1,11 @@
-# Dogfood: make a small game in Kiln through the real UI (2026-11-24)
+# Dogfood: make small games in Kiln and report every hiccup (2026-11-24)
+
+## Summary for the owner (read this first)
+Two games were made from the modules and play in the real Engine UI: **Kiln Keeper** (2D, `~/Projects/KilnKeeper`) and **Ember Run** (3D, `~/Projects/EmberRun`), each also exported to a standalone Linux build (`builds/linux/game.x86_64`, 73 MB, starts cleanly). An end-to-end suite (`tools/e2e.sh`, 21 scenarios, 2.5 min) drives the real Engine UI and all 564 unit tests pass.
+**27 hiccups logged below, 24 fixed.** The breakers that would have stopped any game: the Game pane hung on "Starting" (stale engine), pressing Play from Home showed nothing, edited scripts ran their old code, keyboard/mouse never reached games that poll input, new pictures and sounds were not imported before Play, exports pointed at the wrong `res://` paths, export used a system Godot instead of Kiln's engine, exported games lost their dialogue files, animated textures failed to compile (a marker deleted by the comment-stripping commit), and the Packages page buttons were unreachable. Speed: engine calls 16 ms to 2 ms, 3D frames 21 to 49 fps at 1080p.
+**Not fixed / your call:** the big UI redesign (`Redesign.md`), Fonts feeding the Library, inspector accessibility labels, modules not exercised (see Gaps.md), and the fuzz test `shell::audit::monkey` which still reports one harness-only crash (popped window in the embedded test harness).
+Ctrl+F `| open |` below for the remaining rows.
+
 
 Owner brief: make a simple game from scratch using the modules and the Engine, driving the real UI (not the harness). Report every hiccup. Game-breaking hiccup: fix it. Anything else: write it here.
 
@@ -53,6 +60,7 @@ Pixel (keeper 2 frames, ember, slag, smith), Tiles (tileset + 20x11 map), Foley 
 | 24 | Project > Packages | Engine | The Install / Select all buttons sat below 13 tall package rows with no scrolling, so they were unreachable at normal window heights (an automated click never hit them) | major | Buttons moved above the list, the list scrolls; E2E installs every package through the UI (27 files), the game then plays with no engine errors | fixed |
 | 25 | Animated textures (Texture > Animation, flipbooks, the 3D animated-material preview) | Texture | The animation shader failed to compile (`no definition in scope for identifier eval_graph`): the `//EVAL//` insertion marker in `anim.wgsl` was deleted by the "code comments removed" commit, so every animated texture has been broken since 0.21.0. Two unit tests failed since then | breaker | Marker is now `__EVAL__` (not a comment); texgen tests 14/14 | fixed |
 | 26 | Godot shader export | Shaders | Generated shader had a doubled blank line, failing its golden test (also a comment-stripping side effect) | minor | Blank lines collapsed; shader tests 12/12 | fixed |
+| 27 | Rig 2D canvas floating bar | Rig | Panicked (`min > max` in clamp) when the canvas was tiny; found by the monkey fuzz test | major | Guarded in `canvasbar.rs` and `x2ui.rs` | fixed |
 
 ## Game 2: Ember Run (3D) ~/Projects/EmberRun
 Texture (cobble floor + brick walls generated on the GPU), Level generator (15x15 maze), Model/Build (boxes, gems, spawn, sun, materials, glTF + Godot bundle), Foley (3 sounds), Story (Warden intro + Godot addon), Pixel (gem sprite doc), Engine (3D project, GDScript player/camera/slag/win, play). Verified in the real Engine UI by `e2e_dogfood_games_open_play_without_errors` (opens both games, presses Play, first frame, no engine errors).
