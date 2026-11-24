@@ -80,7 +80,7 @@ impl Engine {
         });
         ui.menu_button("Editor", |ui| {
             if ui.button("Editor settings...").clicked() {
-                cmds.layout = Some("settings".into());
+                self.xf.x.ep.open = true;
                 ui.close();
             }
             if ui.selectable_label(self.show_bottom, "Bottom panels").on_hover_text("Output, Animation and Debugger").clicked() {

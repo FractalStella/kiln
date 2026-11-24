@@ -62,7 +62,7 @@ use crate::ember::{self, ide as eide, Diag};
 const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
 
 #[derive(Clone, Debug)]
-enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Check(String), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String) }
+enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Check(String), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
 
 #[derive(Default)] struct Scene { path: String, tree: Value, dirty: bool, can_undo: bool, can_redo: bool, is3d: bool }
 #[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String, rp: String }
@@ -236,6 +236,8 @@ impl Engine {
             Rk::Bones => { self.xf.x.bones = v; }
             Rk::Sm => { self.xf.x.sm = v; }
             Rk::Poly => { self.poly_store(v); }
+            Rk::ClassDoc(c) => self.take_class_doc(c, v),
+            Rk::ClassList => self.take_class_list(v),
             Rk::Shape => { self.xf.x.poly.shape = v; }
             Rk::GamePick => { if let Some(picked) = v["path"].as_str() { if !picked.is_empty() { self.remote_sel = picked.to_string(); self.remote_at = Instant::now() - Duration::from_secs(5); } } }
             Rk::Mut => { if let Some(position) = self.xf.place_at.take() { if let Some(created) = v["path"].as_str() { let created: String = created.to_string(); self.call("set", json!([created, [], "position", position]), Rk::Mut); } } if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() { if let Some(created) = v["path"].as_str() { let created: String = created.to_string(); self.call("meta", json!([created.clone(), "kiln_cast", card_id]), Rk::Quiet); self.call("rename", json!([created, card_name]), Rk::Mut); } } self.need_refresh = true; if let Some(p) = v["path"].as_str() { if self.rename.is_some() || v["path"].is_string() { let p = p.to_string(); self.select(p); } } }
@@ -398,6 +400,7 @@ impl Engine {
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.help_window(&ctx);
+        self.editor_prefs_windows(&ctx);
         self.game_window(&ctx, &mut acts);
         self.content_drawer(&ctx, &mut acts);
         for a in acts { self.run(a); }

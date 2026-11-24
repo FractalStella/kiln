@@ -164,7 +164,7 @@ impl Engine {
         // editor
         let id = egui::Id::new(("ide_edit", &f.path)); let focused = ctx.memory(|m| m.has_focus(id));
         if focused { self.editor_keys(&ctx, f, id, style, code, acts); }
-        let font = FontId::monospace(13.5); let plain = !code; let fcl = font.clone();
+        let font = FontId::monospace(ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5)); let plain = !code; let fcl = font.clone();
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| { let mut job = highlight(buf.as_str(), style, plain, fcl.clone()); job.wrap.max_width = wrap; ui.ctx().fonts_mut(|fo| fo.layout_job(job)) };
         let mut gutter_click: Option<u32> = None; let mut def_req: Option<usize> = None; let outline_w = if f.outline { 200.0 } else { 0.0 };
         let syms = if f.outline && code { let (mut s, _) = ember::parse_lenient(&f.text, style); if style == Style::Cs { ember::names::cs_to_gd(&mut s); } Some(ide::symbols(&s)) } else { None };

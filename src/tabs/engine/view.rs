@@ -131,8 +131,8 @@ impl Engine {
             Drag::Box => { self.xf.box_b = cur; }
             Drag::Paint => { let s = self.sel.clone(); let sh = ctx.input(|i| i.modifiers.shift); let t = self.xf.tsel; self.call("tile_paint", json!([s, cur.0, cur.1, t.0, t.1, sh, self.xf.x.autotile]), Rk::Quiet); }
             Drag::Pan => { self.cam2[1] += dx; self.cam2[2] += dy; self.send_cams(); }
-            Drag::Orbit => { nav::orbit(&mut self.cam3, dp.x, dp.y); self.send_cams(); }
-            Drag::Look => { nav::look(&mut self.cam3, dp.x, dp.y); self.send_cams(); }
+            Drag::Orbit => { let (gx, gy) = self.xf.x.ep.prefs.look_gain(); nav::orbit(&mut self.cam3, dp.x * gx, dp.y * gy); self.send_cams(); }
+            Drag::Look => { let (gx, gy) = self.xf.x.ep.prefs.look_gain(); nav::look(&mut self.cam3, dp.x * gx, dp.y * gy); self.send_cams(); }
             Drag::Poly => { if let Some(pt) = resp.interact_pointer_pos() { let (px, py) = to_view(pt); self.poly_drag(px, py); } }
             Drag::ZoomDrag => { nav::zoom_drag(&mut self.cam3, dp.y); self.send_cams(); }
             Drag::Guide(vertical) => { if let Some(pt) = resp.interact_pointer_pos() { self.xf.nav.drawing_guide = Some(grid2d::guide_at(&mapper, vertical, pt)); } }

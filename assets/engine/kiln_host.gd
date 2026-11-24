@@ -1515,6 +1515,36 @@ func _api_class_info(a):
 		consts.append(k)
 	return {"parent": ClassDB.get_parent_class(c), "methods": methods, "props": props, "signals": sigs, "consts": consts}
 
+func _api_class_doc(a):
+	var c: String = a[0]
+	if not ClassDB.class_exists(c):
+		return _err("no class " + c)
+	var info = _api_class_info([c])
+	var chain := []
+	var up: String = ClassDB.get_parent_class(c)
+	while up != "":
+		chain.append(up)
+		up = ClassDB.get_parent_class(up)
+	var props := []
+	for p in ClassDB.class_get_property_list(c, true):
+		if p.usage & PROPERTY_USAGE_EDITOR or p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var d = ClassDB.class_get_property_default_value(c, p.name)
+			props.append({"n": p.name, "t": p.class_name if p.class_name != "" else _tname(p.type), "d": str(d)})
+	var consts := []
+	for k in ClassDB.class_get_integer_constant_list(c, true):
+		consts.append({"n": k, "v": ClassDB.class_get_integer_constant(c, k), "e": ClassDB.class_get_integer_constant_enum(c, k, true)})
+	var inheriters := []
+	for k in ClassDB.get_inheriters_from_class(c):
+		inheriters.append(str(k))
+	inheriters.sort()
+	info["props"] = props
+	info["consts"] = consts
+	info["chain"] = chain
+	info["children"] = inheriters
+	info["instance"] = ClassDB.can_instantiate(c)
+	info["enums"] = Array(ClassDB.class_get_enum_list(c, true)).map(func(e): return str(e))
+	return info
+
 func _api_check_script(a):
 	var gd := GDScript.new()
 	gd.source_code = a[0]

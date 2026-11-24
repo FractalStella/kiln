@@ -56,6 +56,7 @@ pub struct Extras {
     pub import_dirty: bool,
     pub prof: profiler::Prof,
     pub wizard: start::Wizard,
+    pub ep: editor_prefs::Ep,
 }
 
 impl Default for Extras {
@@ -115,6 +116,7 @@ impl Default for Extras {
             import_dirty: false,
             prof: profiler::Prof::default(),
             wizard: start::Wizard::default(),
+            ep: editor_prefs::Ep::default(),
         }
     }
 }
