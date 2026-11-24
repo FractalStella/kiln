@@ -165,10 +165,11 @@ impl Engine {
         }
         if want != self.xf.x.game.sent && want.0 > 0 && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.want_since.elapsed().as_millis() > 250) {
             self.xf.x.game.sent = want;
-            self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
+            if let Some(g) = &mut self.game_host { g.gsize(want.0, want.1); } else { self.call("game_size", json!([want.0, want.1]), Rk::Quiet); }
         }
-        if let Some(host) = &mut self.host {
-            if let Some(frame) = host.frame_game() {
+        let host_for_frames: Option<&mut Host> = if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() };
+        if let Some(host) = host_for_frames {
+            if let Some(frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
                 self.xf.x.game.blank_since = None;
@@ -258,7 +259,7 @@ impl Engine {
         if !focused || window_lost {
             self.game_release_all();
         }
-        let cursor_mode: u32 = self.host.as_ref().map_or(0, |host| host.mouse_mode());
+        let cursor_mode: u32 = self.game_host.as_ref().or(self.host.as_ref()).map_or(0, |host| host.mouse_mode());
         if cursor_mode != self.xf.x.game.cursor_mode {
             self.xf.x.game.cursor_mode = cursor_mode;
             ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(match cursor_mode { 2 => egui::CursorGrab::Locked, 3 | 4 => egui::CursorGrab::Confined, _ => egui::CursorGrab::None }));
@@ -269,7 +270,7 @@ impl Engine {
         }
         let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
         let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
-        let Some(host) = &mut self.host else { return };
+        let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
         let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
         if let Some(point) = response.hover_pos().or(response.interact_pointer_pos()) {
@@ -360,7 +361,7 @@ impl Engine {
         let mods: i32 = std::mem::take(&mut game.mods_sent);
         let buttons: i32 = std::mem::take(&mut game.buttons);
         let (lx, ly): (f32, f32) = game.last_pos.unwrap_or((0.0, 0.0));
-        let Some(host) = &mut self.host else { return };
+        let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         for code in down {
             host.key_full(code, code, 0, false, 0);
         }

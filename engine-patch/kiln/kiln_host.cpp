@@ -1,4 +1,5 @@
 #include "kiln_host.h"
+#include <cstdlib>
 
 #include "core/input/input.h"
 #include "core/input/input_event.h"
@@ -32,10 +33,15 @@ struct ShmHeader {
 	std::atomic<uint32_t> seq;
 };
 
+static bool g_game = false;
+
 static Viewport *kiln_view() {
 	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 	if (!tree || !tree->get_root()) {
 		return nullptr;
+	}
+	if (g_game) {
+		return tree->get_root();
 	}
 	String name = tree->get("capture");
 	if (name.is_empty()) {
@@ -185,6 +191,16 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			do_mouse(x, y, b, c, p, w, rx, ry);
 		} else if ((got = sscanf(line.c_str(), "key %d %d %d %d %d", &kc, &u, &p, &m, &ph)) >= 4) {
 			do_key(kc, got >= 5 ? ph : kc, u, p, m);
+		} else if (sscanf(line.c_str(), "gsize %d %d", &kc, &u) == 2) {
+			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+			if (gt && gt->get_root()) {
+				gt->get_root()->set_size(Vector2i(MAX(kc, 64), MAX(u, 64)));
+			}
+		} else if (line == "gpause 1" || line == "gpause 0") {
+			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+			if (gt) {
+				gt->set_pause(line == "gpause 1");
+			}
 		} else if (line == "live 1") {
 			g_live = true;
 		} else if (line == "live 0") {
@@ -280,6 +296,12 @@ static void capture(ShmHeader *p_shm, Viewport *vp, int p_slot = 0) {
 
 static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	if (g_game) {
+		if (tree && tree->get_root()) {
+			capture(p_shm, tree->get_root());
+		}
+		return;
+	}
 	if (tree && tree->get_root()) {
 		bool dual = tree->get("dual");
 		String cap = tree->get("capture");
@@ -326,6 +348,10 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	shm2->height = 0;
 	shm2->seq.store(0);
 
+	g_game = getenv("KILN_GAME") != nullptr;
+	if (g_game) {
+		g_live = true;
+	}
 	MainLoop *loop = OS::get_singleton()->get_main_loop();
 	if (!loop) {
 		return EXIT_FAILURE;
@@ -395,7 +421,7 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		DisplayServer::get_singleton()->process_events();
 		if (Main::iteration()) {
 			SceneTree *quit_tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
-			if (!quit && quit_tree) {
+			if (!quit && quit_tree && !g_game) {
 				quit_tree->kiln_cancel_quit();
 				quit_tree->call("_api_stop", Variant());
 				fprintf(stdout, "\x01KILN GAMEQUIT\n");

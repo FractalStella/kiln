@@ -49,12 +49,12 @@ impl Engine {
     pub(super) fn toggle_pause(&mut self) {
         let next: bool = !self.xf.paused_game;
         self.xf.paused_game = next;
-        self.call("pause", json!([next]), Rk::Quiet);
+        if let Some(g) = &mut self.game_host { g.gpause(next); } else { self.call("pause", json!([next]), Rk::Quiet); }
     }
 
     pub(super) fn step_game(&mut self) {
         self.xf.paused_game = true;
-        self.call("step", Value::Null, Rk::Quiet);
+        if let Some(g) = &mut self.game_host { g.gpause(false); self.xf.x.step_until = Some(Instant::now() + Duration::from_millis(20)); } else { self.call("step", Value::Null, Rk::Quiet); }
     }
 
     pub(super) fn run_commands(&mut self) {

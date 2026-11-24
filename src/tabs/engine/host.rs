@@ -6,7 +6,7 @@ pub struct Frame { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
 
 pub struct Host {
     child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub proto: Arc<std::sync::atomic::AtomicU32>, pub game_quit: Arc<AtomicBool>, pub quit_events: Arc<std::sync::atomic::AtomicU32>, pub mouse_mode: Arc<std::sync::atomic::AtomicU32>, pub log: Arc<Mutex<Vec<String>>>,
-    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool, shm2: PathBuf, file2: Option<File>, seq2: u32,
+    shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool, shm2: PathBuf, file2: Option<File>, seq2: u32, pub is_game: bool,
 }
 
 fn read_at(f: &File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
@@ -46,12 +46,15 @@ pub fn needs_import(project: &Path) -> bool {
 }
 
 impl Host {
-    pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> {
-        let shm = shm_path(); let _ = std::fs::remove_file(&shm);
-        let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } let mut child = cmd.arg("--path").arg(project).arg("--script").arg(script).args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm)
+    pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> { Self::start_any(bin, project, Some(script), None, ctx, debug_port, None) }
+    pub fn start_game(bin: &Path, project: &Path, scene: &str, size: (u32, u32), ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, log: Arc<Mutex<Vec<String>>>) -> Result<Host, String> { Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log)) }
+    fn start_any(bin: &Path, project: &Path, script: Option<&Path>, game: Option<(&str, (u32, u32))>, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, shared_log: Option<Arc<Mutex<Vec<String>>>>) -> Result<Host, String> {
+        let shm = if game.is_some() { let mut p = shm_path().into_os_string(); p.push("-game"); PathBuf::from(p) } else { shm_path() }; let _ = std::fs::remove_file(&shm);
+        let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
+        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
-        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let log: Arc<Mutex<Vec<String>>> = Arc::default();
+        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
         std::thread::spawn(move || {
             let mut rd = BufReader::new(out); let mut line = vec![];
@@ -67,7 +70,7 @@ impl Host {
             }
         });
         let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
-        let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, game_quit, quit_events, mouse_mode, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0 })
+        let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, game_quit, quit_events, mouse_mode, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0, is_game: game.is_some() })
     }
     pub fn pid(&self) -> u32 { self.child.id() }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
@@ -95,6 +98,9 @@ impl Host {
         let f = self.file.as_ref()?; let seen = self.seq;
         let (frame, seq) = Self::read_frame(f, seen)?; self.seq = seq; Some(frame)
     }
+    pub fn game_frame(&mut self) -> Option<Frame> { if self.is_game { self.frame() } else { self.frame_game() } }
+    pub fn gsize(&mut self, w: u32, h: u32) { self.send(format!("gsize {w} {h}\n")); }
+    pub fn gpause(&mut self, on: bool) { self.send(format!("gpause {}\n", on as i32)); }
     pub fn frame_game(&mut self) -> Option<Frame> {
         if self.file2.is_none() { self.file2 = File::open(&self.shm2).ok(); }
         let f = self.file2.as_ref()?; let seen = self.seq2;

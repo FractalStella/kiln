@@ -97,7 +97,7 @@ pub struct Engine {
     expanded: HashSet<String>, rename: Option<String>, classes: Vec<(String, i64)>, resclasses: HashMap<String, Vec<String>>, dlg: Option<Dlg>, insp_tab: InspTab, prop_filter: String,
     cam2: [f32; 3], cam3: [f32; 6], view_drag: Option<view::Drag>, buttons: i32, last_pos: Option<(f32, f32)>,
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
-    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>,
+    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, game_host: Option<Host>,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
     emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
@@ -133,7 +133,7 @@ fn make() -> Engine {
         pending: vec![], scene: None, sel: String::new(), props: vec![], props_for: (String::new(), vec![]), props_cls: String::new(), sub: vec![], info: Value::Null, info_inflight: false, need_refresh: false, groups: Value::Null,
         expanded: HashSet::new(), rename: None, classes: vec![], resclasses: HashMap::new(), dlg: None, insp_tab: InspTab::Props, prop_filter: String::new(),
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
-        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, center: 0, bottom: Bottom::Library, show_bottom: true,
+        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(), emb: vec![], emb_host: None, save_embedded_next: None,
         hub: None, pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
@@ -171,7 +171,7 @@ impl Engine {
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.focused_once = false; self.xf.x.proto_warned = false; self.xf.x.quit_seen = 0; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { self.game_host = None; self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.focused_once = false; self.xf.x.proto_warned = false; self.xf.x.quit_seen = 0; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
@@ -225,9 +225,21 @@ impl Engine {
         if self.scene.as_ref().is_some_and(|s| s.dirty) { if self.xf.x.ep.prefs.confirm_discard { self.dlg = Some(Dlg::Unsaved(res)); return; } self.call("save", json!([]), Rk::Saved(false)); }
         self.call("open", json!([res.clone()]), Rk::Open(res)); self.center = 0;
     }
+    fn start_game_process(&mut self, scene: &str) {
+        self.game_host = None;
+        let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
+        let native: (u32, u32) = game_view::native_game_size(&project); let want: (u32, u32) = if self.xf.x.game.want.0 > 0 { self.xf.x.game.want } else { native };
+        let port: Option<u16> = self.dbg.as_ref().map(|d| d.port);
+        let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
+        match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
+            Ok(h) => { self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
+            Err(e) => { notify(Level::Error, e); self.playing = false; }
+        }
+    }
+
     fn play(&mut self, path: Option<String>) {
         if !self.compile_all() { return; }
-        if self.xf.x.game.host_used && self.host.is_some() { self.pending_play = Some(path); self.xf.x.game.host_used = false; notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…"); self.crash = Crash::default(); self.stop(); return; }
+        if inproc() && self.xf.x.game.host_used && self.host.is_some() { self.pending_play = Some(path); self.xf.x.game.host_used = false; notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…"); self.crash = Crash::default(); self.stop(); return; }
         self.xf.x.game.host_used = true;
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { self.xf.x.main_prompt = true; return };
@@ -236,7 +248,7 @@ impl Engine {
         self.xf.station = forge::Station::Anvil;
         self.apply_run_opts();
         let spawn_scene = p.clone();
-        self.call("play", json!([p]), Rk::Play);
+        if inproc() { self.call("play", json!([p]), Rk::Play); } else { self.start_game_process(&p); }
         self.spawn_instances(&spawn_scene);
     }
 
@@ -251,6 +263,8 @@ impl Engine {
         if self.playing { let mut evs = vec![]; if let Some(rx) = &self.xf.pad { while let Ok(e) = rx.try_recv() { evs.push(e); } } for e in evs { match e { pad::PadEv::Button(d, b, p) => self.call("joy", json!(["btn", d, b, p]), Rk::Quiet), pad::PadEv::Axis(d, a, v) if d >= 0 => self.call("joy", json!(["axis", d, a, v]), Rk::Quiet), _ => {} } } }
         if let Some(rx) = &self.starting { if let Ok(r) = rx.try_recv() { self.starting = None; match r { Ok(h) => { self.host = Some(h); self.status = "Starting…".into(); self.files_at = Instant::now() - Duration::from_secs(60); } Err(e) => { self.status = e.clone(); notify(Level::Error, e); } } } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
         if self.playing && self.host.as_ref().is_some_and(|h| h.quit_events.load(std::sync::atomic::Ordering::Acquire) != self.xf.x.quit_seen) { self.xf.x.quit_seen = self.host.as_ref().map_or(0, |h| h.quit_events.load(std::sync::atomic::Ordering::Acquire)); self.playing = false; self.remote = Value::Null; self.paused = None; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; self.xf.x.game.dual_sent = false; }
+        if let Some(t) = self.xf.x.step_until { if Instant::now() >= t { self.xf.x.step_until = None; if let Some(g) = &mut self.game_host { g.gpause(true); } } else { ctx.request_repaint_after(Duration::from_millis(10)); } }
+        if let Some(g) = &mut self.game_host { if !g.alive() { self.game_host = None; self.playing = false; self.remote = Value::Null; self.paused = None; self.xf.paused_game = false; } }
         if let Some(h) = &mut self.host { if !h.alive() { let by_game: bool = h.game_quit.load(std::sync::atomic::Ordering::Acquire); let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); let was = self.scene.as_ref().map(|s| s.path.clone()); self.stop(); if by_game { self.crash.scene = was.clone(); self.crash.retry_at = Some(Instant::now()); self.status = "The game quit; restarting the engine…".into(); notify(Level::Info, "The game quit. Restarting the engine for the next run"); } else { self.crash.count += 1; } if by_game {} else if self.crash.count <= 3 { self.crash.scene = was; self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count)); self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count); notify(Level::Warn, "The engine stopped; restarting it"); } else { self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count); notify(Level::Error, "The engine keeps stopping. Press Start to try again"); } } }
         if let Some(t) = self.crash.retry_at { if self.host.is_none() && self.starting.is_none() { if Instant::now() >= t { self.crash.retry_at = None; self.start(ctx); } else { ctx.request_repaint_after(Duration::from_millis(300)); } } }
         if self.host.as_ref().is_some_and(|h| h.is_ready()) { let since = *self.crash.stable_since.get_or_insert_with(Instant::now); if since.elapsed() > Duration::from_secs(30) { self.crash.count = 0; } } else { self.crash.stable_since = None; }
@@ -443,7 +457,7 @@ impl Engine {
         if has_bin && self.proj.is_some() && !running && !starting && self.crash.retry_at.is_none() && self.crash.count == 0 { want_start = true; }
         if want_start { self.crash = Crash::default(); self.start(&ctx); }
         if want_stop { self.crash = Crash::default(); self.stop(); }
-        if stop_play { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; }
+        if stop_play { self.game_host = None; acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; }
         if play_main { if has_scene && dirty { self.call("save", json!([]), Rk::Saved(false)); } self.play(None); }
         if play_scene { if let Some(s) = &self.scene { let p = s.path.clone(); if s.dirty { self.call("save", json!([]), Rk::Saved(true)); } else { self.play(Some(p)); } } }
         if do_save { self.call("save", json!([]), Rk::Saved(false)); }
@@ -568,3 +582,5 @@ mod crash_tests {
     #[test] fn backoff_grows_and_caps() { assert_eq!(backoff(1), Duration::from_secs(2)); assert_eq!(backoff(3), Duration::from_secs(8)); assert_eq!(backoff(9), Duration::from_secs(16)); }
     #[test] fn node_paths_are_relative() { assert_eq!(panels::relative_path("A/B", "A/C"), "../C"); assert_eq!(panels::relative_path(".", "A/B"), "A/B"); assert_eq!(panels::relative_path("A", "."), ".."); assert_eq!(panels::relative_path("A", "A"), "."); }
 }
+
+pub(crate) fn inproc() -> bool { std::env::var_os("KILN_GAME_INPROC").is_some() }
