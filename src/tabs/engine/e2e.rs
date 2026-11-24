@@ -13,7 +13,7 @@ fn app() -> H<'static> {
     h.run_steps(3); h
 }
 fn proc_state(pid: Option<u32>) -> String { let Some(p) = pid else { return String::new() }; let st = std::fs::read_to_string(format!("/proc/{p}/status")).unwrap_or_default(); let state = st.lines().find(|l| l.starts_with("State")).unwrap_or("State: gone").to_string(); let wchan = std::fs::read_to_string(format!("/proc/{p}/wchan")).unwrap_or_default(); let kids: Vec<String> = std::fs::read_dir(format!("/proc/{p}/task")).map(|d| d.flatten().filter_map(|t| std::fs::read_to_string(t.path().join("wchan")).ok()).collect()).unwrap_or_default(); format!("{state} wchan={wchan} threads={}: {:?}", kids.len(), kids.iter().take(12).collect::<Vec<_>>()) }
-fn diag(h: &H) -> String { format!("{} status={:?}", proc_state(h.state().eng.host.as_ref().map(|x| x.pid())), h.state().eng.status) + &format!(" status2={:?} crashes={} pid={:?} log tail={:?}", h.state().eng.status, h.state().eng.crash.count, h.state().eng.host.as_ref().map(|x| x.pid()), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default())) }
+fn diag(h: &H) -> String { format!("{} status={:?}", proc_state(h.state().eng.host.as_ref().map(|x| x.pid())), h.state().eng.status) + &format!(" status2={:?} crashes={} pid={:?} log tail={:?}", h.state().eng.status, h.state().eng.crash.count, h.state().eng.host.as_ref().map(|x| x.pid()), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(40).cloned().collect::<Vec<_>>()).unwrap_or_default())) }
 fn until(h: &mut H, secs: u64, what: &str, cond: impl Fn(&mut H) -> bool) {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(secs) { h.run_steps(2); if cond(h) { return; } std::thread::sleep(Duration::from_millis(40)); }
@@ -744,4 +744,22 @@ fn e2e_main_scene_and_session_are_remembered() {
     until(&mut h, 8, "second opened", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/second.tscn")); h.run_steps(3);
     let (tabs, active) = h.state().eng.session_load();
     assert!(tabs.len() == 2 && active.as_deref() == Some("res://scenes/second.tscn"), "session not saved: {tabs:?} {active:?}");
+}
+
+#[test] #[ignore]
+fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "Usability"); wait_frames(&mut h, 2);
+    let mut report: Vec<String> = Vec::new();
+    for screen in ["Home", "Scene", "Code", "Game", "Ship", "Settings"] {
+        click(&mut h, screen); wait_frames(&mut h, 1);
+        for (w, hh) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+            h.set_size(egui::vec2(w, hh)); h.run_steps(4);
+            for shape in &h.output().shapes { fn walk(s: &egui::epaint::Shape, found: &mut Vec<(f32, String)>) { match s { egui::epaint::Shape::Vec(v) => { for i in v { walk(i, found); } } egui::epaint::Shape::Text(t) => { let size: f32 = t.galley.job.sections.iter().map(|sec| sec.format.font_id.size).fold(f32::MAX, f32::min); if !t.galley.text().trim().is_empty() { found.push((size, t.galley.text().to_string())); } } _ => {} } } let mut found = vec![]; walk(&shape.shape, &mut found); for (size, text) in found { if size < 10.4 { report.push(format!("{screen} {w}: text too small ({size:.1}px): {text:?}")); } } }
+            for n in h.root().children_recursive() { let role = n.accesskit_node().role(); if !matches!(role, egui::accesskit::Role::Button | egui::accesskit::Role::CheckBox | egui::accesskit::Role::Tab | egui::accesskit::Role::MenuItem) { continue; } let label = n.accesskit_node().label().unwrap_or_default().to_string(); if label.contains("Resize") || label.is_empty() { continue; } let r = n.rect(); if r.width() < 18.0 || r.height() < 18.0 { report.push(format!("{screen} {w}: click target too small ({:.0}x{:.0}): {label:?}", r.width(), r.height())); } }
+        }
+    }
+    report.sort(); report.dedup();
+    println!("USABILITY ({}):\n{}", report.len(), report.join("\n"));
+    assert!(report.is_empty(), "{} usability violations", report.len());
 }

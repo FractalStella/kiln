@@ -2,7 +2,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod uidesign; pub mod scenes;
+pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod customize; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod uidesign; pub mod scenes;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;

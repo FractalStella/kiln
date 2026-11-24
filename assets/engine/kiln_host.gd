@@ -38,6 +38,7 @@ func _initialize():
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(view)
+	_strip_autoloads()
 	RenderingServer.set_debug_generate_wireframes(true)
 	debug_collisions_hint = false
 	node_added.connect(_hide_editor_layer_from_game)
@@ -1305,6 +1306,50 @@ func _api_anim_len(a):
 	return _ok()
 
 var playing := false
+var autoload_nodes := []
+var edit_groups := []
+
+func _stash_edit_groups():
+	edit_groups.clear()
+	if scene == null:
+		return
+	var stack := [scene]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		var gs := []
+		for g in n.get_groups():
+			if not str(g).begins_with("_"):
+				gs.append(g)
+		if not gs.is_empty():
+			edit_groups.append([n, gs])
+			for g in gs:
+				n.remove_from_group(g)
+		for c in n.get_children():
+			stack.append(c)
+
+func _restore_edit_groups():
+	for e in edit_groups:
+		if is_instance_valid(e[0]):
+			for g in e[1]:
+				e[0].add_to_group(g, true)
+	edit_groups.clear()
+
+func _strip_autoloads():
+	for p in ProjectSettings.get_property_list():
+		var pn: String = p.name
+		if pn.begins_with("autoload/"):
+			var old := root.get_node_or_null(pn.substr(9))
+			if old != null:
+				root.remove_child(old)
+				old.queue_free()
+
+func _free_autoloads():
+	for a in autoload_nodes:
+		if is_instance_valid(a):
+			if a.get_parent() != null:
+				a.get_parent().remove_child(a)
+			a.free()
+	autoload_nodes.clear()
 
 func _reload_autoloads():
 	for p in ProjectSettings.get_property_list():
@@ -1324,6 +1369,7 @@ func _reload_autoloads():
 		var node: Node = res.instantiate() if res is PackedScene else res.new()
 		node.name = aname
 		root.add_child(node)
+		autoload_nodes.append(node)
 
 func _script_files(dir: String, out: Array) -> void:
 	var d := DirAccess.open(dir)
@@ -1371,6 +1417,8 @@ func _api_play(a):
 	var ps = ResourceLoader.load(a[0], "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]) + ". Open the Output tab for the error (a script in this scene may have a mistake).")
+	_free_autoloads()
+	_stash_edit_groups()
 	_reload_autoloads()
 	root.size = game_px if (dual and game_px.x > 0) else size
 	var inst: Node = ps.instantiate()
@@ -1411,6 +1459,8 @@ func _api_stop(_a):
 			cs.free()
 			current_scene = null
 			playing = false
+		_free_autoloads()
+		_restore_edit_groups()
 	capture = "KilnView"
 	return _ok()
 

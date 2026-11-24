@@ -583,7 +583,7 @@ impl Engine {
         if entries.is_empty() {
             ui.add_space(8.0);
             let text: &str = if !self.xf.lib_q.is_empty() { "Nothing matches that search." } else if self.xf.x.lib_dir.is_empty() { "No files. Import pictures and sounds, or create a scene." } else { "This folder is empty. Drag files here from another folder, or use + New." };
-            ui.label(RichText::new(text).color(theme::BONE3));
+            if self.xf.lib_q.is_empty() && crate::mascot::visible("state_empty_library") { crate::mascot::scene(ui, ui.available_rect_before_wrap(), "state_empty_library", "library", None); } else { ui.label(RichText::new(text).color(theme::BONE3)); }
             return;
         }
         let grid: bool = self.xf.lib_view == 0;

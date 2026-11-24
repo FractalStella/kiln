@@ -2,7 +2,7 @@ use std::path::Path;
 
 pub struct Module { pub id: &'static str,  pub group: &'static str, pub title: &'static str,  pub tagline: &'static str, pub blurb: &'static str,  pub tabs: &'static [&'static str],  pub ext: &'static str }
 
-pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("game", "GAME"), ("writing", "WRITING"), ("planning", "PLANNING")];
+pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("game", "GAME"), ("writing", "WRITING"), ("planning", "PLANNING"), ("kiln", "KILN")];
 pub const MODULES: &[Module] = &[
     Module { id: "rig", group: "art", title: "Rig", tagline: "Rig and animate 2D", blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game", tabs: &["rig2d"], ext: "krig" },
     Module { id: "model", group: "3d", title: "Model", tagline: "Model, UV, rig, paint", blurb: "A 3D modeller: shape meshes in vertex, edge and face modes, lay out UVs, add bones, paint; export glTF", tabs: &["model"], ext: "kmodel" },
@@ -23,6 +23,7 @@ pub const MODULES: &[Module] = &[
     Module { id: "mind", group: "planning", title: "Mind", tagline: "Maps and flowcharts", blurb: "Map out ideas: mind maps, flowcharts and quest trees on an endless canvas", tabs: &["mind"], ext: "kmind" },
     Module { id: "particles", group: "art", title: "Particles", tagline: "Fire, smoke, magic FX", blurb: "Make 2D effects from layered emitters with a live preview; export to Godot, a sprite sheet or a GIF", tabs: &["particles"], ext: "kfx" },
     Module { id: "brushes", group: "art", title: "Brushes", tagline: "Brushes for 3 apps", blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs", tabs: &["brushes"], ext: "kbrushes" },
+    Module { id: "customize", group: "kiln", title: "Customize", tagline: "Mascot, looks, options", blurb: "Swap the mascot's pictures, hide what you do not want and tune how Kiln looks", tabs: &["customize"], ext: "" },
     Module { id: "ref", group: "art", title: "Ref", tagline: "Reference board", blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app", tabs: &["ref"], ext: "kref" },
     Module { id: "tiles", group: "levels", title: "Tiles", tagline: "2D tile maps", blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV", tabs: &["tiles"], ext: "ktiles" },
     Module { id: "rooms", group: "3d", title: "Rooms", tagline: "Room backgrounds", blurb: "Furnish a room and render it as a visual novel background, by day, evening or night", tabs: &["rooms"], ext: "kroom" },
@@ -36,12 +37,12 @@ pub const MODULES: &[Module] = &[
     Module { id: "scenes", group: "game", title: "Scenes", tagline: "Click-through scenes", blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project", tabs: &["scenes"], ext: "kscenes" },
     Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
 ];
-pub const ALL_TABS: &[&str] = &["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "engine", "uidesign", "scenes", "library"];
+pub const ALL_TABS: &[&str] = &["customize", "rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "engine", "uidesign", "scenes", "library"];
 
 pub fn built(id: &str) -> bool { let id = base_id(id); (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
 fn compiled(id: &str) -> bool {
     match id {
-        "rig" => cfg!(feature = "m-rig"), "engine" => cfg!(feature = "m-engine"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
+        "customize" => true, "rig" => cfg!(feature = "m-rig"), "engine" => cfg!(feature = "m-engine"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes" => true, "animate" => cfg!(feature = "m-animate"), "paint" => cfg!(feature = "m-paint"),
         "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
         "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
     }

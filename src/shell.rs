@@ -1,4 +1,4 @@
-use crate::{gpu::Gpu, hearth, home, inject::Script, project, suite::{self, Module}, theme, tabs::{self, library, *}};
+use crate::{gpu::Gpu, hearth, home, mascot, inject::Script, project, suite::{self, Module}, theme, tabs::{self, library, *}};
 use eframe::{egui, egui_wgpu};
 use egui::vec2;
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,7 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => { #[cfg(feature = "m-engine")] { engine::new() } #[cfg(not(feature = "m-engine"))] { unbuilt() } }, "uidesign" => uidesign::new(), "scenes" => scenes::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "customize" => customize::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => { #[cfg(feature = "m-engine")] { engine::new() } #[cfg(not(feature = "m-engine"))] { unbuilt() } }, "uidesign" => uidesign::new(), "scenes" => scenes::new(),
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),
@@ -156,7 +156,7 @@ impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, module: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
         let rs = cc.wgpu_render_state.clone().expect("wgpu backend");
         let gpu = Gpu { device: rs.device.clone(), queue: rs.queue.clone() };
-        theme::apply(&cc.egui_ctx);
+        theme::apply(&cc.egui_ctx); mascot::apply_look(&cc.egui_ctx);
         let eager = cfg!(test) || auto_shot.is_some() || crate::dev_env("KILN_INPUT").is_ok();
         let tabs: Vec<Box<dyn Tab>> = (0..n_tabs()).map(|i| if eager { make_tab(i, &gpu, &rs) } else { Box::new(Unbuilt(suite::tab_ids()[i])) as Box<dyn Tab> }).collect();
         let mut prefs = data_dir.as_deref().map(Prefs::load).unwrap_or_default();
@@ -555,7 +555,7 @@ impl Shell {
             for (i, t) in self.toasts.iter().enumerate() {
                 let (accent, label) = match t.level { Level::Error => (theme::DANGER, "Error"), Level::Warn => (theme::WARN, "Warning"), Level::Success => (theme::MOSS, ""), Level::Info => (theme::BONE3, "") };
                 let r = egui::Frame::new().fill(theme::INK2).stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::LINE })).corner_radius(8.0).shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(90) }).inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 }).show(ui, |ui| {
-                    ui.horizontal(|ui| { if !label.is_empty() { ui.label(egui::RichText::new(label).strong().color(accent)); } ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::BONE)).wrap()); });
+                    ui.horizontal(|ui| { mascot::portrait(ui, match t.level { Level::Error => "expr_sad", Level::Warn => "expr_surprised", Level::Success => "expr_happy", Level::Info => "expr_thinking" }, 34.0); if !label.is_empty() { ui.label(egui::RichText::new(label).strong().color(accent)); } ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::BONE)).wrap()); });
                 }).response;
                 ui.painter().rect_filled(egui::Rect::from_center_size(egui::pos2(r.rect.min.x + 5.0, r.rect.center().y), vec2(3.0, (r.rect.height() - 14.0).max(6.0))), 1.5, accent);
                 if r.interact(egui::Sense::click()).on_hover_text("Click to dismiss").clicked() { dismiss = Some(i); }
@@ -607,7 +607,7 @@ impl Shell {
             let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
             let mut x = full.left() + 8.0; let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot)); x = wall.right() + 4.0;
             let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()); let on = module.is_none();
-            tab_shape(&p, wall, on, r.hovered(), theme::EMBER); theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
+            tab_shape(&p, wall, on, r.hovered(), theme::EMBER); if mascot::visible("chibi_idle") && mascot::texture(&ctx, "chibi_idle").is_some() { if let Some(t) = mascot::texture(&ctx, "chibi_idle") { p.image(t.id(), egui::Rect::from_center_size(egui::pos2(wall.left() + 20.0, wall.center().y), vec2(22.0, 22.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE); } } else { theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0); }
             p.text(egui::pos2(wall.left() + 36.0, wall.center().y), egui::Align2::LEFT_CENTER, "Kiln", font.clone(), if on { theme::BONE } else { theme::BONE2 });
             if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy { go = Some(None); }
             let n = self.open.len().max(1) as f32; let max_w = ((tabs_end - x) / n - 4.0).clamp(70.0, 180.0); let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));

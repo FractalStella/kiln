@@ -4,6 +4,8 @@ pub mod inject;
 pub mod shell;
 pub mod suite;
 pub mod hearth;
+pub mod mascot;
+pub mod mascot_art;
 pub mod home;
 pub mod tabs;
 pub mod ember;

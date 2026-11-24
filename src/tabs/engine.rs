@@ -449,9 +449,9 @@ impl Engine {
         if do_save { self.call("save", json!([]), Rk::Saved(false)); }
         if self.xf.x.start_open || self.proj.is_none() { self.start_page(ui, &ctx); return; }
         let avail = ui.available_rect_before_wrap();
-        if !has_bin { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed on this computer yet.", egui::FontId::proportional(14.0), theme::BONE3); return; }
-        if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
-        if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
+        if !has_bin { if crate::mascot::visible("error_page") { crate::mascot::scene(ui, avail, "error_page", "error", Some("The Kiln engine is not installed on this computer yet.")); } else { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed on this computer yet.", egui::FontId::proportional(14.0), theme::BONE3); } return; }
+        if !running { if crate::mascot::visible("loading_kiln") { crate::mascot::scene(ui, avail, "loading_kiln", "loading", None); } else { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); } return; }
+        if !ready { if crate::mascot::visible("loading_kiln") { crate::mascot::scene(ui, avail, "loading_kiln", "loading", None); } else { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); } ctx.request_repaint_after(Duration::from_millis(100)); return; }
         if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
         if forge::is_content(self.xf.station) { let mut st = self.xf.station; egui::Panel::top("eng_story_tabs").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| { theme::segmented(ui, &mut st, &[(forge::Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (forge::Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (forge::Station::Flow, "Flow", "The story map"), (forge::Station::Ledger, "Ledger", "What the player can unlock")]); }); }); self.xf.station = st; }
@@ -529,6 +529,8 @@ impl Engine {
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Y)) && ctrl && self.center == 0 { acts.push(Act::Call("redo", Value::Null, Rk::Quiet)); }
         if ctx.input(|i| i.key_pressed(egui::Key::F5)) { self.play(None); }
+        if self.center == 0 && !self.playing && !ctx.text_edit_focused() && !self.sel.is_empty() && self.sel != "." && ctx.input(|i| i.key_pressed(egui::Key::F2)) { acts.push(Act::StartRename(self.sel.clone())); }
+        if ctrl && shift && self.center == 0 && self.scene.is_some() && ctx.input(|i| i.key_pressed(egui::Key::S)) { let path = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default(); self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Text { title: "Save scene as".into(), text: path, kind: scene_ops::Tk::SaveAs })); }
         if ctx.input(|i| i.key_pressed(egui::Key::F6)) { if let Some(s) = &self.scene { let p = s.path.clone(); self.play(Some(p)); } }
         if self.center == 0 && !self.sel.is_empty() && self.sel != "." {
             if ctx.input(|i| i.key_pressed(egui::Key::Delete)) { acts.push(Act::Call("delete", json!([self.sel.clone()]), Rk::Mut)); self.select(".".into()); }

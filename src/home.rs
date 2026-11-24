@@ -118,6 +118,7 @@ impl Home {
             }
             if wall.is_empty() && f.is_empty() {
                 let (rr, _) = ui.allocate_exact_size(vec2(aw.min(560.0), 150.0), egui::Sense::hover()); float_card(&q, rr);
+                crate::mascot::peek(ui, "empty_wall", Rect::from_min_max(pos2(rr.right() - 170.0, rr.top() - 60.0), rr.right_bottom()), crate::mascot::Anchor::BottomRight, 0.0);
                 let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
                 inner.label(egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" }).font(egui::FontId::new(18.0, theme::logo_font())).color(theme::BONE));
                 inner.add_space(4.0); inner.label(egui::RichText::new(if missing.is_empty() { "Install a Kiln module and it shows up here." } else { "Each module is a tool of its own. Set the ones you use into your wall and they stay there." }).size(13.0).color(theme::BONE2)); inner.add_space(12.0);
@@ -133,6 +134,16 @@ impl Home {
         }); });
         if let Some(pr) = panel {
             float_card(&p, pr);
+            let hero_h: f32 = (pr.height() * 0.46).min(430.0);
+            if recent.len() as f32 <= ((pr.height() - 250.0 - hero_h) / 66.0).max(0.0) {
+                let card = ui.painter().with_clip_rect(pr);
+                let _ = &card;
+                if let Some(r) = crate::mascot::peek(ui, "home_hero", Rect::from_min_max(pos2(pr.left() + 6.0, pr.bottom() - hero_h), pr.right_bottom()), crate::mascot::Anchor::BottomRight, 0.0) {
+                    let seed: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400);
+                    let at = Rect::from_min_size(pos2(pr.left() + 18.0, (r.top() - 64.0).max(pr.top() + 150.0)), vec2(pr.width() - 36.0, 52.0));
+                    crate::mascot::bubble(&ui.painter().with_clip_rect(pr), at, &crate::mascot::say("home", seed), pos2(r.center().x, r.top() + 30.0), Color32::from_rgb(44, 34, 31), Color32::from_rgb(240, 226, 208));
+                }
+            }
             ui.scope_builder(egui::UiBuilder::new().max_rect(pr.shrink2(vec2(18.0, 18.0))), |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
                 ui.add_space(14.0);
