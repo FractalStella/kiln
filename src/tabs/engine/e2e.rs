@@ -317,3 +317,15 @@ fn e2e_content_package_cast_moments_ledger() {
     let mom = std::fs::read_to_string(proj.join("kiln/moments.json")).unwrap_or_default(); println!("moments.json: {mom}");
     station(&mut h, LEDGER); wait_frames(&mut h, 2); println!("LEDGER labels: {:?}", labels(&h).iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
 }
+
+#[test] #[ignore]
+fn e2e_engine_crash_recovers_by_itself() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "CrashGame"); station(&mut h, STAGE);
+    click(&mut h, "Play"); until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    let pid = h.state().eng.host.as_ref().map(|x| x.pid()).expect("host"); assert!(std::process::Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());
+    until(&mut h, 60, "a new engine host after the old one was killed", |h| h.state().eng.host.as_ref().is_some_and(|x| x.pid() != pid && x.is_ready()));
+    assert!(!h.state().eng.playing, "the game still claims to be playing after the engine died");
+    click(&mut h, "Play"); until(&mut h, 30, "playing again after recovery", |h| h.state().eng.playing);
+    until(&mut h, 30, "a frame after recovery", |h| h.state().eng.xf.x.game.tex.is_some());
+}

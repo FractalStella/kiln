@@ -125,6 +125,7 @@ fn dogfood_keeper() {
         report.push(format!("pixel {name}: saved {} entries", saved.len())); assert!(r.provided("pixel") > 0, "pixel does not offer its sprite to the Library");
         doc(&root, "pixel", name, saved);
         for (f, i) in frames.iter().enumerate() { put(&root, &format!("assets/sprites/{name}_{f}.png"), &i.png()); }
+        let idx = r.idx("pixel"); for pr in r.app.tabs[idx].assets() { for (n, b) in (pr.files)() { if n == "pixel.tres" || n == "pixel_sheet.png" { let text_fix = |b: Vec<u8>| if n.ends_with(".tres") { String::from_utf8(b).unwrap().replace("{{RES}}pixel_sheet.png", &format!("res://assets/sprites/{name}_pixel_sheet.png")).into_bytes() } else { b }; put(&root, &format!("assets/sprites/{name}_{n}"), &text_fix(b).iter().copied().collect::<Vec<u8>>()); } } }
     }
 
     let t = tiles(); let mut cells = vec![0i32; 20 * 11];

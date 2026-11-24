@@ -68,6 +68,7 @@ impl Host {
         let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
         let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0 })
     }
+    pub fn pid(&self) -> u32 { self.child.id() }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
     pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
     pub fn proto(&self) -> u32 { self.proto.load(Ordering::Acquire) }

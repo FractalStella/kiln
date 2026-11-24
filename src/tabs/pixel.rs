@@ -127,13 +127,17 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
 impl Tab for Pixel {
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         if self.meta == Meta::default() && self.cels.iter().flatten().all(|c| c.iter().all(|v| *v == 0)) { return vec![]; }
-        let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len());
+        let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len()); let ms = self.meta.ms.first().copied().unwrap_or(100);
         let frames: Vec<Vec<u8>> = (0..n).map(|f| self.compose(f)).collect();
         let name = format!("Sprite {w}x{h}"); let detail = if n > 1 { format!("{n} frames") } else { "1 frame".to_string() };
         let files = std::sync::Arc::new(move || {
             let mut out: Vec<(String, Vec<u8>)> = vec![];
             for (i, f) in frames.iter().enumerate() { if let Ok(b) = crate::project::png(w, h, f, image::ExtendedColorType::Rgba8) { out.push((format!("pixel_{i}.png"), b)); } }
-            if frames.len() > 1 { let mut sheet = vec![0u8; (w * h * 4) as usize * frames.len()]; let sw = w as usize * frames.len(); for (i, f) in frames.iter().enumerate() { for y in 0..h as usize { let (d, s) = ((y * sw + i * w as usize) * 4, y * w as usize * 4); sheet[d..d + w as usize * 4].copy_from_slice(&f[s..s + w as usize * 4]); } } if let Ok(b) = crate::project::png(sw as u32, h, &sheet, image::ExtendedColorType::Rgba8) { out.push(("pixel_sheet.png".to_string(), b)); } }
+            if frames.len() > 1 { let fps = 1000.0 / ms.max(1) as f32; let mut tres = format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{{{{RES}}}}pixel_sheet.png\" id=\"1\"]\n", frames.len() + 2);
+                for i in 0..frames.len() { tres += &format!("\n[sub_resource type=\"AtlasTexture\" id=\"f{i}\"]\natlas = ExtResource(\"1\")\nregion = Rect2({}, 0, {w}, {h})\n", i as u32 * w); }
+                tres += &format!("\n[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": true,\n\"name\": &\"default\",\n\"speed\": {fps:.3}\n}}]\n", (0..frames.len()).map(|i| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{i}\")\n}}")).collect::<Vec<_>>().join(", "));
+                out.push(("pixel.tres".to_string(), tres.into_bytes()));
+                let mut sheet = vec![0u8; (w * h * 4) as usize * frames.len()]; let sw = w as usize * frames.len(); for (i, f) in frames.iter().enumerate() { for y in 0..h as usize { let (d, s) = ((y * sw + i * w as usize) * 4, y * w as usize * 4); sheet[d..d + w as usize * 4].copy_from_slice(&f[s..s + w as usize * 4]); } } if let Ok(b) = crate::project::png(sw as u32, h, &sheet, image::ExtendedColorType::Rgba8) { out.push(("pixel_sheet.png".to_string(), b)); } }
             out
         });
         vec![crate::tabs::library::Provided { source: "pixel".into(), kind: crate::tabs::library::AssetKind::Tex, name, detail, files }]
