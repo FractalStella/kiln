@@ -35,7 +35,7 @@ fn e2e_start_page_offers_2d_3d_empty() {
 }
 
 #[test] #[ignore]
-fn e2e_dump_labels() { let mut h = app(); h.run_steps(5); println!("{:#?}", labels(&h)); }
+fn e2e_dump_labels() { if std::env::var("KILN_E2E_DUMP").is_err() { return; } let mut h = app(); h.run_steps(5); println!("{:#?}", labels(&h)); }
 
 #[test] #[ignore]
 fn e2e_new_2d_project_then_play_shows_a_frame() {
@@ -76,6 +76,7 @@ const PROJECT: &str = "Input, layers, autoloads and packages";
 
 #[test] #[ignore]
 fn e2e_dump_stage_and_code() {
+    if std::env::var("KILN_E2E_DUMP").is_err() { return; }
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "DumpGame");
     station(&mut h, STAGE); h.run_steps(20); println!("STAGE {:#?}", labels(&h));
@@ -350,6 +351,7 @@ fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
 
 #[test] #[ignore]
 fn e2e_dump_inspector() {
+    if std::env::var("KILN_E2E_DUMP").is_err() { return; }
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "InspDump"); station(&mut h, STAGE); wait_frames(&mut h, 3);
     click(&mut h, "+ Part"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
