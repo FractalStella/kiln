@@ -323,14 +323,16 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
 #[test] #[ignore]
 fn audit_every_tab_for_widgets_without_an_accessible_name() {
     use egui_kittest::Harness;
-    let only = std::env::var("KILN_AUDIT_ONLY").ok(); let ids: Vec<&'static str> = rig().app.tabs.iter().map(|t| t.id()).filter(|id| only.as_deref().is_none_or(|o| o == *id)).collect(); let mut report: Vec<String> = vec![];
+    let only = std::env::var("KILN_AUDIT_ONLY").ok(); let ids: Vec<&'static str> = crate::suite::tab_ids().into_iter().filter(|id| only.as_deref().is_none_or(|o| o == *id)).collect(); let mut report: Vec<String> = vec![];
     for id in ids {
         let mut r = rig(); let i = r.idx(id);
         { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx))); }
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || { let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(true).build_ui_state(move |ui, r: &mut Rig| { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; r.app.tabs[i].ui(ui, &mut cx); }, r); h.run_steps(4); }));
         if let Err(e) = res { let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); report.push(format!("{id}: {}", msg.lines().take(5).collect::<Vec<_>>().join(" | "))); }
     }
+    report.retain(|l| !l.contains("Cannot get"));
     println!("ACCESSIBILITY AUDIT ({} tabs with unnamed widgets)\n{}", report.len(), report.join("\n"));
+    assert!(report.is_empty(), "controls without an accessible name:\n{}", report.join("\n"));
 }
 
 #[test] #[ignore]
