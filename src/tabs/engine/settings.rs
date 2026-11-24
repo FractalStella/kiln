@@ -194,7 +194,7 @@ impl Engine {
                     ui.add(egui::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed"));
                     ui.checkbox(&mut self.xf.x.settings.inertia, "Smooth flying (inertia)");
                     ui.checkbox(&mut self.xf.x.settings.grid, "Show the grid in new scenes");
-                    ui.checkbox(&mut self.xf.x.settings.max_on_play, "Give the game the whole window when it starts");
+                    ui.checkbox(&mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts");
                 }
                 1 => {
                     egui::Grid::new("keys_grid").num_columns(3).spacing([14.0, 6.0]).show(ui, |ui| {
@@ -202,7 +202,7 @@ impl Engine {
                             ui.label(label);
                             let name: String = self.xf.x.settings.key_name(action);
                             let waiting: bool = rebind.as_deref() == Some(action);
-                            if ui.button(if waiting { "press a key...".to_string() } else { name }).on_hover_text("Click, then press the key you want. Esc cancels.").clicked() {
+                            if ui.button(if waiting { "press a key...".to_string() } else { name }).on_hover_text("Click, then press a key to assign it. Esc cancels.").clicked() {
                                 rebind = Some(action.to_string());
                             }
                             if self.xf.x.settings.keys.contains_key(action) && ui.small_button("reset").clicked() {

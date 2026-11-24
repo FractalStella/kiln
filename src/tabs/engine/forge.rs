@@ -6,7 +6,7 @@ use eframe::egui::{pos2, vec2, Color32, Rect, RichText, Stroke};
 pub(super) enum Station { Forge, Cast, Moments, Flow, Ledger, Fire, Stage, Code, Systems, Anvil }
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
-    (Station::Forge, "Home", "Your project at a glance: scenes, changes, builds"),
+    (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
     (Station::Stage, "Stage", "Build scenes: parts, traits, library, timeline"),
     (Station::Code, "Code", "Scripts, problems, debugger"),
     (Station::Anvil, "Play", "Run the game"),
@@ -203,7 +203,7 @@ impl Engine {
     pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let (playing, ready) = (self.playing, self.host.as_ref().is_some_and(|h| h.is_ready()));
         egui::Panel::top("anvil_bar").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(14, 8))).show_inside(ui, |ui| { ui.horizontal(|ui| {
-            ui.label(RichText::new("Play").size(18.0).strong().color(theme::BONE)); ui.label(RichText::new(if playing { "running: save a script and it reloads here, state kept" } else { "run the game here while you work" }).size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Play").size(18.0).strong().color(theme::BONE)); ui.label(RichText::new(if playing { "running: save a script and it reloads here, state kept" } else { "run the game here" }).size(12.0).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if playing { if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } } else if ui.add_enabled(ready, egui::Button::new(RichText::new("Play").strong())).on_hover_text("Run the main scene (F5)").clicked() { self.play(None); }
                 if let Some(t) = self.xf.pulse { if t.elapsed() < Duration::from_millis(700) { ui.label(RichText::new("reloaded").color(Color32::from_rgb(90, 190, 255)).size(12.0)); ui.ctx().request_repaint(); } } }); }); });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| { if ready { self.draw_view(ui, acts); } else { ui.centered_and_justified(|ui| { ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3)); }); } });
@@ -216,7 +216,7 @@ impl Engine {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             ui.horizontal(|ui| { ui.vertical(|ui| { ui.label(RichText::new(&name).size(30.0).strong().color(theme::BONE)); ui.label(RichText::new(if heat.last_fire == 0 { "never built".to_string() } else { format!("last built {}", ago(now, heat.last_fire)) }).size(12.5).color(theme::BONE3)); });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::primary_button(ui, "", "Play", "Run the game").clicked() { light = true; } if ui.add(egui::Button::new(RichText::new("Build…").strong().color(theme::EMBER_HI))).on_hover_text("Export the game").clicked() { go = Some(Station::Fire); } if theme::quiet_button(ui, "Switch project", "Open another project or start a new one").clicked() { switch = true; } }); });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::primary_button(ui, "", "Play", "Run the game").clicked() { light = true; } if ui.add(egui::Button::new(RichText::new("Build…").strong().color(theme::EMBER_HI))).on_hover_text("Export the game").clicked() { go = Some(Station::Fire); } if theme::quiet_button(ui, "Switch project", "Open another project or create a new one").clicked() { switch = true; } }); });
             ui.add_space(10.0); ui.horizontal(|ui| { gauge(ui, heat.level(), (ui.available_width() - 130.0).clamp(160.0, 640.0)); ui.label(RichText::new(if heat.hot.is_empty() { "nothing changed since the last build".to_string() } else { format!("{} file(s) changed since the last build", heat.hot.len()) }).size(12.5).color(if heat.hot.is_empty() { theme::BONE3 } else { theme::EMBER_HI })); });
             ui.add_space(18.0);
             ui.add_space(14.0);
@@ -238,9 +238,9 @@ impl Engine {
                 glyph(pa, rect.left_top() + vec2(26.0, 28.0), *s, if hot > 0 { theme::EMBER_HI } else { theme::BONE2 }); let nm = STATIONS.iter().find(|x| x.0 == *s).map(|x| x.1).unwrap_or(""); pa.text(rect.left_top() + vec2(46.0, 24.0), egui::Align2::LEFT_CENTER, nm, egui::FontId::proportional(13.0), theme::BONE2);
                 pa.text(rect.left_top() + vec2(18.0, 54.0), egui::Align2::LEFT_CENTER, big, egui::FontId::proportional(19.0), theme::BONE); pa.text(rect.left_top() + vec2(18.0, 76.0), egui::Align2::LEFT_CENTER, small, egui::FontId::proportional(11.5), theme::BONE3);
                 if hot > 0 { pa.text(rect.right_top() + vec2(-14.0, 22.0), egui::Align2::RIGHT_CENTER, format!("{hot} hot"), egui::FontId::proportional(11.0), theme::EMBER); } if resp.clicked() { go = Some(*s); } } });
-            ui.add_space(18.0); theme::section(ui, "Recent scenes"); if recent_scenes.is_empty() { ui.label(RichText::new("No scenes yet. Make one on the Stage.").color(theme::BONE3)); } for scene in &recent_scenes { let relative: String = res_path(&proj, scene); if ui.add(egui::Label::new(RichText::new(relative.trim_start_matches("res://")).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text("Open it on the Stage").clicked() { open_recent = Some(relative); } }
+            ui.add_space(18.0); theme::section(ui, "Recent scenes"); if recent_scenes.is_empty() { ui.label(RichText::new("No scenes. Create one on the Stage.").color(theme::BONE3)); } for scene in &recent_scenes { let relative: String = res_path(&proj, scene); if ui.add(egui::Label::new(RichText::new(relative.trim_start_matches("res://")).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text("Open it on the Stage").clicked() { open_recent = Some(relative); } }
             ui.add_space(18.0); theme::section(ui, "Changed since the last build");
-            if heat.hot.is_empty() { ui.label(RichText::new("Nothing. Edit something and it shows up here until you build.").color(theme::BONE3)); }
+            if heat.hot.is_empty() { ui.label(RichText::new("No changes since the last build.").color(theme::BONE3)); }
             for (rel, st0, t) in heat.hot.iter().take(12) { let st: &Station = &(if is_content(*st0) && !content_on { Station::Systems } else { *st0 }); ui.horizontal(|ui| { ui.label(RichText::new("●").color(theme::EMBER).size(10.0)); if ui.add(egui::Label::new(RichText::new(rel).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).clicked() { go = Some(*st); } ui.label(RichText::new(STATIONS.iter().find(|x| x.0 == *st).map(|x| x.1).unwrap_or("")).size(11.0).color(theme::BONE3)); ui.label(RichText::new(ago(now, *t)).size(11.0).color(theme::BONE3)); }); }
             if heat.hot.len() > 12 { ui.label(RichText::new(format!("and {} more", heat.hot.len() - 12)).size(11.5).color(theme::BONE3)); }
         }); });

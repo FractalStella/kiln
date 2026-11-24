@@ -5,7 +5,7 @@ use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, 
 
 pub(super) const CHIPS: [(&str, &str); 9] = [
     ("All", "Everything in the project"),
-    ("Scenes", "Scenes you can open or place"),
+    ("Scenes", "Scenes to open or place"),
     ("Pictures", "Sprites, backgrounds and textures"),
     ("Models", "3D models"),
     ("Sounds", "Music and sound effects"),
@@ -228,7 +228,7 @@ impl Engine {
         let entries: Vec<Entry> = self.library_entries(&project);
         if entries.is_empty() {
             ui.add_space(8.0);
-            ui.label(RichText::new(if self.xf.lib_q.is_empty() { "Nothing here yet. Import pictures and sounds, or make a scene." } else { "Nothing matches that search." }).color(theme::BONE3));
+            ui.label(RichText::new(if self.xf.lib_q.is_empty() { "No files. Import pictures and sounds, or create a scene." } else { "Nothing matches that search." }).color(theme::BONE3));
             return;
         }
         self.take_dropped_files(ui, acts);

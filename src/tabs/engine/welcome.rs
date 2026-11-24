@@ -21,7 +21,7 @@ impl Engine {
         let recent: Vec<PathBuf> = self.recent_scenes();
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new(format!("Welcome to {name}")).size(26.0).strong().color(theme::BONE));
-            ui.label(RichText::new("Open a scene, or start one. Everything you make here is a normal project folder.").color(theme::BONE3));
+            ui.label(RichText::new("Open a scene or create a new one.").color(theme::BONE3));
             ui.add_space(18.0);
             ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
             ui.add_space(6.0);
@@ -43,7 +43,7 @@ impl Engine {
             ui.label(RichText::new("Recent scenes").strong().color(theme::EMBER_HI));
             ui.add_space(4.0);
             if recent.is_empty() {
-                ui.label(RichText::new("No scenes yet. Start one above.").color(theme::BONE3));
+                ui.label(RichText::new("No scenes. Create one above.").color(theme::BONE3));
             }
             for path in recent {
                 let relative: String = res_path(&project, &path);
@@ -52,7 +52,7 @@ impl Engine {
                 }
             }
             ui.add_space(20.0);
-            ui.label(RichText::new("Good to know").strong().color(theme::EMBER_HI));
+            ui.label(RichText::new("Shortcuts").strong().color(theme::EMBER_HI));
             for tip in ["Hold the right mouse button in a 3D scene to look around and fly with W A S D.", "Drag a picture, a model or a scene from the Library into the view to place it.", "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window."] {
                 ui.label(RichText::new(tip).size(12.0).color(theme::BONE2));
             }

@@ -110,19 +110,19 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
 impl Engine {
     pub(super) fn import_card(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(path) = self.file_sel.clone() else {
-            ui.label(RichText::new("Pick a picture, model or sound to see how it is imported.").color(theme::BONE3).size(11.5));
+            ui.label(RichText::new("Select a picture, model or sound to edit its import settings.").color(theme::BONE3).size(11.5));
             return;
         };
         let params: &'static [Param] = params_for(&path);
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         ui.label(RichText::new(&name).strong().color(theme::BONE));
         if params.is_empty() {
-            ui.label(RichText::new("Nothing to set for this kind of file.").color(theme::BONE3).size(11.5));
+            ui.label(RichText::new("No import settings for this file type.").color(theme::BONE3).size(11.5));
             return;
         }
         let side: PathBuf = sidecar(&path);
         let Ok(text) = std::fs::read_to_string(&side) else {
-            ui.label(RichText::new("Not imported yet. Press Import first.").color(theme::BONE3).size(11.5));
+            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(11.5));
             if theme::quiet_button(ui, "Import", "Import new files").clicked() {
                 acts.push(Act::Reimport);
             }

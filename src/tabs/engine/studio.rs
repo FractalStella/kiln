@@ -154,10 +154,10 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
     });
     if let Some(rx) = &st.health { if let Ok(m) = rx.try_recv() { st.msg = m; st.health = None; } }
     if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(12.0).color(if st.msg.starts_with("No answer") || st.msg.starts_with("Could not") { Color32::from_rgb(230, 100, 90) } else { theme::BONE })); }
-    theme::section(ui, "In your game");
+    theme::section(ui, "In the game");
     ui.label(RichText::new("KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal").monospace().size(11.0).color(theme::BONE2));
     theme::section(ui, "Putting it online");
-    ui.label(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before you Fire the build.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE3));
+    ui.label(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before building.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE3));
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("online.json"), serde_json::to_string_pretty(&st.online).unwrap_or_default() + "\n"); }
 }
 
@@ -178,7 +178,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
-    ui.label(RichText::new("Every line of dialogue and every choice in your events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.").color(theme::BONE3).size(11.5));
+    ui.label(RichText::new("Every line of dialogue and every choice in the project's events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.").color(theme::BONE3).size(11.5));
     ui.horizontal(|ui| {
         if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() { st.source = extract_texts(proj); }
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));

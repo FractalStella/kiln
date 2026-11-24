@@ -49,7 +49,7 @@ impl Engine {
         }
         card(ui, "Surface", Glyph::Sphere, |ui| {
             if data["std"].as_bool() != Some(true) {
-                if ui.button("Give it a surface").on_hover_text("Adds a standard material you can colour").clicked() {
+                if ui.button("Give it a surface").on_hover_text("Adds a standard material").clicked() {
                     self.set_material(acts, "albedo_color", "Color(0.8, 0.8, 0.8, 1)".into());
                 }
                 return;

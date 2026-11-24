@@ -159,7 +159,14 @@ impl Engine {
         if !self.compile_all() { return; }
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { notify(Level::Warn, "This project has no main scene yet: set one in Project settings"); return };
+        self.show_output_on_play();
         self.call("play", json!([p]), Rk::Play);
+    }
+
+    // print output is only visible on the Output tab
+    fn show_output_on_play(&mut self) {
+        if matches!(self.bottom, Bottom::Library | Bottom::States | Bottom::Tiles | Bottom::Frames | Bottom::Audio) { self.bottom = Bottom::Output; }
+        self.show_bottom = true;
     }
 
     fn pump(&mut self, ctx: &egui::Context) {
@@ -259,7 +266,7 @@ impl Engine {
             Act::PlayPath(p) => self.play(Some(p)),
             Act::NewScript(attach) => self.open_new_script(attach),
             Act::FindUses(resource) => { let results = self.search_project(&resource); self.dlg = Some(Dlg::FindFiles { q: resource, results }); }
-            Act::NewVariant(base) => { if let Some(root) = self.project() { match assets::create_variant(&root, &base) { Ok(made) => { self.files_at = Instant::now() - Duration::from_secs(60); let res = res_path(&root, &made); self.open_scene(res); notify(Level::Success, "Made a variant. Changes you make here only affect it."); } Err(error) => notify(Level::Error, error) } } }
+            Act::NewVariant(base) => { if let Some(root) = self.project() { match assets::create_variant(&root, &base) { Ok(made) => { self.files_at = Instant::now() - Duration::from_secs(60); let res = res_path(&root, &made); self.open_scene(res); notify(Level::Success, "Variant created. Changes apply to the variant only."); } Err(error) => notify(Level::Error, error) } } }
             Act::TogglePolyEdit => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
             Act::ReplaceInFiles { picks, q, repl } => { let (files, lines) = refs::replace_picks(&picks, &q, &repl); for f in self.open_files.iter_mut() { if picks.iter().any(|pick| pick.0 == f.path) { if let Ok(t) = std::fs::read_to_string(&f.path) { f.text = t.clone(); f.saved = t; } } } self.files_at = Instant::now() - Duration::from_secs(60); notify(Level::Success, format!("Replaced {lines} place(s) in {files} file(s)")); }
             Act::ClearCache => { if let Some(p) = self.project() { self.stop(); for sub in ["imported", "shader_cache"] { let _ = std::fs::remove_dir_all(p.join(".godot").join(sub)); } let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg")); self.crash = Crash::default(); notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it."); } }
@@ -300,7 +307,7 @@ impl Tab for Engine {
         let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let layout_now: docking::Layout = self.xf.x.layout.clone(); let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let mut layout_cmd: Option<String> = None; let history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let mut go_fire: bool = false; let paused_now: bool = self.xf.paused_game; let heat_level: f32 = self.xf.heat.level(); let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
         theme::top_bar(ui, "engine", |ui| {
             let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
-            if theme::quiet_button(ui, &format!("{} ▾", cur), "Your games: switch, open or start a new one").clicked() { open_start = true; }
+            if theme::quiet_button(ui, &format!("{} ▾", cur), "Projects: switch, open or create").clicked() { open_start = true; }
             if running && ready && !on_start {
                 ui.separator();
                 ui.add_enabled_ui(has_scene && dirty, |ui| { if theme::quiet_button(ui, "Save", "Save the scene (Ctrl+S)").clicked() { do_save = true; } });
@@ -396,7 +403,7 @@ impl Engine {
         if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; }
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
-        if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if let Some(f) = self.open_files.get_mut(self.center - 1) { if std::fs::write(&f.path, &f.text).is_ok() { f.saved = f.text.clone(); } } }
+        if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }
         if ctx.input(|i| i.key_pressed(egui::Key::Z)) && ctrl && self.center == 0 { acts.push(Act::Call(if shift { "redo" } else { "undo" }, Value::Null, Rk::Quiet)); }
         if self.center == 0 && self.scene.is_some() {
             let targets: Vec<String> = if self.xf.multi.is_empty() { if self.sel.is_empty() || self.sel == "." { vec![] } else { vec![self.sel.clone()] } } else { self.xf.multi.clone() };

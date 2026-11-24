@@ -13,7 +13,7 @@ pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 8] = [
 ];
 
 pub const MODES: [(&str, &str); 5] = [
-    ("Play", "Your keyboard, mouse and pad go to the game"),
+    ("Play", "Keyboard, mouse and gamepad input goes to the game"),
     ("Select", "Click a part of the running game to pick it"),
     ("Move", "Drag the picked part"),
     ("Rotate", "Drag sideways to turn the picked part"),
@@ -98,7 +98,7 @@ impl Engine {
                     ui.selectable_value(&mut self.xf.x.game.aspect, index, entry.0);
                 }
             });
-            if theme::quiet_button(ui, "Undo edit", "Undo the last change you made to the running game").clicked() {
+            if theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
                 acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
             }
             ui.separator();
@@ -155,7 +155,7 @@ impl Engine {
         let mode: u8 = self.xf.x.game.mode;
         if mode == 0 {
             self.game_forward_input(&response, &to_view);
-            painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "Click the game to give it the keyboard. Esc stops.", egui::FontId::proportional(11.0), theme::BONE3);
+            painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "Click the game to give it keyboard focus. Esc stops.", egui::FontId::proportional(11.0), theme::BONE3);
             return;
         }
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);

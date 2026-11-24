@@ -5,17 +5,17 @@ use super::*;
 use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
-    (2, "Ember, C#-style", "Classes and braces you may already know. Compiles for every platform."),
-    (1, "Ember, GDScript-style", "Light and indented. Compiles for every platform."),
-    (0, "GDScript", "The engine's own language, written by hand."),
+    (2, "Ember, C#-style", "Class and brace syntax. Compiles for every export platform."),
+    (1, "Ember, GDScript-style", "Indentation-based syntax. Compiles for every export platform."),
+    (0, "GDScript", "The engine's native scripting language."),
 ];
 
 pub const TEMPLATES: [(&str, &str); 5] = [
     ("Empty", "Just the class"),
     ("Every frame", "Runs when the part is ready and on every frame"),
     ("Input", "Reacts to a button press"),
-    ("Movement", "Moves the part with the arrow keys or a pad"),
-    ("Timer and signal", "Waits, then tells everyone"),
+    ("Movement", "Moves the part with the arrow keys or a gamepad"),
+    ("Timer and signal", "Waits, then emits a signal"),
 ];
 
 pub fn gd_template(base: &str, template: u8) -> String {
@@ -59,7 +59,7 @@ pub fn safe_stem(name: &str) -> String {
 pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> Result<(PathBuf, PathBuf), String> {
     let stem: String = safe_stem(name);
     if stem.is_empty() {
-        return Err("Give the script a name".into());
+        return Err("Enter a script name".into());
     }
     let extension: &str = if kind == 0 { "gd" } else { "kn" };
     let source: PathBuf = dir.join(format!("{stem}.{extension}"));
@@ -156,7 +156,7 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         let relative: String = dir.strip_prefix(project).unwrap_or(dir).join(format!("{stem}.{extension}")).to_string_lossy().into_owned();
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
         ui.add_space(4.0);
-        ui.label(RichText::new(if stem.is_empty() { "It will be saved in your project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::BONE3).size(11.5));
+        ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::BONE3).size(11.5));
         if let Some((part, class)) = attach {
             ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::EMBER_HI).size(11.5));
         }
@@ -166,7 +166,7 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_enabled_ui(!stem.is_empty() && !clash, |ui| {
-                if theme::primary_button(ui, "", "Create", "Make the file and open it").clicked() {
+                if theme::primary_button(ui, "", "Create", "Create the file and open it").clicked() {
                     let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
                     match create_script(dir, name, *kind, *template, &base) {
                         Ok((source, runtime)) => {
@@ -211,7 +211,7 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         card(ui, "Script", Glyph::Script, |ui| {
             if item.rp.is_empty() {
-                ui.label(RichText::new("Scripts make a part do things. Write one in Ember or GDScript.").color(theme::BONE3).size(11.5));
+                ui.label(RichText::new("Attach a script to define the behaviour of this part.").color(theme::BONE3).size(11.5));
                 ui.horizontal(|ui| {
                     if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this part").clicked() {
                         acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
@@ -233,7 +233,7 @@ impl Engine {
                     acts.push(Act::OpenFile(source.clone()));
                 }
                 self.attach_menu(ui, acts, &project);
-                if ui.button("Detach").on_hover_text("Take the script off this part (the file stays)").clicked() {
+                if ui.button("Detach").on_hover_text("Remove the script from this part (the file is kept)").clicked() {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
@@ -264,7 +264,7 @@ impl Engine {
     pub(super) fn code_welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new("Scripts").size(26.0).strong().color(theme::BONE));
-            ui.label(RichText::new("Scripts make parts do things. Pick a language and start; Ember compiles for every platform you export to.").color(theme::BONE2));
+            ui.label(RichText::new("Scripts define the behaviour of parts. Ember compiles for every export platform.").color(theme::BONE2));
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
                 let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
@@ -280,7 +280,7 @@ impl Engine {
                 ui.add_space(6.0);
             }
             ui.add_space(10.0);
-            ui.label(RichText::new("To give a part a script, select it on the Stage and use Script in its Traits. It can be new or one you already wrote.").color(theme::BONE3).size(12.0));
+            ui.label(RichText::new("To attach a script to a part, select the part on the Stage and use Script in Traits. A new or an existing script can be attached.").color(theme::BONE3).size(12.0));
             if ui.button("Go to the Stage").clicked() {
                 self.xf.station = forge::Station::Stage;
             }
@@ -309,7 +309,7 @@ impl Engine {
                 if entries.is_empty() {
                     ui.add_space(10.0);
                     ui.label(RichText::new("No scripts yet.").color(theme::BONE2));
-                    ui.label(RichText::new("Press + New to write one in Ember or GDScript, or select a part on the Stage and add a script from its Traits.").color(theme::BONE3).size(11.5));
+                    ui.label(RichText::new("Create one with + New, or attach one from the Traits of a part on the Stage.").color(theme::BONE3).size(11.5));
                 }
                 egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
                     for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
@@ -390,6 +390,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn braced_light_script_compiles_to_lifecycle_functions() {
+        let source: &str = "public partial class Sun : DirectionalLight3D {\n    int myApple;\n    public void _Ready() { myApple = 1; }\n    public void _Process(float delta) { print(myApple); }\n}\n";
+        let style: crate::ember::Style = crate::ember::detect(source);
+        let (gd, _lines): (String, Vec<u32>) = crate::ember::compile(source, style).unwrap_or_else(|diag| panic!("{diag:?}"));
+        assert!(gd.contains("extends DirectionalLight3D"), "{gd}");
+        assert!(gd.contains("func _ready()"), "{gd}");
+        assert!(gd.contains("func _process(delta: float)"), "{gd}");
+        assert!(gd.contains("print(my_apple)") || gd.contains("print(myApple)"), "{gd}");
     }
 
     #[test]

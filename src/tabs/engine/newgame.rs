@@ -23,7 +23,7 @@ pub const TEMPLATES: &[Template] = &[
         id: "two_d",
         title: "2D project",
         blurb: "A flat world: sprites, tile maps, screens and menus.",
-        gets: &["One scene with a camera", "Pixel-friendly window scaling", "Nothing else: you add what you need"],
+        gets: &["One scene with a camera", "Canvas-item window scaling", "No other content"],
         starter: Starter::TwoD,
         size: (1280, 720),
         glyph: Glyph::Sprite,
@@ -32,7 +32,7 @@ pub const TEMPLATES: &[Template] = &[
         id: "three_d",
         title: "3D project",
         blurb: "A 3D world with a camera and a light.",
-        gets: &["One scene with a camera and a sun", "Nothing else: you add what you need"],
+        gets: &["One scene with a camera and a sun", "No other content"],
         starter: Starter::ThreeD,
         size: (1280, 720),
         glyph: Glyph::Mesh,
@@ -40,7 +40,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "empty",
         title: "Empty project",
-        blurb: "A single empty scene. Start from nothing.",
+        blurb: "A single empty scene.",
         gets: &["One empty scene"],
         starter: Starter::Empty,
         size: (1280, 720),
@@ -81,14 +81,14 @@ pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
 pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> Result<PathBuf, String> {
     let name: String = clean_name(raw_name);
     if name.is_empty() {
-        return Err("Give the project a name".into());
+        return Err("Enter a project name".into());
     }
     if !parent.is_dir() {
-        std::fs::create_dir_all(parent).map_err(|error| format!("Could not make the folder: {error}"))?;
+        std::fs::create_dir_all(parent).map_err(|error| format!("Could not create the folder: {error}"))?;
     }
     let dest: PathBuf = parent.join(&name);
     if dest.exists() && std::fs::read_dir(&dest).map(|mut entries| entries.next().is_some()).unwrap_or(false) {
-        return Err("That folder already has something in it. Pick another name".into());
+        return Err("The folder already exists and is not empty. Choose another name".into());
     }
     for (relative, text) in files_for(&name, template) {
         let file: PathBuf = dest.join(&relative);

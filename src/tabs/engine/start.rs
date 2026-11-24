@@ -88,7 +88,7 @@ impl Engine {
                     want_folder = true;
                 }
             });
-            ui.label(RichText::new(format!("It will live in {}", Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display())).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(format!("Location: {}", Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display())).size(11.5).color(theme::BONE3));
             ui.checkbox(&mut self.xf.x.wizard.git, "Keep a history of changes (git)");
             if !self.xf.x.wizard.error.is_empty() {
                 ui.label(RichText::new(&self.xf.x.wizard.error).color(Color32::from_rgb(230, 110, 90)));
@@ -132,7 +132,7 @@ impl Engine {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(RichText::new("Kiln Engine").size(32.0).strong().color(theme::BONE));
-                ui.label(RichText::new("A game engine for 2D and 3D. Start from nothing and build anything.").size(14.0).color(theme::BONE2));
+                ui.label(RichText::new("A game engine for 2D and 3D.").size(14.0).color(theme::BONE2));
                 ui.add_space(22.0);
                 ui.add_space(22.0);
                 ui.columns(2, |columns| {
@@ -157,7 +157,7 @@ impl Engine {
                     });
                     columns[1].add_space(6.0);
                     if games.is_empty() {
-                        columns[1].label(RichText::new("No projects yet. Start one on the left.").color(theme::BONE3));
+                        columns[1].label(RichText::new("No projects. Create one on the left.").color(theme::BONE3));
                     }
                     for (path, modified) in &games {
                         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
