@@ -27,3 +27,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 
 **2026-11-24 (night, owner asleep):** E2E suite + dogfood games done; see [[Dogfood]] (24 hiccups, nearly all fixed) and [[ClunkAudit]] status. Everything committed on `engine`, installed, NOT pushed or released. Open: [[Redesign]] (owner's call), Fonts assets, idle flag/resize debounce/request ids, 4.7 templates reuse on Windows (copy instead of symlink).
 
+**2026-11-24 (morning, owner still asleep):** verified against the installed build: 564 unit tests, 29 E2E tests (`tools/e2e.sh`, 3 min), xform/stage/kit/content scripts all pass. [[Dogfood]] has 38 rows (31 fixed). New: `docs/ENGINE_GUIDE.md`, Library Send to game, Pixel SpriteFrames, scripts no longer run while editing, quit() safe, input/Play/scripts/import/export fixes, async frames. Engine source patches now: linuxbsd.patch, rd.patch, scene_tree.patch (+ `kiln/` files); rebuild with scons then `./install.sh`. Open: accessibility names (audit test prints the list), Notes/Board/Mind/Present import, Fonts to Library, Redesign (owner's call).
+
