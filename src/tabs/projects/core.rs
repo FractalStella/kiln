@@ -160,6 +160,13 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
 #[derive(Clone, Debug)]
 pub struct Preset { pub name: String, pub platform: String }
 
+/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user happens to have installed.
+pub fn godot_tool() -> std::path::PathBuf {
+    if let Some(p) = std::env::var_os("KILN_GODOT").map(std::path::PathBuf::from).filter(|p| p.is_file()) { return p; }
+    if let Some(p) = crate::shell::data_dir(false).map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" })).filter(|p| p.is_file()) { return p; }
+    std::path::PathBuf::from("godot")
+}
+
 pub fn godot_presets(path: &Path) -> Vec<Preset> {
     let Ok(t) = std::fs::read_to_string(path.join("export_presets.cfg")) else { return vec![] };
     let mut out: Vec<(Option<String>, String)> = vec![]; let mut inp = false;

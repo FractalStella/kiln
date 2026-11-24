@@ -20,7 +20,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String>
     let out = build_dir(path, p); let _ = std::fs::remove_dir_all(&out); std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
-    net::run(Command::new("godot").args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
+    net::run(Command::new(super::core::godot_tool()).args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
     if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
     Ok(out)
 }
