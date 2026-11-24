@@ -19,6 +19,8 @@ default-members = ["."]
 
 [features]
 default = ["full"]
+# Screen readers (AT-SPI, +3.5 MB): egui builds its accessibility tree only while an assistive tool is connected. Opt in with ./install.sh --accessible; not verified on a real desktop yet
+accesskit = ["eframe/accesskit"]
 # Every module in the one program (the default). The m-* features stay so modules can become separate downloads later.
 full = ["m-engine", "studio"]
 # Studio: every creative module without the game engine (smaller; the Engine tab is an optional add-on)

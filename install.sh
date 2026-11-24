@@ -3,6 +3,7 @@
 #   ./install.sh          the all-in-one program (default, 43 MB)
 #   ./install.sh --studio the Studio edition: every creative module, no game engine
 #   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
+#   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/a11y.rs)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 source "$HOME/.cargo/env" 2>/dev/null || true
@@ -27,7 +28,8 @@ elif [ "$1" = "--studio" ]; then
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
   rm -rf "$SHARE/engine"; SKIP_ENGINE=1
 else
-  (cd "$SRC" && cargo build --release 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  FEAT=""; [ "$1" = "--accessible" ] && FEAT="--features accesskit"
+  (cd "$SRC" && cargo build --release $FEAT 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
 fi
