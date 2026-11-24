@@ -16,6 +16,7 @@ impl Engine {
     }
 
     pub(super) fn welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        crate::wallpaper::draw(ui, ui.max_rect(), "engine_scene");
         let project: PathBuf = self.project().unwrap_or_default();
         let name: String = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let recent: Vec<PathBuf> = self.recent_scenes();

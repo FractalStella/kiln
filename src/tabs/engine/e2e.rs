@@ -480,7 +480,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     for name in ["Home", "Scene", "Code", "Game", "Ship", "Settings", "Menu"] { assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h)); }
     assert!(!has(&h, "Story") && !has(&h, "Art") && !has(&h, "Motion") && !has(&h, "Test"), "the top bar offers something that is not a whole-screen mode or not available; visible: {:?}", labels(&h));
     assert!(!has(&h, "Run the game") && !has(&h, "Scripts, problems, debugger"), "the old left rail is back: there must be one navigation only");
-    for (w, hh) in [(1000.0, 700.0), (1280.0, 720.0), (1700.0, 900.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Engine top bar overlaps at {w}px: {bad:?}"); let play = h.query_all_by_label("Play").next().expect("no Play button at this width").rect(); assert!(play.right() <= w + 1.0 && play.left() > 0.0, "Play is off screen at {w}px: {play:?}"); }
+    for (w, hh) in [(800.0, 560.0), (1000.0, 700.0), (1280.0, 720.0), (1700.0, 900.0), (2560.0, 1440.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Engine top bar overlaps at {w}px: {bad:?}"); let play = h.query_all_by_label("Play").next().expect("no Play button at this width").rect(); assert!(play.right() <= w + 1.0 && play.left() > 0.0, "Play is off screen at {w}px: {play:?}"); }
     h.set_size(egui::vec2(1600.0, 900.0)); h.run_steps(3); station(&mut h, STAGE);
     click(&mut h, "Animation"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "the bottom strip's Animation button should open the Animation panel");
     { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
@@ -753,8 +753,9 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     let mut report: Vec<String> = Vec::new();
     for screen in ["Home", "Scene", "Code", "Game", "Ship", "Settings"] {
         click(&mut h, screen); wait_frames(&mut h, 1);
-        for (w, hh) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+        for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
             h.set_size(egui::vec2(w, hh)); h.run_steps(4);
+            for line in theme::text_overlaps(h.output()) { report.push(format!("{screen} {w}: {line}")); }
             for shape in &h.output().shapes { fn walk(s: &egui::epaint::Shape, found: &mut Vec<(f32, String)>) { match s { egui::epaint::Shape::Vec(v) => { for i in v { walk(i, found); } } egui::epaint::Shape::Text(t) => { let size: f32 = t.galley.job.sections.iter().map(|sec| sec.format.font_id.size).fold(f32::MAX, f32::min); if !t.galley.text().trim().is_empty() { found.push((size, t.galley.text().to_string())); } } _ => {} } } let mut found = vec![]; walk(&shape.shape, &mut found); for (size, text) in found { if size < 10.4 && text.chars().any(|c| c.is_alphabetic()) { report.push(format!("{screen} {w}: text too small ({size:.1}px): {text:?}")); } } }
             for n in h.root().children_recursive() { let role = n.accesskit_node().role(); if !matches!(role, egui::accesskit::Role::Button | egui::accesskit::Role::CheckBox | egui::accesskit::Role::Tab | egui::accesskit::Role::MenuItem) { continue; } let label = n.accesskit_node().label().unwrap_or_default().to_string(); if label.contains("Resize") || label.is_empty() { continue; } let r = n.rect(); if r.width() < 18.0 || r.height() < 18.0 { report.push(format!("{screen} {w}: click target too small ({:.0}x{:.0}): {label:?}", r.width(), r.height())); } }
         }

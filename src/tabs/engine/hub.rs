@@ -322,7 +322,7 @@ impl Engine {
                 }
             }
         };
-        if let Some(u) = embed { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(u, |ui| body(ui)); } else { egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui)); }
+        if let Some(u) = embed { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(u, |ui| { crate::wallpaper::draw_here(ui, ui.max_rect()); body(ui) }); } else { egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui)); }
         let _ = &heat;
         if let Some(h) = self.host.as_mut() { for (m, j) in hs.ps.g.out.drain(..) { hs.ps.g.rx = Some(h.api(m, &j)); } } else { hs.ps.g.out.clear(); }
         if std::mem::take(&mut hs.ps.g.restart) { self.crash = Crash::default(); self.stop(); }

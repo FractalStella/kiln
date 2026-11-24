@@ -2,7 +2,21 @@ use eframe::egui::{self, pos2, Color32, Rect, TextureHandle, TextureOptions};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, collections::HashMap, path::{Path, PathBuf}, sync::Mutex, time::SystemTime};
 
-pub const SLOTS: [(&str, &str); 2] = [("home", "Home screen: behind the module wall"), ("engine", "Engine: start page and project overview")];
+pub const SLOTS: [(&str, &str); 10] = [
+    ("all", "Everywhere without its own wallpaper"),
+    ("home", "Home screen, behind the module wall"),
+    ("engine_start", "Engine start page"),
+    ("engine_home", "Engine project overview"),
+    ("engine_scene", "Engine, when no scene is open"),
+    ("engine_code", "Engine code page"),
+    ("engine_settings", "Engine settings and packages"),
+    ("engine_ship", "Engine ship and export page"),
+    ("engine_story", "Engine story pages (Content package)"),
+    ("loading", "Boot screen while a game loads"),
+];
+static CONTEXT: Mutex<String> = Mutex::new(String::new());
+pub fn set_context(key: &str) { if let Ok(mut c) = CONTEXT.lock() { if *c != key { *c = key.to_string(); } } }
+pub fn draw_here(ui: &egui::Ui, rect: Rect) { let key = CONTEXT.lock().map(|c| c.clone()).unwrap_or_default(); if !key.is_empty() { draw(ui, rect, &key); } }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -61,14 +75,18 @@ pub fn texture(ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
     })
 }
 
-pub fn draw(ui: &egui::Ui, rect: Rect, key: &str) {
+pub fn draw(ui: &egui::Ui, rect: Rect, key: &str) { draw_on(&ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())), ui.ctx(), rect, key); }
+
+pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &str) {
     let cfg = config();
-    if !cfg.on || cfg.hidden.iter().any(|h| h == key) || rect.width() < 40.0 || rect.height() < 40.0 { return; }
-    let Some(tex) = texture(ui.ctx(), key) else { return };
+    if !cfg.on || rect.width() < 40.0 || rect.height() < 40.0 { return; }
+    let shown = |k: &str| !cfg.hidden.iter().any(|h| h == k) && has(k);
+    let use_key: &str = if shown(key) { key } else if !cfg.hidden.iter().any(|h| h == key) && shown("all") { "all" } else { return };
+    let Some(tex) = texture(ctx, use_key) else { return };
     let size = tex.size_vec2(); let k: f32 = (rect.width() / size.x).max(rect.height() / size.y);
-    let shown = size * k; let uv_w = rect.width() / shown.x; let uv_h = rect.height() / shown.y;
+    let shown_size = size * k; let uv_w = rect.width() / shown_size.x; let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
-    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(cfg.opacity.clamp(0.05, 1.0)));
+    painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(cfg.opacity.clamp(0.05, 1.0)));
 }
 
 pub fn apply_look(ctx: &egui::Context) {

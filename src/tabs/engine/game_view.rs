@@ -594,6 +594,7 @@ mod native_size_tests {
 
 pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, project: &str, waited: u64) {
     painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 11, 10));
+    crate::wallpaper::draw_on(painter, &painter.ctx().clone(), rect, "loading");
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, time as f32);
     painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(30.0, theme::logo_font()), theme::BONE);

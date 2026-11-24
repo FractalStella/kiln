@@ -458,6 +458,7 @@ impl Engine {
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();
+        crate::wallpaper::set_context(match self.xf.station { forge::Station::Forge => "engine_home", forge::Station::Systems => "engine_settings", forge::Station::Fire => "engine_ship", forge::Station::Code => "engine_code", forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => "engine_story", _ => "" });
         match self.xf.station {
             forge::Station::Stage => { let game_full: bool = false; if game_full { egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| { self.game_pane_ui(ui, &mut acts); }); } else { if !self.xf.maximized { self.draw_left(ui, &mut acts); self.draw_right(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } } } if !game_full && self.center != 0 && !self.open_files.is_empty() { } if !game_full { self.draw_center(ui, &mut acts); } }
             forge::Station::Code => { self.code_files(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }

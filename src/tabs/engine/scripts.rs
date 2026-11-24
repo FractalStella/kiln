@@ -265,6 +265,7 @@ impl Engine {
     }
 
     pub(super) fn code_welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        crate::wallpaper::draw_here(ui, ui.max_rect());
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new("Scripts").size(26.0).strong().color(theme::BONE));
             ui.label(RichText::new("Scripts define the behaviour of parts. Ember compiles for every export platform.").color(theme::BONE2));

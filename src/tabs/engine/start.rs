@@ -141,7 +141,7 @@ impl Engine {
         let mut chosen_template: Option<usize> = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(28))).show_inside(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
-            crate::wallpaper::draw(ui, ui.max_rect(), "engine");
+            crate::wallpaper::draw(ui, ui.max_rect(), "engine_start");
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.label(RichText::new("Kiln Engine").size(32.0).strong().color(theme::BONE));
                 ui.label(RichText::new("A game engine for 2D and 3D.").size(14.0).color(theme::BONE2));
