@@ -77,7 +77,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -98,6 +98,19 @@ pub struct Engine {
     open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
     emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
+}
+
+fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
+    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path: PathBuf = entry.path();
+            if path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; }
+            if path.is_dir() { stack.push(path); }
+            else if path.extension().is_some_and(|x| x == "uid") && std::fs::read_to_string(&path).is_ok_and(|t| t.trim() == uid) { return Some(res_path(root, &path.with_extension(""))); }
+        }
+    }
+    None
 }
 
 fn bin_path() -> Option<PathBuf> {
@@ -160,8 +173,51 @@ impl Engine {
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
-        let t = std::fs::read_to_string(self.project()?.join("project.godot")).ok()?;
-        t.lines().find_map(|l| l.strip_prefix("run/main_scene=\"").and_then(|v| v.strip_suffix('"')).map(String::from))
+        let root: PathBuf = self.project()?;
+        let text: String = std::fs::read_to_string(root.join("project.godot")).ok()?;
+        let raw: String = pcfg::get(&text, "application/run/main_scene")?.trim().trim_matches('"').to_string();
+        let res: String = if raw.starts_with("uid://") { scene_by_uid(&root, &raw)? } else { raw };
+        if res.is_empty() || !root.join(res.trim_start_matches("res://")).is_file() { return None; }
+        Some(res)
+    }
+    fn set_main_scene(&mut self, res: &str) {
+        let Some(root) = self.project() else { return };
+        let file: PathBuf = root.join("project.godot");
+        let Ok(text) = std::fs::read_to_string(&file) else { return };
+        let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
+        match std::fs::write(&file, next) { Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))), Err(e) => notify(Level::Error, format!("Could not save project.godot: {e}")) }
+    }
+    fn session_load(&self) -> (Vec<String>, Option<String>) {
+        let Some(root) = self.project() else { return (vec![], None) };
+        let Some(v) = std::fs::read_to_string(root.join(".godot").join("kiln_session.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return (vec![], None) };
+        let exists = |r: &str| root.join(r.trim_start_matches("res://")).is_file();
+        let tabs: Vec<String> = v["tabs"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).filter(|r| exists(r)).map(String::from).collect()).unwrap_or_default();
+        let active: Option<String> = v["active"].as_str().filter(|r| exists(r)).map(String::from).or_else(|| tabs.first().cloned());
+        (tabs, active)
+    }
+    fn session_save(&mut self) {
+        let (Some(root), Some(scene)) = (self.project(), self.scene.as_ref()) else { return };
+        let text: String = json!({"tabs": self.xf.tabs, "active": scene.path}).to_string();
+        if text == self.xf.x.session_last { return; }
+        self.xf.x.session_last = text.clone();
+        let _ = std::fs::create_dir_all(root.join(".godot"));
+        let _ = std::fs::write(root.join(".godot").join("kiln_session.json"), text);
+    }
+    fn main_scene_prompt(&mut self, ctx: &egui::Context) {
+        if !self.xf.x.main_prompt { return; }
+        let Some(root) = self.project() else { return };
+        let scenes: Vec<String> = panels::scenes_in(&root);
+        let mut chosen: Option<String> = None; let mut close: bool = false;
+        egui::Window::new("Pick the main scene").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.label("Play needs a scene to start from. Pick the one your game begins with. You can change it later in Project settings, or by right-clicking a scene in the Library.");
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for scene in &scenes { if ui.selectable_label(false, scene.trim_start_matches("res://")).clicked() { chosen = Some(scene.clone()); } }
+                if scenes.is_empty() { ui.label("This project has no scenes yet. Make one with File, New scene."); }
+            });
+            if ui.button("Cancel").clicked() { close = true; }
+        });
+        if let Some(scene) = chosen { self.xf.x.main_prompt = false; self.set_main_scene(&scene); self.play(None); }
+        if close { self.xf.x.main_prompt = false; }
     }
     fn open_scene(&mut self, res: String) {
         if self.scene.as_ref().is_some_and(|s| s.dirty) { self.dlg = Some(Dlg::Unsaved(res)); return; }
@@ -170,7 +226,7 @@ impl Engine {
     fn play(&mut self, path: Option<String>) {
         if !self.compile_all() { return; }
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
-        let Some(p) = path.or_else(|| self.main_scene()) else { notify(Level::Warn, "This project has no main scene yet: set one in Project settings"); return };
+        let Some(p) = path.or_else(|| self.main_scene()) else { self.xf.x.main_prompt = true; return };
         if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
         self.show_output_on_play();
         if !matches!(self.xf.station, forge::Station::Stage | forge::Station::Anvil) { self.xf.station = forge::Station::Stage; self.center = 0; }
@@ -194,7 +250,7 @@ impl Engine {
         if let Some(h) = &mut self.host { if !h.alive() { let by_game: bool = h.game_quit.load(std::sync::atomic::Ordering::Acquire); let tail = h.log.lock().map(|l| l.iter().rev().take(3).cloned().collect::<Vec<_>>().join(" | ")).unwrap_or_default(); let was = self.scene.as_ref().map(|s| s.path.clone()); self.stop(); if by_game { self.crash.scene = was.clone(); self.crash.retry_at = Some(Instant::now()); self.status = "The game quit; restarting the engine…".into(); notify(Level::Info, "The game quit. Restarting the engine for the next run"); } else { self.crash.count += 1; } if by_game {} else if self.crash.count <= 3 { self.crash.scene = was; self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count)); self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count); notify(Level::Warn, "The engine stopped; restarting it"); } else { self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count); notify(Level::Error, "The engine keeps stopping. Press Start to try again"); } } }
         if let Some(t) = self.crash.retry_at { if self.host.is_none() && self.starting.is_none() { if Instant::now() >= t { self.crash.retry_at = None; self.start(ctx); } else { ctx.request_repaint_after(Duration::from_millis(300)); } } }
         if self.host.as_ref().is_some_and(|h| h.is_ready()) { let since = *self.crash.stable_since.get_or_insert_with(Instant::now); if since.elapsed() > Duration::from_secs(30) { self.crash.count = 0; } } else { self.crash.stable_since = None; }
-        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); self.call("bus_load", Value::Null, Rk::Quiet); if self.hub.is_none() { self.open_hub(); } let main = self.crash.scene.take().or_else(|| self.main_scene()); if let Some(m) = main { self.open_scene(m); } } }
+        if let Some(h) = &self.host { if h.is_ready() && self.sent_size == (0, 0) { self.sent_size = (1, 1); self.status = "Running".into(); self.call("classes", Value::Null, Rk::Classes); self.call("bus_load", Value::Null, Rk::Quiet); if self.hub.is_none() { self.open_hub(); } let resume: Option<String> = self.crash.scene.take(); let (tabs, active) = if resume.is_some() { (vec![], None) } else { self.session_load() }; if resume.is_none() { self.xf.tabs = tabs; } let main = resume.or(active).or_else(|| self.main_scene()); if let Some(m) = main { self.open_scene(m); } } }
         let mut done = vec![]; let mut i = 0; while i < self.pending.len() { if let Ok(r) = self.pending[i].0.try_recv() { let (_, k) = self.pending.remove(i); done.push((k, r)); } else { i += 1; } }
         for (k, r) in done { let v: Value = serde_json::from_str(&r).unwrap_or(Value::Null); self.handle(k, v); }
         self.pump_debug();
@@ -223,7 +279,7 @@ impl Engine {
         if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
         match k {
-            Rk::Open(path) => if v["ok"] == Value::Bool(true) { let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path); if fresh_scene { self.call("frame_all", Value::Null, Rk::Quiet); } self.xf.mode2d = false; if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if crate::dev_env("KILN_ENGINE_SHOT_DRAWER").is_ok() { self.xf.x.drawer = true; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; },
+            Rk::Open(path) => if v["ok"] == Value::Bool(true) { let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path); if fresh_scene { self.call("frame_all", Value::Null, Rk::Quiet); } self.xf.mode2d = false; self.xf.x.view_open_at = Some(Instant::now()); self.xf.x.view_frame_for.clear(); self.xf.x.view_kicks = 0; if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if crate::dev_env("KILN_ENGINE_SHOT_DRAWER").is_ok() { self.xf.x.drawer = true; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; } else { let why: String = v["err"].as_str().unwrap_or("The scene could not be opened").to_string(); self.xf.tabs.retain(|t| *t != path); self.xf.x.ops.forget_recent(&path); if self.scene.as_ref().is_some_and(|s| s.path == path) { self.scene = None; } self.status = why.clone(); notify(Level::Error, why); },
             Rk::Tree => if let Some(s) = &mut self.scene { s.tree = v["tree"].clone(); },
             Rk::Props(p, sub) => if (p.clone(), sub.clone()) == self.props_for { self.props = parse_props(&v); self.props_cls = v["cls"].as_str().unwrap_or("").into(); },
             Rk::BusInfo => { self.xf.ainfo = v; }
@@ -283,6 +339,7 @@ impl Engine {
             Act::Select(p) => { self.xf.multi.clear(); self.select(p) }
             Act::Call(m, args, rk) => { self.call(m, args, rk); if !matches!(m, "undo" | "redo" | "save" | "play" | "stop" | "focus" | "cam2" | "cam3" | "xbegin" | "anim_seek") { self.need_refresh = true; } if matches!(m, "undo" | "redo" | "anim_new" | "anim_key" | "anim_len") { self.anim_for.clear(); } }
             Act::OpenScene(p) => self.open_scene(p),
+            Act::SetMainScene(p) => self.set_main_scene(&p),
             Act::PlayPath(p) => self.play(Some(p)),
             Act::NewScript(attach) => self.open_new_script(attach),
             Act::FindUses(resource) => { let results = self.search_project(&resource); self.dlg = Some(Dlg::FindFiles { q: resource, results }); }
@@ -359,7 +416,7 @@ impl Engine {
                 else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
             });
             if full_nav {
-                let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().map(|(i, (n, t))| (i, *n, *t)).collect();
+                let story_on: bool = self.content_installed(); let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().filter(|(i, _)| *i != docking::WORKSPACE_STORY || story_on).map(|(i, (n, t))| (i, *n, *t)).collect();
                 let natural: f32 = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
                 let room: f32 = (row.width() - left_w - right_w - 24.0).max(200.0);
                 let w: f32 = natural.min(room);
@@ -412,6 +469,8 @@ impl Engine {
         for a in acts { self.run(a); }
         self.sync_stage();
         self.housekeeping(&ctx);
+        self.main_scene_prompt(&ctx);
+        self.session_save();
     }
 }
 

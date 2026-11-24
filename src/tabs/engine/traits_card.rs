@@ -45,6 +45,10 @@ fn friendly(name: &str) -> String {
     letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
 }
 
+fn meaningful(text: &str) -> bool {
+    text.chars().any(|letter| letter.is_alphanumeric())
+}
+
 fn is_plain(item: &PropItem) -> bool {
     item.cat.is_empty() && item.group.is_empty()
 }
@@ -120,20 +124,29 @@ impl Engine {
                 self.special_cards(ui, acts);
             }
             let mut skip_group: bool = false;
+            let mut cat_head: Option<String> = None;
+            let mut group_head: Option<String> = None;
             egui::CollapsingHeader::new(RichText::new("All traits").color(theme::BONE2)).id_salt("all_traits").open(if filtering { Some(true) } else { None }).show(ui, |ui| {
                 for item in &self.props {
                     if !item.cat.is_empty() {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new(super::kinds::pretty(&item.cat)).strong().color(theme::EMBER_HI));
+                        cat_head = meaningful(&item.cat).then(|| super::kinds::pretty(&item.cat));
+                        group_head = None;
                         skip_group = false;
                         continue;
                     }
                     if !item.group.is_empty() {
-                        ui.label(RichText::new(&item.group).color(theme::BONE2).size(11.5));
+                        group_head = meaningful(&item.group).then(|| friendly(&item.group));
                         continue;
                     }
                     if skip_group || (filtering && !item.n.to_lowercase().contains(filter)) || (!filtering && carded.contains(&item.n.as_str())) {
                         continue;
+                    }
+                    if let Some(head) = cat_head.take() {
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(head).strong().color(theme::EMBER_HI));
+                    }
+                    if let Some(head) = group_head.take() {
+                        ui.label(RichText::new(head).color(theme::BONE2).size(11.5));
                     }
                     self.trait_row(ui, item, salt, want_classes, pk, acts);
                 }

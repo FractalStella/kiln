@@ -77,6 +77,14 @@ impl Dock {
         }
     }
 
+    pub fn index(self) -> usize {
+        match self {
+            Dock::Parts => 0,
+            Dock::Traits => 1,
+            Dock::Shelf => 2,
+        }
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Dock::Parts => "parts",
@@ -144,12 +152,13 @@ pub struct Layout {
     pub parts_side: Side,
     pub traits_side: Side,
     pub shelf_side: Side,
+    pub sizes: [f32; 3],
     pub salt: u32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { parts: Mode::Docked, traits: Mode::Docked, shelf: Mode::Docked, parts_side: Side::Left, traits_side: Side::Right, shelf_side: Side::Bottom, salt: 0 }
+        Layout { parts: Mode::Docked, traits: Mode::Docked, shelf: Mode::Docked, parts_side: Side::Left, traits_side: Side::Right, shelf_side: Side::Bottom, sizes: [0.0; 3], salt: 0 }
     }
 }
 
@@ -187,7 +196,7 @@ impl Layout {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "salt": self.salt})
+        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "sizes": self.sizes, "salt": self.salt})
     }
 
     pub fn from_json(value: &Value) -> Layout {
@@ -198,6 +207,7 @@ impl Layout {
             parts_side: Side::from_name(value["sides"]["parts"].as_str().unwrap_or(""), Side::Left),
             traits_side: Side::from_name(value["sides"]["traits"].as_str().unwrap_or(""), Side::Right),
             shelf_side: Side::from_name(value["sides"]["shelf"].as_str().unwrap_or(""), Side::Bottom),
+            sizes: { let read = |i: usize| value["sizes"][i].as_f64().unwrap_or(0.0) as f32; [read(0), read(1), read(2)] },
             salt: value["salt"].as_u64().unwrap_or(0) as u32,
         }
     }
@@ -211,36 +221,35 @@ pub const PRESETS: [(&str, &str); 4] = [
 ];
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
-pub const WORKSPACES: [(&str, &str); 10] = [
-    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Parts, traits and the Library"), ("Art", "Pictures and the editors that make them"), ("Motion", "Animation timeline and states"), ("Audio", "Sounds, buses and music"),
-    ("Story", "Cast, moments and the story map (needs the Content package)"), ("Code", "Scripts, problems and the debugger"), ("Test", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"),
+pub const WORKSPACES: [(&str, &str); 7] = [
+    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Parts, traits and the Library"),
+    ("Story", "Cast, moments and the story map"), ("Code", "Scripts, problems and the debugger"), ("Game", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"),
 ];
-pub const WORKSPACE_PROJECT: usize = 9;
-pub const WORKSPACE_SHIP: usize = 8;
+pub const WORKSPACE_STORY: usize = 2;
+pub const WORKSPACE_PROJECT: usize = 6;
+pub const WORKSPACE_SHIP: usize = 5;
 
 impl Engine {
-    /// Which workspace the current station belongs to (none on Home and Project).
     pub(super) fn workspace_now(&self) -> usize {
         match self.xf.station {
             forge::Station::Forge => 0,
-            forge::Station::Stage => 1 + self.xf.x.workspace.min(3),
-            forge::Station::Code => 6, forge::Station::Anvil => 7, forge::Station::Fire => 8, forge::Station::Systems => 9,
-            forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => 5,
+            forge::Station::Stage => 1,
+            forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => WORKSPACE_STORY,
+            forge::Station::Code => 3,
+            forge::Station::Anvil => 4,
+            forge::Station::Fire => WORKSPACE_SHIP,
+            forge::Station::Systems => WORKSPACE_PROJECT,
         }
     }
 
     pub(super) fn apply_workspace(&mut self, index: usize) {
-        if (1..=4).contains(&index) { self.xf.x.workspace = index - 1; }
         match index {
             0 => { self.xf.station = forge::Station::Forge; }
-            1 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 0; self.show_bottom = true; self.center = 0; }
-            2 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 2; self.show_bottom = true; self.center = 0; }
-            3 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Anim; self.show_bottom = true; self.center = 0; }
-            4 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Audio; self.show_bottom = true; self.center = 0; }
-            5 => { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = if self.content_installed() { forge::Station::Moments } else { forge::Station::Systems }; } }
-            6 => { self.xf.station = forge::Station::Code; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
-            7 => { self.xf.station = forge::Station::Anvil; }
-            8 => { self.xf.station = forge::Station::Fire; }
+            1 => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; }
+            WORKSPACE_STORY => { if self.content_installed() { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = forge::Station::Moments; } } }
+            3 => { self.xf.station = forge::Station::Code; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
+            4 => { self.xf.station = forge::Station::Anvil; }
+            WORKSPACE_SHIP => { self.xf.station = forge::Station::Fire; }
             _ => { self.xf.station = forge::Station::Systems; }
         }
     }
@@ -253,12 +262,32 @@ impl Engine {
             Mode::Hidden => {}
             Mode::Docked => {
                 let id: egui::Id = egui::Id::new((dock.id(), salt, side.name()));
-                let panel = match side {
-                    Side::Left => egui::Panel::left(id).default_size(dock.side_width()).size_range(200.0..=760.0),
-                    Side::Right => egui::Panel::right(id).default_size(dock.side_width()).size_range(220.0..=760.0),
-                    Side::Bottom => egui::Panel::bottom(id).default_size(340.0).size_range(120.0..=640.0),
+                let (default, low, high): (f32, f32, f32) = match side {
+                    Side::Left => (dock.side_width(), 200.0, 760.0),
+                    Side::Right => (dock.side_width(), 220.0, 760.0),
+                    Side::Bottom => (340.0, 120.0, 640.0),
                 };
-                panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
+                let stored: f32 = self.xf.x.layout.sizes[dock.index()];
+                let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };
+                let panel = match side { Side::Left => egui::Panel::left(id), Side::Right => egui::Panel::right(id), Side::Bottom => egui::Panel::bottom(id) }.resizable(false).exact_size(size);
+                let shown = panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
+                let card: Rect = shown.response.rect.shrink(4.0);
+                let strip: Rect = match side {
+                    Side::Left => Rect::from_min_max(pos2(card.right() - 3.0, card.top()), pos2(card.right() + 5.0, card.bottom())),
+                    Side::Right => Rect::from_min_max(pos2(card.left() - 5.0, card.top()), pos2(card.left() + 3.0, card.bottom())),
+                    Side::Bottom => Rect::from_min_max(pos2(card.left(), card.top() - 5.0), pos2(card.right(), card.top() + 3.0)),
+                };
+                self.xf.x.dock_strips[dock.index()] = strip;
+                let handle: egui::Response = ui.interact(strip, egui::Id::new(("dock_resize", dock.id(), salt)), egui::Sense::drag());
+                if handle.hovered() || handle.dragged() {
+                    ui.ctx().set_cursor_icon(if side == Side::Bottom { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal });
+                    ui.painter().rect_filled(strip.shrink2(if side == Side::Bottom { vec2(40.0, 2.0) } else { vec2(2.0, 40.0) }), 2.0, if handle.dragged() { theme::EMBER } else { theme::EMBER_DIM });
+                }
+                if handle.dragged() {
+                    let delta: egui::Vec2 = handle.drag_delta();
+                    let grown: f32 = match side { Side::Left => delta.x, Side::Right => -delta.x, Side::Bottom => -delta.y };
+                    self.xf.x.layout.sizes[dock.index()] = (size + grown).clamp(low, high);
+                }
             }
             Mode::Floating => {
                 let mut open: bool = true;
@@ -517,6 +546,7 @@ mod tests {
         layout.set(Dock::Traits, Mode::Floating);
         layout.set(Dock::Shelf, Mode::Hidden);
         layout.salt = 3;
+        layout.sizes = [0.0, 310.0, 222.0];
         assert_eq!(Layout::from_json(&layout.to_json()), layout);
         assert_eq!(Layout::from_json(&Value::Null), Layout::default());
     }

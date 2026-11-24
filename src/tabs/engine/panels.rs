@@ -88,7 +88,7 @@ impl Engine {
                 let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() }; let scene3: bool = this.scene.as_ref().is_some_and(|s| s.is3d); let mut want_all: bool = false; ui.menu_button("+ Part", |ui| { want_all = super::add_part::menu(ui, &add_parent, scene3, acts); }).response.on_hover_text("Add a part under the selected one"); let scene_dir: PathBuf = this.project().unwrap_or_default(); ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts)).response.on_hover_text("Make a new scene  Ctrl+N"); if want_all { acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent, q: String::new(), name: String::new() })); }
             }); });
             ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a part (name or type)").desired_width(f32::INFINITY));
-            egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| { match &this.scene { Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts), _ => { ui.label(egui::RichText::new("No scene open. Double-click one in Files, or make a new scene.").color(theme::BONE3)); } } });
+            egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| { match &this.scene { Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts), _ => { ui.label(egui::RichText::new("No scene open. Double-click one in the Library, or make a new scene.").color(theme::BONE3)); } } });
         });
     }
 
@@ -97,7 +97,7 @@ impl Engine {
     fn img_combo(&mut self, ui: &mut egui::Ui, salt: &str) { let imgs = self.image_files(); let cur = self.xf.pick_img.clone(); egui::ComboBox::from_id_salt(salt).selected_text(if cur.is_empty() { "choose a picture".to_string() } else { cur.clone() }).width(240.0).show_ui(ui, |ui| { for i in imgs { if ui.selectable_label(cur == i, &i).clicked() { self.xf.pick_img = i; } } }); }
 
     fn tiles_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if self.sel_class() != "TileMapLayer" { ui.label(egui::RichText::new("Select a TileMapLayer node in the scene tree (add one with + Node).").color(theme::BONE3)); return; }
+        if self.sel_class() != "TileMapLayer" { ui.label(egui::RichText::new("Select a Tiles part in the Parts list (add one with + Part).").color(theme::BONE3)); return; }
         let sel = self.sel.clone(); let has = self.xf.tinfo["has_set"].as_bool().unwrap_or(false);
         if !has {
             ui.label(egui::RichText::new("This layer has no tiles yet. Pick a sprite sheet and the size of one tile.").color(theme::BONE2));
@@ -127,7 +127,7 @@ impl Engine {
     }
 
     fn frames_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if self.sel_class() != "AnimatedSprite2D" { ui.label(egui::RichText::new("Select an AnimatedSprite2D node in the scene tree.").color(theme::BONE3)); return; }
+        if self.sel_class() != "AnimatedSprite2D" { ui.label(egui::RichText::new("Select a Frames part in the Parts list.").color(theme::BONE3)); return; }
         let sel = self.sel.clone();
         ui.horizontal(|ui| { self.img_combo(ui, "frames_img"); ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns ")); ui.add(egui::DragValue::new(&mut self.xf.fcols.1).range(1..=64).prefix("rows ")); ui.add(egui::TextEdit::singleline(&mut self.xf.fname).desired_width(80.0)); ui.add(egui::DragValue::new(&mut self.xf.ffps).range(1.0..=120.0).suffix(" fps")); if theme::primary_button(ui, "", "Make animation", "Cut the sheet into frames").clicked() && !self.xf.pick_img.is_empty() && !self.xf.fname.trim().is_empty() { acts.push(Act::Call("frames_make", json!([sel.clone(), self.xf.pick_img.clone(), self.xf.fcols.0, self.xf.fcols.1, self.xf.fname.trim(), self.xf.ffps]), Rk::Quiet)); } });
         let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
@@ -157,14 +157,14 @@ impl Engine {
             let id = egui::Id::new(("rename", &path)); let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
             let er = Rect::from_min_max(pos2(x + 30.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0)); let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id)); ui.data_mut(|d| d.insert_temp(id, buf.clone())); if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
             if r.lost_focus() { if ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != name && !buf.trim().is_empty() { acts.push(Act::Call("rename", json!([path.clone(), buf.trim()]), Rk::Mut)); } ui.data_mut(|d| d.remove::<String>(id)); acts.push(Act::EndRename); }
-        } else { ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" }), egui::FontId::proportional(13.0), theme::BONE); ui.painter().text(pos2(x + 30.0 + name.len() as f32 * 7.2 + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, super::kinds::label(&class), egui::FontId::proportional(10.5), theme::BONE3); }
+        } else if path == "." { let title: String = format!("{} ({})", if name.trim().is_empty() { "Scene" } else { name.as_str() }, scene_kind(&class)); ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(13.0), theme::BONE); } else { ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" }), egui::FontId::proportional(13.0), theme::BONE); ui.painter().text(pos2(x + 30.0 + name.len() as f32 * 7.2 + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, super::kinds::label(&class), egui::FontId::proportional(10.5), theme::BONE3); }
         if resp.clicked() { if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) { acts.push(Act::Toggle(path.clone())); } if ui.input(|i| i.modifiers.command || i.modifiers.shift) { acts.push(Act::Multi(path.clone())); } else { acts.push(Act::Select(path.clone())); } }
         if resp.double_clicked() { acts.push(Act::StartRename(path.clone())); }
         if resp.drag_started() && path != "." { resp.dnd_set_drag_payload(path.clone()); }
         if let Some(p) = resp.dnd_release_payload::<String>() { if p.starts_with("res://") { if p.ends_with(".tscn") || p.ends_with(".scn") { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("add_image", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } } else if *p != path { acts.push(Act::Reparent((*p).clone(), path.clone())); } }
         resp.context_menu(|ui| {
-            if ui.button("Add child node…").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() })); ui.close(); }
-            if ui.button("Instance scene…").clicked() { let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list })); ui.close(); }
+            if ui.button("Add a part inside…").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() })); ui.close(); }
+            if ui.button("Place a scene inside…").clicked() { let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list })); ui.close(); }
             if ui.button("Add a script…").clicked() { acts.push(Act::NewScript(Some((path.clone(), class.clone())))); ui.close(); }
             if let Some(from) = n["f"].as_str().filter(|f| !f.is_empty()) { if ui.button("Open the scene this comes from").clicked() { acts.push(Act::OpenScene(from.to_string())); ui.close(); } }
             ui.separator();
@@ -178,7 +178,7 @@ impl Engine {
             if !kids.is_empty() && path != "." && ui.button("Ungroup (move children up)").clicked() { acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut)); acts.push(Act::Select(".".into())); ui.close(); }
             ui.separator(); self.node_menu(ui, acts, &path, &class, Some(n), false); ui.separator();
             if ui.button("Focus in view").clicked() { acts.push(Act::Select(path.clone())); acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus)); ui.close(); }
-            if ui.button("Copy node path").clicked() { ui.ctx().copy_text(path.clone()); ui.close(); }
+            if ui.button("Copy this part's path").clicked() { ui.ctx().copy_text(path.clone()); ui.close(); }
         });
         if open { let c = kids.len(); for (i, k) in kids.iter().enumerate() { self.tree_row(ui, k, depth + 1, i, c, acts); } }
     }
@@ -295,7 +295,7 @@ impl Engine {
             None => {}
             Some(Dlg::AddNode { parent, q, .. }) => { if super::add_part::window(ctx, parent, q, &classes, acts) { close = true; } }
             Some(Dlg::ClearCache) => { egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); ui.horizontal(|ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() { acts.push(Act::ClearCache); close = true; } if ui.button("Cancel").clicked() { close = true; } }); }); }
-            Some(Dlg::Instance { parent, q, list }) => { egui::Window::new("Instance scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+            Some(Dlg::Instance { parent, q, list }) => { egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                 ui.add(egui::TextEdit::singleline(q).hint_text("Search scenes").desired_width(320.0)); let ql = q.to_lowercase();
                 egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| { for s in list.iter() { if !ql.is_empty() && !s.to_lowercase().contains(&ql) { continue; } if ui.selectable_label(false, s).clicked() { acts.push(Act::Call("instance", json!([parent.clone(), s]), Rk::Mut)); close = true; } } if list.is_empty() { ui.label("No other scenes in this project yet."); } });
                 if ui.button("Cancel").clicked() { close = true; }
@@ -355,6 +355,16 @@ impl Engine {
 
 pub(super) fn subtree_matches(n: &Value, q: &str) -> bool {
     n["n"].as_str().is_some_and(|x| x.to_lowercase().contains(q)) || n["c"].as_str().is_some_and(|x| x.to_lowercase().contains(q)) || n["k"].as_array().is_some_and(|a| a.iter().any(|k| subtree_matches(k, q)))
+}
+
+pub(super) fn scene_kind(class: &str) -> String {
+    match class {
+        "Node2D" => "2D scene".into(),
+        "Node3D" => "3D scene".into(),
+        "Control" => "screen".into(),
+        "Node" | "" => "scene".into(),
+        other => format!("{} scene", super::kinds::label(other).to_lowercase()),
+    }
 }
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {

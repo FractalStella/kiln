@@ -41,7 +41,14 @@ pub(super) struct Ops {
     res_edit: Option<String>,
 }
 
-const ASSET_EXT: [&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
+impl Ops {
+    pub(super) fn forget_recent(&mut self, path: &str) {
+        self.recent.retain(|r| r != path);
+        let _ = std::fs::write(recent_file(&self.proj), serde_json::to_string(&self.recent).unwrap_or_default());
+    }
+}
+
+const ASSET_EXT:[&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
 const PRESETS: [(&str, i64); 16] = [("Top left", 0), ("Top right", 1), ("Bottom left", 2), ("Bottom right", 3), ("Centre left", 4), ("Centre top", 5), ("Centre right", 6), ("Centre bottom", 7), ("Centre", 8), ("Left wide", 9), ("Top wide", 10), ("Right wide", 11), ("Bottom wide", 12), ("Vertical centre wide", 13), ("Horizontal centre wide", 14), ("Full rect", 15)];
 const FLAGS: [(&str, i64, &str); 4] = [("Fill", 1, "Stretch to the room it is given"), ("Expand", 2, "Take the spare room inside a container"), ("Shrink centre", 4, "Stay small, in the middle"), ("Shrink end", 8, "Stay small, at the far end")];
 
@@ -130,6 +137,7 @@ impl Engine {
 
     fn close_scene(&mut self) {
         self.call("close", json!([]), Rk::Quiet);
+        if let Some(path) = self.scene.as_ref().map(|s| s.path.clone()) { self.xf.tabs.retain(|t| *t != path); }
         self.scene = None; self.sel = ".".into(); self.sub.clear(); self.props.clear();
     }
 

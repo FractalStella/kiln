@@ -738,6 +738,11 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                         acts.push(Act::PlayPath(relative.clone()));
                                         ui.close();
                                     }
+                                    let is_main: bool = self.main_scene().as_deref() == Some(relative.as_str());
+                                    if ui.add_enabled(!is_main, egui::Button::new(if is_main { "This is the main scene" } else { "Set as main scene" })).on_hover_text("The scene Play starts from").clicked() {
+                                        acts.push(Act::SetMainScene(relative.clone()));
+                                        ui.close();
+                                    }
                                     if ui.button("New variant of this scene").on_hover_text("A scene that inherits this one and can change it").clicked() {
                                         if let Some(path) = &entry.path { acts.push(Act::NewVariant(path.clone())); }
                                         ui.close();

@@ -42,7 +42,7 @@ Kiln has ~30 creative modules inside the same process as the engine. No other en
 
 ## 4. Kiln Studio shell (engine-first)
 - **Home** = project hub: recent projects, New (2D / 3D / Empty), open folder. No module wall.
-- **Top bar**: project name + branch, **workspace tabs** (Layout, Art, Animate, Sound, Story, Code, Test, Ship), centred Play / Pause / Step / Rewind, Ctrl+K palette, share.
+- **Top bar**: project name + branch, **workspace tabs** (Home, Scene, Code, Game, Ship, Settings (+Story with the Content package); Art, Motion and Audio live in the bottom dock strip), centred Play / Pause / Step / Rewind, Ctrl+K palette, share.
 - **Workspaces** are saved layouts (docking.rs exists). Art = viewport + Paint/Pixel/Texture editors + Library; Animate = viewport + dope sheet + Rig/Animate; Sound = mixer + Audio/Foley; Story = Story/Scribe + preview; Code = Ember IDE; Test = Game + Output + Profiler + Playtest; Ship = Ledger + export.
 - **Any dock area can host a Part editor**: Scene, Inspector, Library, Game, Output, **and every module as an editor** ("Add editor" menu). Modules stop being a wall of apps and become editors of the project.
 - **Content Drawer** (Ctrl+Space) over the viewport; drag asset into the scene or a slot.
@@ -72,7 +72,7 @@ Rough size: weeks, not days; A+B+C first because they change what the product is
 
 ## Status (implemented 2026-11-24 night)
 Done and tested (see `src/tabs/engine/e2e.rs`, `src/shell/dogfood.rs`):
-- **Workspaces** (section 4): a strip under the Engine top bar, Scene / Art / Motion / Audio / Story / Code / Test / Ship; each sets station, bottom panel and Library filter (`docking.rs`: `WORKSPACES`, `apply_workspace`). Also fixed the top-bar overflow at 1280 px by moving the scene path next to it.
+- **Workspaces** (section 4): a strip under the Engine top bar, Home / Scene / Code / Game / Ship / Settings (+Story only with Content); each sets station, bottom panel and Library filter (`docking.rs`: `WORKSPACES`, `apply_workspace`). Also fixed the top-bar overflow at 1280 px by moving the scene path next to it.
 - **Content Drawer** (section 4): Ctrl+Space slides the Library over the viewport, hides while an asset is dragged, closes on drop or Esc (`drawer.rs`).
 - **Asset-bound editing** (section 3, point 1): double-click a picture, dialogue or module document in the Library and its module (Pixel, Story, any module for its own documents; Foley read-only) opens as a tab inside the Engine and writes back to the file (`embed.rs`). Not done: live reload of a running game while you edit.
 - **Quick Open** (section 5): Ctrl+P and Ctrl+K find recent documents of every module (`shell.rs` `palette_window`).

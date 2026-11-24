@@ -19,6 +19,10 @@ fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let t = if ab.le
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        egui::CentralPanel::default().frame(theme::card().inner_margin(egui::Margin::same(6))).show_inside(ui, |ui| self.draw_center_inner(ui, acts));
+    }
+
+    fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         if self.xf.station == forge::Station::Code && self.open_files.is_empty() { self.code_welcome(ui, acts); return; }
         let mut close: Option<usize> = None; let center = self.center;
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.horizontal(|ui| {
@@ -41,11 +45,17 @@ impl Engine {
         let want = (((avail.width() * ppp) as u32).clamp(320, 2560), ((avail.height() * ppp) as u32).clamp(240, 1600));
         if want != self.want { self.want = want; self.want_since = Instant::now(); }
         if want != self.sent_size && self.want_since.elapsed().as_millis() > 250 { self.sent_size = want; self.call("size", json!([want.0, want.1]), Rk::Quiet); }
-        if let Some(h) = &mut self.host { if let Some(f) = h.frame() { self.frame_size = (f.w, f.h); self.fps.1 += 1; if let Some(sent) = self.xf.x.cam_sent.take() { self.xf.x.latency_ms = sent.elapsed().as_secs_f32() * 1000.0; } let img = egui::ColorImage::from_rgba_unmultiplied([f.w, f.h], &f.rgba); match &mut self.tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => self.tex = Some(ctx.load_texture("engine_view", img, egui::TextureOptions::LINEAR)) } } }
+        let mut got_frame: bool = false; if let Some(h) = &mut self.host { if let Some(f) = h.frame() { got_frame = true; self.frame_size = (f.w, f.h); self.fps.1 += 1; if let Some(sent) = self.xf.x.cam_sent.take() { self.xf.x.latency_ms = sent.elapsed().as_secs_f32() * 1000.0; } let img = egui::ColorImage::from_rgba_unmultiplied([f.w, f.h], &f.rgba); match &mut self.tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => self.tex = Some(ctx.load_texture("engine_view", img, egui::TextureOptions::LINEAR)) } } }
+        let open_path: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
+        if got_frame { self.xf.x.view_frame_for = open_path.clone(); self.xf.x.view_kicks = 0; }
+        else if self.xf.x.view_frame_for != open_path && !self.playing && self.xf.x.view_open_at.is_some_and(|t| t.elapsed() > Duration::from_millis(500 * (self.xf.x.view_kicks as u64 + 1))) && self.xf.x.view_kicks < 8 {
+            self.xf.x.view_kicks += 1; self.sent_size = (want.0, want.1 + 1); self.want_since = Instant::now() - Duration::from_secs(1);
+            self.call("size", json!([want.0, want.1 + 1]), Rk::Quiet); self.send_cams();
+        }
         if self.fps.0.elapsed().as_secs_f32() >= 1.0 { self.fps = (Instant::now(), 0, self.fps.1); }
-        let busy = self.playing || self.view_drag.is_some() || self.xf.nav.is_busy(); ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else { 120 }));
+        let waiting: bool = self.xf.x.view_frame_for != open_path; let busy = self.playing || self.view_drag.is_some() || self.xf.nav.is_busy(); ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else if waiting { 60 } else { 120 }));
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
-        painter.rect_filled(resp.rect, 0.0, Color32::from_rgb(20, 18, 17));
+        painter.rect_filled(resp.rect, 8.0, Color32::from_rgb(20, 18, 17));
         let Some(t) = self.tex.clone() else { painter.text(resp.rect.center(), egui::Align2::CENTER_CENTER, "Waiting for the first picture…", egui::FontId::proportional(14.0), theme::BONE3); return };
         let (fw, fh) = (self.frame_size.0 as f32 / ppp, self.frame_size.1 as f32 / ppp); let sc = (resp.rect.width() / fw).min(resp.rect.height() / fh).min(1.0).max(0.01); let img = Rect::from_center_size(resp.rect.center(), vec2(fw * sc, fh * sc)); let k = sc / ppp;
         painter.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);

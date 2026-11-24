@@ -71,7 +71,7 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
 fn station(h: &mut H, tip: &str) { click(h, tip); h.run_steps(5); }
 const STAGE: &str = "Scene";
 const CODE: &str = "Code";
-const PLAY: &str = "Test";
+const PLAY: &str = "Game";
 const BUILD: &str = "Ship";
 const PROJECT: &str = "Settings";
 
@@ -477,17 +477,18 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
 fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "Workspaces"); wait_frames(&mut h, 2);
-    for name in ["Home", "Scene", "Art", "Motion", "Audio", "Story", "Code", "Test", "Ship", "Settings", "Menu"] { assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h)); }
+    for name in ["Home", "Scene", "Code", "Game", "Ship", "Settings", "Menu"] { assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h)); }
+    assert!(!has(&h, "Story") && !has(&h, "Art") && !has(&h, "Motion") && !has(&h, "Test"), "the top bar offers something that is not a whole-screen mode or not available; visible: {:?}", labels(&h));
     assert!(!has(&h, "Run the game") && !has(&h, "Scripts, problems, debugger"), "the old left rail is back: there must be one navigation only");
     for (w, hh) in [(1000.0, 700.0), (1280.0, 720.0), (1700.0, 900.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Engine top bar overlaps at {w}px: {bad:?}"); let play = h.query_all_by_label("Play").next().expect("no Play button at this width").rect(); assert!(play.right() <= w + 1.0 && play.left() > 0.0, "Play is off screen at {w}px: {play:?}"); }
     h.set_size(egui::vec2(1600.0, 900.0)); h.run_steps(3);
-    click(&mut h, "Art"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 2, "Art should show the Stage with the Library on Pictures");
-    click(&mut h, "Motion"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "Motion should open the Animation panel");
-    { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "Audio workspace should open the Audio panel");
+    click(&mut h, "Animation"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "the bottom strip's Animation button should open the Animation panel");
+    { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
+    click(&mut h, "Library"); click(&mut h, "Pictures"); assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
     click(&mut h, "Code"); assert!(h.state().eng.xf.station == forge::Station::Code);
-    click(&mut h, "Test"); assert!(h.state().eng.xf.station == forge::Station::Anvil);
+    click(&mut h, "Game"); assert!(h.state().eng.xf.station == forge::Station::Anvil);
     click(&mut h, "Ship"); assert!(h.state().eng.xf.station == forge::Station::Fire);
-    click(&mut h, "Story"); assert!(h.state().eng.xf.station == forge::Station::Systems, "without the Content package Story leads to Packages");
+    assert!(h.state().eng.xf.station != forge::Station::Systems && !has(&h, "Story"), "Story must not exist without the Content package");
     click(&mut h, "Settings"); assert!(h.state().eng.xf.station == forge::Station::Systems); click(&mut h, "Home"); assert!(h.state().eng.xf.station == forge::Station::Forge);
     click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 0);
 }
@@ -694,4 +695,53 @@ fn e2e_project_settings() {
     assert!(has(&h, "Restart the engine"), "no restart prompt after a change; visible: {:?}", labels(&h));
     { let hs = h.state_mut().eng.hub.as_mut().unwrap(); hs.ps.g.reset(&proj, "physics/common/physics_ticks_per_second"); }
     assert!(!std::fs::read_to_string(proj.join("project.godot")).unwrap().contains("physics_ticks_per_second"));
+}
+
+#[test] #[ignore]
+fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "DockSize"); station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let strip = h.state().eng.xf.x.dock_strips[2]; assert!(strip.width() > 50.0, "the bottom dock has no resize handle: {strip:?}");
+    let start = strip.center(); let before = h.state().eng.xf.x.layout.sizes[2];
+    h.event(egui::Event::PointerMoved(start)); h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: start, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }); h.run_steps(2);
+    h.event(egui::Event::PointerMoved(start - egui::vec2(0.0, 40.0))); h.run_steps(2);
+    h.event(egui::Event::PointerMoved(start - egui::vec2(0.0, 120.0))); h.run_steps(3);
+    h.event(egui::Event::PointerButton { pos: start - egui::vec2(0.0, 120.0), button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }); h.run_steps(3);
+    let after = h.state().eng.xf.x.layout.sizes[2];
+    assert!(after > before.max(340.0) + 60.0, "dragging the top edge up did not make the bottom dock taller: {before} -> {after}");
+}
+
+#[test] #[ignore]
+fn e2e_scenes_show_their_first_picture_from_library_recent_and_switching() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "Handshake"); station(&mut h, STAGE);
+    std::fs::write(proj.join("scenes/second.tscn"), "[gd_scene format=3]\n\n[node name=\"Second\" type=\"Node2D\"]\n").unwrap();
+    std::fs::write(proj.join("scenes/third.tscn"), "[gd_scene format=3]\n\n[node name=\"Third\" type=\"Node3D\"]\n").unwrap();
+    let shown = |h: &mut H, res: &str| {
+        h.state_mut().eng.open_scene(res.into());
+        until(h, 8, "scene opened", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == res));
+        let t = Instant::now();
+        until(h, 4, "first picture of the scene", |h| h.state().eng.xf.x.view_frame_for == res);
+        assert!(t.elapsed() < Duration::from_millis(2500), "{res} took {:?} to show its first picture", t.elapsed());
+    };
+    for res in ["res://scenes/second.tscn", "res://scenes/third.tscn", "res://scenes/main.tscn", "res://scenes/second.tscn", "res://scenes/third.tscn"] { shown(&mut h, res); }
+    click(&mut h, "File"); click(&mut h, "Open recent");
+    let entry = h.query_all_by_label("scenes/second.tscn").last().expect("Open recent lists no second scene"); entry.click(); h.run_steps(3);
+    until(&mut h, 8, "recent scene opened", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/second.tscn"));
+    until(&mut h, 4, "first picture after Open recent", |h| h.state().eng.xf.x.view_frame_for == "res://scenes/second.tscn");
+}
+
+#[test] #[ignore]
+fn e2e_main_scene_and_session_are_remembered() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MainScene"); station(&mut h, STAGE);
+    std::fs::write(proj.join("scenes/second.tscn"), "[gd_scene format=3]\n\n[node name=\"Second\" type=\"Node2D\"]\n").unwrap();
+    until(&mut h, 20, "the main scene opened by default", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/main.tscn"));
+    h.state_mut().eng.set_main_scene("res://scenes/second.tscn");
+    assert_eq!(h.state().eng.main_scene().as_deref(), Some("res://scenes/second.tscn"));
+    h.state_mut().eng.open_scene("res://scenes/second.tscn".into());
+    until(&mut h, 8, "second opened", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == "res://scenes/second.tscn")); h.run_steps(3);
+    let (tabs, active) = h.state().eng.session_load();
+    assert!(tabs.len() == 2 && active.as_deref() == Some("res://scenes/second.tscn"), "session not saved: {tabs:?} {active:?}");
 }
