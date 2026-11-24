@@ -81,4 +81,4 @@ Done and tested (see `src/tabs/engine/e2e.rs`, `src/shell/dogfood.rs`):
 - **Budget** (section 3, point 5): Build station card with size by kind, biggest files and warnings (`budget.rs`).
 - **Look**: crisp pixel rendering, nothing painted over the game, workspace strip and drawer in the existing warm forge identity; the broader token/type-scale rework was not done because it needs your eye on screenshots.
 Deliberately not built (owner decision 2026-11-24): Rewind and one-click share link.
-
+- **Home wall** (section 5): the brick wall is kept but made scannable: search up top, category chips with counts, Jump back in (recent files) row, group sections with headers, 80 px bricks in running bond that adapt to the window width; one brick, few bricks and an empty wall each have a proper state (`home.rs`, test `e2e_home_wall_is_usable_when_full_sparse_and_empty`). Not done: arrow-key movement between bricks, drag to reorder bricks.

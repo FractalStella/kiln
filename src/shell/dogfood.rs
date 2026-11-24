@@ -391,3 +391,31 @@ fn e2e_shelf_gathers_documents_of_every_module_in_a_folder() {
     assert!(h.state().app.home.shelf_mode, "clicking Shelf did not switch the list"); assert!(h.state().app.home.collections.iter().any(|c| c.contains("KilnKeeper")), "the open game is not offered as a collection: {:?}", h.state().app.home.collections);
     tabs::fd::set_game_project(None);
 }
+
+#[test] #[ignore]
+fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let build = |wall: Vec<String>, w: f32, h: f32| { let mut r = rig(); r.app.prefs.wall = wall; r.app.prefs.recent_by.clear();
+        Harness::builder().with_size(egui::vec2(w, h)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r) };
+    let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
+    let mut h = build(all.clone(), 1440.0, 820.0); h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Art").next().is_some(), "full wall: no Art category chip");
+    h.query_all_by_label_contains("Art  ").next().expect("Art chip").click(); h.run_steps(4); assert!(h.state().app.home.cat > 0, "clicking the Art chip did not filter");
+    assert!(h.query_all_by_label_contains("Rig ").next().is_some(), "Art chip hid the Art modules");
+    assert!(h.query_all_by_label_contains("Model ").next().is_none(), "Art chip still shows 3D modules");
+    h.query_all_by_label_contains("All  ").next().expect("All chip").click(); h.run_steps(4); assert_eq!(h.state().app.home.cat, 0);
+    h.state_mut().app.home.find = "sound".into(); h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Audio").next().is_some() || h.query_all_by_label_contains("Foley").next().is_some(), "search 'sound' found no sound module");
+    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
+    h.state_mut().app.home.find = "zzzznothing".into(); h.run_steps(4); assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    let mut h = build(all.clone(), 480.0, 600.0); h.run_steps(4); assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
+    let mut h = build(vec!["pixel".into()], 1440.0, 820.0); h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
+    assert!(h.query_all_by_label_contains("Art  ").next().is_none(), "one-brick wall should not show category chips");
+    h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").click(); h.run_steps(4); assert!(h.state().app.home.adding, "Add module did not open the picker");
+    let mut h = build(vec![], 1440.0, 820.0); h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Nothing on the wall yet").next().is_some(), "empty wall: no empty state");
+    h.query_all_by_label("Add modules").next().expect("empty wall: no Add modules button").click(); h.run_steps(4); assert!(h.state().app.home.adding, "Add modules did not open the picker");
+    let mut h = build(vec!["pixel".into(), "texture".into()], 1440.0, 820.0); h.state_mut().app.home.cat = 5; h.run_steps(4);
+    assert_eq!(h.state().app.home.cat, 0, "a category with no bricks must fall back to All");
+}
