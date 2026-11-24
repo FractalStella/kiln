@@ -18,8 +18,7 @@ func _ready() -> void:
 		p.stream = load("res://assets/audio/%s.wav" % n)
 		add_child(p)
 		sfx[n] = p
-	var arena: Node = load("res://assets/arena/ember_arena.tscn").instantiate()
-	add_child(arena)
+	var arena: Node = $Arena
 	var spawn := Vector3(0, 1.5, 0)
 	for n in arena.find_children("*", "Node3D", true, false):
 		if n.name.begins_with("PlayerSpawn"):

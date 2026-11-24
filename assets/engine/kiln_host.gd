@@ -150,9 +150,9 @@ func _api_open(a):
 		return _err("Could not load " + str(a[0]))
 	var inherited: bool = ps.get_state().get_base_scene_state() != null
 	if inherited:
-		scene = ps.instantiate(PackedScene.GEN_EDIT_STATE_MAIN_INHERITED)
+		scene = _edit_instantiate(ps, PackedScene.GEN_EDIT_STATE_MAIN_INHERITED)
 	else:
-		scene = ps.instantiate()
+		scene = _edit_instantiate(ps)
 	scene_path = a[0]
 	view.add_child(scene)
 	capture = "KilnView"
@@ -395,12 +395,21 @@ func _api_add(a):
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(n)})
 
+func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
+	var off: bool = has_method("kiln_set_scripting")
+	if off:
+		call("kiln_set_scripting", false)
+	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
+	if off:
+		call("kiln_set_scripting", true)
+	return n
+
 func _api_instance(a):
 	var parent = _node(a[0])
 	var ps = load(a[1])
 	if parent == null or ps == null or not (ps is PackedScene):
 		return _err("Could not instance " + str(a[1]))
-	var n: Node = ps.instantiate()
+	var n: Node = _edit_instantiate(ps)
 	parent.add_child(n, true)
 	n.owner = scene
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
@@ -538,6 +547,56 @@ func _api_cam3(a):
 	cam3s = {"yaw": float(a[0]), "pitch": clampf(float(a[1]), -1.55, 1.55), "dist": clampf(float(a[2]), 0.2, 2000.0), "tx": float(a[3]), "ty": float(a[4]), "tz": float(a[5])}
 	_apply_cam3()
 	return _ok()
+
+func _frame_bounds2() -> Rect2:
+	var have := false
+	var out := Rect2()
+	for n in _all_nodes():
+		var local := Rect2()
+		var ok := false
+		if n is Sprite2D and n.texture != null:
+			local = n.get_rect()
+			ok = true
+		elif n is AnimatedSprite2D and n.sprite_frames != null:
+			var tex = n.sprite_frames.get_frame_texture(n.animation, 0)
+			if tex != null:
+				local = Rect2(-tex.get_size() * 0.5 if n.centered else Vector2.ZERO, tex.get_size())
+				ok = true
+		elif n is TileMapLayer and n.tile_set != null:
+			var ur: Rect2i = n.get_used_rect()
+			if ur.size != Vector2i.ZERO:
+				var ts := Vector2(n.tile_set.tile_size)
+				local = Rect2(Vector2(ur.position) * ts, Vector2(ur.size) * ts)
+				ok = true
+		elif n is Control:
+			local = Rect2(Vector2.ZERO, n.size)
+			ok = true
+		if ok:
+			var t: Transform2D = n.get_global_transform()
+			var pts := [t * local.position, t * Vector2(local.end.x, local.position.y), t * local.end, t * Vector2(local.position.x, local.end.y)]
+			for p in pts:
+				if not have:
+					out = Rect2(p, Vector2.ZERO)
+					have = true
+				else:
+					out = out.expand(p)
+	return out if have else Rect2()
+
+func _api_frame_all(_a):
+	if scene == null:
+		return _ok()
+	if scene is Node3D:
+		return _api_focus(["."])
+	var r: Rect2 = _frame_bounds2()
+	if r.size.x < 1.0 or r.size.y < 1.0:
+		return _ok()
+	var z: float = clampf(minf(size.x / r.size.x, size.y / r.size.y) * 0.85, 0.05, 8.0)
+	var c: Vector2 = r.get_center()
+	cam2["zoom"] = z
+	cam2["ox"] = size.x * 0.5 - c.x * z
+	cam2["oy"] = size.y * 0.5 - c.y * z
+	_apply_cam2()
+	return _ok({"cam2": cam2})
 
 func _api_focus(a):
 	var n = _node(a[0])

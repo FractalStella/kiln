@@ -174,6 +174,7 @@ fn dogfood_keeper() {
         if let Some(t) = tres { let txt = std::fs::read_to_string(&t).unwrap(); assert!(txt.contains("res://assets/kiln/textures/") && !txt.contains("{{RES}}"), "sprite frames path not patched: {txt}"); }
         assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
     }
+    put(&root, "scripts/main.gd", include_bytes!("../../tests/dogfood/keeper_main.gd")); put(&root, "scenes/main.tscn", include_bytes!("../../tests/dogfood/keeper_main.tscn")); put(&root, "README.md", include_bytes!("../../tests/dogfood/keeper_README.md")); put(&root, "export_presets.cfg", include_bytes!("../../tests/dogfood/export_presets_linux.cfg"));
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }
 
@@ -227,8 +228,8 @@ fn dogfood_ember() {
     addon::write_dir(&root, &addon::build_files(&d, "ember_run", &|_| None)).unwrap();
     doc(&root, "story", "intro", vec![("doc.json".into(), serde_json::to_vec(&serde_json::json!({"dialogue": d, "images": [], "next_img": 0, "gid": "", "charid": ""})).unwrap())]);
 
-    put(&root, "scripts/main.gd", include_bytes!("../../tests/dogfood/ember_main.gd"));
-    put(&root, "scenes/main.tscn", b"[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n");
+    put(&root, "scripts/main.gd", include_bytes!("../../tests/dogfood/ember_main.gd")); put(&root, "README.md", include_bytes!("../../tests/dogfood/ember_README.md")); put(&root, "export_presets.cfg", include_bytes!("../../tests/dogfood/export_presets_linux.cfg"));
+    put(&root, "scenes/main.tscn", b"[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/main.gd\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://assets/arena/ember_arena.tscn\" id=\"2\"]\n\n[node name=\"Main\" type=\"Node3D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Arena\" parent=\".\" instance=ExtResource(\"2\")]\n");
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }
 
