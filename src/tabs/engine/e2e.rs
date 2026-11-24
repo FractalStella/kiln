@@ -784,3 +784,16 @@ fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
     let kiln: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.starts_with("PARITY")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
     assert_eq!(kiln, plain, "Kiln and plain Godot must run the same game the same way");
 }
+
+#[test] #[ignore]
+fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
+    if !need_engine() { return; }
+    let mut h = app();
+    if let Ok(existing) = std::env::var("KILN_ORBIT_PROJECT") { h.state_mut().eng.open_game(PathBuf::from(existing)); h.run_steps(3); until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); } else { new_game(&mut h, "3D project", "Orbit"); }
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let start = Instant::now(); let mut frames_seen = 0u32; let mut last_seq = h.state().eng.fps.1;
+    for step in 0..120 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); let now_seq = h.state().eng.fps.1; if now_seq != last_seq { frames_seen += now_seq.wrapping_sub(last_seq).min(4); last_seq = now_seq; } }
+    let secs = start.elapsed().as_secs_f32(); let fps = frames_seen as f32 / secs;
+    println!("SCENE VIEW while orbiting: {fps:.1} fps over {secs:.1}s, camera latency {:.0} ms", h.state().eng.xf.x.latency_ms);
+    assert!(fps >= 20.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
+}

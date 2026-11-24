@@ -87,7 +87,7 @@ impl Engine {
             let Ok(out) = std::process::Command::new(&bin).args(["--headless", "--path"]).arg(&root).args(["--check-only", "--script", &rel]).output() else { continue };
             let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
             let mut keep = false;
-            for l in text.lines() { if l.starts_with("SCRIPT ERROR") || l.starts_with("ERROR: Failed to load script") { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
+            for l in text.lines() { if (l.starts_with("SCRIPT ERROR") && ["Expected", "Unexpected", "Unterminated", "Mixed use of tabs", "ndent", "Missing", "Unknown character", "Invalid"].iter().any(|k| l.contains(k)) && !l.contains("not declared")) { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
         }
         if lines.is_empty() { self.xf.x.scripts_checked = std::time::SystemTime::now(); return true; }
         if let Some(h) = &self.host { if let Ok(mut log) = h.log.lock() { log.extend(lines.iter().cloned()); } }
