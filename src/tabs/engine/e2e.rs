@@ -401,3 +401,16 @@ fn e2e_games_can_use_window_mouse_and_display_apis() {
     assert!(ok, "the game's window/mouse/display calls did not complete; errors: {bad:?}");
     assert!(bad.is_empty(), "window/mouse/display calls printed engine errors:\n{}", bad.join("\n"));
 }
+
+#[test] #[ignore]
+fn e2e_games_can_save_and_load_user_data_and_use_threads_timers_and_tweens() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "SaveGame");
+    std::fs::write(proj.join("s.gd"), "extends Node2D\nvar done := 0\nfunc _ready():\n\tvar f = FileAccess.open(\"user://kiln_e2e_save.json\", FileAccess.WRITE)\n\tf.store_string(JSON.stringify({\"gems\": 7, \"name\": \"Ash\"}))\n\tf.close()\n\tvar back = JSON.parse_string(FileAccess.get_file_as_string(\"user://kiln_e2e_save.json\"))\n\tvar cfg = ConfigFile.new()\n\tcfg.set_value(\"a\", \"b\", 3)\n\tcfg.save(\"user://kiln_e2e.cfg\")\n\tvar c2 = ConfigFile.new()\n\tc2.load(\"user://kiln_e2e.cfg\")\n\tprint(\"KILN_SAVE \", back.gems, \" \", c2.get_value(\"a\", \"b\"))\n\tvar t = create_tween()\n\tt.tween_property(self, \"position:x\", 100.0, 0.3)\n\tawait t.finished\n\tprint(\"KILN_TWEEN \", position.x)\n\tvar th = Thread.new()\n\tth.start(func(): return 42)\n\tprint(\"KILN_THREAD \", th.wait_to_finish())\n\tvar r = RandomNumberGenerator.new()\n\tr.seed = 5\n\tprint(\"KILN_RNG \", r.randi_range(1, 100))\n\tprint(\"KILN_ALL_OK\")\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("s.gd")).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    let ok = wait_for(&mut h, 30, |h| log_has(h, "KILN_ALL_OK"));
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("KILN_") || s.contains("ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert!(ok, "save/load, tween, thread or rng calls failed: {lines:?}");
+    assert!(lines.iter().any(|l| l.contains("KILN_SAVE 7.0 3")) && lines.iter().any(|l| l.contains("KILN_TWEEN 100.0")) && lines.iter().any(|l| l.contains("KILN_THREAD 42")), "unexpected results: {lines:?}");
+}
