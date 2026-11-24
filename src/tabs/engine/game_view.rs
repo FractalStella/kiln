@@ -159,6 +159,7 @@ impl Engine {
             let k: f32 = (1920.0 / want.0 as f32).min(1080.0 / want.1 as f32);
             want = (((want.0 as f32 * k) as u32).max(64), ((want.1 as f32 * k) as u32).max(64));
         }
+        if let Ok(px) = std::env::var("KILN_GAME_PX") { if let Some((w, h)) = px.split_once('x') { if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) { want = (w, h); } } }
         if want != self.xf.x.game.want {
             self.xf.x.game.want = want;
             self.xf.x.game.want_since = Instant::now();
@@ -171,6 +172,7 @@ impl Engine {
         if let Some(host) = host_for_frames {
             if let Some(frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
+                if let Ok(path) = std::env::var("KILN_DUMP_GAME") { if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) { let _ = std::fs::write(path, bytes); } }
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {

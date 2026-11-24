@@ -801,3 +801,15 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     if true { println!("DIAG scene={:?} tex={} frame={:?} log={:?}", h.state().eng.scene.as_ref().map(|s| s.path.clone()), h.state().eng.tex.is_some(), h.state().eng.frame_size, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default())); }
     assert!(fps >= 20.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
 }
+
+#[test] #[ignore]
+fn e2e_game_pixels_dump_for_comparison() {
+    if !need_engine() { return; }
+    let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
+    let mut h = app(); h.set_size(egui::vec2(1280.0, 800.0));
+    h.state_mut().eng.open_game(PathBuf::from(existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing);
+    let end = Instant::now() + Duration::from_secs(6); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(30)); }
+}
