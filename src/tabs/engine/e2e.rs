@@ -414,3 +414,18 @@ fn e2e_games_can_save_and_load_user_data_and_use_threads_timers_and_tweens() {
     assert!(ok, "save/load, tween, thread or rng calls failed: {lines:?}");
     assert!(lines.iter().any(|l| l.contains("KILN_SAVE 7.0 3")) && lines.iter().any(|l| l.contains("KILN_TWEEN 100.0")) && lines.iter().any(|l| l.contains("KILN_THREAD 42")), "unexpected results: {lines:?}");
 }
+
+#[test] #[ignore]
+fn e2e_typing_into_a_game_text_field_works() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "TypeGame");
+    std::fs::write(proj.join("t.gd"), "extends Control\nfunc _ready():\n\tvar le = LineEdit.new()\n\tle.position = Vector2(100, 100)\n\tle.size = Vector2(300, 40)\n\tadd_child(le)\n\tle.grab_focus()\n\tle.text_changed.connect(func(t): print(\"KILN_TYPED \", t))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://t.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 30, "first frame", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 2);
+    { let pos = egui::pos2(800.0, 450.0); h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } }
+    for ch in ["h", "i"] { h.event(egui::Event::Text(ch.into())); h.run_steps(3); h.key_press(egui::Key::from_name(&ch.to_uppercase()).unwrap()); h.run_steps(2); }
+    let ok = wait_for(&mut h, 10, |h| log_has(h, "KILN_TYPED hi") || log_has(h, "KILN_TYPED i"));
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("KILN_")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert!(ok, "typing in the game view never reached a LineEdit inside the game (saw {lines:?})");
+    assert!(lines.iter().any(|l| l == "KILN_TYPED hi"), "text typed was garbled or doubled: {lines:?}");
+}
