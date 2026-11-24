@@ -22,10 +22,20 @@ pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
     base.map(|b| b.join("export_templates").join(version))
 }
 pub(super) fn tool_version() -> Option<String> { let o = std::process::Command::new(crate::tabs::projects::core::godot_tool()).arg("--version").output().ok()?; template_version(&String::from_utf8_lossy(&o.stdout)) }
-pub(super) fn templates_ready() -> (Option<String>, bool) { let v = tool_version(); let ok = v.as_ref().and_then(|v| templates_dir(v)).is_some_and(|d| d.join("version.txt").exists()); (v, ok) }
+fn has_templates(dir: &Path) -> bool { dir.join("version.txt").exists() || dir.join("linux_release.x86_64").exists() || dir.join("windows_release_x86_64.exe").exists() || dir.join("web_release.zip").exists() }
+/// Another patch release of the same minor version (4.7.2 for 4.7) can export for this engine: link it instead of downloading a gigabyte.
+pub(super) fn adopt_close_templates(version: &str) -> bool { let Some(want) = templates_dir(version) else { return false }; let Some(parent) = want.parent() else { return false }; adopt_in(parent, version) }
+fn adopt_in(parent: &Path, version: &str) -> bool {
+    let want = parent.join(version); if has_templates(&want) { return true; } let mm = version.split('.').take(2).collect::<Vec<_>>().join(".");
+    let Ok(rd) = std::fs::read_dir(parent) else { return false };
+    for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n != version && n.starts_with(&format!("{mm}.")) && n.ends_with(".stable") && has_templates(&e.path()) {
+        #[cfg(unix)] { let _ = std::fs::remove_dir(&want); if std::os::unix::fs::symlink(e.path(), &want).is_ok() { return true; } } } }
+    false
+}
+pub(super) fn templates_ready() -> (Option<String>, bool) { let v = tool_version(); let ok = v.as_ref().is_some_and(|v| adopt_close_templates(v)); (v, ok) }
 
 pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String, String> {
-    let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?; let dir = templates_dir(&v).ok_or("No templates folder")?; if dir.join("version.txt").exists() { return Ok(format!("Templates for {v} are already installed")); }
+    let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?; let dir = templates_dir(&v).ok_or("No templates folder")?; if adopt_close_templates(&v) { return Ok(format!("Templates for {v} are already installed")); }
     let url = template_url(&v).ok_or("Could not work out the download address")?; log(format!("Downloading {url} (about 1 GB)…"));
     let mut r = ureq::get(&url).call().map_err(|e| format!("Download failed: {e}"))?; let tmp = std::env::temp_dir().join("kiln-templates.tpz"); { let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?; let mut rd = r.body_mut().as_reader(); std::io::copy(&mut rd, &mut f).map_err(|e| e.to_string())?; }
     log("Unpacking…".into()); let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -36,6 +46,7 @@ pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn close_template_sets_are_reused() { let d = std::env::temp_dir().join(format!("kiln-tpl-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("4.7.2.stable")).unwrap(); std::fs::write(d.join("4.7.2.stable/linux_release.x86_64"), b"x").unwrap(); assert!(!adopt_in(&d, "4.8.stable")); assert!(adopt_in(&d, "4.7.stable")); assert!(has_templates(&d.join("4.7.stable"))); let _ = std::fs::remove_dir_all(&d); }
     #[test] fn presets_pack_dialogue_files() { assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.kdlg\"")); }
     #[test] fn versions_and_urls() { assert_eq!(template_version("4.7.2.stable.official.abcdef\n").as_deref(), Some("4.7.2.stable")); assert_eq!(template_version("4.7.stable.custom_build.5b4e").as_deref(), Some("4.7.stable")); assert_eq!(template_url("4.7.2.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"); assert_eq!(template_url("4.7.stable").unwrap(), "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"); }
     #[test] fn presets_are_added_once_and_numbered() {
