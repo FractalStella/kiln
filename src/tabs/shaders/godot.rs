@@ -86,7 +86,7 @@ pub fn generate_godot_shader(def: &ShaderDef) -> String {
     if on("toon") && !un {
         for s in ["", "void light() {", "\tfloat d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;", "\tfloat st = float(toon_steps);", "\td = min(floor(d * st) / (st - 1.0), 1.0);", "\tDIFFUSE_LIGHT += LIGHT_COLOR * d / PI;", "}"] { l.push(s.into()); }
     }
-    l.join("\n") + "\n"
+    let mut out: String = l.join("\n") + "\n"; while out.contains("\n\n\n") { out = out.replace("\n\n\n", "\n\n"); } out
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -104,7 +104,7 @@ impl Lab {
         if cache.len() > 48 { cache.clear(); }
         let d = &self.gpu.device;
         let bgl = self.anim_bgl.get_or_init(|| d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("anim"), entries: &[ubo_entry(), tex_entry()] }));
-        let src = include_str!("anim.wgsl").replace("//EVAL//", eval);
+        let src = include_str!("anim.wgsl").replace("__EVAL__", eval);
         let sm = d.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("anim"), source: wgpu::ShaderSource::Wgsl(src.into()) });
         let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("anim"), bind_group_layouts: &[Some(bgl)], immediate_size: 0 });
         let pipe = Arc::new(d.create_render_pipeline(&wgpu::RenderPipelineDescriptor { label: Some("anim"), layout: Some(&pl),

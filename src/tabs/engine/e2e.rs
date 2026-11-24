@@ -345,3 +345,13 @@ fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
     click(&mut h, "Play"); wait_frames(&mut h, 3);
     assert!(!h.state().eng.playing, "a script that does not compile still started the game");
 }
+
+#[test] #[ignore]
+fn e2e_dump_inspector() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "InspDump"); station(&mut h, STAGE); wait_frames(&mut h, 3);
+    click(&mut h, "+ Part"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    let tree: Vec<String> = labels(&h).into_iter().filter(|l| l.contains("Sprite")).collect(); println!("TREE sprite rows: {tree:?}");
+    if let Some(row) = tree.first() { click(&mut h, row); wait_frames(&mut h, 3); }
+    println!("INSPECTOR {:#?}", labels(&h));
+}

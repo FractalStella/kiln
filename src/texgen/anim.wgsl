@@ -12,7 +12,7 @@ struct AU {
 struct Outs { offx: f32, offy: f32, scale: f32, rotate: f32, bright: f32, glow: f32, alpha: f32, frame: f32 };
 fn k_hash(v: f32) -> f32 { return fract(sin(v * 127.1) * 43758.5453); }
 fn k_noise(x: f32) -> f32 { let i = floor(x); var f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(k_hash(i), k_hash(i + 1.0), f); }
-
+__EVAL__
 struct VOut { @builtin(position) pos: vec4<f32> };
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> VOut {
     var o: VOut; let x = f32((i << 1u) & 2u); let y = f32(i & 2u);
