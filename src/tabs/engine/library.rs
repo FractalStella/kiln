@@ -183,6 +183,9 @@ impl Engine {
             if !glob_match(&query, relative.trim_start_matches("res://")) {
                 continue;
             }
+            if query.trim().is_empty() && (relative.starts_with("res://addons/") || relative.starts_with("res://builds/")) {
+                continue;
+            }
             let short: &str = relative.trim_start_matches("res://");
             let hot: bool = self.xf.heat.hot.iter().any(|entry| entry.0 == short);
             let title: String = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
