@@ -256,7 +256,7 @@ impl Engine {
                 let panel = match side {
                     Side::Left => egui::Panel::left(id).default_size(dock.side_width()).size_range(200.0..=760.0),
                     Side::Right => egui::Panel::right(id).default_size(dock.side_width()).size_range(220.0..=760.0),
-                    Side::Bottom => egui::Panel::bottom(id).default_size(260.0).size_range(100.0..=560.0),
+                    Side::Bottom => egui::Panel::bottom(id).default_size(340.0).size_range(120.0..=640.0),
                 };
                 panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
             }

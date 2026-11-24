@@ -557,7 +557,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
     struct Docks { eng: Engine }
     let mut eng = make(); eng.proj = Some(dir.clone()); eng.scan_files();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Docks| { let mut acts = vec![]; st.eng.xf.x.dock_area = ui.max_rect(); st.eng.draw_left(ui, &mut acts); st.eng.draw_right(ui, &mut acts); st.eng.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); st.eng.dock_overlay(ui); for a in acts { st.eng.run(a); } }, Docks { eng });
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Docks| { let mut acts = vec![]; st.eng.xf.x.dock_area = ui.max_rect(); st.eng.draw_left(ui, &mut acts); st.eng.draw_right(ui, &mut acts); st.eng.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); st.eng.dock_overlay(ui); for a in acts { st.eng.run(a); } }, Docks { eng });
     h.run_steps(4);
     for l in ["Move the Parts panel", "Move the Traits panel", "Move the Library and tools panel"] { assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}"); }
     let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the default layout: {bad:?}");
@@ -569,6 +569,9 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         if release { h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3); }
     };
     let area = h.state().eng.xf.x.dock_area; let right_edge = egui::pos2(area.right() - 30.0, area.center().y); let left_edge = egui::pos2(area.left() + 30.0, area.center().y); let middle = area.center();
+    { let rects: Vec<egui::Rect> = h.query_all_by_label("Resize panel").map(|n| n.rect()).collect(); let bottom = rects.iter().filter(|r| r.width() > r.height()).max_by(|a, b| a.center().y.partial_cmp(&b.center().y).unwrap()).copied().expect("the bottom dock has no resize handle");
+      let before = grab(&mut h, "Move the Library and tools panel").y; let from = bottom.center(); drag(&mut h, from, from - egui::vec2(0.0, 120.0), true);
+      let after = grab(&mut h, "Move the Library and tools panel").y; assert!(after < before - 60.0, "dragging the bottom dock's edge did not make it taller: {before} -> {after}"); }
     let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false);
     assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
     h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
