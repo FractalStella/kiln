@@ -28,10 +28,13 @@ pub struct Config {
     pub heat: bool,
     #[serde(default)]
     pub hidden: Vec<String>,
+    #[serde(default = "balanced")]
+    pub view_quality: u8,
 }
+fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![] } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1 } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }

@@ -125,7 +125,10 @@ func _apply_cam2():
 	var z: float = cam2["zoom"]
 	view.canvas_transform = Transform2D(Vector2(z, 0), Vector2(0, z), Vector2(cam2["ox"], cam2["oy"]))
 
+var cam_tick := 0
+
 func _apply_cam3():
+	cam_tick = Time.get_ticks_msec()
 	if cam3 == null:
 		return
 	var yaw: float = cam3s["yaw"]
@@ -2017,6 +2020,10 @@ func _tick_gizmo2():
 func _process(_delta: float) -> bool:
 	if loading:
 		_poll_load()
+	if view != null:
+		var want_scale: float = 0.6 if (Time.get_ticks_msec() - cam_tick) < 220 else 1.0
+		if absf(view.scaling_3d_scale - want_scale) > 0.01:
+			view.scaling_3d_scale = want_scale
 	if pause_after:
 		if step_armed:
 			paused = true

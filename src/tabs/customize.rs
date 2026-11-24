@@ -17,6 +17,8 @@ impl Tab for Customize {
             ui.checkbox(&mut cfg.on, "Show wallpapers");
             ui.add_space(6.0);
             egui::Grid::new("customize_sliders").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| { ui.label("Opacity"); ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); ui.end_row(); });
+            theme::section(ui, "Speed");
+            egui::Grid::new("customize_speed").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| { ui.label("Scene view"); theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels: best on slow computers"), (1u8, "Balanced", "A good mix"), (2u8, "Sharp", "Every pixel of the pane")]); ui.end_row(); });
             theme::section(ui, "Kiln look");
             ui.checkbox(&mut cfg.heat, "Heat lines and embers in the background");
             egui::Grid::new("customize_look_grid").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| { ui.label("Interface size"); ui.add(theme::slider(&mut cfg.zoom, 0.8..=1.6).show_value(false)); ui.end_row(); });

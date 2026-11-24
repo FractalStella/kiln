@@ -111,7 +111,7 @@ impl Home {
                 ui.add_space(6.0);
                 let (mut idx, mut row_i) = (0usize, 0usize);
                 while idx < mods.len() {
-                    let n = if row_i % 2 == 0 { cols } else { (cols - 1).max(1) }; let off = if row_i % 2 == 1 && cols > 1 { (tw + gap) * 0.5 } else { 0.0 };
+                    let n = cols; let off = 0.0f32; let _ = row_i;
                     let (rr, _) = ui.allocate_exact_size(vec2(aw, th), egui::Sense::hover());
                     for (k, m) in mods[idx..(idx + n).min(mods.len())].iter().enumerate() {
                         let r = Rect::from_min_size(pos2(rr.left() + off + k as f32 * (tw + gap), rr.top()), vec2(tw, th));
