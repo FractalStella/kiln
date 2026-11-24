@@ -1,6 +1,9 @@
 #include "kiln_host.h"
 
 #include "core/input/input_event.h"
+#include "core/object/callable_mp.h"
+#include "servers/rendering/rendering_device.h"
+#include "servers/rendering/rendering_server.h"
 #include "servers/display/display_server.h"
 #include "main/main.h"
 #include "modules/gdscript/gdscript.h"
@@ -178,9 +181,69 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 	}
 }
 
-static void capture(ShmHeader *p_shm, Viewport *vp) {
+static std::atomic<int> g_inflight[2];
+
+static void kiln_on_texture(const Vector<uint8_t> &p_data, int64_t p_shm, int p_w, int p_h, int p_bgra, int p_slot) {
+	g_inflight[p_slot].fetch_sub(1);
+	ShmHeader *shm = reinterpret_cast<ShmHeader *>((uintptr_t)p_shm);
+	size_t bytes = (size_t)p_w * p_h * 4;
+	if ((size_t)p_data.size() < bytes || bytes + 16 > SHM_CAP) {
+		return;
+	}
+	uint8_t *dst = reinterpret_cast<uint8_t *>(shm) + 16;
+	const uint8_t *src = p_data.ptr();
+	if (p_bgra) {
+		for (size_t i = 0; i < bytes; i += 4) {
+			dst[i] = src[i + 2];
+			dst[i + 1] = src[i + 1];
+			dst[i + 2] = src[i];
+			dst[i + 3] = src[i + 3];
+		}
+	} else {
+		memcpy(dst, src, bytes);
+	}
+	shm->width = p_w;
+	shm->height = p_h;
+	shm->seq.fetch_add(1, std::memory_order_release);
+}
+
+static bool capture_async(ShmHeader *p_shm, Viewport *vp, int p_slot) {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		return false;
+	}
+	RID tex = RenderingServer::get_singleton()->texture_get_rd_texture(vp->get_texture()->get_rid(), false);
+	if (!tex.is_valid()) {
+		return false;
+	}
+	RenderingDevice::TextureFormat f = rd->texture_get_format(tex);
+	bool bgra = f.format == RenderingDevice::DATA_FORMAT_B8G8R8A8_UNORM;
+	if (f.format != RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM && !bgra) {
+		return false;
+	}
+	if (g_inflight[p_slot].load() >= 2) {
+		return true;
+	}
+	g_inflight[p_slot].fetch_add(1);
+	Error e = rd->texture_get_data_async(tex, 0, callable_mp_static(&kiln_on_texture).bind((int64_t)(uintptr_t)p_shm, (int)f.width, (int)f.height, (int)bgra, p_slot));
+	if (e != OK) {
+		g_inflight[p_slot].fetch_sub(1);
+		return false;
+	}
+	return true;
+}
+
+static bool g_async_ok = true;
+
+static void capture(ShmHeader *p_shm, Viewport *vp, int p_slot = 0) {
 	if (!vp) {
 		return;
+	}
+	if (g_async_ok) {
+		if (capture_async(p_shm, vp, p_slot)) {
+			return;
+		}
+		g_async_ok = false;
 	}
 	Ref<Image> img = vp->get_texture()->get_image();
 	if (img.is_null() || img->is_empty()) {
@@ -208,7 +271,7 @@ static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 		if (dual && cap == "root") {
 			Viewport *edit = Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath("KilnView")));
 			capture(p_shm, edit);
-			capture(p_shm2, tree->get_root());
+			capture(p_shm2, tree->get_root(), 1);
 			return;
 		}
 	}
