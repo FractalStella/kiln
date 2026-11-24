@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 pub struct Extras {
+    pub ops: super::scene_ops::Ops,
     pub history: Vec<String>,
     pub history_at: Instant,
     pub material: Value,
@@ -62,6 +63,7 @@ pub struct Extras {
 impl Default for Extras {
     fn default() -> Self {
         Extras {
+            ops: Default::default(),
             history: Vec::new(),
             history_at: Instant::now(),
             material: Value::Null,

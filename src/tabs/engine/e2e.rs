@@ -638,7 +638,7 @@ fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
     h.state_mut().eng.xf.x.game.popped = false; wait_frames(&mut h, 2);
     click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
     assert!(has(&h, "Play"), "Play missing after Stop");
-=======
+
 fn e2e_editor_prefs_class_reference_search() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "RefGame");
@@ -653,5 +653,24 @@ fn e2e_editor_prefs_class_reference_search() {
     assert!(doc["props"].as_array().unwrap().iter().any(|p| p["n"] == "position"));
     assert!(doc["methods"].as_array().unwrap().iter().any(|m| m["n"] == "rotate"));
     assert!(doc["signals"].as_array().is_some() && !doc["children"].as_array().unwrap().is_empty());
->>>>>>> theirs
+=======
+fn e2e_scene_ops() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "OpsGame");
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let call = |h: &mut H, m: &'static str, a: Value| { h.state_mut().eng.call(m, a, Rk::Mut); wait_frames(h, 1); };
+    call(&mut h, "add", json!([".", "Sprite2D", "Thing"]));
+    call(&mut h, "copy", json!([["Thing"]]));
+    call(&mut h, "paste", json!(["."]));
+    call(&mut h, "change_type", json!(["Thing", "Node2D"]));
+    let proj_path = proj.clone();
+    let mut acts: Vec<Act> = vec![];
+    h.state_mut().eng.ops_text(scene_ops::Tk::SaveAs, "res://scenes/saved_as.tscn".into(), &proj_path, &mut acts);
+    wait_frames(&mut h, 3);
+    until(&mut h, 15, "Save As wrote the new file", |_| proj.join("scenes/saved_as.tscn").is_file());
+    let saved = std::fs::read_to_string(proj.join("scenes/saved_as.tscn")).unwrap();
+    assert!(saved.contains("name=\"Thing\" type=\"Node2D\""), "change type did not stick:\n{saved}");
+    assert!(saved.contains("type=\"Sprite2D\""), "paste did not add a Sprite2D copy:\n{saved}");
+    assert_eq!(h.state().eng.scene.as_ref().map(|s| s.path.clone()).as_deref(), Some("res://scenes/saved_as.tscn"));
+>>>>>>> 7ddb78d (Engine: scene and resource workflow (save as, recent, quick open, node clipboard, change type, branch, merge, editable children, unique names, resource slots, layout presets))
 }

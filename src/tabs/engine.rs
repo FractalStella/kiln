@@ -76,7 +76,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -301,6 +301,7 @@ impl Engine {
             Act::PushSub(n) => { self.sub.push(n); self.need_refresh = true; }
             Act::PopSub(i) => { self.sub.truncate(i); self.need_refresh = true; }
             Act::Dlg(d) => { if let Dlg::Settings(rows) = &d { let keys: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect(); self.call("setting_get", json!([keys]), Rk::Settings); } if let Dlg::AddNode { .. } = &d { } self.dlg = Some(d); }
+            Act::Ops(c) => self.ops_cmd(c),
             Act::RefreshFiles => self.scan_files(),
             Act::CloseFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.open_files.remove(i); self.center = 0; } }
             Act::MoveFile(from, to_dir) => self.move_file(&from, &to_dir),

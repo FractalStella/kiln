@@ -185,9 +185,16 @@ func _tree(n: Node) -> Dictionary:
 		d["l"] = true
 	if n != scene and n.scene_file_path != "":
 		d["f"] = n.scene_file_path
-	if n == scene or n.scene_file_path == "":
+	if n.unique_name_in_owner:
+		d["u"] = true
+	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
+	if editable:
+		d["e"] = true
+	elif n != scene and n.scene_file_path != "":
+		d["e"] = false
+	if n == scene or n.scene_file_path == "" or editable:
 		for c in n.get_children():
-			if c.owner == scene:
+			if c.owner == scene or (editable and c.owner == n):
 				d["k"].append(_tree(c))
 	return d
 
@@ -213,10 +220,16 @@ func _show(v, t: int) -> String:
 	return s
 
 func _target(a) -> Object:
-	var n = _node(a[0])
-	if n == null:
-		return null
-	var o: Object = n
+	var o: Object
+	if str(a[0]).begins_with("@res:"):
+		o = edit_res
+		if o == null:
+			return null
+	else:
+		var n = _node(a[0])
+		if n == null:
+			return null
+		o = n
 	for pn in a[1]:
 		var v = o.get(pn)
 		if v is Object:
@@ -2586,4 +2599,200 @@ func _api_meta(a):
 		return _err("Gone")
 	n.set_meta(str(a[1]), a[2])
 	dirty = true
+	return _ok()
+
+
+var res_clip: Resource
+var edit_res: Resource
+
+func _api_close(_a):
+	_clear_scene()
+	scene_path = ""
+	return _ok()
+
+func _ct_swap(from: Node, to: Node):
+	var parent := from.get_parent()
+	var idx := from.get_index()
+	var owned := []
+	var all := []
+	_desc(from, all)
+	for d in all:
+		if d.owner == scene:
+			owned.append(d)
+	var nm := from.name
+	for c in from.get_children():
+		from.remove_child(c)
+		to.add_child(c)
+	parent.remove_child(from)
+	to.name = nm
+	parent.add_child(to, true)
+	parent.move_child(to, idx)
+	to.owner = scene
+	for d in owned:
+		d.owner = scene
+
+func _api_change_type(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("The scene root cannot change type here")
+	var cls: String = a[1]
+	if not ClassDB.class_exists(cls) or not ClassDB.can_instantiate(cls) or not ClassDB.is_parent_class(cls, "Node"):
+		return _err("Not a node type: " + cls)
+	var nn: Node = ClassDB.instantiate(cls)
+	var scr = n.get_script()
+	if scr != null and ClassDB.is_parent_class(cls, scr.get_instance_base_type()):
+		nn.set_script(scr)
+	for p in nn.get_property_list():
+		if not (p.usage & PROPERTY_USAGE_STORAGE) or p.name in ["name", "owner", "scene_file_path", "script"]:
+			continue
+		if p.name in n and typeof(n.get(p.name)) == p.type:
+			nn.set(p.name, n.get(p.name))
+	for g in n.get_groups():
+		if not str(g).begins_with("_"):
+			nn.add_to_group(g, true)
+	for m in n.get_meta_list():
+		nn.set_meta(m, n.get_meta(m))
+	_ct_swap(n, nn)
+	_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [nn, n], "new_method": "_ct_swap", "new_args": [n, nn]})
+	return _ok({"path": _path(nn)})
+
+func _own_branch(n: Node, root: Node):
+	for c in n.get_children():
+		c.owner = root
+		if c.scene_file_path == "":
+			_own_branch(c, root)
+
+func _api_save_branch(a):
+	var n = _node(a[0])
+	if n == null:
+		return _err("No node")
+	var d := n.duplicate()
+	d.scene_file_path = ""
+	_own_branch(d, d)
+	var ps := PackedScene.new()
+	var e := ps.pack(d)
+	if e == OK:
+		e = ResourceSaver.save(ps, a[1])
+	d.free()
+	if e != OK:
+		return _err("Could not save: " + error_string(e))
+	return _ok()
+
+func _api_merge(a):
+	var parent = _node(a[0])
+	var ps = load(a[1])
+	if parent == null or ps == null or not (ps is PackedScene):
+		return _err("Could not merge " + str(a[1]))
+	var inst: Node = _edit_instantiate(ps)
+	var out := []
+	var entries := []
+	for c in inst.get_children():
+		var d := c.duplicate()
+		parent.add_child(d, true)
+		_own_tree(d)
+		entries.append({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
+		out.append(_path(d))
+	inst.free()
+	if entries.size() > 0:
+		_record({"k": "multi", "entries": entries})
+	return _ok({"paths": out})
+
+func _api_editable(a):
+	var n = _node(a[0])
+	if n == null or n == scene or n.scene_file_path == "":
+		return _err("Not an instanced scene")
+	var v: bool = a[1]
+	scene.set_editable_instance(n, v)
+	_record({"k": "call", "obj": scene, "old_method": "set_editable_instance", "old_args": [n, not v], "new_method": "set_editable_instance", "new_args": [n, v]})
+	return _ok()
+
+func _ml_do(n: Node, list: Array):
+	n.scene_file_path = ""
+	for d in list:
+		d.owner = scene
+
+func _ml_undo(n: Node, f: String, list: Array):
+	for d in list:
+		d.owner = n
+	n.scene_file_path = f
+
+func _api_make_local(a):
+	var n = _node(a[0])
+	if n == null or n == scene or n.scene_file_path == "":
+		return _err("Not an instanced scene")
+	var f := n.scene_file_path
+	var all := []
+	_desc(n, all)
+	var list := []
+	for d in all:
+		if d.owner == n:
+			list.append(d)
+	scene.set_editable_instance(n, false)
+	_ml_do(n, list)
+	_record({"k": "call", "obj": self, "old_method": "_ml_undo", "old_args": [n, f, list], "new_method": "_ml_do", "new_args": [n, list]})
+	return _ok()
+
+func _slot(a) -> Object:
+	var o := _target([a[0], a[1]])
+	if o == null:
+		return null
+	if not (o.get(a[2]) is Resource):
+		return null
+	return o
+
+func _api_res_copy(a):
+	var o := _slot(a)
+	if o == null:
+		return _err("Nothing in that slot")
+	res_clip = o.get(a[2])
+	return _ok()
+
+func _api_res_paste(a):
+	var o := _target([a[0], a[1]])
+	if o == null or res_clip == null:
+		return _err("Nothing copied")
+	var old = o.get(a[2])
+	var r: Resource = res_clip if res_clip.resource_path != "" else res_clip.duplicate()
+	o.set(a[2], r)
+	if o.get(a[2]) != r:
+		return _err("That resource does not fit this slot")
+	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r, "nomerge": true})
+	return _ok()
+
+func _api_res_unique(a):
+	var o := _slot(a)
+	if o == null:
+		return _err("Nothing in that slot")
+	var old: Resource = o.get(a[2])
+	var r: Resource = old.duplicate()
+	o.set(a[2], r)
+	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r, "nomerge": true})
+	return _ok()
+
+func _api_res_save(a):
+	var o := _slot(a)
+	if o == null:
+		return _err("Nothing in that slot")
+	var e := ResourceSaver.save(o.get(a[2]), a[3], 4)
+	if e != OK:
+		return _err("Could not save: " + error_string(e))
+	return _ok()
+
+func _api_res_edit(a):
+	var r = load(a[0])
+	if r == null or not (r is Resource) or r is PackedScene:
+		return _err("Could not open " + str(a[0]))
+	edit_res = r
+	return _ok({"cls": r.get_class()})
+
+func _api_res_save_edit(_a):
+	if edit_res == null or edit_res.resource_path == "":
+		return _err("No resource open")
+	var e := ResourceSaver.save(edit_res, edit_res.resource_path)
+	if e != OK:
+		return _err("Could not save: " + error_string(e))
+	return _ok()
+
+func _api_res_close(_a):
+	edit_res = null
 	return _ok()

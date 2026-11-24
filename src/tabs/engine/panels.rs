@@ -157,7 +157,7 @@ impl Engine {
             let id = egui::Id::new(("rename", &path)); let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
             let er = Rect::from_min_max(pos2(x + 30.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0)); let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id)); ui.data_mut(|d| d.insert_temp(id, buf.clone())); if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
             if r.lost_focus() { if ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != name && !buf.trim().is_empty() { acts.push(Act::Call("rename", json!([path.clone(), buf.trim()]), Rk::Mut)); } ui.data_mut(|d| d.remove::<String>(id)); acts.push(Act::EndRename); }
-        } else { ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{name}"), egui::FontId::proportional(13.0), theme::BONE); ui.painter().text(pos2(x + 30.0 + name.len() as f32 * 7.2 + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, super::kinds::label(&class), egui::FontId::proportional(10.5), theme::BONE3); }
+        } else { ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" }), egui::FontId::proportional(13.0), theme::BONE); ui.painter().text(pos2(x + 30.0 + name.len() as f32 * 7.2 + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, super::kinds::label(&class), egui::FontId::proportional(10.5), theme::BONE3); }
         if resp.clicked() { if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) { acts.push(Act::Toggle(path.clone())); } if ui.input(|i| i.modifiers.command || i.modifiers.shift) { acts.push(Act::Multi(path.clone())); } else { acts.push(Act::Select(path.clone())); } }
         if resp.double_clicked() { acts.push(Act::StartRename(path.clone())); }
         if resp.drag_started() && path != "." { resp.dnd_set_drag_payload(path.clone()); }
@@ -173,9 +173,10 @@ impl Engine {
                 if ui.button("Duplicate").clicked() { acts.push(Act::Call("dup", json!([path.clone()]), Rk::Mut)); ui.close(); }
                 if idx > 0 && ui.button("Move up").clicked() { acts.push(Act::Call("move", json!([path.clone(), idx - 1]), Rk::Mut)); ui.close(); }
                 if idx + 1 < count && ui.button("Move down").clicked() { acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut)); ui.close(); }
-                if ui.button("Delete").clicked() { acts.push(Act::Call("delete", json!([path.clone()]), Rk::Mut)); acts.push(Act::Select(".".into())); ui.close(); }
+                if ui.button("Delete").clicked() { acts.push(Act::Ops(super::scene_ops::Cmd::Delete(path.clone(), super::scene_ops::descendants(n)))); ui.close(); }
             }
             if !kids.is_empty() && path != "." && ui.button("Ungroup (move children up)").clicked() { acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut)); acts.push(Act::Select(".".into())); ui.close(); }
+            ui.separator(); self.node_menu(ui, acts, &path, &class, Some(n), false); ui.separator();
             if ui.button("Focus in view").clicked() { acts.push(Act::Select(path.clone())); acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus)); ui.close(); }
             if ui.button("Copy node path").clicked() { ui.ctx().copy_text(path.clone()); ui.close(); }
         });
@@ -286,6 +287,7 @@ impl Engine {
     }
 
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        self.ops_frame(ctx, acts);
         let Some(proj) = self.project() else { return }; let mut close = false;
         let classes = self.classes.clone(); let sel_class = self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string(); let mut settings_apply: Vec<(String, String)> = vec![]; let mut unsaved: Option<(String, u8)> = None; let mut rename_req: Option<(PathBuf, String, String, bool, Option<u32>)> = None; let mut goto_req: Option<u32> = None; let mut search_req: Option<String> = None;
         let anchor = egui::Align2::CENTER_CENTER;
