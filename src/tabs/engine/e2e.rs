@@ -470,3 +470,18 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the part:\n{saved}");
 }
+
+#[test] #[ignore]
+fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "Workspaces"); wait_frames(&mut h, 2);
+    for name in ["Scene", "Art", "Motion", "Audio", "Story", "Code", "Test", "Ship"] { assert!(has(&h, name), "the workspace strip misses {name:?}; visible: {:?}", labels(&h)); }
+    click(&mut h, "Art"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 2, "Art should show the Stage with the Library on Pictures");
+    click(&mut h, "Motion"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "Motion should open the Animation panel");
+    { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "Audio workspace should open the Audio panel");
+    click(&mut h, "Code"); assert!(h.state().eng.xf.station == forge::Station::Code);
+    click(&mut h, "Test"); assert!(h.state().eng.xf.station == forge::Station::Anvil);
+    click(&mut h, "Ship"); assert!(h.state().eng.xf.station == forge::Station::Fire);
+    click(&mut h, "Story"); assert!(h.state().eng.xf.station == forge::Station::Systems, "without the Content package Story leads to Packages");
+    click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 0);
+}

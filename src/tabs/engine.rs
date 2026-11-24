@@ -309,7 +309,7 @@ impl Tab for Engine {
         let mut acts: Vec<Act> = vec![];
         let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let playing = self.playing;
         let (dirty, can_undo, can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
-        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let layout_now: docking::Layout = self.xf.x.layout.clone(); let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let mut layout_cmd: Option<String> = None; let history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let mut go_fire: bool = false; let paused_now: bool = self.xf.paused_game; let heat_level: f32 = self.xf.heat.level(); let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
+        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let layout_now: docking::Layout = self.xf.x.layout.clone(); let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let mut go_fire: bool = false; let paused_now: bool = self.xf.paused_game; let heat_level: f32 = self.xf.heat.level(); let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
         theme::top_bar(ui, "engine", |ui| {
             let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
             if theme::quiet_button(ui, &format!("{} ▾", cur), "Projects: switch, open or create").clicked() { open_start = true; }
@@ -324,14 +324,21 @@ impl Tab for Engine {
                 if theme::quiet_button(ui, "Project settings", "Name, main scene, window size, renderer").clicked() { acts.push(Act::Dlg(Dlg::Settings(SETTINGS.iter().map(|(k, _)| (k.to_string(), String::new())).collect()))); }
             }
             if !self.status.is_empty() && !(running && ready) { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
-            if let Some(s) = &self.scene { ui.label(egui::RichText::new(format!("{}{}", s.path.trim_start_matches("res://"), if s.dirty { " •" } else { "" })).color(theme::BONE3)); }
         }, |ui| {
             if !on_start { if ui.add(egui::Button::new(egui::RichText::new("Build").color(theme::EMBER_HI))).on_hover_text("Export the game. The bar shows how much changed since the last build.").clicked() { go_fire = true; } forge::gauge(ui, heat_level, 70.0); }
             if running && !on_start { ui.add_enabled_ui(ready, |ui| { if playing { if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() { stop_play = true; } if theme::quiet_button(ui, if paused_now { "Resume" } else { "Pause" }, "Freeze the game  F7").clicked() { want_pause = true; } if theme::quiet_button(ui, "Step", "Run one frame  F8").clicked() { want_step = true; } } else { if theme::primary_button(ui, "", "Play", "Run the project's main scene (F5)").clicked() { play_main = true; } if theme::quiet_button(ui, "Play scene", "Run the open scene (F6)").clicked() { play_scene = true; } } }); if theme::quiet_button(ui, "Restart", "Restart the engine (reloads every script and autoload)").clicked() { want_stop = true; } }
             else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
             if ui.selectable_label(self.show_bottom, "Panels").on_hover_text("Output, Animation and Debugger").clicked() { self.show_bottom = !self.show_bottom; }
         });
+        if running && ready && !on_start {
+            let scene_label: String = self.scene.as_ref().map(|s| format!("{}{}", s.path.trim_start_matches("res://"), if s.dirty { " •" } else { "" })).unwrap_or_default();
+            egui::Panel::top("eng_workspaces").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| {
+                let mut ws: usize = ws_now; let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().map(|(i, (n, t))| (i, *n, *t)).collect(); if theme::segmented(ui, &mut ws, &items) { pick_workspace = Some(ws); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(egui::RichText::new(scene_label).color(theme::BONE3).size(12.0)); });
+            }); });
+        }
         if open_start { self.xf.x.start_open = true; }
+        if let Some(w) = pick_workspace { self.apply_workspace(w); }
         if let Some(chosen) = layout_cmd { self.apply_layout_cmd(&chosen); }
         if want_pause { self.toggle_pause(); } if want_step { self.step_game(); } if go_fire { self.xf.station = forge::Station::Fire; }
         if let Some(p) = sel_proj { if self.proj.as_ref() != Some(&p) { if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); } }
