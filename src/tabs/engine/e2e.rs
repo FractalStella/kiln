@@ -239,3 +239,38 @@ fn e2e_keyboard_reaches_a_polling_game() {
     h.key_up(egui::Key::D);
     assert!(ok, "pressing D in the game view never reached Input.is_physical_key_pressed in the game");
 }
+
+fn scene_with_script(script: &str) -> String { format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://{script}\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n") }
+fn log_has(h: &H, needle: &str) -> bool { h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains(needle)))) }
+fn log_count(h: &H, needle: &str) -> usize { h.state().eng.host.as_ref().map_or(0, |x| x.log.lock().map_or(0, |l| l.iter().filter(|s| s.contains(needle)).count())) }
+
+#[test] #[ignore]
+fn e2e_game_can_change_and_reload_scenes() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "SceneHop");
+    std::fs::write(proj.join("a.gd"), "extends Node2D\nfunc _ready():\n\tprint(\"A_READY\")\n\tawait get_tree().create_timer(0.3).timeout\n\tget_tree().change_scene_to_file(\"res://b.tscn\")\n").unwrap();
+    std::fs::write(proj.join("b.gd"), "extends Node2D\nvar once = false\nfunc _ready():\n\tprint(\"B_READY\")\n\tif not once and not get_tree().root.has_meta(\"reloaded\"):\n\t\tget_tree().root.set_meta(\"reloaded\", true)\n\t\tawait get_tree().create_timer(0.3).timeout\n\t\tget_tree().reload_current_scene()\n").unwrap();
+    std::fs::write(proj.join("a.tscn"), scene_with_script("a.gd")).unwrap(); std::fs::write(proj.join("b.tscn"), scene_with_script("b.gd")).unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("a.gd").replace("res://a.gd", "res://a.gd")).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    let ok = wait_for(&mut h, 25, |h| log_count(h, "B_READY") >= 2);
+    assert!(log_has(&h, "A_READY"), "first scene never ran");
+    assert!(ok, "change_scene_to_file and reload_current_scene did not both work: A={} B={}", log_count(&h, "A_READY"), log_count(&h, "B_READY"));
+}
+
+#[test] #[ignore]
+fn e2e_mouse_clicks_reach_the_game_at_the_right_place() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MouseGame");
+    std::fs::write(proj.join("m.gd"), "extends Node2D\nfunc _input(e):\n\tif e is InputEventMouseButton and e.pressed:\n\t\tprint(\"KILN_CLICK \", int(e.position.x), \" \", int(e.position.y))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("m.gd")).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    wait_frames(&mut h, 2);
+    for pos in [egui::pos2(900.0, 500.0), egui::pos2(1000.0, 560.0)] { h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } wait_frames(&mut h, 1); }
+    assert!(wait_for(&mut h, 10, |h| log_count(h, "KILN_CLICK") >= 2), "clicks in the game view never reached the game ({} seen)", log_count(&h, "KILN_CLICK"));
+    let pts: Vec<(i32, i32)> = h.state().eng.host.as_ref().map(|x| x.log.lock().unwrap().iter().filter_map(|s| { let t = s.strip_prefix("KILN_CLICK ")?; let mut it = t.split(' '); Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?)) }).collect()).unwrap_or_default();
+    println!("click points in game space: {pts:?}");
+    assert!(pts[1].0 > pts[0].0 && pts[1].1 > pts[0].1, "second click (lower right) did not land lower right of the first: {pts:?}");
+    assert!(pts.iter().all(|p| p.0 >= 0 && p.1 >= 0 && p.0 <= 1280 && p.1 <= 720), "click outside the 1280x720 game: {pts:?}");
+}
