@@ -48,7 +48,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     click(&mut h, "Create the project");
     until(&mut h, 20, "project.godot written", |_| dir.join("E2EGame").join("project.godot").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
-    click(&mut h, "Build scenes: parts, traits, library, timeline");
+    click(&mut h, "Scene");
     until(&mut h, 20, "Play button", |h| has(h, "Play"));
     let playing_before = h.state().eng.playing; assert!(!playing_before);
     click(&mut h, "Play");
@@ -68,11 +68,11 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
     dir.join(name)
 }
 fn station(h: &mut H, tip: &str) { click(h, tip); h.run_steps(5); }
-const STAGE: &str = "Build scenes: parts, traits, library, timeline";
-const CODE: &str = "Scripts, problems, debugger";
-const PLAY: &str = "Run the game";
-const BUILD: &str = "Export for each platform and store";
-const PROJECT: &str = "Input, layers, autoloads and packages";
+const STAGE: &str = "Scene";
+const CODE: &str = "Code";
+const PLAY: &str = "Test";
+const BUILD: &str = "Ship";
+const PROJECT: &str = "Settings";
 
 #[test] #[ignore]
 fn e2e_dump_stage_and_code() {
@@ -475,7 +475,10 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
 fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "Workspaces"); wait_frames(&mut h, 2);
-    for name in ["Scene", "Art", "Motion", "Audio", "Story", "Code", "Test", "Ship"] { assert!(has(&h, name), "the workspace strip misses {name:?}; visible: {:?}", labels(&h)); }
+    for name in ["Home", "Scene", "Art", "Motion", "Audio", "Story", "Code", "Test", "Ship", "Settings", "Menu"] { assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h)); }
+    assert!(!has(&h, "Run the game") && !has(&h, "Scripts, problems, debugger"), "the old left rail is back: there must be one navigation only");
+    for (w, hh) in [(1000.0, 700.0), (1280.0, 720.0), (1700.0, 900.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Engine top bar overlaps at {w}px: {bad:?}"); let play = h.query_all_by_label("Play").next().expect("no Play button at this width").rect(); assert!(play.right() <= w + 1.0 && play.left() > 0.0, "Play is off screen at {w}px: {play:?}"); }
+    h.set_size(egui::vec2(1600.0, 900.0)); h.run_steps(3);
     click(&mut h, "Art"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 2, "Art should show the Stage with the Library on Pictures");
     click(&mut h, "Motion"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "Motion should open the Animation panel");
     { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "Audio workspace should open the Audio panel");
@@ -483,6 +486,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     click(&mut h, "Test"); assert!(h.state().eng.xf.station == forge::Station::Anvil);
     click(&mut h, "Ship"); assert!(h.state().eng.xf.station == forge::Station::Fire);
     click(&mut h, "Story"); assert!(h.state().eng.xf.station == forge::Station::Systems, "without the Content package Story leads to Packages");
+    click(&mut h, "Settings"); assert!(h.state().eng.xf.station == forge::Station::Systems); click(&mut h, "Home"); assert!(h.state().eng.xf.station == forge::Station::Forge);
     click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 0);
 }
 

@@ -211,33 +211,37 @@ pub const PRESETS: [(&str, &str); 4] = [
 ];
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
-pub const WORKSPACES: [(&str, &str); 8] = [
-    ("Scene", "Parts, traits and the Library"), ("Art", "Pictures and the editors that make them"), ("Motion", "Animation timeline and states"), ("Audio", "Sounds, buses and music"),
-    ("Story", "Cast, moments and the story map (needs the Content package)"), ("Code", "Scripts, problems and the debugger"), ("Test", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"),
+pub const WORKSPACES: [(&str, &str); 10] = [
+    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Parts, traits and the Library"), ("Art", "Pictures and the editors that make them"), ("Motion", "Animation timeline and states"), ("Audio", "Sounds, buses and music"),
+    ("Story", "Cast, moments and the story map (needs the Content package)"), ("Code", "Scripts, problems and the debugger"), ("Test", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"),
 ];
+pub const WORKSPACE_PROJECT: usize = 9;
+pub const WORKSPACE_SHIP: usize = 8;
 
 impl Engine {
     /// Which workspace the current station belongs to (none on Home and Project).
     pub(super) fn workspace_now(&self) -> usize {
         match self.xf.station {
-            forge::Station::Stage => self.xf.x.workspace.min(3),
-            forge::Station::Code => 5, forge::Station::Anvil => 6, forge::Station::Fire => 7,
-            forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => 4,
-            _ => usize::MAX,
+            forge::Station::Forge => 0,
+            forge::Station::Stage => 1 + self.xf.x.workspace.min(3),
+            forge::Station::Code => 6, forge::Station::Anvil => 7, forge::Station::Fire => 8, forge::Station::Systems => 9,
+            forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => 5,
         }
     }
 
     pub(super) fn apply_workspace(&mut self, index: usize) {
-        self.xf.x.workspace = index.min(3);
+        if (1..=4).contains(&index) { self.xf.x.workspace = index - 1; }
         match index {
-            0 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 0; self.show_bottom = true; self.center = 0; }
-            1 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 2; self.show_bottom = true; self.center = 0; }
-            2 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Anim; self.show_bottom = true; self.center = 0; }
-            3 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Audio; self.show_bottom = true; self.center = 0; }
-            4 => { self.xf.station = if self.content_installed() { forge::Station::Moments } else { forge::Station::Systems }; }
-            5 => { self.xf.station = forge::Station::Code; }
-            6 => { self.xf.station = forge::Station::Anvil; }
-            _ => { self.xf.station = forge::Station::Fire; }
+            0 => { self.xf.station = forge::Station::Forge; }
+            1 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 0; self.show_bottom = true; self.center = 0; }
+            2 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Library; self.xf.lib_tab = 2; self.show_bottom = true; self.center = 0; }
+            3 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Anim; self.show_bottom = true; self.center = 0; }
+            4 => { self.xf.station = forge::Station::Stage; self.bottom = Bottom::Audio; self.show_bottom = true; self.center = 0; }
+            5 => { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = if self.content_installed() { forge::Station::Moments } else { forge::Station::Systems }; } }
+            6 => { self.xf.station = forge::Station::Code; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
+            7 => { self.xf.station = forge::Station::Anvil; }
+            8 => { self.xf.station = forge::Station::Fire; }
+            _ => { self.xf.station = forge::Station::Systems; }
         }
     }
 

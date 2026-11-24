@@ -37,6 +37,11 @@ mod welcome;
 mod refs;
 mod settings;
 mod docking;
+mod menubar;
+mod scene_ops;
+mod project_menu;
+mod run_debug;
+mod editor_prefs;
 mod drawer;
 mod budget;
 mod embed;
@@ -323,33 +328,37 @@ impl Engine {
         let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let playing = self.playing;
         let (dirty, can_undo, can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
         let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let layout_now: docking::Layout = self.xf.x.layout.clone(); let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let mut go_fire: bool = false; let paused_now: bool = self.xf.paused_game; let heat_level: f32 = self.xf.heat.level(); let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
-        theme::top_bar(ui, "engine", |ui| {
-            let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
-            if theme::quiet_button(ui, &format!("{} ▾", cur), "Projects: switch, open or create").clicked() { open_start = true; }
-            if running && ready && !on_start {
-                ui.separator();
-                ui.add_enabled_ui(has_scene && dirty, |ui| { if theme::quiet_button(ui, "Save", "Save the scene (Ctrl+S)").clicked() { do_save = true; } });
-                ui.add_enabled_ui(can_undo, |ui| { if theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked() { acts.push(Act::Call("undo", Value::Null, Rk::Quiet)); } });
-                ui.add_enabled_ui(can_redo, |ui| { if theme::quiet_button(ui, "Redo", "Ctrl+Shift+Z").clicked() { acts.push(Act::Call("redo", Value::Null, Rk::Quiet)); } });
-                ui.menu_button("History", |ui| { if history_names.is_empty() { ui.label("Nothing to undo yet"); } for (i, name) in history_names.iter().rev().enumerate().take(30) { if ui.button(format!("{}   {}", i + 1, name)).clicked() { for _ in 0..=i { acts.push(Act::Call("undo", Value::Null, Rk::Quiet)); } ui.close(); } } });
-                if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) { layout_cmd = Some(chosen); }
-                
-                if theme::quiet_button(ui, "Project settings", "Name, main scene, window size, renderer").clicked() { acts.push(Act::Dlg(Dlg::Settings(SETTINGS.iter().map(|(k, _)| (k.to_string(), String::new())).collect()))); }
+        let mut bar: menubar::BarCmds = menubar::BarCmds::default(); let mut tr: menubar::Transport = menubar::Transport::default();
+        egui::Panel::top("eng_bar").frame(theme::bar_card()).show(ui, |ui| {
+            theme::heat_lines(ui, ui.max_rect().expand2(egui::vec2(10.0, 6.0)), 0.4);
+            let (row, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::hover());
+            let full_nav: bool = running && ready && !on_start;
+            let compact: bool = row.width() < 1500.0;
+            let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
+            let right_w: f32 = if full_nav { 330.0 } else { 260.0 };
+            ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
+                if theme::quiet_button(ui, &format!("{} ▾", cur), "Projects: switch, open or create").clicked() { open_start = true; }
+                if full_nav { ui.separator(); self.menubar(ui, &mut acts, &mut bar, compact); }
+                else if !self.status.is_empty() { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
+            });
+            ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(row.right() - right_w, row.top()), row.right_bottom())).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if running && !on_start { self.transport(ui, ready, &mut tr); }
+                else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
+            });
+            if full_nav {
+                let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().map(|(i, (n, t))| (i, *n, *t)).collect();
+                let natural: f32 = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
+                let room: f32 = (row.width() - left_w - right_w - 24.0).max(200.0);
+                let w: f32 = natural.min(room);
+                let mut centre: egui::Rect = self.centred(row, w); let shift: f32 = (row.left() + left_w + 12.0 - centre.left()).max(0.0).min(((row.right() - right_w - 12.0) - centre.right()).max(0.0)); centre = centre.translate(egui::vec2(shift, 0.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(centre).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { let mut ws: usize = ws_now; if theme::segmented(ui, &mut ws, &items) { pick_workspace = Some(ws); } });
             }
-            if !self.status.is_empty() && !(running && ready) { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
-        }, |ui| {
-            if !on_start { if ui.add(egui::Button::new(egui::RichText::new("Build").color(theme::EMBER_HI))).on_hover_text("Export the game. The bar shows how much changed since the last build.").clicked() { go_fire = true; } forge::gauge(ui, heat_level, 70.0); }
-            if running && !on_start { ui.add_enabled_ui(ready, |ui| { if playing { if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() { stop_play = true; } if theme::quiet_button(ui, if paused_now { "Resume" } else { "Pause" }, "Freeze the game  F7").clicked() { want_pause = true; } if theme::quiet_button(ui, "Step", "Run one frame  F8").clicked() { want_step = true; } } else { if theme::primary_button(ui, "", "Play", "Run the project's main scene (F5)").clicked() { play_main = true; } if theme::quiet_button(ui, "Play scene", "Run the open scene (F6)").clicked() { play_scene = true; } } }); if theme::quiet_button(ui, "Restart", "Restart the engine (reloads every script and autoload)").clicked() { want_stop = true; } }
-            else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
-            if ui.selectable_label(self.show_bottom, "Panels").on_hover_text("Output, Animation and Debugger").clicked() { self.show_bottom = !self.show_bottom; }
         });
-        if running && ready && !on_start {
-            let scene_label: String = self.scene.as_ref().map(|s| format!("{}{}", s.path.trim_start_matches("res://"), if s.dirty { " •" } else { "" })).unwrap_or_default();
-            egui::Panel::top("eng_workspaces").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| {
-                let mut ws: usize = ws_now; let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().map(|(i, (n, t))| (i, *n, *t)).collect(); if theme::segmented(ui, &mut ws, &items) { pick_workspace = Some(ws); }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(egui::RichText::new(scene_label).color(theme::BONE3).size(12.0)); });
-            }); });
-        }
+        if tr.stop { stop_play = true; } if tr.step { want_step = true; } if tr.pause { want_pause = true; } if tr.play { play_main = true; } if tr.play_scene { play_scene = true; }
+        if bar.save { do_save = true; } if bar.restart { want_stop = true; } if let Some(l) = bar.layout.take() { layout_cmd = Some(l); } if let Some(w) = bar.workspace { pick_workspace = Some(w); }
         if open_start { self.xf.x.start_open = true; }
         if let Some(w) = pick_workspace { self.apply_workspace(w); }
         if let Some(chosen) = layout_cmd { self.apply_layout_cmd(&chosen); }
@@ -373,7 +382,6 @@ impl Engine {
         if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
         if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
-        if let Some(st) = forge::rail(ui, self.xf.station, &self.xf.heat, self.playing, content_on) { self.xf.station = st; if st == forge::Station::Stage { self.center = 0; } if st == forge::Station::Code && self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();
