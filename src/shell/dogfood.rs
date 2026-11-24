@@ -162,8 +162,22 @@ fn dogfood_keeper() {
     let ds = r.save("dialogue"); report.push(format!("dialogue: saved {} entries", ds.len())); doc(&root, "story", "smith_intro", ds);
     let files = addon::build_files(&d, "kiln_keeper", &|_| None); report.push(format!("dialogue addon: {} files", files.len())); addon::write_dir(&root, &files).unwrap();
 
+    {
+        use crate::tabs::library::{export::{self, ExportOpts, Plan}, items};
+        let mut provided = vec![]; for id in ["pixel", "tiles", "foley", "particles", "dialogue"] { let i = r.idx(id); provided.extend(r.app.tabs[i].assets()); }
+        let scene = crate::tabs::build::model::BuildScene::default(); let anims = HashMap::new();
+        let list = items::build_items(&r.app.shared, &scene, &HashMap::new(), &[], &provided); let mut plan = Plan::new(&r.app.shared, &scene, &anims, ExportOpts::default());
+        for it in &list { plan.add_item(it, &[]); }
+        let dest = root.join("assets/kiln"); let _ = std::fs::remove_dir_all(&dest); let progress = std::sync::atomic::AtomicUsize::new(0);
+        let rep = export::run(&plan, &dest, &r.app.gpu, &progress); report.push(format!("library send: {} files, errors {:?}", rep.files, rep.errors)); assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+        let tres = std::fs::read_dir(dest.join("textures")).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "tres"));
+        if let Some(t) = tres { let txt = std::fs::read_to_string(&t).unwrap(); assert!(txt.contains("res://assets/kiln/textures/") && !txt.contains("{{RES}}"), "sprite frames path not patched: {txt}"); }
+        assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
+    }
     std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
 }
+
+fn walk_files(d: &Path) -> Vec<String> { let mut v = vec![]; if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let p = e.path(); if p.is_dir() { v.extend(walk_files(&p)); } else { v.push(p.display().to_string()); } } } v }
 
 #[test] #[ignore]
 fn dogfood_ember() {

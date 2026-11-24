@@ -4,7 +4,7 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, S
 use std::{collections::HashSet, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Mutex}, time::{Duration, Instant}};
 
 pub(crate) mod export;
-mod items;
+pub(crate) mod items;
 mod thumbs;
 use export::*;
 pub use items::{provide, provided_snapshot, Kind as AssetKind, Provided};
@@ -39,7 +39,7 @@ pub struct Library {
     sig: u64, dirty: bool, last_refresh: Instant, refreshed: bool, time: f32,
     src: HashMap<u32, SrcTex>, src_budget: usize, live_drawn: usize, frame: u64,
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
-    acts: Vec<Act>, exp: Option<ExportReq>, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
+    acts: Vec<Act>, exp: Option<ExportReq>, want_send: bool, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
     meta: HashMap<String, Meta>, folders: Vec<String>, new_folder: String, tag_buf: String, cat_buf: String, ren_folder: Option<(String, String)>,
 }
 
@@ -49,7 +49,7 @@ impl Library {
         Library { gpu: gpu.clone(), lab: Lab::global(gpu), atlas: Atlas::new(gpu, rs), detail: (d, did), items: vec![], index: HashMap::new(), view: vec![], tex_pos: HashMap::new(), filter: Filter::default(), counts: [0; 7], anim_count: 0,
             sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
             src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
-            acts: vec![], exp: None, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0,
+            acts: vec![], exp: None, want_send: false, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0,
             meta: HashMap::new(), folders: vec![], new_folder: String::new(), tag_buf: String::new(), cat_buf: String::new(), ren_folder: None }
     }
 
@@ -239,6 +239,7 @@ impl Library {
         }, |ui| {
             let (label, tip) = if n > 0 { (format!("Export {n} selected"), "Export the selected assets into a folder, ready for your engine. Formats and options next") } else { ("Export all".to_string(), "Export the whole project into a folder, ready for your engine. Select assets first to export only those") };
             if crate::theme::primary_button(ui, "export", &label, tip).clicked() { acts.push(if n > 0 { "exp_sel" } else { "exp_all" }); }
+            if super::fd::game_project().is_some() && crate::theme::quiet_button(ui, "Send to game", "Copy every asset from every module into the open game (assets/kiln), ready to use: no dialogs").clicked() { acts.push("send_game"); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.add_enabled(shown > 0, egui::Button::new("Select all shown")).clicked() { acts.push("all"); ui.close(); }
                 if ui.add_enabled(n > 0, egui::Button::new("Deselect")).clicked() { acts.push("none"); ui.close(); }
@@ -255,6 +256,7 @@ impl Library {
         for a in acts { match a {
             "exp_sel" => self.exp = Some(ExportReq { scope: Scope::Selected, opts: ExportOpts::default() }),
             "exp_all" => self.exp = Some(ExportReq { scope: Scope::All, opts: ExportOpts::default() }),
+            "send_game" => self.want_send = true,
             "all" => { for &i in &self.view { self.sel.insert(self.items[i].key); } }
             "none" => self.sel.clear(),
             "delete" => self.confirm = Some(deletable.clone()),
@@ -511,6 +513,7 @@ impl Tab for Library {
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.poll_dialogs(cx);
+        if self.want_send { self.want_send = false; if let Some(game) = super::fd::game_project() { self.export_into(Scope::All, ExportOpts::default(), game.join("assets").join("kiln"), cx); } else { self.status = "Open a game in the Engine tab first.".into(); } }
         let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
         self.poll_import(cx);
         if !ctx.egui_wants_keyboard_input() && self.confirm.is_none() && self.exp.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Delete)) {

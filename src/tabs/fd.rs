@@ -10,6 +10,7 @@ pub fn init(ctx: &egui::Context) { let _ = CTX.set(ctx.clone()); }
 pub fn ctx() -> Option<egui::Context> { CTX.get().cloned() }
 static GAME: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// The project open in the Engine tab: every save and folder dialog starts inside it, so assets made in any module land in the game.
+pub fn game_project() -> Option<PathBuf> { GAME.lock().ok().and_then(|g| g.clone()).filter(|p| p.is_dir()) }
 pub fn set_game_project(p: Option<PathBuf>) { if let Ok(mut g) = GAME.lock() { *g = p; } }
 fn in_game(d: rfd::FileDialog) -> rfd::FileDialog { match GAME.lock().ok().and_then(|g| g.clone()) { Some(p) if p.is_dir() => d.set_directory(p), _ => d } }
 
