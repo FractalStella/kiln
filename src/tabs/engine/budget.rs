@@ -13,6 +13,7 @@ pub(super) fn measure(project: &Path) -> Budget {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().to_string(); if n.starts_with('.') || n == "builds" { continue; } if p.is_dir() { walk(&p, out, depth + 1); } else if let Ok(m) = e.metadata() { out.push((p, m.len())); } }
     }
     let mut files: Vec<(PathBuf, u64)> = vec![]; walk(project, &mut files, 0);
+    files.retain(|(p, _)| { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); !crate::suite::MODULES.iter().any(|m| m.ext == ext) });
     let mut sums: Vec<(&'static str, u64)> = KINDS.iter().map(|k| (k.0, 0)).collect();
     for (p, size) in &files {
         let ext: String = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -52,6 +53,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn module_documents_are_not_counted() { let d = std::env::temp_dir().join(format!("kiln-budget2-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("kiln")).unwrap(); std::fs::write(d.join("kiln/a.kpixel"), vec![0u8; 5000]).unwrap(); std::fs::write(d.join("x.png"), vec![0u8; 100]).unwrap(); let b = measure(&d); assert_eq!(b.total, 100); let _ = std::fs::remove_dir_all(&d); }
     #[test] fn sizes_are_grouped_and_oversized_files_warn() {
         let d = std::env::temp_dir().join(format!("kiln-budget-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("a")).unwrap(); std::fs::create_dir_all(d.join(".godot")).unwrap();
         std::fs::write(d.join("a/big.wav"), vec![0u8; 4 * 1024 * 1024]).unwrap(); std::fs::write(d.join("a/x.png"), vec![0u8; 1000]).unwrap(); std::fs::write(d.join("a/x.png.import"), vec![0u8; 500]).unwrap(); std::fs::write(d.join(".godot/cache"), vec![0u8; 9999]).unwrap(); std::fs::write(d.join("m.gd"), "x").unwrap();
