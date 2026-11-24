@@ -163,6 +163,7 @@ impl Engine {
         let Some(p) = path.or_else(|| self.main_scene()) else { notify(Level::Warn, "This project has no main scene yet: set one in Project settings"); return };
         if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
         self.show_output_on_play();
+        if !matches!(self.xf.station, forge::Station::Stage | forge::Station::Anvil) { self.xf.station = forge::Station::Stage; self.center = 0; }
         self.call("play", json!([p]), Rk::Play);
     }
 

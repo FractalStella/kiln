@@ -187,3 +187,13 @@ fn e2e_dogfood_games_open_play_without_errors() {
         click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
     }
 }
+
+#[test] #[ignore]
+fn e2e_play_from_home_shows_the_game() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "HomePlay");
+    until(&mut h, 20, "Play button on Home", |h| has(h, "Play"));
+    click(&mut h, "Play");
+    until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    until(&mut h, 30, "game frame visible without switching station by hand", |h| h.state().eng.xf.x.game.tex.is_some());
+}
