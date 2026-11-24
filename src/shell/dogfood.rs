@@ -147,6 +147,16 @@ fn dogfood_keeper() {
     let tscn = std::fs::read_to_string(root.join("assets/tiles/map.tscn")).unwrap(); assert!(tscn.contains("res://assets/tiles/map.tres"), "tiles export did not use project-relative res:// paths: {tscn:.200}");
     let fxs = std::fs::read_to_string(root.join("assets/fx/furnacefire.tscn")).unwrap(); assert!(fxs.contains("res://assets/fx/furnacefire_0.png"), "particles export paths");
 
+    {
+        let rows: [(char, [&str; 7]); 10] = [('K', ["10001", "10010", "10100", "11000", "10100", "10010", "10001"]), ('I', ["11111", "00100", "00100", "00100", "00100", "00100", "11111"]), ('L', ["10000", "10000", "10000", "10000", "10000", "10000", "11111"]), ('N', ["10001", "11001", "10101", "10011", "10001", "10001", "10001"]), ('E', ["11111", "10000", "10000", "11110", "10000", "10000", "11111"]), ('P', ["11110", "10001", "10001", "11110", "10000", "10000", "10000"]), ('R', ["11110", "10001", "10001", "11110", "10100", "10010", "10001"]), ('M', ["10001", "11011", "10101", "10101", "10001", "10001", "10001"]), ('B', ["11110", "10001", "10001", "11110", "10001", "10001", "11110"]), ('U', ["10001", "10001", "10001", "10001", "10001", "10001", "01110"])];
+        let mut fe: E = vec![("font.json".into(), serde_json::to_vec(&serde_json::json!({"name": "Kiln Pixel"})).unwrap())];
+        for (ch, bits) in rows { let mut m = vec![0u8; 512 * 512]; for (y, row) in bits.iter().enumerate() { for (x, b) in row.chars().enumerate() { if b == '1' { for yy in 0..50 { for xx in 0..50 { m[(10 + y * 50 + yy) * 512 + 100 + x * 50 + xx] = 255; } } } } } fe.push((format!("g/{:04X}.png", ch as u32), crate::project::png(512, 512, &m, image::ExtendedColorType::L8).unwrap())); }
+        r.load("font", &fe); r.frames("font", 1);
+        assert!(r.provided("font") > 0, "fonts does not offer the font to the Library");
+        let i = r.idx("font"); let ttf: Vec<u8> = r.app.tabs[i].assets().iter().flat_map(|p| (p.files)()).find(|f| f.0.ends_with(".ttf")).map(|f| f.1).unwrap_or_default();
+        assert!(ttf.len() > 500 && &ttf[0..4] == [0, 1, 0, 0], "the Library's font is not a TrueType file ({} bytes)", ttf.len());
+        put(&root, "assets/fonts/kiln_pixel.ttf", &ttf); report.push(format!("font: {} bytes TrueType from {} glyphs", ttf.len(), 10)); doc(&root, "fonts", "kiln_pixel", r.save("font"));
+    }
     let mut d = Dialogue::default(); let sm = Character::new("Smith", "#e8400c"); let sid = sm.id.clone(); d.characters.push(sm);
     let mut g = Graph::new("smith_intro");
     let mk = |t: &str, s: &str, x: f32| { let mut n = Node::new(Ty::Line, x, 60.0); n.speaker = s.into(); n.text = t.into(); n };

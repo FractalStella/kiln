@@ -762,6 +762,12 @@ impl FontTab {
 }
 
 impl Tab for FontTab {
+    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+        if self.masks.is_empty() { return vec![]; }
+        let (doc, masks, list) = (self.doc.clone(), self.masks.clone(), self.list.clone()); let n = masks.len(); let file = format!("{}.ttf", slug(&self.doc.name)); let name = self.doc.name.clone();
+        let files = std::sync::Arc::new(move || { let mut t = FontTab::default(); t.doc = doc.clone(); t.masks = masks.clone(); t.list = list.clone(); match t.build_font() { Ok(b) => vec![(file.clone(), b)], Err(_) => vec![] } });
+        vec![crate::tabs::library::Provided { source: "fonts".into(), kind: crate::tabs::library::AssetKind::Other, name: format!("Font {name}"), detail: crate::pl(format!("{n} drawn character(s)")), files }]
+    }
     fn id(&self) -> &'static str { "font" }
     fn title(&self) -> &'static str { "FONT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
