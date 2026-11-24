@@ -33,6 +33,11 @@ else
 fi
 GODOT_BIN="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"
 if [ -z "$SKIP_ENGINE" ] && [ -f "$GODOT_BIN" ]; then
+  GSRC0="$(dirname "$(dirname "$GODOT_BIN")")"
+  if [ -d "$GSRC0/platform/linuxbsd/kiln" ] && ! diff -rq "$SRC/engine-patch/kiln" "$GSRC0/platform/linuxbsd/kiln" >/dev/null 2>&1; then
+    echo "WARNING: $GSRC0/platform/linuxbsd/kiln differs from engine-patch/kiln, so the engine binary may be stale (the game view stays empty)."
+    echo "         Fix: cp engine-patch/kiln/* $GSRC0/platform/linuxbsd/kiln/ and rebuild with scons, then run ./install.sh again."
+  fi
   mkdir -p "$SHARE/engine"; install -m755 "$GODOT_BIN" "$SHARE/engine/kiln-godot"
   GSRC="$(dirname "$(dirname "$GODOT_BIN")")"
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$GSRC/$f" ] && install -m644 "$GSRC/$f" "$SHARE/engine/godot-$f"; done

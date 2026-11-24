@@ -54,3 +54,118 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     click(&mut h, "Stop");
     until(&mut h, 10, "playing=false after Stop", |h| !h.state().eng.playing);
 }
+
+fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
+    let dir = tmp(name);
+    click(h, template);
+    { let w = &mut h.state_mut().eng.xf.x.wizard; w.name = name.into(); w.folder = dir.display().to_string(); w.git = false; }
+    h.run_steps(2); click(h, "Create the project");
+    until(h, 20, "project.godot written", |_| dir.join(name).join("project.godot").is_file());
+    until(h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    dir.join(name)
+}
+fn station(h: &mut H, tip: &str) { click(h, tip); h.run_steps(5); }
+const STAGE: &str = "Build scenes: parts, traits, library, timeline";
+const CODE: &str = "Scripts, problems, debugger";
+const PLAY: &str = "Run the game";
+const BUILD: &str = "Export for each platform and store";
+const PROJECT: &str = "Input, layers, autoloads and packages";
+
+#[test] #[ignore]
+fn e2e_dump_stage_and_code() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "DumpGame");
+    station(&mut h, STAGE); h.run_steps(20); println!("STAGE {:#?}", labels(&h));
+    station(&mut h, CODE); h.run_steps(10); println!("CODE {:#?}", labels(&h));
+    station(&mut h, PLAY); h.run_steps(10); println!("PLAY {:#?}", labels(&h));
+    station(&mut h, BUILD); h.run_steps(10); println!("BUILD {:#?}", labels(&h));
+    station(&mut h, PROJECT); h.run_steps(10); println!("PROJECT {:#?}", labels(&h));
+}
+
+fn wait_frames(h: &mut H, secs: u64) { let t = Instant::now(); while t.elapsed() < Duration::from_secs(secs) { h.run_steps(2); std::thread::sleep(Duration::from_millis(40)); } }
+
+fn fresh(h: &H, before: &[String]) -> Vec<String> { labels(h).into_iter().filter(|l| !before.contains(l)).collect() }
+fn wait_for(h: &mut H, secs: u64, f: impl Fn(&H) -> bool) -> bool { let t = Instant::now(); while t.elapsed() < Duration::from_secs(secs) { h.run_steps(2); if f(h) { return true; } std::thread::sleep(Duration::from_millis(40)); } false }
+
+#[test] #[ignore]
+fn e2e_new_files_are_imported_before_play() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ImportGame");
+    std::fs::write(proj.join("icon.png"), crate::project::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    assert!(!proj.join("icon.png.import").exists());
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 40, "icon.png imported by Play", |_| proj.join("icon.png.import").is_file());
+    until(&mut h, 30, "playing", |h| h.state().eng.playing);
+}
+
+#[test] #[ignore]
+fn e2e_3d_project_plays() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "3D project", "Game3D");
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    until(&mut h, 30, "first game frame of the 3D template", |h| h.state().eng.xf.x.game.tex.is_some());
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+}
+
+#[test] #[ignore]
+fn e2e_add_part_undo_and_save() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "PartGame");
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let base = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap(); let nodes0 = base.matches("[node ").count();
+    click(&mut h, "+ Part"); wait_frames(&mut h, 1);
+    let before = labels(&h); click(&mut h, "Flat"); wait_frames(&mut h, 1);
+    let menu = fresh(&h, &before); println!("FLAT submenu: {menu:?}");
+    assert!(!menu.is_empty(), "choosing a part category showed no kinds");
+    let before2 = labels(&h); click(&mut h, &menu[0]); wait_frames(&mut h, 2);
+    println!("after adding {:?}: new labels {:?}", menu[0], fresh(&h, &before2));
+    click(&mut h, "Save"); wait_frames(&mut h, 3);
+    let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
+    assert!(saved.matches("[node ").count() > nodes0, "saving after adding a part left the scene unchanged:\n{saved}");
+    click(&mut h, "Undo"); wait_frames(&mut h, 2); click(&mut h, "Save"); wait_frames(&mut h, 3);
+    let undone = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
+    assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the part:\n{undone}");
+}
+
+#[test] #[ignore]
+fn e2e_code_station_new_script() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ScriptGame");
+    station(&mut h, CODE); wait_frames(&mut h, 2);
+    let before = labels(&h); click(&mut h, "+ New"); wait_frames(&mut h, 1); println!("NEW SCRIPT dialog: {:?}", fresh(&h, &before));
+    let n0 = std::fs::read_dir(&proj).unwrap().count();
+    let any_create = fresh(&h, &before).into_iter().find(|l| l.starts_with("Create") || l == "OK" || l == "Add");
+    if let Some(l) = any_create { click(&mut h, &l); wait_frames(&mut h, 2); }
+    let found = walk(&proj).iter().any(|p| p.extension().is_some_and(|e| e == "gd" || e == "em" || e == "cs"));
+    println!("script files after: {found}, entries {n0}");
+    assert!(found, "no script file was created from the Code station; dialog labels were {:?}", fresh(&h, &before));
+}
+
+fn walk(d: &Path) -> Vec<PathBuf> { let mut v = vec![]; if let Ok(rd) = std::fs::read_dir(d) { for e in rd.flatten() { let p = e.path(); if e.file_name().to_string_lossy().starts_with('.') { continue; } if p.is_dir() { v.extend(walk(&p)); } else { v.push(p); } } } v }
+
+#[test] #[ignore]
+fn e2e_build_profile_and_project_input() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "BuildGame");
+    station(&mut h, BUILD); wait_frames(&mut h, 1);
+    let b = labels(&h); click(&mut h, "+ Profile"); wait_frames(&mut h, 1); println!("PROFILE: {:?}", fresh(&h, &b));
+    assert!(!fresh(&h, &b).is_empty(), "adding a build profile showed nothing");
+    station(&mut h, PROJECT); wait_frames(&mut h, 1);
+    let p = labels(&h);
+    h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into(); h.run_steps(2);
+    click(&mut h, "Add action"); wait_frames(&mut h, 1); println!("ACTION: {:?}", fresh(&h, &p));
+    assert!(fresh(&h, &p).iter().any(|l| l == "+ key"), "typing a name and pressing Add action did not add an input action; new labels {:?}", fresh(&h, &p));
+}
+
+#[test] #[ignore]
+fn e2e_engine_plays_twice_and_restarts() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "TwiceGame"); station(&mut h, STAGE);
+    for round in 0..2 {
+        click(&mut h, "Play"); until(&mut h, 30, &format!("playing (round {round})"), |h| h.state().eng.playing);
+        until(&mut h, 30, &format!("frame (round {round})"), |h| h.state().eng.xf.x.game.tex.is_some());
+        click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    }
+    click(&mut h, "Restart"); until(&mut h, 90, "host ready after Restart", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+}

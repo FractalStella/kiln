@@ -116,7 +116,7 @@ fn pixel_doc(frames: &[Img], ms: u32) -> E {
 
 #[test] #[ignore]
 fn dogfood_keeper() {
-    let Ok(root) = std::env::var("KILN_DOGFOOD") else { return }; let root = PathBuf::from(root); let mut r = rig();
+    let Ok(root) = std::env::var("KILN_DOGFOOD") else { return }; let root = PathBuf::from(root); tabs::fd::set_game_project(Some(root.clone())); let mut r = rig();
     let mut report: Vec<String> = vec![];
 
     for (name, frames, ms) in [("keeper", vec![keeper(0), keeper(1)], 150u32), ("ember", vec![ember(0), ember(1)], 200), ("slag", vec![slag(0), slag(1)], 300), ("smith", vec![smith()], 100)] {
@@ -142,6 +142,8 @@ fn dogfood_keeper() {
     let mut fx = serde_json::to_value(particles::sample_effect()).unwrap(); fx["name"] = "FurnaceFire".into();
     r.load("particles", &vec![("effect.json".into(), serde_json::to_vec(&fx).unwrap())]); r.frames("particles", 2);
     doc(&root, "particles", "furnace_fire", r.save("particles")); r.export("particles", "godot", &root.join("assets/fx"));
+    let tscn = std::fs::read_to_string(root.join("assets/tiles/map.tscn")).unwrap(); assert!(tscn.contains("res://assets/tiles/map.tres"), "tiles export did not use project-relative res:// paths: {tscn:.200}");
+    let fxs = std::fs::read_to_string(root.join("assets/fx/furnacefire.tscn")).unwrap(); assert!(fxs.contains("res://assets/fx/furnacefire_0.png"), "particles export paths");
 
     let mut d = Dialogue::default(); let sm = Character::new("Smith", "#e8400c"); let sid = sm.id.clone(); d.characters.push(sm);
     let mut g = Graph::new("smith_intro");

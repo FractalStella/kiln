@@ -146,7 +146,7 @@ impl Engine {
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.proto_warned = false; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
@@ -161,6 +161,7 @@ impl Engine {
         if !self.compile_all() { return; }
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { notify(Level::Warn, "This project has no main scene yet: set one in Project settings"); return };
+        if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
         self.show_output_on_play();
         self.call("play", json!([p]), Rk::Play);
     }

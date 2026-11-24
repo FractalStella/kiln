@@ -250,25 +250,12 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		return EXIT_FAILURE;
 	}
 	loop->initialize();
-	fprintf(stdout, "\x01KILN READY\n");
+	fprintf(stdout, "\x01KILN READY 2\n");
 	fflush(stdout);
 
 	std::string buf;
 	bool quit = false;
-	uint64_t idle_ticks = 0;
-	uint64_t next_frame = OS::get_singleton()->get_ticks_usec();
-	while (!quit) {
-		uint64_t now = OS::get_singleton()->get_ticks_usec();
-		bool busy = g_live || g_settle > 0;
-		if (now < next_frame) {
-			struct pollfd wake = { 0, POLLIN, 0 };
-			if (!busy && poll(&wake, 1, 0) > 0) {
-				next_frame = now;
-			} else {
-				OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)4000));
-				continue;
-			}
-		}
+	auto drain = [&]() {
 		struct pollfd pfd = { 0, POLLIN, 0 };
 		while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
 			char tmp[65536];
@@ -279,6 +266,32 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 			}
 			buf.append(tmp, (size_t)n);
 		}
+	};
+	uint64_t idle_ticks = 0;
+	uint64_t next_frame = OS::get_singleton()->get_ticks_usec();
+	while (!quit) {
+		uint64_t now = OS::get_singleton()->get_ticks_usec();
+		bool busy = g_live || g_settle > 0;
+		if (now < next_frame) {
+			struct pollfd wake = { 0, POLLIN, 0 };
+			if (poll(&wake, 1, 0) > 0) {
+				drain();
+				handle_commands(buf, quit);
+				if (quit) {
+					break;
+				}
+				if (!busy) {
+					next_frame = now;
+				} else {
+					OS::get_singleton()->delay_usec(500);
+					continue;
+				}
+			} else {
+				OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)2000));
+				continue;
+			}
+		}
+		drain();
 		handle_commands(buf, quit);
 		if (quit) {
 			break;

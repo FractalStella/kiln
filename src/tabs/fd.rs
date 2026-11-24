@@ -13,6 +13,10 @@ static GAME: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn set_game_project(p: Option<PathBuf>) { if let Ok(mut g) = GAME.lock() { *g = p; } }
 fn in_game(d: rfd::FileDialog) -> rfd::FileDialog { match GAME.lock().ok().and_then(|g| g.clone()) { Some(p) if p.is_dir() => d.set_directory(p), _ => d } }
 
+pub fn res_prefix(dir: &Path) -> String {
+    let game: Option<PathBuf> = GAME.lock().ok().and_then(|g| g.clone());
+    match game.and_then(|g| dir.strip_prefix(&g).ok().map(|r| r.to_string_lossy().replace('\\', "/"))) { Some(rel) if rel.is_empty() => "res://".to_string(), Some(rel) => format!("res://{}/", rel.trim_matches('/')), None => "res://".to_string() }
+}
 fn repaint() { if let Some(c) = CTX.get() { c.request_repaint(); } }
 
 pub fn save(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
