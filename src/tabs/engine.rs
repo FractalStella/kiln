@@ -236,7 +236,7 @@ impl Engine {
             Rk::Anims => self.anims = v["anims"].clone(),
             Rk::Groups => self.groups = v,
             Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { notify(Level::Success, "Scene saved"); if then_play { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
-            Rk::Play => if v["ok"] == Value::Bool(true) { self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
+            Rk::Play => if v["ok"] == Value::Bool(true) { self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }
             Rk::RTree => self.remote = v["tree"].clone(),
@@ -307,7 +307,12 @@ impl Tab for Engine {
     fn commands(&self) -> Vec<(String, String)> { stage_cmds::list() }
     fn run_command(&mut self, id: &str) { self.xf.cmds.push(id.to_string()); }
     fn help(&self) -> &'static str { "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it." }
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+    fn hidden(&mut self, ctx: &egui::Context) { self.game_release_all(); self.xf.x.game.pane_seen = false; self.game_input_guard(ctx); }
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { let ctx = ui.ctx().clone(); self.ui_frame(ui, cx); self.game_input_guard(&ctx); }
+}
+
+impl Engine {
+    fn ui_frame(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if self.emb_host.is_none() { self.emb_host = Some(embed::EmbedHost { gpu: cx.gpu.clone(), rs: cx.rs.clone(), shared: crate::tabs::Shared::default() }); }
         if let Some(i) = self.save_embedded_next.take() { self.save_embedded(i); }
@@ -420,10 +425,11 @@ impl Engine {
         if self.paused.is_some() { let sh = ctx.input(|i| i.modifiers.shift); if ctx.input(|i| i.key_pressed(egui::Key::F5)) { acts.push(Act::Debug("continue")); return; } if ctx.input(|i| i.key_pressed(egui::Key::F10)) { acts.push(Act::Debug("next")); return; } if ctx.input(|i| i.key_pressed(egui::Key::F11)) { acts.push(Act::Debug(if sh { "out" } else { "step" })); return; } }
         if ctx.memory(|m| m.focused().is_some()) && !self.playing { return; }
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let game_focus: bool = self.playing && crate::tabs::raw_keys_focused(ctx);
         if self.playing { let (pause_key, step_key) = (self.xf.x.settings.key("pause"), self.xf.x.settings.key("step")); if ctx.input(|i| i.key_pressed(pause_key)) { self.toggle_pause(); } if ctx.input(|i| i.key_pressed(step_key)) { self.step_game(); } }
-        if ctx.input(|i| i.key_pressed(egui::Key::Comma) && i.modifiers.command) { self.xf.x.settings_open = true; }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.shift && !i.modifiers.command) { self.xf.maximized = !self.xf.maximized; }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { if self.xf.station == forge::Station::Stage && !self.playing { self.xf.x.drawer = !self.xf.x.drawer; self.xf.x.drawer_dragged = false; } else { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; } }
+        if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Comma) && i.modifiers.command) { self.xf.x.settings_open = true; }
+        if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.shift && !i.modifiers.command) { if self.playing && self.xf.x.game.maximized { self.xf.x.game.maximized = false; self.xf.x.game.focused_once = false; } else { self.xf.maximized = !self.xf.maximized; } }
+        if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { if self.xf.station == forge::Station::Stage && !self.playing { self.xf.x.drawer = !self.xf.x.drawer; self.xf.x.drawer_dragged = false; } else { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; } }
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
         if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }

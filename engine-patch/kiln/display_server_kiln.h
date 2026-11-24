@@ -22,6 +22,10 @@ public:
 	bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return true; }
 	bool can_any_window_draw() const override { return true; }
 
+	DisplayServerEnums::MouseMode kiln_mouse_mode = DisplayServerEnums::MOUSE_MODE_VISIBLE;
+	void mouse_set_mode(DisplayServerEnums::MouseMode p_mode) override;
+	DisplayServerEnums::MouseMode mouse_get_mode() const override { return kiln_mouse_mode; }
+
 	Error init(const String &p_driver);
 	~DisplayServerKiln();
 };

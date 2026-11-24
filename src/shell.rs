@@ -133,7 +133,7 @@ pub struct Shell {
     popped: Vec<Popped>,
     inst_tabs: HashMap<&'static str, Vec<usize>>, inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
-    dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool,
+    dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool, last_shown: Option<usize>,
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
 }
 
@@ -169,7 +169,7 @@ impl Shell {
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(), asset_rev: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
-            dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false,
+            dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false, last_shown: None,
             show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
@@ -757,21 +757,30 @@ impl eframe::App for Shell {
         self.manage_focus(ctx); self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;
         self.ready = self.module.is_none() || self.tabs[self.cur].ready();
+        let shown: Option<usize> = self.module.filter(|m| !self.is_popped(m.id)).map(|_| self.cur);
+        if shown != self.last_shown { if let Some(p) = self.last_shown { if let Some(t) = self.tabs.get_mut(p) { t.hidden(ctx); } } self.last_shown = shown; }
         let modal = self.unsaved.is_some() || !self.recover.is_empty();
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !modal { for p in dropped { self.open_file(p, ctx); } }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::D)) { notify(Level::Info, if theme::toggle_dev() { "Developer overlay on (timings and counters) - Ctrl+Shift+D hides it" } else { "Developer overlay off" }); }
-        let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
-        if !modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::P) || i.consume_key(egui::Modifiers::NONE, egui::Key::F3)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
-        if !modal {
+        let game_keys = tabs::raw_keys_focused(ctx);
+        let has_files = self.module.is_some_and(|m| !m.ext.is_empty());
+        let (mut kn, mut ko, mut kss, mut ks, mut kf1) = (false, false, false, false, false);
+        if !game_keys {
+            if take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::D) { notify(Level::Info, if theme::toggle_dev() { "Developer overlay on (timings and counters) - Ctrl+Shift+D hides it" } else { "Developer overlay off" }); }
+            let m = egui::Modifiers::COMMAND;
+            ko = take_key(ctx, m, egui::Key::O); kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
+            if has_files { kn = take_key(ctx, m, egui::Key::N); kss = take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::S); ks = take_key(ctx, m, egui::Key::S); }
+            if !modal && (take_key(ctx, m, egui::Key::K) || take_key(ctx, m, egui::Key::P) || take_key(ctx, egui::Modifiers::NONE, egui::Key::F3)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
+        }
+        if !modal && !game_keys {
             let files = self.module.is_none_or(|m| !m.ext.is_empty());
             if ko && files { self.open_dialog(ctx); }
             if ko && !files { notify(Level::Info, "This module keeps its data by itself: there are no files to open"); }
             if self.module.is_some() && files { if kn { self.request(Act::New, ctx); } if kss { self.save_project(ctx, true); } else if ks { self.save_project(ctx, false); } }
-            if self.module.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowLeft)) { self.switch_to(None); }
-            if let Some(m) = self.module { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W)) { self.request(Act::CloseTab(m.id), ctx); } }
-            if let Some(m) = self.module { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P)) { self.pop_out(m, ctx); } }
-            let (next, prev) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Tab), i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Tab)));
+            if self.module.is_some() && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) { self.switch_to(None); }
+            if let Some(m) = self.module { if take_key(ctx, egui::Modifiers::COMMAND, egui::Key::W) { self.request(Act::CloseTab(m.id), ctx); } }
+            if let Some(m) = self.module { if take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) { self.pop_out(m, ctx); } }
+            let (next, prev) = (take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Tab), take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Tab));
             if next || prev { let mut ring: Vec<Option<&'static Module>> = vec![None]; ring.extend(self.open.iter().map(|m| Some(*m))); let k = ring.iter().position(|t| t.map(|m| m.id) == self.module.map(|m| m.id)).unwrap_or(0); let n = ring.len(); let to = if next { (k + 1) % n } else { (k + n - 1) % n }; self.switch_to(ring[to]); }
         }
         if kf1 { self.help = !self.help; }
@@ -855,6 +864,9 @@ impl eframe::App for Shell {
     }
 }
 
+fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool {
+    ctx.input_mut(|i| { let mut hit = false; i.events.retain(|e| { let m = matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods)); hit |= m; !m }); hit })
+}
 fn release_focus(ctx: &egui::Context, last: &mut Option<egui::Id>, by_key: &mut bool) {
     let focused = ctx.memory(|m| m.focused());
     if focused != *last {
@@ -922,7 +934,7 @@ impl Shell {
     fn shell_undo_tick(&mut self, ctx: &egui::Context) {
         let i = self.cur; if !self.tabs[i].shell_undo() { return; }
         let typing = ctx.text_edit_focused();
-        let (z, y) = if typing { (false, false) } else { ctx.input_mut(|inp| (inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Z), inp.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Y))) };
+        let (z, y) = if typing { (false, false) } else { let redo_z = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z); let undo = take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Z); (undo, redo_z || take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Y)) };
         let settled = ctx.input(|inp| inp.pointer.any_released() || inp.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: false, .. })) || (self.frame % 30 == 0 && !inp.pointer.any_down()));
         let first = self.sundo.get(&i).is_none_or(|s| s.cur.is_none());
         if settled || z || y || first { let mut cx = cx!(self, 0.0); let e = self.tabs[i].save_entries(&mut cx); let h = canon_fingerprint(&e); let st = self.sundo.entry(i).or_default();
@@ -959,10 +971,11 @@ impl Shell {
         self.with_module(m, |s| {
             if !s.touched && s.baseline.is_some() && ctx.input(|i| !i.raw.dropped_files.is_empty() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::PointerButton { pressed: true, .. }))) { s.touched = true; }
             let has_file = !m.ext.is_empty();
-            let (kss, ks, kf1) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(egui::Modifiers::COMMAND, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)));
+            let game_keys = tabs::raw_keys_focused(&ctx);
+            let (kss, ks, kf1) = if game_keys { (false, false, false) } else { (has_file && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S), has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::S), take_key(&ctx, egui::Modifiers::NONE, egui::Key::F1)) };
             if !busy && has_file { if kss { s.save_project(&ctx, true); } else if ks { s.save_project(&ctx, false); } }
             if kf1 { s.help = !s.help; }
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P)) { dock = true; }
+            if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) { dock = true; }
             let dirty = s.popped[k].dirty_shown;
             egui::Panel::top("pop_head").exact_size(40.0).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| {
                 let full = ui.max_rect(); theme::heat_lines(ui, full, 0.5);

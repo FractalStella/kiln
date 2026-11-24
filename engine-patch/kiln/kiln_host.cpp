@@ -97,7 +97,7 @@ static void kiln_deliver(Viewport *vp, const Ref<InputEvent> &p_event) {
 	}
 }
 
-static void do_mouse(float x, float y, int buttons, int changed, int pressed, float wheel) {
+static void do_mouse(float x, float y, int buttons, int changed, int pressed, float wheel, float rx, float ry) {
 	Viewport *vp = kiln_view();
 	if (!vp) {
 		return;
@@ -121,11 +121,13 @@ static void do_mouse(float x, float y, int buttons, int changed, int pressed, fl
 		m->set_position(pos);
 		m->set_global_position(pos);
 		m->set_button_mask((BitField<MouseButtonMask>)buttons);
+		m->set_relative(Vector2(rx, ry));
+		m->set_relative_screen_position(Vector2(rx, ry));
 		kiln_deliver(vp, m);
 	}
 }
 
-static void do_key(int keycode, int unicode, int pressed, int mods) {
+static void do_key(int keycode, int physical, int unicode, int pressed, int mods) {
 	Viewport *vp = kiln_view();
 	if (!vp) {
 		return;
@@ -133,8 +135,10 @@ static void do_key(int keycode, int unicode, int pressed, int mods) {
 	Ref<InputEventKey> k;
 	k.instantiate();
 	k->set_keycode((Key)keycode);
-	k->set_physical_keycode((Key)keycode);
+	k->set_physical_keycode((Key)physical);
+	k->set_key_label((Key)keycode);
 	k->set_unicode(unicode);
+	k->set_echo((mods & 8) != 0 && pressed != 0);
 	k->set_pressed(pressed != 0);
 	k->set_shift_pressed(mods & 1);
 	k->set_ctrl_pressed(mods & 2);
@@ -174,12 +178,13 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			continue;
 		}
 		p_buf.erase(0, nl + 1);
-		float x, y, w;
-		int b, c, p, kc, u, m;
-		if (sscanf(line.c_str(), "mouse %f %f %d %d %d %f", &x, &y, &b, &c, &p, &w) == 6) {
-			do_mouse(x, y, b, c, p, w);
-		} else if (sscanf(line.c_str(), "key %d %d %d %d", &kc, &u, &p, &m) == 4) {
-			do_key(kc, u, p, m);
+		float x, y, w, rx = 0, ry = 0;
+		int b, c, p, kc, u, m, ph = 0;
+		int got = 0;
+		if (sscanf(line.c_str(), "mouse %f %f %d %d %d %f %f %f", &x, &y, &b, &c, &p, &w, &rx, &ry) >= 6) {
+			do_mouse(x, y, b, c, p, w, rx, ry);
+		} else if ((got = sscanf(line.c_str(), "key %d %d %d %d %d", &kc, &u, &p, &m, &ph)) >= 4) {
+			do_key(kc, got >= 5 ? ph : kc, u, p, m);
 		} else if (line == "live 1") {
 			g_live = true;
 		} else if (line == "live 0") {

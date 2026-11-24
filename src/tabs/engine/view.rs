@@ -11,6 +11,7 @@ fn godot_key(k: egui::Key) -> Option<i64> {
     Some(match k { Escape => s(1), Tab => s(2), Backspace => s(4), Enter => s(5), Insert => s(7), Delete => s(8), Home => s(13), End => s(14), ArrowLeft => s(15), ArrowUp => s(16), ArrowRight => s(17), ArrowDown => s(18), PageUp => s(19), PageDown => s(20), Space => 32,
         F1 => s(28), F2 => s(29), F3 => s(30), F4 => s(31), F5 => s(32), F6 => s(33), F7 => s(34), F8 => s(35), F9 => s(36), F10 => s(37), F11 => s(38), F12 => s(39),
         Num0 => 48, Num1 => 49, Num2 => 50, Num3 => 51, Num4 => 52, Num5 => 53, Num6 => 54, Num7 => 55, Num8 => 56, Num9 => 57,
+        Colon => 58, Comma => 44, Backslash => 92, Slash => 47, Pipe => 124, Questionmark => 63, Exclamationmark => 33, OpenBracket => 91, CloseBracket => 93, OpenCurlyBracket => 123, CloseCurlyBracket => 125, Backtick => 96, Minus => 45, Period => 46, Plus => 43, Equals => 61, Semicolon => 59, Quote => 39,
         A => 65, B => 66, C => 67, D => 68, E => 69, F => 70, G => 71, H => 72, I => 73, J => 74, K => 75, L => 76, M => 77, N => 78, O => 79, P => 80, Q => 81, R => 82, S => 83, T => 84, U => 85, V => 86, W => 87, X => 88, Y => 89, Z => 90, _ => return None })
 }
 

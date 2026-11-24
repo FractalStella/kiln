@@ -4,6 +4,8 @@
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/rendering_device.h"
 
+#include <cstdio>
+
 Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
 	Vector<String> drivers;
 	drivers.push_back("vulkan");
@@ -22,6 +24,15 @@ DisplayServer *DisplayServerKiln::create_func(const String &p_rendering_driver, 
 
 void DisplayServerKiln::register_driver() {
 	register_create_function("kiln", create_func, get_rendering_drivers_func);
+}
+
+void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {
+	if (p_mode == kiln_mouse_mode) {
+		return;
+	}
+	kiln_mouse_mode = p_mode;
+	fprintf(stdout, "\x01KILN MOUSE %d\n", (int)p_mode);
+	fflush(stdout);
 }
 
 bool DisplayServerKiln::has_feature(DisplayServerEnums::Feature p_feature) const {

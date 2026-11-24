@@ -33,3 +33,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-24 (Home redesign):** Home wall is now searchable and filterable (chips per group), bricks bigger and grouped under readable headers; sparse and empty walls have their own states. Details in the Log. Side audit agent still running in its own worktree (engine host input changes already in godot-src; merge its branch to clear the install.sh stale-engine warning).
 
 **2026-11-24 (Library + docks + overlaps):** Library has folders/colours/icons, docks drag, text-overlap detector in the suite. To do: merge the stopped audit agent's commit 712c0c9 (branch worktree-agent-a40b1a34b12d26ad4 in .claude/worktrees; the engine-patch/kiln files in godot-src already have its host changes).
+**2026-11-24 (input audit, worktree branch):** Shell-vs-game input audit done (Plans/Dogfood.md rows 43-54, Gaps.md "Input audit"). Engine patch changed (relative motion, echo, physical key, mouse mode): rebuild godot-src and ./install.sh before using the new Kiln, otherwise key repeat and look controls fall back to the old behaviour. New tests: `tools/e2e.sh e2e_shell_`.
+

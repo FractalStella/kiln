@@ -99,6 +99,9 @@ pub fn dialog_thread<T: Send + 'static>(ctx: &egui::Context, f: impl FnOnce() ->
 }
 pub fn keyboard_owner(id: egui::Id) { if let Ok(mut v) = KEY_OWNERS.lock() { if !v.contains(&id) { v.push(id); } } }
 pub fn is_keyboard_owner(id: egui::Id) -> bool { KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)) }
+static RAW_KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+pub fn raw_key_owner(id: egui::Id) { keyboard_owner(id); if let Ok(mut v) = RAW_KEY_OWNERS.lock() { if !v.contains(&id) { v.push(id); } } }
+pub fn raw_keys_focused(ctx: &egui::Context) -> bool { ctx.memory(|m| m.focused()).is_some_and(|id| RAW_KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id))) }
 
 pub trait Tab: AsAnyMut {
     fn id(&self) -> &'static str;
@@ -120,6 +123,7 @@ pub trait Tab: AsAnyMut {
     fn ready(&self) -> bool { true }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool { false }
+    fn hidden(&mut self, _ctx: &egui::Context) {}
 }
 
 #[cfg(test)] pub struct Placeholder { pub id: &'static str, pub title: &'static str }

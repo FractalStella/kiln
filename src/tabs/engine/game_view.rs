@@ -53,11 +53,16 @@ pub struct Game {
     pub focused_once: bool,
     pub drag: bool,
     pub acc: (f32, f32),
+    pub down: Vec<i64>,
+    pub mods_sent: i32,
+    pub pane_seen: bool,
+    pub pane_vp: Option<egui::ViewportId>,
+    pub cursor_mode: u32,
 }
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0) }
+        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -86,6 +91,13 @@ impl Engine {
             egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui, acts));
             if ctx.input(|input| input.viewport().close_requested()) {
                 self.xf.x.game.popped = false;
+                self.xf.x.game.focused_once = false;
+                self.game_release_all();
+            }
+            if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+                acts.push(Act::Call("stop", Value::Null, Rk::Quiet));
+                self.playing = false;
+                self.remote = Value::Null;
             }
         });
     }
@@ -107,12 +119,16 @@ impl Engine {
                 acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
             }
             ui.separator();
-            ui.selectable_value(&mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window  Shift+Space leaves");
+            if ui.selectable_value(&mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window. Restore leaves, and so does Shift+Space while the game does not have the keyboard").clicked() {
+                self.xf.x.game.focused_once = false;
+            }
             if ui.selectable_label(self.xf.x.game.popped, "Pop out").on_hover_text("Show the game in its own window").clicked() {
                 self.xf.x.game.popped = !self.xf.x.game.popped;
+                self.xf.x.game.focused_once = false;
             }
             if self.xf.x.game.maximized && ui.button("Restore").clicked() {
                 self.xf.x.game.maximized = false;
+                self.xf.x.game.focused_once = false;
             }
             ui.label(egui::RichText::new("Esc stops the game").size(11.0).color(theme::BONE3));
         });
@@ -144,10 +160,13 @@ impl Engine {
             }
         }
         ctx.request_repaint_after(Duration::from_millis(16));
+        self.xf.x.game.pane_seen = true;
         let playing_mode: bool = self.xf.x.game.mode == 0;
         let sense: egui::Sense = if playing_mode { egui::Sense::DRAG | egui::Sense::FOCUSABLE } else { egui::Sense::click_and_drag() };
-        let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(avail.size(), sense);
-        crate::tabs::keyboard_owner(response.id);
+        let (rect, _): (Rect, egui::Response) = ui.allocate_exact_size(avail.size(), egui::Sense::hover());
+        let response: egui::Response = ui.interact(rect, game_pane_id(), sense);
+        let painter: egui::Painter = ui.painter_at(rect);
+        crate::tabs::raw_key_owner(response.id);
         painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
@@ -161,18 +180,23 @@ impl Engine {
         let k: f32 = scale / ppp;
         painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
-        if response.clicked() || response.drag_started() || (response.hovered() && ctx.input(|input| input.pointer.any_pressed())) || !self.xf.x.game.focused_once {
+        let viewport: egui::ViewportId = ctx.viewport_id();
+        if response.clicked() || response.drag_started() || (response.hovered() && ctx.input(|input| input.pointer.any_pressed())) || !self.xf.x.game.focused_once || self.xf.x.game.pane_vp != Some(viewport) {
             response.request_focus();
             self.xf.x.game.focused_once = true;
+            self.xf.x.game.pane_vp = Some(viewport);
         }
         if response.has_focus() {
             ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }));
         }
         let mode: u8 = self.xf.x.game.mode;
         if mode == 0 {
-            self.game_forward_input(&response, &to_view);
+            let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
+            let margin: (f32, f32) = (((sent.0 as f32 - frame.0 as f32) * 0.5).max(0.0), ((sent.1 as f32 - frame.1 as f32) * 0.5).max(0.0));
+            self.game_forward_input(&response, image, &to_view, margin);
             return;
         }
+        self.game_release_all();
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);
         painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { "click a part".to_string() } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
         if response.clicked() {
@@ -207,74 +231,293 @@ impl Engine {
         }
     }
 
-    fn game_forward_input(&mut self, response: &egui::Response, to_view: &dyn Fn(Pos2) -> (f32, f32)) {
+    fn game_forward_input(&mut self, response: &egui::Response, image: Rect, to_view: &dyn Fn(Pos2) -> (f32, f32), margin: (f32, f32)) {
         let ctx: egui::Context = response.ctx.clone();
+        let focused: bool = response.has_focus();
+        let window_lost: bool = ctx.input(|input| !input.focused || input.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))));
+        if !focused || window_lost {
+            self.game_release_all();
+        }
+        let cursor_mode: u32 = self.host.as_ref().map_or(0, |host| host.mouse_mode());
+        if cursor_mode != self.xf.x.game.cursor_mode {
+            self.xf.x.game.cursor_mode = cursor_mode;
+            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(match cursor_mode { 2 => egui::CursorGrab::Locked, 3 | 4 => egui::CursorGrab::Confined, _ => egui::CursorGrab::None }));
+        }
+        let captured: bool = cursor_mode == 2;
+        if matches!(cursor_mode, 1 | 2 | 4) && response.hovered() {
+            ctx.output_mut(|output| output.cursor_icon = egui::CursorIcon::None);
+        }
+        let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
+        let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = &mut self.host else { return };
+        let game: &mut Game = &mut self.xf.x.game;
+        let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
         if let Some(point) = response.hover_pos().or(response.interact_pointer_pos()) {
-            let (x, y): (f32, f32) = to_view(point);
-            let moved: bool = self.xf.x.game.last_pos.is_none_or(|last| (last.0 - x).abs() + (last.1 - y).abs() > 0.5);
-            let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
+            let (vx, vy): (f32, f32) = to_view(point);
+            let (x, y): (f32, f32) = (vx + margin.0, vy + margin.1);
+            let (rx, ry): (f32, f32) = if captured {
+                let origin: (f32, f32) = to_view(Pos2::ZERO);
+                events.iter().fold((0.0, 0.0), |acc, event| if let egui::Event::MouseMoved(delta) = event { let moved: (f32, f32) = to_view(Pos2::new(delta.x, delta.y)); (acc.0 + moved.0 - origin.0, acc.1 + moved.1 - origin.1) } else { acc })
+            } else {
+                game.last_pos.map_or((0.0, 0.0), |last| (x - last.0, y - last.1))
+            };
+            let moved: bool = game.last_pos.is_none_or(|last| (last.0 - x).abs() + (last.1 - y).abs() > 0.5) || rx != 0.0 || ry != 0.0;
             let mut sent: bool = false;
             for event in &events {
                 match event {
-                    egui::Event::PointerButton { button, pressed, .. } => {
+                    egui::Event::PointerButton { button, pressed, pos, .. } => {
                         let code: i32 = match button {
                             egui::PointerButton::Primary => 1,
                             egui::PointerButton::Secondary => 2,
                             egui::PointerButton::Middle => 3,
                             _ => 0,
                         };
-                        if code > 0 && (response.hovered() || response.dragged() || !*pressed) {
+                        let inside: bool = image.contains(*pos) || captured;
+                        if code > 0 && ((response.hovered() && inside) || response.dragged() || !*pressed) {
                             let bit: i32 = 1 << (code - 1);
                             if *pressed {
-                                self.xf.x.game.buttons |= bit;
+                                game.buttons |= bit;
                             } else {
-                                self.xf.x.game.buttons &= !bit;
+                                game.buttons &= !bit;
                             }
-                            host.mouse(x, y, self.xf.x.game.buttons, code, *pressed, 0.0);
+                            host.mouse_rel(x, y, game.buttons, code, *pressed, 0.0, rx, ry);
                             sent = true;
                         }
                     }
-                    egui::Event::MouseWheel { delta, .. } if response.hovered() => {
+                    egui::Event::MouseWheel { unit, delta, .. } if response.hovered() => {
                         let code: i32 = if delta.y > 0.0 { 4 } else if delta.y < 0.0 { 5 } else if delta.x > 0.0 { 6 } else { 7 };
-                        host.mouse(x, y, self.xf.x.game.buttons, code, true, 1.0);
-                        host.mouse(x, y, self.xf.x.game.buttons, code, false, 0.0);
+                        let ticks: f32 = wheel_ticks(*unit, if delta.y != 0.0 { delta.y } else { delta.x });
+                        host.mouse_rel(x, y, game.buttons, code, true, ticks, 0.0, 0.0);
+                        host.mouse_rel(x, y, game.buttons, code, false, 0.0, 0.0, 0.0);
                     }
                     _ => {}
                 }
             }
             if moved && !sent {
-                host.mouse(x, y, self.xf.x.game.buttons, 0, false, 0.0);
+                host.mouse_rel(x, y, game.buttons, 0, false, 0.0, rx, ry);
             }
-            self.xf.x.game.last_pos = Some((x, y));
+            game.last_pos = Some((x, y));
         }
-        if response.has_focus() {
-            let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
-            for event in &events {
-                match event {
-                    egui::Event::Key { key, pressed, modifiers, repeat, .. } if (!*repeat || *pressed) && *key != egui::Key::Escape => {
-                        if let Some(code) = super::view::godot_key_pub(*key) {
-                            let mods: i32 = (modifiers.shift as i32) | ((modifiers.ctrl as i32) << 1) | ((modifiers.alt as i32) << 2);
-                            host.key(code, 0, *pressed, mods);
-                        }
+        if !focused {
+            return;
+        }
+        let now: i32 = ctx.input(|input| (input.modifiers.shift as i32) | ((input.modifiers.ctrl as i32) << 1) | ((input.modifiers.alt as i32) << 2));
+        let newly_down: i32 = now & !game.mods_sent;
+        let newly_up: i32 = game.mods_sent & !now;
+        for (code, bit) in MODIFIER_KEYS {
+            if newly_down & bit != 0 {
+                host.key_full(code, code, 0, true, now);
+            }
+        }
+        for out in translate_keys(&events) {
+            if out.code != 0 && (out.code == pause_key || out.code == step_key) {
+                continue;
+            }
+            if out.code != 0 {
+                if out.pressed {
+                    if !game.down.contains(&out.code) {
+                        game.down.push(out.code);
                     }
-                    egui::Event::Text(text) => {
-                        for letter in text.chars() {
-                            host.key(letter as i64, letter as u32, true, 0);
-                            host.key(letter as i64, letter as u32, false, 0);
-                        }
-                    }
-                    _ => {}
+                } else {
+                    game.down.retain(|code| *code != out.code);
                 }
             }
+            host.key_full(out.code, out.phys, out.unicode, out.pressed, out.mods);
         }
+        for (code, bit) in MODIFIER_KEYS {
+            if newly_up & bit != 0 {
+                host.key_full(code, code, 0, false, now);
+            }
+        }
+        game.mods_sent = now;
         let _ = Stroke::NONE;
     }
+
+    pub(super) fn game_release_all(&mut self) {
+        let game: &mut Game = &mut self.xf.x.game;
+        let down: Vec<i64> = std::mem::take(&mut game.down);
+        let mods: i32 = std::mem::take(&mut game.mods_sent);
+        let buttons: i32 = std::mem::take(&mut game.buttons);
+        let (lx, ly): (f32, f32) = game.last_pos.unwrap_or((0.0, 0.0));
+        let Some(host) = &mut self.host else { return };
+        for code in down {
+            host.key_full(code, code, 0, false, 0);
+        }
+        for (code, bit) in MODIFIER_KEYS {
+            if mods & bit != 0 {
+                host.key_full(code, code, 0, false, 0);
+            }
+        }
+        let mut left: i32 = buttons;
+        for index in 0..3 {
+            let bit: i32 = 1 << index;
+            if buttons & bit != 0 {
+                left &= !bit;
+                host.mouse_rel(lx, ly, left, index + 1, false, 0.0, 0.0, 0.0);
+            }
+        }
+    }
+
+    pub(super) fn game_input_guard(&mut self, ctx: &egui::Context) {
+        let seen: bool = std::mem::take(&mut self.xf.x.game.pane_seen);
+        if seen && self.playing {
+            return;
+        }
+        if !seen {
+            self.xf.x.game.focused_once = false;
+        }
+        let game: &Game = &self.xf.x.game;
+        if !game.down.is_empty() || game.mods_sent != 0 || game.buttons != 0 {
+            self.game_release_all();
+        }
+        if self.xf.x.game.cursor_mode != 0 {
+            self.xf.x.game.cursor_mode = 0;
+            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(egui::CursorGrab::None));
+        }
+    }
+}
+
+pub fn game_pane_id() -> egui::Id {
+    egui::Id::new("kiln_game_pane")
+}
+
+const MODIFIER_KEYS: [(i64, i32); 3] = [(4194325, 1), (4194326, 2), (4194328, 4)];
+
+pub struct KeyOut {
+    pub code: i64,
+    pub phys: i64,
+    pub unicode: u32,
+    pub pressed: bool,
+    pub mods: i32,
+}
+
+pub fn wheel_ticks(unit: egui::MouseWheelUnit, amount: f32) -> f32 {
+    let magnitude: f32 = amount.abs();
+    match unit {
+        egui::MouseWheelUnit::Line => magnitude.max(0.05),
+        egui::MouseWheelUnit::Page => magnitude * 10.0,
+        egui::MouseWheelUnit::Point => (magnitude / 40.0).max(0.05),
+    }
+}
+
+pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
+    let mut out: Vec<KeyOut> = vec![];
+    let mut index: usize = 0;
+    while index < events.len() {
+        match &events[index] {
+            egui::Event::Key { key, physical_key, pressed, repeat, modifiers } => {
+                if *key != egui::Key::Escape {
+                    if let Some(typed) = super::view::godot_key_pub(*key) {
+                        let phys: i64 = physical_key.and_then(super::view::godot_key_pub).unwrap_or(typed);
+                        let shifted: bool = matches!(*key, egui::Key::Exclamationmark | egui::Key::Colon | egui::Key::Questionmark | egui::Key::Pipe | egui::Key::OpenCurlyBracket | egui::Key::CloseCurlyBracket | egui::Key::Plus);
+                        let code: i64 = if shifted && physical_key.is_some() { phys } else { typed };
+                        let mut unicode: u32 = 0;
+                        if *pressed {
+                            if let Some(egui::Event::Text(text)) = events.get(index + 1) {
+                                let mut chars = text.chars();
+                                if let (Some(letter), None) = (chars.next(), chars.next()) {
+                                    unicode = letter as u32;
+                                    index += 1;
+                                }
+                            }
+                        }
+                        let mods: i32 = (modifiers.shift as i32) | ((modifiers.ctrl as i32) << 1) | ((modifiers.alt as i32) << 2) | if *repeat && *pressed { 8 } else { 0 };
+                        out.push(KeyOut { code, phys, unicode, pressed: *pressed, mods });
+                    }
+                }
+            }
+            egui::Event::Text(text) => {
+                for letter in text.chars() {
+                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: true, mods: 0 });
+                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: false, mods: 0 });
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use eframe::egui::{Event, Key, Modifiers, MouseWheelUnit};
+
+    fn key_event(key: Key, pressed: bool, repeat: bool, modifiers: Modifiers) -> Event {
+        Event::Key { key, physical_key: Some(key), pressed, repeat, modifiers }
+    }
+
+    #[test]
+    fn a_typed_letter_is_one_key_press_carrying_its_character() {
+        let out: Vec<KeyOut> = translate_keys(&[key_event(Key::A, true, false, Modifiers::NONE), Event::Text("a".into())]);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].code, out[0].unicode, out[0].pressed, out[0].mods), (65, 97, true, 0));
+    }
+
+    #[test]
+    fn space_and_digits_are_never_released_by_their_text() {
+        for (key, text, code) in [(Key::Space, " ", 32), (Key::Num1, "1", 49)] {
+            let out: Vec<KeyOut> = translate_keys(&[key_event(key, true, false, Modifiers::NONE), Event::Text(text.into())]);
+            assert_eq!(out.len(), 1, "{key:?} turned into {} events", out.len());
+            assert!(out[0].pressed && out[0].code == code);
+        }
+    }
+
+    #[test]
+    fn a_shifted_letter_does_not_release_the_letter_key() {
+        let out: Vec<KeyOut> = translate_keys(&[key_event(Key::A, true, false, Modifiers::SHIFT), Event::Text("A".into())]);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].code, out[0].unicode, out[0].pressed, out[0].mods), (65, 65, true, 1));
+    }
+
+    #[test]
+    fn repeats_are_marked_as_echo() {
+        let out: Vec<KeyOut> = translate_keys(&[key_event(Key::D, true, true, Modifiers::NONE), Event::Text("d".into())]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].mods & 8, 8);
+        let first: Vec<KeyOut> = translate_keys(&[key_event(Key::D, true, false, Modifiers::NONE)]);
+        assert_eq!(first[0].mods & 8, 0);
+    }
+
+    #[test]
+    fn releases_carry_no_character_and_escape_stays_with_the_editor() {
+        let out: Vec<KeyOut> = translate_keys(&[key_event(Key::Space, false, false, Modifiers::NONE), key_event(Key::Escape, true, false, Modifiers::NONE), key_event(Key::Escape, false, false, Modifiers::NONE)]);
+        assert_eq!(out.len(), 1);
+        assert!(!out[0].pressed && out[0].unicode == 0);
+    }
+
+    #[test]
+    fn text_without_a_key_arrives_as_characters_only() {
+        let out: Vec<KeyOut> = translate_keys(&[Event::Text("é".into())]);
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().all(|k| k.code == 0 && k.unicode == 'é' as u32));
+    }
+
+    #[test]
+    fn punctuation_keys_are_keys_not_just_text() {
+        for (key, text, code) in [(Key::Comma, ",", 44), (Key::Minus, "-", 45), (Key::Period, ".", 46), (Key::Backtick, "`", 96), (Key::OpenBracket, "[", 91), (Key::Semicolon, ";", 59)] {
+            let out: Vec<KeyOut> = translate_keys(&[key_event(key, true, false, Modifiers::NONE), Event::Text(text.into())]);
+            assert_eq!(out.len(), 1, "{key:?}");
+            assert_eq!((out[0].code, out[0].unicode), (code, text.chars().next().unwrap() as u32));
+        }
+        let shifted: Vec<KeyOut> = translate_keys(&[Event::Key { key: Key::Exclamationmark, physical_key: Some(Key::Num1), pressed: true, repeat: false, modifiers: Modifiers::SHIFT }, Event::Text("!".into())]);
+        assert_eq!((shifted[0].code, shifted[0].phys, shifted[0].unicode), (49, 49, 33));
+    }
+
+    #[test]
+    fn the_physical_key_is_kept_apart_from_the_typed_one() {
+        let out: Vec<KeyOut> = translate_keys(&[Event::Key { key: Key::Z, physical_key: Some(Key::W), pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        assert_eq!((out[0].code, out[0].phys), (90, 87));
+    }
+
+    #[test]
+    fn a_touchpad_scroll_is_a_fraction_of_a_wheel_notch() {
+        assert_eq!(wheel_ticks(MouseWheelUnit::Line, -1.0), 1.0);
+        assert!(wheel_ticks(MouseWheelUnit::Point, 4.0) < 0.2);
+        assert_eq!(wheel_ticks(MouseWheelUnit::Line, 3.0), 3.0);
+    }
 
     #[test]
     fn fill_uses_the_whole_pane() {

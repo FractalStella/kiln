@@ -1354,9 +1354,30 @@ func _api_play(a):
 	playing = true
 	return _ok()
 
+func _release_pressed() -> void:
+	for c in range(32, 127) + range(4194304, 4194304 + 256):
+		if Input.is_key_pressed(c) or Input.is_physical_key_pressed(c):
+			var ev := InputEventKey.new()
+			ev.keycode = c
+			ev.physical_keycode = c
+			ev.pressed = false
+			Input.parse_input_event(ev)
+	for b in range(1, 10):
+		if Input.is_mouse_button_pressed(b):
+			var mb := InputEventMouseButton.new()
+			mb.button_index = b
+			mb.pressed = false
+			mb.position = Vector2.ZERO
+			Input.parse_input_event(mb)
+	Input.flush_buffered_events()
+	for act in InputMap.get_actions():
+		Input.action_release(act)
+
 func _api_stop(_a):
 	paused = false
 	if playing:
+		_release_pressed()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var cs: Node = current_scene
 		if cs != null:
 			if cs.get_parent() != null:

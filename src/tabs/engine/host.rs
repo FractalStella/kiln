@@ -5,7 +5,7 @@ pub const HOST_PROTO: u32 = 2;
 pub struct Frame { pub w: usize, pub h: usize, pub rgba: Vec<u8> }
 
 pub struct Host {
-    child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub proto: Arc<std::sync::atomic::AtomicU32>, pub game_quit: Arc<AtomicBool>, pub quit_events: Arc<std::sync::atomic::AtomicU32>, pub log: Arc<Mutex<Vec<String>>>,
+    child: Child, stdin: ChildStdin, waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>, pub ready: Arc<AtomicBool>, pub proto: Arc<std::sync::atomic::AtomicU32>, pub game_quit: Arc<AtomicBool>, pub quit_events: Arc<std::sync::atomic::AtomicU32>, pub mouse_mode: Arc<std::sync::atomic::AtomicU32>, pub log: Arc<Mutex<Vec<String>>>,
     shm: PathBuf, file: Option<File>, seq: u32, pub project: PathBuf, live: bool, shm2: PathBuf, file2: Option<File>, seq2: u32,
 }
 
@@ -51,7 +51,7 @@ impl Host {
         let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } let mut child = cmd.arg("--path").arg(project).arg("--script").arg(script).args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
-        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let log: Arc<Mutex<Vec<String>>> = Arc::default();
+        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let log: Arc<Mutex<Vec<String>>> = Arc::default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
         std::thread::spawn(move || {
             let mut rd = BufReader::new(out); let mut line = vec![];
@@ -60,13 +60,14 @@ impl Host {
                 let t = String::from_utf8_lossy(&line).trim_end().to_string();
                 if let Some(rest) = t.strip_prefix("\u{1}KILN ") {
                     if rest == "GAMEQUIT" { gq2.store(true, Ordering::Release); qe2.fetch_add(1, Ordering::AcqRel); } else if let Some(v) = rest.strip_prefix("READY") { p2.store(v.trim().parse().unwrap_or(1), Ordering::Release); r2.store(true, Ordering::Release); }
+                    else if let Some(v) = rest.strip_prefix("MOUSE ") { mm2.store(v.trim().parse().unwrap_or(0), Ordering::Release); }
                     else if let Some(n) = rest.strip_prefix("R ").and_then(|n| n.parse::<usize>().ok()) { let mut buf = vec![0u8; n]; if rd.read_exact(&mut buf).is_err() { break; } if let Some(tx) = w2.lock().ok().and_then(|mut q| q.pop_front()) { let _ = tx.send(String::from_utf8_lossy(&buf).into_owned()); } }
                 } else if let Ok(mut l) = l2.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); }
                 if let Some(c) = &c2 { c.request_repaint(); }
             }
         });
         let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
-        let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, game_quit, quit_events, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0 })
+        let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, game_quit, quit_events, mouse_mode, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0 })
     }
     pub fn pid(&self) -> u32 { self.child.id() }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
@@ -84,8 +85,11 @@ impl Host {
     pub fn set_dual(&mut self, on: bool) -> mpsc::Receiver<String> { self.api("dual", &format!("[{on}]")) }
     pub fn set_live(&mut self, on: bool) { if self.live != on { self.live = on; self.send(format!("live {}\n", on as i32)); } }
     fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
-    pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel}\n", pressed as i32)); }
-    pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods}\n", pressed as i32)); }
+    pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.mouse_rel(x, y, buttons, changed, pressed, wheel, 0.0, 0.0); }
+    pub fn mouse_rel(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32, rx: f32, ry: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel} {rx} {ry}\n", pressed as i32)); }
+    pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.key_full(keycode, keycode, unicode, pressed, mods); }
+    pub fn key_full(&mut self, keycode: i64, physical: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods} {physical}\n", pressed as i32)); }
+    pub fn mouse_mode(&self) -> u32 { self.mouse_mode.load(Ordering::Acquire) }
     pub fn frame(&mut self) -> Option<Frame> {
         if self.file.is_none() { self.file = File::open(&self.shm).ok(); }
         let f = self.file.as_ref()?; let seen = self.seq;
