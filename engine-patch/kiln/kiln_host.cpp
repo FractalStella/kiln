@@ -419,6 +419,9 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 			next_frame = now + 16666;
 		}
 		DisplayServer::get_singleton()->process_events();
+		if (g_game) {
+			Input::get_singleton()->flush_buffered_events();
+		}
 		if (Main::iteration()) {
 			SceneTree *quit_tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (!quit && quit_tree && !g_game) {
