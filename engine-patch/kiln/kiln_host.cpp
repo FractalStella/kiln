@@ -377,6 +377,10 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		}
 		DisplayServer::get_singleton()->process_events();
 		if (Main::iteration()) {
+			if (!quit) {
+				fprintf(stdout, "\x01KILN GAMEQUIT\n");
+				fflush(stdout);
+			}
 			break;
 		}
 		idle_ticks++;

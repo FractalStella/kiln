@@ -382,6 +382,22 @@ fn e2e_game_calling_quit_ends_the_play_session_not_the_engine() {
     let same = h.state().eng.host.as_ref().is_some_and(|x| x.pid() == pid);
     assert!(ended, "after the game called quit() Kiln still thinks it is playing");
     println!("engine process survived quit(): {same}; crash counter state: {:?}", h.state().eng.status);
-    assert!(same || h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()), "quit() in a game killed the engine and it did not come back");
+    until(&mut h, 60, "engine ready again after the game quit", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    assert_eq!(h.state().eng.crash.count, 0, "a game calling quit() was counted as an engine crash (four of them would switch the engine off)");
     click(&mut h, "Play"); until(&mut h, 40, "playing again after quit()", |h| h.state().eng.playing);
+}
+
+#[test] #[ignore]
+fn e2e_games_can_use_window_mouse_and_display_apis() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "WindowGame");
+    std::fs::write(proj.join("w.gd"), "extends Node2D\nfunc _ready():\n\tDisplayServer.window_set_title(\"My game\")\n\tget_window().title = \"My game 2\"\n\tvar s = DisplayServer.screen_get_size()\n\tvar ws = get_window().size\n\tInput.mouse_mode = Input.MOUSE_MODE_HIDDEN\n\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED\n\tInput.mouse_mode = Input.MOUSE_MODE_VISIBLE\n\tDisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)\n\tEngine.max_fps = 60\n\tDisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)\n\tDisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)\n\tget_window().size = Vector2i(800, 600)\n\tDisplayServer.window_set_min_size(Vector2i(320, 200))\n\tDisplayServer.cursor_set_shape(DisplayServer.CURSOR_POINTING_HAND)\n\tOS.set_low_processor_usage_mode(false)\n\tvar lang = OS.get_locale()\n\tDisplayServer.clipboard_set(\"x\")\n\tprint(\"KILN_WIN_OK \", s, ws, OS.get_name(), lang)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("w.gd")).unwrap();
+    let pid = h.state().eng.host.as_ref().map(|x| x.pid()).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    let ok = wait_for(&mut h, 30, |h| log_has(h, "KILN_WIN_OK"));
+    let bad: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("ERROR") || s.contains("SCRIPT ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert!(h.state().eng.host.as_ref().is_some_and(|x| x.pid() == pid), "calling window/mouse/display APIs killed the engine");
+    assert!(ok, "the game's window/mouse/display calls did not complete; errors: {bad:?}");
+    assert!(bad.is_empty(), "window/mouse/display calls printed engine errors:\n{}", bad.join("\n"));
 }
