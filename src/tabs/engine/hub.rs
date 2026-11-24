@@ -213,6 +213,7 @@ impl Engine {
         let mut open = true; let mut do_save = false; let embedded = embed.is_some(); let station = self.xf.station;
         if let Some(rx) = &hs.job { while let Ok(l) = rx.try_recv() { hs.log.push(l); } ctx.request_repaint_after(Duration::from_millis(200)); }
         let heat = self.xf.heat.clone();
+        hs.ps.g.host_ready = self.host.as_ref().is_some_and(|h| h.is_ready());
         let mut body = |ui: &mut egui::Ui| {
             ui.horizontal(|ui| { if !embedded { theme::segmented(ui, &mut hs.tab, &[(HTab::Kits, "Kits", "Install game systems into this project"), (HTab::Cast, "Cast", "Characters"), (HTab::Moments, "Moments", "CGs, scenes and replays"), (HTab::Ledger, "Ledger", "What unlocks what"), (HTab::Fire, "Fire", "Build profiles"), (HTab::Events, "Events", "Event command lists"), (HTab::Gacha, "Gacha", "Banners, pity and odds"), (HTab::Online, "Online", "Server, accounts, cloud saves"), (HTab::Text, "Text", "Translations"), (HTab::Project, "Project", "Input actions, autoloads, layer names"), (HTab::Goals, "Goals", "Achievements")]); } else { match station {
                 super::forge::Station::Systems => { let has = |id: &str| kit_state(&proj, id) == "Installed"; let mut tabs: Vec<(HTab, &str, &str)> = vec![(HTab::Project, "Project", "Input actions, autoloads, layer names"), (HTab::Kits, "Packages", "Optional packages for this project")]; if has("gacha") { tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds")); } if has("online") { tabs.push((HTab::Online, "Online", "Server, accounts, cloud saves")); } if has("i18n") { tabs.push((HTab::Text, "Translations", "Every line of text, per language")); } if has("achievements") { tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves")); } if !tabs.iter().any(|t| t.0 == hs.tab) { hs.tab = HTab::Project; } theme::segmented(ui, &mut hs.tab, &tabs); }
@@ -322,6 +323,8 @@ impl Engine {
         };
         if let Some(u) = embed { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(u, |ui| body(ui)); } else { egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui)); }
         let _ = &heat;
+        if let Some(h) = self.host.as_mut() { for (m, j) in hs.ps.g.out.drain(..) { hs.ps.g.rx = Some(h.api(m, &j)); } } else { hs.ps.g.out.clear(); }
+        if std::mem::take(&mut hs.ps.g.restart) { self.crash = Crash::default(); self.stop(); }
         if do_save { self.hub = Some(hs); self.save_hub(); hs = self.hub.take().unwrap_or_else(|| unreachable_hub()); }
         if open { self.hub = Some(hs); } else { self.hub = Some(hs); self.save_hub(); self.hub = None; }
     }

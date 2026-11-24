@@ -674,3 +674,21 @@ fn e2e_scene_ops() {
     assert!(saved.contains("type=\"Sprite2D\""), "paste did not add a Sprite2D copy:\n{saved}");
     assert_eq!(h.state().eng.scene.as_ref().map(|s| s.path.clone()).as_deref(), Some("res://scenes/saved_as.tscn"));
 }
+
+#[test] #[ignore]
+fn e2e_project_settings() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "SetGame");
+    until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    click(&mut h, "Settings");
+    if h.state().eng.hub.is_none() { h.state_mut().eng.open_hub(); }
+    { let hs = h.state_mut().eng.hub.as_mut().unwrap(); hs.tab = hub::HTab::Project; hs.ps.sub = projset::Sub::General; hs.ps.g.adv = true; }
+    until(&mut h, 30, "the engine lists its settings", |h| h.state().eng.hub.as_ref().is_some_and(|hs| hs.ps.g.rows.len() > 150 && hs.ps.g.host_loaded));
+    { let hs = h.state_mut().eng.hub.as_mut().unwrap(); assert!(hs.ps.g.rows.iter().any(|r| r.name == "physics/2d/default_gravity"), "physics settings missing from the engine list"); hs.ps.g.set_val(&proj, "application/config/name", "\"Renamed Game\""); hs.ps.g.set_val(&proj, "physics/common/physics_ticks_per_second", "120"); }
+    h.run_steps(3);
+    let t = std::fs::read_to_string(proj.join("project.godot")).unwrap();
+    assert!(t.contains("config/name=\"Renamed Game\""), "name not saved:\n{t}"); assert!(t.contains("physics_ticks_per_second=120"), "physics not saved:\n{t}");
+    assert!(has(&h, "Restart the engine"), "no restart prompt after a change; visible: {:?}", labels(&h));
+    { let hs = h.state_mut().eng.hub.as_mut().unwrap(); hs.ps.g.reset(&proj, "physics/common/physics_ticks_per_second"); }
+    assert!(!std::fs::read_to_string(proj.join("project.godot")).unwrap().contains("physics_ticks_per_second"));
+}

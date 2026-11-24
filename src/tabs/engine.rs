@@ -12,6 +12,8 @@ mod export;
 mod export_ui;
 mod pad;
 mod projset;
+mod pcfg;
+mod psettings;
 mod studio;
 mod ide_ui;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
@@ -76,7 +78,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -288,6 +290,8 @@ impl Engine {
             Act::NewVariant(base) => { if let Some(root) = self.project() { match assets::create_variant(&root, &base) { Ok(made) => { self.files_at = Instant::now() - Duration::from_secs(60); let res = res_path(&root, &made); self.open_scene(res); notify(Level::Success, "Variant created. Changes apply to the variant only."); } Err(error) => notify(Level::Error, error) } } }
             Act::TogglePolyEdit => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
             Act::ReplaceInFiles { picks, q, repl } => { let (files, lines) = refs::replace_picks(&picks, &q, &repl); for f in self.open_files.iter_mut() { if picks.iter().any(|pick| pick.0 == f.path) { if let Ok(t) = std::fs::read_to_string(&f.path) { f.text = t.clone(); f.saved = t; } } } self.files_at = Instant::now() - Duration::from_secs(60); notify(Level::Success, format!("Replaced {lines} place(s) in {files} file(s)")); }
+            Act::Restart => { self.crash = Crash::default(); self.stop(); }
+            Act::ProjectPage(sub) => { if self.hub.is_none() { self.open_hub(); } if let Some(h) = self.hub.as_mut() { h.tab = hub::HTab::Project; h.ps.sub = sub; } self.apply_workspace(docking::WORKSPACE_PROJECT); }
             Act::ClearCache => { if let Some(p) = self.project() { self.stop(); for sub in ["imported", "shader_cache"] { let _ = std::fs::remove_dir_all(p.join(".godot").join(sub)); } let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg")); self.crash = Crash::default(); notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it."); } }
             Act::EditAsset(p) => { self.open_asset(p); }
             Act::OpenFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.center = i + 1; } else if let Ok(t) = std::fs::read_to_string(&p) { let f = self.new_open_file(p, t); self.open_files.push(f); self.center = self.open_files.len(); } else { notify(Level::Warn, "That file is not text"); } }

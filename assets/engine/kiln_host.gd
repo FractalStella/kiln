@@ -1467,6 +1467,46 @@ func _api_setting_set(a):
 	var e := ProjectSettings.save()
 	return _ok() if e == OK else _err(error_string(e))
 
+func _setting_kind(h: int) -> String:
+	match h:
+		PROPERTY_HINT_RANGE: return "range"
+		PROPERTY_HINT_ENUM: return "enum"
+		PROPERTY_HINT_ENUM_SUGGESTION: return "enum_sugg"
+		PROPERTY_HINT_FLAGS: return "flags"
+		PROPERTY_HINT_FILE: return "file"
+		PROPERTY_HINT_GLOBAL_FILE: return "file"
+		PROPERTY_HINT_DIR: return "dir"
+		PROPERTY_HINT_GLOBAL_DIR: return "dir"
+		PROPERTY_HINT_MULTILINE_TEXT: return "multiline"
+		PROPERTY_HINT_COLOR_NO_ALPHA: return "color_noalpha"
+		PROPERTY_HINT_LAYERS_2D_RENDER, PROPERTY_HINT_LAYERS_2D_PHYSICS, PROPERTY_HINT_LAYERS_2D_NAVIGATION, PROPERTY_HINT_LAYERS_3D_RENDER, PROPERTY_HINT_LAYERS_3D_PHYSICS, PROPERTY_HINT_LAYERS_3D_NAVIGATION: return "layers"
+	return ""
+
+func _api_settings_list(_a):
+	var out := []
+	for p in ProjectSettings.get_property_list():
+		var n: String = p.name
+		if not (p.usage & PROPERTY_USAGE_EDITOR) or n.find("/") < 0:
+			continue
+		if n.begins_with("input/") or n.begins_with("autoload/") or n.begins_with("layer_names/") or n.begins_with("global_group/"):
+			continue
+		var cur = ProjectSettings.get_setting(n)
+		var d = ProjectSettings.property_get_revert(n)
+		var cs := var_to_str(cur)
+		var ds := var_to_str(d) if d != null else ""
+		out.append({"n": n, "t": p.type, "k": _setting_kind(p.hint), "hs": p.hint_string, "v": cs, "d": ds, "c": d != null and cs != ds})
+	return _ok({"settings": out})
+
+func _api_settings_set(a):
+	ProjectSettings.set_setting(a[0], str_to_var(a[1]))
+	var e := ProjectSettings.save()
+	return _ok() if e == OK else _err(error_string(e))
+
+func _api_settings_reset(a):
+	ProjectSettings.set_setting(a[0], null)
+	var e := ProjectSettings.save()
+	return _ok() if e == OK else _err(error_string(e))
+
 func _api_add_image(a):
 	var parent = _node(a[0])
 	var tex = load(a[1])
