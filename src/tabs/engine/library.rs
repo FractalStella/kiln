@@ -301,6 +301,7 @@ impl Engine {
                         if entry.hot {
                             painter.circle_filled(rect.right_top() + vec2(-8.0, 8.0), 3.5, theme::EMBER);
                         }
+                        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &entry.title));
                         if response.drag_started() {
                             response.dnd_set_drag_payload(entry.payload.clone());
                         }
@@ -314,6 +315,7 @@ impl Engine {
                                 match entry.class {
                                     FileClass::Scene => acts.push(Act::OpenScene(res_path(&project, path))),
                                     FileClass::Script => acts.push(Act::OpenFile(path.clone())),
+                                    _ if Engine::asset_has_editor(path) => acts.push(Act::EditAsset(path.clone())),
                                     _ => acts.push(Act::FileSel(path.clone())),
                                 }
                             }

@@ -16,7 +16,7 @@ const HEADER: egui::Color32 = egui::Color32::from_rgb(16, 12, 11);
 const RECENT_MAX: usize = 8;
 pub(crate) fn n_tabs() -> usize { crate::suite::tab_ids().len() }
 pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { make_tab_id(crate::suite::tab_ids()[i], g, rs) }
-fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
+pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     use crate::suite::built as on;
     let unbuilt = || -> Box<dyn Tab> { Box::new(Unbuilt(suite::ALL_TABS.iter().copied().find(|t| *t == id).unwrap_or("unknown"))) };
     match id {

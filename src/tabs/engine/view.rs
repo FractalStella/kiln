@@ -25,9 +25,12 @@ impl Engine {
             if center == 0 && self.xf.tabs.len() > 1 { let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default(); let mut close_tab: Option<usize> = None; let mut go: Option<String> = None; for (i, t) in self.xf.tabs.clone().iter().enumerate() { let n = t.rsplit('/').next().unwrap_or(t); if ui.selectable_label(*t == cur, n).on_hover_text(t).clicked() && *t != cur { go = Some(t.clone()); } if ui.small_button("×").on_hover_text("Close this scene").clicked() { close_tab = Some(i); } ui.add_space(4.0); } if let Some(i) = close_tab { let t = self.xf.tabs.remove(i); if t == cur { go = self.xf.tabs.last().cloned(); } } if let Some(t) = go { if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); } acts.push(Act::OpenScene(t)); } ui.separator(); }
             if ui.selectable_label(center == 0, format!("{}{}", if self.scene.as_ref().is_some_and(|s| s.is3d) { "3D" } else { "2D" }, if dirty { " •" } else { "" })).on_hover_text("The scene view").clicked() { self.center = 0; }
             for (i, f) in self.open_files.iter().enumerate() { let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); if ui.selectable_label(center == i + 1, format!("{}{}", n, if f.text != f.saved { " •" } else { "" })).clicked() { self.center = i + 1; } if ui.small_button("x").on_hover_text("Close").clicked() { close = Some(i); } }
+            let n_files: usize = self.open_files.len(); let mut close_emb: Option<usize> = None; for (k, e) in self.emb.iter().enumerate() { let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); if ui.selectable_label(center == n_files + 1 + k, format!("✎ {nm}")).on_hover_text(format!("{} is editing this file", e.module)).clicked() { self.center = n_files + 1 + k; } if ui.small_button("×").on_hover_text("Close this editor (saves first)").clicked() { close_emb = Some(k); } } if let Some(k) = close_emb { self.close_embedded(k); }
         }); });
         if let Some(i) = close { self.open_files.remove(i); self.center = 0; }
-        if self.center == 0 { if self.scene.is_none() { self.welcome(ui, acts); } else { self.draw_view(ui, acts); } } else { self.draw_file(ui, acts); }
+        let n_files = self.open_files.len();
+        if self.center > n_files + self.emb.len() { self.center = 0; }
+        if self.center == 0 { if self.scene.is_none() { self.welcome(ui, acts); } else { self.draw_view(ui, acts); } } else if self.center > n_files { self.draw_embedded(ui, self.center - n_files - 1); } else { self.draw_file(ui, acts); }
     }
 
     pub(super) fn draw_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
