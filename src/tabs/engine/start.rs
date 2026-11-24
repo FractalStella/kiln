@@ -130,6 +130,12 @@ impl Engine {
         let mut want_refresh: bool = false;
         let current: Option<PathBuf> = self.proj.clone();
         let now: u64 = forge::secs(std::time::SystemTime::now());
+        if let Some(rx) = &self.xf.x.git_rx { if let Ok(list) = rx.try_recv() { for project in list { self.xf.x.git.insert(project.path.clone(), project); } self.xf.x.git_rx = None; } else { ctx.request_repaint_after(Duration::from_millis(300)); } }
+        if self.xf.x.git_rx.is_none() && self.xf.x.git_at.elapsed() > Duration::from_secs(30) {
+            self.xf.x.git_at = Instant::now(); let paths: Vec<PathBuf> = self.projects.clone(); let (tx, rx) = mpsc::channel(); self.xf.x.git_rx = Some(rx); let c = ctx.clone();
+            std::thread::spawn(move || { let list: Vec<crate::tabs::projects::core::Project> = paths.into_iter().map(|path| { let mut project = crate::tabs::projects::core::Project { path, kind: crate::tabs::projects::core::Kind::Godot, detail: String::new(), branch: String::new(), dirty: 0, ahead: 0, behind: 0, remote: String::new(), is_git: false }; crate::tabs::projects::core::fill_git(&mut project); project }).collect(); let _ = tx.send(list); c.request_repaint(); });
+        }
+        let mut git_job: Option<(PathBuf, bool)> = None;
         let mut games: Vec<(PathBuf, u64)> = self.projects.iter().map(|path| (path.clone(), Self::modified_secs(path))).collect();
         games.sort_by(|a, b| b.1.cmp(&a.1));
         let mut chosen_template: Option<usize> = None;
@@ -177,7 +183,22 @@ impl Engine {
                         painter.text(rect.left_center() + vec2(54.0, 11.0), Align2::LEFT_CENTER, &parent, FontId::proportional(10.5), theme::BONE3);
                         let ago: String = if *modified == 0 { String::new() } else { forge::ago(now, *modified) };
                         painter.text(rect.right_center() + vec2(-14.0, -8.0), Align2::RIGHT_CENTER, if is_current { "open now".to_string() } else { ago }, FontId::proportional(11.0), if is_current { theme::EMBER_HI } else { theme::BONE3 });
-                        if response.clicked() {
+                        let mut over_button: bool = false;
+                        if let Some(git) = self.xf.x.git.get(path) {
+                            let tone: Color32 = if !git.is_git { theme::BONE3 } else if git.dirty > 0 { Color32::from_rgb(232, 180, 80) } else if git.ahead > 0 { theme::EMBER_HI } else { theme::BONE2 };
+                            let line: String = if git.is_git { format!("{} · {}", git.branch, git.status()) } else { "not a git repo".to_string() };
+                            painter.text(rect.right_center() + vec2(-14.0, 10.0), Align2::RIGHT_CENTER, &line, FontId::proportional(10.5), tone);
+                            if git.is_git && !git.remote.is_empty() {
+                                let push_rect: Rect = Rect::from_min_size(rect.right_top() + vec2(-62.0, 6.0), vec2(48.0, 20.0)); let pull_rect: Rect = Rect::from_min_size(push_rect.left_top() - vec2(54.0, 0.0), vec2(48.0, 20.0));
+                                for (r, label, is_push) in [(pull_rect, "Pull", false), (push_rect, "Push", true)] {
+                                    let resp = columns[1].interact(r, egui::Id::new(("proj_git", path, label)), egui::Sense::click()); over_button |= resp.hovered();
+                                    painter.rect_filled(r, 6.0, if resp.hovered() { theme::INK3 } else { theme::INK1 }); painter.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.5), theme::BONE);
+                                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{label} {name}")));
+                                    if resp.clicked() { git_job = Some((path.clone(), is_push)); }
+                                }
+                            }
+                        }
+                        if response.clicked() && !over_button && git_job.is_none() {
                             open_path = Some(path.clone());
                         }
                         columns[1].add_space(6.0);
@@ -185,6 +206,11 @@ impl Engine {
                 });
             });
         });
+        if let Some((path, push)) = git_job {
+            let token: String = crate::tabs::projects::net::load().token; let c = ctx.clone(); let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            notify(Level::Info, format!("{} {name}…", if push { "Pushing" } else { "Pulling" })); self.xf.x.git_at = Instant::now() - Duration::from_secs(600);
+            std::thread::spawn(move || { let r = if push { crate::tabs::projects::net::push(&path, &token) } else { crate::tabs::projects::net::pull(&path, &token) }; match r { Ok(m) => notify(Level::Success, format!("{name}: {m}")), Err(e) => notify(Level::Error, format!("{name}: {e}")) } c.request_repaint(); });
+        }
         if let Some(index) = chosen_template {
             self.xf.x.wizard.template = index;
             self.xf.x.wizard.open = true;

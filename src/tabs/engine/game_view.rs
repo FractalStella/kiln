@@ -1,7 +1,8 @@
 use super::*;
 use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
 
-pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 8] = [
+pub const FIT_PROJECT: usize = 8;
+pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
     ("Fill the pane", None, None),
     ("16:9", Some((16.0, 9.0)), None),
     ("4:3", Some((4.0, 3.0)), None),
@@ -10,6 +11,7 @@ pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 8] = [
     ("9:16 portrait", Some((9.0, 16.0)), None),
     ("1280 x 720", None, Some((1280, 720))),
     ("1920 x 1080", None, Some((1920, 1080))),
+    ("Project shape, fit the pane", None, None),
 ];
 
 pub const MODES: [(&str, &str); 5] = [
@@ -45,6 +47,7 @@ pub struct Game {
     pub frame: (usize, usize),
     pub want: (u32, u32),
     pub native: (u32, u32),
+    pub host_used: bool,
     pub native_at: Instant,
     pub want_since: Instant,
     pub blank_since: Option<Instant>,
@@ -64,7 +67,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -145,9 +148,22 @@ impl Engine {
             self.xf.x.game.native_at = Instant::now();
             if let Some(project) = self.project() { self.xf.x.game.native = native_game_size(&project); }
         }
-        let want: (u32, u32) = self.xf.x.game.native;
-        self.xf.x.game.want = want;
-        if want != self.xf.x.game.sent && want.0 > 0 {
+        let native: (u32, u32) = self.xf.x.game.native;
+        let pane_px: (f32, f32) = (avail.width() * ppp, avail.height() * ppp);
+        let mut want: (u32, u32) = if self.xf.x.game.aspect == FIT_PROJECT {
+            let (rw, rh): (f32, f32) = (native.0.max(1) as f32, native.1.max(1) as f32);
+            let wide: f32 = pane_px.0.min(pane_px.1 * rw / rh);
+            ((wide.clamp(64.0, 4096.0)) as u32, ((wide * rh / rw).clamp(64.0, 2304.0)) as u32)
+        } else { fit_size(self.xf.x.game.aspect, pane_px) };
+        if want.0 > 1920 || want.1 > 1080 {
+            let k: f32 = (1920.0 / want.0 as f32).min(1080.0 / want.1 as f32);
+            want = (((want.0 as f32 * k) as u32).max(64), ((want.1 as f32 * k) as u32).max(64));
+        }
+        if want != self.xf.x.game.want {
+            self.xf.x.game.want = want;
+            self.xf.x.game.want_since = Instant::now();
+        }
+        if want != self.xf.x.game.sent && want.0 > 0 && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.want_since.elapsed().as_millis() > 250) {
             self.xf.x.game.sent = want;
             self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
         }

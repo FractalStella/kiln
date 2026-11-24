@@ -201,12 +201,12 @@ impl Engine {
     }
 
     pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let (playing, ready) = (self.playing, self.host.as_ref().is_some_and(|h| h.is_ready()));
-        egui::Panel::top("anvil_bar").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(14, 8))).show_inside(ui, |ui| { ui.horizontal(|ui| {
-            ui.label(RichText::new("Play").size(18.0).strong().color(theme::BONE)); ui.label(RichText::new(if playing { "running: save a script and it reloads here, state kept" } else { "run the game here" }).size(12.0).color(theme::BONE3));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if playing { if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } } else if ui.add_enabled(ready, egui::Button::new(RichText::new("Play").strong())).on_hover_text("Run the main scene (F5)").clicked() { self.play(None); }
-                if let Some(t) = self.xf.pulse { if t.elapsed() < Duration::from_millis(700) { ui.label(RichText::new("reloaded").color(Color32::from_rgb(90, 190, 255)).size(12.0)); ui.ctx().request_repaint(); } } }); }); });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| { if ready { self.draw_view(ui, acts); } else { ui.centered_and_justified(|ui| { ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3)); }); } });
+        let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| {
+            if !ready { ui.centered_and_justified(|ui| { ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3)); }); }
+            else if self.playing { self.game_pane_ui(ui, acts); }
+            else { ui.centered_and_justified(|ui| { ui.label(RichText::new("The game shows here while it runs. Press Play (F5).").size(14.0).color(theme::BONE3)); }); }
+        });
     }
 
     fn forge_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

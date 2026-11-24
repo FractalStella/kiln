@@ -204,7 +204,8 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     p.h.set_size(egui::vec2(1300.0, 760.0)); p.settle(1500);
     let small = p.pane().size(); assert!(small.y < big.y - 50.0, "the pane did not follow the window size: {big:?} -> {small:?}");
     let sz = p.lines().iter().rev().find(|x| x.starts_with("SZ ")).cloned().unwrap_or_default();
-    assert_eq!(sz, "SZ 1280,720", "the game must keep the size the project asks for, whatever the pane size (native resolution, scaled by the pane): {sz:?}");
+    let dims: Vec<f32> = sz.trim_start_matches("SZ ").split(',').filter_map(|v| v.parse().ok()).collect();
+    assert!(dims.len() == 2 && (dims[0] / dims[1] - 16.0 / 9.0).abs() < 0.03 && dims[0] <= small.x + 2.0 && dims[1] <= small.y + 2.0, "the game window must keep the project's shape and fit the pane: the game says {sz:?}, the pane is {small:?}");
     let r0 = p.starts("K 82 dn"); p.tap(Key::R, Modifiers::NONE, Some("r")); assert!(p.starts("K 82 dn") > r0, "the keyboard was lost when the window was resized");
     p.tap(Key::Escape, Modifiers::NONE, None); p.settle(800);
     assert!(!p.has_label("Esc stops the game"), "Esc did not stop the game after the layout changes");

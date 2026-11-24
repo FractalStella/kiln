@@ -4,6 +4,7 @@ use eframe::egui::{vec2, Rect};
 #[derive(Default)]
 pub(super) struct BarCmds {
     pub save: bool,
+    pub switch: bool,
     pub restart: bool,
     pub layout: Option<String>,
     pub workspace: Option<usize>,
@@ -28,6 +29,10 @@ impl Engine {
             ui.menu_button("New scene", |ui| library::new_scene_menu(ui, &project, acts));
             if ui.add_enabled(has_scene && dirty, egui::Button::new("Save").shortcut_text("Ctrl+S")).clicked() {
                 cmds.save = true;
+                ui.close();
+            }
+            if ui.button("Switch project...").on_hover_text("Open, create or switch to another project").clicked() {
+                cmds.switch = true;
                 ui.close();
             }
             self.menu_scene_more(ui, acts);
