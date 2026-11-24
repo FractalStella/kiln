@@ -159,3 +159,8 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] 2026-11-24 Not done from the workflow plan (Plans/Workflow.md): export presets editor (features, resources filter, icons, version, per-platform options), debug monitors graphs, import dock presets/advanced glTF import, import defaults in Project settings, SVG preview in settings pickers, dock resize via the bottom dock edge (reported by the owner, handle test not found), hot/live station dots lost with the rail.
 - [ ] 2026-11-24 Scene ops gaps (agent): one open scene at a time so "close others" n/a; no inline sub-resource expansion; slot menu has no "New"; Delete and Ctrl+C/V shortcuts unchanged (Ctrl+X new); editing a .tres marks the scene dirty; editable children / make local untested against real packing.
 
+
+## Game in its own process (2026-11-24)
+- [ ] Remote scene tree and inspector of the running game are unavailable in process mode (only in-process play, `KILN_GAME_INPROC=1`).
+- [ ] Hot reload of a running game is unavailable in process mode; Play again to see changes.
+- [ ] Scene view lag on real low-end hardware only simulated (adaptive resolution while flying, view quality setting); needs a hand test.

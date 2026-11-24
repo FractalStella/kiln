@@ -308,17 +308,17 @@ impl Engine {
     }
 
     fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
-        ui.add_space(5.0);
-        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag());
+        ui.add_space(2.0);
+        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), egui::Sense::click_and_drag());
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
             painter.rect_filled(rect, 4.0, if dragging { theme::EMBER_DIM } else { theme::INK2 });
         }
-        let color: egui::Color32 = if dragging { theme::EMBER_HI } else if response.hovered() { theme::BONE2 } else { theme::BONE3 };
-        for column in 0..7 {
+        let color: egui::Color32 = if dragging { theme::EMBER_HI } else if response.hovered() { theme::BONE2 } else { theme::BONE3.gamma_multiply(0.45) };
+        for column in 0..5 {
             for row in 0..2 {
-                painter.circle_filled(rect.center() + vec2((column as f32 - 3.0) * 6.0, (row as f32 - 0.5) * 4.5), 1.1, color);
+                painter.circle_filled(rect.center() + vec2((column as f32 - 2.0) * 6.0, (row as f32 - 0.5) * 4.0), 1.0, color);
             }
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Move the {} panel", dock.title())));
