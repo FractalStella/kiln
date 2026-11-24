@@ -296,7 +296,7 @@ impl Rig2d {
         let (mut x0, mut x1, mut ytop) = (f32::MAX, f32::MIN, f32::MAX); for p in &v { let q = self.w2s(origin, *p); x0 = x0.min(q.x); x1 = x1.max(q.x); ytop = ytop.min(q.y); }
         let has_bones = !doc.bones.is_empty(); let bound = doc.layer(id).is_some_and(|l| l.bind.is_some()); let is_layer = doc.layer(id).is_some();
         let hidden = !self.own_visible(id); let locked = self.node_locked(id);
-        let w = 8.0 * 32.0; let at = pos2(((x0 + x1) / 2.0 - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)), (ytop - 44.0).clamp(view.min.y + 4.0, view.max.y - 40.0));
+        let w = 8.0 * 32.0; let at = pos2(((x0 + x1) / 2.0 - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)), (ytop - 44.0).clamp(view.min.y + 4.0, (view.max.y - 40.0).max(view.min.y + 4.0)));
         let mut act: Option<u8> = None;
         egui::Area::new(egui::Id::unique("rig2d_actbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
