@@ -276,7 +276,8 @@ impl Engine {
                             _ => 0,
                         };
                         let inside: bool = image.contains(*pos) || captured;
-                        if code > 0 && ((response.hovered() && inside) || response.dragged() || !*pressed) {
+                        let bit_now: i32 = if code > 0 { 1 << (code - 1) } else { 0 };
+                        if code > 0 && ((*pressed && response.hovered() && inside) || (!*pressed && game.buttons & bit_now != 0)) {
                             let bit: i32 = 1 << (code - 1);
                             if *pressed {
                                 game.buttons |= bit;

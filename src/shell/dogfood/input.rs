@@ -204,8 +204,7 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     p.h.set_size(egui::vec2(1300.0, 760.0)); p.settle(1500);
     let small = p.pane().size(); assert!(small.y < big.y - 50.0, "the pane did not follow the window size: {big:?} -> {small:?}");
     let sz = p.lines().iter().rev().find(|x| x.starts_with("SZ ")).cloned().unwrap_or_default();
-    let want = format!("SZ {:.0},{:.0}", small.x, small.y);
-    assert!((sz.trim_start_matches("SZ ").split(',').filter_map(|v| v.parse::<f32>().ok()).zip([small.x, small.y]).all(|(g, s)| (g - s).abs() <= 2.0)), "the game was not resized to the pane: the game says {sz:?}, the pane is {want}");
+    assert_eq!(sz, "SZ 1280,720", "the game must keep the size the project asks for, whatever the pane size (native resolution, scaled by the pane): {sz:?}");
     let r0 = p.starts("K 82 dn"); p.tap(Key::R, Modifiers::NONE, Some("r")); assert!(p.starts("K 82 dn") > r0, "the keyboard was lost when the window was resized");
     p.tap(Key::Escape, Modifiers::NONE, None); p.settle(800);
     assert!(!p.has_label("Esc stops the game"), "Esc did not stop the game after the layout changes");
@@ -227,7 +226,7 @@ fn e2e_shell_ctrl_s_saves_a_script_in_the_code_editor() {
     let Some(mut p) = boot_with("ctrlscode", false, Some("k.gd")) else { return };
     p.settle(3000);
     let file = p.proj.join("k.gd"); let before = std::fs::read_to_string(&file).unwrap();
-    p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").click(); p.settle(300);
+    p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus(); p.settle(300);
     p.frame(vec![Event::Text("# typed in the editor\n".into())]); p.settle(300);
     p.tap(Key::S, CTRL, None); p.settle(800);
     let after = std::fs::read_to_string(&file).unwrap();

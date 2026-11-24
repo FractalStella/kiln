@@ -368,7 +368,7 @@ impl AnimateTab {
         let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
         let mut t = (self.tl_scroll / step).floor() * step; while t <= a.length + step { let x = t2x(t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_rgb(41, 33, 31))); if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) { painter.text(pos2(x + 3.0, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{t:.2}s"), egui::FontId::monospace(10.0), Color32::from_gray(170)); } } t += step; }
         let sel_objs: HashSet<ObjId> = self.sel.objs.iter().copied().collect(); let mut key_px: Vec<(egui::Pos2, usize, KeyId)> = vec![];
-        let lane_h = crate::sfx::ui::LANE_H; let vis_rows = ((rect.height() - TOP - lane_h) / RH).ceil() as usize + 1;
+        let lane_h = crate::sfx::ui::LANE_H; let vis_rows = ((rect.height() - TOP - lane_h) / RH).floor().max(1.0) as usize;
         for (ri, (id, ch)) in rows.iter().enumerate().take(vis_rows) {
             let y = row_y(ri); let Some(o) = real.obj(*id) else { continue }; let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
             if ch.is_none() { painter.rect_filled(rr, 0.0, Color32::from_rgb(39, 31, 29)); }

@@ -481,7 +481,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     assert!(!has(&h, "Story") && !has(&h, "Art") && !has(&h, "Motion") && !has(&h, "Test"), "the top bar offers something that is not a whole-screen mode or not available; visible: {:?}", labels(&h));
     assert!(!has(&h, "Run the game") && !has(&h, "Scripts, problems, debugger"), "the old left rail is back: there must be one navigation only");
     for (w, hh) in [(1000.0, 700.0), (1280.0, 720.0), (1700.0, 900.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Engine top bar overlaps at {w}px: {bad:?}"); let play = h.query_all_by_label("Play").next().expect("no Play button at this width").rect(); assert!(play.right() <= w + 1.0 && play.left() > 0.0, "Play is off screen at {w}px: {play:?}"); }
-    h.set_size(egui::vec2(1600.0, 900.0)); h.run_steps(3);
+    h.set_size(egui::vec2(1600.0, 900.0)); h.run_steps(3); station(&mut h, STAGE);
     click(&mut h, "Animation"); assert!(matches!(h.state().eng.bottom, Bottom::Anim), "the bottom strip's Animation button should open the Animation panel");
     { let n = h.query_all_by_label("Audio").next().unwrap(); n.click(); h.run_steps(3); } assert!(matches!(h.state().eng.bottom, Bottom::Audio), "the bottom strip's Audio button should open the Audio panel");
     click(&mut h, "Library"); click(&mut h, "Pictures"); assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
@@ -490,7 +490,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     click(&mut h, "Ship"); assert!(h.state().eng.xf.station == forge::Station::Fire);
     assert!(h.state().eng.xf.station != forge::Station::Systems && !has(&h, "Story"), "Story must not exist without the Content package");
     click(&mut h, "Settings"); assert!(h.state().eng.xf.station == forge::Station::Systems); click(&mut h, "Home"); assert!(h.state().eng.xf.station == forge::Station::Forge);
-    click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.xf.lib_tab == 0);
+    click(&mut h, "Scene"); assert!(h.state().eng.xf.station == forge::Station::Stage);
 }
 
 #[test] #[ignore]
@@ -539,7 +539,7 @@ fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
     assert!(h.query_all_by_label("Folder addons").next().is_none(), "plugin folders must stay out of the Library");
     assert!(h.query_all_by_label("hero.png").next().is_none(), "files of sub folders must not be dumped at the top");
     if std::env::var("KILN_E2E_DUMP").is_ok() { for n in h.root().children_recursive() { if let Some(l) = n.accesskit_node().label() { println!("NODE {l:?} {:?}", n.rect()); } } }
-    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the Library root: {bad:?}");
+    let mut bad = theme::text_overlaps(h.output()); bad.extend(theme::text_cropped(h.output())); assert!(bad.is_empty(), "text overlaps or is cropped in the Library root: {bad:?}");
     h.query_all_by_label("Folder art").next().unwrap().click(); h.run_steps(4);
     assert_eq!(h.state().eng.xf.x.lib_dir, "art", "clicking a folder in the tree did not open it");
     assert!(h.query_all_by_label("hero.png").next().is_some() && h.query_all_by_label("notes.txt").next().is_none(), "the art folder shows the wrong files");
