@@ -626,7 +626,6 @@ fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
 }
 
 #[test] #[ignore]
-<<<<<<< ours
 fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "RunDebug"); station(&mut h, STAGE);
@@ -653,7 +652,9 @@ fn e2e_editor_prefs_class_reference_search() {
     assert!(doc["props"].as_array().unwrap().iter().any(|p| p["n"] == "position"));
     assert!(doc["methods"].as_array().unwrap().iter().any(|m| m["n"] == "rotate"));
     assert!(doc["signals"].as_array().is_some() && !doc["children"].as_array().unwrap().is_empty());
-=======
+}
+
+#[test] #[ignore]
 fn e2e_scene_ops() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "OpsGame");
@@ -672,5 +673,4 @@ fn e2e_scene_ops() {
     assert!(saved.contains("name=\"Thing\" type=\"Node2D\""), "change type did not stick:\n{saved}");
     assert!(saved.contains("type=\"Sprite2D\""), "paste did not add a Sprite2D copy:\n{saved}");
     assert_eq!(h.state().eng.scene.as_ref().map(|s| s.path.clone()).as_deref(), Some("res://scenes/saved_as.tscn"));
->>>>>>> 7ddb78d (Engine: scene and resource workflow (save as, recent, quick open, node clipboard, change type, branch, merge, editable children, unique names, resource slots, layout presets))
 }
