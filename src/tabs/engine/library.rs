@@ -166,6 +166,9 @@ impl Engine {
             if *is_dir {
                 continue;
             }
+            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") {
+                continue;
+            }
             let class: FileClass = file_class(path);
             let wanted: bool = match chip {
                 1 => class == FileClass::Scene,
