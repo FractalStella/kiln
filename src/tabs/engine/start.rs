@@ -46,6 +46,7 @@ impl Engine {
     fn template_card(ui: &mut egui::Ui, index: usize) -> bool {
         let template: &newgame::Template = &TEMPLATES[index];
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 66.0), egui::Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, template.title));
         let painter: egui::Painter = ui.painter().clone();
         painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
         painter.rect_stroke(rect, 10.0, Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }), StrokeKind::Inside);

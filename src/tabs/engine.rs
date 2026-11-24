@@ -95,12 +95,14 @@ fn bin_path() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" })).filter(|p| p.is_file())
 }
 
+#[cfg(test)] mod e2e;
+
 pub fn new() -> Box<dyn Tab> { Box::new(make()) }
 
 fn make() -> Engine {
     #[cfg(test)] let shot = crate::dev_env("KILN_ENGINE_SHOT").ok().map(PathBuf::from);
     #[cfg(not(test))] let shot: Option<PathBuf> = None;
-    let projects = super::projects::godot_projects(); let now = Instant::now();
+    #[cfg(test)] let projects: Vec<PathBuf> = vec![]; #[cfg(not(test))] let projects = super::projects::godot_projects(); let now = Instant::now();
     let booting = shot.is_some(); let projects = if let Some(p) = &shot { vec![p.clone()] } else { projects };
     Engine { crash: Crash::default(), fcol: Default::default(), xf: Xf::default(), bin: bin_path(), proj: projects.first().cloned(), projects, host: None, starting: None, status: String::new(), tex: None, frame_size: (0, 0), want: (1280, 720), want_since: now, sent_size: (0, 0), fps: (now, 0, 0),
         pending: vec![], scene: None, sel: String::new(), props: vec![], props_for: (String::new(), vec![]), props_cls: String::new(), sub: vec![], info: Value::Null, info_inflight: false, need_refresh: false, groups: Value::Null,
@@ -144,7 +146,7 @@ impl Engine {
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.tex = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }

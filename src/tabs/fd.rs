@@ -20,8 +20,9 @@ pub fn save(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, write: im
     #[allow(unreachable_code)]
     std::thread::spawn(move || { if let Some(p) = in_game(dialog()).save_file() { match write(&p) { Ok(m) => notify(Level::Success, m), Err(e) => notify(Level::Error, e) } } repaint(); });
 }
+#[cfg(test)] pub static TEST_OUT: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn save_into(dialog: impl FnOnce() -> rfd::FileDialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
-    #[cfg(test)] { let _ = (dialog, write); return; }
+    #[cfg(test)] { let _ = dialog; if let Some(d) = TEST_OUT.lock().ok().and_then(|g| g.clone()) { match write(&d) { Ok(m) => notify(Level::Success, m), Err(e) => notify(Level::Error, e) } } return; }
     #[allow(unreachable_code)]
     std::thread::spawn(move || { if let Some(p) = in_game(dialog()).pick_folder() { match write(&p) { Ok(m) => notify(Level::Success, m), Err(e) => notify(Level::Error, e) } } repaint(); });
 }

@@ -146,3 +146,5 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [x] 2026-11-23 R2 core: windowless Godot host, frames in Kiln, input, play
 - [x] 2026-11-23 R3 core: scene tree, inspector, viewports + move gizmo, files, scripts, output, animation, debugger, settings
 - [ ] Level (2026-11-23): Room join (`carve_room`) untested in the GUI; `room_in` goes stale when a room is moved/scaled; Poly shape "Room" still single-sided; Quake-tutorial lesson has no dedicated screenshots/videos yet.
+- [ ] 2026-11-24 ClunkAudit (Plans/ClunkAudit.md): engine/Kiln version lock, visible failure toasts, command latency (one call = one frame), async frame readback, idle redraw flag, constant 16 ms repaint, request ids in the host protocol; hand-test pass still not done. Game pane out-of-date hint added but not seen by hand.
+- [ ] 2026-11-24 Redesign (Plans/Redesign.md): not started by owner request. Rename edition flags/docs (Kiln = no engine, Kiln Studio = with engine). Dogfood game (Plans/Dogfood.md) not started: needs ydotool.

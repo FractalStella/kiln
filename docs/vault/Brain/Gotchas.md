@@ -26,3 +26,5 @@ Shell
 - `headless --import` aborted once with a core dump, then exited 0 on every retry; `host::import_project` now accepts a failed exit when the class cache exists.
 - tools/kit_test.sh waited a fixed 6 and 8 seconds; on slower machines the online test reported FAILED while every check passed. It now polls up to 60 s for the DONE line.
 - egui 0.37 tests: drive frames with `ctx.run_ui(RawInput, |ui| ...)`; modifiers only change through `Event::ModifiersChanged`, not through the modifiers inside `Event::Key`.
+
+- Stale engine binary (2026-11-24): godot-src keeps its own copy of `platform/linuxbsd/kiln/*`. After pulling engine-patch changes, `cp engine-patch/kiln/* godot-src/platform/linuxbsd/kiln/`, then `~/Projects/base/godot-venv/bin/scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j12` (incremental 13 s) BEFORE `./install.sh`. Symptom of a stale binary: Game pane stuck on "Starting the game" (no `<shm>.game` file). No version check exists yet (ClunkAudit P0-1).

@@ -353,7 +353,7 @@ pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response { let t
 
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), Color32::WHITE); let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click()); let p = ui.painter(); let on = ui.is_enabled();
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click()); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text)); let p = ui.painter(); let on = ui.is_enabled();
     let fill = if !on { a(ACTION_FILL, 90) } else if resp.is_pointer_button_down_on() { EMBER_DIM } else if resp.hovered() { EMBER } else { ACTION_FILL };
     p.rect_filled(rect, 6.0, fill); p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(EMBER_HI, 120)));
     if !glyph_id.is_empty() { glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), Color32::WHITE); }
@@ -371,7 +371,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
     let mut x = rect.min.x + 2.0; let mut changed = false;
     for (i, (v, t, tip)) in items.iter().enumerate() {
         let r = Rect::from_min_size(pos2(x, rect.min.y + 2.0), vec2(ws[i], 24.0)); x += ws[i];
-        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click()); let on = *value == *v;
+        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click()); let on = *value == *v; resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
         if on { p.rect_filled(r, 5.0, INK3); p.rect_stroke(r, 5.0, Stroke::new(1.0, a(EMBER, 120)), StrokeKind::Inside); } else if resp.hovered() { p.rect_filled(r, 5.0, INK2); }
         p.text(r.center(), egui::Align2::CENTER_CENTER, *t, font.clone(), if on { BONE } else if resp.hovered() { Color32::WHITE } else { BONE2 });
         let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };

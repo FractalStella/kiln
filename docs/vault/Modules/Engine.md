@@ -61,3 +61,4 @@ Host: `snap`, `xbegin([paths])`, `xdrag(mode,...)` (absolute from the drag start
 - `assets.rs`: import parameter tables and the Import card (edits the `.import` file with `ini_set`, then Reimport), `create_variant` (inherited scene text), `copy_into_project` for OS file drops.
 - `profiler.rs`: `Prof` ring buffer, charts, watch expressions (`play_eval` through the host's Expression class). Host: `_api_open` instantiates inherited scenes with GEN_EDIT_STATE_MAIN_INHERITED, `props` returns `rp` (resource path), `tree` returns `f` (scene file of instanced parts), `stats` has process/physics time, orphans, video memory.
 - Gotcha: attach the compiled `.gd`, open the `.kn`; never list generated `.gd` files.
+- Game pane (2026-11-24): `game.blank_since` times the wait for the first `.game` frame; after 8 s it shows an out-of-date-engine/failed-scene hint. Needs an engine built from the current `engine-patch/kiln` (see [[Gotchas]]).

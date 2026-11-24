@@ -45,6 +45,7 @@ pub struct Game {
     pub frame: (usize, usize),
     pub want: (u32, u32),
     pub want_since: Instant,
+    pub blank_since: Option<Instant>,
     pub sent: (u32, u32),
     pub dual_sent: bool,
     pub buttons: i32,
@@ -55,7 +56,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, drag: false, acc: (0.0, 0.0) }
+        Game { dock: true, popped: false, maximized: false, aspect: 0, mode: 0, tex: None, frame: (0, 0), want: (0, 0), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, drag: false, acc: (0.0, 0.0) }
     }
 }
 
@@ -130,6 +131,7 @@ impl Engine {
             if let Some(frame) = host.frame_game() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
+                self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {
                     Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
                     None => self.xf.x.game.tex = Some(ctx.load_texture("engine_game", image, egui::TextureOptions::LINEAR)),
@@ -140,7 +142,9 @@ impl Engine {
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
         let Some(texture) = self.xf.x.game.tex.clone() else {
-            painter.text(response.rect.center(), egui::Align2::CENTER_CENTER, "Starting the game...", egui::FontId::proportional(14.0), theme::BONE3);
+            let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
+            let text: &str = if waited.as_secs() >= 8 { "No picture from the game yet.\nIf this stays, the engine program is out of date (run ./install.sh) or the scene failed: see Output." } else { "Starting the game..." };
+            painter.text(response.rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(14.0), theme::BONE3);
             return;
         };
         let (frame_w, frame_h): (f32, f32) = (self.xf.x.game.frame.0 as f32 / ppp, self.xf.x.game.frame.1 as f32 / ppp);

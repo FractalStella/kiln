@@ -1,0 +1,162 @@
+use super::*;
+use crate::tabs::{dialogue::{addon, model::*}, particles};
+use eframe::wgpu;
+use std::{collections::HashMap, path::{Path, PathBuf}, sync::Arc};
+
+type E = Vec<(String, Vec<u8>)>;
+const BLACK: [u8; 3] = [0, 0, 0]; const NAVY: [u8; 3] = [29, 43, 83]; const PLUM: [u8; 3] = [126, 37, 83]; const BROWN: [u8; 3] = [171, 82, 54];
+const DGREY: [u8; 3] = [95, 87, 79]; const LGREY: [u8; 3] = [194, 195, 199]; const CREAM: [u8; 3] = [255, 241, 232]; const RED: [u8; 3] = [255, 0, 77];
+const ORANGE: [u8; 3] = [255, 163, 0]; const YELLOW: [u8; 3] = [255, 236, 39]; const PEACH: [u8; 3] = [255, 204, 170]; const GREEN: [u8; 3] = [0, 135, 81];
+const BLUE: [u8; 3] = [41, 173, 255]; const VIOLET: [u8; 3] = [131, 118, 156];
+
+struct Img { w: u32, h: u32, px: Vec<u8> }
+impl Img {
+    fn new(w: u32, h: u32) -> Img { Img { w, h, px: vec![0; (w * h * 4) as usize] } }
+    fn set(&mut self, x: i32, y: i32, c: [u8; 3]) { if x >= 0 && y >= 0 && (x as u32) < self.w && (y as u32) < self.h { let i = ((y as u32 * self.w + x as u32) * 4) as usize; self.px[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]); } }
+    fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8; 3]) { for y in y0..=y1 { for x in x0..=x1 { self.set(x, y, c); } } }
+    fn circle(&mut self, cx: i32, cy: i32, r: i32, c: [u8; 3]) { for y in -r..=r { for x in -r..=r { if x * x + y * y <= r * r { self.set(cx + x, cy + y, c); } } } }
+    fn paste(&mut self, o: &Img, ox: u32) { for y in 0..o.h { for x in 0..o.w { let (s, d) = (((y * o.w + x) * 4) as usize, ((y * self.w + x + ox) * 4) as usize); self.px[d..d + 4].copy_from_slice(&o.px[s..s + 4]); } } }
+    fn png(&self) -> Vec<u8> { crate::project::png(self.w, self.h, &self.px, image::ExtendedColorType::Rgba8).unwrap() }
+}
+
+fn keeper(f: u32) -> Img {
+    let mut i = Img::new(32, 32);
+    i.rect(11, 5, 20, 7, BROWN); i.rect(12, 8, 19, 13, PEACH); i.set(14, 10, BLACK); i.set(17, 10, BLACK); i.rect(15, 12, 16, 12, BROWN);
+    i.rect(10, 14, 21, 22, ORANGE); i.rect(10, 19, 21, 19, DGREY); i.rect(15, 19, 16, 19, YELLOW); i.rect(8, 15, 9, 20, PEACH); i.rect(22, 15, 23, 20, PEACH);
+    if f == 0 { i.rect(12, 23, 14, 27, NAVY); i.rect(17, 23, 19, 27, NAVY); i.rect(12, 28, 14, 29, BROWN); i.rect(17, 28, 19, 29, BROWN); }
+    else { i.rect(12, 23, 14, 25, NAVY); i.rect(12, 26, 14, 27, BROWN); i.rect(17, 23, 19, 28, NAVY); i.rect(17, 29, 19, 30, BROWN); }
+    i
+}
+fn ember(f: u32) -> Img { let mut i = Img::new(32, 32); let r = 7 + f as i32; i.circle(16, 16, r, RED); i.circle(16, 16, r - 2, ORANGE); i.circle(16, 16, r - 4, YELLOW); i.circle(16, 16, 2, CREAM); i }
+fn slag(f: u32) -> Img {
+    let mut i = Img::new(32, 32); let d = f as i32;
+    i.rect(7, 14 + d, 24, 26, DGREY); i.rect(9, 12 + d, 22, 14 + d, DGREY); i.rect(7, 26, 24, 27, BLACK); i.rect(11, 17, 13, 19, RED); i.rect(18, 17, 20, 19, RED); i.rect(12, 23, 19, 23, BLACK);
+    i
+}
+fn smith() -> Img {
+    let mut i = Img::new(32, 32);
+    i.rect(11, 5, 20, 8, LGREY); i.rect(12, 9, 19, 14, PEACH); i.set(14, 11, BLACK); i.set(17, 11, BLACK); i.rect(12, 14, 19, 18, LGREY);
+    i.rect(10, 19, 21, 27, RED); i.rect(8, 19, 9, 24, PEACH); i.rect(22, 19, 23, 24, PEACH); i.rect(12, 28, 14, 30, BROWN); i.rect(17, 28, 19, 30, BROWN);
+    i
+}
+fn tiles() -> Img {
+    let mut t = Img::new(128, 32); let mut s = 7u32;
+    let mut rnd = move || { s = s.wrapping_mul(1664525).wrapping_add(1013904223); (s >> 24) as i32 };
+    for k in 0..2u32 { let mut a = Img::new(32, 32); a.rect(0, 0, 31, 31, if k == 0 { [52, 40, 36] } else { [60, 46, 40] }); for _ in 0..40 { let (x, y) = (rnd() % 32, rnd() % 32); a.set(x, y, if k == 0 { [70, 54, 46] } else { [44, 34, 30] }); } t.paste(&a, k * 32); }
+    let mut w = Img::new(32, 32); w.rect(0, 0, 31, 31, DGREY); for y in [0, 10, 21, 31] { w.rect(0, y, 31, y, [60, 54, 50]); } for (x, y0, y1) in [(15, 0, 10), (6, 10, 21), (24, 10, 21), (15, 21, 31)] { w.rect(x, y0, x, y1, [60, 54, 50]); } t.paste(&w, 64);
+    let mut f = Img::new(32, 32); f.rect(0, 0, 31, 31, [60, 20, 20]); f.rect(4, 6, 27, 31, BLACK); f.rect(7, 10, 24, 31, RED); f.rect(10, 15, 21, 31, ORANGE); f.rect(13, 21, 18, 31, YELLOW); t.paste(&f, 96);
+    t
+}
+
+fn wav(s: &[f32]) -> Vec<u8> {
+    let mut o = Vec::new(); let n = (s.len() * 2) as u32;
+    o.extend(b"RIFF"); o.extend((36 + n).to_le_bytes()); o.extend(b"WAVEfmt "); o.extend(16u32.to_le_bytes()); o.extend(1u16.to_le_bytes()); o.extend(1u16.to_le_bytes());
+    o.extend(44100u32.to_le_bytes()); o.extend(88200u32.to_le_bytes()); o.extend(2u16.to_le_bytes()); o.extend(16u16.to_le_bytes()); o.extend(b"data"); o.extend(n.to_le_bytes());
+    for v in s { o.extend(((v.clamp(-1.0, 1.0) * 30000.0) as i16).to_le_bytes()); } o
+}
+fn synth(secs: f32, f: impl Fn(f32) -> f32) -> Vec<f32> { (0..(44100.0 * secs) as usize).map(|i| f(i as f32 / 44100.0)).collect() }
+fn sounds() -> Vec<(&'static str, &'static str, u8, Vec<f32>)> {
+    let tau = std::f32::consts::TAU; let mut s = 1u32;
+    let mut noise = move || { s = s.wrapping_mul(1664525).wrapping_add(1013904223); ((s >> 16) as f32 / 32768.0) - 1.0 };
+    let pickup = synth(0.28, |t| { let f = 600.0 + 800.0 * (t / 0.28); (t * f * tau).sin() * (1.0 - t / 0.28).powf(1.5) * 0.6 });
+    let hit: Vec<f32> = (0..(44100.0 * 0.35) as usize).map(|i| { let t = i as f32 / 44100.0; ((t * 70.0 * tau).sin() * 0.6 + noise() * 0.5) * (-t * 14.0).exp() }).collect();
+    let win = synth(1.0, |t| { let n = [523.0, 659.0, 784.0, 1046.0][((t / 0.22) as usize).min(3)]; (t * n * tau).sin() * (1.0 - t).max(0.0) * 0.5 });
+    let step: Vec<f32> = (0..(44100.0 * 0.07) as usize).map(|i| { let t = i as f32 / 44100.0; noise() * 0.35 * (-t * 60.0).exp() }).collect();
+    vec![("Ember pickup", "magic,pickup", 6, pickup), ("Slag hit", "impact,hurt", 1, hit), ("Furnace win jingle", "magic,win", 6, win), ("Step", "footstep", 0, step)]
+}
+
+struct Rig { app: Shell, rs: egui_wgpu::RenderState, ctx: egui::Context }
+pub(crate) fn headless_rs() -> (crate::gpu::Gpu, egui_wgpu::RenderState) {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
+    let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
+    let format = wgpu::TextureFormat::Bgra8Unorm;
+    let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+    (crate::gpu::Gpu { device, queue }, rs)
+}
+fn rig() -> Rig {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
+    let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
+    let format = wgpu::TextureFormat::Bgra8Unorm;
+    let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+    let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone());
+    let app = Shell::new(&cc, None, None, None, None, None);
+    Rig { app, rs, ctx }
+}
+impl Rig {
+    fn idx(&mut self, id: &str) -> usize {
+        let i = self.app.tabs.iter().position(|t| t.id() == id).unwrap_or_else(|| panic!("no tab {id}"));
+        if self.app.tabs[i].placeholder() { let g = self.app.gpu.clone(); self.app.tabs[i] = make_tab(i, &g, &self.rs); } i
+    }
+    fn load(&mut self, id: &str, e: &E) { let i = self.idx(id); let g = self.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; let m: HashMap<String, Vec<u8>> = e.iter().cloned().collect(); self.app.tabs[i].load_entries(&m, &mut cx); }
+    fn save(&mut self, id: &str) -> E { let i = self.idx(id); let g = self.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; self.app.tabs[i].save_entries(&mut cx) }
+    fn frames(&mut self, id: &str, n: usize) {
+        let i = self.idx(id); let g = self.app.gpu.clone();
+        for f in 0..n {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))), time: Some(f as f64 * 0.033), ..Default::default() };
+            let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; let tab = &mut self.app.tabs[i];
+            let _ = self.ctx.run_ui(input, |ui| { tab.ui(ui, &mut cx); });
+        }
+    }
+    fn export(&mut self, id: &str, cmd: &str, dir: &Path) { std::fs::create_dir_all(dir).unwrap(); *tabs::fd::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf()); let i = self.idx(id); self.app.tabs[i].run_command(cmd); self.frames(id, 4); *tabs::fd::TEST_OUT.lock().unwrap() = None; }
+}
+fn ext(module: &str) -> &'static str { suite::module(module).map_or("kdoc", |m| m.ext) }
+fn doc(root: &Path, module: &str, name: &str, mut e: E) -> PathBuf {
+    let dir = root.join("kiln"); std::fs::create_dir_all(&dir).unwrap(); e.insert(0, ("manifest.json".into(), project::manifest()));
+    let p = dir.join(format!("{name}.{}", ext(module))); project::write_zip(&p, &e).unwrap(); p
+}
+fn put(root: &Path, rel: &str, b: &[u8]) { let p = root.join(rel); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, b).unwrap(); }
+
+fn pixel_doc(frames: &[Img], ms: u32) -> E {
+    let pal: Vec<[u8; 4]> = [BLACK, NAVY, PLUM, GREEN, BROWN, DGREY, LGREY, CREAM, RED, ORANGE, YELLOW, [0, 228, 54], BLUE, VIOLET, [255, 119, 168], PEACH].iter().map(|c| [c[0], c[1], c[2], 255]).collect();
+    let mut e: E = vec![("pixel.json".into(), serde_json::to_vec(&serde_json::json!({"w": 32, "h": 32, "layers": [["Layer 1", true]], "ms": vec![ms; frames.len()], "palette": pal})).unwrap())];
+    for (f, i) in frames.iter().enumerate() { e.push((format!("c/{f}_0.png"), i.png())); } e
+}
+
+#[test] #[ignore]
+fn dogfood_keeper() {
+    let Ok(root) = std::env::var("KILN_DOGFOOD") else { return }; let root = PathBuf::from(root); let mut r = rig();
+    let mut report: Vec<String> = vec![];
+
+    for (name, frames, ms) in [("keeper", vec![keeper(0), keeper(1)], 150u32), ("ember", vec![ember(0), ember(1)], 200), ("slag", vec![slag(0), slag(1)], 300), ("smith", vec![smith()], 100)] {
+        r.load("pixel", &pixel_doc(&frames, ms)); r.frames("pixel", 2); let saved = r.save("pixel");
+        report.push(format!("pixel {name}: saved {} entries", saved.len()));
+        doc(&root, "pixel", name, saved);
+        for (f, i) in frames.iter().enumerate() { put(&root, &format!("assets/sprites/{name}_{f}.png"), &i.png()); }
+    }
+
+    let t = tiles(); let mut cells = vec![0i32; 20 * 11];
+    for y in 0..11 { for x in 0..20 { cells[y * 20 + x] = if y == 0 || y == 10 || x == 0 || x == 19 { 2 } else { ((x + y) % 2) as i32 }; } }
+    for (x, y) in [(5, 3), (5, 4), (13, 6), (14, 6), (13, 7)] { cells[y * 20 + x] = 2; } cells[9] = 3; cells[10] = 3;
+    let pal: Vec<[u8; 4]> = vec![[255, 163, 0, 255]];
+    let map = serde_json::json!({"w": 20, "h": 11, "sets": [{"name": "Forge", "w": 128, "h": 32, "tile": 32, "spacing": 0, "solid": [2, 3], "template": 0}], "layers": [{"name": "Ground", "visible": true, "opacity": 1.0, "cells": cells}], "palette": pal});
+    r.load("tiles", &vec![("map.json".into(), serde_json::to_vec(&map).unwrap()), ("set/0.png".into(), t.png())]); r.frames("tiles", 2);
+    doc(&root, "tiles", "forge_room", r.save("tiles")); r.export("tiles", "godot", &root.join("assets/tiles"));
+
+    let snds = sounds(); let list: Vec<serde_json::Value> = snds.iter().enumerate().map(|(i, (n, tags, cat, s))| serde_json::json!({"id": i + 1, "name": n, "ext": "wav", "tags": tags.split(',').collect::<Vec<_>>(), "cat": cat, "rating": 4, "notes": "", "trim": [0.0, 0.0], "gain_db": 0.0, "fade": [0.0, 0.0], "normalise": false, "len": s.len() as f32 / 44100.0})).collect();
+    let mut fe: E = vec![("sounds.json".into(), serde_json::to_vec(&serde_json::json!({"sounds": list, "next": snds.len() + 1})).unwrap())];
+    for (i, (n, _, _, s)) in snds.iter().enumerate() { fe.push((format!("s/{}.wav", i + 1), wav(s))); put(&root, &format!("assets/audio/{}.wav", n.to_lowercase().replace(' ', "_")), &wav(s)); }
+    r.load("foley", &fe); r.frames("foley", 2); let fs = r.save("foley"); report.push(format!("foley: saved {} entries (expected {})", fs.len(), 1 + snds.len())); doc(&root, "foley", "keeper_sounds", fs);
+
+    let mut fx = serde_json::to_value(particles::sample_effect()).unwrap(); fx["name"] = "FurnaceFire".into();
+    r.load("particles", &vec![("effect.json".into(), serde_json::to_vec(&fx).unwrap())]); r.frames("particles", 2);
+    doc(&root, "particles", "furnace_fire", r.save("particles")); r.export("particles", "godot", &root.join("assets/fx"));
+
+    let mut d = Dialogue::default(); let sm = Character::new("Smith", "#e8400c"); let sid = sm.id.clone(); d.characters.push(sm);
+    let mut g = Graph::new("smith_intro");
+    let mk = |t: &str, s: &str, x: f32| { let mut n = Node::new(Ty::Line, x, 60.0); n.speaker = s.into(); n.text = t.into(); n };
+    let mut l1 = mk("Welcome, keeper. Five embers escaped the furnace.", &sid, 260.0);
+    let mut l2 = mk("Gather them before the slag does, then feed them back to the fire.", &sid, 480.0);
+    let mut ch = Node::new(Ty::Choice, 700.0, 60.0); let end = Node::new(Ty::End, 920.0, 60.0);
+    let mut l3 = mk("Cold waste that woke up angry. Do not let it touch you.", &sid, 700.0); l3.y = 220.0;
+    l3.next = ch.id.clone(); ch.options = vec![Opt { text: "I will.".into(), cond: String::new(), next: end.id.clone() }, Opt { text: "What is slag?".into(), cond: String::new(), next: l3.id.clone() }];
+    l1.next = l2.id.clone(); l2.next = ch.id.clone(); let start = g.start.clone(); if let Some(s) = g.node_mut(&start) { s.next = l1.id.clone(); }
+    g.nodes.extend([l1, l2, ch, l3, end]); let gid = g.id.clone(); d.graphs.push(g);
+    let meta = serde_json::json!({"dialogue": d, "images": [], "next_img": 0, "gid": gid, "charid": sid});
+    r.load("dialogue", &vec![("doc.json".into(), serde_json::to_vec(&meta).unwrap())]); r.frames("dialogue", 2);
+    let ds = r.save("dialogue"); report.push(format!("dialogue: saved {} entries", ds.len())); doc(&root, "story", "smith_intro", ds);
+    let files = addon::build_files(&d, "kiln_keeper", &|_| None); report.push(format!("dialogue addon: {} files", files.len())); addon::write_dir(&root, &files).unwrap();
+
+    std::fs::write(root.join("kiln/dogfood_report.txt"), report.join("\n")).unwrap(); println!("{}", report.join("\n"));
+}

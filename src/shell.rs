@@ -1044,6 +1044,9 @@ mod shots {
 }
 
 #[cfg(test)]
+pub(crate) mod dogfood;
+
+#[cfg(test)]
 mod audit {
     use super::*;
     use eframe::{wgpu, App};
