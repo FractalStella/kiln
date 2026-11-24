@@ -20,6 +20,7 @@ fn until(h: &mut H, secs: u64, what: &str, cond: impl Fn(&mut H) -> bool) {
 fn labels(h: &H) -> Vec<String> {
     let mut v: Vec<String> = h.root().children_recursive().filter_map(|n| n.accesskit_node().label().map(|l| l.to_string())).filter(|l| !l.is_empty()).collect(); v.dedup(); v
 }
+fn click_last(h: &mut H, label: &str) { let n = h.query_all_by_label(label).last().unwrap_or_else(|| panic!("no widget labelled {label:?}")); n.click(); h.run_steps(3); }
 fn has(h: &H, label: &str) -> bool { h.query_all_by_label(label).next().is_some() }
 fn click(h: &mut H, label: &str) { let n = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label:?}; visible: {:?}", labels(h))); n.click(); h.run_steps(3); }
 fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-e2e-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
@@ -290,4 +291,29 @@ fn e2e_install_all_packages_then_play_without_errors() {
     until(&mut h, 30, "first frame after packages", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 3);
     let bad: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("ERROR") || s.contains("SCRIPT ERROR") || s.contains("Parse Error")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
     assert!(bad.is_empty(), "the game printed engine errors after installing all packages:\n{}", bad.join("\n"));
+}
+
+const CAST: &str = "Content package: characters, outfits, expressions, voices";
+const MOMENTS: &str = "Content package: scenes, CGs and cutscenes with variants and tags";
+const LEDGER: &str = "Content package: what the player can unlock";
+
+#[test] #[ignore]
+fn e2e_content_package_cast_moments_ledger() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ContentGame");
+    assert!(!has(&h, CAST), "Cast station should be hidden until the Content package is installed");
+    station(&mut h, PROJECT); wait_frames(&mut h, 1); click(&mut h, "Packages"); wait_frames(&mut h, 1);
+    click(&mut h, "Select all"); wait_frames(&mut h, 1); click(&mut h, "Install / update selected"); wait_frames(&mut h, 4);
+    until(&mut h, 10, "content stations appear after the package install", |h| has(h, CAST) && has(h, MOMENTS) && has(h, LEDGER));
+    station(&mut h, CAST); wait_frames(&mut h, 2);
+    let b = labels(&h); println!("CAST labels: {:?}", b.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
+    click(&mut h, "+ Character"); wait_frames(&mut h, 1); click_last(&mut h, "Save"); wait_frames(&mut h, 2);
+    let cast = std::fs::read_to_string(proj.join("kiln/cast.json")).unwrap_or_default();
+    assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.json: {cast}");
+    station(&mut h, MOMENTS); wait_frames(&mut h, 2);
+    let mb = labels(&h); println!("MOMENTS labels: {:?}", mb.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
+    let add = mb.iter().find(|l| l.starts_with("+ ")).cloned(); println!("moments add button: {add:?}");
+    if let Some(a) = add { click(&mut h, &a); wait_frames(&mut h, 1); click_last(&mut h, "Save"); wait_frames(&mut h, 2); }
+    let mom = std::fs::read_to_string(proj.join("kiln/moments.json")).unwrap_or_default(); println!("moments.json: {mom}");
+    station(&mut h, LEDGER); wait_frames(&mut h, 2); println!("LEDGER labels: {:?}", labels(&h).iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
 }
