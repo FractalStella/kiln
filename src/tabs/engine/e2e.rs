@@ -274,3 +274,20 @@ fn e2e_mouse_clicks_reach_the_game_at_the_right_place() {
     assert!(pts[1].0 > pts[0].0 && pts[1].1 > pts[0].1, "second click (lower right) did not land lower right of the first: {pts:?}");
     assert!(pts.iter().all(|p| p.0 >= 0 && p.1 >= 0 && p.0 <= 1280 && p.1 <= 720), "click outside the 1280x720 game: {pts:?}");
 }
+
+#[test] #[ignore]
+fn e2e_install_all_packages_then_play_without_errors() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "PkgGame"); station(&mut h, PROJECT); wait_frames(&mut h, 1);
+    click(&mut h, "Packages"); wait_frames(&mut h, 1);
+    click(&mut h, "Select all"); wait_frames(&mut h, 1);
+    assert_eq!(h.state().eng.hub.as_ref().map(|hs| hs.sel_kits.len()), Some(super::hub::KITS.len()), "Select all did not select every package");
+    click(&mut h, "Install / update selected"); wait_frames(&mut h, 4);
+    let files: Vec<String> = walk(&proj).iter().filter_map(|p| p.strip_prefix(&proj).ok().map(|r| r.display().to_string())).collect();
+    println!("project files after install: {} e.g. {:?}", files.len(), files.iter().take(12).collect::<Vec<_>>());
+    assert!(files.iter().any(|f| f.starts_with("addons/") || f.starts_with("kiln/") || f.contains("kit")), "installing all packages added no files to the project: {files:?}");
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 40, "playing after packages", |h| h.state().eng.playing);
+    until(&mut h, 30, "first frame after packages", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 3);
+    let bad: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("ERROR") || s.contains("SCRIPT ERROR") || s.contains("Parse Error")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert!(bad.is_empty(), "the game printed engine errors after installing all packages:\n{}", bad.join("\n"));
+}
