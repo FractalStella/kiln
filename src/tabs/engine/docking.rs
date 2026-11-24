@@ -309,7 +309,7 @@ impl Engine {
 
     fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
         ui.add_space(2.0);
-        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), egui::Sense::click_and_drag());
+        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag());
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
