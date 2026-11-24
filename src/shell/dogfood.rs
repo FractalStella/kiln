@@ -353,7 +353,8 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
     let marker = dir.join("keys.txt");
     std::fs::write(proj.join("k.gd"), format!("extends Node2D\nvar seen := {{}}\nfunc note(n):\n\tif not seen.has(n):\n\t\tseen[n] = true\n\t\tvar f = FileAccess.open(\"{m}\", FileAccess.READ_WRITE if FileAccess.file_exists(\"{m}\") else FileAccess.WRITE)\n\t\tf.seek_end()\n\t\tf.store_line(n)\n\t\tf.close()\nfunc _unhandled_input(e):\n\tif e is InputEventKey and e.pressed:\n\t\tif e.keycode == KEY_SPACE: note(\"SPACE\")\n\t\tif e.keycode == KEY_ENTER: note(\"ENTER\")\n\t\tif e.keycode == KEY_TAB: note(\"TAB\")\nfunc _process(_d):\n\tif Input.is_physical_key_pressed(KEY_LEFT): note(\"LEFT\")\n\tif Input.is_physical_key_pressed(KEY_D): note(\"D\")\n", m = marker.display())).unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://k.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
-    unsafe { std::env::set_var("KILN_ENGINE_SHOT", &proj); std::env::set_var("KILN_GODOT", &bin); }
+    struct EnvGuard; impl Drop for EnvGuard { fn drop(&mut self) { unsafe { std::env::remove_var("KILN_ENGINE_SHOT"); } } }
+    unsafe { std::env::set_var("KILN_ENGINE_SHOT", &proj); std::env::set_var("KILN_GODOT", &bin); } let _guard = EnvGuard;
     let mut r = rig(); r.app.switch_to(suite::module("engine"));
     let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r);
     let step = |h: &mut Harness<Rig>, secs: u64| { let t = std::time::Instant::now(); while t.elapsed().as_secs() < secs { h.run_steps(2); std::thread::sleep(std::time::Duration::from_millis(40)); } };
