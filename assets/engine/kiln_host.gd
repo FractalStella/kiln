@@ -2611,15 +2611,15 @@ func _api_close(_a):
 	return _ok()
 
 func _ct_swap(from: Node, to: Node):
-	var parent := from.get_parent()
-	var idx := from.get_index()
+	var parent: Node = from.get_parent()
+	var idx: int = from.get_index()
 	var owned := []
 	var all := []
 	_desc(from, all)
 	for d in all:
 		if d.owner == scene:
 			owned.append(d)
-	var nm := from.name
+	var nm: StringName = from.name
 	for c in from.get_children():
 		from.remove_child(c)
 		to.add_child(c)
@@ -2666,11 +2666,11 @@ func _api_save_branch(a):
 	var n = _node(a[0])
 	if n == null:
 		return _err("No node")
-	var d := n.duplicate()
+	var d: Node = n.duplicate()
 	d.scene_file_path = ""
 	_own_branch(d, d)
 	var ps := PackedScene.new()
-	var e := ps.pack(d)
+	var e: int = ps.pack(d)
 	if e == OK:
 		e = ResourceSaver.save(ps, a[1])
 	d.free()
@@ -2687,7 +2687,7 @@ func _api_merge(a):
 	var out := []
 	var entries := []
 	for c in inst.get_children():
-		var d := c.duplicate()
+		var d: Node = c.duplicate()
 		parent.add_child(d, true)
 		_own_tree(d)
 		entries.append({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
@@ -2720,7 +2720,7 @@ func _api_make_local(a):
 	var n = _node(a[0])
 	if n == null or n == scene or n.scene_file_path == "":
 		return _err("Not an instanced scene")
-	var f := n.scene_file_path
+	var f: String = n.scene_file_path
 	var all := []
 	_desc(n, all)
 	var list := []
@@ -2773,7 +2773,7 @@ func _api_res_save(a):
 	var o := _slot(a)
 	if o == null:
 		return _err("Nothing in that slot")
-	var e := ResourceSaver.save(o.get(a[2]), a[3], 4)
+	var e: int = ResourceSaver.save(o.get(a[2]), a[3], 4)
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	return _ok()
@@ -2788,7 +2788,7 @@ func _api_res_edit(a):
 func _api_res_save_edit(_a):
 	if edit_res == null or edit_res.resource_path == "":
 		return _err("No resource open")
-	var e := ResourceSaver.save(edit_res, edit_res.resource_path)
+	var e: int = ResourceSaver.save(edit_res, edit_res.resource_path)
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	return _ok()
