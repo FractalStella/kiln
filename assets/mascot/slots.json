@@ -1,7 +1,7 @@
 {
  "canvas": [
-  4200,
-  4074
+  3600,
+  12024
  ],
  "slots": [
   {
@@ -12,7 +12,9 @@
    "where": "Home screen, left of \"What are you making?\"",
    "note": "Standing, welcoming, facing right; leave the right third calm for text",
    "x": 40,
-   "y": 40
+   "y": 40,
+   "rx": 710,
+   "ry": 40
   },
   {
    "key": "start_page",
@@ -21,8 +23,10 @@
    "h": 960,
    "where": "Engine start page (new / open project)",
    "note": "Pointing at the three project cards",
-   "x": 720,
-   "y": 40
+   "x": 1390,
+   "y": 40,
+   "rx": 2060,
+   "ry": 40
   },
   {
    "key": "about",
@@ -31,8 +35,10 @@
    "h": 960,
    "where": "About / Help window",
    "note": "Relaxed, waving",
-   "x": 1400,
-   "y": 40
+   "x": 40,
+   "y": 1130,
+   "rx": 710,
+   "ry": 1130
   },
   {
    "key": "loading_kiln",
@@ -41,8 +47,10 @@
    "h": 960,
    "where": "Engine \"Warming up the kiln\" screen",
    "note": "Fanning the furnace, sparks",
-   "x": 2080,
-   "y": 40
+   "x": 1390,
+   "y": 1130,
+   "rx": 2060,
+   "ry": 1130
   },
   {
    "key": "error_page",
@@ -51,8 +59,10 @@
    "h": 960,
    "where": "Engine crashed / not installed / errors",
    "note": "Apologetic, holding a cracked brick",
-   "x": 2760,
-   "y": 40
+   "x": 40,
+   "y": 2220,
+   "rx": 710,
+   "ry": 2220
   },
   {
    "key": "empty_wall",
@@ -61,8 +71,10 @@
    "h": 960,
    "where": "Home with no modules on the wall",
    "note": "Holding an empty brick tray",
-   "x": 3440,
-   "y": 40
+   "x": 1390,
+   "y": 2220,
+   "rx": 2060,
+   "ry": 2220
   },
   {
    "key": "expr_happy",
@@ -72,7 +84,9 @@
    "where": "Toasts, dialogs, empty panels: Happy",
    "note": "Success toasts, saved, built",
    "x": 40,
-   "y": 1110
+   "y": 3310,
+   "rx": 454,
+   "ry": 3310
   },
   {
    "key": "expr_sad",
@@ -81,8 +95,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Sad",
    "note": "Failures, errors",
-   "x": 464,
-   "y": 1110
+   "x": 1134,
+   "y": 3310,
+   "rx": 1548,
+   "ry": 3310
   },
   {
    "key": "expr_surprised",
@@ -91,8 +107,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Surprised",
    "note": "New feature tips",
-   "x": 888,
-   "y": 1110
+   "x": 2228,
+   "y": 3310,
+   "rx": 2642,
+   "ry": 3310
   },
   {
    "key": "expr_thinking",
@@ -101,8 +119,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Thinking",
    "note": "Loading, importing, searching",
-   "x": 1312,
-   "y": 1110
+   "x": 40,
+   "y": 3824,
+   "rx": 454,
+   "ry": 3824
   },
   {
    "key": "expr_working",
@@ -111,8 +131,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Working",
    "note": "Play running, export in progress",
-   "x": 1736,
-   "y": 1110
+   "x": 1134,
+   "y": 3824,
+   "rx": 1548,
+   "ry": 3824
   },
   {
    "key": "expr_sleeping",
@@ -121,8 +143,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Sleeping",
    "note": "Idle, nothing open",
-   "x": 2160,
-   "y": 1110
+   "x": 2228,
+   "y": 3824,
+   "rx": 2642,
+   "ry": 3824
   },
   {
    "key": "expr_angry",
@@ -131,8 +155,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Angry",
    "note": "Script errors, blocked actions",
-   "x": 2584,
-   "y": 1110
+   "x": 40,
+   "y": 4338,
+   "rx": 454,
+   "ry": 4338
   },
   {
    "key": "expr_wink",
@@ -141,8 +167,10 @@
    "h": 384,
    "where": "Toasts, dialogs, empty panels: Wink",
    "note": "Easter eggs, hints",
-   "x": 3008,
-   "y": 1110
+   "x": 1134,
+   "y": 4338,
+   "rx": 1548,
+   "ry": 4338
   },
   {
    "key": "state_empty_library",
@@ -151,8 +179,10 @@
    "h": 384,
    "where": "Empty folder / no files",
    "note": "Library with nothing in it",
-   "x": 3432,
-   "y": 1110
+   "x": 2228,
+   "y": 4338,
+   "rx": 2642,
+   "ry": 4338
   },
   {
    "key": "state_no_scene",
@@ -162,7 +192,9 @@
    "where": "No scene open",
    "note": "Stage with no scene",
    "x": 40,
-   "y": 1604
+   "y": 4852,
+   "rx": 454,
+   "ry": 4852
   },
   {
    "key": "state_empty_output",
@@ -171,8 +203,10 @@
    "h": 384,
    "where": "Output is empty",
    "note": "Output / Problems panels",
-   "x": 464,
-   "y": 1604
+   "x": 1134,
+   "y": 4852,
+   "rx": 1548,
+   "ry": 4852
   },
   {
    "key": "state_build_ok",
@@ -181,8 +215,10 @@
    "h": 384,
    "where": "Build finished",
    "note": "Ship page success",
-   "x": 888,
-   "y": 1604
+   "x": 2228,
+   "y": 4852,
+   "rx": 2642,
+   "ry": 4852
   },
   {
    "key": "state_build_fail",
@@ -191,8 +227,10 @@
    "h": 384,
    "where": "Build failed",
    "note": "Ship page failure",
-   "x": 1312,
-   "y": 1604
+   "x": 40,
+   "y": 5366,
+   "rx": 454,
+   "ry": 5366
   },
   {
    "key": "state_first_run",
@@ -201,8 +239,10 @@
    "h": 384,
    "where": "First run",
    "note": "Welcome tour, first project",
-   "x": 1736,
-   "y": 1604
+   "x": 1134,
+   "y": 5366,
+   "rx": 1548,
+   "ry": 5366
   },
   {
    "key": "chibi_idle",
@@ -211,8 +251,10 @@
    "h": 128,
    "where": "Tab and window icon",
    "note": "Tiny, readable at 32 px",
-   "x": 2160,
-   "y": 1604
+   "x": 2228,
+   "y": 5366,
+   "rx": 2386,
+   "ry": 5366
   },
   {
    "key": "chibi_notify",
@@ -221,8 +263,10 @@
    "h": 128,
    "where": "Notification badge",
    "note": "Tiny, readable at 32 px",
-   "x": 2328,
-   "y": 1604
+   "x": 40,
+   "y": 5880,
+   "rx": 198,
+   "ry": 5880
   },
   {
    "key": "chibi_busy",
@@ -231,8 +275,10 @@
    "h": 128,
    "where": "Busy cursor / spinner companion",
    "note": "Tiny, readable at 32 px",
-   "x": 2496,
-   "y": 1604
+   "x": 878,
+   "y": 5880,
+   "rx": 1036,
+   "ry": 5880
   },
   {
    "key": "chibi_done",
@@ -241,8 +287,10 @@
    "h": 128,
    "where": "Done tick companion",
    "note": "Tiny, readable at 32 px",
-   "x": 2664,
-   "y": 1604
+   "x": 1716,
+   "y": 5880,
+   "rx": 1874,
+   "ry": 5880
   },
   {
    "key": "chibi_heart",
@@ -251,8 +299,10 @@
    "h": 128,
    "where": "Favourite marker",
    "note": "Tiny, readable at 32 px",
-   "x": 2832,
-   "y": 1604
+   "x": 2554,
+   "y": 5880,
+   "rx": 2712,
+   "ry": 5880
   },
   {
    "key": "chibi_help",
@@ -261,8 +311,10 @@
    "h": 128,
    "where": "Help button",
    "note": "Tiny, readable at 32 px",
-   "x": 3000,
-   "y": 1604
+   "x": 40,
+   "y": 6370,
+   "rx": 198,
+   "ry": 6370
   },
   {
    "key": "module_rig",
@@ -271,8 +323,10 @@
    "h": 384,
    "where": "Corner of the Rig module (Rig and animate 2D)",
    "note": "Bust or half body, posed for what Rig does; bottom-right corner of the module",
-   "x": 3168,
-   "y": 1604
+   "x": 878,
+   "y": 6370,
+   "rx": 1292,
+   "ry": 6370
   },
   {
    "key": "module_model",
@@ -281,8 +335,10 @@
    "h": 384,
    "where": "Corner of the Model module (Model, UV, rig, paint)",
    "note": "Bust or half body, posed for what Model does; bottom-right corner of the module",
-   "x": 3592,
-   "y": 1604
+   "x": 1972,
+   "y": 6370,
+   "rx": 2386,
+   "ry": 6370
   },
   {
    "key": "module_animate",
@@ -292,7 +348,9 @@
    "where": "Corner of the Animate module (Animate 3D models)",
    "note": "Bust or half body, posed for what Animate does; bottom-right corner of the module",
    "x": 40,
-   "y": 2098
+   "y": 6884,
+   "rx": 454,
+   "ry": 6884
   },
   {
    "key": "module_level",
@@ -301,8 +359,10 @@
    "h": 384,
    "where": "Corner of the Level module (Brush level editor)",
    "note": "Bust or half body, posed for what Level does; bottom-right corner of the module",
-   "x": 464,
-   "y": 2098
+   "x": 1134,
+   "y": 6884,
+   "rx": 1548,
+   "ry": 6884
   },
   {
    "key": "module_paint",
@@ -311,8 +371,10 @@
    "h": 384,
    "where": "Corner of the Paint module (Textures and sprites)",
    "note": "Bust or half body, posed for what Paint does; bottom-right corner of the module",
-   "x": 888,
-   "y": 2098
+   "x": 2228,
+   "y": 6884,
+   "rx": 2642,
+   "ry": 6884
   },
   {
    "key": "module_texture",
@@ -321,8 +383,10 @@
    "h": 384,
    "where": "Corner of the Texture module (Tiling textures)",
    "note": "Bust or half body, posed for what Texture does; bottom-right corner of the module",
-   "x": 1312,
-   "y": 2098
+   "x": 40,
+   "y": 7398,
+   "rx": 454,
+   "ry": 7398
   },
   {
    "key": "module_story",
@@ -331,8 +395,10 @@
    "h": 384,
    "where": "Corner of the Story module (Branching dialogue)",
    "note": "Bust or half body, posed for what Story does; bottom-right corner of the module",
-   "x": 1736,
-   "y": 2098
+   "x": 1134,
+   "y": 7398,
+   "rx": 1548,
+   "ry": 7398
   },
   {
    "key": "module_fonts",
@@ -341,8 +407,10 @@
    "h": 384,
    "where": "Corner of the Fonts module (Draw your own font)",
    "note": "Bust or half body, posed for what Fonts does; bottom-right corner of the module",
-   "x": 2160,
-   "y": 2098
+   "x": 2228,
+   "y": 7398,
+   "rx": 2642,
+   "ry": 7398
   },
   {
    "key": "module_audio",
@@ -351,8 +419,10 @@
    "h": 384,
    "where": "Corner of the Audio module (Voice, music, mixing)",
    "note": "Bust or half body, posed for what Audio does; bottom-right corner of the module",
-   "x": 2584,
-   "y": 2098
+   "x": 40,
+   "y": 7912,
+   "rx": 454,
+   "ry": 7912
   },
   {
    "key": "module_assets",
@@ -361,8 +431,10 @@
    "h": 384,
    "where": "Corner of the Assets module (Export everything)",
    "note": "Bust or half body, posed for what Assets does; bottom-right corner of the module",
-   "x": 3008,
-   "y": 2098
+   "x": 1134,
+   "y": 7912,
+   "rx": 1548,
+   "ry": 7912
   },
   {
    "key": "module_scribe",
@@ -371,8 +443,10 @@
    "h": 384,
    "where": "Corner of the Scribe module (Write documents)",
    "note": "Bust or half body, posed for what Scribe does; bottom-right corner of the module",
-   "x": 3432,
-   "y": 2098
+   "x": 2228,
+   "y": 7912,
+   "rx": 2642,
+   "ry": 7912
   },
   {
    "key": "module_present",
@@ -382,7 +456,9 @@
    "where": "Corner of the Present module (Build slide decks)",
    "note": "Bust or half body, posed for what Present does; bottom-right corner of the module",
    "x": 40,
-   "y": 2592
+   "y": 8426,
+   "rx": 454,
+   "ry": 8426
   },
   {
    "key": "module_cut",
@@ -391,8 +467,10 @@
    "h": 384,
    "where": "Corner of the Cut module (Trailers, cutscenes)",
    "note": "Bust or half body, posed for what Cut does; bottom-right corner of the module",
-   "x": 464,
-   "y": 2592
+   "x": 1134,
+   "y": 8426,
+   "rx": 1548,
+   "ry": 8426
   },
   {
    "key": "module_pixel",
@@ -401,8 +479,10 @@
    "h": 384,
    "where": "Corner of the Pixel module (Pixel art, sprites)",
    "note": "Bust or half body, posed for what Pixel does; bottom-right corner of the module",
-   "x": 888,
-   "y": 2592
+   "x": 2228,
+   "y": 8426,
+   "rx": 2642,
+   "ry": 8426
   },
   {
    "key": "module_board",
@@ -411,8 +491,10 @@
    "h": 384,
    "where": "Corner of the Board module (Plan tasks)",
    "note": "Bust or half body, posed for what Board does; bottom-right corner of the module",
-   "x": 1312,
-   "y": 2592
+   "x": 40,
+   "y": 8940,
+   "rx": 454,
+   "ry": 8940
   },
   {
    "key": "module_notes",
@@ -421,8 +503,10 @@
    "h": 384,
    "where": "Corner of the Notes module (Lore and design notes)",
    "note": "Bust or half body, posed for what Notes does; bottom-right corner of the module",
-   "x": 1736,
-   "y": 2592
+   "x": 1134,
+   "y": 8940,
+   "rx": 1548,
+   "ry": 8940
   },
   {
    "key": "module_mind",
@@ -431,8 +515,10 @@
    "h": 384,
    "where": "Corner of the Mind module (Maps and flowcharts)",
    "note": "Bust or half body, posed for what Mind does; bottom-right corner of the module",
-   "x": 2160,
-   "y": 2592
+   "x": 2228,
+   "y": 8940,
+   "rx": 2642,
+   "ry": 8940
   },
   {
    "key": "module_particles",
@@ -441,8 +527,10 @@
    "h": 384,
    "where": "Corner of the Particles module (Fire, smoke, magic FX)",
    "note": "Bust or half body, posed for what Particles does; bottom-right corner of the module",
-   "x": 2584,
-   "y": 2592
+   "x": 40,
+   "y": 9454,
+   "rx": 454,
+   "ry": 9454
   },
   {
    "key": "module_brushes",
@@ -451,8 +539,10 @@
    "h": 384,
    "where": "Corner of the Brushes module (Brushes for 3 apps)",
    "note": "Bust or half body, posed for what Brushes does; bottom-right corner of the module",
-   "x": 3008,
-   "y": 2592
+   "x": 1134,
+   "y": 9454,
+   "rx": 1548,
+   "ry": 9454
   },
   {
    "key": "module_ref",
@@ -461,8 +551,10 @@
    "h": 384,
    "where": "Corner of the Ref module (Reference board)",
    "note": "Bust or half body, posed for what Ref does; bottom-right corner of the module",
-   "x": 3432,
-   "y": 2592
+   "x": 2228,
+   "y": 9454,
+   "rx": 2642,
+   "ry": 9454
   },
   {
    "key": "module_tiles",
@@ -472,7 +564,9 @@
    "where": "Corner of the Tiles module (2D tile maps)",
    "note": "Bust or half body, posed for what Tiles does; bottom-right corner of the module",
    "x": 40,
-   "y": 3086
+   "y": 9968,
+   "rx": 454,
+   "ry": 9968
   },
   {
    "key": "module_rooms",
@@ -481,8 +575,10 @@
    "h": 384,
    "where": "Corner of the Rooms module (Room backgrounds)",
    "note": "Bust or half body, posed for what Rooms does; bottom-right corner of the module",
-   "x": 464,
-   "y": 3086
+   "x": 1134,
+   "y": 9968,
+   "rx": 1548,
+   "ry": 9968
   },
   {
    "key": "module_pose",
@@ -491,8 +587,10 @@
    "h": 384,
    "where": "Corner of the Pose module (Posing stage)",
    "note": "Bust or half body, posed for what Pose does; bottom-right corner of the module",
-   "x": 888,
-   "y": 3086
+   "x": 2228,
+   "y": 9968,
+   "rx": 2642,
+   "ry": 9968
   },
   {
    "key": "module_foley",
@@ -501,8 +599,10 @@
    "h": 384,
    "where": "Corner of the Foley module (Sound effect library)",
    "note": "Bust or half body, posed for what Foley does; bottom-right corner of the module",
-   "x": 1312,
-   "y": 3086
+   "x": 40,
+   "y": 10482,
+   "rx": 454,
+   "ry": 10482
   },
   {
    "key": "module_playtest",
@@ -511,8 +611,10 @@
    "h": 384,
    "where": "Corner of the Playtest module (Bugs and feedback)",
    "note": "Bust or half body, posed for what Playtest does; bottom-right corner of the module",
-   "x": 1736,
-   "y": 3086
+   "x": 1134,
+   "y": 10482,
+   "rx": 1548,
+   "ry": 10482
   },
   {
    "key": "module_jams",
@@ -521,8 +623,10 @@
    "h": 384,
    "where": "Corner of the Jams module (Game jam tracker)",
    "note": "Bust or half body, posed for what Jams does; bottom-right corner of the module",
-   "x": 2160,
-   "y": 3086
+   "x": 2228,
+   "y": 10482,
+   "rx": 2642,
+   "ry": 10482
   },
   {
    "key": "module_projects",
@@ -531,8 +635,10 @@
    "h": 384,
    "where": "Corner of the Projects module (Projects and git)",
    "note": "Bust or half body, posed for what Projects does; bottom-right corner of the module",
-   "x": 2584,
-   "y": 3086
+   "x": 40,
+   "y": 10996,
+   "rx": 454,
+   "ry": 10996
   },
   {
    "key": "module_engine",
@@ -541,8 +647,10 @@
    "h": 384,
    "where": "Corner of the Engine module (2D and 3D games)",
    "note": "Bust or half body, posed for what Engine does; bottom-right corner of the module",
-   "x": 3008,
-   "y": 3086
+   "x": 1134,
+   "y": 10996,
+   "rx": 1548,
+   "ry": 10996
   },
   {
    "key": "module_ui",
@@ -551,8 +659,10 @@
    "h": 384,
    "where": "Corner of the UI module (Menus for Godot)",
    "note": "Bust or half body, posed for what UI does; bottom-right corner of the module",
-   "x": 3432,
-   "y": 3086
+   "x": 2228,
+   "y": 10996,
+   "rx": 2642,
+   "ry": 10996
   },
   {
    "key": "module_scenes",
@@ -562,7 +672,9 @@
    "where": "Corner of the Scenes module (Click-through scenes)",
    "note": "Bust or half body, posed for what Scenes does; bottom-right corner of the module",
    "x": 40,
-   "y": 3580
+   "y": 11510,
+   "rx": 454,
+   "ry": 11510
   },
   {
    "key": "module_database",
@@ -571,8 +683,10 @@
    "h": 384,
    "where": "Corner of the Database module (Tables and formulas)",
    "note": "Bust or half body, posed for what Database does; bottom-right corner of the module",
-   "x": 464,
-   "y": 3580
+   "x": 1134,
+   "y": 11510,
+   "rx": 1548,
+   "ry": 11510
   }
  ]
 }
