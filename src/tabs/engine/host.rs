@@ -51,7 +51,7 @@ impl Host {
     fn start_any(bin: &Path, project: &Path, script: Option<&Path>, game: Option<(&str, (u32, u32))>, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, shared_log: Option<Arc<Mutex<Vec<String>>>>) -> Result<Host, String> {
         let shm = if game.is_some() { let mut p = shm_path().into_os_string(); p.push("-game"); PathBuf::from(p) } else { shm_path() }; let _ = std::fs::remove_file(&shm);
         let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
-        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan", "--max-fps", "60", "--kiln-shm"]).arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
+        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", "60"]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
         let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
@@ -100,6 +100,8 @@ impl Host {
     }
     pub fn game_frame(&mut self) -> Option<Frame> { if self.is_game { self.frame() } else { self.frame_game() } }
     pub fn gsize(&mut self, w: u32, h: u32) { self.send(format!("gsize {w} {h}\n")); }
+    pub fn greload(&mut self, res: &str) { self.send(format!("greload {res}\n")); }
+    pub fn gfps(&mut self, hz: u32) { self.send(format!("gfps {hz}\n")); }
     pub fn gpause(&mut self, on: bool) { self.send(format!("gpause {}\n", on as i32)); }
     pub fn frame_game(&mut self) -> Option<Frame> {
         if self.file2.is_none() { self.file2 = File::open(&self.shm2).ok(); }
@@ -117,4 +119,14 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) { let _ = self.stdin.write_all(b"quit\n"); let _ = self.stdin.flush(); std::thread::sleep(std::time::Duration::from_millis(150)); let _ = self.child.kill(); let _ = self.child.wait(); let _ = std::fs::remove_file(&self.shm); let _ = std::fs::remove_file(&self.shm2); }
+}
+
+pub fn display_hz() -> u32 {
+    static HZ: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *HZ.get_or_init(|| {
+        if let Some(v) = std::env::var("KILN_GAME_HZ").ok().and_then(|v| v.parse::<u32>().ok()) { return v.clamp(15, 360); }
+        let out = Command::new("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
+        let parsed: Option<u32> = out.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).and_then(|v| { let list = v.as_array()?; let m = list.iter().find(|m| m["focused"].as_bool() == Some(true)).or(list.first())?; Some(m["refreshRate"].as_f64()?.round() as u32) });
+        parsed.unwrap_or(60).clamp(30, 240)
+    })
 }

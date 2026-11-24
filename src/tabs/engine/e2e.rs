@@ -811,5 +811,22 @@ fn e2e_game_pixels_dump_for_comparison() {
     until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     station(&mut h, PLAY); wait_frames(&mut h, 2);
     click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing);
-    let end = Instant::now() + Duration::from_secs(6); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(30)); }
+    let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); }
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}");
+}
+
+#[test] #[ignore]
+fn e2e_running_game_picks_up_a_saved_script_without_restarting() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "HotReload");
+    std::fs::write(proj.join("h.gd"), "extends Node\nfunc v():\n\treturn 1\n").unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar f := 0\nvar h = preload(\"res://h.gd\").new()\nfunc _process(_d):\n\tf += 1\n\tif f % 15 == 0:\n\t\tprint(\"HOTVAL \", h.v())\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 40, "first value", |h| log_count(h, "HOTVAL 1") > 0);
+    std::fs::write(proj.join("h.gd"), "extends Node\nfunc v():\n\treturn 2\n").unwrap();
+    h.state_mut().eng.game_host.as_mut().unwrap().greload("res://h.gd");
+    until(&mut h, 40, "new value without restarting", |h| log_count(h, "HOTVAL 2") > 0);
+    assert!(h.state().eng.playing, "the game stopped");
 }

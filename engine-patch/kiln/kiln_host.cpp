@@ -3,6 +3,8 @@
 
 #include "core/input/input.h"
 #include "core/input/input_event.h"
+#include "core/io/file_access.h"
+#include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server.h"
@@ -154,6 +156,7 @@ static void do_key(int keycode, int physical, int unicode, int pressed, int mods
 
 static bool g_live = false;
 static int g_settle = 0;
+static uint64_t g_game_step = 16666;
 
 static void handle_commands(std::string &p_buf, bool &r_quit) {
 	for (;;) {
@@ -196,6 +199,15 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			if (gt && gt->get_root()) {
 				gt->get_root()->set_size(Vector2i(MAX(kc, 64), MAX(u, 64)));
 			}
+		} else if (line.rfind("greload ", 0) == 0) {
+			String rp = String::utf8(line.c_str() + 8).strip_edges();
+			Ref<GDScript> sc = ResourceLoader::load(rp);
+			if (sc.is_valid() && FileAccess::exists(rp)) {
+				sc->set_source_code(FileAccess::get_file_as_string(rp));
+				sc->reload(true);
+			}
+		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {
+			g_game_step = 1000000 / CLAMP(kc, 15, 360);
 		} else if (line == "gpause 1" || line == "gpause 0") {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt) {
@@ -413,10 +425,10 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		if (busy || !buf.empty()) {
 			last_activity = now;
 		}
-		uint64_t step = busy ? 16666 : (now - last_activity > 3000000 ? 250000 : 100000);
+		uint64_t step = busy ? (g_game ? g_game_step : 16666) : (now - last_activity > 3000000 ? 250000 : 100000);
 		next_frame = MAX(next_frame + step, now - step);
-		if (busy && next_frame > now + 16666) {
-			next_frame = now + 16666;
+		if (busy && next_frame > now + (g_game ? g_game_step : 16666)) {
+			next_frame = now + (g_game ? g_game_step : 16666);
 		}
 		DisplayServer::get_singleton()->process_events();
 		if (g_game) {

@@ -181,7 +181,7 @@ impl Engine {
                 }
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(16));
+        ctx.request_repaint_after(Duration::from_millis(if self.game_host.is_some() { (1000 / super::host::display_hz().max(30)) as u64 } else { 16 }));
         self.xf.x.game.pane_seen = true;
         let playing_mode: bool = self.xf.x.game.mode == 0;
         let sense: egui::Sense = if playing_mode { egui::Sense::DRAG | egui::Sense::FOCUSABLE } else { egui::Sense::click_and_drag() };
