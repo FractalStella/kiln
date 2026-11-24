@@ -364,3 +364,15 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
     let seen = std::fs::read_to_string(&marker).unwrap_or_default(); println!("keys the game saw: {seen:?}");
     for want in ["SPACE", "ENTER", "TAB", "LEFT", "D"] { assert!(seen.lines().any(|l| l == want), "the game never saw {want}: it saw {seen:?} (focus is probably taken away from the game, or egui eats the key)"); }
 }
+
+#[test] #[ignore]
+fn e2e_quick_open_finds_a_recent_document_of_any_module() {
+    use egui_kittest::Harness;
+    let dir = std::env::temp_dir().join(format!("kiln-qo-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+    let mut r = rig(); let path = doc(&dir, "pixel", "keeper_sprite", pixel_doc(&[keeper(0), keeper(1)], 150)); r.app.prefs.add_recent("pixel", &path);
+    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r);
+    h.run_steps(3); assert!(h.state().app.module.is_none(), "the app should start on the wall");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::P); h.run_steps(3); assert!(h.state().app.palette.is_some(), "Ctrl+P did not open Quick Open");
+    h.event(egui::Event::Text("keeper".into())); h.run_steps(3); h.key_press(egui::Key::Enter); h.run_steps(6);
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "choosing the recent file did not open its module");
+}

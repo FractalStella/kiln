@@ -150,7 +150,7 @@ fn tab_blurb(id: &str) -> &'static str { match id {
     _ => "" } }
 fn nice_title(t: &str) -> String { match t { "DAW" => "DAW".into(), "RIG 2D" => "Rig 2D".into(), "ANIMATE" => "Animate".into(), _ => { let l = t.to_lowercase(); let mut c = l.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) } } }
 #[derive(Default)] struct Palette { query: String, sel: usize }
-#[derive(Clone, Copy)] enum Cmd { Tab(usize), Module(usize), Wall, New, Open, Save, SaveAs, Help, Engine(u8), Prefs, About, Here(usize) }
+#[derive(Clone, Copy)] enum Cmd { Tab(usize), Module(usize), Wall, New, Open, Save, SaveAs, Help, Engine(u8), Prefs, About, Here(usize), File(usize) }
 
 impl Shell {
     pub fn new(cc: &eframe::CreationContext<'_>, open: Option<PathBuf>, tab: Option<String>, module: Option<String>, auto_shot: Option<PathBuf>, data_dir: Option<PathBuf>) -> Self {
@@ -709,18 +709,20 @@ impl Shell {
         for (k, l) in crate::unity::ENGINES { cmds.push((format!("Export for {l}"), "Engine", Cmd::Engine(k))); }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs)); cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] }; let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect(); for (n, (l, _)) in here.into_iter().enumerate() { cmds.push((l, "Here", Cmd::Here(n))); }
+        let mut recent_files: Vec<PathBuf> = vec![];
+        if !pal.query.trim().is_empty() { for (mid, list) in &self.prefs.recent_by { let Some(m) = suite::module(mid) else { continue }; for p in list { let path = PathBuf::from(p); if !path.exists() { continue; } let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); cmds.push((format!("{name}  ·  {}", m.title), "Recent file", Cmd::File(recent_files.len()))); recent_files.push(path); } } }
         let q = pal.query.to_lowercase(); let fits = |t: &str| { let mut it = t.to_lowercase().chars().collect::<Vec<_>>().into_iter(); q.chars().all(|c| it.any(|x| x == c)) }; let list: Vec<&(String, &str, Cmd)> = cmds.iter().filter(|c| fits(&c.0)).collect();
         let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
         if down { pal.sel = (pal.sel + 1).min(list.len().saturating_sub(1)); } if up { pal.sel = pal.sel.saturating_sub(1); } pal.sel = pal.sel.min(list.len().saturating_sub(1));
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
         let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(480.0, 360.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| { theme::window_heat(ui);
-            let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
+            let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace, open a recent file, or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
             ui.separator();
             egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
                 for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
         });
         let esc = esc || win.is_some_and(|w| ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !w.response.rect.contains(p))));
-        match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::Module(k)) => self.switch_to(Some(&suite::MODULES[k])), Some(Cmd::Wall) => self.switch_to(None), Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, Some(Cmd::Prefs) => self.show_prefs = true, Some(Cmd::About) => self.open_about(), Some(Cmd::Here(n)) => { if let Some(id) = names.get(n) { self.tabs[self.cur].run_command(id); } } None => { if !esc { self.palette = Some(pal); } } }
+        match run { Some(Cmd::Tab(i)) => self.cur = i, Some(Cmd::Module(k)) => self.switch_to(Some(&suite::MODULES[k])), Some(Cmd::Wall) => self.switch_to(None), Some(Cmd::New) => self.request(Act::New, ctx), Some(Cmd::Open) => self.open_dialog(ctx), Some(Cmd::Save) => { self.save_project(ctx, false); } Some(Cmd::SaveAs) => { self.save_project(ctx, true); } Some(Cmd::Help) => self.help = true, Some(Cmd::Engine(k)) => self.prefs.engine = k, Some(Cmd::Prefs) => self.show_prefs = true, Some(Cmd::About) => self.open_about(), Some(Cmd::Here(n)) => { if let Some(id) = names.get(n) { self.tabs[self.cur].run_command(id); } } Some(Cmd::File(n)) => { if let Some(p) = recent_files.get(n).cloned() { self.open_file(p, ctx); } } None => { if !esc { self.palette = Some(pal); } } }
     }
 
 }
@@ -748,7 +750,7 @@ impl eframe::App for Shell {
         if !modal { for p in dropped { self.open_file(p, ctx); } }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::D)) { notify(Level::Info, if theme::toggle_dev() { "Developer overlay on (timings and counters) - Ctrl+Shift+D hides it" } else { "Developer overlay off" }); }
         let (kn, ko, kss, ks, kf1) = ctx.input_mut(|i| { let m = egui::Modifiers::COMMAND; (i.consume_key(m, egui::Key::N), i.consume_key(m, egui::Key::O), i.consume_key(m | egui::Modifiers::SHIFT, egui::Key::S), i.consume_key(m, egui::Key::S), i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) });
-        if !modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::NONE, egui::Key::F3)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
+        if !modal && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::P) || i.consume_key(egui::Modifiers::NONE, egui::Key::F3)) { self.palette = if self.palette.is_some() { None } else { Some(Palette::default()) }; }
         if !modal {
             let files = self.module.is_none_or(|m| !m.ext.is_empty());
             if ko && files { self.open_dialog(ctx); }
