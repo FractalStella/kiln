@@ -157,6 +157,14 @@ fn dogfood_keeper() {
         assert!(ttf.len() > 500 && &ttf[0..4] == [0, 1, 0, 0], "the Library's font is not a TrueType file ({} bytes)", ttf.len());
         put(&root, "assets/fonts/kiln_pixel.ttf", &ttf); report.push(format!("font: {} bytes TrueType from {} glyphs", ttf.len(), 10)); doc(&root, "fonts", "kiln_pixel", r.save("font"));
     }
+    {
+        let i = r.idx("rig2d"); let g = r.app.gpu.clone(); let png = root.join("assets/sprites/keeper_0.png");
+        let opened = { let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; r.app.tabs[i].open_path(&png, &mut cx) };
+        assert!(opened, "Rig 2D did not accept a PNG sprite");
+        let t = std::time::Instant::now(); while !r.app.tabs[i].ready() && t.elapsed().as_secs() < 20 { r.frames("rig2d", 2); std::thread::sleep(std::time::Duration::from_millis(50)); }
+        assert!(r.app.tabs[i].ready(), "Rig 2D never finished importing the sprite");
+        let saved = r.save("rig2d"); assert!(!saved.is_empty(), "Rig 2D saved nothing after importing a sprite"); report.push(format!("rig2d: imported keeper_0.png, saved {} entries", saved.len())); doc(&root, "rig", "keeper_rig", saved);
+    }
     let mut d = Dialogue::default(); let sm = Character::new("Smith", "#e8400c"); let sid = sm.id.clone(); d.characters.push(sm);
     let mut g = Graph::new("smith_intro");
     let mk = |t: &str, s: &str, x: f32| { let mut n = Node::new(Ty::Line, x, 60.0); n.speaker = s.into(); n.text = t.into(); n };
