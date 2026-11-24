@@ -172,7 +172,10 @@ impl Engine {
         if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
         self.show_output_on_play();
         if !matches!(self.xf.station, forge::Station::Stage | forge::Station::Anvil) { self.xf.station = forge::Station::Stage; self.center = 0; }
+        self.apply_run_opts();
+        let spawn_scene = p.clone();
         self.call("play", json!([p]), Rk::Play);
+        self.spawn_instances(&spawn_scene);
     }
 
     // print output is only visible on the Output tab
@@ -202,7 +205,7 @@ impl Engine {
         if connected && !self.dbg_connected { self.dbg_connected = true; self.sync_breakpoints(); }
         if !connected { self.dbg_connected = false; }
         for m in msgs { match m.name.as_str() {
-            "debug_enter" => { self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), can_continue: m.data.first().map(|x| x.int() != 0).unwrap_or(true), ..Default::default() }); if let Some(d) = &self.dbg { d.send("get_stack_dump", vec![]); } }
+            "debug_enter" => { if !run_debug::opts().break_on_errors && run_debug::is_error_stop(&m.data.get(1).map(|x| x.text()).unwrap_or_default()) { if let Some(d) = &self.dbg { d.send("continue", vec![]); } continue; } self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), can_continue: m.data.first().map(|x| x.int() != 0).unwrap_or(true), ..Default::default() }); if let Some(d) = &self.dbg { d.send("get_stack_dump", vec![]); } }
             "stack_dump" => { let n = m.data.first().map(|x| x.int()).unwrap_or(0) as usize; let mut frames = vec![]; for i in 0..n / 3 { if m.data.len() > 3 + i * 3 { frames.push((m.data[1 + i * 3].text(), m.data[2 + i * 3].int(), m.data[3 + i * 3].text())); } }
                 let foreign = frames.first().is_some_and(|f| !f.0.starts_with("res://")); if foreign || frames.is_empty() { if let Some(d) = &self.dbg { d.send("continue", vec![]); } self.paused = None; continue; }
                 let top = frames[0].clone(); if let Some(p) = &mut self.paused { p.frames = frames; p.frame_sel = 0; } self.locate_and_open(&top.0, top.1); if let Some(d) = &self.dbg { d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]); } }
@@ -240,7 +243,7 @@ impl Engine {
             Rk::ResClasses(b) => { let l = v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(); self.resclasses.insert(b, l); }
             Rk::Anims => self.anims = v["anims"].clone(),
             Rk::Groups => self.groups = v,
-            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { notify(Level::Success, "Scene saved"); if then_play { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
+            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { notify(Level::Success, "Scene saved"); if then_play || (self.playing && run_debug::opts().sync_scene) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
             Rk::Play => if v["ok"] == Value::Bool(true) { self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }

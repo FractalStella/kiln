@@ -1338,8 +1338,32 @@ func _refresh_scripts() -> void:
 					sc.source_code = src
 					sc.reload()
 
+var run_opts: Dictionary = {}
+
+func _api_run_opts(a):
+	run_opts = a[0]
+	return _ok()
+
+func _apply_run_opts() -> void:
+	debug_collisions_hint = bool(run_opts.get("collisions", false))
+	debug_paths_hint = bool(run_opts.get("paths", false))
+	debug_navigation_hint = bool(run_opts.get("navigation", false))
+
+var run_opts: Dictionary = {}
+
+func _api_run_opts(a):
+	run_opts = a[0]
+	return _ok()
+
+func _apply_run_opts() -> void:
+	debug_collisions_hint = bool(run_opts.get("collisions", false))
+	debug_paths_hint = bool(run_opts.get("paths", false))
+	debug_navigation_hint = bool(run_opts.get("navigation", false))
+
 func _api_play(a):
 	paused = false
+	_apply_run_opts()
+	_apply_run_opts()
 	_api_stop(null)
 	_refresh_scripts()
 	var ps = ResourceLoader.load(a[0], "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)

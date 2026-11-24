@@ -1,5 +1,114 @@
 use super::*;
+use std::process::{Child, Command};
+use std::sync::Mutex;
+
+#[derive(Clone, Default)]
+pub(super) struct RunOpts {
+    pub collisions: bool,
+    pub paths: bool,
+    pub navigation: bool,
+    pub sync_scene: bool,
+    pub keep_server: bool,
+    pub break_on_errors: bool,
+    pub on_top: bool,
+    pub instances: u8,
+    pub args: String,
+    pub tags: String,
+    pub sent: Option<String>,
+}
+
+static OPTS: Mutex<Option<RunOpts>> = Mutex::new(None);
+static KIDS: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
+pub(super) fn opts() -> RunOpts { OPTS.lock().ok().and_then(|o| o.clone()).unwrap_or(RunOpts { break_on_errors: true, ..Default::default() }) }
+fn set_opts(o: RunOpts) { if let Ok(mut g) = OPTS.lock() { *g = Some(o); } }
+
+pub(super) fn host_json(o: &RunOpts) -> Value { json!({"collisions": o.collisions, "paths": o.paths, "navigation": o.navigation}) }
+
+pub(super) fn instance_args(project: &Path, scene: &str, o: &RunOpts, port: Option<u16>, index: usize) -> Vec<String> {
+    let mut a: Vec<String> = vec!["--path".into(), project.to_string_lossy().into_owned()];
+    if o.keep_server { if let Some(p) = port { a.push("--remote-debug".into()); a.push(format!("tcp://127.0.0.1:{p}")); } }
+    a.push("--position".into()); a.push(format!("{},{}", 80 + index * 60, 80 + index * 40));
+    a.push(scene.into());
+    a.push("--".into());
+    for t in o.tags.split(',').map(str::trim).filter(|t| !t.is_empty()) { a.push(format!("--kiln-feature={t}")); }
+    a.extend(o.args.split_whitespace().map(String::from));
+    a
+}
+
+pub(super) fn kill_instances() { if let Ok(mut k) = KIDS.lock() { for c in k.iter_mut() { let _ = c.kill(); let _ = c.wait(); } k.clear(); } }
+fn running_instances() -> usize { KIDS.lock().map(|mut k| { k.retain_mut(|c| matches!(c.try_wait(), Ok(None))); k.len() }).unwrap_or(0) }
+
+pub(super) fn is_error_stop(reason: &str) -> bool { !reason.is_empty() && !reason.eq_ignore_ascii_case("breakpoint") }
 
 impl Engine {
-    pub(super) fn menu_debug_more(&mut self, _ui: &mut egui::Ui, _acts: &mut Vec<Act>) {}
+    pub(super) fn apply_run_opts(&mut self) {
+        let o = opts();
+        let j = host_json(&o).to_string();
+        if o.sent.as_deref() != Some(j.as_str()) { self.call("run_opts", json!([host_json(&o)]), Rk::Quiet); let mut n = o; n.sent = Some(j); set_opts(n); }
+        kill_instances();
+    }
+
+    pub(super) fn spawn_instances(&mut self, scene: &str) {
+        let o = opts();
+        let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
+        let port = self.dbg.as_ref().map(|d| d.port);
+        for i in 0..o.instances as usize {
+            match Command::new(&bin).args(instance_args(&project, scene, &o, port, i)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+                Ok(c) => { if let Ok(mut k) = KIDS.lock() { k.push(c); } }
+                Err(e) => { notify(Level::Error, format!("Could not start instance {}: {e}", i + 2)); break; }
+            }
+        }
+    }
+
+    pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
+        let mut o = opts();
+        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top);
+        ui.separator();
+        ui.checkbox(&mut o.collisions, "Visible collision shapes").on_hover_text("Draw collision shapes in the running game (applies on the next Play)");
+        ui.checkbox(&mut o.paths, "Visible paths").on_hover_text("Draw Path and Curve nodes in the running game (applies on the next Play)");
+        ui.checkbox(&mut o.navigation, "Visible navigation").on_hover_text("Draw navigation meshes and regions (applies on the next Play)");
+        ui.checkbox(&mut o.sync_scene, "Synchronize scene changes").on_hover_text("Saving the open scene while the game runs restarts the game on it");
+        ui.checkbox(&mut o.keep_server, "Keep debug server open").on_hover_text("Extra instances connect to Kiln's debugger");
+        ui.checkbox(&mut o.break_on_errors, "Break on errors").on_hover_text("Stop at script errors; off keeps the game running past them");
+        ui.checkbox(&mut o.on_top, "Keep Kiln on top");
+        ui.separator();
+        ui.menu_button("Run multiple instances", |ui| {
+            for n in 0..=4u8 { if ui.selectable_label(o.instances == n, if n == 0 { "Just this one".to_string() } else { format!("{} extra", n) }).clicked() { o.instances = n; } }
+            ui.separator();
+            ui.label("Run arguments");
+            ui.add(egui::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
+            ui.label("Feature tags (comma)");
+            ui.add(egui::TextEdit::singleline(&mut o.tags).desired_width(220.0).hint_text("demo, hard"));
+            ui.label(egui::RichText::new("Extra games open in their own windows; they read tags and arguments from OS.get_cmdline_user_args().").size(11.0).color(theme::BONE3));
+        });
+        let live = running_instances();
+        if ui.add_enabled(live > 0, egui::Button::new(format!("Close extra instances ({live})"))).clicked() { kill_instances(); ui.close(); }
+        let mut custom: Option<String> = None;
+        ui.menu_button("Play custom scene…", |ui| {
+            let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for s in list { if ui.button(&s).clicked() { custom = Some(s); ui.close(); } }
+            });
+        });
+        if before.6 != o.on_top { ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(if o.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal })); }
+        if self.playing && (before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation) { notify(Level::Info, "Visible shapes apply the next time you press Play"); }
+        o.sent = opts().sent;
+        set_opts(o);
+        if let Some(s) = custom { self.play(Some(s)); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn instances_get_tags_args_and_the_debugger() {
+        let o = RunOpts { keep_server: true, tags: "demo, hard".into(), args: "--lvl 3".into(), ..Default::default() };
+        let a = instance_args(Path::new("/p"), "res://m.tscn", &o, Some(6007), 1);
+        assert!(a.windows(2).any(|w| w[0] == "--remote-debug" && w[1] == "tcp://127.0.0.1:6007"));
+        let dash = a.iter().position(|x| x == "--").unwrap();
+        assert_eq!(&a[dash + 1..], ["--kiln-feature=demo", "--kiln-feature=hard", "--lvl", "3"]);
+        assert!(a.contains(&"140,120".to_string()));
+    }
+    #[test] fn only_errors_stop_the_run() { assert!(is_error_stop("Invalid get index")); assert!(!is_error_stop("Breakpoint")); assert!(!is_error_stop("")); }
 }
