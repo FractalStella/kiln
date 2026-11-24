@@ -432,3 +432,23 @@ fn e2e_typing_into_a_game_text_field_works() {
     assert!(ok, "typing in the game view never reached a LineEdit inside the game (saw {lines:?})");
     assert!(lines.iter().any(|l| l == "KILN_TYPED hi"), "text typed was garbled or doubled: {lines:?}");
 }
+
+#[test] #[ignore]
+fn e2e_monkey_clicks_visible_controls_without_crashing() {
+    if !need_engine() { return; }
+    let seed: u64 = std::env::var("KILN_MONKEY_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(7); let rounds: usize = std::env::var("KILN_MONKEY_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(250);
+    let mut rng = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); let mut next = move || { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; rng };
+    let mut h = app(); new_game(&mut h, "2D project", "MonkeyGame"); station(&mut h, STAGE);
+    let skip = ["Download", "Build", "Fire", "Publish", "Push", "Pull", "Clone", "Install", "Open a folder", "Switch project", "Delete", "Remove", "Release", "GitHub", "Token", "Upload", "Sign", "itch", "Steam", "Export"];
+    let mut clicked: Vec<String> = vec![];
+    for round in 0..rounds {
+        let all = labels(&h); let pool: Vec<&String> = all.iter().filter(|l| !l.is_empty() && l.len() < 80 && !skip.iter().any(|s| l.contains(s))).collect();
+        if pool.is_empty() { h.run_steps(3); continue; }
+        let pick = pool[(next() as usize) % pool.len()].clone();
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { if let Some(n) = h.query_all_by_label(&pick).next() { n.click(); } h.run_steps(2); }));
+        clicked.push(pick.clone());
+        if res.is_err() { panic!("the UI panicked after clicking {pick:?} in round {round}; last clicks: {:?}", &clicked[clicked.len().saturating_sub(8)..]); }
+        if round % 25 == 24 { wait_frames(&mut h, 1); if !h.state().eng.host.as_ref().is_some_and(|x| x.pid() > 0) { wait_for(&mut h, 60, |h| h.state().eng.host.is_some()); } }
+    }
+    println!("monkey clicked {} controls, e.g. {:?}", clicked.len(), clicked.iter().take(10).collect::<Vec<_>>());
+}

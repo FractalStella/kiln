@@ -1,0 +1,44 @@
+# Making a game in Kiln (Engine guide)
+
+Every step here is covered by an automated end-to-end test (`tools/e2e.sh`) or by the two sample games, **Kiln Keeper** (2D) and **Ember Run** (3D), which are rebuilt from the modules' own code by `src/shell/dogfood.rs`.
+
+## 1. Start a project
+Engine tab > **2D project**, **3D project** or **Empty project** > name, folder > **Create the project**. A blank project has one scene and a camera, nothing else. The engine starts by itself; the first start also imports the project (a few seconds).
+
+## 2. Make your assets in the modules
+Use the module that fits the job. Each one saves its own document and can send its result to the game:
+
+| Need | Module | Notes |
+|---|---|---|
+| Sprites, animated | **Pixel** | frames, sprite sheet and a ready SpriteFrames resource go to the Library |
+| Tile sets and maps | **Tiles** | Export > Godot scene writes a TileMapLayer, a TileSet with solid tiles as collisions, and the pictures, with project-relative paths |
+| Seamless textures | **Texture** (Generate, Patterns) | stone, brick, cobble, noise and more, on the GPU |
+| 3D meshes, levels, mazes | **Model** / **Level** | brushes, rooms, the level generator, then glTF + a Godot scene bundle |
+| Sound effects | **Foley** | every sound goes to the Library |
+| Effects | **Particles** | scene plus textures |
+| Dialogue and choices | **Story** | exports a Godot addon (`addons/kiln_dialogue`) and `dialogue/*.kdlg` |
+| Menus | **UI** | screens and scripts |
+| Design doc, item tables | **Scribe** (opens Markdown), **Database** (opens CSV) | |
+
+## 3. Send everything to the game
+Open the game in the Engine tab, then in **Library** press **Send to game**. All modules' assets are written to `assets/kiln/` (no dialogs) with `res://` paths already correct. Pictures, sounds and models are imported automatically when you press Play.
+
+## 4. Build scenes
+Stage station: **+ Part** (Flat for 2D, World/Shapes for 3D), drag assets in from the Library, move/rotate/scale with **Q W E R T**, **Save**. The Stage never runs your game's scripts while you edit (just like a normal editor); **Play** does. A new scene is framed on open (**F** frames the selection).
+
+## 5. Script it
+Code station > **+ New** > GDScript or **Ember** (C#-style or GDScript-style; `.kn` files compile to GDScript on Play). Edit, press Play: changed scripts are always reloaded, and a mistake shows an error toast and the Output tab instead of silently running old code. Attach with **+ New script** on a part, or by writing `script = ExtResource(...)` in the scene.
+
+## 6. Play and test
+**Play** works from any station and shows the game filling the stage (**Esc** stops, **Shift+Space** restores the side-by-side view). Keyboard, mouse, text fields, tweens, threads, user data (`user://`), window and mouse-mode calls, scene changes and `get_tree().quit()` all behave as in a normal game. If the engine ever dies it restarts itself.
+
+## 7. Content for story games
+Project station > **Packages** > **Select all** > **Install / update selected** adds the game systems (saves, dialogue UI, events, gallery, censor modes, gacha, i18n, online). **Cast**, **Moments**, **Flow** and **Ledger** stations appear: characters, scenes and CGs with tags, the story map, and what the player can unlock. Content tags and censor variants decide what a build contains.
+
+## 8. Ship
+Build station > **+ Profile** (platform, languages, store, tags) > Fire. Kiln exports with its own engine. If only another patch release of the export templates is installed (4.7.2 for 4.7) it is reused, otherwise Kiln offers the download (about 1 GB). Both sample games export to a 73 MB standalone Linux program that starts cleanly.
+
+## If something is wrong
+- Game pane says "No picture from the game yet": the engine program is older than Kiln (run `./install.sh`) or the scene failed (see Output).
+- A game printed errors: Output tab; the E2E suite fails on any engine error line for the sample games.
+- Run the suite yourself: `tools/e2e.sh` (about 3 minutes, needs the installed engine or `KILN_GODOT=...`).
