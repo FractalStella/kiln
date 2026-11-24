@@ -197,3 +197,30 @@ fn e2e_play_from_home_shows_the_game() {
     until(&mut h, 30, "playing", |h| h.state().eng.playing);
     until(&mut h, 30, "game frame visible without switching station by hand", |h| h.state().eng.xf.x.game.tex.is_some());
 }
+
+#[test] #[ignore]
+fn e2e_script_output_reaches_the_engine_log_and_compile_errors_are_reported() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ScriptRun");
+    std::fs::write(proj.join("hello.gd"), "extends Node2D\nfunc _ready():\n\tprint(\"KILN_E2E_HELLO\")\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://hello.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    until(&mut h, 20, "script print in the engine log", |h| h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("KILN_E2E_HELLO")))));
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    std::fs::write(proj.join("hello.gd"), "extends Node2D\nfunc _ready(:\n\tprint(\n").unwrap();
+    println!("LOG BEFORE 2nd PLAY: {:?}", h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.clone()).unwrap_or_default())); click(&mut h, "Play"); wait_frames(&mut h, 4);
+    let reported = h.state().eng.playing == false || h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("rror"))));
+    assert!(reported, "a script with a syntax error was started silently: no error shown and the game kept running; playing={} status={:?} log tail={:?}", h.state().eng.playing, h.state().eng.status, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default()));
+}
+
+#[test] #[ignore]
+fn e2e_pause_and_step() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "PauseGame"); station(&mut h, STAGE);
+    click(&mut h, "Play"); until(&mut h, 30, "playing", |h| h.state().eng.playing);
+    click(&mut h, "Pause"); wait_frames(&mut h, 1);
+    assert!(h.state().eng.paused.is_some() || h.state().eng.xf.paused_game, "Pause did not pause");
+    click(&mut h, "Step"); wait_frames(&mut h, 1);
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+}

@@ -1241,19 +1241,47 @@ func _reload_autoloads():
 		if old != null:
 			root.remove_child(old)
 			old.queue_free()
-		var res = load(path)
+		var res = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
 		if res == null:
 			continue
 		var node: Node = res.instantiate() if res is PackedScene else res.new()
 		node.name = aname
 		root.add_child(node)
 
+func _script_files(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var n := d.get_next()
+	while n != "":
+		if not n.begins_with("."):
+			if d.current_is_dir():
+				_script_files(dir.path_join(n), out)
+			elif n.get_extension() == "gd":
+				out.append(dir.path_join(n))
+		n = d.get_next()
+	d.list_dir_end()
+
+func _refresh_scripts() -> void:
+	var files: Array = []
+	_script_files("res://", files)
+	for p in files:
+		if ResourceLoader.has_cached(p):
+			var sc = ResourceLoader.load(p, "", ResourceLoader.CACHE_MODE_REUSE)
+			if sc is Script:
+				var src := FileAccess.get_file_as_string(p)
+				if sc.source_code != src:
+					sc.source_code = src
+					sc.reload()
+
 func _api_play(a):
 	paused = false
 	_api_stop(null)
-	var ps = load(a[0])
+	_refresh_scripts()
+	var ps = ResourceLoader.load(a[0], "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
 	if ps == null or not (ps is PackedScene):
-		return _err("Could not load " + str(a[0]))
+		return _err("Could not load " + str(a[0]) + ". Open the Output tab for the error (a script in this scene may have a mistake).")
 	_reload_autoloads()
 	root.size = size
 	var inst: Node = ps.instantiate()
@@ -1266,8 +1294,11 @@ func _api_play(a):
 func _api_stop(_a):
 	paused = false
 	if playing:
-		if current_scene != null:
-			current_scene.queue_free()
+		var cs: Node = current_scene
+		if cs != null:
+			if cs.get_parent() != null:
+				cs.get_parent().remove_child(cs)
+			cs.free()
 			current_scene = null
 			playing = false
 	capture = "KilnView"

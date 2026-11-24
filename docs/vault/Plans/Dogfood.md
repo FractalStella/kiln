@@ -34,9 +34,18 @@ Pixel (keeper 2 frames, ember, slag, smith), Tiles (tileset + 20x11 map), Foley 
 | 5 | Project station: Add action with an empty name | Engine | Silent no-op | minor | Warning toast for empty/duplicate name | fixed |
 | 6 | Automating the UI | Kiln UI | Most custom-drawn buttons (primary button, segmented control, start cards) had no accessibility label: invisible to screen readers and tests | major | `widget_info` added in theme helpers and template cards; more custom widgets still unlabeled | partial |
 | 7 | Engine tab on first open under test | Engine | Reopens the last real project and starts the engine on it | minor | Test builds start with no projects | fixed (tests only) |
-| 8 | Modules to Engine hand-off | Library | Only shaders, rig2d, brushes, music and dialogue provide assets to the Library "export everything"; Pixel, Tiles, Foley, Particles, UI export only through their own dialogs | major | Add `assets()` to Pixel, Tiles, Foley, Particles, Fonts, UI so one Export sends everything to the open game | open |
+| 8 | Modules to Engine hand-off | Library | Only shaders, rig2d, brushes, music and dialogue provide assets to the Library "export everything"; Pixel, Tiles, Foley, Particles, UI export only through their own dialogs | major | `assets()` added to Pixel (frames + sheet), Tiles (tilesets) and Foley (every sound); Particles, Fonts, UI still only export through their dialogs | partial |
 | 9 | Pixel canvas size | Pixel | Size label `32 x 32` is not clickable; size only changes through New | minor | Make the label open the resize dialog | open |
 | 10 | Pixel rectangle tool | Pixel | Box tool draws an outline only; there is no filled rectangle | minor | Add a Fill toggle | open |
 | 11 | Pixel sprites for games | Pixel | No way to export all frames/animations straight into the project as one sprite sheet plus the engine animation resource | major | Part of #8 | open |
 | 12 | Engine Stage | Engine | Scene tree labels root `root (Empty 2D)` instead of the scene's own root node name | minor | Show the real node name | open |
 | 13 | Launching | Environment | `kiln-native` is not on PATH in non-login shells (`~/.local/bin`) | minor | Not a Kiln bug | n/a |
+| 14 | Press Play on the Home station | Engine | The game started but nothing was shown (the Game pane only draws on the Stage) | breaker | Play switches to the Stage; test `e2e_play_from_home_shows_the_game` | fixed |
+| 15 | Edit a script, press Play again | Engine host | The OLD script ran (GDScript cache), and a script with a syntax error ran as if nothing happened | breaker | Host reloads changed `.gd` sources before Play, frees the old scene immediately, loads scenes with REPLACE_DEEP; test `e2e_script_output_reaches_the_engine_log_and_compile_errors_are_reported` | fixed |
+| 16 | Playing a 3D scene at 1080p | Engine host | Scene+Game capture used a synchronous GPU readback: 21 fps at 1080p, 14 fps at 1440p | major | Async `texture_get_data_async`: 49 fps at 1080p, 41 fps at 1440p (same pixels) | fixed |
+| 17 | Rendering a generated maze | Game view | Faint white wire lines over meshes in the Play frame (not caused by wireframe generation; same with it off) | polish | Investigate (collision debug draw or a leaked overlay) | open |
+
+## Game 2: Ember Run (3D) ~/Projects/EmberRun
+Texture (cobble floor + brick walls generated on the GPU), Level generator (15x15 maze), Model/Build (boxes, gems, spawn, sun, materials, glTF + Godot bundle), Foley (3 sounds), Story (Warden intro + Godot addon), Pixel (gem sprite doc), Engine (3D project, GDScript player/camera/slag/win, play). Verified in the real Engine UI by `e2e_dogfood_games_open_play_without_errors` (opens both games, presses Play, first frame, no engine errors).
+Not used headless (no code path without a dialog or GPU window): Animate, Rig, Pose, Cut, Scenes, Fonts, Particles in 3D, Rooms, Playtest, Board, Notes, Mind, Database, Scribe, Present, Jams, Projects.
+
