@@ -310,13 +310,13 @@ fn e2e_content_package_cast_moments_ledger() {
     until(&mut h, 10, "content stations appear after the package install", |h| has(h, CAST) && has(h, MOMENTS) && has(h, LEDGER));
     station(&mut h, CAST); wait_frames(&mut h, 2);
     let b = labels(&h); println!("CAST labels: {:?}", b.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
-    click(&mut h, "+ Character"); wait_frames(&mut h, 1); click_last(&mut h, "Save"); wait_frames(&mut h, 2);
+    click(&mut h, "+ Character"); wait_frames(&mut h, 1); click_last(&mut h, "Save changes"); wait_frames(&mut h, 2);
     let cast = std::fs::read_to_string(proj.join("kiln/cast.json")).unwrap_or_default();
     assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.json: {cast}");
     station(&mut h, MOMENTS); wait_frames(&mut h, 2);
     let mb = labels(&h); println!("MOMENTS labels: {:?}", mb.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
     let add = mb.iter().find(|l| l.starts_with("+ ")).cloned(); println!("moments add button: {add:?}");
-    if let Some(a) = add { click(&mut h, &a); wait_frames(&mut h, 1); click_last(&mut h, "Save"); wait_frames(&mut h, 2); }
+    if let Some(a) = add { click(&mut h, &a); wait_frames(&mut h, 1); click_last(&mut h, "Save changes"); wait_frames(&mut h, 2); }
     let mom = std::fs::read_to_string(proj.join("kiln/moments.json")).unwrap_or_default(); println!("moments.json: {mom}");
     station(&mut h, LEDGER); wait_frames(&mut h, 2); println!("LEDGER labels: {:?}", labels(&h).iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
 }
