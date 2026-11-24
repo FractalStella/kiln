@@ -25,7 +25,7 @@ fn labels(h: &H) -> Vec<String> {
 fn click_last(h: &mut H, label: &str) { let n = h.query_all_by_label(label).last().unwrap_or_else(|| panic!("no widget labelled {label:?}")); n.click(); h.run_steps(3); }
 fn has(h: &H, label: &str) -> bool { h.query_all_by_label(label).next().is_some() }
 fn click(h: &mut H, label: &str) { let n = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label:?}; visible: {:?}\n{}", labels(h), diag(h))); n.click(); h.run_steps(3); }
-fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-e2e-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+fn tmp(name: &str) -> PathBuf { let me = format!("-{}", std::process::id()); if let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) { for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.starts_with("kiln-e2e-") && !n.ends_with(&me) { let _ = std::fs::remove_dir_all(e.path()); } } } let d = std::env::temp_dir().join(format!("kiln-e2e-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
 fn need_engine() -> bool { if bin_path().is_none() { eprintln!("skipped: set KILN_GODOT to the engine binary"); false } else { true } }
 
 #[test] #[ignore]
