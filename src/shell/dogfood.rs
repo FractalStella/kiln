@@ -255,3 +255,30 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
     let progress = std::sync::atomic::AtomicUsize::new(0); let rep = export::run(&plan, &dir, &r.app.gpu, &progress); println!("exported {} files, errors {:?}", rep.files, rep.errors);
     for f in walk_files(&dir) { println!("  {f}"); }
 }
+
+#[test] #[ignore]
+fn dogfood_planning_modules() {
+    let Ok(root) = std::env::var("KILN_DOGFOOD_PLAN") else { return }; let root = PathBuf::from(root); let mut r = rig(); let mut report: Vec<String> = vec![];
+    let tmp = root.join("kiln/source"); std::fs::create_dir_all(&tmp).unwrap();
+    let design = "# Kiln Keeper design\n\nA small top-down game about feeding a furnace.\n\n## Loop\n- Collect 5 embers\n- Avoid the slag\n- Feed the furnace\n\n## Characters\n**Smith**: gives the goal.\n**Slag**: chases the player.\n";
+    let items = "id,name,kind,value\n1,Ember,pickup,1\n2,Slag,enemy,0\n3,Furnace,goal,5\n4,Smith,npc,0\n";
+    let tasks = "task,status\nDraw the keeper,done\nBuild the room,done\nWrite the smith dialogue,done\nAdd a second room,todo\n";
+    let pitch = "# Kiln Keeper\n\n## One line\nFeed the furnace before the slag finds you\n\n## Why it works\n- Tiny rules, instant restart\n- Made entirely in Kiln\n";
+    for (n, t) in [("design.md", design), ("items.csv", items), ("tasks.csv", tasks), ("pitch.md", pitch), ("lore.md", design)] { std::fs::write(tmp.join(n), t).unwrap(); }
+    for tab in ["scribe", "database", "notes", "board", "mind", "present"] {
+        let i = r.idx(tab); let g = r.app.gpu.clone(); let mut accepted: Vec<&str> = vec![];
+        for f in ["design.md", "items.csv", "tasks.csv", "pitch.md"] {
+            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+            if r.app.tabs[i].open_path_active(&tmp.join(f), &mut cx) { accepted.push(f); r.frames(tab, 2); break; }
+        }
+        let saved = r.save(tab); report.push(format!("{tab}: accepted {:?}, saved {} entries", accepted, saved.len()));
+        if !saved.is_empty() { let m = match tab { "database" => "database", "present" => "present", "scribe" => "scribe", other => other }; doc(&root, m, &format!("keeper_{tab}"), saved); }
+    }
+    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "animate", "pose", "rig2d", "world", "model"] {
+        let i = r.idx(tab); let g = r.app.gpu.clone();
+        { let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx))); }
+        r.frames(tab, 2); let saved = r.save(tab); report.push(format!("{tab}: sample scenario, saved {} entries", saved.len()));
+        if !saved.is_empty() { let m = suite::MODULES.iter().find(|m| m.tabs.contains(&tab)).map_or(tab, |m| m.id); let dir = root.join("kiln/samples"); std::fs::create_dir_all(&dir).unwrap(); let mut e = saved; e.insert(0, ("manifest.json".into(), project::manifest())); project::write_zip(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap(); }
+    }
+    println!("{}", report.join("\n"));
+}
