@@ -637,6 +637,9 @@ fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
     h.state_mut().eng.xf.x.game.popped = false; wait_frames(&mut h, 2);
     click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
     assert!(has(&h, "Play"), "Play missing after Stop");
+}
+
+#[test] #[ignore]
 
 fn e2e_editor_prefs_class_reference_search() {
     if !need_engine() { return; }

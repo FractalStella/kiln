@@ -271,7 +271,6 @@ impl Engine {
                 } }
                 HTab::Fire => {
                     if embedded { self.budget_card(ui, &proj); }
-                    super::export_ui::presets_ui(ui, &proj, ctx, &mut hs.job, &mut hs.log);
                     let presets = crate::tabs::projects::core::godot_presets(&proj); let busy = hs.job.is_some(); let mut fire_idx: Option<usize> = None; let tags_all: Vec<String> = { let mut t: Vec<String> = hs.moments.iter().flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default()).filter_map(|x| x.as_str().map(String::from)).collect(); t.sort(); t.dedup(); t };
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if ui.button("+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
