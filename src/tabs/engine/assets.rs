@@ -175,9 +175,9 @@ impl Engine {
             return;
         }
         let Some(project) = self.project() else { return };
-        let made: Vec<PathBuf> = copy_into_project(&dropped, &project.join("assets"));
+        let made: Vec<PathBuf> = copy_into_project(&dropped, &if self.xf.x.lib_dir.is_empty() { project.join("assets") } else { project.join(&self.xf.x.lib_dir) });
         if !made.is_empty() {
-            notify(Level::Success, format!("Added {} file(s) to assets/", made.len()));
+            notify(Level::Success, format!("Added {} file(s) to {}", made.len(), if self.xf.x.lib_dir.is_empty() { "assets/".to_string() } else { format!("{}/", self.xf.x.lib_dir) }));
             acts.push(Act::Reimport);
             acts.push(Act::RefreshFiles);
         }

@@ -227,15 +227,15 @@ impl Tab for Particles {
             ui.label(egui::RichText::new("Start, middle and end of life; alpha fades it in and out").small().color(theme::BONE3));
             if pick { self.todo.push("picture"); }
         }); }));
-        egui::Panel::bottom("fx_transport").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0;
+        egui::Panel::bottom("fx_transport").frame(theme::bar_card()).show(ui, |ui| { theme::bar_row(ui, "fx_transport", |ui| {
             if ui.add(egui::Button::new(if self.playing { "Pause" } else { "Play" }).min_size(egui::vec2(64.0, 26.0))).on_hover_text("Space").clicked() { self.playing = !self.playing; }
             if ui.add(egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0))).on_hover_text("Start the loop again (bursts fire)").clicked() { self.todo.push("restart"); }
             ui.label(egui::RichText::new("Speed").color(theme::BONE3)); ui.add(theme::slider(&mut self.speed, 0.1..=2.0).show_value(false)).on_hover_text("Preview speed only");
             ui.label(egui::RichText::new("Loop").color(theme::BONE3)); ui.add(theme::drag_value(&mut self.fx.duration).range(0.1..=20.0).speed(0.02).suffix(" s")).on_hover_text("Length of one cycle: bursts fire each loop, exports render one loop");
             ui.add_space(8.0); theme::segmented(ui, &mut self.fx.bg, &[(0, "Dark", "Dark background"), (1, "Light", "Light background"), (2, "Checker", "Checkerboard: see transparency")]);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(format!("{:.0}%", self.zoom * 100.0)).frame(false)).on_hover_text("Zoom (scroll on the preview). Click for 100%").clicked() { self.zoom = 1.0; }
-                ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::BONE3)); });
+        }, |ui| {
+            if ui.add(egui::Button::new(format!("{:.0}%", self.zoom * 100.0)).frame(false)).on_hover_text("Zoom (scroll on the preview). Click for 100%").clicked() { self.zoom = 1.0; }
+            ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::BONE3));
         }); });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(match self.fx.bg { 1 => Color32::from_rgb(214, 208, 200), _ => Color32::from_rgb(16, 13, 12) })).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect);

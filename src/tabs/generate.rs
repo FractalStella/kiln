@@ -154,8 +154,7 @@ pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) ->
     let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip); if r.clicked() { *on = !*on; } r
 }
 pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info: &str) {
-    ui.horizontal(|ui| { ui.set_height(28.0); ui.spacing_mut().item_spacing.x = 4.0; left(ui);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(egui::RichText::new(info).size(11.5).color(theme::BONE3)); }); });
+    theme::bar_row(ui, "view_bar", |ui| { ui.set_height(28.0); ui.spacing_mut().item_spacing.x = 4.0; left(ui); }, |ui| { ui.label(egui::RichText::new(info).size(11.5).color(theme::BONE3)); });
     ui.add_space(4.0);
 }
 pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::Ui, f32), col: impl FnOnce(&mut egui::Ui, f32)) {

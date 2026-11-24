@@ -9,6 +9,57 @@ pub enum Dock {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    Left,
+    Right,
+    Bottom,
+}
+
+impl Side {
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Left => "left",
+            Side::Right => "right",
+            Side::Bottom => "bottom",
+        }
+    }
+
+    pub fn from_name(name: &str, fallback: Side) -> Side {
+        match name {
+            "left" => Side::Left,
+            "right" => Side::Right,
+            "bottom" => Side::Bottom,
+            _ => fallback,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Zone {
+    Dock(Side),
+    Float,
+}
+
+pub fn zone_rects(area: Rect) -> [(Zone, Rect); 3] {
+    let wide: f32 = (area.width() * 0.22).clamp(70.0, 360.0);
+    let tall: f32 = (area.height() * 0.3).clamp(60.0, 300.0);
+    [
+        (Zone::Dock(Side::Left), Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
+        (Zone::Dock(Side::Right), Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
+        (Zone::Dock(Side::Bottom), Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom()))),
+    ]
+}
+
+pub fn zone_at(area: Rect, point: egui::Pos2) -> Zone {
+    for (zone, rect) in zone_rects(area) {
+        if rect.contains(point) {
+            return zone;
+        }
+    }
+    Zone::Float
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     Docked,
     Floating,
@@ -39,6 +90,14 @@ impl Dock {
             Dock::Parts => "Parts",
             Dock::Traits => "Traits",
             Dock::Shelf => "Library and tools",
+        }
+    }
+
+    fn side_width(self) -> f32 {
+        match self {
+            Dock::Parts => 290.0,
+            Dock::Traits => 340.0,
+            Dock::Shelf => 440.0,
         }
     }
 
@@ -82,12 +141,15 @@ pub struct Layout {
     pub parts: Mode,
     pub traits: Mode,
     pub shelf: Mode,
+    pub parts_side: Side,
+    pub traits_side: Side,
+    pub shelf_side: Side,
     pub salt: u32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { parts: Mode::Docked, traits: Mode::Docked, shelf: Mode::Docked, salt: 0 }
+        Layout { parts: Mode::Docked, traits: Mode::Docked, shelf: Mode::Docked, parts_side: Side::Left, traits_side: Side::Right, shelf_side: Side::Bottom, salt: 0 }
     }
 }
 
@@ -108,8 +170,24 @@ impl Layout {
         }
     }
 
+    pub fn side(&self, dock: Dock) -> Side {
+        match dock {
+            Dock::Parts => self.parts_side,
+            Dock::Traits => self.traits_side,
+            Dock::Shelf => self.shelf_side,
+        }
+    }
+
+    pub fn set_side(&mut self, dock: Dock, side: Side) {
+        match dock {
+            Dock::Parts => self.parts_side = side,
+            Dock::Traits => self.traits_side = side,
+            Dock::Shelf => self.shelf_side = side,
+        }
+    }
+
     pub fn to_json(&self) -> Value {
-        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "salt": self.salt})
+        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "salt": self.salt})
     }
 
     pub fn from_json(value: &Value) -> Layout {
@@ -117,6 +195,9 @@ impl Layout {
             parts: Mode::from_name(value["parts"].as_str().unwrap_or("docked")),
             traits: Mode::from_name(value["traits"].as_str().unwrap_or("docked")),
             shelf: Mode::from_name(value["shelf"].as_str().unwrap_or("docked")),
+            parts_side: Side::from_name(value["sides"]["parts"].as_str().unwrap_or(""), Side::Left),
+            traits_side: Side::from_name(value["sides"]["traits"].as_str().unwrap_or(""), Side::Right),
+            shelf_side: Side::from_name(value["sides"]["shelf"].as_str().unwrap_or(""), Side::Bottom),
             salt: value["salt"].as_u64().unwrap_or(0) as u32,
         }
     }
@@ -162,22 +243,30 @@ impl Engine {
 
     pub(super) fn dock_panel(&mut self, ui: &mut egui::Ui, dock: Dock, body: impl FnOnce(&mut Engine, &mut egui::Ui)) {
         let mode: Mode = self.xf.x.layout.mode(dock);
+        let side: Side = self.xf.x.layout.side(dock);
         let salt: u32 = self.xf.x.layout.salt;
         match mode {
             Mode::Hidden => {}
             Mode::Docked => {
-                let id: egui::Id = egui::Id::new((dock.id(), salt));
-                let panel = match dock {
-                    Dock::Parts => egui::Panel::left(id).default_size(290.0).size_range(210.0..=480.0),
-                    Dock::Traits => egui::Panel::right(id).default_size(340.0).size_range(260.0..=560.0),
-                    Dock::Shelf => egui::Panel::bottom(id).default_size(260.0).size_range(100.0..=520.0),
+                let id: egui::Id = egui::Id::new((dock.id(), salt, side.name()));
+                let panel = match side {
+                    Side::Left => egui::Panel::left(id).default_size(dock.side_width()).size_range(200.0..=760.0),
+                    Side::Right => egui::Panel::right(id).default_size(dock.side_width()).size_range(220.0..=760.0),
+                    Side::Bottom => egui::Panel::bottom(id).default_size(260.0).size_range(100.0..=560.0),
                 };
-                panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| body(self, ui)));
+                panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
             }
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                egui::Window::new(dock.title()).id(egui::Id::new(("float", dock.id(), salt))).open(&mut open).default_size(dock.float_size()).default_pos(dock.float_pos(area)).resizable(true).show(ui.ctx(), |ui| body(self, ui));
+                let mut window = egui::Window::new(dock.title()).id(egui::Id::new(("float", dock.id(), salt))).open(&mut open).default_size(dock.float_size()).default_pos(dock.float_pos(area)).resizable(true);
+                if let Some((target, at)) = self.xf.x.float_at {
+                    if target == dock {
+                        window = window.current_pos(at);
+                        self.xf.x.float_at = None;
+                    }
+                }
+                window.show(ui.ctx(), |ui| { self.dock_grip(ui, dock); body(self, ui) });
                 if !open {
                     self.xf.x.layout.set(dock, Mode::Hidden);
                 }
@@ -185,11 +274,109 @@ impl Engine {
         }
     }
 
+    fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
+        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), egui::Sense::click_and_drag());
+        let dragging: bool = self.xf.x.dock_drag == Some(dock);
+        let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+        if response.hovered() || dragging {
+            painter.rect_filled(rect, 4.0, if dragging { theme::EMBER_DIM } else { theme::INK2 });
+        }
+        let color: egui::Color32 = if dragging { theme::EMBER_HI } else if response.hovered() { theme::BONE2 } else { theme::BONE3 };
+        for column in 0..7 {
+            for row in 0..2 {
+                painter.circle_filled(rect.center() + vec2((column as f32 - 3.0) * 6.0, (row as f32 - 0.5) * 4.5), 1.1, color);
+            }
+        }
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Move the {} panel", dock.title())));
+        let response: egui::Response = response.on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu.").on_hover_cursor(if dragging { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        if response.drag_started() {
+            self.xf.x.dock_drag = Some(dock);
+        }
+        if response.drag_stopped() {
+            if self.xf.x.dock_drag == Some(dock) {
+                if let Some(point) = response.ctx.input(|input| input.pointer.latest_pos()) {
+                    self.drop_dock(dock, zone_at(self.xf.x.dock_area, point), point);
+                }
+            }
+            self.xf.x.dock_drag = None;
+        }
+        if dragging && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.xf.x.dock_drag = None;
+        }
+        response.context_menu(|ui| {
+            let side: Side = self.xf.x.layout.side(dock);
+            let mode: Mode = self.xf.x.layout.mode(dock);
+            for (target, label) in [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")] {
+                if ui.selectable_label(mode == Mode::Docked && side == target, label).clicked() {
+                    self.drop_dock(dock, Zone::Dock(target), egui::Pos2::ZERO);
+                    ui.close();
+                }
+            }
+            if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
+                self.xf.x.layout.set(dock, Mode::Floating);
+                ui.close();
+            }
+            if ui.button("Hide (Layout menu brings it back)").clicked() {
+                self.xf.x.layout.set(dock, Mode::Hidden);
+                ui.close();
+            }
+        });
+    }
+
+    fn drop_dock(&mut self, dock: Dock, zone: Zone, point: egui::Pos2) {
+        match zone {
+            Zone::Dock(side) => {
+                self.xf.x.layout.set_side(dock, side);
+                self.xf.x.layout.set(dock, Mode::Docked);
+            }
+            Zone::Float => {
+                self.xf.x.layout.set(dock, Mode::Floating);
+                if point != egui::Pos2::ZERO {
+                    self.xf.x.float_at = Some((dock, point - vec2(60.0, 8.0)));
+                }
+            }
+        }
+    }
+
+    pub(super) fn dock_overlay(&mut self, ui: &egui::Ui) {
+        let Some(dock) = self.xf.x.dock_drag else { return };
+        let area: Rect = self.xf.x.dock_area;
+        let ctx: egui::Context = ui.ctx().clone();
+        let pointer: Option<egui::Pos2> = ctx.input(|input| input.pointer.latest_pos());
+        let hot: Zone = pointer.map_or(Zone::Float, |point| zone_at(area, point));
+        let painter: egui::Painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("kiln_dock_overlay")));
+        for (zone, rect) in zone_rects(area) {
+            let on: bool = zone == hot;
+            painter.rect_filled(rect.shrink(4.0), 10.0, theme::EMBER.gamma_multiply(if on { 0.38 } else { 0.12 }));
+            painter.rect_stroke(rect.shrink(4.0), 10.0, egui::Stroke::new(if on { 2.0 } else { 1.0 }, theme::EMBER.gamma_multiply(if on { 1.0 } else { 0.5 })), egui::StrokeKind::Inside);
+            let label: &str = match zone {
+                Zone::Dock(Side::Left) => "Left",
+                Zone::Dock(Side::Right) => "Right",
+                _ => "Bottom",
+            };
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(15.0), if on { egui::Color32::WHITE } else { theme::BONE2 });
+        }
+        if let Some(point) = pointer {
+            let text: String = format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
+            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.5), theme::BONE);
+            let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
+            painter.rect_filled(at, 8.0, theme::INK1);
+            painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+            painter.galley(at.min + vec2(8.0, 5.0), galley, theme::BONE);
+        }
+        ctx.request_repaint();
+    }
+
     pub(super) fn apply_layout_cmd(&mut self, command: &str) {
         if let Some((key, mode)) = command.split_once(':') {
             for dock in Dock::ALL {
                 if dock.key() == key {
-                    self.xf.x.layout.set(dock, Mode::from_name(mode));
+                    if let Some(side) = mode.strip_prefix("side-") {
+                        self.xf.x.layout.set_side(dock, Side::from_name(side, self.xf.x.layout.side(dock)));
+                        self.xf.x.layout.set(dock, Mode::Docked);
+                    } else {
+                        self.xf.x.layout.set(dock, Mode::from_name(mode));
+                    }
                 }
             }
             if key == "preset" {
@@ -258,6 +445,14 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
                     }
                 }
             });
+            ui.horizontal(|ui| {
+                ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new("   side").color(theme::BONE3).size(11.0)));
+                for side in [Side::Left, Side::Right, Side::Bottom] {
+                    if ui.selectable_label(layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name()).clicked() {
+                        command = Some(format!("{}:side-{}", dock.key(), side.name()));
+                    }
+                }
+            });
         }
         ui.separator();
         ui.label(egui::RichText::new("Workspaces").color(theme::BONE3).size(11.0));
@@ -319,6 +514,27 @@ mod tests {
         layout.salt = 3;
         assert_eq!(Layout::from_json(&layout.to_json()), layout);
         assert_eq!(Layout::from_json(&Value::Null), Layout::default());
+    }
+
+    #[test]
+    fn sides_round_trip_and_old_layouts_keep_the_classic_sides() {
+        let mut layout: Layout = Layout::default();
+        layout.set_side(Dock::Shelf, Side::Left);
+        layout.set_side(Dock::Parts, Side::Bottom);
+        assert_eq!(Layout::from_json(&layout.to_json()), layout);
+        let old: Value = json!({"parts": "docked", "traits": "floating", "shelf": "docked", "salt": 2});
+        let loaded: Layout = Layout::from_json(&old);
+        assert_eq!((loaded.parts_side, loaded.traits_side, loaded.shelf_side), (Side::Left, Side::Right, Side::Bottom));
+    }
+
+    #[test]
+    fn dropping_near_an_edge_docks_there_and_the_middle_floats() {
+        let area: Rect = Rect::from_min_size(pos2(100.0, 50.0), vec2(1000.0, 700.0));
+        assert_eq!(zone_at(area, pos2(120.0, 300.0)), Zone::Dock(Side::Left));
+        assert_eq!(zone_at(area, pos2(1090.0, 300.0)), Zone::Dock(Side::Right));
+        assert_eq!(zone_at(area, pos2(600.0, 740.0)), Zone::Dock(Side::Bottom));
+        assert_eq!(zone_at(area, pos2(600.0, 300.0)), Zone::Float);
+        assert_eq!(zone_at(area, pos2(120.0, 740.0)), Zone::Dock(Side::Left));
     }
 
     #[test]

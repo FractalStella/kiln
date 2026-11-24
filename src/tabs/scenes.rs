@@ -183,12 +183,12 @@ impl Scenes {
         let mut act: Option<(u8, usize)> = None; let cur = self.step_i(); let on_step = matches!(self.sel, Sel::Step(..));
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| { ui.horizontal(|ui| {
             for (k, st) in self.g.scenes[i].steps.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(150.0, 78.0), Sense::click()); let on = on_step && k == cur; let p = ui.painter();
+                let (r, resp) = ui.allocate_exact_size(vec2(150.0, 78.0), Sense::click()); let on = on_step && k == cur; let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect())); let room = r.width() - 16.0;
                 p.rect_filled(r, 8.0, if on { theme::EMBER_DIM } else if resp.hovered() { theme::INK3 } else { theme::INK2 }); if on { p.rect_stroke(r, 8.0, Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside); }
-                p.text(r.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}  {}", k + 1, if st.clip.is_empty() { "—" } else { &st.clip }), egui::FontId::proportional(12.0), theme::BONE);
+                theme::text_fit(&p, r.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, &format!("{}  {}", k + 1, if st.clip.is_empty() { "—" } else { &st.clip }), egui::FontId::proportional(12.0), theme::BONE, room, false);
                 let line = if st.text.is_empty() { String::from("no dialogue") } else { let t: String = st.text.chars().take(38).collect(); if st.speaker.is_empty() { t } else { format!("{}: {t}", st.speaker) } };
-                p.text(r.min + vec2(8.0, 26.0), egui::Align2::LEFT_TOP, line, egui::FontId::proportional(10.0), theme::BONE3);
-                p.text(r.left_bottom() + vec2(8.0, -6.0), egui::Align2::LEFT_BOTTOM, format!("{}{}{}", if st.looping { "loop" } else { "once" }, if st.auto && !st.looping { " · auto" } else { "" }, if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }), egui::FontId::proportional(10.0), theme::TEAL);
+                theme::text_fit(&p, r.min + vec2(8.0, 26.0), egui::Align2::LEFT_TOP, &line, egui::FontId::proportional(10.0), theme::BONE3, room, false);
+                theme::text_fit(&p, r.left_bottom() + vec2(8.0, -6.0), egui::Align2::LEFT_BOTTOM, &format!("{}{}{}", if st.looping { "loop" } else { "once" }, if st.auto && !st.looping { " · auto" } else { "" }, if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }), egui::FontId::proportional(10.0), theme::TEAL, room, false);
                 if resp.clicked() { act = Some((0, k)); }
                 resp.context_menu(|ui| { if ui.button("Duplicate").clicked() { act = Some((1, k)); ui.close(); } if ui.button("Move left").clicked() { act = Some((2, k)); ui.close(); } if ui.button("Move right").clicked() { act = Some((3, k)); ui.close(); } if ui.button("Delete").clicked() { act = Some((4, k)); ui.close(); } });
             }

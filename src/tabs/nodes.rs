@@ -197,8 +197,8 @@ impl Tab for NodesTab {
         let n = 256u32; let mut px = vec![255u8; (n * n * 4) as usize];
         for y in 0..n { for x in 0..n { let i = ((y * n + x) * 4) as usize; let c = if ((x / 32) + (y / 32)) % 2 == 0 { [220, 190, 120] } else { [60, 80, 120] }; px[i..i + 3].copy_from_slice(&c); } }
         let id = cx.shared.add_texture("checker_demo", n, n, px); self.sel_tex = Some(id);
-        let mut g = Graph::preset("water"); let t = g.add(Ty::Time, 40.0, 560.0); let m = g.add(Ty::Math, 250.0, 580.0); { let nn = g.node_mut(m).unwrap(); nn.sel = 2; nn.p[1] = 0.1; nn.inp[0] = Some(t); } g.set_out(3, m);
-        let w = g.add(Ty::Wave, 210.0, 760.0); { let nn = g.node_mut(w).unwrap(); nn.p[0] = 0.5; nn.p[1] = 0.5; nn.p[3] = 0.5; } g.set_out(5, w);
+        let mut g = Graph::preset("water"); let low: f32 = g.nodes.iter().map(|n| n.y).fold(0.0, f32::max) + 220.0; let t = g.add(Ty::Time, 40.0, low); let m = g.add(Ty::Math, 250.0, low + 20.0); { let nn = g.node_mut(m).unwrap(); nn.sel = 2; nn.p[1] = 0.1; nn.inp[0] = Some(t); } g.set_out(3, m);
+        let w = g.add(Ty::Wave, 210.0, low + 220.0); { let nn = g.node_mut(w).unwrap(); nn.p[0] = 0.5; nn.p[1] = 0.5; nn.p[3] = 0.5; } g.set_out(5, w);
         println!("graph compile ok: {}", g.compile().is_some()); anim::store_set(id, Some(g.clone()));
         let s = crate::texgen::LabTex::from_rgba(&self.gpu, n, n, &cx.shared.texture(id).unwrap().rgba);
         let t0 = std::time::Instant::now(); let sh = self.lab.bake_flipbook(&s, &g, 4, 4, 256, 2.0); let px = sh.read(&self.gpu); println!("flipbook {}x{} baked+read {:.1} ms", sh.w, sh.h, t0.elapsed().as_secs_f32() * 1000.0);

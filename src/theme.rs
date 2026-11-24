@@ -366,7 +366,10 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
-    let font = FontId::new(12.5, semibold()); let ws: Vec<f32> = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
+    let font = FontId::new(12.5, semibold()); let natural: Vec<f32> = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
+    let avail: f32 = ui.available_width(); let tight: bool = natural.iter().sum::<f32>() + 4.0 > avail + 0.5 && avail > 60.0;
+    let shown: Vec<String> = items.iter().map(|(_, t, _)| if tight { elide(ui.painter(), t, &font, ((avail - 4.0) / items.len().max(1) as f32 - 22.0).max(14.0), false) } else { t.to_string() }).collect();
+    let ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), BONE).size().x + 22.0).collect();
     let (rect, _) = ui.allocate_exact_size(vec2(ws.iter().sum::<f32>() + 4.0, 28.0), egui::Sense::hover()); let p = ui.painter().clone();
     p.rect_filled(rect, 7.0, INK0); p.rect_stroke(rect, 7.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
     let mut x = rect.min.x + 2.0; let mut changed = false;
@@ -374,7 +377,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let r = Rect::from_min_size(pos2(x, rect.min.y + 2.0), vec2(ws[i], 24.0)); x += ws[i];
         let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click()); let on = *value == *v; resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
         if on { p.rect_filled(r, 5.0, INK3); p.rect_stroke(r, 5.0, Stroke::new(1.0, a(EMBER, 120)), StrokeKind::Inside); } else if resp.hovered() { p.rect_filled(r, 5.0, INK2); }
-        p.text(r.center(), egui::Align2::CENTER_CENTER, *t, font.clone(), if on { BONE } else if resp.hovered() { Color32::WHITE } else { BONE2 });
+        p.text(r.center(), egui::Align2::CENTER_CENTER, &shown[i], font.clone(), if on { BONE } else if resp.hovered() { Color32::WHITE } else { BONE2 });
         let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
         if resp.clicked() && !on { *value = *v; changed = true; }
     }
@@ -404,11 +407,25 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
 }
 pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
 pub fn section(ui: &mut egui::Ui, title: &str) { ui.add_space(8.0); ui.label(egui::RichText::new(title.to_uppercase()).size(10.0).extra_letter_spacing(1.4).color(BONE3)); ui.add_space(2.0); }
+pub fn bar_row(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    let key = ui.id().with(("kiln_bar_row_widths", id));
+    let avail: f32 = ui.available_width(); let (nat_l, nat_r): (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((0.0, 0.0));
+    if nat_l + nat_r + 14.0 > avail && nat_l > 0.0 {
+        ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(6.0, 4.0); left(ui); });
+        ui.add_space(2.0);
+        ui.horizontal(|ui| { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); });
+        if avail > nat_l + nat_r + 14.0 { ui.data_mut(|d| d.remove_temp::<(f32, f32)>(key)); ui.ctx().request_repaint(); }
+    } else {
+        let mut widths: (f32, f32) = (0.0, 0.0);
+        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; let x0 = ui.cursor().left(); left(ui); widths.0 = ui.cursor().left() - x0;
+            let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); widths.1 = r.response.rect.width().min(avail); });
+        if widths.0 + widths.1 + 14.0 > avail && widths.0 > 0.0 { ui.data_mut(|d| d.insert_temp(key, widths)); ui.ctx().request_discard("a bar did not fit: wrapping it"); }
+    }
+}
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
         heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);
-        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; left(ui);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 6.0; right(ui); }); });
+        bar_row(ui, id, left, right);
     });
 }
 
@@ -537,5 +554,80 @@ mod glyph_tests {
                 for c in line.chars() { if inside { if esc { esc = false; } else if c == '\\' { esc = true; } else if c == '"' { inside = false; } else if (c as u32) > 127 && !c.is_control() && c != '\u{fe0f}' && c != '\u{200d}' && !has(c) { missing.entry(c).or_insert_with(|| format!("{}:{}", p.display(), ln + 1)); } }
                     else if c == '"' { inside = true; } else if c == '/' && line.contains("//") && !inside { break; } } } }
         assert!(missing.is_empty(), "characters with no glyph (they draw as empty boxes): {:?}", missing);
+    }
+}
+
+pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, middle: bool) -> String {
+    let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
+    if text.is_empty() || width(text) <= max_w { return text.to_string(); }
+    let chars: Vec<char> = text.chars().collect(); let n = chars.len();
+    if max_w < width("…") { return String::new(); }
+    let build = |keep: usize| -> String {
+        if !middle { let mut s: String = chars[..keep.min(n)].iter().collect(); s.push('…'); return s; }
+        let tail = (keep / 2).min(n); let head = keep - tail; let mut s: String = chars[..head.min(n)].iter().collect(); s.push('…'); s.extend(chars[n - tail..].iter()); s
+    };
+    let (mut lo, mut hi) = (0usize, n);
+    while lo < hi { let mid = (lo + hi + 1) / 2; if width(&build(mid)) <= max_w { lo = mid; } else { hi = mid - 1; } }
+    build(lo)
+}
+pub fn text_fit(p: &egui::Painter, at: egui::Pos2, align: egui::Align2, text: &str, font: egui::FontId, color: Color32, max_w: f32, middle: bool) -> egui::Rect {
+    let s = elide(p, text, &font, max_w.max(0.0), middle); p.text(at, align, s, font, color)
+}
+
+#[cfg(test)]
+pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
+    fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>) {
+        match shape {
+            Shape::Vec(list) => { for inner in list { collect(inner, clip, found); } }
+            Shape::Text(text) => {
+                let raw: String = text.galley.text().to_string(); if raw.trim().is_empty() || text.opacity_factor <= 0.01 { return; }
+                for row in &text.galley.rows {
+                    if row.row.glyphs.is_empty() { continue; }
+                    let visible: Rect = row.rect_without_leading_space().translate(text.pos.to_vec2()).intersect(clip);
+                    if visible.width() > 2.0 && visible.height() > 2.0 { found.push((visible, raw.clone())); }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found: Vec<(Rect, String)> = Vec::new();
+    for clipped in &out.shapes { collect(&clipped.shape, clipped.clip_rect, &mut found); }
+    let mut report: Vec<String> = Vec::new();
+    for a in 0..found.len() {
+        for b in (a + 1)..found.len() {
+            let (ra, ta) = &found[a]; let (rb, tb) = &found[b];
+            if ta == tb { continue; }
+            let both: Rect = ra.intersect(*rb); if both.width() <= 0.0 || both.height() <= 0.0 { continue; }
+            let area: f32 = both.width() * both.height(); let small: f32 = (ra.width() * ra.height()).min(rb.width() * rb.height());
+            if small > 0.0 && area / small > 0.2 && both.width() > 3.0 && both.height() > 3.0 { report.push(format!("{ta:?} {:?} overlaps {tb:?} {:?}", ra, rb)); }
+        }
+    }
+    report
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use super::*;
+    fn frame(f: impl Fn(&Painter)) -> egui::FullOutput {
+        let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
+        let mut out = ctx.run_ui(input.clone(), |ui| { f(ui.painter()); }); out = ctx.run_ui(input, |ui| { f(ui.painter()); }); out
+    }
+    #[test] fn the_detector_sees_overflowing_text_and_the_elider_prevents_it() {
+        let long = "a_really_long_scene_file_name_that_cannot_fit_in_one_tile.tscn"; let font = FontId::proportional(11.5);
+        let bad = frame(|p| { p.text(pos2(10.0, 10.0), egui::Align2::LEFT_TOP, long, font.clone(), Color32::WHITE); p.text(pos2(70.0, 10.0), egui::Align2::LEFT_TOP, "neighbour.tscn", font.clone(), Color32::WHITE); });
+        assert!(!text_overlaps(&bad).is_empty(), "the detector missed an obvious overlap");
+        let good = frame(|p| { text_fit(p, pos2(10.0, 10.0), egui::Align2::LEFT_TOP, long, font.clone(), Color32::WHITE, 50.0, true); p.text(pos2(70.0, 10.0), egui::Align2::LEFT_TOP, "neighbour.tscn", font.clone(), Color32::WHITE); });
+        assert!(text_overlaps(&good).is_empty(), "elided text still overlaps: {:?}", text_overlaps(&good));
+    }
+    #[test] fn elide_keeps_the_extension_in_the_middle_and_fits() {
+        let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
+        let font = FontId::proportional(12.0);
+        let _ = ctx.run_ui(input.clone(), |_| {}); let _ = ctx.run_ui(input, |ui| {
+            let p = ui.painter(); let long = "painting_with_a_long_name.tscn";
+            let s = elide(p, long, &font, 80.0, true); assert!(s.ends_with(".tscn") && s.contains('…') && s.len() < long.len(), "{s}");
+            assert!(p.layout_no_wrap(s, font.clone(), Color32::WHITE).size().x <= 80.5);
+            assert_eq!(elide(p, "short", &font, 200.0, true), "short"); assert_eq!(elide(p, "", &font, 10.0, false), "");
+            assert_eq!(elide(p, long, &font, 1.0, false), "");
+        });
     }
 }

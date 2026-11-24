@@ -25,6 +25,8 @@ Open the game in the Engine tab, then in **Library** press **Send to game**. All
 
 ## 3b. Move around fast
 - **Workspace strip** under the top bar: Scene, Art, Motion, Audio, Story, Code, Test, Ship. One click sets the station, the bottom panel and the Library filter for that job.
+- **Library folders**: the Library is a file browser: folder tree on the left (toggle Folders), breadcrumb on top, folders first. Double-click a folder to open it; drag a file onto a folder, a tree row or a breadcrumb to move it (scenes that use it are updated). Right-click a folder to give it a colour and an icon.
+- **Move the panels**: every panel (Parts, Traits, Library) has a dotted handle at its top. Drag it to the left, right or bottom edge to dock it there, or drop it in the middle to float it; Esc cancels, right-click the handle for a menu, Layout > Reset the layout restores the classic arrangement.
 - **Content drawer**: Ctrl+Space slides the Library over the viewport; drag an asset out and it closes (Esc or the Close button too).
 - **Edit an asset where it lives**: double-click a picture, a dialogue (`.kdlg`) or a Kiln document in the Library. Its module (Pixel for PNGs, Story for dialogues, the owning module for `.k*` documents) opens as a tab right in the Engine and saves back to the file a moment after you stop. Sounds open read-only.
 - **Quick Open**: Ctrl+P or Ctrl+K anywhere in Kiln, type part of a name: recent documents of every module are listed beside the commands.

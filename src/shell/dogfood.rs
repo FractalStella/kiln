@@ -419,3 +419,29 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let mut h = build(vec!["pixel".into(), "texture".into()], 1440.0, 820.0); h.state_mut().app.home.cat = 5; h.run_steps(4);
     assert_eq!(h.state().app.home.cat, 0, "a category with no bricks must fall back to All");
 }
+
+#[test] #[ignore]
+fn e2e_no_text_overlaps_on_home_and_every_module() {
+    let mut r = rig(); let mut report: Vec<String> = Vec::new(); let mut frame = eframe::Frame::_new_kittest();
+    let mut draw = |r: &mut Rig, frame: &mut eframe::Frame, w: f32, h: f32| -> Vec<String> {
+        let mut out = None;
+        for f in 0..8 { let _ = tabs::take_notes(); r.app.toasts.clear(); let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), time: Some(f as f64 * 0.033), ..Default::default() }; out = Some(r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame))); }
+        theme::text_overlaps(&out.unwrap())
+    };
+    let only = std::env::var("KILN_OVERLAP_TABS").ok();
+    let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
+    for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["pixel".to_string(), "texture".to_string()]), ("home-empty", vec![])] {
+        r.app.prefs.wall = wall; r.app.switch_to(None);
+        for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (900.0, 600.0), (520.0, 600.0)] { for l in draw(&mut r, &mut frame, w, h) { report.push(format!("{name} {w}x{h}: {l}")); } }
+    }
+    for i in 0..r.app.tabs.len() {
+        let id = r.app.tabs[i].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
+        if r.app.tabs[i].placeholder() { let g = r.app.gpu.clone(); r.app.tabs[i] = make_tab(i, &g, &r.rs); }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) { r.app.switch_to(Some(m)); } r.app.cur = i;
+        { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
+        for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (960.0, 600.0)] { for l in draw(&mut r, &mut frame, w, h) { report.push(format!("{id} {w}x{h}: {l}")); } }
+    }
+    report.sort(); report.dedup();
+    println!("TEXT OVERLAPS ({}):\n{}", report.len(), report.join("\n"));
+    assert!(report.is_empty(), "{} text overlaps", report.len());
+}

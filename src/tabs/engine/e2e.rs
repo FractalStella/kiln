@@ -518,3 +518,86 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
     let saved = wait_for(&mut h, 15, |_| image::image_dimensions(&art).map(|d| d == (16, 16)).unwrap_or(false));
     assert!(saved, "the edit was not written back to art.png (size is still {:?})", image::image_dimensions(&art));
 }
+
+#[test] #[ignore]
+fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
+    let dir = tmp("libfolders");
+    for (rel, body) in [("scenes/objects/a_really_long_scene_file_name_that_cannot_fit_in_one_tile_at_all.tscn", "[gd_scene format=3]\n"), ("scenes/main.tscn", "[gd_scene format=3]\n[ext_resource path=\"res://art/hero.png\"]\n"), ("art/hero.png", "x"), ("art/enemy.png", "x"), ("notes.txt", "x"), ("addons/x/plugin.cfg", "x"), ("project.godot", "")] {
+        let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
+    struct Lib { eng: Engine }
+    let mut eng = make(); eng.proj = Some(dir.clone()); eng.scan_files();
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 420.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Lib| { let mut acts = vec![]; st.eng.library_tab(ui, &mut acts); for a in acts { st.eng.run(a); } }, Lib { eng });
+    h.run_steps(4);
+    for l in ["Folder scenes", "Folder art", "notes.txt"] { assert!(h.query_all_by_label(l).next().is_some(), "the root of the Library misses {l:?}"); }
+    assert!(h.query_all_by_label("Folder addons").next().is_none(), "plugin folders must stay out of the Library");
+    assert!(h.query_all_by_label("hero.png").next().is_none(), "files of sub folders must not be dumped at the top");
+    if std::env::var("KILN_E2E_DUMP").is_ok() { for n in h.root().children_recursive() { if let Some(l) = n.accesskit_node().label() { println!("NODE {l:?} {:?}", n.rect()); } } }
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the Library root: {bad:?}");
+    h.query_all_by_label("Folder art").next().unwrap().click(); h.run_steps(4);
+    assert_eq!(h.state().eng.xf.x.lib_dir, "art", "clicking a folder in the tree did not open it");
+    assert!(h.query_all_by_label("hero.png").next().is_some() && h.query_all_by_label("notes.txt").next().is_none(), "the art folder shows the wrong files");
+    h.state_mut().eng.xf.x.lib_dir = "scenes/objects".into(); h.run_steps(4);
+    for size in [56.0f32, 96.0, 140.0, 200.0] { for view in [0u8, 1] { h.state_mut().eng.xf.lib_size = size; h.state_mut().eng.xf.lib_view = view; h.run_steps(3);
+        let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the Library (tile {size}, view {view}): {bad:?}"); } }
+    h.state_mut().eng.xf.x.lib_dir.clear(); h.state_mut().eng.xf.lib_view = 0; h.state_mut().eng.xf.lib_size = 56.0; h.run_steps(3);
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in small tiles: {bad:?}");
+    h.state_mut().eng.run(Act::MoveFile("res://art/hero.png".into(), "scenes".into()));
+    assert!(dir.join("scenes/hero.png").is_file() && !dir.join("art/hero.png").exists(), "the file was not moved");
+    let main = std::fs::read_to_string(dir.join("scenes/main.tscn")).unwrap(); assert!(main.contains("res://scenes/hero.png"), "scenes that use the moved file were not updated: {main}");
+    h.state_mut().eng.run(Act::MoveFile("res://scenes/hero.png".into(), "scenes".into())); assert!(dir.join("scenes/hero.png").is_file(), "moving a file onto its own folder must do nothing");
+}
+
+#[test] #[ignore]
+fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
+    let dir = tmp("docks");
+    for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
+    struct Docks { eng: Engine }
+    let mut eng = make(); eng.proj = Some(dir.clone()); eng.scan_files();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Docks| { let mut acts = vec![]; st.eng.xf.x.dock_area = ui.max_rect(); st.eng.draw_left(ui, &mut acts); st.eng.draw_right(ui, &mut acts); st.eng.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); st.eng.dock_overlay(ui); for a in acts { st.eng.run(a); } }, Docks { eng });
+    h.run_steps(4);
+    for l in ["Move the Parts panel", "Move the Traits panel", "Move the Library and tools panel"] { assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}"); }
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the default layout: {bad:?}");
+    let grab = |h: &mut Harness<Docks>, label: &str| -> egui::Pos2 { h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no handle {label:?}")).rect().center() };
+    let drag = |h: &mut Harness<Docks>, from: egui::Pos2, to: egui::Pos2, release: bool| {
+        h.event(egui::Event::PointerMoved(from)); h.run_steps(1);
+        h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }); h.run_steps(1);
+        for k in 1..=8 { let t = k as f32 / 8.0; h.event(egui::Event::PointerMoved(from + (to - from) * t)); h.run_steps(1); }
+        if release { h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3); }
+    };
+    let area = h.state().eng.xf.x.dock_area; let right_edge = egui::pos2(area.right() - 30.0, area.center().y); let left_edge = egui::pos2(area.left() + 30.0, area.center().y); let middle = area.center();
+    let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false);
+    assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
+    h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
+    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Parts), docking::Side::Right, "dropping on the right edge did not dock Parts on the right"); assert!(h.state().eng.xf.x.dock_drag.is_none());
+    assert!(grab(&mut h, "Move the Parts panel").x > area.center().x, "the Parts panel is not on the right side after the drop");
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps with Parts on the right: {bad:?}");
+    let from = grab(&mut h, "Move the Library and tools panel"); drag(&mut h, from, left_edge, true);
+    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Shelf), docking::Side::Left, "the Library did not dock on the left");
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps with the Library on the left: {bad:?}");
+    let from = grab(&mut h, "Move the Traits panel"); drag(&mut h, from, middle, true);
+    assert!(h.state().eng.xf.x.layout.mode(docking::Dock::Traits) == docking::Mode::Floating, "dropping in the middle did not float the panel");
+    h.run_steps(3); assert!(h.query_all_by_label("Move the Traits panel").next().is_some(), "a floating dock lost its handle");
+    let from = grab(&mut h, "Move the Traits panel"); drag(&mut h, from, egui::pos2(area.center().x, area.bottom() - 20.0), true);
+    assert_eq!((h.state().eng.xf.x.layout.mode(docking::Dock::Traits), h.state().eng.xf.x.layout.side(docking::Dock::Traits)), (docking::Mode::Docked, docking::Side::Bottom), "a floating panel could not be docked back");
+    let json = h.state().eng.xf.x.layout.to_json(); assert_eq!(docking::Layout::from_json(&json), h.state().eng.xf.x.layout, "the arranged layout is not saved faithfully");
+    let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false); h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }); h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
+    assert!(h.state().eng.xf.x.dock_drag.is_none(), "Esc left the drag running");
+    h.state_mut().eng.apply_layout_cmd("reset"); h.run_steps(3);
+    let layout = &h.state().eng.xf.x.layout; assert_eq!((layout.side(docking::Dock::Parts), layout.side(docking::Dock::Traits), layout.side(docking::Dock::Shelf)), (docking::Side::Left, docking::Side::Right, docking::Side::Bottom), "Reset the layout did not restore the classic sides");
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps after the reset: {bad:?}");
+}
+
+#[test] #[ignore]
+fn e2e_convert_to_ember_keeps_the_game_playable() {
+    let dir = tmp("convert"); std::fs::create_dir_all(&dir).unwrap(); std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    let gd = dir.join("hero.gd"); let source = "extends Node2D\nvar speed := 3\nfunc _process(delta):\n\tposition.x += speed * delta\n"; std::fs::write(&gd, source).unwrap();
+    let mut eng = make(); eng.proj = Some(dir.clone());
+    let converted = ember::convert(source, ember::Style::Gd, "Node2D").expect("the sample converts"); let mut acts = vec![];
+    eng.convert_gd_file(gd.clone(), &converted, &mut acts);
+    assert!(dir.join("hero.kn").is_file(), "no Ember file was written"); assert!(dir.join("hero.gd.bak").is_file(), "the original was not kept"); assert_eq!(std::fs::read_to_string(dir.join("hero.gd.bak")).unwrap(), source);
+    assert!(std::fs::read_to_string(&gd).unwrap().contains("kiln-generated-from: hero.kn"), "hero.gd is not the compiled version of hero.kn");
+    assert!(eng.compile_all(), "Play would be blocked after converting: {:?}", crate::tabs::take_notes());
+    assert!(acts.iter().any(|a| matches!(a, Act::CloseFile(p) if *p == gd)) && acts.iter().any(|a| matches!(a, Act::OpenFile(p) if *p == dir.join("hero.kn"))));
+    let mut again = vec![]; eng.convert_gd_file(dir.join("hero.kn"), &converted, &mut again); assert!(again.is_empty(), "converting twice must not change anything");
+}

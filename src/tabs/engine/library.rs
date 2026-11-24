@@ -2,6 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, TextureId};
+use std::collections::BTreeMap;
 
 pub(super) const CHIPS: [(&str, &str); 9] = [
     ("All", "Everything in the project"),
@@ -23,6 +24,7 @@ enum FileClass {
     Model,
     Sound,
     Script,
+    Folder,
 }
 
 fn file_class(path: &Path) -> FileClass {
@@ -44,6 +46,7 @@ fn glyph_for(class: FileClass) -> Glyph {
         FileClass::Sound => Glyph::Sound,
         FileClass::Script => Glyph::Script,
         FileClass::Other => Glyph::Document,
+        FileClass::Folder => Glyph::Folder,
     }
 }
 
@@ -127,9 +130,187 @@ pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>)
             ui.close();
         }
     }
+    ui.separator();
+    if ui.button("Folder...").on_hover_text("A new folder here").clicked() {
+        acts.push(Act::Dlg(Dlg::NewFolder { dir: dir.to_path_buf(), name: "folder".into() }));
+        ui.close();
+    }
+}
+
+fn hidden_folder(relative: &str) -> bool {
+    matches!(relative.split('/').next().unwrap_or(""), "addons" | "builds")
+}
+
+fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color: Color32, emblem: &str) {
+    let side: f32 = (area.width().min(area.height()) * 0.62).clamp(18.0, 120.0);
+    let body: Rect = Rect::from_center_size(area.center() + vec2(0.0, side * 0.06), vec2(side, side * 0.72));
+    let tab: Rect = Rect::from_min_size(body.left_top() - vec2(0.0, side * 0.13), vec2(side * 0.42, side * 0.16));
+    painter.rect_filled(tab, 3.0, color.gamma_multiply(0.75));
+    painter.rect_filled(body, 4.0, color.gamma_multiply(0.9));
+    painter.rect_filled(Rect::from_min_max(body.left_top(), pos2(body.right(), body.top() + side * 0.07)), 2.0, Color32::from_white_alpha(28));
+    if emblem != "Folder" {
+        let at: Rect = Rect::from_center_size(body.center() + vec2(0.0, side * 0.04), vec2(side * 0.42, side * 0.42));
+        painter.circle_filled(at.center(), at.width() * 0.62, Color32::from_black_alpha(110));
+        super::icons::paint(ctx, painter, at, emblem, Color32::WHITE);
+    }
+}
+
+enum FolderCmd {
+    Color(PathBuf, Option<String>),
+    Icon(PathBuf, Option<String>),
+}
+
+fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, current_icon: &str, cmd: &mut Option<FolderCmd>) {
+    ui.set_min_width(230.0);
+    ui.label(RichText::new("Colour").small().color(theme::BONE3));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (name, rgb) in super::icons::FOLDER_PALETTE {
+            let color: Color32 = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+            let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+            ui.painter().rect_filled(rect, 5.0, color);
+            if response.hovered() {
+                ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, Color32::WHITE), StrokeKind::Outside);
+            }
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder colour {name}")));
+            if response.on_hover_text(*name).clicked() {
+                *cmd = Some(FolderCmd::Color(path.to_path_buf(), Some(name.to_string())));
+                ui.close();
+            }
+        }
+    });
+    if has_color && ui.button("Default colour").clicked() {
+        *cmd = Some(FolderCmd::Color(path.to_path_buf(), None));
+        ui.close();
+    }
+    ui.separator();
+    ui.label(RichText::new("Icon").small().color(theme::BONE3));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        for (name, label) in super::icons::FOLDER_ICONS {
+            let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
+            let on: bool = *name == current_icon;
+            if on || response.hovered() {
+                ui.painter().rect_filled(rect, 6.0, if on { theme::EMBER_DIM } else { theme::INK3 });
+            }
+            super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, Color32::WHITE);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder icon {label}")));
+            if response.on_hover_text(*label).clicked() {
+                *cmd = Some(FolderCmd::Icon(path.to_path_buf(), Some(name.to_string())));
+                ui.close();
+            }
+        }
+    });
+    if has_icon && ui.button("Automatic icon").on_hover_text("Pick the icon from the folder name again").clicked() {
+        *cmd = Some(FolderCmd::Icon(path.to_path_buf(), None));
+        ui.close();
+    }
+}
+
+struct TreeRow<'a> {
+    path: &'a Path,
+    icon: &'static str,
+    has_color: bool,
+    has_icon: bool,
+    label: &'a str,
+    depth: usize,
+    kids: bool,
+    open: bool,
+    current: bool,
+    tint: Color32,
+}
+
+enum TreeHit {
+    None,
+    Select,
+    Caret,
+}
+
+fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>, cmd: &mut Option<FolderCmd>) -> TreeHit {
+    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+    let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
+    if row.current {
+        painter.rect_filled(rect, 5.0, theme::INK3);
+    } else if response.hovered() || dragging {
+        painter.rect_filled(rect, 5.0, theme::INK2);
+    }
+    if dragging {
+        painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::EMBER), StrokeKind::Inside);
+    }
+    let indent: f32 = 6.0 + row.depth as f32 * 14.0;
+    let caret: Rect = Rect::from_min_size(rect.left_top() + vec2(indent, 0.0), vec2(16.0, rect.height()));
+    let color: Color32 = if row.current { theme::BONE } else { theme::BONE2 };
+    if row.kids {
+        let c: egui::Pos2 = caret.center();
+        let points: Vec<egui::Pos2> = if row.open { vec![c + vec2(-3.5, -2.0), c + vec2(3.5, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -3.5), c + vec2(3.0, 0.0), c + vec2(-2.0, 3.5)] };
+        painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+    }
+    let glyph_at: egui::Pos2 = pos2(caret.right() + 9.0, rect.center().y);
+    kind_glyphs::paint(&painter, glyph_at, Glyph::Folder, row.tint);
+    let mut text_x: f32 = glyph_at.x + 14.0;
+    if row.icon != "Folder" {
+        super::icons::paint(ui.ctx(), &painter, Rect::from_center_size(pos2(glyph_at.x + 18.0, glyph_at.y), vec2(14.0, 14.0)), row.icon, Color32::WHITE);
+        text_x += 18.0;
+    }
+    theme::text_fit(&painter, pos2(text_x, rect.center().y), Align2::LEFT_CENTER, row.label, FontId::proportional(12.5), color, rect.right() - text_x - 6.0, true);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder {}", row.label)));
+    if !target.is_empty() {
+        response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
+    }
+    if let Some(payload) = response.dnd_release_payload::<String>() {
+        if payload.starts_with("res://") {
+            acts.push(Act::MoveFile((*payload).clone(), target.to_string()));
+        }
+    }
+    if response.clicked() {
+        let at: Option<egui::Pos2> = response.interact_pointer_pos();
+        return if row.kids && at.is_some_and(|point| point.x < caret.right() + 2.0) { TreeHit::Caret } else { TreeHit::Select };
+    }
+    TreeHit::None
 }
 
 impl Engine {
+    pub(super) fn move_file(&mut self, from_res: &str, to_dir: &str) {
+        let Some(project) = self.project() else { return };
+        let from: PathBuf = project.join(from_res.trim_start_matches("res://"));
+        if !from.is_file() {
+            return;
+        }
+        let Some(name) = from.file_name().map(|name| name.to_os_string()) else { return };
+        let dest: PathBuf = if to_dir.is_empty() { project.clone() } else { project.join(to_dir) };
+        if from.parent() == Some(dest.as_path()) {
+            return;
+        }
+        let to: PathBuf = dest.join(&name);
+        if to.exists() {
+            notify(Level::Warn, "A file with that name is already in that folder");
+            return;
+        }
+        if self.scene.as_ref().is_some_and(|scene| scene.path == from_res) {
+            notify(Level::Warn, "Save and close this scene before moving it");
+            return;
+        }
+        if std::fs::create_dir_all(&dest).is_err() || std::fs::rename(&from, &to).is_err() {
+            notify(Level::Error, "Could not move the file");
+            return;
+        }
+        for suffix in [".import", ".uid"] {
+            let old: PathBuf = PathBuf::from(format!("{}{}", from.display(), suffix));
+            if old.exists() {
+                let _ = std::fs::rename(&old, PathBuf::from(format!("{}{}", to.display(), suffix)));
+            }
+        }
+        let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to));
+        let shown: String = name.to_string_lossy().into_owned();
+        notify(Level::Success, if moved > 0 { format!("Moved {shown} and updated {moved} file(s) that pointed at it") } else { format!("Moved {shown}") });
+        self.scan_files();
+    }
+
+    fn library_scope(&self) -> String {
+        self.xf.x.lib_dir.clone()
+    }
+
     fn library_entries(&mut self, project: &Path) -> Vec<Entry> {
         let chip: usize = self.xf.lib_tab as usize;
         let query: String = self.xf.lib_q.clone();
@@ -162,8 +343,33 @@ impl Engine {
             }
             return entries;
         }
+        let scope: String = self.library_scope();
+        let prefix: String = if scope.is_empty() { String::new() } else { format!("{scope}/") };
+        let browse: bool = chip == 0 && query.trim().is_empty();
+        let mut folders: BTreeMap<String, usize> = BTreeMap::new();
+        let mut files: Vec<Entry> = Vec::new();
         for (path, _, is_dir) in &self.files {
-            if *is_dir {
+            let relative: String = res_path(project, path);
+            let short: &str = relative.trim_start_matches("res://");
+            let Some(inner) = short.strip_prefix(prefix.as_str()) else { continue };
+            if inner.is_empty() {
+                continue;
+            }
+            if browse {
+                if hidden_folder(short) {
+                    continue;
+                }
+                if let Some((first, _)) = inner.split_once('/') {
+                    if !*is_dir {
+                        *folders.entry(first.to_string()).or_default() += usize::from(!path.extension().is_some_and(|ext| ext == "import" || ext == "uid"));
+                    }
+                    continue;
+                }
+                if *is_dir {
+                    folders.entry(inner.to_string()).or_default();
+                    continue;
+                }
+            } else if *is_dir {
                 continue;
             }
             if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") {
@@ -182,27 +388,148 @@ impl Engine {
             if !wanted {
                 continue;
             }
-            let relative: String = res_path(project, path);
-            if !glob_match(&query, relative.trim_start_matches("res://")) {
+            if !glob_match(&query, short) {
                 continue;
             }
-            if query.trim().is_empty() && (relative.starts_with("res://addons/") || relative.starts_with("res://builds/")) {
+            if !browse && query.trim().is_empty() && hidden_folder(short) {
                 continue;
             }
-            let short: &str = relative.trim_start_matches("res://");
             let hot: bool = self.xf.heat.hot.iter().any(|entry| entry.0 == short);
             let title: String = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            let sub: String = short.rsplit_once('/').map(|(folder, _)| folder.to_string()).unwrap_or_default();
+            let sub: String = if browse { class_label(class).to_string() } else { short.rsplit_once('/').map(|(folder, _)| folder.to_string()).unwrap_or_default() };
             let thumb: Option<String> = if class == FileClass::Picture { Some(relative.clone()) } else { None };
-            entries.push(Entry { payload: relative, title, sub, glyph: glyph_for(class), thumb, path: Some(path.clone()), class, hot });
+            files.push(Entry { payload: relative.clone(), title, sub, glyph: glyph_for(class), thumb, path: Some(path.clone()), class, hot });
         }
+        for (name, count) in folders {
+            let path: PathBuf = project.join(&prefix).join(&name);
+            entries.push(Entry { payload: format!("res://{prefix}{name}"), title: name, sub: if count == 1 { "1 file".into() } else { format!("{count} files") }, glyph: Glyph::Folder, thumb: None, path: Some(path), class: FileClass::Folder, hot: false });
+        }
+        entries.extend(files);
         entries
+    }
+
+    fn library_dirs(&self, project: &Path) -> Vec<(String, usize, bool)> {
+        let mut dirs: Vec<String> = Vec::new();
+        for (path, _, is_dir) in &self.files {
+            if !*is_dir {
+                continue;
+            }
+            let relative: String = res_path(project, path);
+            let short: String = relative.trim_start_matches("res://").to_string();
+            if !short.is_empty() && !hidden_folder(&short) {
+                dirs.push(short);
+            }
+        }
+        let parents: std::collections::HashSet<String> = dirs.iter().filter_map(|dir| dir.rsplit_once('/').map(|(parent, _)| parent.to_string())).collect();
+        dirs.iter()
+            .filter(|dir| {
+                let mut at: &str = dir;
+                while let Some((parent, _)) = at.rsplit_once('/') {
+                    if !self.xf.x.lib_open.contains(parent) {
+                        return false;
+                    }
+                    at = parent;
+                }
+                true
+            })
+            .map(|dir| (dir.clone(), dir.matches('/').count() + 1, parents.contains(dir)))
+            .collect()
+    }
+
+    fn library_tree(&mut self, ui: &mut egui::Ui, project: &Path, acts: &mut Vec<Act>, cmd: &mut Option<FolderCmd>) {
+        let rows: Vec<(String, usize, bool)> = self.library_dirs(project);
+        let current: String = self.xf.x.lib_dir.clone();
+        let mut go: Option<String> = None;
+        egui::ScrollArea::vertical().id_salt(ui.id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            let root_tint: Color32 = self.fcol.color_of(project, project);
+            let root: TreeRow = TreeRow { path: project, icon: "Folder", has_color: false, has_icon: false, label: "Project", depth: 0, kids: false, open: true, current: current.is_empty(), tint: root_tint };
+            if !matches!(tree_row(ui, &root, "", acts, cmd), TreeHit::None) {
+                go = Some(String::new());
+            }
+            for (relative, depth, kids) in rows {
+                let name: &str = relative.rsplit('/').next().unwrap_or(&relative);
+                let open: bool = self.xf.x.lib_open.contains(&relative);
+                let tint: Color32 = self.fcol.color_of(project, &project.join(&relative));
+                let abs: PathBuf = project.join(&relative);
+                let row: TreeRow = TreeRow { path: &abs, icon: self.fcol.icon_of(&abs), has_color: self.fcol.has_color_override(&abs), has_icon: self.fcol.has_icon_override(&abs), label: name, depth, kids, open, current: current == relative, tint };
+                match tree_row(ui, &row, &relative, acts, cmd) {
+                    TreeHit::Caret => {
+                        if !self.xf.x.lib_open.remove(&relative) {
+                            self.xf.x.lib_open.insert(relative.clone());
+                        }
+                    }
+                    TreeHit::Select => {
+                        if kids {
+                            self.xf.x.lib_open.insert(relative.clone());
+                        }
+                        go = Some(relative.clone());
+                    }
+                    TreeHit::None => {}
+                }
+            }
+        });
+        if let Some(dir) = go {
+            self.library_go(&dir);
+        }
+    }
+
+    fn library_go(&mut self, dir: &str) {
+        let mut at: &str = dir;
+        while let Some((parent, _)) = at.rsplit_once('/') {
+            self.xf.x.lib_open.insert(parent.to_string());
+            at = parent;
+        }
+        self.xf.x.lib_dir = dir.to_string();
+    }
+
+    fn library_crumbs(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, entry_count: usize, browse: bool) {
+        let dir: String = self.xf.x.lib_dir.clone();
+        let mut go: Option<String> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let mut crumbs: Vec<(String, String)> = vec![("Project".into(), String::new())];
+            let mut acc: String = String::new();
+            for part in dir.split('/').filter(|part| !part.is_empty()) {
+                acc = if acc.is_empty() { part.to_string() } else { format!("{acc}/{part}") };
+                crumbs.push((part.to_string(), acc.clone()));
+            }
+            let last: usize = crumbs.len() - 1;
+            if !dir.is_empty() && ui.add(egui::Button::new("Up").small().frame(false)).on_hover_text("Go to the parent folder").clicked() {
+                go = Some(dir.rsplit_once('/').map(|(parent, _)| parent.to_string()).unwrap_or_default());
+            }
+            for (index, (name, target)) in crumbs.iter().enumerate() {
+                if index > 0 {
+                    ui.label(RichText::new("/").color(theme::BONE3));
+                }
+                let response: egui::Response = ui.add(egui::Button::new(RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(12.5)).frame(false));
+                if response.hovered() && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://")) {
+                    ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
+                }
+                if let Some(payload) = response.dnd_release_payload::<String>() {
+                    if payload.starts_with("res://") {
+                        acts.push(Act::MoveFile((*payload).clone(), target.clone()));
+                    }
+                }
+                if response.clicked() {
+                    go = Some(target.clone());
+                }
+            }
+            let note: String = if browse { format!("{entry_count} items") } else if dir.is_empty() { format!("{entry_count} found in the whole project") } else { format!("{entry_count} found in this folder and below") };
+            ui.label(RichText::new(note).small().color(theme::BONE3));
+        });
+        if let Some(target) = go {
+            self.library_go(&target);
+        }
     }
 
     pub(super) fn library_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
+        self.fcol.ensure(&project);
         let content: bool = self.content_installed();
         if (!content && matches!(self.xf.lib_tab, 6 | 7)) || self.xf.lib_tab == 8 { self.xf.lib_tab = 0; }
+        if !self.xf.x.lib_dir.is_empty() && !project.join(&self.xf.x.lib_dir).is_dir() { self.xf.x.lib_dir.clear(); }
+        let here: PathBuf = if self.xf.x.lib_dir.is_empty() { project.clone() } else { project.join(&self.xf.x.lib_dir) };
         let mut query: String = self.xf.lib_q.clone();
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find: name, *.png, folder/...").desired_width(190.0));
@@ -213,7 +540,7 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.menu_button("+ New", |ui| { new_scene_menu(ui, &project, acts); ui.separator(); if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() { acts.push(Act::NewScript(None)); ui.close(); } });
+            ui.menu_button("+ New", |ui| { new_scene_menu(ui, &here, acts); ui.separator(); if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() { acts.push(Act::NewScript(None)); ui.close(); } });
             if theme::quiet_button(ui, "Import", "Import new pictures and sounds").clicked() {
                 acts.push(Act::Reimport);
             }
@@ -224,6 +551,7 @@ impl Engine {
                 acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] }));
             }
             ui.separator();
+            ui.toggle_value(&mut self.xf.x.lib_tree, "Folders").on_hover_text("Show the folder tree beside the files");
             ui.selectable_value(&mut self.xf.lib_view, 0, "Grid");
             ui.selectable_value(&mut self.xf.lib_view, 1, "List");
             if self.xf.lib_view == 0 {
@@ -232,17 +560,30 @@ impl Engine {
         });
         self.xf.lib_q = query;
         let entries: Vec<Entry> = self.library_entries(&project);
-        if entries.is_empty() {
-            ui.add_space(8.0);
-            ui.label(RichText::new(if self.xf.lib_q.is_empty() { "No files. Import pictures and sounds, or create a scene." } else { "Nothing matches that search." }).color(theme::BONE3));
-            return;
+        let content_chip: bool = matches!(self.xf.lib_tab, 6 | 7);
+        let browse: bool = self.xf.lib_tab == 0 && self.xf.lib_q.trim().is_empty();
+        if !content_chip {
+            self.library_crumbs(ui, acts, entries.len(), browse);
+        }
+        if !content_chip && self.xf.x.lib_tree && ui.available_width() >= 430.0 {
+            let mut tree_cmd: Option<FolderCmd> = None;
+            egui::Panel::left(ui.id().with("lib_tree")).default_size(180.0).size_range(120.0..=320.0).frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(4))).show_inside(ui, |ui| {
+                self.library_tree(ui, &project, acts, &mut tree_cmd);
+            });
+            self.apply_folder_cmd(tree_cmd);
         }
         self.take_dropped_files(ui, acts);
         let show_import: bool = self.file_sel.as_ref().is_some_and(|picked| !super::assets::params_for(picked).is_empty());
         if show_import {
-            egui::Panel::right("lib_import").default_size(250.0).size_range(200.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {
+            egui::Panel::right(ui.id().with("lib_import")).default_size(250.0).size_range(200.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {
                 self.import_card(ui, acts);
             });
+        }
+        if entries.is_empty() {
+            ui.add_space(8.0);
+            let text: &str = if !self.xf.lib_q.is_empty() { "Nothing matches that search." } else if self.xf.x.lib_dir.is_empty() { "No files. Import pictures and sounds, or create a scene." } else { "This folder is empty. Drag files here from another folder, or use + New." };
+            ui.label(RichText::new(text).color(theme::BONE3));
+            return;
         }
         let grid: bool = self.xf.lib_view == 0;
         let cell: f32 = self.xf.lib_size;
@@ -259,8 +600,10 @@ impl Engine {
         let selected: Option<PathBuf> = self.file_sel.clone();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let mut budget: u32 = 3;
+        let mut enter: Option<String> = None;
+        let mut folder_cmd: Option<FolderCmd> = None;
         let ctx: egui::Context = ui.ctx().clone();
-        egui::ScrollArea::vertical().id_salt("eng_library").auto_shrink([false, false]).show_rows(ui, row_height, total_rows, |ui, range| {
+        egui::ScrollArea::vertical().id_salt(ui.id().with("eng_library")).auto_shrink([false, false]).show_rows(ui, row_height, total_rows, |ui, range| {
             for row in range {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
@@ -268,14 +611,20 @@ impl Engine {
                         let Some(entry) = entries.get(row * columns + column) else { break };
                         let size: egui::Vec2 = if grid { vec2(cell, row_height - 2.0) } else { vec2(ui.available_width(), row_height - 2.0) };
                         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
-                        let painter: egui::Painter = ui.painter().clone();
-                        let is_selected: bool = entry.path.is_some() && entry.path == selected;
-                        let fill: Color32 = if is_selected { theme::INK3 } else if response.hovered() { theme::INK2 } else { theme::INK1 };
+                        let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+                        let is_folder: bool = entry.class == FileClass::Folder;
+                        let is_selected: bool = !is_folder && entry.path.is_some() && entry.path == selected;
+                        let drop_here: bool = is_folder && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
+                        let fill: Color32 = if is_selected || drop_here { theme::INK3 } else if response.hovered() { theme::INK2 } else { theme::INK1 };
                         painter.rect_filled(rect, 6.0, fill);
                         if is_selected {
                             painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
                         }
+                        if drop_here {
+                            painter.rect_stroke(rect, 6.0, Stroke::new(1.6, theme::EMBER), StrokeKind::Inside);
+                        }
                         let tint: Color32 = kinds::family_color(kinds::Family::Other);
+                        let folder_tint: Color32 = if is_folder { entry.path.as_ref().map(|dir| self.fcol.color_of(&project, dir)).unwrap_or(tint) } else { tint };
                         if grid {
                             let picture: Rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(rect.width() - 8.0, rect.height() - 26.0));
                             let texture: Option<TextureId> = entry.thumb.as_ref().and_then(|relative| thumb(&ctx, &project, relative, &mut budget));
@@ -284,33 +633,58 @@ impl Engine {
                                     painter.rect_filled(picture, 4.0, Color32::from_rgb(24, 20, 19));
                                     painter.image(id, picture.shrink(1.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                                 }
+                                None if is_folder => {
+                                    painter.rect_filled(picture, 4.0, theme::INK0);
+                                    paint_folder(&ctx, &painter, picture, folder_tint, entry.path.as_ref().map_or("Folder", |dir| self.fcol.icon_of(dir)));
+                                }
                                 None => {
                                     painter.rect_filled(picture, 4.0, theme::INK0);
                                     kind_glyphs::paint(&painter, picture.center(), entry.glyph, tint);
                                 }
                             }
-                            painter.text(rect.left_bottom() + vec2(6.0, -12.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(11.5), theme::BONE);
+                            let room: f32 = rect.width() - 12.0;
+                            theme::text_fit(&painter, rect.left_bottom() + vec2(6.0, -12.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(11.5), theme::BONE, room, true);
                             if !entry.sub.is_empty() {
-                                painter.text(rect.left_bottom() + vec2(6.0, -2.0), Align2::LEFT_CENTER, &entry.sub, FontId::proportional(9.5), theme::BONE3);
+                                theme::text_fit(&painter, rect.left_bottom() + vec2(6.0, -2.0), Align2::LEFT_CENTER, &entry.sub, FontId::proportional(9.5), theme::BONE3, room, false);
                             }
                         } else {
-                            kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint);
-                            painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(12.5), theme::BONE);
-                            painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, &entry.sub, FontId::proportional(10.5), theme::BONE3);
+                            if is_folder {
+                                kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Folder, folder_tint);
+                                let emblem: &str = entry.path.as_ref().map_or("Folder", |dir| self.fcol.icon_of(dir));
+                                if emblem != "Folder" {
+                                    super::icons::paint(&ctx, &painter, Rect::from_center_size(rect.left_center() + vec2(34.0, 0.0), vec2(14.0, 14.0)), emblem, Color32::WHITE);
+                                }
+                            } else {
+                                kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint);
+                            }
+                            let sub_font: FontId = FontId::proportional(10.5);
+                            let sub_text: String = theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
+                            let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::BONE3).size().x;
+                            painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, sub_text, sub_font, theme::BONE3);
+                            theme::text_fit(&painter, rect.left_center() + vec2(if is_folder && self.fcol.icon_of(entry.path.as_deref().unwrap_or(Path::new(""))) != "Folder" { 50.0 } else { 36.0 }, 0.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(12.5), theme::BONE, rect.width() - 50.0 - sub_width - 22.0, true);
                         }
                         if entry.hot {
                             painter.circle_filled(rect.right_top() + vec2(-8.0, 8.0), 3.5, theme::EMBER);
                         }
-                        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &entry.title));
-                        if response.drag_started() {
+                        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if is_folder { format!("Folder {}", entry.title) } else { entry.title.clone() }));
+                        if response.drag_started() && !is_folder {
                             response.dnd_set_drag_payload(entry.payload.clone());
                         }
-                        if response.clicked() {
+                        if is_folder {
+                            if let Some(payload) = response.dnd_release_payload::<String>() {
+                                if payload.starts_with("res://") {
+                                    acts.push(Act::MoveFile((*payload).clone(), entry.payload.trim_start_matches("res://").to_string()));
+                                }
+                            }
+                            if response.double_clicked() {
+                                enter = Some(entry.payload.trim_start_matches("res://").to_string());
+                            }
+                        } else if response.clicked() {
                             if let Some(path) = &entry.path {
                                 acts.push(Act::FileSel(path.clone()));
                             }
                         }
-                        if response.double_clicked() {
+                        if !is_folder && response.double_clicked() {
                             if let Some(path) = &entry.path {
                                 match entry.class {
                                     FileClass::Scene => acts.push(Act::OpenScene(res_path(&project, path))),
@@ -321,10 +695,13 @@ impl Engine {
                             }
                         }
                         let tip: String = match (&entry.path, entry.class) {
+                            (_, FileClass::Folder) => format!("{}
+Double-click to open. Drop files on it to move them in.", entry.payload),
                             (Some(path), FileClass::Picture) => {
                                 let size: String = image::image_dimensions(path).map(|(w, h)| format!("{w} x {h} px")).unwrap_or_default();
                                 let bytes: u64 = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
-                                format!("{}\n{}   {} KB", entry.payload, size, bytes / 1024)
+                                format!("{}
+{}   {} KB", entry.payload, size, bytes / 1024)
                             }
                             (Some(_), _) => entry.payload.clone(),
                             _ => format!("{}: drag it into the scene", entry.title),
@@ -333,6 +710,25 @@ impl Engine {
                         response.context_menu(|ui| {
                             let relative: String = entry.payload.clone();
                             match entry.class {
+                                FileClass::Folder => {
+                                    if ui.button("Open").clicked() {
+                                        enter = Some(relative.trim_start_matches("res://").to_string());
+                                        ui.close();
+                                    }
+                                    if let Some(path) = &entry.path {
+                                        ui.separator();
+                                        folder_menu(ui, path, self.fcol.has_color_override(path), self.fcol.has_icon_override(path), self.fcol.icon_of(path), &mut folder_cmd);
+                                        ui.separator();
+                                        if ui.button("New folder inside...").clicked() {
+                                            acts.push(Act::Dlg(Dlg::NewFolder { dir: path.clone(), name: "folder".into() }));
+                                            ui.close();
+                                        }
+                                        if ui.button("New scene inside...").clicked() {
+                                            acts.push(Act::Dlg(Dlg::NewScene { dir: path.clone(), name: "new_scene".into(), root: 0 }));
+                                            ui.close();
+                                        }
+                                    }
+                                }
                                 FileClass::Scene => {
                                     if ui.button("Open").clicked() {
                                         acts.push(Act::OpenScene(relative.clone()));
@@ -382,7 +778,7 @@ impl Engine {
                                     }
                                 }
                             }
-                            if entry.path.is_some() && ui.button("Find where it is used").clicked() {
+                            if entry.path.is_some() && entry.class != FileClass::Folder && ui.button("Find where it is used").clicked() {
                                 acts.push(Act::FindUses(relative.clone()));
                                 ui.close();
                             }
@@ -400,7 +796,7 @@ impl Engine {
                                     ui.close();
                                 }
                                 if ui.button("Show in the file manager").clicked() {
-                                    super::panels::open_path(path.parent().unwrap_or(path));
+                                    super::panels::open_path(if entry.class == FileClass::Folder { path } else { path.parent().unwrap_or(path) });
                                     ui.close();
                                 }
                             }
@@ -409,6 +805,30 @@ impl Engine {
                 });
             }
         });
+        if let Some(dir) = enter {
+            self.library_go(&dir);
+        }
+        self.apply_folder_cmd(folder_cmd);
+    }
+
+    fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>) {
+        match cmd {
+            Some(FolderCmd::Color(path, name)) => self.fcol.set(&path, name.as_deref()),
+            Some(FolderCmd::Icon(path, name)) => self.fcol.set_icon(&path, name.as_deref()),
+            None => {}
+        }
+    }
+}
+
+fn class_label(class: FileClass) -> &'static str {
+    match class {
+        FileClass::Scene => "scene",
+        FileClass::Picture => "picture",
+        FileClass::Model => "3D model",
+        FileClass::Sound => "sound",
+        FileClass::Script => "script",
+        FileClass::Folder => "folder",
+        FileClass::Other => "file",
     }
 }
 
@@ -441,5 +861,19 @@ mod tests {
         assert_eq!(file_class(Path::new("a/b.ogg")), FileClass::Sound);
         assert_eq!(file_class(Path::new("a/b.kn")), FileClass::Script);
         assert_eq!(file_class(Path::new("a/b.json")), FileClass::Other);
+    }
+
+    #[test]
+    fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
+        let dir = std::env::temp_dir().join(format!("kiln-foldericons-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("art")).unwrap(); std::fs::create_dir_all(dir.join("scenes")).unwrap();
+        let mut eng = make(); eng.proj = Some(dir.clone()); eng.fcol.ensure(&dir);
+        eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), Some("red".into())))); eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), Some("Heart".into()))));
+        let text = std::fs::read_to_string(dir.join(".godot/editor/project_metadata.cfg")).unwrap();
+        assert!(text.contains("[folder_colors]") && text.contains("\"res://art/\"=\"red\"") && text.contains("[kiln_folder_icons]") && text.contains("Heart"), "{text}");
+        let mut fresh = super::super::icons::FolderColors::default(); fresh.ensure(&dir);
+        assert_eq!(fresh.color_of(&dir, &dir.join("art")), super::super::icons::palette_color("red").unwrap()); assert_eq!(fresh.icon_of(&dir.join("art")), "Heart"); assert_eq!(fresh.icon_of(&dir.join("scenes")), "PackedScene");
+        eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), None))); eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), None)));
+        assert_eq!(eng.fcol.icon_of(&dir.join("art")), "ImageTexture"); assert!(!eng.fcol.has_color_override(&dir.join("art")));
     }
 }

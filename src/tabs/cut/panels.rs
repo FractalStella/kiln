@@ -48,7 +48,7 @@ impl Cut {
                     let mut label = self.doc.media.get(c.media).map_or_else(|| "missing".to_string(), name);
                     let badges: Vec<&str> = [(!c.fx.is_empty(), "fx"), (c.key.mode > 0, "key"), (!c.masks.is_empty(), "mask"), ((c.speed() - 1.0).abs() > 0.01 || c.reverse, "speed")].iter().filter(|b| b.0).map(|b| b.1).collect();
                     if !badges.is_empty() { label = format!("{label}  · {}", badges.join(" · ")); }
-                    p.with_clip_rect(r.shrink(3.0)).text(r.left_center() + vec2(6.0, -4.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(11.5), theme::BONE);
+                    p.with_clip_rect(r.shrink(3.0)).text(r.left_center() + vec2(6.0 + c.trans.as_ref().map_or(0.0, |tr| (tr.dur * pps).max(6.0)), -4.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(11.5), theme::BONE);
                     for kf in &c.keys { let kx = r.left() + kf.t * pps; let kc = pos2(kx, r.bottom() - 7.0); p.add(egui::Shape::convex_polygon(vec![kc + vec2(0.0, -4.5), kc + vec2(4.5, 0.0), kc + vec2(0.0, 4.5), kc + vec2(-4.5, 0.0)], theme::GOLD, Stroke::NONE)); }
                     if let Some(tr) = &c.trans { let w = (tr.dur * pps).max(6.0); let tr_r = Rect::from_min_size(r.min, vec2(w, r.height())); p.rect_filled(tr_r, 4.0, Color32::from_white_alpha(40)); p.text(tr_r.center_top() + vec2(0.0, 2.0), egui::Align2::CENTER_TOP, "⋈", egui::FontId::proportional(11.0), theme::BONE); }
                     if c.fin > 0.0 { p.line_segment([r.left_bottom(), pos2(r.left() + c.fin * pps, r.top())], Stroke::new(1.0, Color32::from_white_alpha(90))); }
@@ -220,7 +220,7 @@ impl Cut {
                 let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover()); ui.painter().rect_filled(lr, 6.0, theme::INK1); ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
                 ui.painter().text(lr.center(), egui::Align2::CENTER_CENTER, format!("{}  /  {}", clock(self.head), clock(end)), egui::FontId::monospace(14.0), theme::GOLD);
                 if b(ui, "▶", "Right arrow - one frame on") { self.head += 1.0 / fps; } if b(ui, "▶|", "End - to the end") { self.head = end; }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new(egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps)).small().color(theme::BONE3)).frame(false)).on_hover_text("Video size and frame rate (set in Export)").clicked() { self.export_open = true; } });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.available_width() < 130.0 { return; } if ui.add(egui::Button::new(egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps)).small().color(theme::BONE3)).frame(false)).on_hover_text("Video size and frame rate (set in Export)").clicked() { self.export_open = true; } });
             });
         });
     }

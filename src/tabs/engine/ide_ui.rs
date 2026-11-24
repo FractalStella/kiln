@@ -51,6 +51,19 @@ impl Engine {
         self.scan_project_classes();
     }
 
+    pub(super) fn convert_gd_file(&mut self, original: PathBuf, t: &str, acts: &mut Vec<Act>) {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let p = original.with_extension("kn"); let backup = PathBuf::from(format!("{}.bak", original.display()));
+        if p.exists() { notify(Level::Warn, "A .kn file with that name exists already"); return; }
+        if backup.exists() { notify(Level::Warn, format!("{} exists already: remove it first", name(&backup))); return; }
+        if std::fs::write(&p, t).is_err() { return; }
+        let moved = std::fs::rename(&original, &backup).is_ok();
+        match self.compile_kn(&p, t) {
+            Ok(_) => { notify(Level::Success, if moved { format!("Made {}: Kiln now writes {} from it; your original is kept as {}", name(&p), name(&original), name(&backup)) } else { "Made the C#-like Ember version next to it".to_string() }); acts.push(Act::CloseFile(original)); acts.push(Act::OpenFile(p)); acts.push(Act::RefreshFiles); }
+            Err(d) => { let _ = std::fs::remove_file(&p); if moved { let _ = std::fs::rename(&backup, &original); } notify(Level::Error, format!("Cannot convert: {}", d.msg)); }
+        }
+    }
+
     pub(super) fn compile_kn(&self, kn: &Path, text: &str) -> Result<(String, Vec<u32>), Diag> {
         let style = ember::detect(text); let (gd, map) = ember::compile(text, style)?; let out = kn.with_extension("gd");
         let marker = format!("# kiln-generated-from: {}", kn.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
@@ -121,7 +134,7 @@ impl Engine {
         if do_format { match ember::format(&f.text, style, &Self::class_hint(f)) { Ok(t) => { f.text = t; } Err(d) => notify(Level::Error, format!("Cannot format: line {}: {}", d.line + 1, d.msg)) } }
         if do_convert { match f.kind {
             FKind::Kn => match ember::convert(&f.text, style, &Self::class_hint(f)) { Ok(t) => f.text = t, Err(d) => notify(Level::Error, format!("Cannot convert: line {}: {}", d.line + 1, d.msg)) },
-            _ => match ember::convert(&f.text, Style::Gd, &Self::class_hint(f)) { Ok(t) => { let p = f.path.with_extension("kn"); if p.exists() { notify(Level::Warn, "A .kn file with that name exists already"); } else if std::fs::write(&p, &t).is_ok() { notify(Level::Success, "Made the C#-like Ember version next to it"); acts.push(Act::OpenFile(p)); acts.push(Act::RefreshFiles); } } Err(d) => notify(Level::Error, format!("Cannot convert: line {}: {}", d.line + 1, d.msg)) },
+            _ => match ember::convert(&f.text, Style::Gd, &Self::class_hint(f)) { Ok(t) => self.convert_gd_file(f.path.clone(), &t, acts), Err(d) => notify(Level::Error, format!("Cannot convert: line {}: {}", d.line + 1, d.msg)) },
         } }
         if do_find { f.find = Some(FindBar { q: String::new(), repl: String::new(), replace: false, case: false, focus: true }); }
         if do_goline { acts.push(Act::Dlg(Dlg::GotoLine(String::new()))); } if do_outline { f.outline = !f.outline; }

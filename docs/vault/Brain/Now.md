@@ -31,3 +31,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 
 
 **2026-11-24 (Home redesign):** Home wall is now searchable and filterable (chips per group), bricks bigger and grouped under readable headers; sparse and empty walls have their own states. Details in the Log. Side audit agent still running in its own worktree (engine host input changes already in godot-src; merge its branch to clear the install.sh stale-engine warning).
+
+**2026-11-24 (Library + docks + overlaps):** Library has folders/colours/icons, docks drag, text-overlap detector in the suite. To do: merge the stopped audit agent's commit 712c0c9 (branch worktree-agent-a40b1a34b12d26ad4 in .claude/worktrees; the engine-patch/kiln files in godot-src already have its host changes).

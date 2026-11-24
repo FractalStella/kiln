@@ -53,33 +53,62 @@ pub(super) const FOLDER_DEFAULT: Color32 = Color32::from_rgb(170, 195, 235);
 pub(super) fn palette_color(name: &str) -> Option<Color32> { FOLDER_PALETTE.iter().find(|p| p.0 == name).map(|p| Color32::from_rgb(p.1[0], p.1[1], p.1[2])) }
 
 #[derive(Default)]
-pub(super) struct FolderColors { proj: PathBuf, pub map: BTreeMap<String, String> }
+pub(super) struct FolderColors { proj: PathBuf, pub map: BTreeMap<String, String>, pub icons: BTreeMap<String, String> }
 
 fn meta_path(proj: &Path) -> PathBuf { proj.join(".godot").join("editor").join("project_metadata.cfg") }
 
-pub(super) fn parse_folder_colors(text: &str) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new(); let mut inside = false;
-    for l in text.lines() { let t = l.trim(); if t.starts_with('[') { inside = t == "[folder_colors]"; continue; } if inside { if let Some((k, v)) = t.split_once('=') { out.insert(k.trim().trim_matches('"').to_string(), v.trim().trim_matches('"').to_string()); } } }
+fn parse_section(text: &str, section: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new(); let mut inside = false; let head = format!("[{section}]");
+    for l in text.lines() { let t = l.trim(); if t.starts_with('[') { inside = t == head; continue; } if inside { if let Some((k, v)) = t.split_once('=') { out.insert(k.trim().trim_matches('"').to_string(), v.trim().trim_matches('"').to_string()); } } }
     out
 }
 
-pub(super) fn write_folder_colors(text: &str, map: &BTreeMap<String, String>) -> String {
+fn write_sections(text: &str, sections: &[(&str, &BTreeMap<String, String>)]) -> String {
     let mut rest = String::new(); let mut skip = false;
-    for l in text.lines() { let t = l.trim(); if t.starts_with('[') { skip = t == "[folder_colors]"; } if !skip { rest.push_str(l); rest.push('\n'); } }
+    for l in text.lines() { let t = l.trim(); if t.starts_with('[') { skip = sections.iter().any(|(name, _)| t == format!("[{name}]")); } if !skip { rest.push_str(l); rest.push('\n'); } }
     let mut out = rest.trim_end().to_string(); if !out.is_empty() { out.push_str("\n\n"); }
-    if !map.is_empty() { out.push_str("[folder_colors]\n\n"); for (k, v) in map { out.push_str(&format!("\"{k}\"=\"{v}\"\n")); } }
-    out
+    for (name, map) in sections { if map.is_empty() { continue; } out.push_str(&format!("[{name}]\n\n")); for (k, v) in map.iter() { out.push_str(&format!("\"{k}\"=\"{v}\"\n")); } out.push('\n'); }
+    out.trim_end().to_string() + "\n"
+}
+
+pub(super) fn parse_folder_colors(text: &str) -> BTreeMap<String, String> { parse_section(text, "folder_colors") }
+
+pub(super) fn write_folder_colors(text: &str, map: &BTreeMap<String, String>) -> String { write_sections(text, &[("folder_colors", map)]) }
+
+pub(super) const FOLDER_ICONS: &[(&str, &str)] = &[("Folder", "Plain folder"), ("PackedScene", "Scenes"), ("ImageTexture", "Pictures"), ("Sprite2D", "Sprites"), ("MeshInstance3D", "3D models"), ("AudioStreamPlayer", "Sounds"), ("GDScript", "Scripts"), ("Shader", "Shaders"), ("Font", "Fonts"), ("Control", "Interface"), ("Animation", "Animations"), ("TileMapLayer", "Maps and tiles"), ("CharacterBody2D", "Characters"), ("Camera3D", "Cameras"), ("Environment", "Worlds"), ("GPUParticles2D", "Effects"), ("Skeleton3D", "Rigs"), ("Theme", "Themes"), ("Heart", "Favourites"), ("Key", "Data and keys"), ("Tools", "Tools"), ("Lock", "Locked")];
+
+pub(super) fn auto_icon(name: &str) -> &'static str {
+    match name.to_ascii_lowercase().as_str() {
+        "scenes" | "levels" | "rooms" | "stages" => "PackedScene", "maps" | "tilemaps" | "tiles" | "tilesets" => "TileMapLayer",
+        "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => "ImageTexture", "sprites" => "Sprite2D",
+        "models" | "meshes" | "3d" | "props" => "MeshInstance3D", "audio" | "sounds" | "sound" | "sfx" | "music" | "voices" | "voice" => "AudioStreamPlayer",
+        "scripts" | "src" | "code" | "source" => "GDScript", "shaders" | "materials" => "Shader", "fonts" | "font" => "Font", "ui" | "gui" | "menus" | "hud" | "interface" => "Control",
+        "animations" | "anims" | "animation" | "clips" => "Animation", "characters" | "actors" | "cast" | "npcs" | "enemies" | "players" => "CharacterBody2D",
+        "effects" | "fx" | "particles" | "vfx" => "GPUParticles2D", "themes" => "Theme", "cameras" => "Camera3D", "worlds" | "environments" | "skies" => "Environment", "rigs" | "skeletons" => "Skeleton3D", "data" | "config" | "saves" => "Key", "tools" | "utils" => "Tools",
+        _ => "Folder",
+    }
 }
 
 impl FolderColors {
-    pub fn ensure(&mut self, proj: &Path) { if self.proj != proj { self.proj = proj.to_path_buf(); self.map = std::fs::read_to_string(meta_path(proj)).map(|t| parse_folder_colors(&t)).unwrap_or_default(); } }
+    pub fn ensure(&mut self, proj: &Path) { if self.proj != proj { self.proj = proj.to_path_buf(); let text = std::fs::read_to_string(meta_path(proj)).unwrap_or_default(); self.map = parse_section(&text, "folder_colors"); self.icons = parse_section(&text, "kiln_folder_icons"); } }
+    fn key_of(&self, dir: &Path) -> String { format!("res://{}/", dir.strip_prefix(&self.proj).unwrap_or(dir).to_string_lossy().replace('\\', "/")) }
+    pub fn icon_of(&self, dir: &Path) -> &'static str {
+        if let Some(name) = self.icons.get(&self.key_of(dir)) { if let Some(known) = FOLDER_ICONS.iter().find(|i| i.0 == name) { return known.0; } }
+        auto_icon(&dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    }
+    pub fn has_icon_override(&self, dir: &Path) -> bool { self.icons.contains_key(&self.key_of(dir)) }
+    pub fn has_color_override(&self, dir: &Path) -> bool { self.map.contains_key(&self.key_of(dir)) }
+    pub fn set_icon(&mut self, dir: &Path, icon: Option<&str>) {
+        let key = self.key_of(dir); match icon { Some(i) => { self.icons.insert(key, i.to_string()); } None => { self.icons.remove(&key); } } self.save();
+    }
+    fn save(&self) { let p = meta_path(&self.proj); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let old = std::fs::read_to_string(&p).unwrap_or_default(); let _ = std::fs::write(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)])); }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         let mut cur = Some(dir); while let Some(d) = cur { if d == proj { break; } let key = format!("res://{}/", d.strip_prefix(proj).unwrap_or(d).to_string_lossy().replace('\\', "/")); if let Some(c) = self.map.get(&key).and_then(|n| palette_color(n)) { return c; } cur = d.parent(); } FOLDER_DEFAULT
     }
     pub fn set(&mut self, dir: &Path, color: Option<&str>) {
-        let key = format!("res://{}/", dir.strip_prefix(&self.proj).unwrap_or(dir).to_string_lossy().replace('\\', "/"));
+        let key = self.key_of(dir);
         match color { Some(c) => { self.map.insert(key, c.to_string()); } None => { self.map.remove(&key); } }
-        let p = meta_path(&self.proj); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let old = std::fs::read_to_string(&p).unwrap_or_default(); let _ = std::fs::write(&p, write_folder_colors(&old, &self.map));
+        self.save();
     }
 }
 
@@ -92,5 +121,17 @@ mod tests {
         let t = "[editor_metadata]\n\nexecutable_path=\"x\"\n\n[folder_colors]\n\n\"res://art/\"=\"red\"\n"; let mut m = parse_folder_colors(t); assert_eq!(m["res://art/"], "red"); m.insert("res://art/sub/".into(), "blue".into());
         let w = write_folder_colors(t, &m); assert!(w.contains("[editor_metadata]") && w.contains("executable_path") && w.contains("\"res://art/sub/\"=\"blue\"")); assert_eq!(parse_folder_colors(&w).len(), 2);
     }
-    #[test] fn subfolders_inherit_colour() { let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new() }; f.map.insert("res://art/".into(), "green".into()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art/chars")), palette_color("green").unwrap()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/code")), FOLDER_DEFAULT); }
+    #[test] fn subfolders_inherit_colour() { let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() }; f.map.insert("res://art/".into(), "green".into()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art/chars")), palette_color("green").unwrap()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/code")), FOLDER_DEFAULT); }
+    #[test] fn icons_are_found_by_folder_name_and_can_be_overridden() {
+        let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() };
+        assert_eq!(f.icon_of(Path::new("/p/scenes")), "PackedScene"); assert_eq!(f.icon_of(Path::new("/p/Audio")), "AudioStreamPlayer"); assert_eq!(f.icon_of(Path::new("/p/misc")), "Folder");
+        f.icons.insert("res://scenes/".into(), "Heart".into()); assert_eq!(f.icon_of(Path::new("/p/scenes")), "Heart"); f.icons.insert("res://scenes/".into(), "nope".into()); assert_eq!(f.icon_of(Path::new("/p/scenes")), "PackedScene");
+        for (name, _) in FOLDER_ICONS { assert!(has(name), "{name} is not in the icon atlas"); }
+    }
+    #[test] fn icons_and_colours_share_the_file_without_losing_other_sections() {
+        let t = "[editor_metadata]\n\nexecutable_path=\"x\"\n"; let mut c = BTreeMap::new(); c.insert("res://art/".to_string(), "red".to_string()); let mut i = BTreeMap::new(); i.insert("res://art/".to_string(), "Heart".to_string());
+        let w = write_sections(t, &[("folder_colors", &c), ("kiln_folder_icons", &i)]); assert!(w.contains("executable_path") && w.contains("[kiln_folder_icons]"));
+        assert_eq!(parse_section(&w, "folder_colors")["res://art/"], "red"); assert_eq!(parse_section(&w, "kiln_folder_icons")["res://art/"], "Heart");
+        let again = write_sections(&w, &[("folder_colors", &c), ("kiln_folder_icons", &BTreeMap::new())]); assert!(!again.contains("kiln_folder_icons") && again.contains("folder_colors"));
+    }
 }

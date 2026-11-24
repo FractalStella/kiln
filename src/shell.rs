@@ -596,9 +596,14 @@ impl Shell {
             let module = self.module; let has_file = module.is_some_and(|m| !m.ext.is_empty());
             let right_w = if module.is_some() { 400.0f32 } else { 250.0 }.min(full.width() * 0.45);
             let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
-            let titles: Vec<String> = idx.iter().map(|i| nice_title(self.tabs[*i].title())).collect();
-            let seg_w: f32 = titles.iter().map(|t| p.layout_no_wrap(t.clone(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
-            let seg = (idx.len() > 1).then(|| { let cx = full.center().x.clamp(full.left() + 360.0 + seg_w * 0.5, (full.right() - right_w - 12.0 - seg_w * 0.5).max(full.left() + 360.0 + seg_w * 0.5)); egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0)) });
+            let seg_font = egui::FontId::new(12.5, theme::semibold());
+            let mut titles: Vec<String> = idx.iter().map(|i| nice_title(self.tabs[*i].title())).collect();
+            let width_of = |ts: &[String]| ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
+            let reserve: f32 = 100.0 + 78.0 * self.open.len().clamp(1, 3) as f32;
+            let room: f32 = ((full.right() - right_w - 12.0) - (full.left() + reserve)).max(60.0);
+            if width_of(&titles) > room { let per = ((room - 4.0) / titles.len().max(1) as f32 - 22.0).max(16.0); titles = titles.iter().map(|t| theme::elide(&p, t, &seg_font, per, false)).collect(); }
+            let seg_w: f32 = width_of(&titles);
+            let seg = (idx.len() > 1).then(|| { let lo = full.left() + reserve + seg_w * 0.5; let cx = full.center().x.clamp(lo, (full.right() - right_w - 12.0 - seg_w * 0.5).max(lo)); egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0)) });
             let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
             let mut x = full.left() + 8.0; let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot)); x = wall.right() + 4.0;
             let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()); let on = module.is_none();

@@ -82,3 +82,6 @@ Texture (cobble floor + brick walls generated on the GPU), Level generator (15x1
 Planning and writing modules also made documents for Kiln Keeper (`kiln/keeper_scribe.kscribe` from Markdown, `kiln/keeper_database.kdata` from CSV, `kiln/samples/*` from each module's sample scenario: Notes, Board, Mind, Present, Playtest, Scenes, Cut, Animate, Level, Model). Not exercised: Fonts, Rooms, Pose, Rig, Jams, Projects, Paint, Brushes, Assets.
 
 Standalone builds made and started cleanly (`--headless --quit-after`): `~/Projects/KilnKeeper/builds/linux/game.x86_64` and `~/Projects/EmberRun/builds/linux/game.x86_64` (73 MB each, templates 4.7.2 linked as 4.7.stable in `~/.local/share/godot/export_templates`).
+| 43 | Library showed every file of the project flat in one grid, file names ran into the next tile | fixed | folder tree, breadcrumb, folder tiles, names elided; 25 more overlaps found by the new detector in 11 modules (menu bars, transport bars, sub tab strip, cards) and fixed |
+| 44 | Panels could not be moved | fixed | drag the handle of Parts / Traits / Library to any side or into a window |
+
