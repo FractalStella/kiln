@@ -185,6 +185,7 @@ impl Library {
         if opts.res.trim().is_empty() { opts.res = crate::export::res_path(&dir); }
         { let r = opts.res.trim().trim_end_matches('/').to_string(); opts.res = if r == "res:" { "res:/".into() } else { r }; }
         let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
+        let items: Vec<Item> = if super::fd::game_project().is_some_and(|g| dir.starts_with(&g)) { items.into_iter().filter(|i| i.prov.as_ref().is_none_or(|p| p.source != "brushes")).collect() } else { items };
         if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
         let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
         let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone()); drop(scene);

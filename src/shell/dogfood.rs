@@ -283,3 +283,39 @@ fn dogfood_planning_modules() {
     }
     println!("{}", report.join("\n"));
 }
+
+#[test] #[ignore]
+fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
+    use egui_kittest::{kittest::Queryable, Harness};
+    let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id())); let _ = std::fs::remove_dir_all(&game); std::fs::create_dir_all(&game).unwrap();
+    tabs::fd::set_game_project(Some(game.clone()));
+    let mut r = rig();
+    r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150)); r.frames("pixel", 2);
+    let snds = sounds(); let list: Vec<serde_json::Value> = snds.iter().enumerate().map(|(i, (n, tags, cat, s))| serde_json::json!({"id": i + 1, "name": n, "ext": "wav", "tags": tags.split(',').collect::<Vec<_>>(), "cat": cat, "rating": 4, "notes": "", "trim": [0.0, 0.0], "gain_db": 0.0, "fade": [0.0, 0.0], "normalise": false, "len": s.len() as f32 / 44100.0})).collect();
+    let mut fe: E = vec![("sounds.json".into(), serde_json::to_vec(&serde_json::json!({"sounds": list, "next": snds.len() + 1})).unwrap())]; for (i, (_, _, _, s)) in snds.iter().enumerate() { fe.push((format!("s/{}.wav", i + 1), wav(s))); }
+    r.load("foley", &fe); r.frames("foley", 2); r.app.frame = 60; r.app.publish_assets();
+    let lib = r.idx("library");
+    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; r.app.tabs[lib].ui(ui, &mut cx); }, r);
+    h.run_steps(6);
+    let n = h.query_all_by_label("Send to game").next().expect("the Library has no Send to game button while a game is open"); n.click(); h.run_steps(4);
+    let t = std::time::Instant::now(); let mut files: Vec<String> = vec![];
+    while t.elapsed().as_secs() < 20 { h.run_steps(2); std::thread::sleep(std::time::Duration::from_millis(50)); files = walk_files(&game.join("assets/kiln")); if files.iter().any(|f| f.ends_with(".wav")) && files.iter().any(|f| f.ends_with(".png")) { break; } }
+    println!("sent: {files:?}");
+    assert!(files.iter().any(|f| f.ends_with(".png")), "no sprite arrived in assets/kiln: {files:?}");
+    assert!(files.iter().filter(|f| f.ends_with(".wav")).count() >= 4, "not every sound arrived in assets/kiln: {files:?}");
+    assert!(files.iter().any(|f| f.ends_with(".tres")), "no SpriteFrames resource arrived: {files:?}");
+    assert!(!files.iter().any(|f| f.ends_with(".abr") || f.ends_with(".sut") || f.ends_with(".kbrush")), "painting-app brush files were copied into the game: {files:?}");
+}
+
+#[test] #[ignore]
+fn audit_every_tab_for_widgets_without_an_accessible_name() {
+    use egui_kittest::Harness;
+    let ids: Vec<&'static str> = rig().app.tabs.iter().map(|t| t.id()).collect(); let mut report: Vec<String> = vec![];
+    for id in ids {
+        let mut r = rig(); let i = r.idx(id);
+        { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx))); }
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || { let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(true).build_ui_state(move |ui, r: &mut Rig| { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; r.app.tabs[i].ui(ui, &mut cx); }, r); h.run_steps(4); }));
+        if let Err(e) = res { let msg = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(); report.push(format!("{id}: {}", msg.lines().take(5).collect::<Vec<_>>().join(" | "))); }
+    }
+    println!("ACCESSIBILITY AUDIT ({} tabs with unnamed widgets)\n{}", report.len(), report.join("\n"));
+}
