@@ -38,6 +38,7 @@ mod refs;
 mod settings;
 mod docking;
 mod drawer;
+mod budget;
 mod embed;
 mod stage_prefs;
 mod game_view;
