@@ -368,3 +368,20 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
     let stopped = wait_for(&mut h, 10, |h| !h.state().eng.playing);
     assert!(stopped, "Esc in the game view did not stop the game, although the view says it does");
 }
+
+#[test] #[ignore]
+fn e2e_game_calling_quit_ends_the_play_session_not_the_engine() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "QuitGame");
+    std::fs::write(proj.join("q.gd"), "extends Node2D\nfunc _ready():\n\tprint(\"KILN_QUIT_START\")\n\tawait get_tree().create_timer(0.6).timeout\n\tget_tree().quit()\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("q.gd")).unwrap();
+    let pid = h.state().eng.host.as_ref().map(|x| x.pid()).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 30, "game started", |h| log_has(h, "KILN_QUIT_START"));
+    let ended = wait_for(&mut h, 15, |h| !h.state().eng.playing);
+    wait_frames(&mut h, 3);
+    let same = h.state().eng.host.as_ref().is_some_and(|x| x.pid() == pid);
+    assert!(ended, "after the game called quit() Kiln still thinks it is playing");
+    println!("engine process survived quit(): {same}; crash counter state: {:?}", h.state().eng.status);
+    assert!(same || h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()), "quit() in a game killed the engine and it did not come back");
+    click(&mut h, "Play"); until(&mut h, 40, "playing again after quit()", |h| h.state().eng.playing);
+}
