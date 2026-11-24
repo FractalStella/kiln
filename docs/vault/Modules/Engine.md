@@ -22,7 +22,7 @@ See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSe
 
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `engine-patch/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
-`scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot.
+`scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot. Patches (apply all three with `git apply`): `engine-patch/linuxbsd.patch`, `engine-patch/rd.patch`, `engine-patch/scene_tree.patch` (adds `SceneTree::kiln_cancel_quit()` so a game calling `get_tree().quit()` ends the play session instead of the engine).
 ## Gotchas
 - `pkill -f scons` inside a Bash call kills the call itself: use `pgrep -f 'godot-venv/bin/sco[n]s'`.
 - Windows/macOS hosts not built yet; GDScript host only (no C# build: module_mono_enabled=no).

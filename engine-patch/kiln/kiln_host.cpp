@@ -377,9 +377,13 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		}
 		DisplayServer::get_singleton()->process_events();
 		if (Main::iteration()) {
-			if (!quit) {
+			SceneTree *quit_tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+			if (!quit && quit_tree) {
+				quit_tree->kiln_cancel_quit();
+				quit_tree->call("_api_stop", Variant());
 				fprintf(stdout, "\x01KILN GAMEQUIT\n");
 				fflush(stdout);
+				continue;
 			}
 			break;
 		}

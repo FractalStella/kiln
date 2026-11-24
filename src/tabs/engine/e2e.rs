@@ -12,17 +12,19 @@ fn app() -> H<'static> {
     let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().build_ui_state(|ui, st: &mut App| { let mut cx = TabCtx { gpu: &st.gpu, rs: &st.rs, shared: &mut st.shared, dt: 0.016 }; st.eng.ui(ui, &mut cx); }, state);
     h.run_steps(3); h
 }
+fn proc_state(pid: Option<u32>) -> String { let Some(p) = pid else { return String::new() }; let st = std::fs::read_to_string(format!("/proc/{p}/status")).unwrap_or_default(); let state = st.lines().find(|l| l.starts_with("State")).unwrap_or("State: gone").to_string(); let wchan = std::fs::read_to_string(format!("/proc/{p}/wchan")).unwrap_or_default(); let kids: Vec<String> = std::fs::read_dir(format!("/proc/{p}/task")).map(|d| d.flatten().filter_map(|t| std::fs::read_to_string(t.path().join("wchan")).ok()).collect()).unwrap_or_default(); format!("{state} wchan={wchan} threads={}: {:?}", kids.len(), kids.iter().take(12).collect::<Vec<_>>()) }
+fn diag(h: &H) -> String { format!("{} status={:?}", proc_state(h.state().eng.host.as_ref().map(|x| x.pid())), h.state().eng.status) + &format!(" status2={:?} crashes={} pid={:?} log tail={:?}", h.state().eng.status, h.state().eng.crash.count, h.state().eng.host.as_ref().map(|x| x.pid()), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default())) }
 fn until(h: &mut H, secs: u64, what: &str, cond: impl Fn(&mut H) -> bool) {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(secs) { h.run_steps(2); if cond(h) { return; } std::thread::sleep(Duration::from_millis(40)); }
-    panic!("timed out after {secs}s waiting for: {what}\nvisible: {:?}", labels(h));
+    panic!("timed out after {secs}s waiting for: {what}\nvisible: {:?}\n{}", labels(h), diag(h));
 }
 fn labels(h: &H) -> Vec<String> {
     let mut v: Vec<String> = h.root().children_recursive().filter_map(|n| n.accesskit_node().label().map(|l| l.to_string())).filter(|l| !l.is_empty()).collect(); v.dedup(); v
 }
 fn click_last(h: &mut H, label: &str) { let n = h.query_all_by_label(label).last().unwrap_or_else(|| panic!("no widget labelled {label:?}")); n.click(); h.run_steps(3); }
 fn has(h: &H, label: &str) -> bool { h.query_all_by_label(label).next().is_some() }
-fn click(h: &mut H, label: &str) { let n = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label:?}; visible: {:?}", labels(h))); n.click(); h.run_steps(3); }
+fn click(h: &mut H, label: &str) { let n = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label:?}; visible: {:?}\n{}", labels(h), diag(h))); n.click(); h.run_steps(3); }
 fn tmp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-e2e-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
 fn need_engine() -> bool { if bin_path().is_none() { eprintln!("skipped: set KILN_GODOT to the engine binary"); false } else { true } }
 
@@ -382,6 +384,7 @@ fn e2e_game_calling_quit_ends_the_play_session_not_the_engine() {
     let same = h.state().eng.host.as_ref().is_some_and(|x| x.pid() == pid);
     assert!(ended, "after the game called quit() Kiln still thinks it is playing");
     println!("engine process survived quit(): {same}; crash counter state: {:?}", h.state().eng.status);
+    assert!(same, "the engine process was restarted after the game called quit(); it should simply end the play session");
     until(&mut h, 60, "engine ready again after the game quit", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     assert_eq!(h.state().eng.crash.count, 0, "a game calling quit() was counted as an engine crash (four of them would switch the engine off)");
     click(&mut h, "Play"); until(&mut h, 40, "playing again after quit()", |h| h.state().eng.playing);
