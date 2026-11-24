@@ -24,6 +24,7 @@ fn labels(h: &H) -> Vec<String> {
 }
 fn click_last(h: &mut H, label: &str) { let n = h.query_all_by_label(label).last().unwrap_or_else(|| panic!("no widget labelled {label:?}")); n.click(); h.run_steps(3); }
 fn has(h: &H, label: &str) -> bool { h.query_all_by_label(label).next().is_some() }
+fn menu_item(h: &mut H, top: &str, item: &str) { click(h, top); let n = h.query_all_by_label_contains(item).next().unwrap_or_else(|| panic!("no menu entry {item:?} under {top:?}; visible: {:?}", labels(h))); n.click(); h.run_steps(3); }
 fn click(h: &mut H, label: &str) { let n = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no widget labelled {label:?}; visible: {:?}\n{}", labels(h), diag(h))); n.click(); h.run_steps(3); }
 fn tmp(name: &str) -> PathBuf { let me = format!("-{}", std::process::id()); if let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) { for e in rd.flatten() { let n = e.file_name().to_string_lossy().to_string(); if n.starts_with("kiln-e2e-") && !n.ends_with(&me) { let _ = std::fs::remove_dir_all(e.path()); } } } let d = std::env::temp_dir().join(format!("kiln-e2e-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
 fn need_engine() -> bool { if bin_path().is_none() { eprintln!("skipped: set KILN_GODOT to the engine binary"); false } else { true } }
@@ -124,10 +125,10 @@ fn e2e_add_part_undo_and_save() {
     assert!(!menu.is_empty(), "choosing a part category showed no kinds");
     let before2 = labels(&h); click(&mut h, &menu[0]); wait_frames(&mut h, 2);
     println!("after adding {:?}: new labels {:?}", menu[0], fresh(&h, &before2));
-    click(&mut h, "Save"); wait_frames(&mut h, 3);
+    menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.matches("[node ").count() > nodes0, "saving after adding a part left the scene unchanged:\n{saved}");
-    click(&mut h, "Undo"); wait_frames(&mut h, 2); click(&mut h, "Save"); wait_frames(&mut h, 3);
+    menu_item(&mut h, "Edit", "Undo"); wait_frames(&mut h, 2); menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let undone = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the part:\n{undone}");
 }
@@ -158,7 +159,7 @@ fn e2e_build_profile_and_project_input() {
     station(&mut h, PROJECT); wait_frames(&mut h, 1);
     let p = labels(&h);
     h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into(); h.run_steps(2);
-    click(&mut h, "Add action"); wait_frames(&mut h, 1); println!("ACTION: {:?}", fresh(&h, &p));
+    click(&mut h, "Input Map"); click(&mut h, "Add action"); wait_frames(&mut h, 1); println!("ACTION: {:?}", fresh(&h, &p));
     assert!(fresh(&h, &p).iter().any(|l| l == "+ key"), "typing a name and pressing Add action did not add an input action; new labels {:?}", fresh(&h, &p));
 }
 
@@ -171,7 +172,7 @@ fn e2e_engine_plays_twice_and_restarts() {
         until(&mut h, 30, &format!("frame (round {round})"), |h| h.state().eng.xf.x.game.tex.is_some());
         click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
     }
-    click(&mut h, "Restart"); until(&mut h, 90, "host ready after Restart", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    menu_item(&mut h, "Debug", "Restart the engine"); until(&mut h, 90, "host ready after Restart", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
 }
 
 #[test] #[ignore]
@@ -296,9 +297,9 @@ fn e2e_install_all_packages_then_play_without_errors() {
     assert!(bad.is_empty(), "the game printed engine errors after installing all packages:\n{}", bad.join("\n"));
 }
 
-const CAST: &str = "Content package: characters, outfits, expressions, voices";
-const MOMENTS: &str = "Content package: scenes, CGs and cutscenes with variants and tags";
-const LEDGER: &str = "Content package: what the player can unlock";
+const CAST: &str = "Cast";
+const MOMENTS: &str = "Moments";
+const LEDGER: &str = "Ledger";
 
 #[test] #[ignore]
 fn e2e_content_package_cast_moments_ledger() {
@@ -307,6 +308,7 @@ fn e2e_content_package_cast_moments_ledger() {
     assert!(!has(&h, CAST), "Cast station should be hidden until the Content package is installed");
     station(&mut h, PROJECT); wait_frames(&mut h, 1); click(&mut h, "Packages"); wait_frames(&mut h, 1);
     click(&mut h, "Select all"); wait_frames(&mut h, 1); click(&mut h, "Install / update selected"); wait_frames(&mut h, 4);
+    wait_frames(&mut h, 2); click(&mut h, "Story");
     until(&mut h, 10, "content stations appear after the package install", |h| has(h, CAST) && has(h, MOMENTS) && has(h, LEDGER));
     station(&mut h, CAST); wait_frames(&mut h, 2);
     let b = labels(&h); println!("CAST labels: {:?}", b.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
@@ -466,7 +468,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     click(&mut h, "position x"); h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A); h.run_steps(1);
     h.event(egui::Event::Text("120".into())); h.run_steps(2); h.key_press(egui::Key::Enter); h.run_steps(4); wait_frames(&mut h, 2);
-    click(&mut h, "Save"); wait_frames(&mut h, 3);
+    menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the part:\n{saved}");
 }
@@ -611,17 +613,15 @@ fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "RuntimeErr");
     std::fs::create_dir_all(proj.join("scripts")).unwrap();
-    std::fs::write(proj.join("scripts/boom.gd"), "extends Control\nfunc _process(_d):\n\tif is_active():\n\t\tprint(\"x\")\n").unwrap();
+    std::fs::write(proj.join("scripts/boom.gd"), "extends Control\nfunc _process(_d):\n\tvar n = get_node(\".\")\n\tif n.is_active():\n\t\tprint(\"x\")\n").unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/boom.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Control\"]\nscript = ExtResource(\"1\")\n").unwrap();
     station(&mut h, STAGE); click(&mut h, "Play");
     until(&mut h, 30, "playing", |h| h.state().eng.playing);
     until(&mut h, 20, "the runtime error in the engine log", |h| h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().is_ok_and(|l| l.iter().any(|s| s.contains("is_active")))));
-    let log: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().take(8).cloned().collect()).unwrap_or_default()).unwrap_or_default();
-    println!("RAW LOG: {log:#?}");
-    wait_frames(&mut h, 1);
-    for l in labels(&h) { if l.contains("is_active") || l.contains("boom") { println!("LABEL {l:?}"); } }
-    click(&mut h, "Output"); wait_frames(&mut h, 1);
-    for l in labels(&h) { if l.contains("is_active") || l.contains("boom") { println!("OUT LABEL {l:?}"); } }
+    let all: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    let groups = console::group(&all); let err = groups.iter().find(|g| g[0].contains("is_active")).expect("the error line is not in the log");
+    assert!(err.len() >= 2, "the location line did not stay with the error: {err:?}");
+    assert_eq!(console::group_source(err), Some(("res://scripts/boom.gd".to_string(), 4)), "the error does not point at the script: {err:?}");
     click(&mut h, "Stop");
 }
 
