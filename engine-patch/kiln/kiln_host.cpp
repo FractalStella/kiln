@@ -341,15 +341,18 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		}
 	};
 	uint64_t idle_ticks = 0;
+	uint64_t last_activity = OS::get_singleton()->get_ticks_usec();
 	uint64_t next_frame = OS::get_singleton()->get_ticks_usec();
 	while (!quit) {
 		uint64_t now = OS::get_singleton()->get_ticks_usec();
 		bool busy = g_live || g_settle > 0;
 		if (now < next_frame) {
 			struct pollfd wake = { 0, POLLIN, 0 };
-			if (poll(&wake, 1, 0) > 0) {
+			int wait_ms = (int)((next_frame - now) / 1000);
+			if (poll(&wake, 1, wait_ms) > 0) {
 				drain();
 				handle_commands(buf, quit);
+				last_activity = now;
 				if (quit) {
 					break;
 				}
@@ -360,7 +363,10 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 					continue;
 				}
 			} else {
-				OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - now, (uint64_t)2000));
+				uint64_t after = OS::get_singleton()->get_ticks_usec();
+				if (after < next_frame) {
+					OS::get_singleton()->delay_usec((uint32_t)MIN(next_frame - after, (uint64_t)1000));
+				}
 				continue;
 			}
 		}
@@ -370,7 +376,10 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 			break;
 		}
 		busy = g_live || g_settle > 0;
-		uint64_t step = busy ? 16666 : 100000;
+		if (busy || !buf.empty()) {
+			last_activity = now;
+		}
+		uint64_t step = busy ? 16666 : (now - last_activity > 3000000 ? 250000 : 100000);
 		next_frame = MAX(next_frame + step, now - step);
 		if (busy && next_frame > now + 16666) {
 			next_frame = now + 16666;
