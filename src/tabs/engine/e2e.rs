@@ -878,3 +878,16 @@ fn e2e_code_station_script_list_never_overlaps_with_long_paths() {
     station(&mut h, CODE); wait_frames(&mut h, 3); h.state_mut().eng.run(Act::RefreshFiles); wait_frames(&mut h, 2);
     for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the script list overlaps at {w}px: {bad:?}"); }
 }
+
+#[test] #[ignore]
+fn e2e_game_is_told_when_it_gains_and_loses_focus() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "FocusGame");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc _notification(w):\n\tif w == NOTIFICATION_APPLICATION_FOCUS_IN:\n\t\tprint(\"FOCUSMSG in\")\n\tif w == NOTIFICATION_APPLICATION_FOCUS_OUT:\n\t\tprint(\"FOCUSMSG out\")\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "focus in", |h| log_count(h, "FOCUSMSG in") > 0);
+    h.event(egui::Event::WindowFocused(false)); wait_frames(&mut h, 1);
+    until(&mut h, 30, "focus out", |h| log_count(h, "FOCUSMSG out") > 0);
+}

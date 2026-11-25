@@ -42,6 +42,7 @@ pub struct Game {
     pub popped: bool,
     pub maximized: bool,
     pub wm_seen: u32,
+    pub focus_sent: Option<bool>,
     pub aspect: usize,
     pub mode: u8,
     pub tex: Option<egui::TextureHandle>,
@@ -68,7 +69,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -263,6 +264,8 @@ impl Engine {
         if !focused || window_lost {
             self.game_release_all();
         }
+        let game_focus: bool = focused && !window_lost;
+        if self.xf.x.game.focus_sent != Some(game_focus) { self.xf.x.game.focus_sent = Some(game_focus); if let Some(g) = self.game_host.as_mut() { g.gfocus(game_focus); } }
         let cursor_mode: u32 = self.game_host.as_ref().or(self.host.as_ref()).map_or(0, |host| host.mouse_mode());
         if cursor_mode != self.xf.x.game.cursor_mode {
             self.xf.x.game.cursor_mode = cursor_mode;

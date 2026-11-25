@@ -208,6 +208,20 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 				sc->set_source_code(FileAccess::get_file_as_string(rp));
 				sc->reload(true);
 			}
+		} else if (sscanf(line.c_str(), "gfocus %d", &kc) == 1) {
+			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+			if (gt && gt->get_root()) {
+				if (kc) {
+					gt->notification(MainLoop::NOTIFICATION_APPLICATION_FOCUS_IN);
+					gt->get_root()->notification(Window::NOTIFICATION_WM_WINDOW_FOCUS_IN);
+					gt->get_root()->emit_signal(StringName("focus_entered"));
+				} else {
+					Input::get_singleton()->release_pressed_events();
+					gt->notification(MainLoop::NOTIFICATION_APPLICATION_FOCUS_OUT);
+					gt->get_root()->notification(Window::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
+					gt->get_root()->emit_signal(StringName("focus_exited"));
+				}
+			}
 		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {
 			g_game_step = 1000000 / CLAMP(kc, 15, 360);
 			DisplayServerKiln::kiln_refresh = (float)CLAMP(kc, 15, 360);

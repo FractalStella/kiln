@@ -241,7 +241,7 @@ impl Engine {
         let port: Option<u16> = if wants_debugger { self.dbg.as_ref().map(|d| d.port) } else { None };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
-            Ok(mut h) => { h.gfps(host::display_hz()); self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
+            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
             Err(e) => { notify(Level::Error, e); self.playing = false; }
         }
     }
