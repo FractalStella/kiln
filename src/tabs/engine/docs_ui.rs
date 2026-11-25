@@ -19,15 +19,18 @@ fn is_rich(s: &str) -> bool { s.contains("```") }
 pub(super) fn blocks_for(text: &str, ctx: &str) -> Vec<Block> { if is_rich(text) { docs::blocks_md(text) } else { docs::blocks_bbcode(text, ctx) } }
 
 fn spans(ui: &mut egui::Ui, spans: &[Span], nav: &mut Option<Target>, size: f32) {
+    ui.scope(|ui| { ui.spacing_mut().item_spacing = egui::vec2(0.0, 5.0); ui.spacing_mut().interact_size.y = size + 6.0; spans_inner(ui, spans, nav, size); });
+}
+
+fn spans_inner(ui: &mut egui::Ui, spans: &[Span], nav: &mut Option<Target>, size: f32) {
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
         for s in spans {
             match s {
-                Span::Text(t) => { ui.label(RichText::new(t).size(size).color(theme::BONE)); }
-                Span::Bold(t) => { ui.label(RichText::new(t).size(size).strong().color(theme::BONE)); }
-                Span::Italic(t) => { ui.label(RichText::new(t).size(size).italics().color(theme::BONE)); }
-                Span::Code(t) => { ui.label(RichText::new(t).monospace().size(size - 0.5).color(theme::EMBER_HI)); }
-                Span::Link(t, target) => { let r = ui.add(egui::Label::new(RichText::new(t).size(size).color(accent()).underline()).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if r.clicked() { *nav = Some(target.clone()); } }
+                Span::Text(t) => { ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).color(theme::BONE)); }
+                Span::Bold(t) => { ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).strong().color(theme::BONE)); }
+                Span::Italic(t) => { ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).italics().color(theme::BONE)); }
+                Span::Code(t) => { ui.label(RichText::new(t).monospace().size(size).line_height(Some(size * 1.5)).color(theme::EMBER_HI)); }
+                Span::Link(t, target) => { let r = ui.add(egui::Label::new(RichText::new(t).size(size).line_height(Some(size * 1.5)).color(accent()).underline()).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if r.clicked() { *nav = Some(target.clone()); } }
             }
         }
     });

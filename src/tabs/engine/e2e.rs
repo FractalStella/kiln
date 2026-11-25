@@ -688,6 +688,20 @@ fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
 }
 
 #[test] #[ignore]
+fn e2e_the_reference_window_never_overlaps_text() {
+    let _ = crate::ember::docs::blocking();
+    use crate::ember::docs::Target;
+    struct W { eng: Engine }
+    let pages = [None, Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into())), Some(Target::Class("Node2D".into())), Some(Target::Member("KilnBattle".into(), "run".into())), Some(Target::Class("KilnItems".into())), Some(Target::Entry("guide:signals".into())), Some(Target::Entry("cmd:battle".into())), Some(Target::Class("Vector2".into()))];
+    for (n, page) in pages.into_iter().enumerate() {
+        let mut eng = make(); eng.xf.x.ep.doc_open = true; if let Some(t) = page { eng.xf.docs.go(t); }
+        let mut h = Harness::builder().with_size(egui::vec2(1100.0, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut W| { let c = ui.ctx().clone(); st.eng.docs_window(&c); }, W { eng });
+        h.run_steps(6);
+        let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "page {n} of the Reference has overlapping text: {bad:?}");
+    }
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
