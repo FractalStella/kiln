@@ -46,7 +46,7 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Event editor: new VN commands (Background, Show character, NVL, choice time limit)
 
 ## R17
-- [ ] `./install.sh --studio` then the Engine tab says it is not built
+- [ ] `./install.sh --kiln` then the Engine tab says it is not built
 - [ ] Open an old project file, save, reopen (format 2)
 - [ ] Run `tools/package.sh` and install from the archive on a clean account
 

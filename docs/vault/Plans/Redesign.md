@@ -2,7 +2,7 @@
 
 Owner brief: the UI is still "very Godot-y and indie/newbie"; Kiln feels like "a software inside a software". Study other engines, find what makes Kiln stand out, redesign **Kiln Studio** (the edition WITH the engine) around the engine and **Kiln** (modules only) around the module vibe. Do it as one big bulk when the owner says go. Competitor notes below come from my knowledge of the products, not a fresh web study: re-check anything you plan to copy.
 
-Naming (owner's words, supersedes [[Engine]] "Two editions"): **Kiln** = the module suite, no engine. **Kiln Studio** = modules + engine. install.sh today calls the no-engine build `--studio`: rename flags and the vault when this starts.
+Naming (owner's words, supersedes [[Engine]] "Two editions"): **Kiln** = the module suite, no engine. **Kiln Studio** = modules + engine. The flags are renamed (2026-11-25): `./install.sh` = Kiln Studio, `./install.sh --kiln` = no engine, Cargo feature `kiln`.
 
 ## 1. Diagnosis: why it still reads indie/newbie
 1. Anatomy is Godot's/Unity's: tree top-left, files bottom-left, viewport, inspector right, tabs bottom. Same anatomy = same impression, whatever the colours.
