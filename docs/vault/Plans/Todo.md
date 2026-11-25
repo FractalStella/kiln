@@ -13,12 +13,12 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] B3 Vertex snap (found already built: stage.json saves bookmarks and guides, host has _guide_snap/_vertex_snap, T is bound to the rect tool; Gaps was stale)
 - [x] B4 T rect tool (found already built: stage.json saves bookmarks and guides, host has _guide_snap/_vertex_snap, T is bound to the rect tool; Gaps was stale)
 
-- [ ] B5 Move or delete a single guide in the 2D view
-- [ ] B6 Corner camera preview of the selected camera
+- [x] B5 Grab a guide near its line to move it; drop on a ruler or outside the view to delete (grid2d::guide_hit + test; never hand-tested)
+- [-] B6 Corner camera preview: needs a second viewport in the engine host; do with a hand-test session
 
 ## C. Game view in process mode
-- [ ] C1 Move/Rotate/Scale in the Game view through the Godot debugger (currently hidden)
-- [ ] C2 Profiler watch expressions on running parts without a paused breakpoint
+- [x] C1 Move/Rotate/Scale in the Game view through the Godot debugger (runtime_xform.rs + engine.rs remote_call, 6 unit tests, e2e_move_tool_* passes against a real game; limits in Gaps)
+- [x] C2 Profiler watches on running parts without a pause (properties and components only; arbitrary expressions stay open in Gaps)
 
 ## D. Editor
 - [x] D1 Bracket match highlight in the script editor (brackets.rs + 5 tests; shell editor tests pass)

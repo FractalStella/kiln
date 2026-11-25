@@ -977,6 +977,46 @@ fn e2e_running_game_tree_and_properties_can_be_inspected_and_edited() {
     until(&mut h, 30, "the game moved", |h| log_count(h, "POS 50") > 0);
 }
 
+fn last_pos(h: &H) -> Option<String> { h.state().eng.host.as_ref().and_then(|x| x.log.lock().ok().and_then(|l| l.iter().rev().find(|s| s.contains("POS ")).map(|s| s[s.find("POS ").unwrap()..].trim().to_string()))) }
+
+#[test] #[ignore]
+fn e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MoveLive");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar f := 0\nfunc _process(_d):\n\tf += 1\n\tif f % 10 == 0:\n\t\tprint(\"POS \", position.x)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nposition = Vector2(7, 9)\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    h.state_mut().eng.bottom = Bottom::Debug; h.state_mut().eng.show_bottom = true;
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
+    h.state_mut().eng.remote_sel = "Main".into(); h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
+    until(&mut h, 30, "remote properties", |h| h.state().eng.remote_props.iter().any(|(n, v)| n == "position" && v.contains('7')));
+    h.state_mut().eng.call("play_xbegin", json!(["Main"]), Rk::Quiet);
+    assert!(h.state().eng.xf.x.game.xbase.is_some(), "a 2D part must give a start position");
+    h.state_mut().eng.call("play_xdrag", json!(["move", 20.0, 10.0]), Rk::Quiet);
+    until(&mut h, 30, "the part moved to 27", |h| last_pos(h).is_some_and(|l| l == "POS 27.0"));
+    h.state_mut().eng.call("play_xend", Value::Null, Rk::Quiet);
+    assert_eq!(h.state().eng.xf.x.game.xundo.len(), 1);
+    h.state_mut().eng.call("play_undo", Value::Null, Rk::Quiet);
+    until(&mut h, 30, "undo moved it back to 7", |h| last_pos(h).is_some_and(|l| l == "POS 7.0"));
+    assert!(h.state().eng.xf.x.game.xundo.is_empty());
+}
+
+#[test] #[ignore]
+fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "WatchLive");
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=1 format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\nposition = Vector2(7, 9)\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    h.state_mut().eng.xf.x.prof.watches = vec!["position.y".into(), "nothing_here".into()];
+    h.state_mut().eng.bottom = Bottom::Profiler; h.state_mut().eng.show_bottom = true;
+    until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
+    h.state_mut().eng.remote_sel = "Main".into(); h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
+    until(&mut h, 30, "the watch answered", |h| h.state().eng.xf.x.prof.results.get("position.y").is_some_and(|r| r.0 && r.1 == "9"));
+    assert!(h.state().eng.xf.x.prof.results.get("nothing_here").is_some_and(|r| !r.0));
+}
+
 #[test] #[ignore]
 fn e2e_select_mode_picks_a_part_in_the_running_game() {
     if !need_engine() { return; }

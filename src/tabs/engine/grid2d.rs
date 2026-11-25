@@ -125,6 +125,17 @@ pub fn ruler_under(area: Rect, point: Pos2) -> Option<bool> {
     }
 }
 
+pub fn guide_hit(mapper: &Mapper, guides: &[Guide], point: Pos2, slop: f32) -> Option<usize> {
+    let mut best: Option<(usize, f32)> = None;
+    for (index, guide) in guides.iter().enumerate() {
+        let distance: f32 = if guide.vertical { (mapper.to_screen(guide.at, 0.0).0 - point.x).abs() } else { (mapper.to_screen(0.0, guide.at).1 - point.y).abs() };
+        if distance <= slop && best.is_none_or(|(_, nearest)| distance < nearest) {
+            best = Some((index, distance));
+        }
+    }
+    best.map(|(index, _)| index)
+}
+
 pub fn guide_at(mapper: &Mapper, vertical: bool, point: Pos2) -> Guide {
     let (wx, wy) = mapper.to_world(point.x, point.y);
     Guide { vertical, at: if vertical { wx } else { wy } }
@@ -148,6 +159,16 @@ mod tests {
         assert_eq!(ruler_under(area, pos2(100.0, 15.0)), Some(false));
         assert_eq!(ruler_under(area, pos2(15.0, 100.0)), Some(true));
         assert_eq!(ruler_under(area, pos2(200.0, 150.0)), None);
+    }
+
+    #[test]
+    fn nearest_guide_within_reach_is_grabbed() {
+        let mapper: Mapper = Mapper { origin_x: 0.0, origin_y: 0.0, k: 1.0, zoom: 1.0, offset_x: 0.0, offset_y: 0.0 };
+        let guides: Vec<Guide> = vec![Guide { vertical: true, at: 100.0 }, Guide { vertical: false, at: 100.0 }, Guide { vertical: true, at: 104.0 }];
+        assert_eq!(guide_hit(&mapper, &guides, pos2(103.0, 500.0), 6.0), Some(2));
+        assert_eq!(guide_hit(&mapper, &guides, pos2(500.0, 98.0), 6.0), Some(1));
+        assert_eq!(guide_hit(&mapper, &guides, pos2(300.0, 300.0), 6.0), None);
+        assert_eq!(guide_hit(&mapper, &[], pos2(100.0, 100.0), 6.0), None);
     }
 
     #[test]

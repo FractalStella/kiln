@@ -68,11 +68,13 @@ pub struct Game {
     pub pane_seen: bool,
     pub pane_vp: Option<egui::ViewportId>,
     pub cursor_mode: u32,
+    pub xbase: Option<super::runtime_xform::Base>,
+    pub xundo: Vec<(String, &'static str, String)>,
 }
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
     }
 }
 
@@ -114,9 +116,7 @@ impl Engine {
 
     fn game_toolbar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         ui.horizontal_wrapped(|ui| {
-            let process_mode: bool = self.game_host.is_some();
             for (index, (name, tip)) in MODES.iter().enumerate() {
-                if process_mode && index >= 2 { continue; }
                 if ui.selectable_label(self.xf.x.game.mode == index as u8, *name).on_hover_text(*tip).clicked() {
                     self.xf.x.game.mode = index as u8;
                 }
@@ -127,7 +127,7 @@ impl Engine {
                     ui.selectable_value(&mut self.xf.x.game.aspect, index, entry.0);
                 }
             });
-            if self.game_host.is_none() && theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
+            if theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
                 acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
             }
             ui.separator();
@@ -222,7 +222,7 @@ impl Engine {
         }
         let mut mode: u8 = self.xf.x.game.mode;
         if self.game_host.is_some() && mode >= 2 { mode = 1; self.xf.x.game.mode = 1; }
-        if self.game_host.is_some() { self.sync_runtime_select(mode == 1); }
+        if self.game_host.is_some() { self.sync_runtime_select(mode >= 1); }
         if mode == 0 || (mode == 1 && self.game_host.is_some()) {
             let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
             let margin: (f32, f32) = (0.0, 0.0); let _ = (sent, frame);
@@ -231,8 +231,8 @@ impl Engine {
         }
         self.game_release_all();
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);
-        painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { "click a part".to_string() } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
-        if response.clicked() {
+        painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { if self.game_host.is_some() && mode >= 2 { "pick a part with Select first".to_string() } else { "click a part".to_string() } } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
+        if response.clicked() && self.game_host.is_none() {
             if let Some(point) = response.interact_pointer_pos() {
                 let (vx, vy) = to_view(point);
                 self.call("play_pick", json!([vx, vy]), Rk::GamePick);

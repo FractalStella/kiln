@@ -16,6 +16,7 @@ mod psettings;
 mod studio;
 mod ide_ui;
 mod brackets;
+mod runtime_xform;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
 mod view;
@@ -170,9 +171,33 @@ impl Engine {
         let Some(d) = &self.dbg else { return true };
         match m {
             "stats" => true,
-            "play_tree" => { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE tree request connected={}", d.is_connected()); } if self.show_bottom && self.bottom == Bottom::Debug { d.send("scene:request_scene_tree", vec![]); } true }
+            "play_tree" => { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE tree request connected={}", d.is_connected()); } if self.show_bottom && (self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty())) { d.send("scene:request_scene_tree", vec![]); } true }
             "play_props" => { if let Some(id) = args[0].as_str().and_then(|p| self.remote_ids.get(p)) { d.send("scene:inspect_objects", vec![dbg::Var::Arr(vec![dbg::Var::Int(*id as i64)]), dbg::Var::Bool(false)]); } true }
             "play_set" => { if let (Some(id), Some(name), Some(text)) = (args[0].as_str().and_then(|p| self.remote_ids.get(p)), args[1].as_str(), args[2].as_str()) { d.send("scene:set_object_property", vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(text)]); self.remote_at = Instant::now() - Duration::from_secs(5); } true }
+            "play_xbegin" => { let path: String = args[0].as_str().unwrap_or("").to_string(); self.xf.x.game.xbase = runtime_xform::base_from(&path, &self.remote_props); true }
+            "play_xdrag" => {
+                if let (Some(base), Some(mode)) = (self.xf.x.game.xbase.as_mut(), args[0].as_str()) {
+                    if let Some((name, text)) = runtime_xform::dragged(mode, base, args[1].as_f64().unwrap_or(0.0), args[2].as_f64().unwrap_or(0.0)) {
+                        base.touched = Some(name);
+                        if let Some(id) = self.remote_ids.get(&base.path) { d.send("scene:set_object_property", vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(&text)]); }
+                    }
+                }
+                true
+            }
+            "play_xend" => {
+                if let Some(base) = self.xf.x.game.xbase.take() {
+                    if let Some(name) = base.touched { if let Some(text) = runtime_xform::original(&base, name) { self.xf.x.game.xundo.push((base.path.clone(), name, text)); } }
+                }
+                self.remote_at = Instant::now() - Duration::from_secs(5);
+                true
+            }
+            "play_undo" => {
+                if let Some((path, name, text)) = self.xf.x.game.xundo.pop() {
+                    if let Some(id) = self.remote_ids.get(&path) { d.send("scene:set_object_property", vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(&text)]); }
+                    self.remote_at = Instant::now() - Duration::from_secs(5);
+                }
+                true
+            }
             _ => false,
         }
     }
@@ -194,7 +219,7 @@ impl Engine {
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
         std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), if inproc() { dbg_port } else { None })); let _ = tx.send(r); c.request_repaint(); });
     }
-    fn stop(&mut self) { self.game_host = None; self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.focused_once = false; self.xf.x.proto_warned = false; self.xf.x.quit_seen = 0; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
+    fn stop(&mut self) { self.game_host = None; self.xf.x.game.xbase = None; self.xf.x.game.xundo.clear(); self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.focused_once = false; self.xf.x.proto_warned = false; self.xf.x.quit_seen = 0; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
     fn main_scene(&self) -> Option<String> {
         #[cfg(test)] if let Ok(s) = crate::dev_env("KILN_ENGINE_SHOT_SCENE") { return Some(s); }
@@ -446,7 +471,7 @@ impl Engine {
         }
         if matches!(self.bottom, Bottom::Tiles | Bottom::Frames | Bottom::Audio) && self.scene.is_some() && !self.playing && self.xf.poll_at.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) { self.xf.poll_at = Some(Instant::now()); let s = self.sel.clone(); if self.bottom == Bottom::Tiles { self.call("tile_info", json!([s]), Rk::TileInfo); } else if self.bottom == Bottom::Audio { self.call("bus_list", Value::Null, Rk::BusInfo); } else { self.call("frames_info", json!([s]), Rk::FramesInfo); } }
         if !self.playing && !self.info_inflight && !self.sel.is_empty() && self.scene.is_some() && self.center == 0 && (self.xf.nav.is_busy() || self.xf.info_at.elapsed() > Duration::from_millis(700)) { self.xf.info_at = Instant::now(); self.info_inflight = true; let s = self.sel.clone(); self.call("info", json!([s]), Rk::Info); }
-        if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) { self.remote_at = Instant::now(); self.call("play_tree", Value::Null, Rk::RTree); if self.bottom == Bottom::Debug { let s = self.remote_sel.clone(); self.call("play_props", json!([s]), Rk::RProps); } }
+        if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) { self.remote_at = Instant::now(); self.call("play_tree", Value::Null, Rk::RTree); if self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty()) { let s = self.remote_sel.clone(); self.call("play_props", json!([s]), Rk::RProps); } }
         if self.files_at.elapsed() > Duration::from_secs(4) { self.scan_files(); }
         if self.anim_play { let dt = ctx.input(|i| i.stable_dt); self.anim_time += dt; let len = self.anims.as_array().and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&self.anim_cur))).and_then(|x| x["len"].as_f64()).unwrap_or(1.0) as f32; if self.anim_time > len { self.anim_time = 0.0; } if self.anim_sent.elapsed() > Duration::from_millis(30) { self.anim_sent = Instant::now(); let (s, c, t) = (self.sel.clone(), self.anim_cur.clone(), self.anim_time); self.call("anim_seek", json!([s, c, t]), Rk::Quiet); } ctx.request_repaint(); }
     }

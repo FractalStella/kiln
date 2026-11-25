@@ -117,6 +117,16 @@ impl Engine {
             return;
         }
         self.xf.x.prof.watch_at = Instant::now();
+        if self.game_host.is_some() {
+            for expression in self.xf.x.prof.watches.clone() {
+                let result: (bool, String) = match super::runtime_xform::watch_value(&expression, &self.remote_props) {
+                    Some(text) => (true, text),
+                    None => (false, "Not a property of this part. A running game can watch properties like position, position.x or velocity.length()".to_string()),
+                };
+                self.xf.x.prof.results.insert(expression, result);
+            }
+            return;
+        }
         let selected: String = self.remote_sel.clone();
         for expression in self.xf.x.prof.watches.clone() {
             self.call("play_eval", json!([selected.clone(), expression.clone()]), Rk::Watch(expression));
