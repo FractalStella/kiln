@@ -11,7 +11,7 @@ index 87586c5..9e9f11d 100644
      common_linuxbsd += ["godot_linuxbsd.cpp"]
  else:
 diff --git a/platform/linuxbsd/godot_linuxbsd.cpp b/platform/linuxbsd/godot_linuxbsd.cpp
-index d96c940..b50a64e 100644
+index d96c940..55cffaf 100644
 --- a/platform/linuxbsd/godot_linuxbsd.cpp
 +++ b/platform/linuxbsd/godot_linuxbsd.cpp
 @@ -29,6 +29,8 @@
@@ -31,7 +31,7 @@ index d96c940..b50a64e 100644
  
  #if defined(ASAN_ENABLED)
  #include <sys/resource.h>
-@@ -104,6 +107,15 @@ int main(int argc, char *argv[]) {
+@@ -104,11 +107,28 @@ int main(int argc, char *argv[]) {
  	// We must override main when testing is enabled
  	TEST_MAIN_OVERRIDE
  
@@ -47,7 +47,21 @@ index d96c940..b50a64e 100644
  	char *cwd = (char *)malloc(PATH_MAX);
  	ERR_FAIL_NULL_V(cwd, ERR_OUT_OF_MEMORY);
  	char *ret = getcwd(cwd, PATH_MAX);
-@@ -119,7 +131,11 @@ int main(int argc, char *argv[]) {
+ 
+-	Error err = Main::setup(argv[0], argc - 1, &argv[1]);
++	std::vector<char *> kiln_args;
++	for (int i = 0; i < argc; i++) {
++		if (kiln_shm && strcmp(argv[i], "--kiln-shm") == 0 && i + 1 < argc) {
++			i++;
++			continue;
++		}
++		kiln_args.push_back(argv[i]);
++	}
++	Error err = Main::setup(argv[0], (int)kiln_args.size() - 1, &kiln_args[1]);
+ 
+ 	if (err != OK) {
+ 		free(cwd);
+@@ -119,7 +139,11 @@ int main(int argc, char *argv[]) {
  	}
  
  	if (Main::start() == EXIT_SUCCESS) {

@@ -1027,7 +1027,7 @@ fn e2e_every_scene_of_a_real_project_plays_and_reports_its_errors() {
         let first = wait_for(&mut h, 15, |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 2);
         let alive = h.state_mut().eng.game_host.as_mut().map_or(false, |g| g.alive());
         let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("SCRIPT ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
-        println!("PLAYED {s}: started={started} frame={first} alive={alive} errors={} {:?}", errs.len(), errs.iter().take(2).collect::<Vec<_>>());
+        println!("PLAYED {s}: started={started} frame={first} alive={alive} errors={} {:?}", errs.len(), errs.iter().take(2).collect::<Vec<_>>()); if !first { println!("LOGTAIL {:?} prompt={} size={:?}", h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(6).cloned().collect::<Vec<_>>()).unwrap_or_default()), h.state().eng.xf.x.main_prompt, h.state().eng.xf.x.game.want); }
         click(&mut h, "Stop"); wait_for(&mut h, 10, |h| h.state().eng.game_host.is_none());
     }
 }
@@ -1057,4 +1057,18 @@ fn e2e_output_is_visible_under_the_game_while_playing() {
     click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     let shown = wait_for(&mut h, 20, |h| h.query_all_by_label_contains("HELLO_FROM_GAME").next().is_some());
     assert!(shown, "the game's print is not visible on the Game tab: {:?}", labels(&h));
+}
+
+#[test] #[ignore]
+fn e2e_play_scene_runs_the_chosen_scene_not_the_main_one() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "PlayChosen");
+    for (name, tag) in [("main", "WHICH_MAIN"), ("other", "WHICH_OTHER")] {
+        std::fs::write(proj.join(format!("{name}.gd")), format!("extends Node2D\nfunc _ready():\n\tprint(\"{tag}\")\n")).unwrap();
+        std::fs::write(proj.join(format!("scenes/{name}.tscn")), format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://{name}.gd\" id=\"1\"]\n\n[node name=\"N\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n")).unwrap();
+    }
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    h.state_mut().eng.run(Act::PlayPath("res://scenes/other.tscn".into())); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "the chosen scene runs", |h| log_count(h, "WHICH_OTHER") > 0);
+    assert_eq!(log_count(&h, "WHICH_MAIN"), 0, "the main scene ran instead of the chosen one");
 }
