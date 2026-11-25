@@ -798,8 +798,7 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     for step in 0..300 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); if step >= 100 && step % 10 == 0 { samples.push(h.state().eng.fps.2 as u32); } }
     let secs = start.elapsed().as_secs_f32(); samples.sort(); let fps = samples.get(samples.len() / 2).copied().unwrap_or(0) as f32;
     println!("SCENE VIEW while orbiting: {fps:.1} fps over {secs:.1}s, camera latency {:.0} ms", h.state().eng.xf.x.latency_ms);
-    if true { println!("DIAG scene={:?} tex={} frame={:?} log={:?}", h.state().eng.scene.as_ref().map(|s| s.path.clone()), h.state().eng.tex.is_some(), h.state().eng.frame_size, h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(8).cloned().collect::<Vec<_>>()).unwrap_or_default())); }
-    assert!(fps >= 20.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
+    assert!(fps >= 60.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
 }
 
 #[test] #[ignore]
