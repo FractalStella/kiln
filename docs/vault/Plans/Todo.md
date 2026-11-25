@@ -45,3 +45,15 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] G3 Rule: run tests once at the end, not per feature (saved to memory)
 - [x] G7 Text engine kit (genre study gap G8): KilnText, registered as a kit, events use it, 20 engine checks pass
 - [x] G8 Items and shops kit (genre study gap G6): KilnItems, registered as a kit, shop/inventory commands, 24 engine checks pass
+
+## H. Built-in gaps from the genre study (owner: "do all the ones that are built in for other engines, dont do plugins yet but note them")
+- [x] H1 G5 battle kit (KilnBattle)
+- [x] H2 G7 clock and schedules, quests and journal, relationships (KilnTime, KilnQuests, KilnRelations)
+- [x] H3 G11 gallery silhouettes, scene options, image viewer, unlock-all, music room
+- [x] H4 G17 PO/POT, kit and Story text extraction, coverage; kits translate at run time
+- [x] H5 G9 variables and search panel; Story variables shared with the save; new commands in the event editor
+- [x] H6 G12 mod loader (KilnMods)
+- [x] H7 G2 secondary motion (KilnJiggle), G4 lip sync (KilnLipSync), G16 cutscene timeline (KilnCutscene)
+- [x] H8 G18 pictures tool (optimise a copy, thumbnails, atlas, batch import setting)
+- [-] H9 G1, G3, G10, G13, G14: plugin territory in other engines, saved as future ideas in [[GenreStudy]]
+- [-] H10 G15 mobile: needs a real phone; unchanged

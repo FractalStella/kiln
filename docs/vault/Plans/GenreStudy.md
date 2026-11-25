@@ -52,3 +52,30 @@ Verdict key: yes = buildable now with the kits and Ember; mostly = buildable, a 
 3. G11 gallery, G4 lip-sync, G10 puzzle kit: smaller, high visibility.
 4. G3 Live2D/Spine, G16 sequencer, G1/G2: the big ones for 3D and gacha.
 5. G12, G13, G14, G15, G17, G18: platform and scale work.
+
+## Status after the build pass (2026-11-25, evening)
+Everything that Unity, Godot or RPG Maker/Ren'Py ship built in was done as kits or editor tools; see the gap lines in [[Gaps]] for what is left in each.
+
+| ID | What was built | Where |
+|---|---|---|
+| G5 | KilnBattle | assets/kit/battle.gd |
+| G6 | KilnItems | assets/kit/items.gd |
+| G7 | KilnTime, KilnQuests, KilnRelations | assets/kit/time.gd, quests.gd, relations.gd |
+| G8 | KilnText | assets/kit/text.gd |
+| G9 | Story variables shared with the save; variables and search panel | events.gd, engine/flags.rs |
+| G11 | Gallery silhouettes, options, image viewer, unlock-all, music room | gallery.gd, music_room.gd, hub.gd |
+| G4 | KilnLipSync, VN speaking portraits | lipsync.gd, vn.gd |
+| G16 | KilnCutscene | cutscene.gd |
+| G2 | KilnJiggle (wobble node and spring-bone chains) | jiggle.gd |
+| G12 | KilnMods | mods.gd |
+| G17 | PO/POT, more extraction, coverage | engine/po.rs, studio.rs |
+| G18 | Pictures tool | engine/pictures.rs |
+
+## Future ideas: plugins and third-party runtimes (not built, on purpose)
+Other engines get these from plugins, the asset store or paid SDKs, so they are saved here for later rather than built into Kiln now.
+- G1 Character creator depth (face morphs, fingers, layered clothing, accessories, hair strands): Unity asset-store creators and Godot add-ons. Candidate: a Characters "parts pack" format that mods and plugins can add to.
+- G3 Live2D and Spine runtimes: official SDKs with their own licences (Live2D Cubism SDK, Spine runtime). Candidate: a plugin slot in Kiln that loads a runtime and exposes a node.
+- G10 Puzzle and board kit (match-3 grid, swaps, cascades, scoring): only plugins in Unity and Godot. Candidate: a template pack of mini-game kits.
+- G13 Steamworks (achievements, cloud, workshop), Patreon posting, store packaging, code signing: GodotSteam and Steamworks.NET are plugins. Candidate: a platform plugin interface with Steam first.
+- G14 Gacha live-ops (banner schedules from a server, shared pity, purchase flow, admin UI): Unity IAP and live services are packages. Candidate: extend KilnOnline into a live-ops plugin.
+- Also from this pass: a Workshop client for KilnMods, machine translation for the Text tab, Live2D-style mesh deformation without the SDK, an asset-store style marketplace for kit data packs.

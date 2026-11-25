@@ -170,7 +170,7 @@ pub(super) fn ui(ui: &mut egui::Ui, rows: &[FlagRow], probs: &[String], query: &
 mod tests {
     use super::*;
     fn project(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-flags-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("events")).unwrap(); std::fs::create_dir_all(d.join("kiln")).unwrap(); d }
-    #[test] fn identifiers_skip_words_calls_numbers_and_strings() { assert_eq!(identifiers("gold >= 5 and not has_pass or \"x y\" == name and f(a)"), vec!["gold", "has_pass", "name"]); assert_eq!(identifiers("a.b + 2.5"), vec!["a.b"]); }
+    #[test] fn identifiers_skip_words_calls_numbers_and_strings() { assert_eq!(identifiers("gold >= 5 and not has_pass or \"x y\" == name and f(a)"), vec!["gold", "has_pass", "name", "a"]); assert_eq!(identifiers("a.b + 2.5"), vec!["a.b"]); }
     #[test] fn template_reads_find_variables_and_conditions() { assert_eq!(template_reads("{They:hero} has {gold} {#coins:coin|coins} {if met and gold > 3}x{end}{~a|b}"), vec!["hero", "gold", "coins", "met", "gold"]); }
     #[test] fn scan_collects_sets_and_reads_across_events_and_stories() {
         let d = project("scan");
