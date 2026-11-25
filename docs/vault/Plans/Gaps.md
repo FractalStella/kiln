@@ -43,7 +43,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Done: rotate/scale gizmos 2D+3D, snapping, local/global axes, box select, multi-select (Ctrl-click, move/rotate/scale together), group (xform_test.sh, 15 checks). Left: grid drawing/guides/rulers, shared pivot for multi rotate/scale, multi-select in the Inspector (edits only the primary)
 - [~] 2026-11-23 Done: copy/paste (Ctrl+C/V), duplicate (Ctrl+D), delete, group (Ctrl+G, several undo steps), tree filter. Left: make root, editable children, inherited scenes (done: tabs strip, switching saves)
 - [~] 2026-11-23 Files drag onto tree rows (scenes/models instance, images add sprites). Left: drop into the viewport at the cursor, drag nodes in the viewport to reparent
-- [ ] Control layout tools: anchor presets, container sizing flags, theme editor
+- [~] 2026-11-25 Control layout tools: anchor presets exist (Layout card, host `anchors`, undoable). Left: container sizing flags helper, theme editor
 - [~] 2026-11-23 Done: Tiles panel (make a tile set from a sheet, palette, paint/erase in the view with undo) and Frames panel (sprite sheet to animation, fps/loop/play). Left: terrains/autotiles, multiple atlas sources, tile collision/physics layers, scene tiles, SpriteFrames from separate images, frame reorder, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
 - [ ] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation
 - [ ] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys)

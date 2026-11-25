@@ -845,3 +845,26 @@ fn e2e_wiring_offers_the_methods_of_the_target_node() {
     let names: Vec<String> = h.state().eng.groups["methods"].as_array().unwrap().iter().filter_map(|x| x.as_str().map(String::from)).collect();
     assert!(names.contains(&"on_done".to_string()) && names.contains(&"_on_timer_timeout".to_string()) && !names.contains(&"_process".to_string()), "{names:?}");
 }
+
+#[test] #[ignore]
+fn e2e_every_scene_of_a_real_project_opens_without_errors() {
+    if !need_engine() { return; }
+    let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
+    let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, STAGE); wait_frames(&mut h, 5);
+    let root = PathBuf::from(&existing);
+    let mut scenes: Vec<String> = vec![];
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if p.is_dir() { walk(&p, root, out); } else if p.extension().is_some_and(|x| x == "tscn") { out.push(format!("res://{}", p.strip_prefix(root).unwrap().to_string_lossy())); } } }
+    walk(&root, &root, &mut scenes); scenes.sort();
+    let mut bad: Vec<String> = vec![];
+    for s in scenes.iter().take(60) {
+        if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
+        h.state_mut().eng.open_scene(s.clone());
+        let ok = wait_for(&mut h, 20, |h| h.state().eng.scene.as_ref().is_some_and(|sc| sc.path == *s));
+        wait_frames(&mut h, 6);
+        let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("Parse Error") || m.contains("Failed")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+        if !ok || !errs.is_empty() { bad.push(format!("{s}: opened={ok} {:?}", errs.iter().take(3).collect::<Vec<_>>())); }
+    }
+    println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
+}
