@@ -267,3 +267,30 @@ fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
     let after = std::fs::read_to_string(&file).unwrap();
     assert!(after.contains("print(\"hi\")\n") && after.contains("var a = [1]\n") && after.contains("var s = \"x\"\n"), "brackets and quotes were not closed and typed over cleanly:\n{after}");
 }
+
+#[test] #[ignore]
+fn e2e_shell_code_editor_indents_after_a_colon_and_keeps_indent_on_enter() {
+    let Some(mut p) = boot_with("autoindent", false, Some("k.gd")) else { return };
+    p.settle(3000);
+    let file = p.proj.join("k.gd");
+    p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus(); p.settle(300);
+    for t in ["func hello():", "\n", "print(1)", "\n", "print(2)"] { if t == "\n" { p.tap(Key::Enter, Modifiers::NONE, None); } else { p.frame(vec![Event::Text(t.into())]); } p.settle(120); }
+    p.tap(Key::S, CTRL, None); p.settle(800);
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.contains("func hello():\n\tprint(1)\n\tprint(2)"), "no auto-indent:\n{after}");
+}
+
+#[test] #[ignore]
+fn e2e_shell_code_editor_completes_names_with_ctrl_space_and_enter() {
+    let Some(mut p) = boot_with("complete", false, Some("k.gd")) else { return };
+    p.settle(3000);
+    let file = p.proj.join("k.gd");
+    p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus(); p.settle(300);
+    p.frame(vec![Event::Text("\nfunc t():\n\tqueue_fre".into())]); p.settle(300);
+    p.tap(Key::Space, CTRL, None); p.settle(500);
+    p.tap(Key::Enter, Modifiers::NONE, None); p.settle(300);
+    p.tap(Key::S, CTRL, None); p.settle(800);
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.contains("queue_free"), "completion did not insert the name:\n{after}");
+    assert!(!after.contains("queue_fre\n") && !after.contains("queue_frequeue"), "completion mangled the word:\n{after}");
+}
