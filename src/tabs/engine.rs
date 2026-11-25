@@ -15,6 +15,7 @@ mod pcfg;
 mod psettings;
 mod studio;
 mod ide_ui;
+mod brackets;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
 mod view;
