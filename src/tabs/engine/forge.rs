@@ -202,6 +202,13 @@ impl Engine {
 
     pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready());
+        let has_output: bool = self.host.as_ref().is_some_and(|h| h.log.lock().map(|l| l.iter().any(|m| !m.trim().is_empty())).unwrap_or(false));
+        if self.playing || has_output {
+            egui::Panel::bottom("game_output").resizable(true).default_size(170.0).size_range(60.0..=520.0).frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(8, 4))).show_inside(ui, |ui| {
+                ui.horizontal(|ui| { ui.label(RichText::new("Output").size(11.5).color(theme::BONE2)); });
+                self.output_panel(ui, acts);
+            });
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| {
             if !ready { ui.centered_and_justified(|ui| { ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3)); }); }
             else if self.playing { self.game_pane_ui(ui, acts); }

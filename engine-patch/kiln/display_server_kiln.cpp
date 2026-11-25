@@ -74,6 +74,10 @@ void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {
 	fflush(stdout);
 }
 
+Point2i DisplayServerKiln::kiln_mouse = Point2i();
+DisplayServerKiln *DisplayServerKiln::kiln_self() {
+	return static_cast<DisplayServerKiln *>(DisplayServer::get_singleton());
+}
 Size2i DisplayServerKiln::kiln_win_size = Size2i(1280, 720);
 float DisplayServerKiln::kiln_refresh = 60.0f;
 

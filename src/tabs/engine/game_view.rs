@@ -43,6 +43,7 @@ pub struct Game {
     pub maximized: bool,
     pub wm_seen: u32,
     pub focus_sent: Option<bool>,
+    pub mouse_inside: bool,
     pub rts: Option<(u8, u8)>,
     pub cursor_tex: Option<(u32, egui::TextureHandle)>,
     pub aspect: usize,
@@ -71,7 +72,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -302,6 +303,7 @@ impl Engine {
                 ctx.output_mut(|output| output.cursor_icon = match shape { 1 => egui::CursorIcon::Text, 2 => egui::CursorIcon::PointingHand, 3 => egui::CursorIcon::Crosshair, 4 | 5 => egui::CursorIcon::Wait, 6 => egui::CursorIcon::Grabbing, 7 => egui::CursorIcon::Grab, 8 => egui::CursorIcon::NotAllowed, 9 => egui::CursorIcon::ResizeVertical, 10 => egui::CursorIcon::ResizeHorizontal, 11 => egui::CursorIcon::ResizeNeSw, 12 => egui::CursorIcon::ResizeNwSe, 13 => egui::CursorIcon::Move, 14 => egui::CursorIcon::ResizeRow, 15 => egui::CursorIcon::ResizeColumn, 16 => egui::CursorIcon::Help, _ => egui::CursorIcon::Default });
             }
         }
+        { let over: bool = response.hover_pos().or(response.interact_pointer_pos()).is_some(); if over != self.xf.x.game.mouse_inside { self.xf.x.game.mouse_inside = over; if !over { if let Some(g) = self.game_host.as_mut() { g.mexit(); } } } }
         let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
         let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };

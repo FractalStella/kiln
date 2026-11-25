@@ -18,6 +18,16 @@ public:
 	static void register_driver();
 	String get_name() const override { return "kiln"; }
 	bool has_feature(DisplayServerEnums::Feature p_feature) const override;
+	static Point2i kiln_mouse;
+	Callable kiln_window_cb;
+	void window_set_window_event_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override { kiln_window_cb = p_callable; }
+	Point2i mouse_get_position() const override { return kiln_mouse; }
+	void kiln_window_event(DisplayServerEnums::WindowEvent p_event) {
+		if (kiln_window_cb.is_valid()) {
+			kiln_window_cb.call((int)p_event);
+		}
+	}
+	static DisplayServerKiln *kiln_self();
 	static Size2i kiln_win_size;
 	static float kiln_refresh;
 	DisplayServerEnums::WindowMode kiln_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;

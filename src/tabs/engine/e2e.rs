@@ -810,8 +810,9 @@ fn e2e_game_pixels_dump_for_comparison() {
     until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); println!("HOST READY in {:.1}s", t0.elapsed().as_secs_f32());
     station(&mut h, PLAY); wait_frames(&mut h, 2);
     let t1 = Instant::now(); click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing); println!("PLAYING FLAG in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some()); println!("GAME HOST in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some()); println!("FIRST GAME FRAME in {:.1}s", t1.elapsed().as_secs_f32());
+    if std::env::var("KILN_PIXEL_MOUSE").is_ok() { for i in 0..60 { if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(100.0 + i as f32 * 3.0, 80.0 + i as f32, 0, 0, false, 0.0); } h.run_steps(1); std::thread::sleep(Duration::from_millis(20)); } }
     let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); }
-    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("FRAMES") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); println!("KILN RSS {}", std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).map(String::from)).unwrap_or_default()); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("MOUSEPOS") || s.contains("FRAMES") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); println!("KILN RSS {}", std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).map(String::from)).unwrap_or_default()); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
 }
 
 #[test] #[ignore]
@@ -1007,4 +1008,53 @@ fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
     assert!(vars.iter().any(|(n, v)| (n == "f" || n.ends_with("/f")) && v == "12"), "stopped at the wrong moment: {vars:?}");
     h.state().eng.dbg.as_ref().unwrap().send("evaluate", vec![dbg::Var::Str("f * 2".into()), dbg::Var::Int(0)]);
     until(&mut h, 20, "evaluation", |h| h.state().eng.xf.x.eval_out == "= 24");
+}
+
+#[test] #[ignore]
+fn e2e_every_scene_of_a_real_project_plays_and_reports_its_errors() {
+    if !need_engine() { return; }
+    let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
+    let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, PLAY); wait_frames(&mut h, 3);
+    let root = PathBuf::from(&existing); let mut scenes: Vec<String> = vec![];
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if p.is_dir() { walk(&p, root, out); } else if p.extension().is_some_and(|x| x == "tscn") { out.push(format!("res://{}", p.strip_prefix(root).unwrap().to_string_lossy())); } } }
+    walk(&root, &root, &mut scenes); scenes.sort();
+    let limit: usize = std::env::var("KILN_PLAY_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
+    for s in scenes.iter().take(limit) {
+        if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
+        h.state_mut().eng.run(Act::PlayPath(s.clone())); let started = wait_for(&mut h, 20, |h| h.state().eng.game_host.is_some());
+        let first = wait_for(&mut h, 15, |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 2);
+        let alive = h.state_mut().eng.game_host.as_mut().map_or(false, |g| g.alive());
+        let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("SCRIPT ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+        println!("PLAYED {s}: started={started} frame={first} alive={alive} errors={} {:?}", errs.len(), errs.iter().take(2).collect::<Vec<_>>());
+        click(&mut h, "Stop"); wait_for(&mut h, 10, |h| h.state().eng.game_host.is_none());
+    }
+}
+
+#[test] #[ignore]
+fn e2e_game_sees_the_mouse_position_even_when_it_hides_the_cursor() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MouseGame");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar n := 0\nfunc _ready():\n\tInput.mouse_mode = Input.MOUSE_MODE_HIDDEN\nfunc _process(_d):\n\tn += 1\n\tif n % 5 == 0:\n\t\tvar p = get_viewport().get_mouse_position()\n\t\tprint(\"MPOS \", int(p.x), \" \", int(p.y), \" \", DisplayServer.mouse_get_position())\nfunc _input(e):\n\tif e is InputEventMouseButton and e.pressed:\n\t\tprint(\"MCLICK \", int(e.position.x), \" \", int(e.position.y))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "first frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    for i in 0..40 { if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(200.0 + i as f32, 150.0, 0, 0, false, 0.0); } h.run_steps(1); std::thread::sleep(Duration::from_millis(20)); }
+    if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(239.0, 150.0, 1, 1, true, 0.0); g.mouse(239.0, 150.0, 0, 1, false, 0.0); }
+    until(&mut h, 20, "mouse position reaches the game", |h| log_count(h, "MPOS") > 0 && log_count(h, "MPOS 0 0") < log_count(h, "MPOS"));
+    until(&mut h, 20, "click reaches the game", |h| log_count(h, "MCLICK") > 0);
+}
+
+#[test] #[ignore]
+fn e2e_output_is_visible_under_the_game_while_playing() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "OutShow");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc _ready():\n\tprint(\"HELLO_FROM_GAME\")\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    let shown = wait_for(&mut h, 20, |h| h.query_all_by_label_contains("HELLO_FROM_GAME").next().is_some());
+    assert!(shown, "the game's print is not visible on the Game tab: {:?}", labels(&h));
 }

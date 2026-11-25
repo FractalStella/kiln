@@ -106,12 +106,19 @@ static void kiln_deliver(Viewport *vp, const Ref<InputEvent> &p_event) {
 	}
 }
 
+static bool g_mouse_inside = false;
+
 static void do_mouse(float x, float y, int buttons, int changed, int pressed, float wheel, float rx, float ry) {
 	Viewport *vp = kiln_view();
 	if (!vp) {
 		return;
 	}
 	Vector2 pos(x, y);
+	DisplayServerKiln::kiln_mouse = Point2i((int)x, (int)y);
+	if (!g_mouse_inside) {
+		g_mouse_inside = true;
+		DisplayServerKiln::kiln_self()->kiln_window_event(DisplayServerEnums::WINDOW_EVENT_MOUSE_ENTER);
+	}
 	if (changed) {
 		Ref<InputEventMouseButton> b;
 		b.instantiate();
@@ -208,18 +215,21 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 				sc->set_source_code(FileAccess::get_file_as_string(rp));
 				sc->reload(true);
 			}
+		} else if (line == "mexit") {
+			if (g_mouse_inside) {
+				g_mouse_inside = false;
+				DisplayServerKiln::kiln_self()->kiln_window_event(DisplayServerEnums::WINDOW_EVENT_MOUSE_EXIT);
+			}
 		} else if (sscanf(line.c_str(), "gfocus %d", &kc) == 1) {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt && gt->get_root()) {
 				if (kc) {
 					gt->notification(MainLoop::NOTIFICATION_APPLICATION_FOCUS_IN);
-					gt->get_root()->notification(Window::NOTIFICATION_WM_WINDOW_FOCUS_IN);
-					gt->get_root()->emit_signal(StringName("focus_entered"));
+					DisplayServerKiln::kiln_self()->kiln_window_event(DisplayServerEnums::WINDOW_EVENT_FOCUS_IN);
 				} else {
 					Input::get_singleton()->release_pressed_events();
 					gt->notification(MainLoop::NOTIFICATION_APPLICATION_FOCUS_OUT);
-					gt->get_root()->notification(Window::NOTIFICATION_WM_WINDOW_FOCUS_OUT);
-					gt->get_root()->emit_signal(StringName("focus_exited"));
+					DisplayServerKiln::kiln_self()->kiln_window_event(DisplayServerEnums::WINDOW_EVENT_FOCUS_OUT);
 				}
 			}
 		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {

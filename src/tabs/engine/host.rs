@@ -123,6 +123,7 @@ impl Host {
     pub fn game_frame(&mut self) -> Option<Frame> { if self.is_game { self.frame() } else { self.frame_game() } }
     pub fn gsize(&mut self, w: u32, h: u32) { self.send(format!("gsize {w} {h}\n")); }
     pub fn greload(&mut self, res: &str) { self.send(format!("greload {res}\n")); }
+    pub fn mexit(&mut self) { self.send("mexit\n".to_string()); }
     pub fn gfocus(&mut self, on: bool) { self.send(format!("gfocus {}\n", on as i32)); }
     pub fn gfps(&mut self, hz: u32) { self.send(format!("gfps {hz}\n")); }
     pub fn gpause(&mut self, on: bool) { self.send(format!("gpause {}\n", on as i32)); }
