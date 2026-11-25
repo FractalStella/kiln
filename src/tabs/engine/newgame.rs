@@ -34,7 +34,7 @@ pub const TEMPLATES: &[Template] = &[
         id: "three_d",
         title: "3D project",
         blurb: "A 3D world with a camera and a light.",
-        short: "Models, lights, a free camera",
+        short: "Models, lights, camera",
         gets: &["One scene with a camera and a sun", "No other content"],
         starter: Starter::ThreeD,
         size: (1280, 720),

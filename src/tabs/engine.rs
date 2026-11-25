@@ -18,6 +18,9 @@ mod ide_ui;
 mod brackets;
 mod runtime_xform;
 mod gizmo_live;
+mod home;
+#[cfg(test)]
+mod shots;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
 mod view;
@@ -448,7 +451,7 @@ impl Engine {
             Rk::Groups => { let methods = self.groups["methods"].clone(); self.groups = v; self.groups["methods"] = methods; }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
             Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { notify(Level::Success, "Scene saved"); if then_play || (self.playing && run_debug::opts().sync_scene) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
-            Rk::Play => if v["ok"] == Value::Bool(true) { self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
+            Rk::Play => if v["ok"] == Value::Bool(true) { if let Some(project) = self.project() { let marker = home::started_marker(&project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } } self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }
             Rk::RTree => self.remote = v["tree"].clone(),
@@ -591,8 +594,14 @@ impl Engine {
         if self.xf.x.start_open || self.proj.is_none() { self.start_page(ui, &ctx); return; }
         let avail = ui.available_rect_before_wrap();
         if !has_bin { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed on this computer yet.", egui::FontId::proportional(14.0), theme::BONE3); return; }
-        if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
-        if !ready { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return; }
+        if !(running && ready) {
+            if self.xf.station == forge::Station::Forge {
+                if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(6)) { self.xf.heat = forge::compute_heat(&pr); } }
+                self.project_home(ui, &ctx); ctx.request_repaint_after(Duration::from_millis(100)); return;
+            }
+            if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
+            ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return;
+        }
         if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
         if forge::is_content(self.xf.station) { let mut st = self.xf.station; egui::Panel::top("eng_story_tabs").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| { theme::segmented(ui, &mut st, &[(forge::Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (forge::Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (forge::Station::Flow, "Flow", "The story map"), (forge::Station::Ledger, "Ledger", "What the player can unlock")]); }); }); self.xf.station = st; }

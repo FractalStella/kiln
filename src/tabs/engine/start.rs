@@ -186,11 +186,19 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.add_space(((ui.available_width() - 250.0) * 0.5).max(0.0));
                 ui.label(RichText::new("Already have a project?").color(theme::BONE3));
-                if ui.link("Open a folder").clicked() {
+                if ui.add(egui::Label::new(RichText::new("Open a folder").color(theme::EMBER_HI).underline()).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     *want_pick = true;
                 }
             });
         });
+    }
+
+    pub(super) fn refresh_git(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.xf.x.git_rx { if let Ok(list) = rx.try_recv() { for project in list { self.xf.x.git.insert(project.path.clone(), project); } self.xf.x.git_rx = None; } else { ctx.request_repaint_after(Duration::from_millis(300)); } }
+        if self.xf.x.git_rx.is_none() && self.xf.x.git_at.elapsed() > Duration::from_secs(30) {
+            self.xf.x.git_at = Instant::now(); let paths: Vec<PathBuf> = self.projects.clone(); let (tx, rx) = mpsc::channel(); self.xf.x.git_rx = Some(rx); let c = ctx.clone();
+            std::thread::spawn(move || { let list: Vec<crate::tabs::projects::core::Project> = paths.into_iter().map(|path| { let mut project = crate::tabs::projects::core::Project { path, kind: crate::tabs::projects::core::Kind::Godot, detail: String::new(), branch: String::new(), dirty: 0, ahead: 0, behind: 0, remote: String::new(), is_git: false }; crate::tabs::projects::core::fill_git(&mut project); project }).collect(); let _ = tx.send(list); c.request_repaint(); });
+        }
     }
 
     pub(super) fn start_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -202,11 +210,7 @@ impl Engine {
         let mut reveal_path: Option<PathBuf> = None;
         let current: Option<PathBuf> = self.proj.clone();
         let now: u64 = forge::secs(std::time::SystemTime::now());
-        if let Some(rx) = &self.xf.x.git_rx { if let Ok(list) = rx.try_recv() { for project in list { self.xf.x.git.insert(project.path.clone(), project); } self.xf.x.git_rx = None; } else { ctx.request_repaint_after(Duration::from_millis(300)); } }
-        if self.xf.x.git_rx.is_none() && self.xf.x.git_at.elapsed() > Duration::from_secs(30) {
-            self.xf.x.git_at = Instant::now(); let paths: Vec<PathBuf> = self.projects.clone(); let (tx, rx) = mpsc::channel(); self.xf.x.git_rx = Some(rx); let c = ctx.clone();
-            std::thread::spawn(move || { let list: Vec<crate::tabs::projects::core::Project> = paths.into_iter().map(|path| { let mut project = crate::tabs::projects::core::Project { path, kind: crate::tabs::projects::core::Kind::Godot, detail: String::new(), branch: String::new(), dirty: 0, ahead: 0, behind: 0, remote: String::new(), is_git: false }; crate::tabs::projects::core::fill_git(&mut project); project }).collect(); let _ = tx.send(list); c.request_repaint(); });
-        }
+        self.refresh_git(ctx);
         let mut git_job: Option<(PathBuf, bool)> = None;
         let hidden: Vec<PathBuf> = self.hidden_games().clone();
         let query: String = self.xf.x.start_q.trim().to_lowercase();
@@ -232,8 +236,6 @@ impl Engine {
         }
         egui::Panel::top("start_bar").frame(egui::Frame::NONE.fill(theme::INK2).inner_margin(egui::Margin::symmetric(16, 10))).show_inside(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Kiln Engine").size(18.0).strong().color(theme::BONE));
-                ui.add_space(10.0);
                 if any_projects {
                     ui.add(egui::TextEdit::singleline(&mut self.xf.x.start_q).hint_text("Search projects").desired_width(240.0));
                 }
@@ -286,12 +288,11 @@ impl Engine {
             }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(16.0);
-                    for (label, width) in [("PROJECT", ui.available_width() - 330.0), ("TYPE", 60.0), ("CHANGED", 100.0), ("HISTORY", 140.0)] {
-                        ui.allocate_ui_with_layout(vec2(width.max(80.0), 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.label(RichText::new(label).size(10.5).color(theme::BONE3)); });
-                    }
-                });
+                let (header, _): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::hover());
+                let text_w: f32 = (header.width() - 330.0).max(80.0);
+                for (label, offset) in [("PROJECT", 0.0), ("TYPE", text_w), ("CHANGED", text_w + 60.0), ("HISTORY", text_w + 160.0)] {
+                    ui.painter().text(header.left_center() + vec2(16.0 + offset, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(10.5), theme::BONE3);
+                }
                 if games.is_empty() {
                     ui.add_space(14.0);
                     ui.horizontal(|ui| { ui.add_space(16.0); ui.label(RichText::new("No project matches the search.").color(theme::BONE3)); });
@@ -371,7 +372,7 @@ impl Engine {
     }
 }
 
-fn project_kind(path: &Path) -> &'static str {
+pub(super) fn project_kind(path: &Path) -> &'static str {
     let Ok(config) = std::fs::read_to_string(path.join("project.godot")) else { return "" };
     let Some(main) = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene=")) else { return "" };
     let relative: String = main.trim().trim_matches('"').trim_start_matches("res://").to_string();

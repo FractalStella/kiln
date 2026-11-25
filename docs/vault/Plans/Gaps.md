@@ -167,3 +167,23 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 - [~] 2026-11-25 Profiler watches on a running part now work in process mode for properties of the picked part (`position`, `position.x`, `velocity.length()`; runtime_xform::watch_value reads the inspected properties, refreshed every 0.7 s; test e2e_profiler_watches_a_property_of_a_running_part_without_a_pause). Left: arbitrary expressions (`a + b`, method calls other than length()) still need a paused breakpoint or the in-process fallback.
 - [ ] texgen caustic seam test fails on the cloud container GPU (edge 33.1 vs inner 9.5, same with constants cells=6/sharp=0.16 and with only the first Voronoi layer; 625/626 unit tests pass there). Voronoi wrap code looks correct and the 13 other tile checks pass; likely GPU/driver specific, unconfirmed. Re-run `cargo test --release --lib noise_and_patterns_tile_seamlessly` on the home GPU.
+
+## Genre study 2026-11-25 ([[GenreStudy]]: ten popular adult games checked against Kiln)
+- [ ] G5 Battle/RPG kit (troops, skills, status effects, defeat events, enemy database): needed by 6 of 10 games
+- [ ] G11 Gallery and replay (music room, scene replay with outfit choice, locked silhouettes, unlock-all)
+- [ ] G6 Inventory, equipment, shop and crafting UI and event commands
+- [ ] G7 Calendar, time of day, NPC schedules, quest journal, relationship stats
+- [ ] G8 Text engine: templates with variables/pronouns/plurals, flag explorer, scene coverage, dead-branch finder, search by text
+- [ ] G9 Narrative graph overview of Story and Events, shared variables between Story and Save
+- [ ] G4 Lip-sync and expression driven by voice (2D layers and 3D blendshapes)
+- [ ] G16 Cutscene sequencer: camera, voice, subtitles, poses on a timeline
+- [ ] G1 Character creator depth (face morphs, fingers, layered clothing, accessories, textures, presets)
+- [ ] G2 Secondary motion: spring bones, jiggle, cloth
+- [ ] G3 Live2D and Spine runtimes
+- [ ] G14 Gacha live-ops: banner schedules, shared pity, shop and purchase flow, websockets, TLS, admin UI
+- [ ] G15 Mobile: Android signing/export tested, iOS, touch on a real phone
+- [ ] G10 Puzzle/board kit (grid, swaps, cascades, scoring)
+- [ ] G12 Mod loading: runtime packs, a mod API, Workshop
+- [ ] G13 Platform: Steamworks, Patreon posting, store packaging beyond a zip, code signing
+- [ ] G17 Localisation at scale: translator export/import, UI and .kdlg strings
+- [ ] G18 Asset pipeline for hundreds of CGs: batch import presets, atlas packing, streaming

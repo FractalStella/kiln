@@ -197,7 +197,7 @@ impl Engine {
     }
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.xf.station == Station::Forge { self.forge_home(ui, ctx); } else { self.hub_ui(ctx, Some(ui)); }
+        if self.xf.station == Station::Forge { self.project_home(ui, ctx); } else { self.hub_ui(ctx, Some(ui)); }
     }
 
     pub(super) fn anvil_page(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -223,44 +223,5 @@ impl Engine {
                 if start { self.play(None); }
             }
         });
-    }
-
-    fn forge_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let Some(proj) = self.project() else { return }; let name = proj.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(); let heat = self.xf.heat.clone(); let now = secs(std::time::SystemTime::now());
-        let (cast_n, mom_n, ev_n, prof_n, lit, problems, cast_names) = self.hub.as_ref().map(|h| (h.cast.len(), h.moments.len(), h.events.len(), h.fire.len(), h.ledger.iter().filter(|r| !r.3.is_empty()).count(), h.ledger_problems.len(), h.cast.iter().filter_map(|c| c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str())).take(3).collect::<Vec<_>>().join(", "))).unwrap_or_default();
-        let content_on: bool = self.content_installed(); let recent_scenes: Vec<PathBuf> = self.recent_scenes(); let mut open_recent: Option<String> = None; let scenes = super::panels::scenes_in(&proj).len(); let kits = super::hub::KITS.iter().filter(|k| super::hub::kit_state(&proj, k.0) == "Installed").count(); let mut go: Option<Station> = None; let mut light = false; let mut switch: bool = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(ui, |ui| { crate::wallpaper::draw_here(ui, ui.max_rect()); egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            theme::heat_lines(ui, ui.max_rect(), 0.5);
-            ui.horizontal(|ui| { ui.vertical(|ui| { ui.label(RichText::new(&name).size(30.0).strong().color(theme::BONE)); ui.label(RichText::new(if heat.last_fire == 0 { "never built".to_string() } else { format!("last built {}", ago(now, heat.last_fire)) }).size(12.5).color(theme::BONE3)); });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::quiet_button(ui, "Switch project", "Open another project or create a new one").clicked() { switch = true; } }); });
-            ui.add_space(10.0); ui.horizontal(|ui| { gauge(ui, heat.level(), (ui.available_width() - 130.0).clamp(160.0, 640.0)); ui.label(RichText::new(if heat.hot.is_empty() { "nothing changed since the last build".to_string() } else { format!("{} file(s) changed since the last build", heat.hot.len()) }).size(12.5).color(if heat.hot.is_empty() { theme::BONE3 } else { theme::EMBER_HI })); });
-            ui.add_space(18.0);
-            ui.add_space(14.0);
-            let mut cards: Vec<(Station, String, String)> = vec![
-                (Station::Stage, format!("{scenes} scene{}", if scenes == 1 { "" } else { "s" }), "Parts, traits, library".into()),
-                (Station::Code, format!("{} problem(s)", self.project_diags.len()), "Scripts and the debugger".into()),
-                (Station::Fire, format!("{prof_n} build profile{}", if prof_n == 1 { "" } else { "s" }), "Export for each platform".into()),
-                (Station::Systems, format!("{kits} package{} added", if kits == 1 { "" } else { "s" }), "Input, layers, autoloads and packages".into()),
-            ];
-            if content_on { cards.splice(0..0, [
-                (Station::Cast, format!("{cast_n} character{}", if cast_n == 1 { "" } else { "s" }), if cast_names.is_empty() { "Character cards".into() } else { cast_names.clone() }),
-                (Station::Moments, format!("{mom_n} moment{}", if mom_n == 1 { "" } else { "s" }), "Scenes, CGs and cutscenes".into()),
-                (Station::Flow, format!("{ev_n} event{}", if ev_n == 1 { "" } else { "s" }), "The story map".into()),
-                (Station::Ledger, format!("{lit} of {mom_n} lit"), if problems > 0 { format!("{problems} problem(s) to fix") } else { "everything is reachable".into() }),
-            ]); }
-            let per_row: usize = [4usize, 3, 2].into_iter().find(|c| cards.len() % c == 0 && (ui.available_width() - (*c as f32 - 1.0) * 12.0) / *c as f32 >= 230.0).unwrap_or(2);
-            let cw = ((ui.available_width() - (per_row as f32 - 1.0) * 12.0) / per_row as f32 - 1.0).max(200.0);
-            ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(12.0, 12.0); for (s, big, small) in &cards { let (rect, resp) = ui.allocate_exact_size(vec2(cw, 92.0), egui::Sense::click()); let pa = ui.painter(); let hot = heat.count(*s);
-                pa.rect_filled(rect, 10.0, if resp.hovered() { theme::INK3 } else { theme::INK2 }); pa.rect_stroke(rect, 10.0, Stroke::new(1.0, if hot > 0 { theme::EMBER_DIM } else { theme::INK3 }), egui::StrokeKind::Inside); if hot > 0 { pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 14.0), vec2(3.0, rect.height() - 28.0)), 1.5, theme::EMBER); }
-                glyph(pa, rect.left_top() + vec2(26.0, 28.0), *s, if hot > 0 { theme::EMBER_HI } else { theme::BONE2 }); let nm = STATIONS.iter().find(|x| x.0 == *s).map(|x| x.1).unwrap_or(""); pa.text(rect.left_top() + vec2(46.0, 24.0), egui::Align2::LEFT_CENTER, nm, egui::FontId::proportional(13.0), theme::BONE2);
-                pa.text(rect.left_top() + vec2(18.0, 54.0), egui::Align2::LEFT_CENTER, big, egui::FontId::proportional(19.0), theme::BONE); pa.text(rect.left_top() + vec2(18.0, 76.0), egui::Align2::LEFT_CENTER, small, egui::FontId::proportional(11.5), theme::BONE3);
-                if hot > 0 { pa.text(rect.right_top() + vec2(-14.0, 22.0), egui::Align2::RIGHT_CENTER, format!("{hot} hot"), egui::FontId::proportional(11.0), theme::EMBER); } if resp.clicked() { go = Some(*s); } } });
-            ui.add_space(18.0); theme::section(ui, "Recent scenes"); if recent_scenes.is_empty() { ui.label(RichText::new("No scenes. Create one on the Stage.").color(theme::BONE3)); } for scene in &recent_scenes { let relative: String = res_path(&proj, scene); if ui.add(egui::Label::new(RichText::new(relative.trim_start_matches("res://")).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text("Open it on the Stage").clicked() { open_recent = Some(relative); } }
-            ui.add_space(18.0); theme::section(ui, "Changed since the last build");
-            if heat.hot.is_empty() { ui.label(RichText::new("No changes since the last build.").color(theme::BONE3)); }
-            for (rel, st0, t) in heat.hot.iter().take(12) { let st: &Station = &(if is_content(*st0) && !content_on { Station::Systems } else { *st0 }); ui.horizontal(|ui| { ui.label(RichText::new("●").color(theme::EMBER).size(11.0)); if ui.add(egui::Label::new(RichText::new(rel).size(12.5).color(theme::BONE)).sense(egui::Sense::click())).clicked() { go = Some(*st); } ui.label(RichText::new(STATIONS.iter().find(|x| x.0 == *st).map(|x| x.1).unwrap_or("")).size(11.0).color(theme::BONE3)); ui.label(RichText::new(ago(now, *t)).size(11.0).color(theme::BONE3)); }); }
-            if heat.hot.len() > 12 { ui.label(RichText::new(format!("and {} more", heat.hot.len() - 12)).size(11.5).color(theme::BONE3)); }
-        }); });
-        let _ = ctx; if let Some(scene) = open_recent { self.xf.station = Station::Stage; self.open_scene(scene); } if switch { self.xf.x.start_open = true; } if light { self.xf.station = Station::Anvil; if !self.playing { self.play(None); } } else if let Some(s) = go { self.xf.station = s; }
     }
 }

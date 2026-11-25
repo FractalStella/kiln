@@ -1,0 +1,111 @@
+use super::*;
+use crate::tabs::Shared;
+use egui_wgpu::wgpu;
+use std::sync::Arc;
+
+fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path: &Path, mut draw: impl FnMut(&mut egui::Ui)) {
+    let (width, height): (u32, u32) = size;
+    let mut output: Option<egui::FullOutput> = None;
+    for frame in 0..8 {
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32))), time: Some(frame as f64 * 0.033), ..Default::default() };
+        let result: egui::FullOutput = ctx.run_ui(input, |ui| draw(ui));
+        if frame < 7 {
+            let mut renderer = rs.renderer.write();
+            for (id, deltas) in &result.textures_delta.set {
+                for delta in deltas.iter() {
+                    renderer.update_texture(&rs.device, &rs.queue, *id, delta);
+                }
+            }
+        }
+        output = Some(result);
+    }
+    let output: egui::FullOutput = output.unwrap();
+    let primitives = ctx.tessellate(output.shapes, 1.0);
+    let descriptor = egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
+    let format = wgpu::TextureFormat::Bgra8Unorm;
+    let texture = rs.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+    let view = texture.create_view(&Default::default());
+    let mut encoder = rs.device.create_command_encoder(&Default::default());
+    {
+        let mut renderer = rs.renderer.write();
+        for (id, deltas) in &output.textures_delta.set {
+            for delta in deltas.iter() {
+                renderer.update_texture(&rs.device, &rs.queue, *id, delta);
+            }
+        }
+        renderer.update_buffers(&rs.device, &rs.queue, &mut encoder, &primitives, &descriptor);
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+        renderer.render(&mut pass.forget_lifetime(), &primitives, &descriptor);
+    }
+    let stride: u32 = (width * 4 + 255) & !255;
+    let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+    encoder.copy_texture_to_buffer(texture.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } }, wgpu::Extent3d { width, height, depth_or_array_layers: 1 });
+    rs.queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    let _ = rs.device.poll(wgpu::PollType::wait_indefinitely());
+    let data = slice.get_mapped_range().unwrap();
+    let mut pixels: Vec<u8> = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        let row = &data[(y * stride) as usize..(y * stride + width * 4) as usize];
+        for chunk in row.chunks(4) {
+            pixels.extend_from_slice(&[chunk[2], chunk[1], chunk[0], 255]);
+        }
+    }
+    image::save_buffer(path, &pixels, width, height, image::ExtendedColorType::Rgba8).unwrap();
+}
+
+fn sample_project(root: &Path, name: &str, three_d: bool) -> PathBuf {
+    let dir: PathBuf = root.join(name);
+    std::fs::create_dir_all(dir.join("scenes")).unwrap();
+    std::fs::create_dir_all(dir.join("scripts")).unwrap();
+    let class: &str = if three_d { "Node3D" } else { "Node2D" };
+    std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n").unwrap();
+    for scene in ["smithy", "village", "title_screen"] {
+        std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n")).unwrap();
+    }
+    std::fs::write(dir.join("scripts/keeper.kn"), "x").unwrap();
+    std::fs::write(dir.join("scripts/ember.gd"), "extends Node\n").unwrap();
+    dir
+}
+
+fn engine_in(projects: Vec<PathBuf>, current: Option<PathBuf>, start: bool) -> Engine {
+    let mut engine: Engine = make();
+    engine.projects = projects;
+    engine.proj = current;
+    engine.xf.x.start_open = start;
+    engine.xf.station = forge::Station::Forge;
+    engine.scan_files();
+    engine
+}
+
+#[test]
+#[ignore]
+fn start_and_home_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "KilnKeeper", false);
+    let b: PathBuf = sample_project(&root, "OOTDream", true);
+    let c: PathBuf = sample_project(&root, "EmberRun", false);
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut shared = Shared::default();
+    let _ = Arc::new(0);
+    for (name, size, mut engine) in [
+        ("start_projects", (1400u32, 800u32), engine_in(vec![a.clone(), b.clone(), c.clone()], None, true)),
+        ("start_first_run", (1400, 800), engine_in(vec![], None, true)),
+        ("new_project_dialog", (1400, 800), { let mut e = engine_in(vec![a.clone(), b.clone(), c.clone()], None, true); e.xf.x.wizard.open = true; e.xf.x.wizard.name = "Moth Garden".into(); e }),
+        ("home", (1400, 900), engine_in(vec![a.clone(), b.clone(), c.clone()], Some(a.clone()), false)),
+        ("home_narrow", (700, 1100), engine_in(vec![a.clone(), b.clone(), c.clone()], Some(a.clone()), false)),
+    ] {
+        png(&rs, &ctx, size, &out.join(format!("{name}.png")), |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            engine.ui(ui, &mut cx);
+        });
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
