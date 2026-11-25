@@ -26,3 +26,4 @@ Rules from the owner: finish everything mentioned, find new issues, run a Godot 
 - Logs: StickAndBees, LowEffortJam26, KilnKeeper print no errors or warnings in Kiln or headless Godot.
 - Scripts hot reload while playing works in process mode (greload). Remote scene tree and inspector of the running game: still only in-process play.
 - DisplayServer parity (2026-11-25): the Kiln display server used to report window mode MINIMIZED, no screens (0x0, refresh -1), no clipboard, constant 1280x720 window size and ignored fullscreen. Now: windowed, one screen sized like the game window, real refresh rate (KILN_HZ), working in-game clipboard, correct window_get_size (follows the pane), and a game's fullscreen request maximises the Game pane (marker WINDOWMODE). Still different: screen is the pane not the monitor; custom cursors, touch, IME, multi-window.
+- Frame time parity (3D lit scene, 5 s): Kiln avg 6.96 ms p99 6.95 max 19; plain Godot avg 7.04 p99 8.73 max 65
