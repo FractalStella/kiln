@@ -3,7 +3,7 @@
 Desktop, installed build of branch `engine` @ 7dcb9fa. Tags: **[measured]** run windowless with tools/engine_harness.py, **[code]** read in source, **[infer]** reasoned, not measured.
 
 ## Status 2026-11-24 night
-Done: P0-1 (READY 2 version check + install.sh warning), P1-4 (2 ms round trip), P1-5a (async readback: 1080p 21 -> 49 fps), P1-8 (view repaint is already adaptive 16/120 ms). Open: P1-5b/c (buffer reuse, shared image), P1-6 resize, P1-7 idle flag, P1-9 request ids, P0-2 failure toasts.
+Done: P0-1 (READY 2 version check + install.sh warning), P1-4 (2 ms round trip), P1-5a (async readback: 1080p 21 -> 49 fps), P1-8 (view repaint is already adaptive 16/120 ms). Open: P1-5b/c (buffer reuse, shared image), P1-6 resize, P1-7 idle flag, P1-9 request ids (needs engine rebuild). P0-2 failure toasts are done (play errors, host crashes and game exits raise toasts).
 
 ## 0. The "Starting game" hang (FIXED)
 Cause **[measured]**: the engine binary on this machine (godot-src, built 2026-11-23 14:00) was compiled from an OLD `kiln_host.cpp` without the game-frame capture. `engine-patch/kiln/kiln_host.cpp` in the repo had it, the binary did not, so `<shm>.game` was never created and the Game pane waited forever. Every other engine feature worked, which hid it.

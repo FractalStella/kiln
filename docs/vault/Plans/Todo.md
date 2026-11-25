@@ -23,11 +23,15 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 ## D. Editor
 - [x] D1 Bracket match highlight in the script editor (brackets.rs + 5 tests; shell editor tests pass)
 - [-] D2 Code folding: egui TextEdit cannot hide a range without a custom text widget and breaks cursor mapping; untestable without a window, left in Gaps
-- [ ] D3 Accessibility names (the audit test prints the list)
+- [x] D3 Accessibility names: audit reports 0 unnamed widgets across every tab (already clean)
 
 ## E. Left from Now.md
-- [ ] E1 Fonts to Library
-- [ ] E2 Import for Notes/Board/Mind/Present
+- [x] E1 Fonts to Library (already built: font.rs assets(), dogfood asserts it)
+- [x] E2 Import for Notes/Board/Mind/Present (already built: Dogfood row 32, test dogfood_planning_modules)
+
+## E2. Deferred, with reasons
+- [-] ClunkAudit P1-9 request ids: needs a kiln_host.cpp protocol change and a godot-src scons rebuild; do it in a session where the engine can be rebuilt and re-verified
+- [-] ClunkAudit P1-5b/c, P1-6, P1-7: engine render pipeline changes, need hand timing on real hardware
 
 ## F. Close out
-- [ ] F1 Update Gaps.md, Now.md, Handtest.md with what the owner must hand-test, push `engine`
+- [x] F1 Gaps, Now, Handtest updated; pushed

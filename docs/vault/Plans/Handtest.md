@@ -94,3 +94,9 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Library: right-click a scene > New variant of this scene, open it, change something, save; the base scene is untouched; right-click a variant's instance in Parts > Open the scene this comes from
 - [ ] Library: click a picture, change Compression or Mipmaps, Apply; drag a picture file from your file manager into the Library; right-click > Find where it is used
 - [ ] Play, then Profiler tab (charts fill); pick a running part and add a watch like position or velocity.length()
+
+## Unattended pass (2026-11-25)
+- [ ] Script editor: put the caret next to a bracket; the pair is outlined in ember. Check it ignores brackets inside strings and comments
+- [ ] 2D Stage with Rulers on: drag a guide out of a ruler, then press on it again (resize cursor on hover) and drag it to a new place; drag it onto a ruler or outside the view to delete it; Clear guides still works; selecting parts near a guide still works
+- [ ] Play a 2D game, Select a part in the Game view, switch to Move, Rotate, Scale and drag; the part moves in the game; Undo edit puts it back. Try a game with a Camera2D (known: drag is in game pixels, camera zoom is ignored)
+- [ ] Profiler with a picked running part: add watches position, position.x, velocity.length(); values update about every 0.7 s without pausing; a made-up name shows the not-a-property note
