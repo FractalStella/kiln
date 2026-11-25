@@ -43,6 +43,7 @@ pub struct Game {
     pub maximized: bool,
     pub wm_seen: u32,
     pub focus_sent: Option<bool>,
+    pub cursor_tex: Option<(u32, egui::TextureHandle)>,
     pub aspect: usize,
     pub mode: u8,
     pub tex: Option<egui::TextureHandle>,
@@ -69,7 +70,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -274,6 +275,27 @@ impl Engine {
         let captured: bool = cursor_mode == 2;
         if matches!(cursor_mode, 1 | 2 | 4) && response.hovered() {
             ctx.output_mut(|output| output.cursor_icon = egui::CursorIcon::None);
+        } else if response.hovered() {
+            let shape: u32 = self.game_host.as_ref().map_or(0, |host| host.cursor_shape());
+            let custom: Option<(usize, usize, f32, f32, u32)> = self.game_host.as_ref().and_then(|host| host.cursor_image());
+            if let (Some((w, h, hx, hy, rev)), Some(pointer)) = (custom, response.hover_pos()) {
+                if self.xf.x.game.cursor_tex.as_ref().map(|t| t.0) != Some(rev) {
+                    if let Some(pixels) = self.game_host.as_ref().and_then(|host| host.cursor_pixels()) {
+                        let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+                        self.xf.x.game.cursor_tex = Some((rev, ctx.load_texture("engine_game_cursor", image, egui::TextureOptions::NEAREST)));
+                    }
+                }
+                if let Some((_, texture)) = &self.xf.x.game.cursor_tex {
+                    ctx.output_mut(|output| output.cursor_icon = egui::CursorIcon::None);
+                    let ppp: f32 = ctx.pixels_per_point();
+                    let top_left: Pos2 = pointer - vec2(hx, hy) / ppp;
+                    let rect: Rect = Rect::from_min_size(top_left, vec2(w as f32, h as f32) / ppp);
+                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("game_cursor"))).image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ctx.request_repaint();
+                }
+            } else {
+                ctx.output_mut(|output| output.cursor_icon = match shape { 1 => egui::CursorIcon::Text, 2 => egui::CursorIcon::PointingHand, 3 => egui::CursorIcon::Crosshair, 4 | 5 => egui::CursorIcon::Wait, 6 => egui::CursorIcon::Grabbing, 7 => egui::CursorIcon::Grab, 8 => egui::CursorIcon::NotAllowed, 9 => egui::CursorIcon::ResizeVertical, 10 => egui::CursorIcon::ResizeHorizontal, 11 => egui::CursorIcon::ResizeNeSw, 12 => egui::CursorIcon::ResizeNwSe, 13 => egui::CursorIcon::Move, 14 => egui::CursorIcon::ResizeRow, 15 => egui::CursorIcon::ResizeColumn, 16 => egui::CursorIcon::Help, _ => egui::CursorIcon::Default });
+            }
         }
         let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
         let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);

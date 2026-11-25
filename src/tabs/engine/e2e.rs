@@ -891,3 +891,17 @@ fn e2e_game_is_told_when_it_gains_and_loses_focus() {
     h.event(egui::Event::WindowFocused(false)); wait_frames(&mut h, 1);
     until(&mut h, 30, "focus out", |h| log_count(h, "FOCUSMSG out") > 0);
 }
+
+#[test] #[ignore]
+fn e2e_game_cursor_shape_and_custom_image_reach_kiln() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "CursorGame");
+    std::fs::write(proj.join("cur.png"), crate::project::png(8, 6, &[250u8, 40, 40, 255].repeat(48), image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc _ready():\n\tInput.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)\n\tInput.set_custom_mouse_cursor(load(\"res://cur.png\"), Input.CURSOR_ARROW, Vector2(2, 3))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "custom cursor", |h| h.state().eng.game_host.as_ref().is_some_and(|g| g.cursor_image().is_some()));
+    let g = h.state().eng.game_host.as_ref().unwrap(); let (w, hh, hx, hy, _) = g.cursor_image().unwrap();
+    assert_eq!((w, hh, hx as i32, hy as i32), (8, 6, 2, 3)); assert_eq!(g.cursor_pixels().unwrap().len(), 8 * 6 * 4);
+}

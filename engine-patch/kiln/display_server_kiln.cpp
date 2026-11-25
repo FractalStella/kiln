@@ -4,6 +4,9 @@
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/rendering_device.h"
 
+#include "scene/resources/texture.h"
+#include "core/io/image.h"
+
 #include <cstdio>
 
 Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
@@ -24,6 +27,42 @@ DisplayServer *DisplayServerKiln::create_func(const String &p_rendering_driver, 
 
 void DisplayServerKiln::register_driver() {
 	register_create_function("kiln", create_func, get_rendering_drivers_func);
+}
+
+void DisplayServerKiln::cursor_set_shape(DisplayServerEnums::CursorShape p_shape) {
+	if (p_shape == kiln_shape) {
+		return;
+	}
+	kiln_shape = p_shape;
+	fprintf(stdout, "\x01KILN CURSOR %d\n", (int)p_shape);
+	fflush(stdout);
+}
+
+void DisplayServerKiln::cursor_set_custom_image(const Ref<Resource> &p_cursor, DisplayServerEnums::CursorShape p_shape, const Vector2 &p_hotspot) {
+	if (p_shape != DisplayServerEnums::CURSOR_ARROW) {
+		return;
+	}
+	Ref<Texture2D> tex = p_cursor;
+	Ref<Image> img;
+	if (tex.is_valid()) {
+		img = tex->get_image();
+	}
+	if (img.is_null() || img->is_empty()) {
+		fprintf(stdout, "\x01KILN CURSORIMG 0 0 0 0\n");
+		fflush(stdout);
+		return;
+	}
+	img = img->duplicate();
+	if (img->is_compressed()) {
+		img->decompress();
+	}
+	img->convert(Image::FORMAT_RGBA8);
+	Vector<uint8_t> data = img->get_data();
+	flockfile(stdout);
+	fprintf(stdout, "\x01KILN CURSORIMG %d %d %d %d\n", img->get_width(), img->get_height(), (int)p_hotspot.x, (int)p_hotspot.y);
+	fwrite(data.ptr(), 1, (size_t)data.size(), stdout);
+	fflush(stdout);
+	funlockfile(stdout);
 }
 
 void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {

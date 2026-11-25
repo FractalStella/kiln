@@ -37,6 +37,10 @@ public:
 	bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return true; }
 	bool can_any_window_draw() const override { return true; }
 
+	DisplayServerEnums::CursorShape kiln_shape = DisplayServerEnums::CURSOR_ARROW;
+	void cursor_set_shape(DisplayServerEnums::CursorShape p_shape) override;
+	DisplayServerEnums::CursorShape cursor_get_shape() const override { return kiln_shape; }
+	void cursor_set_custom_image(const Ref<Resource> &p_cursor, DisplayServerEnums::CursorShape p_shape = DisplayServerEnums::CURSOR_ARROW, const Vector2 &p_hotspot = Vector2()) override;
 	DisplayServerEnums::MouseMode kiln_mouse_mode = DisplayServerEnums::MOUSE_MODE_VISIBLE;
 	void mouse_set_mode(DisplayServerEnums::MouseMode p_mode) override;
 	DisplayServerEnums::MouseMode mouse_get_mode() const override { return kiln_mouse_mode; }
