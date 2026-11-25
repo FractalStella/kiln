@@ -935,3 +935,16 @@ fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     let user = std::fs::read_to_string(dir.join("scenes/user.tscn")).unwrap(); assert!(user.contains("res://misc/sprites/hero.png"), "references were not updated: {user}");
     h.state_mut().eng.run(Act::MoveFile("res://misc".into(), "misc/sprites".into())); assert!(dir.join("misc/sprites/hero.png").is_file(), "a folder must not move into itself");
 }
+
+#[test] #[ignore]
+fn e2e_a_game_that_crashes_ends_play_cleanly_and_the_editor_survives() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "CrashGame");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc _ready():\n\tprint(\"CRASHSOON\")\n\tawait get_tree().create_timer(0.5).timeout\n\tOS.kill(OS.get_process_id())\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "play ends", |h| !h.state().eng.playing && h.state().eng.game_host.is_none());
+    assert!(h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()), "the editor engine went away with the game");
+    click(&mut h, "Play"); until(&mut h, 40, "second run starts", |h| h.state().eng.game_host.is_some());
+}

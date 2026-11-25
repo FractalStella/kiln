@@ -88,6 +88,10 @@ impl Host {
     }
     pub fn pid(&self) -> u32 { self.child.id() }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
+    pub fn exit_note(&mut self) -> Option<String> {
+        use std::os::unix::process::ExitStatusExt;
+        match self.child.try_wait() { Ok(Some(st)) if !st.success() => Some(match (st.code(), st.signal()) { (Some(c), _) => format!("The game stopped with exit code {c}"), (None, Some(sig)) => format!("The game crashed (signal {sig})"), _ => "The game stopped unexpectedly".into() }), _ => None }
+    }
     pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
     pub fn proto(&self) -> u32 { self.proto.load(Ordering::Acquire) }
     pub fn eval(&mut self, src: &str) -> mpsc::Receiver<String> {
