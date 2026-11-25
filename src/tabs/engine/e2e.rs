@@ -1183,3 +1183,22 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
     let t = Instant::now(); let n = 60; for _ in 0..n { h.run_steps(1); }
     println!("UI FRAME {:.1} ms with {} nodes", t.elapsed().as_secs_f32() * 1000.0 / n as f32, h.state().eng.scene.as_ref().map(|s| { fn c(v: &Value) -> usize { 1 + v["k"].as_array().map_or(0, |a| a.iter().map(c).sum()) } c(&s.tree) }).unwrap_or(0));
 }
+
+#[test] #[ignore]
+fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
+    if !need_engine() { return; }
+    let mut h = app(); let _ = new_game(&mut h, "2D project", "Cycles");
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    let rss = || std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()))).unwrap_or(0);
+    let r0 = rss();
+    let kids = || std::process::Command::new("pgrep").args(["-P", &std::process::id().to_string()]).output().map(|o| String::from_utf8_lossy(&o.stdout).lines().count()).unwrap_or(0);
+    for _ in 0..8 {
+        click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+        until(&mut h, 30, "frame", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 1);
+        click(&mut h, "Stop"); until(&mut h, 20, "stopped", |h| h.state().eng.game_host.is_none() && !h.state().eng.playing); wait_frames(&mut h, 1);
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let (k, r1) = (kids(), rss()); println!("CYCLES children={k} rss {r0} -> {r1} kB");
+    assert!(k <= 1, "engine processes were left behind: {k}");
+    assert!(r1 < r0 + 150_000, "memory grew by {} kB over 8 runs", r1 - r0);
+}
