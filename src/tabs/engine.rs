@@ -168,6 +168,7 @@ impl Engine {
         if self.game_host.is_none() { return false; }
         let Some(d) = &self.dbg else { return true };
         match m {
+            "stats" => true,
             "play_tree" => { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE tree request connected={}", d.is_connected()); } if self.show_bottom && self.bottom == Bottom::Debug { d.send("scene:request_scene_tree", vec![]); } true }
             "play_props" => { if let Some(id) = args[0].as_str().and_then(|p| self.remote_ids.get(p)) { d.send("scene:inspect_objects", vec![dbg::Var::Arr(vec![dbg::Var::Int(*id as i64)]), dbg::Var::Bool(false)]); } true }
             "play_set" => { if let (Some(id), Some(name), Some(text)) = (args[0].as_str().and_then(|p| self.remote_ids.get(p)), args[1].as_str(), args[2].as_str()) { d.send("scene:set_object_property", vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(text)]); self.remote_at = Instant::now() - Duration::from_secs(5); } true }
@@ -335,6 +336,14 @@ impl Engine {
                     if let Some(path) = self.remote_ids.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone()) { self.remote_sel = path; }
                     if let Some(dbg::Var::Arr(props)) = obj.get(2) { self.remote_props = Self::remote_props_of(props); }
                     if self.remote_sel.is_empty() || !self.remote_ids.contains_key(&self.remote_sel) { if let Some(d) = &self.dbg { d.send("scene:request_scene_tree", vec![]); } }
+                }
+            }
+            "performance:profile_frame" if self.game_host.is_some() => {
+                if self.xf.stats_at.elapsed() > Duration::from_millis(150) {
+                    self.xf.stats_at = Instant::now();
+                    let g = |i: usize| m.data.get(i).map_or(0.0, |x| match x { dbg::Var::Float(f) => *f, o => o.int() as f64 });
+                    let v: Value = json!({"fps": g(0) as i64, "time_process": g(1) * 1000.0, "time_physics": g(2) * 1000.0, "mem": g(4) as i64, "nodes": g(9) as i64, "orphans": g(10) as i64, "objects": g(11) as i64, "draw": g(13) as i64, "vram": g(14) as i64, "active2d": g(17) as i64, "active3d": g(20) as i64});
+                    self.xf.x.prof.push(profiler::sample_from(&v)); self.xf.stats_val = v;
                 }
             }
             "scene:inspect_objects" => {

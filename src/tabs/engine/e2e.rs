@@ -981,3 +981,13 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
     for _ in 0..4 { if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(sx, sy, 1, 1, true, 0.0); g.mouse(sx, sy, 0, 1, false, 0.0); } wait_frames(&mut h, 1); if h.state().eng.remote_sel.ends_with("Ball") { break; } }
     assert!(h.state().eng.remote_sel.ends_with("Ball"), "selected: {:?} frame {:?}", h.state().eng.remote_sel, h.state().eng.xf.x.game.frame);
 }
+
+#[test] #[ignore]
+fn e2e_profiler_shows_the_running_games_numbers() {
+    if !need_engine() { return; }
+    let mut h = app(); let _ = new_game(&mut h, "2D project", "ProfLive");
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "game numbers", |h| h.state().eng.xf.stats_val["fps"].as_i64().unwrap_or(0) > 20 && h.state().eng.xf.x.prof.samples.len() > 3);
+    let fps = h.state().eng.xf.stats_val["fps"].as_i64().unwrap(); assert!(fps >= 20 && fps <= 400, "fps {fps}");
+}
