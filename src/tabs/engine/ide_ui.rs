@@ -194,7 +194,7 @@ impl Engine {
         if focused { self.editor_keys(&ctx, f, id, style, code, acts); }
         let font = FontId::monospace(ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5)); let plain = !code; let fcl = font.clone();
         let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| { let mut job = highlight(buf.as_str(), style, plain, fcl.clone()); job.wrap.max_width = wrap; ui.ctx().fonts_mut(|fo| fo.layout_job(job)) };
-        let mut gutter_click: Option<u32> = None; let mut def_req: Option<usize> = None; let outline_w = if f.outline { 200.0 } else { 0.0 };
+        let mut gutter_click: Option<u32> = None; let mut gutter_rclick: Option<u32> = None; let mut def_req: Option<usize> = None; let outline_w = if f.outline { 200.0 } else { 0.0 };
         let syms = if f.outline && code { let (mut s, _) = ember::parse_lenient(&f.text, style); if style == Style::Cs { ember::names::cs_to_gd(&mut s); } Some(ide::symbols(&s)) } else { None };
         let avail = ui.available_size_before_wrap(); let mut jump: Option<u32> = None;
         ui.horizontal_top(|ui| {
@@ -213,12 +213,12 @@ impl Engine {
                     if line as usize == cur_line && focused { painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8)); }
                     if exec == Some(line) { painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22)); }
                     let mid = pos2(gx + 9.0, y + row.height() * 0.5);
-                    if bps.contains(&line) { painter.circle_filled(mid, 5.0, Color32::from_rgb(225, 70, 60)); }
+                    if bps.contains(&line) { let conditional: bool = self.bp_target(f, line).is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty())); painter.circle_filled(mid, 5.0, if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) }); }
                     if exec == Some(line) { painter.add(egui::Shape::convex_polygon(vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)], if bps.contains(&line) { Color32::WHITE } else { theme::EMBER_HI }, Stroke::NONE)); }
                     if let Some(d) = f.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) { painter.circle_filled(pos2(gx + 22.0, y + row.height() * 0.5), 3.0, if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); }
                     painter.text(pos2(gx + 52.0, y + row.height() * 0.5), egui::Align2::RIGHT_CENTER, (line + 1).to_string(), FontId::monospace(11.5), if line as usize == cur_line { theme::BONE } else { theme::BONE3 });
                     let _ = r; if row.ends_with_newline || true { if row.ends_with_newline { line += 1; } } }
-                let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click()); if gr.clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_click = Some(l); break; } if row.ends_with_newline { l += 1; } } } }
+                let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click()); if gr.secondary_clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_rclick = Some(l); break; } if row.ends_with_newline { l += 1; } } } } if gr.clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_click = Some(l); break; } if row.ends_with_newline { l += 1; } } } }
                 // squiggles
                 for d in &f.diags { let a = char_idx(&f.text, d.line as usize, d.col as usize); let b = char_idx(&f.text, d.line as usize, d.end.max(d.col + 1) as usize); let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b))); if (ra.min.y - rb.min.y).abs() < 1.0 { zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0), if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); } }
                 // hover and ctrl+click
@@ -234,6 +234,10 @@ impl Engine {
         });
         if let Some(l) = jump { f.goto = Some((l as usize, 0)); }
         if let Some(l) = gutter_click { self.toggle_breakpoint(f, l); }
+        if let Some(l) = gutter_rclick {
+            if !self.breakpoints.get(&f.path).is_some_and(|set| set.contains(&l)) { self.toggle_breakpoint(f, l); }
+            if let Some((res, gl)) = self.bp_target(f, l) { let current: String = self.bp_cond.get(&(res.clone(), gl)).cloned().unwrap_or_default(); self.bp_edit = Some((res, gl, current)); }
+        }
         if self.comp_accept { self.comp_accept = false; self.accept_completion(&ctx, f, id); }
         if let Some(idx) = def_req { let (l, c) = line_col(&f.text, idx); if let Some((dl, dc)) = ide::definition(&f.text, style, l, c) { f.goto = Some((dl as usize, dc as usize)); } }
         // actions requested by editor_keys
@@ -310,5 +314,23 @@ impl Engine {
                 }
             }
         }
+    }
+}
+
+impl Engine {
+    pub(super) fn bp_condition_window(&mut self, ctx: &egui::Context) {
+        let Some((res, gl, mut text)) = self.bp_edit.clone() else { return };
+        let mut close: bool = false; let mut save: bool = false;
+        egui::Window::new("Breakpoint condition").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.label(format!("{res}  line {gl}"));
+            ui.label(egui::RichText::new("The game only stops here when this is true. Leave it empty to stop every time.").size(11.5).color(theme::BONE3));
+            let edit = ui.add(egui::TextEdit::singleline(&mut text).hint_text("health < 3").desired_width(320.0)); if edit.gained_focus() || ui.memory(|m| m.focused().is_none()) { edit.request_focus(); }
+            ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save", "Keep this condition").clicked() { save = true; } if ui.button("Cancel").clicked() { close = true; } });
+            if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { save = true; }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) { close = true; }
+        });
+        if save { if text.trim().is_empty() { self.bp_cond.remove(&(res, gl)); } else { self.bp_cond.insert((res, gl), text.trim().to_string()); } self.bp_edit = None; }
+        else if close { self.bp_edit = None; }
+        else { self.bp_edit = Some((res, gl, text)); }
     }
 }

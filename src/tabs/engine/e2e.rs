@@ -991,3 +991,18 @@ fn e2e_profiler_shows_the_running_games_numbers() {
     until(&mut h, 30, "game numbers", |h| h.state().eng.xf.stats_val["fps"].as_i64().unwrap_or(0) > 20 && h.state().eng.xf.x.prof.samples.len() > 3);
     let fps = h.state().eng.xf.stats_val["fps"].as_i64().unwrap(); assert!(fps >= 20 && fps <= 400, "fps {fps}");
 }
+
+#[test] #[ignore]
+fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "CondBp");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar f := 0\nfunc _process(_d):\n\tf += 1\n\tvar probe = f\n\tprint(\"T\", probe)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
+    h.state_mut().eng.bp_cond.insert(("res://main.gd".into(), 5), "f == 12".into());
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 40, "stopped at the breakpoint", |h| h.state().eng.paused.as_ref().is_some_and(|p| !p.frames.is_empty() && !p.vars.is_empty()));
+    let vars: Vec<(String, String)> = h.state().eng.paused.as_ref().unwrap().vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect();
+    assert!(vars.iter().any(|(n, v)| (n == "f" || n.ends_with("/f")) && v == "12"), "stopped at the wrong moment: {vars:?}");
+}
