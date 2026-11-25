@@ -35,3 +35,8 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 
 ## F. Close out
 - [x] F1 Gaps, Now, Handtest updated; pushed
+
+## G. Owner feedback 2026-11-25 (after the first pass)
+- [x] G1 Gizmos lagged and flickered while moving the camera (WASD, middle mouse) in the scene view: the 3D gizmo position came from the engine's last answer (1 to 2 frames old) and was hidden for 0.5 s after the camera stopped. Now the host sends world data (`w`, `bs`, `gw`) once and Kiln projects with its own live camera every frame (gizmo_live.rs, 7 unit tests, e2e_gizmo_projected_by_kiln_matches_the_engines_own_projection)
+- [~] G2 Start screen redesign: preview published (Artifact "Kiln Start Screen"); build after the owner picks or approves
+- [x] G3 Rule: run tests once at the end, not per feature (saved to memory)

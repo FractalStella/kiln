@@ -17,6 +17,7 @@ mod studio;
 mod ide_ui;
 mod brackets;
 mod runtime_xform;
+mod gizmo_live;
 mod panels_git { pub use crate::tabs::projects::core::Row; }
 mod panels;
 mod view;

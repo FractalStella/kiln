@@ -707,7 +707,8 @@ func _api_info(a):
 			r = Rect2(Vector2.ZERO, n.size)
 		elif n.has_method("get_rect"):
 			r = n.get_rect()
-		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control})
+		var wt: Transform2D = view.canvas_transform.affine_inverse() * t
+		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "gw": [wt.x.x, wt.x.y, wt.y.x, wt.y.y, wt.origin.x, wt.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control})
 	if n is Node3D and cam3 != null:
 		var o: Vector3 = n.global_position
 		if cam3.is_position_behind(o):
@@ -737,7 +738,11 @@ func _api_info(a):
 					var q := cam3.unproject_position(wp)
 					pts.append([q.x, q.y])
 			rings.append(pts)
-		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units, "rg": rings})
+		var bs := []
+		for i in 3:
+			var bc: Vector3 = _col(bas, i)
+			bs.append([bc.x, bc.y, bc.z])
+		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units, "rg": rings, "w": [o.x, o.y, o.z], "bs": bs})
 	return _ok({"k": ""})
 
 func _all_nodes() -> Array:

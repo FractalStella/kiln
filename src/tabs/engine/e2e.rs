@@ -1018,6 +1018,26 @@ fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
 }
 
 #[test] #[ignore]
+fn e2e_gizmo_projected_by_kiln_matches_the_engines_own_projection() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "3D project", "GizmoLive");
+    let _ = &proj;
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    until(&mut h, 40, "the first picture", |h| h.state().eng.tex.is_some() && h.state().eng.frame_size.0 > 0);
+    for cam in [[0.7_f32, 0.35, 8.0, 0.0, 0.0, 0.0], [2.1, -0.2, 5.0, 1.0, 0.0, -1.0]] {
+        h.state_mut().eng.cam3 = cam; h.state_mut().eng.send_cams(); wait_frames(&mut h, 8);
+        h.state_mut().eng.sel = ".".into(); h.state_mut().eng.info = Value::Null; h.state_mut().eng.info_inflight = false; h.state_mut().eng.xf.info_at = Instant::now() - Duration::from_secs(5);
+        wait_frames(&mut h, 3);
+        until(&mut h, 30, "the engine's gizmo answer", |h| h.state().eng.info["k"] == "3d" && h.state().eng.info["w"].is_array());
+        let (info, size, ortho) = { let e = &h.state().eng; (e.info.clone(), (e.frame_size.0 as f32, e.frame_size.1 as f32), e.xf.nav.ortho) };
+        let world: Vec<f32> = info["w"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap() as f32).collect();
+        let theirs: Vec<f32> = info["o"].as_array().unwrap().iter().map(|n| n.as_f64().unwrap() as f32).collect();
+        let ours = gizmo_live::project(&cam, ortho, size, glam::Vec3::new(world[0], world[1], world[2])).expect("the root is in front of the camera");
+        assert!((ours[0] - theirs[0]).abs() < 2.0 && (ours[1] - theirs[1]).abs() < 2.0, "camera {cam:?}: kiln projects {ours:?} but the engine says {theirs:?} (viewport {size:?})");
+    }
+}
+
+#[test] #[ignore]
 fn e2e_select_mode_picks_a_part_in_the_running_game() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "PickLive");
