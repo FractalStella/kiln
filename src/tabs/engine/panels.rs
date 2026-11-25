@@ -171,7 +171,7 @@ impl Engine {
         if resp.clicked() { if !kids.is_empty() && ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.x < x + 14.0)) { acts.push(Act::Toggle(path.clone())); } if ui.input(|i| i.modifiers.command || i.modifiers.shift) { acts.push(Act::Multi(path.clone())); } else { acts.push(Act::Select(path.clone())); } }
         if resp.double_clicked() { acts.push(Act::StartRename(path.clone())); }
         if resp.drag_started() && path != "." { resp.dnd_set_drag_payload(path.clone()); }
-        if let Some(p) = resp.dnd_release_payload::<String>() { if p.starts_with("res://") { if p.ends_with(".tscn") || p.ends_with(".scn") { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("add_image", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } } else if *p != path { acts.push(Act::Reparent((*p).clone(), path.clone())); } }
+        if let Some(p) = resp.dnd_release_payload::<String>() { if let Some(id) = p.strip_prefix("part:") { acts.push(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.clone())))); } else if p.starts_with("res://") { if p.ends_with(".tscn") || p.ends_with(".scn") { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("add_image", json!([path.clone(), (*p).clone()]), Rk::Mut)); } else if [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) { acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut)); } } else if *p != path { acts.push(Act::Reparent((*p).clone(), path.clone())); } }
         resp.context_menu(|ui| {
             if ui.button("Add a part inside…").clicked() { acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() })); ui.close(); }
             if ui.button("Place a scene inside…").clicked() { let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list })); ui.close(); }
@@ -313,6 +313,7 @@ impl Engine {
 
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_frame(ctx, acts);
+        self.parts_windows(ctx);
         let Some(proj) = self.project() else { return }; let mut close = false;
         let classes = self.classes.clone(); let sel_class = self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string(); let mut settings_apply: Vec<(String, String)> = vec![]; let mut unsaved: Option<(String, u8)> = None; let mut rename_req: Option<(PathBuf, String, String, bool, Option<u32>)> = None; let mut goto_req: Option<u32> = None; let mut search_req: Option<String> = None;
         let anchor = egui::Align2::CENTER_CENTER; let enter: bool = theme::enter_ctx(ctx); let esc: bool = theme::esc_pressed(ctx) && self.dlg.is_some();

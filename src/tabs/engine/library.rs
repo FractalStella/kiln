@@ -4,7 +4,7 @@ use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, TextureId};
 use std::collections::BTreeMap;
 
-pub(super) const CHIPS: [(&str, &str); 9] = [
+pub(super) const CHIPS: [(&str, &str); 10] = [
     ("All", "Everything in the project"),
     ("Scenes", "Scenes to open or place"),
     ("Pictures", "Sprites, backgrounds and textures"),
@@ -14,6 +14,7 @@ pub(super) const CHIPS: [(&str, &str); 9] = [
     ("Cast", "Character cards"),
     ("Moments", "CGs, scenes and cutscenes"),
     ("Maps", "Scenes that are maps"),
+    ("Saved", "Reusable assets you saved from your games: drag one into the scene"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -369,6 +370,12 @@ impl Engine {
         let chip: usize = self.xf.lib_tab as usize;
         let query: String = self.xf.lib_q.clone();
         let mut entries: Vec<Entry> = Vec::new();
+        if chip == 9 {
+            for (id, title, sub, hot) in self.part_entries(project, &query) {
+                entries.push(Entry { payload: format!("part:{id}"), title, sub, glyph: Glyph::Scene, thumb: None, path: None, class: FileClass::Other, hot });
+            }
+            return entries;
+        }
         if chip == 6 || chip == 7 {
             if self.hub.is_none() {
                 self.open_hub();
@@ -764,6 +771,10 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                         let response: egui::Response = response.on_hover_text(tip);
                         response.context_menu(|ui| {
                             let relative: String = entry.payload.clone();
+                            if let Some(id) = entry.payload.strip_prefix("part:") {
+                                super::parts_ui::part_menu(ui, id, &project, acts);
+                                return;
+                            }
                             match entry.class {
                                 FileClass::Folder => {
                                     if ui.button("Open").clicked() {
@@ -806,6 +817,7 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                         acts.push(Act::Call("instance", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                         ui.close();
                                     }
+                                    super::parts_ui::scene_part_items(ui, &project, &relative, acts);
                                 }
                                 FileClass::Picture => {
                                     if ui.button("Add as a sprite").clicked() {
@@ -824,6 +836,9 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                         if ui.button("Open").clicked() {
                                             acts.push(Act::OpenFile(path.clone()));
                                             ui.close();
+                                        }
+                                        if path.extension().is_some_and(|e| e == "gd") {
+                                            super::parts_ui::scene_part_items(ui, &project, &relative, acts);
                                         }
                                     }
                                 }

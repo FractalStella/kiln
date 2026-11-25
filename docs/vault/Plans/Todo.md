@@ -71,3 +71,9 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] J3 One clear panel (Fire tab) with intents instead of Godot's option list; recommended settings per intent
 - [ ] J4 Hand test on real phones and on a real host (Handtest)
 
+## K. Reusable assets (owner 2026-11-25: save a controller as an asset, choose what is generic, drag into other games, update both ways)
+- [x] K1 Save a scene or script as an asset with node and file ticks, placeholders and warnings
+- [x] K2 Library > Saved, drag and drop into the scene, Add to this game
+- [x] K3 Update the saved asset from a game; update a game's copy from the library; version history
+- [ ] K4 Branch of a scene, restore an old version, share between machines, hand test
+

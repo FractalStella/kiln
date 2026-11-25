@@ -287,6 +287,7 @@ impl Engine {
         let can_reopen = !self.xf.x.ops.closed.is_empty();
         let proj_name = |p: &str| p.trim_start_matches("res://").to_string();
         ui.separator();
+        if has_scene { if let Some(project) = self.project() { super::parts_ui::scene_part_items(ui, &project, &path, acts); } }
         run(ui, acts, "Save scene as…", has_scene, Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }));
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);

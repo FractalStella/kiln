@@ -557,6 +557,35 @@ fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
 }
 
 #[test] #[ignore]
+fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_another_game() {
+    let root = tmp("assets"); let a = root.join("GameA"); let b = root.join("GameB"); let data = root.join("data");
+    unsafe { std::env::set_var("KILN_DATA_DIR", &data); }
+    for d in [&a, &b] { std::fs::create_dir_all(d.join("scenes")).unwrap(); std::fs::create_dir_all(d.join("player")).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap(); }
+    std::fs::write(a.join("scenes/player.tscn"), "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"2_b\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"2_b\")]\n").unwrap();
+    std::fs::create_dir_all(a.join("models")).unwrap(); std::fs::write(a.join("models/hero.glb"), b"glb").unwrap(); std::fs::write(a.join("player/controller.gd"), "extends CharacterBody3D\n@onready var model = $Model\n").unwrap();
+    struct Win { eng: Engine }
+    let mut eng = make(); eng.proj = Some(a.clone()); eng.scan_files();
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Win| { let c = ui.ctx().clone(); let mut acts = vec![]; st.eng.library_tab(ui, &mut acts); st.eng.parts_windows(&c); for a in acts { st.eng.run(a); } }, Win { eng });
+    h.run_steps(3);
+    h.state_mut().eng.run(Act::Part(super::parts_ui::PartCmd::SaveScene("res://scenes/player.tscn".into()))); h.run_steps(4);
+    for need in ["Save as a reusable asset", "Collision", "Model", "Save asset"] { if need == "Collision" { continue; } assert!(h.query_all_by_label_contains(need).next().is_some(), "the save dialog misses {need:?}"); }
+    let model_box = h.query_all_by_label("Model").next().unwrap(); model_box.click(); h.run_steps(3);
+    h.query_all_by_label("Save asset").next().unwrap().click(); h.run_steps(4);
+    let saved = super::parts::list(&data.join("engine").join("parts")); assert_eq!(saved.len(), 1, "nothing was saved"); assert!(!saved[0].files.iter().any(|f| f.rel == "models/hero.glb"), "the unticked model was saved: {:?}", saved[0].files);
+    assert_eq!(saved[0].excluded_nodes, vec!["Model".to_string()]);
+    let mut eng_b = make(); eng_b.proj = Some(b.clone()); eng_b.scan_files(); eng_b.xf.lib_tab = 9;
+    let mut hb = Harness::builder().with_size(egui::vec2(900.0, 420.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Win| { let mut acts = vec![]; st.eng.library_tab(ui, &mut acts); for a in acts { st.eng.run(a); } }, Win { eng: eng_b });
+    hb.run_steps(4); let title = saved[0].name.clone();
+    assert!(hb.query_all_by_label_contains(&title).next().is_some(), "the Saved tab of the Library does not list {title:?}");
+    let bad = theme::text_overlaps(hb.output()); assert!(bad.is_empty(), "text overlaps in the Saved tab: {bad:?}");
+    let scene = hb.state_mut().eng.part_ready(&saved[0].id).expect("adding the asset to the second game failed");
+    assert!(b.join(scene.trim_start_matches("res://")).is_file() && scene.starts_with("res://shared/"), "{scene}");
+    assert!(!b.join("shared").join("player").join("models").exists());
+    let text = std::fs::read_to_string(b.join(scene.trim_start_matches("res://"))).unwrap(); assert!(text.contains("name=\"Model\" type=\"Node3D\"") && !text.contains("hero.glb"), "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }

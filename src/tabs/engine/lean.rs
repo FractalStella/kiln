@@ -1,7 +1,7 @@
 use super::*;
 use eframe::egui::RichText;
 
-pub(super) const EDITOR_ONLY: &[&str] = &["builds/*", "kiln/stage.json", "kiln/web/*", "kiln/web_export.json", "kiln/builds.json", "kiln/ledger.json", "kiln/fire.json", "kiln/i18n/*.csv", "kiln/i18n/*.po", "kiln/i18n/*.pot", "*_optimised/*", "atlas/*.json", "*.kn", "*.bak", "*.md"];
+pub(super) const EDITOR_ONLY: &[&str] = &["builds/*", "kiln/stage.json", "kiln/web/*", "kiln/web_export.json", "kiln/parts.json", "kiln/builds.json", "kiln/ledger.json", "kiln/fire.json", "kiln/i18n/*.csv", "kiln/i18n/*.po", "kiln/i18n/*.pot", "*_optimised/*", "atlas/*.json", "*.kn", "*.bak", "*.md"];
 
 pub(super) fn glob(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect(); let t: Vec<char> = text.chars().collect();

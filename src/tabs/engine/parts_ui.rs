@@ -1,0 +1,179 @@
+use super::parts::{self, Dep, NodeInfo, Part, PullStatus};
+use super::*;
+use eframe::egui::{Color32, RichText};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Debug)]
+pub(super) enum PartCmd { SaveScene(String), SaveScript(String), Add(String, Option<String>), Pull(String), Push(String), Delete(String) }
+
+struct SaveDlg {
+    name: String, description: String, tags: String, scene: Option<String>, scripts: Vec<String>, nodes: Vec<NodeInfo>, excluded_nodes: BTreeSet<String>, excluded_files: BTreeSet<String>, placeholders: bool,
+    update_of: Option<String>, candidate: Option<Part>, note: String, deps: Vec<Dep>, requires: Vec<String>, warnings: Vec<String>, error: String, stale: bool,
+}
+struct PullDlg { slug: String, part: Part, items: Vec<parts::PullItem>, theirs: BTreeSet<String>, error: String }
+struct PushDlg { slug: String, part: Part, items: Vec<parts::PushItem>, skip: BTreeSet<String>, note: String, error: String }
+
+#[derive(Default)]
+pub(super) struct PartsUi { save: Option<Box<SaveDlg>>, pull: Option<Box<PullDlg>>, push: Option<Box<PushDlg>> }
+
+fn amber() -> Color32 { Color32::from_rgb(230, 170, 90) }
+fn label(ui: &mut egui::Ui, text: &str) { ui.label(RichText::new(text).size(11.5).color(theme::BONE2)); }
+
+impl SaveDlg {
+    fn spec(&self, project_name: &str) -> parts::SaveSpec {
+        parts::SaveSpec { name: self.name.clone(), description: self.description.clone(), tags: self.tags.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(), scene: self.scene.clone(), scripts: self.scripts.clone(), excluded_nodes: self.excluded_nodes.clone(), excluded_files: self.excluded_files.clone(), placeholders: self.placeholders, update_of: self.update_of.clone(), note: self.note.clone(), project_name: project_name.into() }
+    }
+    fn recompute(&mut self, project: &Path) {
+        let spec = self.spec("");
+        match parts::plan_files(project, &spec) {
+            Ok((deps, kits, _)) => {
+                self.requires = kits; self.error.clear(); let mut w = vec![];
+                if let Some(sc) = &self.scene { if let Ok(text) = std::fs::read_to_string(parts::res_file(project, sc)) { let full = parts::parse_tscn(&text); w.extend(parts::node_warnings(project, &full, &self.excluded_nodes)); } }
+                let included: Vec<String> = deps.iter().map(|d| d.res.clone()).collect(); w.extend(parts::file_warnings(project, &included, &self.excluded_files));
+                self.warnings = w; self.deps = deps;
+            }
+            Err(e) => self.error = e,
+        }
+        self.stale = false;
+    }
+}
+
+fn is_under(path: &str, set: &BTreeSet<String>) -> bool { set.iter().any(|e| e != "." && (path == e || path.starts_with(&format!("{e}/")))) }
+
+fn kind_hint(kind: &str) -> bool { matches!(kind, "model" | "picture" | "sound") }
+
+impl Engine {
+    fn parts_store(&self) -> Option<PathBuf> { parts::store_dir() }
+    fn project_title(&self) -> String { self.project().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default() }
+
+    pub(super) fn part_cmd(&mut self, cmd: PartCmd) {
+        let Some(project) = self.project() else { return }; let Some(store) = self.parts_store() else { notify(Level::Error, "No data folder for the saved assets"); return };
+        match cmd {
+            PartCmd::SaveScene(res) | PartCmd::SaveScript(res) => {
+                let is_scene = res.ends_with(".tscn");
+                if is_scene && self.scene.as_ref().is_some_and(|s| s.path == res && s.dirty) { notify(Level::Info, "Save the scene first (Ctrl+S): unsaved changes are not included"); return; }
+                let title = Path::new(&res).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let mut dlg = SaveDlg { name: title.replace(['_', '-'], " "), description: String::new(), tags: String::new(), scene: is_scene.then(|| res.clone()), scripts: if is_scene { vec![] } else { vec![res.clone()] }, nodes: vec![], excluded_nodes: BTreeSet::new(), excluded_files: BTreeSet::new(), placeholders: true, update_of: None, candidate: None, note: String::new(), deps: vec![], requires: vec![], warnings: vec![], error: String::new(), stale: true };
+                if is_scene { if let Ok(text) = std::fs::read_to_string(parts::res_file(&project, &res)) { dlg.nodes = parts::nodes(&parts::parse_tscn(&text)); } }
+                let rel = res.trim_start_matches("res://"); let me = self.project_title();
+                dlg.candidate = parts::list(&store).into_iter().find(|p| p.source == me && (if is_scene { p.scene == rel } else { p.kind == "scripts" && p.files.iter().any(|f| f.rel == rel) }));
+                if let Some(c) = dlg.candidate.clone() { dlg.name = c.name.clone(); dlg.description = c.description.clone(); dlg.tags = c.tags.join(", "); dlg.excluded_nodes = c.excluded_nodes.iter().cloned().collect(); dlg.excluded_files = c.excluded_files.iter().cloned().collect(); dlg.placeholders = c.placeholders; dlg.update_of = Some(c.id.clone()); }
+                self.xf.parts.save = Some(Box::new(dlg));
+            }
+            PartCmd::Add(id, parent) => {
+                match parts::install(&project, &store, &id) {
+                    Ok(inst) => { self.scan_files(); notify(Level::Success, format!("Added to this game in {}{}", inst.root, if parts::get(&store, &id).is_some_and(|p| !p.requires.is_empty()) { ". Plugins it needs were switched on: restart the engine" } else { "" })); if let Some(par) = parent { if !inst.scene.is_empty() { self.call("instance", json!([par, inst.scene]), Rk::Mut); } } }
+                    Err(e) => { if let Some((_, inst)) = parts::installed_for(&project, &id) { if let Some(par) = parent { if !inst.scene.is_empty() { self.call("instance", json!([par, inst.scene]), Rk::Mut); return; } } } notify(Level::Error, e); }
+                }
+            }
+            PartCmd::Pull(slug) => match parts::plan_pull(&project, &store, &slug) { Ok((items, part)) => { let theirs = BTreeSet::new(); self.xf.parts.pull = Some(Box::new(PullDlg { slug, part, items, theirs, error: String::new() })); } Err(e) => notify(Level::Error, e) },
+            PartCmd::Push(slug) => match (parts::plan_push(&project, &store, &slug), parts::registry(&project).get(&slug).and_then(|i| parts::get(&store, &i.id))) { (Ok(items), Some(part)) => { self.xf.parts.push = Some(Box::new(PushDlg { slug, part, items, skip: BTreeSet::new(), note: String::new(), error: String::new() })); } (Err(e), _) => notify(Level::Error, e), _ => notify(Level::Error, "The saved asset is gone from the library") },
+            PartCmd::Delete(id) => { match parts::delete_part(&store, &id) { Ok(_) => notify(Level::Info, "Removed from the library. Games that already added it keep their copy"), Err(e) => notify(Level::Error, e) } self.xf.x.lib_cache = None; }
+        }
+    }
+
+    pub(super) fn part_ready(&mut self, id: &str) -> Option<String> {
+        let project = self.project()?; let store = self.parts_store()?;
+        if let Some((_, inst)) = parts::installed_for(&project, id) { return Some(inst.scene).filter(|s| !s.is_empty()); }
+        match parts::install(&project, &store, id) { Ok(inst) => { self.scan_files(); Some(inst.scene).filter(|s| !s.is_empty()) } Err(e) => { notify(Level::Error, e); None } }
+    }
+
+    pub(super) fn parts_windows(&mut self, ctx: &egui::Context) {
+        let Some(project) = self.project() else { return }; let Some(store) = self.parts_store() else { return }; let title = self.project_title();
+        if let Some(mut dlg) = self.xf.parts.save.take() {
+            if dlg.stale { dlg.recompute(&project); }
+            let mut open = true; let mut done = false; let mut saved: Option<Part> = None;
+            egui::Window::new("Save as a reusable asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| {
+                ui.label(RichText::new("Keep what is generic, leave out what belongs to this one game. You can drag the asset into any other game later and send improvements back.").size(11.5).color(theme::BONE3));
+                if let Some(c) = dlg.candidate.clone() { theme::row(ui, |ui| { if ui.radio(dlg.update_of.is_some(), format!("Update \"{}\" (v{} to v{})", c.name, c.version, c.version + 1)).clicked() { dlg.update_of = Some(c.id.clone()); } if ui.radio(dlg.update_of.is_none(), "Save as a new asset").clicked() { dlg.update_of = None; } }); }
+                theme::row(ui, |ui| { label(ui, "Name"); ui.add(egui::TextEdit::singleline(&mut dlg.name).desired_width(220.0)); label(ui, "Tags"); ui.add(egui::TextEdit::singleline(&mut dlg.tags).desired_width(180.0).hint_text("player, 3d, movement")); });
+                theme::row(ui, |ui| { label(ui, "What it does"); ui.add(egui::TextEdit::singleline(&mut dlg.description).desired_width(460.0)); });
+                let mut changed = false;
+                if dlg.scene.is_some() {
+                    theme::section(ui, "Untick what is specific to this game");
+                    if ui.checkbox(&mut dlg.placeholders, "Leave an empty placeholder where something is unticked").on_hover_text("The node keeps its name and position so scripts that use it still work; fill it in for each game").changed() { changed = true; }
+                    egui::ScrollArea::vertical().id_salt("part_nodes").max_height(190.0).show(ui, |ui| {
+                        for n in dlg.nodes.clone() {
+                            let under = is_under(&n.path, &dlg.excluded_nodes) && !dlg.excluded_nodes.contains(&n.path); let mut on = !is_under(&n.path, &dlg.excluded_nodes);
+                            ui.horizontal(|ui| { ui.add_space(n.depth as f32 * 16.0); let r = ui.add_enabled(n.path != "." && !under, egui::Checkbox::new(&mut on, RichText::new(if n.path == "." { format!("{} (root)", n.name) } else { n.name.clone() }).size(12.0)));
+                                if r.changed() { if on { dlg.excluded_nodes.remove(&n.path); } else { dlg.excluded_nodes.insert(n.path.clone()); } changed = true; }
+                                ui.label(RichText::new(&n.class).size(10.5).color(theme::BONE3)); if n.script.is_some() { ui.label(RichText::new("script").size(10.5).color(theme::EMBER_HI)); } if n.visual { ui.label(RichText::new("often specific to a game").size(10.5).color(amber())); } });
+                        }
+                    });
+                }
+                theme::section(ui, &format!("Files that come with it ({})", dlg.deps.len()));
+                egui::ScrollArea::vertical().id_salt("part_files").max_height(150.0).show(ui, |ui| {
+                    for d in dlg.deps.clone() { let mut on = !dlg.excluded_files.contains(&d.res); ui.horizontal(|ui| { if ui.add_enabled(Some(&d.res) != dlg.scene.as_ref(), egui::Checkbox::new(&mut on, RichText::new(d.res.trim_start_matches("res://")).size(12.0))).changed() { if on { dlg.excluded_files.remove(&d.res); } else { dlg.excluded_files.insert(d.res.clone()); } changed = true; } ui.label(RichText::new(d.kind).size(10.5).color(theme::BONE3)); if kind_hint(d.kind) { ui.label(RichText::new("often specific to a game").size(10.5).color(amber())); } }); }
+                    for e in dlg.excluded_files.clone() { if !dlg.deps.iter().any(|d| d.res == e) { let mut on = false; ui.horizontal(|ui| { if ui.checkbox(&mut on, RichText::new(e.trim_start_matches("res://")).size(12.0).color(theme::BONE3)).changed() { dlg.excluded_files.remove(&e); changed = true; } ui.label(RichText::new("left out").size(10.5).color(theme::BONE3)); }); } }
+                });
+                if !dlg.requires.is_empty() { ui.label(RichText::new(format!("Needs plugins: {}. They are switched on in a game that adds the asset.", dlg.requires.join(", "))).size(11.5).color(theme::BONE2)); }
+                for w in &dlg.warnings { ui.label(RichText::new(format!("Careful: {w}")).size(11.5).color(amber())); }
+                if dlg.update_of.is_some() { theme::row(ui, |ui| { label(ui, "What changed"); ui.add(egui::TextEdit::singleline(&mut dlg.note).desired_width(440.0).hint_text("Optional note for the version history")); }); }
+                if !dlg.error.is_empty() { ui.colored_label(Color32::from_rgb(230, 100, 90), &dlg.error); }
+                theme::row(ui, |ui| {
+                    if ui.add(egui::Button::new(RichText::new(if dlg.update_of.is_some() { "Save the new version" } else { "Save asset" }).strong()).min_size(egui::vec2(0.0, 30.0))).clicked() { match parts::save_part(&project, &store, &dlg.spec(&title)) { Ok(p) => { saved = Some(p); done = true; } Err(e) => dlg.error = e } }
+                    if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; }
+                });
+                if changed { dlg.stale = true; }
+            });
+            if let Some(p) = saved { notify(Level::Success, format!("Saved \"{}\" (v{}) saved", p.name, p.version)); self.xf.x.lib_cache = None; }
+            if open && !done { self.xf.parts.save = Some(dlg); }
+        }
+        if let Some(mut dlg) = self.xf.parts.pull.take() {
+            let mut open = true; let mut done = false; let mut applied: Option<usize> = None;
+            egui::Window::new("Update this game's copy").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
+                ui.label(RichText::new(format!("\"{}\" is at v{} in your library. Files you have not touched update by themselves; files you changed here are kept unless you choose the library's version (yours is saved next to it as .mine).", dlg.part.name, dlg.part.version)).size(11.5).color(theme::BONE3));
+                egui::ScrollArea::vertical().id_salt("pull_items").max_height(260.0).show(ui, |ui| {
+                    for it in dlg.items.clone() { ui.horizontal(|ui| {
+                        let (text, color) = match it.status { PullStatus::Same => ("up to date", theme::BONE3), PullStatus::Update => ("will update", Color32::from_rgb(130, 196, 100)), PullStatus::KeepMine => ("yours is newer: kept", theme::BONE2), PullStatus::Conflict => ("changed in both", amber()), PullStatus::New => ("new: will be added", Color32::from_rgb(130, 196, 100)), PullStatus::Gone => ("removed from the asset", theme::BONE3) };
+                        ui.label(RichText::new(&it.rel).size(12.0).color(theme::BONE)); ui.label(RichText::new(text).size(11.0).color(color));
+                        if it.status == PullStatus::Conflict { let mut t = dlg.theirs.contains(&it.rel); if ui.checkbox(&mut t, "use the library's").changed() { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
+                });
+                if !dlg.error.is_empty() { ui.colored_label(Color32::from_rgb(230, 100, 90), &dlg.error); }
+                theme::row(ui, |ui| { if ui.add(egui::Button::new(RichText::new("Update").strong()).min_size(egui::vec2(0.0, 30.0))).clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+            });
+            if let Some(n) = applied { notify(Level::Success, format!("Updated {n} file(s) from the library. Reload the scene to see them")); self.scan_files(); }
+            if open && !done { self.xf.parts.pull = Some(dlg); }
+        }
+        if let Some(mut dlg) = self.xf.parts.push.take() {
+            let mut open = true; let mut done = false; let mut pushed: Option<Part> = None;
+            egui::Window::new("Update the saved asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
+                ui.label(RichText::new(format!("Sends this game's improvements back to \"{}\" in your library (v{} to v{}). Other games get them when you press Update there. What you left out stays an empty placeholder.", dlg.part.name, dlg.part.version, dlg.part.version + 1)).size(11.5).color(theme::BONE3));
+                if dlg.items.is_empty() { ui.label(RichText::new("Nothing has changed since this game got the asset.").size(12.0).color(theme::BONE2)); }
+                egui::ScrollArea::vertical().id_salt("push_items").max_height(240.0).show(ui, |ui| { for it in dlg.items.clone() { let mut on = !dlg.skip.contains(&it.rel); ui.horizontal(|ui| { if ui.checkbox(&mut on, RichText::new(&it.rel).size(12.0)).changed() { if on { dlg.skip.remove(&it.rel); } else { dlg.skip.insert(it.rel.clone()); } } ui.label(RichText::new(match it.change { "new" => "new file", "removed" => "deleted: will be removed from the asset", _ => "changed" }).size(11.0).color(if it.change == "removed" { amber() } else { theme::BONE2 })); }); } });
+                theme::row(ui, |ui| { label(ui, "What changed"); ui.add(egui::TextEdit::singleline(&mut dlg.note).desired_width(420.0).hint_text("Optional note for the version history")); });
+                if !dlg.error.is_empty() { ui.colored_label(Color32::from_rgb(230, 100, 90), &dlg.error); }
+                theme::row(ui, |ui| { if ui.add(egui::Button::new(RichText::new("Update the saved asset").strong()).min_size(egui::vec2(0.0, 30.0))).clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+            });
+            if let Some(p) = pushed { notify(Level::Success, format!("\"{}\" is now v{} in your library", p.name, p.version)); self.xf.x.lib_cache = None; }
+            if open && !done { self.xf.parts.push = Some(dlg); }
+        }
+    }
+
+    pub(super) fn part_entries(&self, project: &Path, query: &str) -> Vec<(String, String, String, bool)> {
+        let Some(store) = self.parts_store() else { return vec![] }; let reg = parts::registry(project);
+        parts::list(&store).into_iter().filter(|p| query.trim().is_empty() || p.name.to_lowercase().contains(&query.trim().to_lowercase()) || p.tags.iter().any(|t| t.to_lowercase().contains(&query.trim().to_lowercase()))).map(|p| {
+            let here = reg.values().find(|i| i.id == p.id); let newer = here.is_some_and(|i| i.version < p.version);
+            let sub = match here { Some(i) if newer => format!("v{} (this game has v{})", p.version, i.version), Some(_) => format!("v{} · in this game", p.version), None => format!("v{} · {} files", p.version, p.files.len()) };
+            (p.id.clone(), p.name.clone(), sub, newer)
+        }).collect()
+    }
+}
+
+pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut Vec<Act>) {
+    let store = parts::store_dir(); let part = store.as_ref().and_then(|s| parts::get(s, id)); let here = parts::installed_for(project, id);
+    if here.is_none() && ui.button("Add to this game").clicked() { acts.push(Act::Part(PartCmd::Add(id.into(), None))); ui.close(); }
+    if here.is_none() && ui.button("Add to this game and place it in the scene").clicked() { acts.push(Act::Part(PartCmd::Add(id.into(), Some(".".into())))); ui.close(); }
+    if let Some((slug, inst)) = here { if !inst.scene.is_empty() && ui.button("Place another copy in the scene").clicked() { acts.push(Act::Call("instance", json!([".", inst.scene.clone()]), Rk::Mut)); ui.close(); }
+        if part.as_ref().is_some_and(|p| p.version > inst.version) && ui.button("Update this game's copy…").clicked() { acts.push(Act::Part(PartCmd::Pull(slug.clone()))); ui.close(); }
+        if ui.button("Send this game's improvements back to the saved asset…").clicked() { acts.push(Act::Part(PartCmd::Push(slug))); ui.close(); } }
+    ui.separator(); if ui.button("Remove from the library").on_hover_text("Games that already added it keep their copy").clicked() { acts.push(Act::Part(PartCmd::Delete(id.into()))); ui.close(); }
+}
+
+pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, acts: &mut Vec<Act>) {
+    if let Some((slug, _)) = parts::part_of_path(project, res) {
+        if ui.button("Update the saved asset…").on_hover_text("Updates the saved asset in your library from this game's copy").clicked() { acts.push(Act::Part(PartCmd::Push(slug.clone()))); ui.close(); }
+        if ui.button("Get the latest version of the asset…").clicked() { acts.push(Act::Part(PartCmd::Pull(slug))); ui.close(); }
+    }
+    if ui.button("Save as a reusable asset…").on_hover_text("Keep this scene and its scripts in your library to reuse in other games").clicked() { acts.push(Act::Part(if res.ends_with(".tscn") { PartCmd::SaveScene(res.into()) } else { PartCmd::SaveScript(res.into()) })); ui.close(); }
+}

@@ -136,3 +136,30 @@ fn web_panel_screenshot() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn parts_dialog_screenshot() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-parts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let game: PathBuf = root.join("Game");
+    for d in ["scenes", "player", "models", "art"] { std::fs::create_dir_all(game.join(d)).unwrap(); }
+    std::fs::write(game.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
+    std::fs::write(game.join("scenes/player.tscn"), "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"2_b\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision\" type=\"CollisionShape3D\" parent=\".\"]\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"2_b\")]\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\n").unwrap();
+    std::fs::write(game.join("player/controller.gd"), "extends CharacterBody3D\n@onready var model = $Model\n").unwrap();
+    std::fs::write(game.join("models/hero.glb"), b"glb").unwrap();
+    let store = root.join("data");
+    unsafe { std::env::set_var("KILN_DATA_DIR", &store); }
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut engine = engine_in(vec![game.clone()], Some(game.clone()), false);
+    engine.part_cmd(super::parts_ui::PartCmd::SaveScene("res://scenes/player.tscn".into()));
+    png(&rs, &ctx, (760, 760), &Path::new(&dir).join("part_save_dialog.png"), |ui| {
+        let c = ui.ctx().clone();
+        engine.parts_windows(&c);
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
