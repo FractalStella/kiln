@@ -926,4 +926,23 @@ func _ready() -> void:
 	RP.enabled = false
 	ok("turning it off stops reports", RP.report("off") == "")
 	RP.enabled = true
+	# --- graphics
+	var GX = get_node("/root/KilnGraphics")
+	S.reset_data()
+	ok("presets load from graphics.json", GX.names() == ["Low", "High"])
+	ok("an unknown preset is refused", not GX.apply("Nope"))
+	ok("Low applies to the running game", GX.apply("Low") and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, 0.75) and get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and get_viewport().anisotropic_filtering_level == Viewport.ANISOTROPY_2X)
+	ok("the choice is remembered", GX.current() == "Low" and S.get_setting("graphics_quality") == "Low")
+	var seen_preset: Array = []
+	GX.applied.connect(func(p: String) -> void: seen_preset.append(p))
+	ok("High applies and says so", GX.apply("High") and get_viewport().msaa_3d == Viewport.MSAA_4X and is_equal_approx(get_viewport().scaling_3d_scale, 1.0) and get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR and seen_preset == ["High"])
+	var warm_material := StandardMaterial3D.new()
+	warm_material.albedo_color = Color(1, 0, 0)
+	var sm := ShaderMaterial.new()
+	sm.shader = Shader.new()
+	sm.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0); }"
+	var warmed: int = await GX.warm_up([warm_material, sm, "res://nothing.tres"])
+	ok("warm_up draws the materials it can load", warmed == 2)
+	ok("the hidden viewport is cleaned up", GX.get_child_count() == 0 or GX.find_children("*", "SubViewport", false, false).is_empty())
+	S.set_setting("graphics_quality", "")
 	print("KITTEST DONE fails=", fails)

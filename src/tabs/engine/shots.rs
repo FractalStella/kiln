@@ -181,3 +181,21 @@ fn reference_window_screenshot() {
         png(&rs, &ctx, (1100, 700), &Path::new(&dir).join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.docs_window(&c); });
     }
 }
+
+#[test]
+#[ignore]
+fn graphics_page_screenshot() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-gfx-{}", std::process::id()));
+    let a: PathBuf = sample_project(&root, "Moth", true);
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut st = super::graphics::GfxUi::default();
+    st.pick = Some(2);
+    png(&rs, &ctx, (900, 760), &Path::new(&dir).join("graphics_page.png"), |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| { super::graphics::ui(ui, &mut st, &a); });
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}

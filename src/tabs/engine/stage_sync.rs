@@ -30,7 +30,7 @@ impl Engine {
             self.xf.paused_game = false;
         }
         self.watch_sync();
-        let profiling: bool = self.profiler_active();
+        let profiling: bool = self.profiler_active() && self.game_host.is_none();
         if (self.xf.stats || profiling) && self.xf.stats_at.elapsed() > Duration::from_millis(if profiling { 150 } else { 500 }) {
             self.xf.stats_at = Instant::now();
             self.call("stats", Value::Null, Rk::Stats);

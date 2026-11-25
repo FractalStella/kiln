@@ -15,11 +15,15 @@ pub struct Sample {
     pub memory_mb: f32,
     pub video_mb: f32,
     pub orphans: f32,
+    pub pipes: [f32; 5],
+    pub pipes_new: f32,
+    pub at: f32,
 }
 
 pub fn sample_from(value: &Value) -> Sample {
     let number = |key: &str| value[key].as_f64().unwrap_or(0.0) as f32;
-    Sample { fps: number("fps"), process_ms: number("time_process"), physics_ms: number("time_physics"), draws: number("draw"), objects: number("objects"), nodes: number("nodes"), memory_mb: number("mem") / 1048576.0, video_mb: number("vram") / 1048576.0, orphans: number("orphans") }
+    let mut pipes = [0.0_f32; 5]; if let Some(list) = value["pipes"].as_array() { for (slot, v) in pipes.iter_mut().zip(list) { *slot = v.as_f64().unwrap_or(0.0) as f32; } }
+    Sample { pipes, pipes_new: 0.0, at: 0.0, fps: number("fps"), process_ms: number("time_process"), physics_ms: number("time_physics"), draws: number("draw"), objects: number("objects"), nodes: number("nodes"), memory_mb: number("mem") / 1048576.0, video_mb: number("vram") / 1048576.0, orphans: number("orphans") }
 }
 
 pub fn nice_top(values: &[f32]) -> f32 {
@@ -46,7 +50,26 @@ pub fn value_at(values: &[f32], fraction: f32) -> Option<f32> {
     values.get(index).copied()
 }
 
+pub const PIPE_KINDS: [&str; 5] = ["canvas", "mesh", "surface", "draw", "specialization"];
+
+/// A moment when the graphics card had to compile new shader pipelines while the game was already running.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stall { pub at: f32, pub new: [f32; 5], pub frame_ms: f32 }
+
+impl Stall {
+    pub fn describe(&self) -> String {
+        let total: f32 = self.new.iter().sum();
+        let parts: Vec<String> = PIPE_KINDS.iter().zip(self.new.iter()).filter(|(_, n)| **n > 0.0).map(|(k, n)| format!("{k} {n:.0}")).collect();
+        format!("{:.1} s: {total:.0} new pipeline{} ({}), frame {:.0} ms", self.at, if total == 1.0 { "" } else { "s" }, parts.join(", "), self.frame_ms)
+    }
+}
+
+/// Compiles in the first seconds are the normal loading work; later ones are what players feel as a hitch.
+pub const LOADING_SECONDS: f32 = 3.0;
+
 pub struct Prof {
+    pub stalls: Vec<Stall>,
+    pub started: Option<Instant>,
     pub samples: VecDeque<Sample>,
     pub paused: bool,
     pub watches: Vec<String>,
@@ -57,14 +80,25 @@ pub struct Prof {
 
 impl Default for Prof {
     fn default() -> Self {
-        Prof { samples: VecDeque::new(), paused: false, watches: Vec::new(), results: HashMap::new(), input: String::new(), watch_at: Instant::now() }
+        Prof { stalls: Vec::new(), started: None, samples: VecDeque::new(), paused: false, watches: Vec::new(), results: HashMap::new(), input: String::new(), watch_at: Instant::now() }
     }
 }
 
 impl Prof {
-    pub fn push(&mut self, sample: Sample) {
+    pub fn push(&mut self, mut sample: Sample) {
         if self.paused {
             return;
+        }
+        let started: Instant = *self.started.get_or_insert_with(Instant::now);
+        sample.at = started.elapsed().as_secs_f32();
+        if let Some(prev) = self.samples.back() {
+            let mut new = [0.0_f32; 5];
+            for i in 0..5 { new[i] = (sample.pipes[i] - prev.pipes[i]).max(0.0); }
+            sample.pipes_new = new.iter().sum();
+            if sample.pipes_new > 0.0 && sample.at > LOADING_SECONDS {
+                self.stalls.push(Stall { at: sample.at, new, frame_ms: sample.process_ms + sample.physics_ms });
+                if self.stalls.len() > 60 { self.stalls.remove(0); }
+            }
         }
         if self.samples.len() >= HISTORY {
             self.samples.pop_front();
@@ -144,7 +178,7 @@ impl Engine {
                 self.xf.x.prof.paused = !self.xf.x.prof.paused;
             }
             if theme::quiet_button(ui, "Clear", "Start the charts again").clicked() {
-                self.xf.x.prof.samples.clear();
+                self.xf.x.prof.samples.clear(); self.xf.x.prof.stalls.clear(); self.xf.x.prof.started = None;
             }
         });
         let width: f32 = ((ui.available_width() - 18.0) / 4.0 - 8.0).max(150.0);
@@ -171,6 +205,21 @@ impl Engine {
             chart(ui, "Objects drawn", "", &objects, Color32::from_rgb(230, 190, 90), size);
             chart(ui, "Video memory", "MB", &video, Color32::from_rgb(130, 160, 230), size);
             chart(ui, "Orphan parts", "", &orphans, Color32::from_rgb(220, 110, 110), size);
+        });
+        let pipes: Vec<f32> = prof.series(|s| s.pipes_new);
+        let total: f32 = prof.samples.back().map_or(0.0, |s| s.pipes.iter().sum());
+        let late: usize = prof.stalls.len();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            chart(ui, "New shader pipelines", "", &pipes, Color32::from_rgb(240, 120, 150), size);
+            ui.vertical(|ui| {
+                ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 }));
+                if late == 0 { ui.label(RichText::new("Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal.").size(11.0).color(theme::BONE3)); }
+                else {
+                    ui.label(RichText::new("A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).").size(11.0).color(theme::BONE3));
+                    for stall in prof.stalls.iter().rev().take(5) { ui.label(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)); }
+                }
+            });
         });
         if let Some(last) = prof.samples.back() {
             ui.label(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2));
@@ -214,6 +263,30 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_pipeline_compiles_are_recorded_as_stalls_and_loading_ones_are_not() {
+        let mut prof: Prof = Prof::default();
+        let sample = |pipes: [f32; 5], ms: f32| Sample { pipes, process_ms: ms, ..Default::default() };
+        prof.push(sample([1.0, 4.0, 2.0, 0.0, 0.0], 5.0));
+        prof.push(sample([2.0, 9.0, 4.0, 1.0, 0.0], 30.0));
+        assert_eq!(prof.samples.back().unwrap().pipes_new, 9.0);
+        assert!(prof.stalls.is_empty(), "compiles right after the start are loading work");
+        prof.started = Some(Instant::now() - Duration::from_secs(10));
+        prof.push(sample([2.0, 12.0, 4.0, 1.0, 0.0], 41.0));
+        prof.push(sample([2.0, 12.0, 4.0, 1.0, 0.0], 4.0));
+        assert_eq!(prof.stalls.len(), 1);
+        let stall: &Stall = &prof.stalls[0];
+        assert_eq!(stall.new, [0.0, 3.0, 0.0, 0.0, 0.0]);
+        assert!(stall.describe().contains("3 new pipelines (mesh 3)") && stall.describe().contains("41 ms"), "{}", stall.describe());
+    }
+
+    #[test]
+    fn pipeline_counters_come_from_the_host_reply() {
+        let s: Sample = sample_from(&json!({"pipes": [1, 2, 3, 4, 5]}));
+        assert_eq!(s.pipes, [1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(sample_from(&json!({})).pipes, [0.0; 5]);
+    }
 
     #[test]
     fn samples_come_from_the_host_reply() {

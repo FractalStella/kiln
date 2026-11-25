@@ -84,7 +84,7 @@ pub(super) fn write_layers(text: &str, kind: &str, names: &[String]) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
-pub(super) enum Sub { #[default] General, Input, Autoloads, Layers, Groups, Locale, Plugins }
+pub(super) enum Sub { #[default] General, Graphics, Input, Autoloads, Layers, Groups, Locale, Plugins }
 #[derive(Clone, Copy, PartialEq)]
 enum PickFor { AutoNew, AutoRow(usize), Trans }
 #[derive(Clone, Debug, Default)]
@@ -114,6 +114,7 @@ pub(super) fn scan_plugins(proj: &Path, text: &str) -> Vec<Plugin> {
 
 #[derive(Default)]
 pub(super) struct ProjSet {
+    pub gfx: super::graphics::GfxUi,
     pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
     pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>, pub new_key: Option<i64>, pub focus_name: bool, pub new_trans: String,
 }
@@ -140,10 +141,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         PickFor::AutoNew => { if let Some(r) = res.first() { st.new_auto.1 = r.clone(); if st.new_auto.0.is_empty() { st.new_auto.0 = std::path::Path::new(r).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); } } }
         PickFor::AutoRow(i) => { if let Some(r) = res.first() { let mut l = st.autoloads.clone(); if let Some(e) = l.get_mut(i) { e.1 = r.clone(); } st.edit(proj, |t| write_autoloads3(t, &l)); } }
         PickFor::Trans => { let mut l = st.trans.clone(); for r in res { if !l.contains(&r) { l.push(r); } } st.edit(proj, |t| write_list(t, TRANS_KEY, &l)); } } } }
-    ui.horizontal(|ui| { theme::segmented(ui, &mut st.sub, &[(Sub::General, "General", "Name, icon, splash, window, physics, rendering and every other setting"), (Sub::Input, "Input Map", "Actions and the keys, buttons and sticks that trigger them"), (Sub::Autoloads, "Autoloads", "Scripts and scenes loaded at start"), (Sub::Layers, "Layer names", "Names for physics, render, navigation and avoidance layers"), (Sub::Groups, "Groups", "Global groups"), (Sub::Locale, "Localization", "Translations and pseudolocalization"), (Sub::Plugins, "Plugins", "Plugins found in addons")]); });
+    ui.horizontal(|ui| { theme::segmented(ui, &mut st.sub, &[(Sub::General, "General", "Name, icon, splash, window, physics, rendering and every other setting"), (Sub::Graphics, "Graphics", "Quality presets: Low to Ultra, Mobile, Web, Pixel art"), (Sub::Input, "Input Map", "Actions and the keys, buttons and sticks that trigger them"), (Sub::Autoloads, "Autoloads", "Scripts and scenes loaded at start"), (Sub::Layers, "Layer names", "Names for physics, render, navigation and avoidance layers"), (Sub::Groups, "Groups", "Global groups"), (Sub::Locale, "Localization", "Translations and pseudolocalization"), (Sub::Plugins, "Plugins", "Plugins found in addons")]); });
     ui.add_space(4.0);
     match st.sub {
         Sub::General => psettings::ui(ui, &mut st.g, proj),
+        Sub::Graphics => super::graphics::ui(ui, &mut st.gfx, proj),
         Sub::Input => input_ui(ui, st, proj),
         Sub::Autoloads => autoload_ui(ui, st, proj),
         Sub::Layers => layers_ui(ui, st, proj),

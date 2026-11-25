@@ -21,12 +21,12 @@ Not testable here and still open: real gamepads, IME/clipboard keys, a popped-ou
 | Complaint | Engine | Kiln today | Action |
 |---|---|---|---|
 | Long freeze after every script edit (domain reload, 10 s and more) | Unity | Scripts hot reload in the running game; Play 0.5 s; no assembly step | none needed |
-| Editor unresponsive while shaders compile; hitches the first time a material is seen | Unreal, Godot | Godot 4.7 precompiles pipelines at load; the editor never waits on it | add a "pipeline compilations" watch to the Profiler (open) |
+| Editor unresponsive while shaders compile; hitches the first time a material is seen | Unreal, Godot | Godot 4.7 precompiles pipelines at load; the editor never waits on it | done: Profiler chart and stall list of shader pipelines compiled while playing; KilnGraphics.warm_up |
 | Heavy install, slow start, laggy on low-end machines | Unity, Unreal | Kiln idle frame 0.8 ms; project scans now off the UI thread (Perf.md) | slim export template (open) |
 | Must reload the project to refresh caches | Godot | Watcher re-imports, reloads scenes and scripts by itself (Perf.md) | done |
 | No crash reporting, analytics, remote config for shipped games | Godot (live ops gap) | New KilnReport plugin writes error reports (message, line, stack, log, system) and sends them to a server you run; Kiln server stores them at /report | done (reports); analytics and remote config stay plugin territory |
 | Scene files merge badly in version control | Godot, Unity | Three-way scene merge for saved assets (merge.rs); git tab exists | extend the merge to the git tab (open) |
-| No higher-level render pipelines (URP/HDRP style) | Godot | Same Forward+/Mobile/Compatibility as Godot; a Look preset editor does not exist | graphics presets (open) |
+| No higher-level render pipelines (URP/HDRP style) | Godot | Same Forward+/Mobile/Compatibility as Godot; a Look preset editor does not exist | done: Project > Graphics presets and the KilnGraphics plugin |
 | Limited inspector for advanced cases, no C# profiler | Godot | Inspector, debugger, profiler exist; Ember compiles to GDScript | none |
 | Unintuitive, too many packages | Unity | Plugins are opt-in and a new project has none | done |
 
@@ -35,7 +35,7 @@ Not testable here and still open: real gamepads, IME/clipboard keys, a popped-ou
 2. Gamepad, IME and clipboard input were not verified with real devices.
 3. No built-in lighting bake / occlusion / LOD workflow UI beyond Godot's nodes (they work, they are just nodes).
 4. No global undo across scene, inspector, scripts and assets.
-5. Graphics presets and a pipeline-compilation monitor are missing.
+5. (done 2026-11-25) graphics presets and the pipeline-compilation monitor.
 6. Exports ship the full Godot template (10 MB for web, more on desktop).
 
 ## Sources

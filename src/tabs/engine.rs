@@ -16,6 +16,7 @@ mod psettings;
 mod flags;
 mod lean;
 mod bg;
+mod graphics;
 mod docs_ui;
 mod merge;
 mod watch;
@@ -413,7 +414,7 @@ impl Engine {
                 if self.xf.stats_at.elapsed() > Duration::from_millis(150) {
                     self.xf.stats_at = Instant::now();
                     let g = |i: usize| m.data.get(i).map_or(0.0, |x| match x { dbg::Var::Float(f) => *f, o => o.int() as f64 });
-                    let v: Value = json!({"fps": g(0) as i64, "time_process": g(1) * 1000.0, "time_physics": g(2) * 1000.0, "mem": g(4) as i64, "nodes": g(9) as i64, "orphans": g(10) as i64, "objects": g(11) as i64, "draw": g(13) as i64, "vram": g(14) as i64, "active2d": g(17) as i64, "active3d": g(20) as i64});
+                    let v: Value = json!({"fps": g(0) as i64, "time_process": g(1) * 1000.0, "time_physics": g(2) * 1000.0, "mem": g(4) as i64, "nodes": g(9) as i64, "orphans": g(10) as i64, "objects": g(11) as i64, "draw": g(13) as i64, "vram": g(14) as i64, "active2d": g(17) as i64, "active3d": g(20) as i64, "pipes": [g(34), g(35), g(36), g(37), g(38)]});
                     self.xf.x.prof.push(profiler::sample_from(&v)); self.xf.stats_val = v;
                 }
             }
@@ -440,7 +441,7 @@ impl Engine {
             Rk::FramesInfo => { self.xf.finfo = v; }
             Rk::Info => { self.info = v; self.info_inflight = false; }
             Rk::Boxed => { let paths: Vec<String> = v["paths"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(); if let Some(f) = paths.first().cloned() { self.xf.multi = if paths.len() > 1 { paths } else { vec![] }; self.select(f); } else { self.xf.multi.clear(); } }
-            Rk::Stats => { self.xf.x.prof.push(profiler::sample_from(&v)); self.xf.stats_val = v; }
+            Rk::Stats => { if self.game_host.is_none() { self.xf.x.prof.push(profiler::sample_from(&v)); } self.xf.stats_val = v; }
             Rk::Watch(expression) => { self.xf.x.prof.results.insert(expression, (v["ok"].as_bool().unwrap_or(false), v["s"].as_str().unwrap_or("").to_string())); }
             Rk::History => { self.xf.x.history = v["undo"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default(); }
             Rk::Material => { self.xf.x.material = v; }

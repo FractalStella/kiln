@@ -1,0 +1,143 @@
+use super::*;
+use eframe::egui::{Color32, RichText};
+use std::collections::BTreeMap;
+
+pub(super) const PRESETS: [(&str, &str, &str); 7] = [
+    ("Low", "Old laptops and integrated graphics", "Light on the graphics card: the compatibility renderer, no anti-aliasing, hard shadows, 3D drawn at 75% size and upscaled."),
+    ("Medium", "Most computers", "The mobile renderer with 2x anti-aliasing, soft shadows and basic ambient occlusion."),
+    ("High", "Gaming computers", "Forward+ with 4x anti-aliasing, FXAA, bigger shadow maps, ambient occlusion, reflections and occlusion culling."),
+    ("Ultra", "Strong graphics cards", "Everything on: temporal anti-aliasing, 8x MSAA, 8K shadows, global illumination quality up, finest reflections."),
+    ("Mobile", "Phones and tablets", "The mobile renderer tuned for bandwidth: no MSAA, small shadows, 3D at 80% size, compressed textures for phones."),
+    ("Web", "Browsers", "The compatibility renderer (works everywhere), no heavy effects, 3D at 90% size."),
+    ("Pixel art", "2D pixel games", "Sharp nearest-neighbour textures, pixel-snapped movement, the viewport stretch mode so every pixel stays square."),
+];
+
+/// (project.godot setting as section/key, label, what it means, values per preset in the order of PRESETS; "" leaves the setting alone)
+pub(super) const ROWS: &[(&str, &str, &str, [&str; 7])] = &[
+    ("rendering/renderer/rendering_method", "Renderer", "forward_plus is the most capable, mobile is lighter, gl_compatibility runs everywhere. Needs an engine restart.", ["\"gl_compatibility\"", "\"mobile\"", "\"forward_plus\"", "\"forward_plus\"", "\"mobile\"", "\"gl_compatibility\"", "\"gl_compatibility\""]),
+    ("rendering/anti_aliasing/quality/msaa_3d", "3D anti-aliasing (MSAA)", "0 off, 1 2x, 2 4x, 3 8x", ["0", "1", "2", "3", "0", "0", ""]),
+    ("rendering/anti_aliasing/quality/msaa_2d", "2D anti-aliasing (MSAA)", "0 off, 1 2x, 2 4x, 3 8x", ["0", "0", "1", "2", "0", "0", "0"]),
+    ("rendering/anti_aliasing/quality/screen_space_aa", "Screen-space anti-aliasing", "0 off, 1 FXAA", ["0", "0", "1", "1", "0", "0", ""]),
+    ("rendering/anti_aliasing/quality/use_taa", "Temporal anti-aliasing", "Smooth edges over time; can ghost on fast motion", ["false", "false", "false", "true", "false", "false", ""]),
+    ("rendering/anti_aliasing/quality/use_debanding", "Debanding", "Hides stripes in dark gradients", ["false", "false", "true", "true", "false", "false", ""]),
+    ("rendering/scaling_3d/mode", "3D upscaling", "0 bilinear, 1 FSR 1.0, 2 FSR 2.2", ["1", "0", "0", "0", "0", "0", ""]),
+    ("rendering/scaling_3d/scale", "3D resolution scale", "Below 1 draws 3D smaller and upscales it", ["0.75", "1.0", "1.0", "1.0", "0.8", "0.9", ""]),
+    ("rendering/lights_and_shadows/directional_shadow/size", "Sun shadow size", "Pixels of the sun's shadow map", ["1024", "2048", "4096", "8192", "1024", "1024", ""]),
+    ("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", "Sun shadow softness", "0 hard ... 5 softest", ["0", "2", "3", "4", "1", "0", ""]),
+    ("rendering/lights_and_shadows/positional_shadow/atlas_size", "Lamp shadow size", "Pixels of the lamp shadow atlas", ["1024", "2048", "4096", "8192", "1024", "1024", ""]),
+    ("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality", "Lamp shadow softness", "0 hard ... 5 softest", ["0", "2", "3", "4", "1", "0", ""]),
+    ("rendering/environment/ssao/quality", "Ambient occlusion", "0 very low ... 4 ultra (turn it on in the WorldEnvironment)", ["0", "1", "2", "3", "0", "0", ""]),
+    ("rendering/environment/ssao/half_size", "Ambient occlusion at half size", "Faster, slightly blurrier", ["true", "true", "true", "false", "true", "true", ""]),
+    ("rendering/environment/ssil/quality", "Indirect light (SSIL)", "0 very low ... 4 ultra", ["0", "0", "1", "2", "0", "0", ""]),
+    ("rendering/environment/ssr/roughness_quality", "Reflections", "0 disabled ... 3 high", ["0", "1", "2", "3", "0", "0", ""]),
+    ("rendering/environment/subsurface_scattering/subsurface_scattering_quality", "Skin and wax light", "0 disabled ... 3 high", ["0", "1", "2", "3", "0", "0", ""]),
+    ("rendering/environment/volumetric_fog/volume_size", "Fog detail", "Size of the volumetric fog grid", ["32", "64", "64", "128", "32", "32", ""]),
+    ("rendering/environment/volumetric_fog/volume_depth", "Fog depth slices", "Slices of the volumetric fog grid", ["32", "64", "64", "128", "32", "32", ""]),
+    ("rendering/global_illumination/sdfgi/probe_ray_count", "Global illumination rays", "0 8 rays ... 5 96 rays (SDFGI)", ["0", "1", "2", "3", "0", "0", ""]),
+    ("rendering/global_illumination/gi/use_half_resolution", "Global illumination at half size", "Faster, slightly blurrier", ["true", "true", "false", "false", "true", "true", ""]),
+    ("rendering/global_illumination/voxel_gi/quality", "VoxelGI quality", "0 low, 1 high", ["0", "0", "1", "1", "0", "0", ""]),
+    ("rendering/textures/default_filters/anisotropic_filtering_level", "Texture sharpness at angles", "0 off, 1 2x, 2 4x, 3 8x, 4 16x", ["1", "2", "3", "4", "1", "1", "0"]),
+    ("rendering/mesh_lod/lod_change/threshold_pixels", "Level of detail distance", "Smaller keeps detail further away", ["4.0", "2.0", "1.0", "0.5", "4.0", "4.0", ""]),
+    ("rendering/occlusion_culling/use_occlusion_culling", "Occlusion culling", "Skips objects hidden behind others (needs occluders)", ["false", "false", "true", "true", "false", "false", ""]),
+    ("rendering/textures/vram_compression/import_etc2_astc", "Phone texture compression", "Needed for exports to phones and some browsers", ["", "", "", "", "true", "true", ""]),
+    ("rendering/textures/canvas_textures/default_texture_filter", "2D texture filter", "0 nearest (sharp pixels), 1 linear (smooth)", ["", "", "", "", "", "", "0"]),
+    ("rendering/2d/snap/snap_2d_transforms_to_pixel", "Snap 2D movement to pixels", "Keeps pixel art from shimmering", ["", "", "", "", "", "", "true"]),
+    ("rendering/2d/snap/snap_2d_vertices_to_pixel", "Snap 2D shapes to pixels", "", ["", "", "", "", "", "", "true"]),
+    ("display/window/stretch/mode", "Window stretch", "viewport keeps pixel art crisp at any window size", ["", "", "", "", "", "", "\"viewport\""]),
+];
+
+pub(super) fn preset_index(name: &str) -> Option<usize> { PRESETS.iter().position(|p| p.0 == name) }
+
+fn section_key(full: &str) -> (&str, &str) { full.split_once('/').unwrap_or(("", full)) }
+
+pub(super) fn read_current(project: &Path) -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default(); let mut out = BTreeMap::new();
+    for (full, ..) in ROWS { let (sec, key) = section_key(full); if let Some(v) = super::refs::ini_get(&text, sec, key) { out.insert(full.to_string(), v.trim().to_string()); } }
+    out
+}
+
+fn same(a: &str, b: &str) -> bool { let (a, b) = (a.trim().trim_matches('"'), b.trim().trim_matches('"')); a == b || a.parse::<f64>().ok().zip(b.parse::<f64>().ok()).is_some_and(|(x, y)| (x - y).abs() < 1e-6) }
+
+/// How many of a preset's settings the project already has, as a share of the settings the preset sets.
+pub(super) fn match_share(current: &BTreeMap<String, String>, preset: usize) -> f32 {
+    let (mut set, mut hit) = (0, 0);
+    for (full, _, _, values) in ROWS { let want = values[preset]; if want.is_empty() { continue; } set += 1; if current.get(*full).is_some_and(|c| same(c, want)) { hit += 1; } }
+    if set == 0 { 0.0 } else { hit as f32 / set as f32 }
+}
+
+pub(super) fn detect(project: &Path) -> Option<(usize, f32)> {
+    let cur = read_current(project); let mut best: Option<(usize, f32)> = None;
+    for i in 0..PRESETS.len() { let s = match_share(&cur, i); if s > best.map_or(0.0, |b| b.1) { best = Some((i, s)); } }
+    best.filter(|b| b.1 >= 0.85)
+}
+
+pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
+    let f = project.join("project.godot"); let mut text = std::fs::read_to_string(&f).map_err(|e| e.to_string())?; let mut n = 0;
+    for (full, _, _, values) in ROWS { let v = values[preset]; if v.is_empty() { continue; } let (sec, key) = section_key(full); let new = super::refs::ini_set(&text, sec, key, v); if new != text { n += 1; text = new; } }
+    std::fs::write(&f, text).map_err(|e| e.to_string())?;
+    write_json(project)?; Ok(n)
+}
+
+/// kiln/graphics.json: every preset's settings, read by the Graphics plugin so players can pick a quality in the game.
+pub(super) fn write_json(project: &Path) -> Result<(), String> {
+    let mut presets = serde_json::Map::new();
+    for (i, (name, ..)) in PRESETS.iter().enumerate() { let mut m = serde_json::Map::new(); for (full, _, _, values) in ROWS { if !values[i].is_empty() { m.insert(full.to_string(), serde_json::Value::String(values[i].trim_matches('"').to_string())); } } presets.insert(name.to_string(), serde_json::Value::Object(m)); }
+    let _ = std::fs::create_dir_all(project.join("kiln"));
+    std::fs::write(project.join("kiln").join("graphics.json"), serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n").map_err(|e| e.to_string())
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct GfxUi { pub pick: Option<usize>, pub msg: String, pub plugin: bool, pub inited: bool }
+
+pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
+    if !st.inited { st.inited = true; st.plugin = true; }
+    let cur = read_current(proj); let detected = detect(proj);
+    ui.label(RichText::new("One choice for how good the game looks and how hard it works the graphics card. Pick a preset to see what it changes, then apply it. Every value stays editable in General > Rendering.").size(12.0).color(theme::BONE3));
+    ui.label(RichText::new(match detected { Some((i, s)) => format!("This project looks like: {} ({:.0}% of its settings match)", PRESETS[i].0, s * 100.0), None => "This project uses its own mix of settings (custom).".to_string() }).size(12.0).color(theme::BONE));
+    ui.add_space(6.0);
+    ui.horizontal_wrapped(|ui| { for (i, (name, who, _)) in PRESETS.iter().enumerate() { let on = st.pick == Some(i); if ui.add(egui::Button::new(RichText::new(*name).size(13.0).strong()).selected(on).min_size(egui::vec2(0.0, 30.0))).on_hover_text(*who).clicked() { st.pick = Some(i); } } });
+    let Some(p) = st.pick else { ui.add_space(6.0); ui.label(RichText::new("Pick a preset above.").size(11.5).color(theme::BONE3)); if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); } return };
+    ui.add_space(4.0); ui.label(RichText::new(format!("{}: {}", PRESETS[p].1, PRESETS[p].2)).size(12.0).color(theme::BONE2));
+    let changing = ROWS.iter().filter(|(full, _, _, v)| !v[p].is_empty() && !cur.get(*full).is_some_and(|c| same(c, v[p]))).count();
+    ui.label(RichText::new(if changing == 0 { "Nothing would change: the project already uses this preset.".to_string() } else { format!("{changing} setting{} would change", if changing == 1 { "" } else { "s" }) }).size(11.5).color(if changing == 0 { theme::BONE3 } else { Color32::from_rgb(240, 170, 90) }));
+    egui::ScrollArea::vertical().id_salt("gfx_rows").max_height((ui.available_height() - 150.0).clamp(200.0, 520.0)).show(ui, |ui| {
+        theme::grid("gfx_grid").show(ui, |ui| {
+            for h in ["Setting", "Now", "This preset"] { ui.label(RichText::new(h).size(10.5).color(theme::BONE3)); } ui.end_row();
+            for (full, label, tip, values) in ROWS { if values[p].is_empty() { continue; } let now = cur.get(*full).cloned().unwrap_or_else(|| "default".into()); let diff = !cur.get(*full).is_some_and(|c| same(c, values[p]));
+                ui.label(RichText::new(*label).size(12.0).color(theme::BONE)).on_hover_text(*tip); ui.label(RichText::new(now.trim_matches('"')).monospace().size(11.5).color(theme::BONE3)); ui.label(RichText::new(values[p].trim_matches('"')).monospace().size(11.5).color(if diff { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 })); ui.end_row(); }
+        });
+    });
+    ui.checkbox(&mut st.plugin, "Also let players choose a quality in the game (adds the Graphics plugin, with every preset)");
+    if PRESETS[p].0 == "Low" || PRESETS[p].0 == "Web" || PRESETS[p].0 == "Pixel art" { ui.label(RichText::new("The compatibility renderer has no SDFGI, volumetric fog, SSAO or SSR: those settings are ignored there.").size(11.0).color(theme::BONE3)); }
+    theme::row(ui, |ui| {
+        if ui.add(egui::Button::new(RichText::new(format!("Apply {}", PRESETS[p].0)).strong()).min_size(egui::vec2(0.0, 30.0))).clicked() {
+            st.msg = match apply(proj, p) { Ok(n) => { if st.plugin { let mut sel = std::collections::HashSet::new(); sel.insert("graphics"); let _ = super::hub::install_kits(proj, &sel); } format!("{n} setting(s) written to project.godot. Restart the engine for the renderer to change.") } Err(e) => e };
+        }
+    });
+    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn tmp(n: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-gfx-{n}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
+    #[test] fn every_preset_has_values_and_every_row_a_known_section() { for (_, _, _, v) in ROWS { assert_eq!(v.len(), PRESETS.len()); } for i in 0..PRESETS.len() { assert!(ROWS.iter().filter(|r| !r.3[i].is_empty()).count() >= 5, "{}", PRESETS[i].0); } for (full, ..) in ROWS { assert!(["rendering", "display"].contains(&section_key(full).0), "{full}"); } }
+    #[test] fn presets_step_up_in_cost() {
+        let get = |full: &str, i: usize| ROWS.iter().find(|r| r.0 == full).unwrap().3[i].trim_matches('"').parse::<f64>().unwrap();
+        for k in ["rendering/lights_and_shadows/directional_shadow/size", "rendering/anti_aliasing/quality/msaa_3d", "rendering/environment/ssao/quality"] { assert!(get(k, 0) <= get(k, 1) && get(k, 1) <= get(k, 2) && get(k, 2) <= get(k, 3), "{k}"); }
+        assert!(get("rendering/mesh_lod/lod_change/threshold_pixels", 0) > get("rendering/mesh_lod/lod_change/threshold_pixels", 3));
+    }
+    #[test] fn applying_writes_settings_and_is_detected_afterwards() {
+        let d = tmp("apply"); std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
+        assert!(detect(&d).is_none()); let n = apply(&d, 0).unwrap(); assert!(n > 10, "{n}"); let t = std::fs::read_to_string(d.join("project.godot")).unwrap();
+        assert!(t.contains("msaa_3d=0") && t.contains("renderer/rendering_method=\"gl_compatibility\"") && t.contains("scaling_3d/scale=0.75") && t.contains("window/size/viewport_width=640") && t.contains("config/name=\"X\""), "{t}");
+        assert_eq!(detect(&d).map(|x| PRESETS[x.0].0), Some("Low")); assert_eq!(apply(&d, 0).unwrap(), 0); apply(&d, 3).unwrap(); assert_eq!(detect(&d).map(|x| PRESETS[x.0].0), Some("Ultra"));
+        let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.join("kiln/graphics.json")).unwrap()).unwrap(); assert_eq!(j["presets"]["Low"]["rendering/anti_aliasing/quality/msaa_3d"], "0"); assert_eq!(j["presets"]["Ultra"]["rendering/scaling_3d/scale"], "1.0"); assert!(j["presets"]["Pixel art"]["rendering/2d/snap/snap_2d_transforms_to_pixel"] == "true");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn pixel_art_sets_the_2d_settings_and_leaves_the_3d_ones() {
+        let d = tmp("pixel"); std::fs::write(d.join("project.godot"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=2\n").unwrap(); apply(&d, 6).unwrap(); let t = std::fs::read_to_string(d.join("project.godot")).unwrap();
+        assert!(t.contains("default_texture_filter=0") && t.contains("window/stretch/mode=\"viewport\"") && t.contains("msaa_3d=2"), "{t}"); let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn equal_numbers_in_different_spellings_match() { assert!(same("1.0", "1") && same("\"mobile\"", "mobile") && !same("0.75", "0.8")); }
+}

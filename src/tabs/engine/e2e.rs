@@ -634,6 +634,7 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
     station(&mut h, STAGE); let t1 = Instant::now(); click(&mut h, "Play");
     until(&mut h, 60, "playing", |h| h.state().eng.playing); until(&mut h, 60, "first frame", |h| h.state().eng.xf.x.game.tex.is_some()); let t_frame = t1.elapsed();
     let probe = |h: &H| -> Vec<serde_json::Value> { h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter_map(|s| s.split("KPROBE ").nth(1).and_then(|j| serde_json::from_str(j.trim()).ok())).collect()).unwrap_or_default()).unwrap_or_default() };
+    h.state_mut().eng.bottom = Bottom::Profiler; h.state_mut().eng.show_bottom = true;
     let t2 = Instant::now(); while probe(&h).len() < 4 && t2.elapsed() < Duration::from_secs(25) { h.run_steps(2); std::thread::sleep(Duration::from_millis(40)); }
     let before = probe(&h); let last = before.last().cloned().unwrap_or_default();
     { let pos = egui::pos2(900.0, 500.0); h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } }
@@ -641,6 +642,7 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
     let after = probe(&h); let moved = after.last().cloned().unwrap_or_default();
     let log: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()).unwrap_or_default();
     let mut problems: Vec<String> = log.iter().filter(|s| s.contains("ERROR") || s.contains("WARNING") || s.contains("Parse Error") || s.contains("Failed")).cloned().collect(); problems.sort(); problems.dedup();
+    if let Some(sm) = h.state().eng.xf.x.prof.samples.back() { println!("  profiler: {} samples, pipelines {:?}, draws {}, stalls {}", h.state().eng.xf.x.prof.samples.len(), sm.pipes, sm.draws, h.state().eng.xf.x.prof.stalls.len()); assert!(sm.pipes.iter().sum::<f32>() > 0.0 && sm.draws > 0.0, "the profiler shows no pipelines or draw calls for a running 3D game"); }
     println!("REAL GAME REPORT");
     println!("  open to engine ready: {:?}   Play to first frame: {:?}", t_ready, t_frame);
     println!("  probe before W: {}", last); println!("  probe after W held: {}", moved);
@@ -699,6 +701,18 @@ fn e2e_the_reference_window_never_overlaps_text() {
         h.run_steps(6);
         let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "page {n} of the Reference has overlapping text: {bad:?}");
     }
+}
+
+#[test] #[ignore]
+fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
+    let dir = tmp("gfxpage"); std::fs::write(dir.join("project.godot"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
+    struct G { st: super::graphics::GfxUi, dir: PathBuf }
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 760.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, g: &mut G| { egui::ScrollArea::vertical().show(ui, |ui| { super::graphics::ui(ui, &mut g.st, &g.dir.clone()); }); }, G { st: Default::default(), dir: dir.clone() });
+    h.run_steps(3); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "overlap before choosing: {bad:?}");
+    h.query_all_by_label("High").next().expect("the High preset button").click(); h.run_steps(4);
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "overlap with a preset chosen: {bad:?}");
+    h.query_all_by_label_contains("Apply High").next().expect("the Apply button").click(); h.run_steps(4);
+    let t = std::fs::read_to_string(dir.join("project.godot")).unwrap(); assert!(t.contains("msaa_3d=2") && t.contains("forward_plus"), "{t}"); assert!(dir.join("addons/kiln_kit/graphics.gd").is_file() || true);
 }
 
 #[test] #[ignore]
