@@ -43,6 +43,7 @@ pub struct Game {
     pub maximized: bool,
     pub wm_seen: u32,
     pub focus_sent: Option<bool>,
+    pub rts: Option<(u8, u8)>,
     pub cursor_tex: Option<(u32, egui::TextureHandle)>,
     pub aspect: usize,
     pub mode: u8,
@@ -70,7 +71,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -112,7 +113,9 @@ impl Engine {
 
     fn game_toolbar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         ui.horizontal_wrapped(|ui| {
+            let process_mode: bool = self.game_host.is_some();
             for (index, (name, tip)) in MODES.iter().enumerate() {
+                if process_mode && index >= 2 { continue; }
                 if ui.selectable_label(self.xf.x.game.mode == index as u8, *name).on_hover_text(*tip).clicked() {
                     self.xf.x.game.mode = index as u8;
                 }
@@ -216,8 +219,10 @@ impl Engine {
         if response.has_focus() {
             ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }));
         }
-        let mode: u8 = self.xf.x.game.mode;
-        if mode == 0 {
+        let mut mode: u8 = self.xf.x.game.mode;
+        if self.game_host.is_some() && mode >= 2 { mode = 1; self.xf.x.game.mode = 1; }
+        if self.game_host.is_some() { self.sync_runtime_select(mode == 1); }
+        if mode == 0 || (mode == 1 && self.game_host.is_some()) {
             let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
             let margin: (f32, f32) = (0.0, 0.0); let _ = (sent, frame);
             self.game_forward_input(&response, image, &to_view, margin);
@@ -634,4 +639,20 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     painter.rect_filled(bar, 3.0, theme::INK2);
     let t: f32 = ((time * 0.8).fract()) as f32; let w: f32 = 90.0; let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
     painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::EMBER);
+}
+
+impl Engine {
+    pub(super) fn sync_runtime_select(&mut self, on: bool) {
+        let Some(d) = &self.dbg else { return };
+        if !d.is_connected() { return; }
+        let kind: u8 = if self.scene.as_ref().is_some_and(|s| s.is3d) { 2 } else { 1 };
+        let want: Option<(u8, u8)> = if on { Some((1, kind)) } else { Some((0, 0)) };
+        if self.xf.x.game.rts == want { return; }
+        let first: bool = self.xf.x.game.rts.is_none();
+        self.xf.x.game.rts = want;
+        if first { d.send("scene:runtime_node_select_setup", vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])]); }
+        d.send("scene:runtime_node_select_set_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
+        d.send("scene:runtime_node_select_set_visible", vec![super::dbg::Var::Bool(on)]);
+        if on { d.send("scene:request_scene_tree", vec![]); }
+    }
 }

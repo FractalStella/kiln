@@ -161,6 +161,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 
 ## Game in its own process (2026-11-24)
-- [x] 2026-11-25 Remote scene tree, property inspector and live property edits of the running game work in process mode through Godot's own debugger (the game always connects; the editor engine no longer takes the connection). Test e2e_running_game_tree_and_properties_can_be_inspected_and_edited. Not in process mode: click-to-pick and drag-move parts inside the Game view.
+- [x] 2026-11-25 Remote scene tree, property inspector and live property edits of the running game work in process mode through Godot's own debugger (the game always connects; the editor engine no longer takes the connection). Test e2e_running_game_tree_and_properties_can_be_inspected_and_edited. Select mode in the Game view uses Godot's own runtime node selection (click a part, see it outlined, its path and properties appear; test e2e_select_mode_picks_a_part_in_the_running_game). Move/Rotate/Scale inside the Game view are only in the in-process fallback (hidden in process mode).
 - [x] 2026-11-25 Hot reload of scripts in a running game works in process mode (host command `greload`, test e2e_running_game_picks_up_a_saved_script_without_restarting). Scenes and assets still need Play again.
 - [ ] Scene view lag on real low-end hardware only simulated (adaptive resolution while flying, view quality setting); needs a hand test.

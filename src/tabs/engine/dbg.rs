@@ -57,6 +57,7 @@ pub fn encode(v: &Var, out: &mut Vec<u8>) {
         Var::Float(f) => { out.extend_from_slice(&(3u32 | 1 << 16).to_le_bytes()); out.extend_from_slice(&f.to_le_bytes()); }
         Var::Str(s) => { out.extend_from_slice(&4u32.to_le_bytes()); out.extend_from_slice(&(s.len() as u32).to_le_bytes()); out.extend_from_slice(s.as_bytes()); pad(out); }
         Var::Arr(a) => { out.extend_from_slice(&28u32.to_le_bytes()); out.extend_from_slice(&(a.len() as u32).to_le_bytes()); for x in a { encode(x, out); } }
+        Var::Dict(d) => { out.extend_from_slice(&27u32.to_le_bytes()); out.extend_from_slice(&(d.len() as u32).to_le_bytes()); for (k, v) in d { encode(k, out); encode(v, out); } }
         Var::Nums(t, v) if matches!(*t, 5 | 9 | 20) => { out.extend_from_slice(&t.to_le_bytes()); for x in v { out.extend_from_slice(&(*x as f32).to_le_bytes()); } }
         _ => out.extend_from_slice(&0u32.to_le_bytes()),
     }

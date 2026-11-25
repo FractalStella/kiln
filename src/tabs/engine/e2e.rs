@@ -964,3 +964,20 @@ fn e2e_running_game_tree_and_properties_can_be_inspected_and_edited() {
     h.state_mut().eng.call("play_set", json!(["Main", "position", "Vector2(50, 60)"]), Rk::Quiet);
     until(&mut h, 30, "the game moved", |h| log_count(h, "POS 50") > 0);
 }
+
+#[test] #[ignore]
+fn e2e_select_mode_picks_a_part_in_the_running_game() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "PickLive");
+    std::fs::write(proj.join("tex.png"), crate::project::png(64, 64, &[240u8, 60, 60, 255].repeat(64 * 64), image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://tex.png\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Ball\" type=\"Sprite2D\" parent=\".\"]\nposition = Vector2(200, 150)\ntexture = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    h.state_mut().eng.bottom = Bottom::Debug; h.state_mut().eng.show_bottom = true;
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| !k.is_empty()));
+    click(&mut h, "Select"); wait_frames(&mut h, 2);
+    for _ in 0..3 { let sent = h.state().eng.game_host.as_ref().map(|g| g.is_game).unwrap_or(false); assert!(sent); }
+    let (w, hh) = { let f = h.state().eng.xf.x.game.frame; (f.0 as f32, f.1 as f32) }; let (sx, sy) = (w * 200.0 / 1152.0, hh * 150.0 / 648.0);
+    for _ in 0..4 { if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(sx, sy, 1, 1, true, 0.0); g.mouse(sx, sy, 0, 1, false, 0.0); } wait_frames(&mut h, 1); if h.state().eng.remote_sel.ends_with("Ball") { break; } }
+    assert!(h.state().eng.remote_sel.ends_with("Ball"), "selected: {:?} frame {:?}", h.state().eng.remote_sel, h.state().eng.xf.x.game.frame);
+}

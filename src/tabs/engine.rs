@@ -161,6 +161,9 @@ impl Engine {
         }
         walk(&root, 0, &mut self.files, &self.collapsed);
     }
+    fn remote_props_of(props: &[dbg::Var]) -> Vec<(String, String)> {
+        props.iter().filter_map(|p| { let dbg::Var::Arr(f) = p else { return None }; let name = f.first()?.text(); let usage = f.get(4).map_or(0, |x| x.int()); if name.is_empty() || usage & (64 | 128 | 256) != 0 || usage & (4 | 4096) == 0 { return None; } let value = f.get(5).map(|x| match x { dbg::Var::Str(s) | dbg::Var::Path(s) => s.clone(), o => o.show() }).unwrap_or_default(); Some((name, value)) }).collect()
+    }
     fn remote_call(&mut self, m: &str, args: &Value) -> bool {
         if self.game_host.is_none() { return false; }
         let Some(d) = &self.dbg else { return true };
@@ -251,7 +254,7 @@ impl Engine {
         let _ = wants_debugger; let port: Option<u16> = self.dbg.as_ref().map(|d| d.port);
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
-            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
+            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
             Err(e) => { notify(Level::Error, e); self.playing = false; }
         }
     }
@@ -326,9 +329,17 @@ impl Engine {
                 let mut ids: std::collections::HashMap<String, u64> = std::collections::HashMap::new(); let mut at: usize = 0;
                 if !m.data.is_empty() { self.remote = build(&m.data, &mut at, "", &mut ids); self.remote_ids = ids; if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE TREE {}", self.remote); } }
             }
+            "remote_objects_selected" => {
+                if let Some(dbg::Var::Arr(obj)) = m.data.first() {
+                    let id: u64 = obj.first().map_or(0, |x| x.int()) as u64;
+                    if let Some(path) = self.remote_ids.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone()) { self.remote_sel = path; }
+                    if let Some(dbg::Var::Arr(props)) = obj.get(2) { self.remote_props = Self::remote_props_of(props); }
+                    if self.remote_sel.is_empty() || !self.remote_ids.contains_key(&self.remote_sel) { if let Some(d) = &self.dbg { d.send("scene:request_scene_tree", vec![]); } }
+                }
+            }
             "scene:inspect_objects" => {
                 if let Some(dbg::Var::Arr(obj)) = m.data.first() { if let Some(dbg::Var::Arr(props)) = obj.get(2) {
-                    self.remote_props = props.iter().filter_map(|p| { let dbg::Var::Arr(f) = p else { return None }; let name = f.first()?.text(); let usage = f.get(4).map_or(0, |x| x.int()); if name.is_empty() || usage & (64 | 128 | 256) != 0 || usage & (4 | 4096) == 0 { return None; } let value = f.get(5).map(|x| match x { dbg::Var::Str(s) | dbg::Var::Path(s) => s.clone(), o => o.show() }).unwrap_or_default(); Some((name, value)) }).collect();
+                    self.remote_props = Self::remote_props_of(props);
                 } }
             }
             "debug_exit" => { self.paused = None; self.exec = None; }
