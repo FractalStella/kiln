@@ -179,7 +179,9 @@ func _exec(cmds: Array) -> int:
 						if v != "":
 							opts["voice"] = v
 					var body := str(c.get("text", ""))
-					await ui.say(who, i18n.t(body) if i18n != null else body, opts)
+					var shown: String = i18n.t(body) if i18n != null else body
+					var templates := get_node_or_null("/root/KilnText")
+					await ui.say(who, templates.render(shown) if templates != null else shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])
 				var labels := []
@@ -188,7 +190,9 @@ func _exec(cmds: Array) -> int:
 					if check(o.get("cond")):
 						var ot := str(o.get("text", ""))
 						var i18n2 := get_node_or_null("/root/KilnI18n")
-						labels.append(i18n2.t(ot) if i18n2 != null else ot)
+						var label: String = i18n2.t(ot) if i18n2 != null else ot
+						var templates2 := get_node_or_null("/root/KilnText")
+						labels.append(templates2.render(label) if templates2 != null else label)
 						shown.append(o)
 				var pick := 0
 				if ui != null:

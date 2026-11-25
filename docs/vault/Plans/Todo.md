@@ -43,3 +43,4 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] G5 Windowless screenshots of the start screen, dialog, first run and Home: `KILN_SHOTS=dir cargo test --release --lib start_and_home_screenshots -- --ignored` (src/tabs/engine/shots.rs)
 - [x] G6 Genre study of ten popular adult games against Kiln: Plans/GenreStudy.md, 18 gaps added to Gaps.md
 - [x] G3 Rule: run tests once at the end, not per feature (saved to memory)
+- [x] G7 Text engine kit (genre study gap G8): KilnText, registered as a kit, events use it, 20 engine checks pass

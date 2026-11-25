@@ -26,3 +26,4 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - Server: `kiln-rs --serve [--port --data --host]` (src/server/mod.rs): SQLite users/sessions/saves, argon2id, in-memory rooms, 4 MB body cap, 64 slots.
 - Hub tabs Gacha/Online/Text live in src/tabs/engine/studio.rs; Fire ships via `ship()` in hub.rs (zip, patch_from, steam_app, itch, notes → CHANGELOG.txt, per_language, kiln/builds.json).
 - Tests: tools/kit_test.sh runs the kit fixture (53 checks) and the online test against a real server binary.
+- **KilnText** (text.gd, kit `text`): text templates for dialogue and choices: variables, pronouns and agreeing verbs, nested if/elif/else, plurals, random picks, `lint`. Events fill them in after KilnI18n translates the line. Tested in tests/kit_fixture (20 checks).
