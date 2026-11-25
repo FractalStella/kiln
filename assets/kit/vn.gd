@@ -24,6 +24,10 @@ var _pending_voice := ""
 var _rollback_req := false
 var _snaps: Array = []
 var _test_once := true
+var speaker := ""
+var lip_sync := true
+var _lip_level := 0.0
+var _lip_step := 0
 
 
 func _ready() -> void:
@@ -48,6 +52,38 @@ func _ready() -> void:
 
 func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
+
+
+func _process(delta: float) -> void:
+	if not lip_sync or speaker == "" or not chars.has(speaker) or _voice == null:
+		return
+	var wanted := 0.0
+	if _voice.playing:
+		var index := AudioServer.get_bus_index(_voice.bus)
+		wanted = KilnLipSync.level_from_db(AudioServer.get_bus_peak_volume_left_db(index, 0)) if index >= 0 else 1.0
+	_set_mouth(wanted, delta)
+
+
+func _set_mouth(wanted: float, delta: float) -> void:
+	_lip_level = move_toward(_lip_level, wanted, (18.0 if wanted > _lip_level else 10.0) * delta)
+	var step := KilnLipSync.quantize(_lip_level, 3)
+	if step == _lip_step:
+		return
+	_lip_step = step
+	var hub := _hub()
+	var node: TextureRect = _nodes.get(speaker)
+	if hub == null or node == null or not is_instance_valid(node):
+		return
+	var face := str(chars[speaker].get("face", "default"))
+	var tex: Texture2D = null
+	if step == 1:
+		tex = hub.portrait(speaker, face + "_half")
+	elif step == 2:
+		tex = hub.portrait(speaker, face + "_open")
+	if tex == null:
+		tex = hub.portrait(speaker, face)
+	if tex != null:
+		node.texture = tex
 
 
 func _events() -> Node:

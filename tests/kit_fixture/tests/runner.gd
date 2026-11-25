@@ -746,4 +746,151 @@ func _ready() -> void:
 	for f in ["winter.zip", "base_needs.zip", "broken.zip"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods/" + f))
 	S.set_setting("mods_disabled", [])
+	# --- secondary motion
+	var spring: Array = KilnJiggle.step(Vector3.ZERO, Vector3.ZERO, Vector3(10, 0, 0), 50.0, 5.0, 0.02)
+	ok("a push moves the spring", spring[0].x > 0.0 and spring[1].x > 0.0)
+	var settle_state := [Vector3(5, 0, 0), Vector3.ZERO]
+	for i in 600:
+		settle_state = KilnJiggle.step(settle_state[0], settle_state[1], Vector3.ZERO, 80.0, 8.0, 0.016)
+	ok("it settles back to rest", settle_state[0].length() < 0.01)
+	ok("presets can be overridden", KilnJiggle.settings("tail", {"drag": 0.9})["drag"] == 0.9 and KilnJiggle.settings("nope")["wobble"] == KilnJiggle.PRESETS["hair"]["wobble"])
+	var holder := Node2D.new()
+	var part := Node2D.new()
+	part.position = Vector2(10, 20)
+	holder.add_child(part)
+	add_child(holder)
+	var jig := KilnJiggle.new()
+	jig.preset = "ear"
+	part.add_child(jig)
+	await get_tree().process_frame
+	jig.push(Vector3(300, 0, 0), 0.016)
+	jig.push(Vector3(300, 0, 0), 0.016)
+	ok("a push moves the wobbling part", part.position.x > 10.0 and part.position.y == 20.0)
+	for i in 400:
+		jig.push(Vector3.ZERO, 0.016)
+	ok("and it returns to where it was", jig.is_settled() and absf(part.position.x - 10.0) < 0.05)
+	jig.impulse(Vector3(0, 1, 0), 2.0)
+	jig.push(Vector3.ZERO, 0.016)
+	ok("impulse kicks the part", part.position.y != 20.0)
+	jig.limit = 3.0
+	jig.push(Vector3(100000, 0, 0), 0.5)
+	ok("the wobble is kept inside its limit", jig.offset.length() <= 3.001)
+	holder.queue_free()
+	ok("spring bones are available in this engine", KilnJiggle.available())
+	var skeleton := Skeleton3D.new()
+	for bone_name in ["Root", "Hair1", "Hair2", "Hair3"]:
+		skeleton.add_bone(bone_name)
+	skeleton.set_bone_parent(1, 0)
+	skeleton.set_bone_parent(2, 1)
+	skeleton.set_bone_parent(3, 2)
+	add_child(skeleton)
+	var springs = KilnJiggle.chain(skeleton, "Hair1", "Hair3", "hair", {"stiffness": 0.5})
+	ok("a chain adds a spring simulator", springs != null and springs.get_setting_count() == 1 and springs.get_root_bone_name(0) == "Hair1" and springs.get_end_bone_name(0) == "Hair3")
+	ok("settings come from the preset and the overrides", is_equal_approx(springs.get_stiffness(0), 0.5) and is_equal_approx(springs.get_gravity(0), 0.6))
+	var second = KilnJiggle.chain(skeleton, "Hair1", "Hair2", "tail")
+	ok("more chains share one simulator", second == springs and springs.get_setting_count() == 2)
+	ok("wrong bone names are refused", KilnJiggle.chain(skeleton, "Nope", "Hair2") == null)
+	ok("apply builds a list of chains", KilnJiggle.apply(skeleton, [{"root": "Hair1", "end": "Hair3", "preset": "cloth"}, {"root": "x", "end": "y"}]) == 1)
+	skeleton.queue_free()
+	# --- lip sync
+	ok("loudness maps to 0..1", KilnLipSync.level_from_db(-80.0) == 0.0 and KilnLipSync.level_from_db(0.0) == 1.0 and absf(KilnLipSync.level_from_db(-29.0) - 0.5) < 0.01)
+	ok("levels become mouth steps", KilnLipSync.quantize(0.0) == 0 and KilnLipSync.quantize(0.3) == 1 and KilnLipSync.quantize(0.9) == 2 and KilnLipSync.quantize(1.0, 5) == 4)
+	var timeline: Array = KilnLipSync.text_timeline("Ha, hi!", 10.0)
+	ok("text makes a mouth timeline", timeline.size() == 8 and timeline[1]["level"] == 1.0 and timeline[0]["level"] == 0.45 and timeline[-1]["level"] == 0.0 and timeline[-1]["t"] > timeline[1]["t"])
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 8000
+	var pcm := PackedByteArray()
+	for i in 8000:
+		var value := int(sin(float(i) * 0.4) * 20000.0) if i < 4000 else 0
+		pcm.append(value & 255)
+		pcm.append((value >> 8) & 255)
+	wav.data = pcm
+	var envelope := KilnLipSync.envelope_from_wav(wav, 10.0)
+	ok("a wav gives a loudness envelope", envelope.size() == 10 and envelope[1] > 0.8 and envelope[8] < 0.05)
+	var rect := TextureRect.new()
+	add_child(rect)
+	var mouth := KilnLipSync.new()
+	var closed := PlaceholderTexture2D.new()
+	var half := PlaceholderTexture2D.new()
+	var wide := PlaceholderTexture2D.new()
+	mouth.target = rect
+	mouth.textures = [closed, half, wide]
+	add_child(mouth)
+	var seen_steps: Array = []
+	mouth.level_changed.connect(func(l: float, st: int) -> void: seen_steps.append(st))
+	for i in 20:
+		mouth.feed(1.0, 0.05)
+	ok("the mouth opens and swaps the picture", mouth.step_now == 2 and rect.texture == wide and seen_steps.has(2))
+	for i in 40:
+		mouth.feed(0.0, 0.05)
+	ok("and closes again", mouth.step_now == 0 and rect.texture == closed and seen_steps[-1] == 0)
+	var face := MeshInstance3D.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0)])
+	var shape_arrays := []
+	shape_arrays.resize(Mesh.ARRAY_MAX)
+	shape_arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 2, 0)])
+	var shaped := ArrayMesh.new()
+	shaped.add_blend_shape("aa")
+	shaped.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [shape_arrays])
+	face.mesh = shaped
+	add_child(face)
+	var talker := KilnLipSync.new()
+	talker.target = face
+	talker.blend_shape = "aa"
+	add_child(talker)
+	for i in 20:
+		talker.feed(0.8, 0.05)
+	ok("a blend shape follows the level", absf(face.get_blend_shape_value(0) - 0.8) < 0.01)
+	talker.start_text("aaa", 10.0)
+	ok("text can drive the mouth when there is no voice", talker._timeline_on and talker._source_level(0.0) == 1.0)
+	talker.stop_text()
+	ok("and stops", not talker._timeline_on)
+	var VNN = get_node("/root/KilnVN")
+	ok("the visual novel kit knows who speaks", VNN.has_method("_set_mouth") and VNN.lip_sync)
+	rect.queue_free()
+	mouth.queue_free()
+	face.queue_free()
+	talker.queue_free()
+	# --- cutscene
+	var CT = get_node("/root/KilnCutscene")
+	S.reset_data()
+	CT.test_mode = true
+	var mark := Node2D.new()
+	mark.set_script(load("res://tests/probe.gd"))
+	mark.name = "CutProbe"
+	get_tree().root.add_child(mark)
+	S.set_var("name", "Sam")
+	ok("a cutscene loads and reports its length", CT.load_file("intro") and CT.length() == 6.0 and not CT.load_file("nope"))
+	ok("keys interpolate", CT.value_at([{"t": 0, "value": 0.0}, {"t": 2, "value": 10.0}], 1.0, 0.0, "linear") == 5.0 and CT.value_at([{"t": 1, "value": 3.0}], 0.0, 0.0, "linear") == 3.0 and CT.value_at([{"t": 0, "value": 0.0}, {"t": 2, "value": 10.0}], 5.0, 0.0, "linear") == 10.0)
+	ok("easing bends the curve", CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "in") == 2.5 and CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "step") == 0.0)
+	ok("start applies the first frame and its events", CT.start("intro") and S.get_var("cut_started") == 1 and mark.position == Vector2.ZERO)
+	CT.step(2.0)
+	ok("stepping moves the property track", mark.position.is_equal_approx(Vector2(20, 10)) and CT.subtitle == "Mira: Hello Sam.")
+	ok("call keys fire once at their time", mark.poked == 7)
+	CT.step(0.5)
+	ok("one-shot keys do not fire twice", mark.poked == 7)
+	var ends: Array = []
+	CT.finished.connect(func(i: String, sk: bool) -> void: ends.append([i, sk]))
+	CT.step(10.0)
+	ok("reaching the end finishes it and fires the last events", not CT.playing and ends == [["intro", false]] and S.get_var("cut_end") == 1 and mark.position.is_equal_approx(Vector2(40, 20)))
+	S.reset_data()
+	CT.start("intro")
+	CT.step(0.5)
+	CT.skip()
+	ok("skipping jumps to the end state and still fires events", not CT.playing and ends[-1] == ["intro", true] and S.get_var("cut_end") == 1 and mark.poked == 14 and mark.position.is_equal_approx(Vector2(40, 20)))
+	ok("cannot start one while another plays", CT.start("intro") and not CT.start("intro"))
+	CT.skip()
+	CT.seek(2.0)
+	ok("seek sets the property tracks at that time", mark.position.is_equal_approx(Vector2(20, 10)))
+	S.reset_data()
+	(func() -> void: await E.run([{"c": "cutscene", "id": "intro"}, {"c": "set_var", "name": "after_cut", "value": 1}], "cs")).call()
+	await get_tree().process_frame
+	ok("the event command waits for the cutscene", CT.playing and S.get_var("after_cut", 0) == 0)
+	CT.step(20.0)
+	await get_tree().process_frame
+	ok("and carries on after it", S.get_var("after_cut") == 1)
+	mark.queue_free()
 	print("KITTEST DONE fails=", fails)

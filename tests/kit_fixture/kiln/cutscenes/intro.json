@@ -1,0 +1,10 @@
+{
+ "length": 6.0,
+ "tracks": [
+  {"type": "property", "node": "/root/CutProbe", "prop": "position", "ease": "linear", "keys": [{"t": 0, "value": [0, 0]}, {"t": 4, "value": [40, 20]}]},
+  {"type": "property", "node": "/root/CutProbe", "prop": "rotation", "keys": [{"t": 1, "value": 0.0}, {"t": 3, "value": 2.0, "ease": "out"}]},
+  {"type": "line", "keys": [{"t": 1.0, "who": "mira", "text": "Hello {name}.", "hold": 2.0}]},
+  {"type": "event", "keys": [{"t": 0.0, "commands": [{"c": "set_var", "name": "cut_started", "value": 1}]}, {"t": 5.0, "commands": [{"c": "set_var", "name": "cut_end", "value": 1}]}]},
+  {"type": "call", "node": "/root/CutProbe", "keys": [{"t": 2.0, "method": "poke", "args": [7]}]}
+ ]
+}

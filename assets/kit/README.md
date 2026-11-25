@@ -75,3 +75,17 @@ Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside
 
 ## Story variables are shared
 A Story (.kdlg) dialogue played by the `dialogue` event command reads the KilnSave variables that have the same name as its own variables at the start, and writes every change back, so the same `gold` or `mood` works in events, conditions and Story. Add `"share_vars": false` to the command to keep a dialogue's variables to itself.
+
+## KilnJiggle (secondary motion)
+- Add a `KilnJiggle` node as a child of a Node2D or Node3D part (hair tuft, ear, tail, charm). When whatever it hangs from moves, the part lags, overshoots and settles. `preset` is `hair`, `tail`, `ear`, `chest`, `skirt`, `cloth` or `jelly`; `wobble`, `damping`, `strength`, `limit` and `squash` (2D stretch) override it. `impulse(direction, amount)` kicks it, `push(drive, delta)` drives it yourself, `is_settled()` says it has stopped.
+- `KilnJiggle.chain(skeleton, "Hair1", "Hair4", "hair", {"stiffness": 0.5})` sets up Godot's own spring bones on a skeleton (one simulator, one chain per call); `KilnJiggle.apply(skeleton, [{"root", "end", "preset", ...}])` does a list. `KilnJiggle.available()` is false on an engine without spring bones.
+
+## KilnLipSync (mouths that follow the voice)
+- A `KilnLipSync` node moves a `TextureRect`, `Sprite2D` or `Sprite3D` through `textures` (closed, half, open) or a `MeshInstance3D` blend shape named by `blend_shape`, following the loudness of the voice bus (or `player`). `start_text("line")` drives it from the written text when there is no voice. `feed(level)` drives it from your own source.
+- Helpers: `KilnLipSync.level_from_db`, `quantize`, `text_timeline`, `envelope_from_wav(stream, fps)`.
+- The visual novel kit uses it by itself: while a character's voice plays, their sprite switches to the cast portraits `<face>_half` and `<face>_open` when those exist (`KilnVN.lip_sync = false` turns it off).
+
+## KilnCutscene (timeline)
+`res://kiln/cutscenes/<id>.json` has `length`, `skippable` and `tracks`: `property` (camera and anything else, with keys, ease and values as numbers, [x, y], [x, y, z], [r, g, b, a] or "#rrggbb"), `animation` (AnimationPlayer name and blend), `line` (subtitle with `who`, `text`, `voice`, `hold`; text goes through KilnI18n and KilnText), `audio`, `event` (event commands) and `call` (a method). Node paths are relative to the current scene.
+- `await KilnCutscene.play("intro")` returns true when it was skipped. Escape skips to the end state: properties jump to their last value and the event, call and animation keys that had not fired still do.
+- `seek(t)` and `step(dt)` with `test_mode = true` let a test drive it. Event command: `{"c": "cutscene", "id": "intro"}`.

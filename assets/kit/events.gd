@@ -175,6 +175,7 @@ func _exec(cmds: Array) -> int:
 					var i18n := get_node_or_null("/root/KilnI18n")
 					var vn := _vn()
 					if vn != null:
+						vn.speaker = str(c.get("who", ""))
 						var v: String = vn.consume_voice()
 						if v != "":
 							opts["voice"] = v
@@ -280,6 +281,10 @@ func _exec(cmds: Array) -> int:
 				var battle_node := get_node_or_null("/root/KilnBattle")
 				if battle_node != null:
 					await battle_node.run_command(c)
+			"cutscene":
+				var cut_node := get_node_or_null("/root/KilnCutscene")
+				if cut_node != null:
+					await cut_node.run_command(c)
 			"quest":
 				var quest_node := get_node_or_null("/root/KilnQuests")
 				if quest_node != null:
