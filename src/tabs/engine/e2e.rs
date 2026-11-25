@@ -811,7 +811,10 @@ fn e2e_game_pixels_dump_for_comparison() {
     station(&mut h, PLAY); wait_frames(&mut h, 2);
     let t1 = Instant::now(); click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing); println!("PLAYING FLAG in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some()); println!("GAME HOST in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some()); println!("FIRST GAME FRAME in {:.1}s", t1.elapsed().as_secs_f32());
     if std::env::var("KILN_PIXEL_MOUSE").is_ok() { for i in 0..60 { if let Some(g) = h.state_mut().eng.game_host.as_mut() { g.mouse(100.0 + i as f32 * 3.0, 80.0 + i as f32, 0, 0, false, 0.0); } h.run_steps(1); std::thread::sleep(Duration::from_millis(20)); } }
-    let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); }
+    let cpu = || -> f64 { std::fs::read_to_string("/proc/self/stat").ok().and_then(|t| { let f: Vec<&str> = t.rsplit(')').next()?.split_whitespace().collect(); Some((f.get(11)?.parse::<f64>().ok()? + f.get(12)?.parse::<f64>().ok()?) / 100.0) }).unwrap_or(0.0) };
+    let (cpu0, t0) = (cpu(), Instant::now()); let mut idle_steps = 0u32;
+    let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); idle_steps += 1; std::thread::sleep(Duration::from_millis(8)); }
+    println!("KILN CPU {:.0}% over {:.1}s, {} frames", (cpu() - cpu0) / t0.elapsed().as_secs_f64() * 100.0, t0.elapsed().as_secs_f32(), idle_steps);
     let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("MOUSEPOS") || s.contains("FRAMES") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); println!("KILN RSS {}", std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).map(String::from)).unwrap_or_default()); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
 }
 
@@ -863,7 +866,7 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
         if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
         h.state_mut().eng.open_scene(s.clone());
         let ok = wait_for(&mut h, 20, |h| h.state().eng.scene.as_ref().is_some_and(|sc| sc.path == *s));
-        times.push((t_open.elapsed().as_secs_f32(), s.clone())); wait_frames(&mut h, 1);
+        times.push((t_open.elapsed().as_secs_f32(), s.clone())); let pic = wait_for(&mut h, 6, |h| h.state().eng.xf.x.view_frame_for == *s); if !pic { bad.push(format!("{s}: no picture in the scene view")); } wait_frames(&mut h, 1);
         let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("Parse Error") || m.contains("Failed")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         if !ok || !errs.is_empty() { bad.push(format!("{s}: opened={ok} {:?}", errs.iter().take(3).collect::<Vec<_>>())); }
     }
@@ -1118,4 +1121,20 @@ fn e2e_a_real_project_survives_random_keys_and_mouse() {
     let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
     println!("RANDOMINPUT alive={alive} errors={} {:?}", errs.len(), errs.iter().take(3).collect::<Vec<_>>());
     assert!(alive || !h.state().eng.playing, "game died");
+}
+
+#[test] #[ignore]
+fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "KeepExports");
+    std::fs::write(proj.join("lab.gd"), "extends Node2D\n@export var items: Array[Node2D]\n@export var viewer: Node2D\n@export var speed: float = 3.0\n@export var title: String = \"x\"\n").unwrap();
+    let scene = "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://lab.gd\" id=\"5_lab\"]\n\n[node name=\"LabScene\" type=\"Node2D\" node_paths=PackedStringArray(\"items\", \"viewer\")]\nscript = ExtResource(\"5_lab\")\nitems = [NodePath(\"A\"), NodePath(\"B\")]\nviewer = NodePath(\"B\")\nspeed = 9.5\ntitle = \"hello\"\n\n[node name=\"A\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"B\" type=\"Node2D\" parent=\".\"]\n";
+    std::fs::write(proj.join("scenes/lab.tscn"), scene).unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    h.state_mut().eng.open_scene("res://scenes/lab.tscn".into()); until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("lab.tscn")));
+    wait_frames(&mut h, 2); println!("KEEPTREE {} LOG {:?}", h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default(), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(5).cloned().collect::<Vec<_>>()).unwrap_or_default()));
+    h.state_mut().eng.sel = "A".into(); h.state_mut().eng.run(Act::SetProp("position".into(), "Vector2(5, 7)".into())); wait_frames(&mut h, 1);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false)); wait_frames(&mut h, 2);
+    let after = std::fs::read_to_string(proj.join("scenes/lab.tscn")).unwrap();
+    for needle in ["items = [NodePath(\"A\"), NodePath(\"B\")]", "viewer = NodePath(\"B\")", "speed = 9.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
 }

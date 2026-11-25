@@ -1,0 +1,13 @@
+diff --git a/core/object/object.cpp b/core/object/object.cpp
+index d624ba6..522993b 100644
+--- a/core/object/object.cpp
++++ b/core/object/object.cpp
+@@ -984,7 +984,7 @@ void Object::set_script(const Variant &p_script) {
+ 		if (s->can_instantiate()) {
+ 			OBJ_DEBUG_LOCK
+ 			script_instance = s->instance_create(this);
+-		} else if (Engine::get_singleton()->is_editor_hint()) {
++		} else if (Engine::get_singleton()->is_editor_hint() || !ScriptServer::is_scripting_enabled()) {
+ 			OBJ_DEBUG_LOCK
+ 			script_instance = s->placeholder_instance_create(this);
+ 		}
