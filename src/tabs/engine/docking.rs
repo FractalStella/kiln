@@ -265,7 +265,7 @@ impl Engine {
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
                     Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 220.0, 760.0),
-                    Side::Bottom => ((ui.max_rect().height() * 0.22).clamp(160.0, 260.0), 120.0, 640.0),
+                    Side::Bottom => ((ui.max_rect().height() * 0.30).clamp(230.0, 330.0), 120.0, 640.0),
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };

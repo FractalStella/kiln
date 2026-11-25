@@ -709,7 +709,7 @@ fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
     h.event(egui::Event::PointerMoved(start - egui::vec2(0.0, 120.0))); h.run_steps(3);
     h.event(egui::Event::PointerButton { pos: start - egui::vec2(0.0, 120.0), button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }); h.run_steps(3);
     let after = h.state().eng.xf.x.layout.sizes[2];
-    assert!(after > 230.0 && after > before, "dragging the top edge up did not make the bottom dock taller: {before} -> {after}");
+    assert!(after > 300.0 && after > before, "dragging the top edge up did not make the bottom dock taller: {before} -> {after}");
 }
 
 #[test] #[ignore]
