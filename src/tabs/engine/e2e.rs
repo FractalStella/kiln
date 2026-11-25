@@ -1005,4 +1005,6 @@ fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
     until(&mut h, 40, "stopped at the breakpoint", |h| h.state().eng.paused.as_ref().is_some_and(|p| !p.frames.is_empty() && !p.vars.is_empty()));
     let vars: Vec<(String, String)> = h.state().eng.paused.as_ref().unwrap().vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect();
     assert!(vars.iter().any(|(n, v)| (n == "f" || n.ends_with("/f")) && v == "12"), "stopped at the wrong moment: {vars:?}");
+    h.state().eng.dbg.as_ref().unwrap().send("evaluate", vec![dbg::Var::Str("f * 2".into()), dbg::Var::Int(0)]);
+    until(&mut h, 20, "evaluation", |h| h.state().eng.xf.x.eval_out == "= 24");
 }

@@ -327,6 +327,7 @@ impl Engine {
                 if !truthy { if let Some(d) = &self.dbg { d.send("continue", vec![]); } self.paused = None; self.exec = None; }
                 else if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first().cloned()) { self.locate_and_open(&top.0, top.1); if let Some(d) = &self.dbg { d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]); } }
             }
+            "evaluation_return" => { let value = m.data.get(3).or(m.data.last()).map(|x| match x { dbg::Var::Str(s) | dbg::Var::Path(s) => format!("\"{s}\""), o => o.show() }).unwrap_or_default(); self.xf.x.eval_out = format!("= {value}"); }
             "stack_frame_vars" => { if let Some(p) = &mut self.paused { p.vars.clear(); p.want_vars = m.data.first().map(|x| x.int()).unwrap_or(0) as usize; } }
             "stack_frame_var" => { if let Some(p) = &mut self.paused { if m.data.len() >= 4 { p.vars.push((m.data[0].text(), m.data[1].int(), m.data[3].show())); } } }
             "scene:scene_tree" => {

@@ -269,6 +269,12 @@ impl Engine {
                 Bottom::Debug if this.paused.is_some() => {
                     let p = this.paused.clone().unwrap_or_default(); let mut sel_frame: Option<usize> = None;
                     theme::row(ui, |ui| { ui.label(egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) })).color(theme::EMBER_HI)); if theme::primary_button(ui, "", "Continue", "F5").clicked() { acts.push(Act::Debug("continue")); } if theme::quiet_button(ui, "Step into", "F11").clicked() { acts.push(Act::Debug("step")); } if theme::quiet_button(ui, "Step over", "F10").clicked() { acts.push(Act::Debug("next")); } if theme::quiet_button(ui, "Step out", "Shift+F11").clicked() { acts.push(Act::Debug("out")); } });
+                    theme::row(ui, |ui| {
+                        let edit = ui.add(egui::TextEdit::singleline(&mut this.xf.x.eval_q).hint_text("Evaluate an expression here, like health * 2").desired_width(ui.available_width() - 150.0).font(egui::TextStyle::Monospace));
+                        let go: bool = ui.button("Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                        if go && !this.xf.x.eval_q.trim().is_empty() { if let Some(d) = &this.dbg { d.send("evaluate", vec![super::dbg::Var::Str(this.xf.x.eval_q.trim().to_string()), super::dbg::Var::Int(p.frame_sel as i64)]); } }
+                        ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::EMBER_HI));
+                    });
                     ui.columns(2, |cols| {
                         cols[0].label(egui::RichText::new("Call stack").color(theme::BONE2));
                         egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| { for (i, (file, line, func)) in p.frames.iter().enumerate() { if ui.selectable_label(i == p.frame_sel, egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://"))).monospace().size(11.5)).clicked() { sel_frame = Some(i); } } });
