@@ -101,20 +101,32 @@ impl Home {
                 for (k, id) in ["engine", "pixel", "texture", "model"].iter().filter(|id| wall.iter().any(|m| m.id == **id)).take(cols.min(4)).enumerate() { if let Some(m) = wall.iter().find(|m| m.id == *id) { let r = Rect::from_min_size(pos2(row.left() + k as f32 * (tw + gap), row.top()), vec2(tw, th)); let resp = ui.interact(r, ui.scope_id().with(("start", m.id)), egui::Sense::click()); brick_tile(&q, r, m, resp.hovered(), resp.is_pointer_button_down_on(), None, true); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} start", m.title))); if resp.clicked() { acts.push(Act::Open(m)); } resp.on_hover_cursor(egui::CursorIcon::PointingHand); } }
                 ui.add_space(22.0);
             }
+            let mut groups: Vec<(usize, &'static str, &'static str, Vec<&'static suite::Module>)> = vec![];
             for (gi, (g, label)) in suite::GROUPS.iter().enumerate() {
                 if self.cat != 0 && self.cat != gi + 1 { continue; }
                 let mods: Vec<&'static suite::Module> = wall.iter().copied().filter(|m| m.group == *g && hit(m)).collect(); if mods.is_empty() { continue; }
-                let col = accent(g); let (hr, _) = ui.allocate_exact_size(vec2(aw, 26.0), egui::Sense::hover());
-                let t = q.text(pos2(hr.left() + 2.0, hr.center().y), egui::Align2::LEFT_CENTER, nice_group(label).to_uppercase(), egui::FontId::new(14.0, theme::logo_font()), col);
-                let c = q.text(pos2(t.right() + 10.0, hr.center().y), egui::Align2::LEFT_CENTER, format!("{} module{}", mods.len(), if mods.len() == 1 { "" } else { "s" }), egui::FontId::proportional(12.5), theme::BONE3);
-                q.line_segment([pos2(c.right() + 14.0, hr.center().y), pos2(hr.right(), hr.center().y)], Stroke::new(1.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 60)));
-                ui.add_space(6.0);
-                let (mut idx, mut row_i) = (0usize, 0usize);
-                while idx < mods.len() {
-                    let n = cols; let off = 0.0f32; let _ = row_i;
-                    let (rr, _) = ui.allocate_exact_size(vec2(aw, th), egui::Sense::hover());
-                    for (k, m) in mods[idx..(idx + n).min(mods.len())].iter().enumerate() {
-                        let r = Rect::from_min_size(pos2(rr.left() + off + k as f32 * (tw + gap), rr.top()), vec2(tw, th));
+                groups.push((gi, g, label, mods));
+            }
+            let mut bands: Vec<Vec<(usize, usize, usize)>> = vec![]; let mut used: usize = 0;
+            for (k, (_, _, _, mods)) in groups.iter().enumerate() {
+                let c: usize = mods.len().min(cols).max(1);
+                if bands.is_empty() || used + c > cols { bands.push(vec![]); used = 0; }
+                if let Some(band) = bands.last_mut() { band.push((k, used, c)); }
+                used += c;
+            }
+            for band in &bands {
+                let rows_max: usize = band.iter().map(|(k, _, c)| groups[*k].3.len().div_ceil(*c)).max().unwrap_or(1);
+                let band_h: f32 = 32.0 + rows_max as f32 * (th + gap);
+                let (br, _) = ui.allocate_exact_size(vec2(aw, band_h), egui::Sense::hover());
+                for (k, col0, c) in band {
+                    let (_, g, label, mods) = &groups[*k];
+                    let origin: egui::Pos2 = br.min + vec2(*col0 as f32 * (tw + gap), 0.0); let gw: f32 = *c as f32 * tw + (*c as f32 - 1.0) * gap;
+                    let col = accent(g); let hr = Rect::from_min_size(origin, vec2(gw, 26.0));
+                    let t = q.text(pos2(hr.left() + 2.0, hr.center().y), egui::Align2::LEFT_CENTER, nice_group(label).to_uppercase(), egui::FontId::new(14.0, theme::logo_font()), col);
+                    let cnt = q.text(pos2(t.right() + 10.0, hr.center().y), egui::Align2::LEFT_CENTER, format!("{} module{}", mods.len(), if mods.len() == 1 { "" } else { "s" }), egui::FontId::proportional(12.5), theme::BONE3);
+                    if cnt.right() + 14.0 < hr.right() { q.line_segment([pos2(cnt.right() + 14.0, hr.center().y), pos2(hr.right(), hr.center().y)], Stroke::new(1.0, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 60))); }
+                    for (k2, m) in mods.iter().enumerate() {
+                        let r = Rect::from_min_size(origin + vec2((k2 % c) as f32 * (tw + gap), 32.0 + (k2 / c) as f32 * (th + gap)), vec2(tw, th));
                         let resp = ui.interact(r, ui.scope_id().with(("brick", m.id)), egui::Sense::click());
                         brick_tile(&q, r, m, resp.hovered(), resp.is_pointer_button_down_on(), None, false);
                         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", m.title, m.tagline)));
@@ -128,7 +140,6 @@ impl Home {
                             if !files.is_empty() { ui.separator(); ui.label(egui::RichText::new("Recent files").small().color(theme::BONE3)); for file in files.iter().take(6) { if ui.button(file_name(file)).on_hover_text(file.display().to_string()).clicked() { acts.push(Act::OpenFile(m, (*file).clone())); ui.close(); } } }
                             ui.separator(); if ui.button("Take off the wall").on_hover_text("Hides this module from the wall. Its files stay where they are; add it back any time").clicked() { acts.push(Act::Remove(m)); ui.close(); } });
                     }
-                    ui.add_space(gap); idx += n; row_i += 1;
                 }
                 ui.add_space(14.0);
             }
