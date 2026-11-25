@@ -43,3 +43,6 @@ Every host and game process dumped core (about 20 MB in /var/lib/systemd/coredum
 
 ## The debugger costs about 12% on script-heavy games (2026-11-25)
 The game always attaches the debugger (live inspector, breakpoints, profiler numbers). Measured on a 400k-iteration GDScript loop per frame: 10.17 ms with it, 9.09 ms without; plain headless Godot 9.63 ms. Same as running from the Godot editor. Debug menu > "Run without the debugger" (or env KILN_NO_DEBUGGER=1) turns it off for the next Play.
+
+## Rebuilding the engine from scratch (2026-11-25)
+Godot 4.7 source in ../godot-src with these changes (all kept in engine-patch/): `git apply engine-patch/linuxbsd.patch engine-patch/scene_tree.patch engine-patch/rd.patch engine-patch/object.patch`, then `cp engine-patch/kiln/* platform/linuxbsd/kiln/`. Build: `scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j12`, then `./install.sh`. object.patch: scripts get placeholder instances while scripting is disabled (otherwise saving a scene drops its scripts and exports). linuxbsd.patch: `--kiln-shm <path>` is removed from the arguments before Godot parses them (the path was read as a scene argument).
