@@ -274,6 +274,10 @@ impl Engine {
     pub(super) fn move_file(&mut self, from_res: &str, to_dir: &str) {
         let Some(project) = self.project() else { return };
         let from: PathBuf = project.join(from_res.trim_start_matches("res://"));
+        if from.is_dir() {
+            self.move_folder(&project, &from, to_dir);
+            return;
+        }
         if !from.is_file() {
             return;
         }
@@ -304,6 +308,44 @@ impl Engine {
         let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to));
         let shown: String = name.to_string_lossy().into_owned();
         notify(Level::Success, if moved > 0 { format!("Moved {shown} and updated {moved} file(s) that pointed at it") } else { format!("Moved {shown}") });
+        self.scan_files();
+    }
+
+    fn move_folder(&mut self, project: &Path, from: &Path, to_dir: &str) {
+        let Some(name) = from.file_name().map(|name| name.to_os_string()) else { return };
+        let dest: PathBuf = if to_dir.is_empty() { project.to_path_buf() } else { project.join(to_dir) };
+        if from.parent() == Some(dest.as_path()) || dest.starts_with(from) {
+            return;
+        }
+        let to: PathBuf = dest.join(&name);
+        if to.exists() {
+            notify(Level::Warn, "A folder with that name is already there");
+            return;
+        }
+        let open_inside: bool = self.scene.as_ref().is_some_and(|scene| project.join(scene.path.trim_start_matches("res://")).starts_with(from));
+        if open_inside {
+            notify(Level::Warn, "Save and close the scene in this folder before moving it");
+            return;
+        }
+        fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path: PathBuf = entry.path();
+                if path.is_dir() { files_in(&path, out); } else { out.push(path); }
+            }
+        }
+        let mut inside: Vec<PathBuf> = vec![];
+        files_in(from, &mut inside);
+        if std::fs::create_dir_all(&dest).is_err() || std::fs::rename(from, &to).is_err() {
+            notify(Level::Error, "Could not move the folder");
+            return;
+        }
+        let mut moved: usize = 0;
+        for old in &inside {
+            let Ok(relative) = old.strip_prefix(from) else { continue };
+            moved += super::refs::move_references(project, &res_path(project, old), &res_path(project, &to.join(relative)));
+        }
+        let shown: String = name.to_string_lossy().into_owned();
+        notify(Level::Success, if moved > 0 { format!("Moved folder {shown} and updated {moved} reference(s)") } else { format!("Moved folder {shown}") });
         self.scan_files();
     }
 
@@ -668,7 +710,7 @@ impl Engine {
                             painter.circle_filled(rect.right_top() + vec2(-8.0, 8.0), 3.5, theme::EMBER);
                         }
                         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if is_folder { format!("Folder {}", entry.title) } else { entry.title.clone() }));
-                        if response.drag_started() && !is_folder {
+                        if response.drag_started() {
                             response.dnd_set_drag_payload(entry.payload.clone());
                         }
                         if is_folder {

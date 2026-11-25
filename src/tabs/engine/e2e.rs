@@ -919,3 +919,17 @@ fn e2e_2d_gizmos_for_lights_rays_paths_and_notifiers_draw_without_errors() {
     assert!(errs.is_empty(), "{errs:?}");
     assert!(h.state().eng.tex.is_some(), "no scene picture");
 }
+
+#[test] #[ignore]
+fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
+    if !need_engine() { return; }
+    let mut h = app(); let dir = new_game(&mut h, "2D project", "FolderMove");
+    std::fs::create_dir_all(dir.join("art/sprites")).unwrap(); std::fs::create_dir_all(dir.join("misc")).unwrap();
+    std::fs::write(dir.join("art/sprites/hero.png"), crate::project::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    std::fs::write(dir.join("scenes/user.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://art/sprites/hero.png\" id=\"1\"]\n\n[node name=\"U\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2); h.state_mut().eng.run(Act::RefreshFiles);
+    h.state_mut().eng.run(Act::MoveFile("res://art/sprites".into(), "misc".into())); wait_frames(&mut h, 1);
+    assert!(dir.join("misc/sprites/hero.png").is_file() && !dir.join("art/sprites").exists(), "the folder was not moved");
+    let user = std::fs::read_to_string(dir.join("scenes/user.tscn")).unwrap(); assert!(user.contains("res://misc/sprites/hero.png"), "references were not updated: {user}");
+    h.state_mut().eng.run(Act::MoveFile("res://misc".into(), "misc/sprites".into())); assert!(dir.join("misc/sprites/hero.png").is_file(), "a folder must not move into itself");
+}
