@@ -1134,10 +1134,13 @@ fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
     station(&mut h, STAGE); wait_frames(&mut h, 2);
     h.state_mut().eng.open_scene("res://scenes/lab.tscn".into()); until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("lab.tscn")));
     wait_frames(&mut h, 2); println!("KEEPTREE {} LOG {:?}", h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default(), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(5).cloned().collect::<Vec<_>>()).unwrap_or_default()));
+    h.state_mut().eng.sel = ".".into(); wait_frames(&mut h, 2);
+    let listed: Vec<String> = h.state().eng.props.iter().map(|p| p.n.clone()).collect(); assert!(listed.iter().any(|n| n == "speed") && listed.iter().any(|n| n == "title"), "script exports are not listed in the Traits: {listed:?}");
+    h.state_mut().eng.run(Act::SetProp("speed".into(), "4.5".into())); wait_frames(&mut h, 1);
     h.state_mut().eng.sel = "A".into(); h.state_mut().eng.run(Act::SetProp("position".into(), "Vector2(5, 7)".into())); wait_frames(&mut h, 1);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false)); wait_frames(&mut h, 2);
     let after = std::fs::read_to_string(proj.join("scenes/lab.tscn")).unwrap();
-    for needle in ["items = [NodePath(\"A\"), NodePath(\"B\")]", "viewer = NodePath(\"B\")", "speed = 9.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
+    for needle in ["items = [NodePath(\"A\"), NodePath(\"B\")]", "viewer = NodePath(\"B\")", "speed = 4.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
 }
 
 #[test] #[ignore]
