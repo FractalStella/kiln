@@ -17,6 +17,8 @@ var size := Vector2i(1280, 720)
 var game_px := Vector2i(0, 0)
 var show_grid: bool = true
 var show_gizmos: bool = true
+var lines_dirty: bool = true
+var lines_at: int = 0
 var ortho: bool = false
 var shade: int = 0
 var scene_env: bool = false
@@ -59,6 +61,8 @@ func api(method: String, json: String) -> String:
 	var name := "_api_" + method
 	if not has_method(name):
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
+	if method != "cam3" and method != "stats" and method != "frame":
+		lines_dirty = true
 	return JSON.stringify(call(name, a))
 
 func _ok(extra := {}) -> Dictionary:
@@ -2123,9 +2127,14 @@ func _process(_delta: float) -> bool:
 			step_armed = true
 	if scene == null or view == null:
 		return false
-	_tick_gizmo2()
-	if cam3 != null and scene is Node3D:
-		_tick_lines3()
+	var now: int = Time.get_ticks_msec()
+	var moving: bool = (now - cam_tick) < 300
+	if lines_dirty or (not moving and now - lines_at > 700):
+		lines_dirty = false
+		lines_at = now
+		_tick_gizmo2()
+		if cam3 != null and scene is Node3D:
+			_tick_lines3()
 	return false
 
 func _api_drop(a):

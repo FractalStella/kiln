@@ -797,6 +797,8 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     let start = Instant::now(); let mut samples: Vec<u32> = vec![];
     for step in 0..300 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); if step >= 100 && step % 10 == 0 { samples.push(h.state().eng.fps.2 as u32); } }
     let secs = start.elapsed().as_secs_f32(); samples.sort(); let fps = samples.get(samples.len() / 2).copied().unwrap_or(0) as f32;
+    if std::env::var("KILN_ORBIT_NOGIZMOS").is_ok() { h.state_mut().eng.xf.nav.gizmos = false; h.run_steps(5); }
+    { h.state_mut().eng.xf.stats = true; for _ in 0..30 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, 2.0); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(30)); } println!("STATS {}", h.state().eng.xf.stats_val); }
     println!("SCENE VIEW while orbiting: {fps:.1} fps over {secs:.1}s, camera latency {:.0} ms", h.state().eng.xf.x.latency_ms);
     assert!(fps >= 60.0, "flying around the scene is slow: only {fps:.1} frames per second reached the screen");
 }
@@ -816,7 +818,7 @@ fn e2e_game_pixels_dump_for_comparison() {
     let (cpu0, t0) = (cpu(), Instant::now()); let mut idle_steps = 0u32;
     let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); idle_steps += 1; std::thread::sleep(Duration::from_millis(8)); }
     println!("KILN CPU {:.0}% over {:.1}s, {} frames", (cpu() - cpu0) / t0.elapsed().as_secs_f64() * 100.0, t0.elapsed().as_secs_f32(), idle_steps);
-    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("MOUSEPOS") || s.contains("FRAMES") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); println!("KILN RSS {}", std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).map(String::from)).unwrap_or_default()); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("FPS ") || s.contains("MOUSEPOS") || s.contains("FRAMES") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); println!("KILN RSS {}", std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS")).map(String::from)).unwrap_or_default()); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
 }
 
 #[test] #[ignore]
