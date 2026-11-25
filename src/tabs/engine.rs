@@ -287,9 +287,31 @@ impl Engine {
         self.show_bottom = true;
     }
 
+    fn live_assets(&mut self) {
+        if self.game_host.is_none() { self.xf.x.asset_mtimes.clear(); self.xf.x.asset_jobs.clear(); return; }
+        let mut done: Vec<String> = vec![];
+        self.xf.x.asset_jobs.retain(|(rx, res)| match rx.try_recv() { Ok(ok) => { if ok { done.push(res.clone()); } false } Err(std::sync::mpsc::TryRecvError::Empty) => true, Err(_) => false });
+        if let Some(g) = &mut self.game_host { for res in done { g.greload(&res); } }
+        if self.xf.x.asset_scan_at.elapsed() < Duration::from_millis(1500) { return; }
+        self.xf.x.asset_scan_at = Instant::now();
+        let (Some(root), Some(bin)) = (self.project(), self.bin.clone()) else { return };
+        fn walk(d: &Path, out: &mut Vec<(PathBuf, std::time::SystemTime)>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if out.len() > 8000 { return; } if p.is_dir() { walk(&p, out); } else if matches!(p.extension().and_then(|x| x.to_str()), Some("png" | "jpg" | "jpeg" | "webp")) { if let Ok(t) = e.metadata().and_then(|m| m.modified()) { out.push((p, t)); } } } }
+        let mut found: Vec<(PathBuf, std::time::SystemTime)> = vec![]; walk(&root, &mut found);
+        let first: bool = self.xf.x.asset_mtimes.is_empty();
+        let mut changed: Vec<PathBuf> = vec![];
+        for (p, t) in found { if let Some(old) = self.xf.x.asset_mtimes.insert(p.clone(), t) { if old != t { changed.push(p); } } }
+        if first { return; }
+        for p in changed.into_iter().take(4) {
+            let res: String = res_path(&root, &p); let (tx, rx) = std::sync::mpsc::channel(); let (b, r2) = (bin.clone(), root.clone());
+            std::thread::spawn(move || { let _ = tx.send(host::import_project(&b, &r2, true).is_ok()); });
+            self.xf.x.asset_jobs.push((rx, res));
+        }
+    }
+
     fn pump(&mut self, ctx: &egui::Context) {
         if self.playing && self.xf.pad.is_none() { self.xf.pad = pad::spawn(ctx.clone()); }
         if self.playing { let mut evs = vec![]; if let Some(rx) = &self.xf.pad { while let Ok(e) = rx.try_recv() { evs.push(e); } } for e in evs { match e { pad::PadEv::Button(d, b, p) => self.call("joy", json!(["btn", d, b, p]), Rk::Quiet), pad::PadEv::Axis(d, a, v) if d >= 0 => self.call("joy", json!(["axis", d, a, v]), Rk::Quiet), _ => {} } } }
+        self.live_assets();
         if let Some(rx) = &self.starting { if let Ok(r) = rx.try_recv() { self.starting = None; match r { Ok(h) => { self.host = Some(h); self.status = "Starting…".into(); self.files_at = Instant::now() - Duration::from_secs(60); } Err(e) => { self.status = e.clone(); notify(Level::Error, e); } } } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
         if self.playing && self.host.as_ref().is_some_and(|h| h.quit_events.load(std::sync::atomic::Ordering::Acquire) != self.xf.x.quit_seen) { self.xf.x.quit_seen = self.host.as_ref().map_or(0, |h| h.quit_events.load(std::sync::atomic::Ordering::Acquire)); self.playing = false; self.remote = Value::Null; self.paused = None; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; self.xf.x.game.dual_sent = false; }
         if let Some(t) = self.xf.x.step_until { if Instant::now() >= t { self.xf.x.step_until = None; if let Some(g) = &mut self.game_host { g.gpause(true); } } else { ctx.request_repaint_after(Duration::from_millis(10)); } }

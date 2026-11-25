@@ -1072,3 +1072,21 @@ fn e2e_play_scene_runs_the_chosen_scene_not_the_main_one() {
     until(&mut h, 30, "the chosen scene runs", |h| log_count(h, "WHICH_OTHER") > 0);
     assert_eq!(log_count(&h, "WHICH_MAIN"), 0, "the main scene ran instead of the chosen one");
 }
+
+#[test] #[ignore]
+fn e2e_changing_a_picture_updates_the_running_game_without_restarting() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "LiveArt");
+    let png = |rgb: [u8; 3]| crate::project::png(8, 8, &[rgb[0], rgb[1], rgb[2], 255].repeat(64), image::ExtendedColorType::Rgba8).unwrap();
+    std::fs::write(proj.join("tex.png"), png([250, 10, 10])).unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar n := 0\nvar tex = preload(\"res://tex.png\")\nfunc _process(_d):\n\tn += 1\n\tif n % 20 == 0:\n\t\tvar c = tex.get_image().get_pixel(0, 0)\n\t\tprint(\"PIX \", int(c.r * 255), \" \", int(c.g * 255))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "red", |h| log_count(h, "PIX 250 10") > 0);
+    wait_frames(&mut h, 3);
+    std::fs::write(proj.join("tex.png"), png([10, 240, 10])).unwrap();
+    let ok = wait_for(&mut h, 30, |h| log_count(h, "PIX 10 240") > 0); if !ok { println!("LOG {:?}", h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| !m.starts_with("PIX 250")).rev().take(12).cloned().collect::<Vec<_>>()).unwrap_or_default())); }
+    assert!(ok, "picture did not update");
+    assert!(h.state().eng.playing);
+}

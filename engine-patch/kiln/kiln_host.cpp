@@ -4,7 +4,9 @@
 #include "core/input/input.h"
 #include "core/input/input_event.h"
 #include "core/io/file_access.h"
+#include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
+#include "scene/resources/compressed_texture.h"
 #include "core/object/callable_mp.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/rendering_server.h"
@@ -210,10 +212,16 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			}
 		} else if (line.rfind("greload ", 0) == 0) {
 			String rp = String::utf8(line.c_str() + 8).strip_edges();
-			Ref<GDScript> sc = ResourceLoader::load(rp);
-			if (sc.is_valid() && FileAccess::exists(rp)) {
-				sc->set_source_code(FileAccess::get_file_as_string(rp));
-				sc->reload(true);
+			Ref<Resource> cached = ResourceCache::get_ref(rp);
+			Ref<CompressedTexture2D> ctex = cached;
+			if (ctex.is_valid()) {
+				ctex->load(ResourceFormatImporter::get_singleton()->get_internal_resource_path(rp));
+			} else {
+				Ref<GDScript> sc = ResourceLoader::load(rp);
+				if (sc.is_valid() && FileAccess::exists(rp)) {
+					sc->set_source_code(FileAccess::get_file_as_string(rp));
+					sc->reload(true);
+				}
 			}
 		} else if (line == "mexit") {
 			if (g_mouse_inside) {
