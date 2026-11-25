@@ -35,6 +35,7 @@ var _last_velocity := Vector3.ZERO
 var _primed := false
 
 
+## Returns a preset ("hair", "tail", "ear", "chest", "skirt", "cloth", "jelly") with your overrides applied.
 static func settings(name: String, overrides: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = PRESETS.get(name, PRESETS["hair"]).duplicate()
 	out.merge(overrides, true)
@@ -42,6 +43,7 @@ static func settings(name: String, overrides: Dictionary = {}) -> Dictionary:
 
 
 # One step of a damped spring that is pushed by `drive` (an acceleration): returns [offset, velocity].
+## One step of a damped spring; returns [offset, velocity].
 static func step(current: Vector3, speed: Vector3, drive: Vector3, stiff: float, damp: float, dt: float) -> Array:
 	var accel := drive - current * stiff - speed * damp
 	var new_speed := speed + accel * dt
@@ -103,6 +105,7 @@ func _process(delta: float) -> void:
 	push(-anchor_accel * strength * 0.02, delta)
 
 
+## Drives the wobble yourself with an acceleration for one frame.
 func push(drive: Vector3, delta: float) -> void:
 	var result := step(offset, velocity, drive, wobble, damping, delta)
 	offset = result[0]
@@ -112,6 +115,7 @@ func push(drive: Vector3, delta: float) -> void:
 	_apply()
 
 
+## Kicks the part in a direction.
 func impulse(direction: Vector3, amount: float = 1.0) -> void:
 	velocity += direction.normalized() * amount * wobble * 0.1
 
@@ -126,11 +130,13 @@ func _apply() -> void:
 			_target.scale = Vector2(_rest_scale.x * (1.0 + stretch), _rest_scale.y * (1.0 - stretch))
 
 
+## True when it has stopped moving.
 func is_settled(threshold: float = 0.01) -> bool:
 	return offset.length() < threshold and velocity.length() < threshold
 
 
 # ---- Godot's spring bones --------------------------------------------------------------
+## True when this engine has spring bones.
 static func available() -> bool:
 	return ClassDB.class_exists("SpringBoneSimulator3D")
 

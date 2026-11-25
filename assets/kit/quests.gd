@@ -8,10 +8,15 @@ extends CanvasLayer
 # Event command: {"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}
 #   "step" finishes the named step (or the next one), "advance" finishes the next step; finishing the last step completes the quest.
 
+## Emitted when a quest begins.
 signal started(id: String)
+## Emitted when a quest's state or steps change.
 signal updated(id: String)
+## Emitted when a quest is completed and its reward paid.
 signal completed(id: String)
+## Emitted when a quest fails.
 signal failed(id: String)
+## Emitted when the journal window closes.
 signal journal_closed
 
 const DATA_PATH := "res://kiln/quests.json"
@@ -37,6 +42,7 @@ func _register_commands() -> void:
 	events.register_command("quest", func(c: Dictionary) -> void: run_command(c))
 
 
+## Re-reads kiln/quests.json (and mods).
 func reload() -> void:
 	quests.clear()
 	var parsed: Variant = null
@@ -65,30 +71,37 @@ func _all() -> Dictionary:
 	return stored if stored is Dictionary else {}
 
 
+## The saved record of a quest ([code]state[/code], finished [code]steps[/code]).
 func record(id: String) -> Dictionary:
 	return _all().get(id, {})
 
 
+## "active", "done", "failed", or an empty string before it starts.
 func state_of(id: String) -> String:
 	return str(record(id).get("state", ""))
 
 
+## True while the quest is running.
 func is_active(id: String) -> bool:
 	return state_of(id) == "active"
 
 
+## True once it was completed.
 func is_done(id: String) -> bool:
 	return state_of(id) == "done"
 
 
+## The quest's steps from quests.json.
 func steps_of(id: String) -> Array:
 	return quests.get(id, {}).get("steps", [])
 
 
+## The ids of the steps already finished.
 func finished_steps(id: String) -> Array:
 	return record(id).get("steps", [])
 
 
+## The first unfinished step, or an empty Dictionary.
 func current_step(id: String) -> Dictionary:
 	var done := finished_steps(id)
 	for step in steps_of(id):
@@ -108,6 +121,7 @@ func _write(id: String, rec: Dictionary) -> void:
 	s.set_var("quest." + id + ".step", (rec.get("steps", []) as Array).size())
 
 
+## Quest ids in a state ("active", "done", "failed"), or every started quest when [param state] is empty.
 func list(state: String = "") -> Array:
 	var out: Array = []
 	for id in quests:
@@ -119,6 +133,7 @@ func list(state: String = "") -> Array:
 	return out
 
 
+## Begins a quest. Returns false if it is unknown or already started.
 func start(id: String) -> bool:
 	if not quests.has(id) or state_of(id) != "":
 		return false
@@ -129,6 +144,7 @@ func start(id: String) -> bool:
 	return true
 
 
+## Finishes a step (the next one when [param step_id] is empty). Finishing the last step completes the quest.
 func finish_step(id: String, step_id: String = "") -> bool:
 	if not is_active(id):
 		return false
@@ -155,6 +171,7 @@ func finish_step(id: String, step_id: String = "") -> bool:
 	return true
 
 
+## Completes the quest and pays its reward (gold, items, commands).
 func complete(id: String) -> bool:
 	if not is_active(id):
 		return false
@@ -168,6 +185,7 @@ func complete(id: String) -> bool:
 	return true
 
 
+## Marks the quest as failed.
 func fail(id: String) -> bool:
 	if not is_active(id):
 		return false
@@ -201,6 +219,7 @@ func _pay(id: String) -> void:
 		events.run(reward["commands"], "quest:" + id)
 
 
+## Runs the [code]quest[/code] event command.
 func run_command(c: Dictionary) -> void:
 	var id := str(c.get("id", ""))
 	match str(c.get("op", "start")):
@@ -230,6 +249,7 @@ func _style() -> StyleBoxFlat:
 	return box
 
 
+## Opens the journal window with Active, Done and Failed tabs. Await it.
 func open_journal() -> void:
 	if journal_open:
 		return
@@ -288,6 +308,7 @@ func open_journal() -> void:
 	await journal_closed
 
 
+## Closes the journal window.
 func close_journal() -> void:
 	if not journal_open:
 		return

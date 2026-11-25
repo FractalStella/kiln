@@ -11,9 +11,13 @@ extends Node
 # time.holiday), so event conditions on variables work for "after dark" or "on Fridays".
 # Event commands: {"c": "advance_time", "minutes": 30} or {"to": "18:00"} or {"days": 1}; {"c": "set_time", "day": 3, "time": "07:00"}
 
+## Emitted whenever the clock moves.
 signal minute_changed(minute: int)
+## Emitted when the hour or day changes.
 signal hour_changed(hour: int)
+## Emitted when the phase of the day (Morning, Night...) changes.
 signal phase_changed(phase: String)
+## Emitted at midnight.
 signal day_changed(day: int)
 
 const DATA_PATH := "res://kiln/time.json"
@@ -60,6 +64,7 @@ func _register_commands() -> void:
 	events.register_command("set_time", func(c: Dictionary) -> void: set_time(int(c.get("day", _day)), parse_time(str(c.get("time", clock_text())))))
 
 
+## Re-reads kiln/time.json.
 func reload() -> void:
 	if not FileAccess.file_exists(DATA_PATH):
 		return
@@ -84,6 +89,7 @@ func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
 
+## Turns "HH:MM" into minutes since midnight.
 static func parse_time(text: String) -> int:
 	var parts := text.split(":")
 	if parts.size() < 2:
@@ -91,27 +97,33 @@ static func parse_time(text: String) -> int:
 	return clampi(int(parts[0]), 0, 23) * 60 + clampi(int(parts[1]), 0, 59)
 
 
+## Turns minutes since midnight into "HH:MM".
 static func format_time(minute: int) -> String:
 	return "%02d:%02d" % [(minute / 60) % 24, minute % 60]
 
 
 # ---- reading the clock ------------------------------------------------------------------
+## The current day number (starts at 1).
 func day() -> int:
 	return _day
 
 
+## Minutes since midnight.
 func minute_of_day() -> int:
 	return _minute
 
 
+## The current hour (0 to 23).
 func hour() -> int:
 	return _minute / 60
 
 
+## The time as "HH:MM".
 func clock_text() -> String:
 	return format_time(_minute)
 
 
+## The weekday name of the current (or given) day.
 func weekday(at_day: int = -1) -> String:
 	var d := _day if at_day < 0 else at_day
 	return str(weekdays[(d - 1) % weekdays.size()])
@@ -133,16 +145,19 @@ func _month_and_day(at_day: int) -> Array:
 	return [0, 1]
 
 
+## The month name, or empty when no months are set.
 func month_name(at_day: int = -1) -> String:
 	if months.is_empty():
 		return ""
 	return str(months[_month_and_day(_day if at_day < 0 else at_day)[0]]["name"])
 
 
+## The day within the month.
 func day_of_month(at_day: int = -1) -> int:
 	return int(_month_and_day(_day if at_day < 0 else at_day)[1])
 
 
+## The year number.
 func year(at_day: int = -1) -> int:
 	if months.is_empty():
 		return year_start
@@ -152,6 +167,7 @@ func year(at_day: int = -1) -> int:
 	return year_start + ((_day if at_day < 0 else at_day) - 1) / year_days
 
 
+## The phase of the day, such as "Morning".
 func phase(at_minute: int = -1) -> String:
 	var m := _minute if at_minute < 0 else at_minute
 	var current := ""
@@ -170,6 +186,7 @@ func phase(at_minute: int = -1) -> String:
 	return current
 
 
+## The holiday that falls on the day, or empty.
 func holiday(at_day: int = -1) -> String:
 	if months.is_empty():
 		return ""
@@ -185,18 +202,22 @@ func _t(text: String) -> String:
 	return i18n.t(text) if i18n != null else text
 
 
+## The weekday name, translated.
 func weekday_label(at_day: int = -1) -> String:
 	return _t(weekday(at_day))
 
 
+## The month name, translated.
 func month_label(at_day: int = -1) -> String:
 	return _t(month_name(at_day))
 
 
+## The phase name, translated.
 func phase_label(at_minute: int = -1) -> String:
 	return _t(phase(at_minute))
 
 
+## True when the time is inside the range; overnight ranges such as 22:00 to 06:00 work.
 func is_between(from_text: String, to_text: String) -> bool:
 	var from := parse_time(from_text)
 	var to := parse_time(to_text)
@@ -220,6 +241,7 @@ func _sync() -> void:
 	s.set_var("time.holiday", holiday())
 
 
+## Jumps to a day and minute without passing time.
 func set_time(day_number: int, minute: int) -> void:
 	var before_day := _day
 	var before_phase := phase()
@@ -234,6 +256,7 @@ func set_time(day_number: int, minute: int) -> void:
 		minute_changed.emit(_minute)
 
 
+## Moves the clock forward by minutes and emits the change signals.
 func advance(minutes: int) -> void:
 	if minutes <= 0:
 		return
@@ -253,6 +276,7 @@ func advance(minutes: int) -> void:
 		day_changed.emit(_day)
 
 
+## Moves forward to the next time the clock shows [param time_text]; the same time means a whole day.
 func advance_to(time_text: String) -> void:
 	var target := parse_time(time_text)
 	var gap := target - _minute
@@ -261,6 +285,7 @@ func advance_to(time_text: String) -> void:
 	advance(gap)
 
 
+## Skips whole days, landing at [param time_text] (or the same time).
 func advance_days(days: int, time_text: String = "") -> void:
 	if days <= 0:
 		return
@@ -282,6 +307,7 @@ func _entry_matches(entry: Dictionary, at_day: int, at_minute: int) -> bool:
 	return at_minute >= from or at_minute < to
 
 
+## Where a character is now (or at a given time) from their schedule: a Dictionary with [code]map[/code], [code]spawn[/code] and [code]doing[/code].
 func where(npc_id: String, at_day: int = -1, at_minute: int = -1) -> Dictionary:
 	var d := _day if at_day < 0 else at_day
 	var m := _minute if at_minute < 0 else at_minute
@@ -296,6 +322,7 @@ func where(npc_id: String, at_day: int = -1, at_minute: int = -1) -> Dictionary:
 	return result
 
 
+## Which scheduled characters are on a map right now.
 func npcs_in(map_id: String) -> Array:
 	var out: Array = []
 	for id in schedules:
@@ -304,5 +331,6 @@ func npcs_in(map_id: String) -> Array:
 	return out
 
 
+## True when the character's schedule puts them on that map now.
 func scheduled_here(npc_id: String, map_id: String) -> bool:
 	return str(where(npc_id).get("map", "")) == map_id

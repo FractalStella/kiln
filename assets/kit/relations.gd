@@ -7,7 +7,9 @@ extends Node
 # Points are stored in the save as the variable rel.<id> and the level name as rel.<id>.level, so conditions on variables work.
 # Event command: {"c": "relation", "who": "mira", "add": 5} or {"set": 30} or {"talk": true} or {"gift": "flower"}
 
+## Emitted when a character's points change.
 signal changed(id: String, points: int)
+## Emitted when points cross into another level.
 signal level_changed(id: String, level: String)
 
 const DATA_PATH := "res://kiln/relations.json"
@@ -27,6 +29,7 @@ func _register_commands() -> void:
 	events.register_command("relation", func(c: Dictionary) -> void: run_command(c))
 
 
+## Re-reads kiln/relations.json (and mods).
 func reload() -> void:
 	people.clear()
 	var parsed: Variant = null
@@ -44,15 +47,18 @@ func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
 
+## A character's relationship points.
 func points(id: String) -> int:
 	var s := _save()
 	return int(s.get_var("rel." + id, int(people.get(id, {}).get("start", 0)))) if s != null else 0
 
 
+## The most points a character can have (default 100).
 func max_points(id: String) -> int:
 	return int(people.get(id, {}).get("max", 100))
 
 
+## Which level the points fall in (0 is the first).
 func level_index(id: String, at_points: int = -1) -> int:
 	var value := points(id) if at_points < 0 else at_points
 	var index := 0
@@ -63,28 +69,33 @@ func level_index(id: String, at_points: int = -1) -> int:
 	return index
 
 
+## The current level's name, such as "Friend".
 func level(id: String) -> String:
 	var levels: Array = people.get(id, {}).get("levels", [])
 	return str(levels[level_index(id)]["name"]) if not levels.is_empty() else ""
 
 
+## The level name, translated.
 func level_label(id: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
 	return i18n.t(level(id)) if i18n != null else level(id)
 
 
+## The character's display name, translated.
 func person_name(id: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
 	var raw := str(people.get(id, {}).get("name", id))
 	return i18n.t(raw) if i18n != null else raw
 
 
+## Points needed for the next level, or -1 at the top.
 func next_level_at(id: String) -> int:
 	var levels: Array = people.get(id, {}).get("levels", [])
 	var index := level_index(id)
 	return int(levels[index + 1]["at"]) if index + 1 < levels.size() else -1
 
 
+## Sets points, clamped between 0 and the maximum.
 func set_points(id: String, value: int) -> void:
 	var s := _save()
 	if s == null:
@@ -99,12 +110,14 @@ func set_points(id: String, value: int) -> void:
 		level_changed.emit(id, now)
 
 
+## Adds points and returns how many were really added.
 func add(id: String, amount: int) -> int:
 	var before := points(id)
 	set_points(id, before + amount)
 	return points(id) - before
 
 
+## True after [method talk] was used today (needs the Clock plugin for days).
 func talked_today(id: String) -> bool:
 	var s := _save()
 	return s != null and int(s.get_var("rel." + id + ".talked", -1)) == _today()
@@ -115,6 +128,7 @@ func _today() -> int:
 	return clock.day() if clock != null else 0
 
 
+## Gives the character's [code]talk[/code] points once per day. Returns the points gained.
 func talk(id: String) -> int:
 	if talked_today(id):
 		return 0
@@ -123,6 +137,7 @@ func talk(id: String) -> int:
 	return add(id, int(people.get(id, {}).get("talk", 1)))
 
 
+## Gives the character an item from the bag: liked items give double, disliked ones subtract. Returns [code]{ok, taste, points}[/code].
 func gift(id: String, item_id: String) -> Dictionary:
 	var data: Dictionary = people.get(id, {})
 	var items := get_node_or_null("/root/KilnItems")
@@ -144,6 +159,7 @@ func gift(id: String, item_id: String) -> Dictionary:
 	return {"ok": true, "taste": taste, "points": gained}
 
 
+## Runs the [code]relation[/code] event command.
 func run_command(c: Dictionary) -> void:
 	var id := str(c.get("who", ""))
 	if c.has("set"):

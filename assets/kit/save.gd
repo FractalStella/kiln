@@ -2,9 +2,13 @@ extends Node
 ## Kiln Kit: saves, settings and the shared game state (switches, variables, items).
 ## Autoload name: KilnSave
 
+## Emitted after a slot was written. [param slot] is the slot number.
 signal saved(slot: int)
+## Emitted after a slot was loaded into the game state.
 signal loaded(slot: int)
+## Emitted when a setting changes. [param key] is the setting's name.
 signal settings_changed(key: String)
+## Emitted when a slot could not be read (damaged or wrong key).
 signal corrupt(slot: int)
 
 const FORMAT := 1
@@ -46,34 +50,41 @@ func _default_settings() -> Dictionary:
 	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "en", "filters": [], "skip_unseen": false}
 
 
+## Clears every switch, variable, item, flag and unlock: a new game.
 func reset_data() -> void:
 	data = {"switches": {}, "vars": {}, "items": {}, "seen": {}, "unlocked": {}, "flags": {}}
 	play_time = 0.0
 
 
 # ---- shared state ----------------------------------------------------------
+## Returns true when the switch [param name] is on. Unknown switches are off.
 func get_switch(name: String) -> bool:
 	return bool(data["switches"].get(name, false))
 
 
+## Turns the switch [param name] on or off (on by default).
 func set_switch(name: String, value: bool = true) -> void:
 	data["switches"][name] = value
 
 
+## Returns the variable [param name], or [param default_value] when it was never set.
 func get_var(name: String, default_value: Variant = 0) -> Variant:
 	return data["vars"].get(name, default_value)
 
 
+## Sets the variable [param name] to any value. Variables are saved with the game.
 func set_var(name: String, value: Variant) -> void:
 	data["vars"][name] = value
 
 
+## Adds [param count] of the item [param id] to the inventory. Counts at or below zero remove the entry.
 func add_item(id: String, count: int = 1) -> void:
 	data["items"][id] = int(data["items"].get(id, 0)) + count
 	if data["items"][id] <= 0:
 		data["items"].erase(id)
 
 
+## Removes [param count] of [param id]. Returns false (and takes nothing) when there are not enough.
 func take_item(id: String, count: int = 1) -> bool:
 	if item_count(id) < count:
 		return false
@@ -81,22 +92,27 @@ func take_item(id: String, count: int = 1) -> bool:
 	return true
 
 
+## How many of the item [param id] the player holds.
 func item_count(id: String) -> int:
 	return int(data["items"].get(id, 0))
 
 
+## Remembers that the player has seen [param key], such as a line of dialogue. Used for skip-read.
 func mark_seen(key: String) -> void:
 	data["seen"][key] = true
 
 
+## True when [method mark_seen] was called for [param key].
 func was_seen(key: String) -> bool:
 	return data["seen"].has(key)
 
 
+## Stores any value under [param name] that is saved with the game. Plugins keep their own state here.
 func set_flag(name: String, value: Variant = true) -> void:
 	data["flags"][name] = value
 
 
+## Reads a flag stored with [method set_flag], or [param default_value].
 func get_flag(name: String, default_value: Variant = false) -> Variant:
 	return data["flags"].get(name, default_value)
 
@@ -106,19 +122,23 @@ func _root() -> String:
 	return dir if profile == "" else "%s/profile_%s" % [dir, profile]
 
 
+## The file path of save slot [param slot].
 func slot_file(slot: int) -> String:
 	return "%s/slot_%d.sav" % [_root(), slot]
 
 
+## The file path of the thumbnail picture of slot [param slot].
 func thumb_file(slot: int) -> String:
 	return "%s/slot_%d.png" % [_root(), slot]
 
 
+## Switches to another player profile; each profile has its own slots.
 func set_profile(name: String) -> void:
 	profile = name.validate_filename()
 	DirAccess.make_dir_recursive_absolute(_root())
 
 
+## The names of the profiles that have saves.
 func list_profiles() -> Array:
 	var out := [""]
 	var d := DirAccess.open(dir)
@@ -144,16 +164,19 @@ func register_migration(from_version: int, migrate: Callable) -> void:
 	_migrations[from_version] = migrate
 
 
+## True when slot [param slot] holds a save.
 func has_slot(slot: int) -> bool:
 	return FileAccess.file_exists(slot_file(slot))
 
 
+## Deletes slot [param slot] and its thumbnail.
 func delete_slot(slot: int) -> void:
 	for p in [slot_file(slot), thumb_file(slot)]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
 
 
+## Writes the game state to [param slot]. [param meta] is shown in the slot list (chapter name, play time). Returns false on failure.
 func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> bool:
 	var extra := {}
 	for c in _collectors:
@@ -182,6 +205,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	return true
 
 
+## Saves to the autosave slot (slot 0). Returns false on failure.
 func autosave(meta: Dictionary = {}) -> bool:
 	meta["auto"] = true
 	return save_game(AUTOSAVE_SLOT, meta)
@@ -243,6 +267,7 @@ func read_slot(slot: int) -> Dictionary:
 	return payload
 
 
+## Loads slot [param slot] into the game state and emits [signal loaded]. Returns false if it is missing or damaged.
 func load_game(slot: int) -> bool:
 	var payload := read_slot(slot)
 	if payload.is_empty():
@@ -268,6 +293,7 @@ func _finish_load(payload: Dictionary, slot: int) -> void:
 	loaded.emit(slot)
 
 
+## Lists the filled slots as Dictionaries with [code]slot[/code], [code]meta[/code], [code]time[/code] and the thumbnail path.
 func list_slots(max_slots: int = 30) -> Array:
 	var out := []
 	for i in range(max_slots):
@@ -286,10 +312,12 @@ func list_slots(max_slots: int = 30) -> Array:
 
 
 # ---- settings ----------------------------------------------------------------
+## Reads a player setting such as [code]text_speed[/code] or [code]language[/code].
 func get_setting(key: String, default_value: Variant = null) -> Variant:
 	return settings.get(key, default_value)
 
 
+## Changes a setting and, by default, stores it on disk.
 func set_setting(key: String, value: Variant, store: bool = true) -> void:
 	settings[key] = value
 	apply_settings()
@@ -298,6 +326,7 @@ func set_setting(key: String, value: Variant, store: bool = true) -> void:
 	settings_changed.emit(key)
 
 
+## Reads the settings file.
 func load_settings() -> void:
 	settings = _default_settings()
 	if FileAccess.file_exists(SETTINGS_FILE):
@@ -307,6 +336,7 @@ func load_settings() -> void:
 	apply_settings()
 
 
+## Writes the settings file.
 func save_settings() -> void:
 	var f := FileAccess.open(SETTINGS_FILE, FileAccess.WRITE)
 	if f != null:
@@ -314,6 +344,7 @@ func save_settings() -> void:
 		f.close()
 
 
+## Applies volume, fullscreen and other settings to the running game.
 func apply_settings() -> void:
 	for pair in [["Master", "master"], ["Music", "music"], ["SFX", "sfx"], ["Voice", "voice"]]:
 		var idx := AudioServer.get_bus_index(pair[0])

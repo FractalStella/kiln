@@ -12,6 +12,7 @@ extends CanvasLayer
 # New mods start enabled; the ones a player switches off are kept in the KilnSave setting mods_disabled.
 # Mods can run code: only install packs from people you trust.
 
+## Emitted after mods were loaded, with the ids that are active.
 signal loaded(ids: Array)
 
 const FOLDERS := ["user://mods"]
@@ -36,6 +37,7 @@ func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
 
+## The folders searched for mods.
 func folders() -> Array:
 	var out: Array = FOLDERS.duplicate()
 	var beside := OS.get_executable_path().get_base_dir() + "/mods"
@@ -44,6 +46,7 @@ func folders() -> Array:
 	return out
 
 
+## Finds the mods in those folders and reads their manifests.
 func scan() -> Dictionary:
 	found.clear()
 	errors.clear()
@@ -99,16 +102,19 @@ func _clean(parsed: Variant, folder: String) -> Dictionary:
 	return info
 
 
+## Mods the player switched off.
 func disabled_ids() -> Array:
 	var s := _save()
 	var stored: Variant = s.get_setting("mods_disabled", []) if s != null else []
 	return stored if stored is Array else []
 
 
+## True unless the player switched the mod off.
 func is_enabled(id: String) -> bool:
 	return not disabled_ids().has(id)
 
 
+## Switches a mod on or off from the next start.
 func set_enabled(id: String, on: bool) -> void:
 	var ids: Array = disabled_ids().duplicate()
 	if on:
@@ -120,6 +126,7 @@ func set_enabled(id: String, on: bool) -> void:
 		s.set_setting("mods_disabled", ids)
 
 
+## Enabled mods sorted by [code]order[/code] then id.
 func load_order() -> Array:
 	var ids: Array = []
 	for id in found:
@@ -132,6 +139,7 @@ func load_order() -> Array:
 	return ids
 
 
+## Mounts the enabled mods in order, checks [code]requires[/code], starts their scripts and reloads the plugins.
 func load_all() -> void:
 	scan()
 	active.clear()
@@ -191,6 +199,7 @@ func _start_script(id: String) -> void:
 
 
 # ---- merged data ------------------------------------------------------------------------
+## The data files named [param kind] from every active mod.
 func extra(kind: String) -> Array:
 	if _extra.has(kind):
 		return _extra[kind]
@@ -205,6 +214,7 @@ func extra(kind: String) -> Array:
 	return out
 
 
+## The language tables mods add.
 func i18n_tables() -> Dictionary:
 	var out := {}
 	for id in active:
@@ -222,6 +232,7 @@ func i18n_tables() -> Dictionary:
 	return out
 
 
+## Asks the plugins to re-read their data so they see the mods.
 func reload_kits() -> void:
 	for kit_name in ["KilnItems", "KilnBattle", "KilnQuests", "KilnRelations", "KilnI18n"]:
 		var node := get_node_or_null("/root/" + kit_name)
@@ -235,6 +246,7 @@ func reload_kits() -> void:
 
 
 # Merges a mod's list or dictionary onto a kit's own: entries with the same "id" (or key) are replaced.
+## Merges a mod's list or dictionary onto yours: the same [code]id[/code] (or key) replaces, new ones are added.
 static func merge_entries(base: Variant, over: Variant) -> Variant:
 	if base is Array and over is Array:
 		var out: Array = base.duplicate()
@@ -257,6 +269,7 @@ static func merge_entries(base: Variant, over: Variant) -> Variant:
 	return over
 
 
+## Your data with every active mod's [param kind] data merged on top.
 func merged(kind: String, base: Variant) -> Variant:
 	var out: Variant = base
 	for add in extra(kind):
@@ -265,6 +278,7 @@ func merged(kind: String, base: Variant) -> Variant:
 
 
 # ---- window -------------------------------------------------------------------------------
+## Opens the mods window with a checkbox per mod.
 func open_manager() -> void:
 	if window_open:
 		return
@@ -321,6 +335,7 @@ func open_manager() -> void:
 	_refresh_window()
 
 
+## Closes the mods window.
 func close_manager() -> void:
 	if not window_open:
 		return

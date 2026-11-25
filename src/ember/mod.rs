@@ -1,4 +1,5 @@
 pub mod ast;
+pub mod docs;
 pub mod emit;
 pub mod ide;
 pub mod lex;
@@ -45,3 +46,13 @@ pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag>
     let s = parse::parse(src, style)?;
     Ok(match style { Style::Gd => emit::gd(&s).0, Style::Cs => emit::cs(&s, class_hint).0 })
 }
+
+/// (class name, file name, source) of the Kiln plugin scripts, for the API reference.
+pub fn docs_sources() -> Vec<(String, String, &'static str)> {
+    let mut out = vec![];
+    for f in crate::tabs::engine::kit_sources() { let auto = crate::tabs::engine::kit_autoload_for(f.name); out.push((auto.unwrap_or_default(), f.name.to_string(), f.text)); }
+    out
+}
+
+/// Reference entries made from the project's own tables (event commands).
+pub fn docs_generated_entries() -> Vec<docs::Entry> { crate::tabs::engine::event_command_docs() }

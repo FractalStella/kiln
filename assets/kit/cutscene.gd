@@ -14,7 +14,9 @@ extends CanvasLayer
 # Ease: linear, in, out, in_out, step. Subtitles take their text through KilnI18n and KilnText when they are installed.
 # Event command: {"c": "cutscene", "id": "intro"} waits until it ends. Escape skips a skippable cutscene to its end state.
 
+## Emitted when a cutscene begins.
 signal started(id: String)
+## Emitted when it ends; [param skipped] tells if the player skipped it.
 signal finished(id: String, skipped: bool)
 
 const DIR := "res://kiln/cutscenes"
@@ -48,6 +50,7 @@ func _register_commands() -> void:
 	events.register_command("cutscene", func(c: Dictionary) -> void: await run_command(c))
 
 
+## Loads kiln/cutscenes/[param id].json.
 func load_file(id: String) -> bool:
 	var path := "%s/%s.json" % [DIR, id]
 	if not FileAccess.file_exists(path):
@@ -60,6 +63,7 @@ func load_file(id: String) -> bool:
 	return true
 
 
+## The cutscene's length in seconds.
 func length() -> float:
 	var end := float(data.get("length", 0.0))
 	for track in data.get("tracks", []):
@@ -116,6 +120,7 @@ func _lerp_any(a: Variant, b: Variant, f: float) -> Variant:
 	return a if f < 1.0 else b
 
 
+## The value a property track has at a time, blending keys with the chosen easing.
 func value_at(keys: Array, at: float, like: Variant, kind: String) -> Variant:
 	if keys.is_empty():
 		return null
@@ -133,6 +138,7 @@ func value_at(keys: Array, at: float, like: Variant, kind: String) -> Variant:
 
 
 # Sets every continuous track to its value at `at` (properties), without firing one-shot keys.
+## Sets every property track to its value at a time.
 func apply_properties(at: float) -> void:
 	for track in data.get("tracks", []):
 		if str(track.get("type", "")) != "property":
@@ -148,6 +154,7 @@ func apply_properties(at: float) -> void:
 
 
 # Fires the one-shot keys whose time lies in (from, to].
+## Runs the one-shot keys (lines, events, calls) between two times.
 func fire_between(from: float, to: float) -> void:
 	for track in data.get("tracks", []):
 		var type := str(track.get("type", ""))
@@ -254,12 +261,14 @@ func _play_audio(path: String, bus: String, loop: bool) -> void:
 
 
 # Jumps to `at` seconds as if the cutscene had run up to there (one-shot keys before it do not fire again).
+## Jumps to a time and applies the property tracks.
 func seek(at: float) -> void:
 	time = clampf(at, 0.0, length())
 	apply_properties(time)
 	_last_time = time
 
 
+## Advances the cutscene by [param delta] seconds (it does this itself every frame unless [member test_mode]).
 func step(delta: float) -> void:
 	if not playing or paused:
 		return
@@ -286,6 +295,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip()
 
 
+## Jumps to the end state; events, calls and animations that had not run still run.
 func skip() -> void:
 	if not playing:
 		return
@@ -315,6 +325,7 @@ func _end(skipped: bool) -> void:
 	finished.emit(current_id, skipped)
 
 
+## Starts a cutscene. Returns false if one is playing or the file is missing.
 func start(id: String) -> bool:
 	if playing or not load_file(id):
 		return false
@@ -332,6 +343,7 @@ func start(id: String) -> bool:
 
 
 # Plays a cutscene and waits for it to end. Returns true when the player skipped it.
+## Starts a cutscene and waits for it. Returns true when it was skipped. Await it.
 func play(id: String) -> bool:
 	if not start(id):
 		return false
@@ -339,5 +351,6 @@ func play(id: String) -> bool:
 	return bool(result[1])
 
 
+## Runs the [code]cutscene[/code] event command.
 func run_command(c: Dictionary) -> void:
 	await play(str(c.get("id", "")))

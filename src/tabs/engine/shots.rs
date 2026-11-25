@@ -163,3 +163,21 @@ fn parts_dialog_screenshot() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn reference_window_screenshot() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let _ = crate::ember::docs::blocking();
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    use crate::ember::docs::Target;
+    for (name, target) in [("ref_home", None), ("ref_member", Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into()))), ("ref_kiln", Some(Target::Member("KilnBattle".into(), "run".into()))), ("ref_entry", Some(Target::Entry("guide:signals".into())))] {
+        let mut engine = engine_in(vec![], None, false);
+        engine.xf.x.ep.doc_open = true;
+        if let Some(t) = target { engine.xf.docs.go(t); }
+        png(&rs, &ctx, (1100, 700), &Path::new(&dir).join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.docs_window(&c); });
+    }
+}

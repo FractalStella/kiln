@@ -43,6 +43,7 @@ func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
 
+## True when the name is a call value, a variable, a flag or a switch.
 func has_value(name: String, ctx: Dictionary) -> bool:
 	if ctx.has(name):
 		return true
@@ -52,6 +53,7 @@ func has_value(name: String, ctx: Dictionary) -> bool:
 	return s.data["vars"].has(name) or s.data["flags"].has(name) or s.data["switches"].has(name)
 
 
+## The value behind a name, looking in the call's values first.
 func value_of(name: String, ctx: Dictionary) -> Variant:
 	if ctx.has(name):
 		return ctx[name]
@@ -67,6 +69,7 @@ func value_of(name: String, ctx: Dictionary) -> Variant:
 	return null
 
 
+## "she", "he", "they" or "it" for whoever the variable holds.
 func pronoun_set(who: String, ctx: Dictionary) -> String:
 	var raw: Variant = value_of(who, ctx)
 	var key := str(raw).to_lower() if raw != null else "they"
@@ -152,6 +155,7 @@ func _block(tokens: Array, start: int, stops: Array, problems: Array) -> Array:
 	return [nodes, i, ""]
 
 
+## Parses a template into blocks and a list of problems.
 func parse(template: String) -> Dictionary:
 	var problems: Array = []
 	var result := _block(_tokens(template), 0, [], problems)
@@ -220,6 +224,7 @@ func _atom(text: String, ctx: Dictionary) -> bool:
 	return _truthy(_operand(s, ctx))
 
 
+## Evaluates a condition such as [code]gold >= 5 and not met[/code].
 func check(condition: String, ctx: Dictionary = {}) -> bool:
 	for group in condition.split(" or "):
 		var all_true := true
@@ -289,6 +294,7 @@ func _run(nodes: Array, ctx: Dictionary) -> String:
 	return out
 
 
+## Fills in a template: {variables}, {They:hero}, {if}...{end}, {#coins:coin|coins}, {~a|b}.
 func render(template: String, ctx: Dictionary = {}) -> String:
 	if not template.contains("{") and not template.contains("\\"):
 		return template
@@ -299,6 +305,7 @@ func render(template: String, ctx: Dictionary = {}) -> String:
 
 
 # Everything wrong with a template, for a writer's checker: unclosed blocks, stray tags, unknown values.
+## Lists what is wrong with a template: unclosed blocks, stray tags, unknown values.
 func lint(template: String, ctx: Dictionary = {}) -> Array:
 	var before := warnings.size()
 	var parsed := parse(template)

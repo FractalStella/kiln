@@ -9,7 +9,9 @@ extends CanvasLayer
 # Event commands added: {"c": "shop", "title": "..", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy"}
 #                       {"c": "inventory"}
 
+## Emitted when items, money or equipment change.
 signal changed
+## Emitted when the shop or bag window closes.
 signal window_closed
 
 const ITEMS_PATH := "res://kiln/items.json"
@@ -42,6 +44,7 @@ func _register_commands() -> void:
 	events.register_command("inventory", func(c: Dictionary) -> void: await open_inventory(str(c.get("owner", "player"))))
 
 
+## Re-reads kiln/items.json (and mods).
 func reload() -> void:
 	items.clear()
 	var parsed: Variant = null
@@ -66,6 +69,7 @@ func _save() -> Node:
 
 
 # ---- items and money --------------------------------------------------------------
+## The item's data from items.json, or an empty Dictionary.
 func info(id: String) -> Dictionary:
 	return items.get(id, {})
 
@@ -75,41 +79,50 @@ func _t(text: String) -> String:
 	return i18n.t(text) if i18n != null else text
 
 
+## The item's display name, translated when the Localisation plugin is on.
 func item_name(id: String) -> String:
 	return _t(str(info(id).get("name", id)))
 
 
+## The item's description, translated.
 func item_desc(id: String) -> String:
 	return _t(str(info(id).get("desc", "")))
 
 
+## How many of [param id] the player holds.
 func count(id: String) -> int:
 	var s := _save()
 	return s.item_count(id) if s != null else 0
 
 
+## The most of one item that can be carried (default 99).
 func max_stack(id: String) -> int:
 	return int(info(id).get("max", 99))
 
 
+## The item's buy price.
 func price_of(id: String) -> int:
 	return int(info(id).get("price", 0))
 
 
+## What a shop pays for one (half the price by default).
 func sell_price(id: String) -> int:
 	return int(floor(price_of(id) * sell_ratio))
 
 
+## False for key items, items marked [code]sell: false[/code] and items without a price.
 func can_sell(id: String) -> bool:
 	var entry := info(id)
 	return not entry.is_empty() and bool(entry.get("sell", true)) and str(entry.get("kind", "item")) != "key" and price_of(id) > 0
 
 
+## The player's money (the variable named by [member currency_var]).
 func gold() -> int:
 	var s := _save()
 	return int(s.get_var(currency_var, 0)) if s != null else 0
 
 
+## Adds (or with a negative amount, removes) money.
 func add_gold(amount: int) -> void:
 	var s := _save()
 	if s != null:
@@ -117,6 +130,7 @@ func add_gold(amount: int) -> void:
 	changed.emit()
 
 
+## Takes [param amount] of money. Returns false and takes nothing when there is not enough.
 func spend(amount: int) -> bool:
 	if gold() < amount:
 		return false
@@ -125,6 +139,7 @@ func spend(amount: int) -> bool:
 
 
 # Adds as many as fit under the item's stack limit and returns how many were taken.
+## Adds items up to the stack limit and returns how many were taken.
 func give(id: String, amount: int = 1) -> int:
 	var s := _save()
 	if s == null or amount <= 0:
@@ -136,6 +151,7 @@ func give(id: String, amount: int = 1) -> int:
 	return accepted
 
 
+## Removes items. Returns false when the player does not have that many.
 func take(id: String, amount: int = 1) -> bool:
 	var s := _save()
 	var ok: bool = s != null and s.take_item(id, amount)
@@ -144,6 +160,7 @@ func take(id: String, amount: int = 1) -> bool:
 	return ok
 
 
+## Buys [param amount] of [param id]. Returns [code]{ok, reason, spent}[/code]; reasons are gold, full and unknown. [param price] overrides the item's price.
 func buy(id: String, amount: int = 1, price: int = -1) -> Dictionary:
 	if not items.has(id):
 		return {"ok": false, "reason": "unknown"}
@@ -157,6 +174,7 @@ func buy(id: String, amount: int = 1, price: int = -1) -> Dictionary:
 	return {"ok": true, "spent": each * amount}
 
 
+## Sells items back. Returns [code]{ok, reason, earned}[/code].
 func sell(id: String, amount: int = 1) -> Dictionary:
 	if not can_sell(id):
 		return {"ok": false, "reason": "unsellable"}
@@ -169,6 +187,7 @@ func sell(id: String, amount: int = 1) -> Dictionary:
 
 
 # ---- equipment ---------------------------------------------------------------------
+## A Dictionary of slot to item id that [param owner_id] is wearing.
 func equipped(owner_id: String = "player") -> Dictionary:
 	var s := _save()
 	if s == null:
@@ -177,6 +196,7 @@ func equipped(owner_id: String = "player") -> Dictionary:
 	return stored.duplicate() if stored is Dictionary else {}
 
 
+## Wears an item in its slot. Returns [code]{ok, replaced}[/code]. The item stays in the bag.
 func equip(id: String, owner_id: String = "player") -> Dictionary:
 	var slot := str(info(id).get("slot", ""))
 	if slot == "":
@@ -191,6 +211,7 @@ func equip(id: String, owner_id: String = "player") -> Dictionary:
 	return {"ok": true, "replaced": replaced}
 
 
+## Takes off whatever is in [param slot].
 func unequip(slot: String, owner_id: String = "player") -> bool:
 	var now := equipped(owner_id)
 	if not now.has(slot):
@@ -202,6 +223,7 @@ func unequip(slot: String, owner_id: String = "player") -> bool:
 
 
 # Base value (the KilnSave variable "<owner>.<name>") plus the stats of everything the owner wears.
+## A stat of [param owner_id]: the variable [code]owner.stat[/code] (or [param base]) plus the stats of everything worn.
 func stat(stat_name: String, owner_id: String = "player", base: float = 0.0) -> float:
 	var s := _save()
 	var total: float = float(s.get_var(owner_id + "." + stat_name, base)) if s != null else base
@@ -210,6 +232,7 @@ func stat(stat_name: String, owner_id: String = "player", base: float = 0.0) -> 
 	return total
 
 
+## Runs the item's [code]use[/code] event commands and consumes it unless [code]consume: false[/code]. Await it.
 func use(id: String, _owner_id: String = "player") -> bool:
 	var entry := info(id)
 	if entry.is_empty() or count(id) < 1 or not entry.has("use"):
@@ -304,6 +327,7 @@ func _open_window(title: String) -> void:
 	add_child(_root)
 
 
+## Closes the shop or bag window.
 func close_window() -> void:
 	if not window_open:
 		return
@@ -441,6 +465,7 @@ func _refresh_inventory() -> void:
 		_row("Your bag is empty.", "", "", "", false, Callable())
 
 
+## Opens a shop window. [param shop] has [code]title[/code], [code]stock[/code], [code]id[/code] and [code]sell[/code]. Await it to wait until it closes.
 func open_shop(shop: Dictionary = {}) -> void:
 	if window_open:
 		return
@@ -453,6 +478,7 @@ func open_shop(shop: Dictionary = {}) -> void:
 	await window_closed
 
 
+## Opens the bag window for [param owner_id]. Await it.
 func open_inventory(owner_id: String = "player") -> void:
 	if window_open:
 		return

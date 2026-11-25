@@ -116,6 +116,17 @@ pub(super) fn command_kit(command: &str) -> Option<&'static str> {
     match command { "battle" => Some("battle"), "shop" | "inventory" => Some("items"), "quest" => Some("quests"), "relation" => Some("relations"), "advance_time" | "set_time" => Some("time"), "cutscene" => Some("cutscene"), _ => None }
 }
 
+pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
+    CMDS.iter().map(|(id, label, fields)| {
+        let kind = |k: K| match k { K::Text => "text", K::Multi => "text", K::Num => "number", K::Bool => "true or false", K::Pick(_) => "one of a list", K::Path => "a res:// path" };
+        let sig = format!("{{\"c\": \"{id}\"{}}}", fields.iter().map(|f| format!(", \"{}\": ...", f.key)).collect::<String>());
+        let mut body = format!("An event command. Add it from \"+ Add command\" in the Events editor ({label}), or write it in the event's JSON file.\n\n");
+        if let Some(k) = command_kit(id) { body.push_str(&format!("Needs the {k} plugin.\n\n")); }
+        if !fields.is_empty() { body.push_str("Fields:\n"); for f in fields.iter() { body.push_str(&format!("- `{}` ({}): {}\n", f.key, kind(f.kind), f.label)); } }
+        crate::ember::docs::Entry { id: format!("cmd:{id}"), group: "Event commands".into(), title: id.to_string(), aliases: vec![label.to_string()], sig, summary: format!("{label}."), body }
+    }).collect()
+}
+
 pub(super) fn installed_kits(project: &Path) -> Vec<String> {
     let dir = kit_dir(project);
     KITS.iter().filter(|k| KIT_FILES.iter().filter(|f| f.kit == k.0).all(|f| dir.join(f.name).is_file())).map(|k| k.0.to_string()).collect()

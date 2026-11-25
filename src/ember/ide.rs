@@ -253,6 +253,49 @@ pub fn definition(src: &str, style: Style, line: usize, col: usize) -> Option<(u
     syms.members.iter().find(|m| m.name == w || base_name(style, &m.name) == sw).map(|m| (m.line, m.col))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum DocHit { Local(String), Ref(super::docs::Target) }
+
+/// What the symbol under the cursor is in the reference: your own declaration (with its `##` comment), a Godot or Kiln class or member, an Ember keyword or annotation.
+pub fn doc_hit(src: &str, style: Style, line: usize, col: usize, db: &Db) -> Option<DocHit> {
+    use super::docs::{self, Target};
+    let (w, a, _) = word_at(src, line, col)?; let l = src.lines().nth(line)?; let chars: Vec<char> = l.chars().collect(); let prev = if a > 0 { chars.get(a - 1).copied() } else { None };
+    let d = docs::get(); let sw = base_name(style, &w);
+    if matches!(prev, Some('@') | Some('[')) { if let Some(d) = d { let id = format!("annotation:{}", w.to_lowercase()); if d.entry(&id).is_some() { return Some(DocHit::Ref(Target::Entry(id))); } } }
+    let after_dot = prev == Some('.');
+    let (mut script, _) = parse_lenient(src, style); if style == Style::Cs { names::cs_to_gd(&mut script); }
+    let syms = symbols(&script); let locals = locals_at(&script, line as u32);
+    if !after_dot {
+        if locals.iter().rev().any(|s| s.name == w) { return Some(DocHit::Local(String::new())); }
+        if let Some(s) = syms.members.iter().find(|s| s.name == w || base_name(style, &s.name) == sw) { return Some(DocHit::Local(docs::doc_above(src, s.line as usize))); }
+        let d = d?;
+        if let Some((c, m)) = d.global(&sw) { return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone()))); }
+        if let Some(e) = d.entry(&format!("kw:{sw}")).or_else(|| d.entry(&format!("kw:{w}"))) { return Some(DocHit::Ref(Target::Entry(e.id.clone()))); }
+        if d.class(&w).is_some() { return Some(DocHit::Ref(Target::Class(w))); }
+        let scope = Scope { syms: &syms, locals, db, style };
+        if let Some(cl) = Some(syms.extends.clone()).filter(|c| !c.is_empty()) { let _ = &scope; if let Some((c, m)) = d.member(&cl, &sw) { return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone()))); } }
+        return None;
+    }
+    let d = d?; let recv = receiver(l, a - 1); let scope = Scope { syms: &syms, locals, db, style };
+    if d.class(recv.trim()).is_some_and(|c| c.origin == docs::Origin::Kiln) { return Some(DocHit::Ref(Target::Member(recv.trim().to_string(), sw))); }
+    let class = parse::P::new_expr(&recv, style).and_then(|e| scope.expr_type(&e)).map(|t| t.strip_prefix("class:").unwrap_or(&t).to_string())?;
+    if let Some((c, m)) = d.member(&class, &sw) { return Some(DocHit::Ref(Target::Member(c.name.clone(), m.name.clone()))); }
+    if d.class(&class).is_some() { return Some(DocHit::Ref(Target::Class(class))); }
+    None
+}
+
+/// One short paragraph for a tooltip.
+pub fn doc_summary(hit: &DocHit) -> Option<String> {
+    use super::docs::{self, Target};
+    match hit {
+        DocHit::Local(doc) => if doc.trim().is_empty() { None } else { Some(docs::tooltip(doc, "", false)) },
+        DocHit::Ref(t) => { let d = docs::get()?; match t {
+            Target::Class(c) => d.class(c).map(|c| docs::tooltip(if c.brief.is_empty() { &c.desc } else { &c.brief }, &c.name, false)).filter(|s| !s.is_empty()),
+            Target::Member(c, m) => d.member(c, m).map(|(cl, m)| docs::tooltip(&m.doc, &cl.name, false)).filter(|s| !s.is_empty()),
+            Target::Entry(id) => d.entry(id).map(|e| e.summary.clone()), Target::Url(_) => None } }
+    }
+}
+
 #[cfg(test)]
 mod sig_tests {
     use super::*;

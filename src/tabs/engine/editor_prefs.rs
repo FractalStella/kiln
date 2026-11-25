@@ -301,7 +301,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if ui.add(egui::Button::new("Class reference...").shortcut_text("F1")).clicked() {
+        if ui.add(egui::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("F1")).clicked() {
             self.xf.x.ep.doc_open = true;
             ui.close();
         }
@@ -342,19 +342,22 @@ impl Engine {
     }
 
     fn search_help_at_cursor(&mut self) {
-        let word: Option<String> = if self.center >= 1 {
+        let found: Option<(String, Option<crate::ember::ide::DocHit>)> = if self.center >= 1 {
             self.open_files.get(self.center - 1).and_then(|file| {
                 let before: &str = &file.text.chars().take(file.cursor).collect::<String>();
                 let line: usize = before.matches('\n').count();
                 let col: usize = before.rsplit('\n').next().map_or(0, |last| last.chars().count());
-                crate::ember::ide::word_at(&file.text, line, col).map(|found| found.0)
+                let style = crate::ember::detect(&file.text);
+                crate::ember::ide::word_at(&file.text, line, col).map(|found| (found.0, crate::ember::ide::doc_hit(&file.text, style, line, col, &self.db)))
             })
         } else {
             None
         };
-        self.xf.x.ep.doc_open = true;
-        if let Some(word) = word {
-            self.xf.x.ep.doc_query = word;
+        crate::ember::docs::warm();
+        match found {
+            Some((_, Some(crate::ember::ide::DocHit::Ref(target)))) => self.docs_open_at(target),
+            Some((word, _)) => { self.xf.x.ep.doc_open = true; self.xf.x.ep.doc_query = word; }
+            None => { self.xf.x.ep.doc_open = true; }
         }
     }
 
@@ -396,7 +399,7 @@ impl Engine {
         self.apply_editor_prefs(ctx);
         self.autosave_tick();
         self.prefs_window(ctx);
-        self.class_window(ctx);
+        self.docs_window(ctx);
         self.report_windows(ctx);
     }
 

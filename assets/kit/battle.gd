@@ -18,7 +18,9 @@ extends CanvasLayer
 #   Runs the battle, stores "win", "lose" or "escape" in the variable battle_result, then the command's (or troop's)
 #   on_win / on_lose / on_escape lists. Losing without a lose list and without can_lose sets the switch game_over.
 
+## Emitted for every line of the battle log.
 signal message_added(text: String)
+## Emitted when a battle ends with "win", "lose" or "escape".
 signal finished(result: String)
 
 const DATA_PATH := "res://kiln/battle.json"
@@ -64,6 +66,7 @@ func _register_commands() -> void:
 	events.register_command("battle", func(c: Dictionary) -> void: await run_command(c))
 
 
+## Re-reads kiln/battle.json (and mods).
 func reload() -> void:
 	actors.clear()
 	enemies.clear()
@@ -104,6 +107,7 @@ func _items() -> Node:
 
 
 # ---- party and battlers ---------------------------------------------------------------
+## The actors in the party (stored under the flag [code]party[/code]); defaults to the first actor.
 func party_ids() -> Array:
 	var s := _save()
 	var stored: Variant = s.get_flag("party", []) if s != null else []
@@ -116,22 +120,26 @@ func party_ids() -> Array:
 	return first
 
 
+## Sets who is in the party.
 func set_party(ids: Array) -> void:
 	var s := _save()
 	if s != null:
 		s.set_flag("party", ids.duplicate())
 
 
+## The saved level, exp, hp and mp of an actor.
 func actor_record(id: String) -> Dictionary:
 	var s := _save()
 	var stored: Variant = s.get_flag("actor:" + id, {}) if s != null else {}
 	return stored.duplicate() if stored is Dictionary else {}
 
 
+## An actor's current level.
 func level_of(id: String) -> int:
 	return int(actor_record(id).get("level", 1))
 
 
+## Exp needed to go from [param level] to the next one.
 func exp_to_next(id: String, level: int) -> int:
 	return int(actors.get(id, {}).get("exp_base", 10)) * level * level
 
@@ -140,6 +148,7 @@ func _grown(data: Dictionary, key: String, level: int) -> float:
 	return float(data.get("stats", {}).get(key, 0)) + float(data.get("growth", {}).get(key, 0)) * (level - 1)
 
 
+## Builds a fighter Dictionary for an actor, using saved hp/mp, level growth and equipped item stats.
 func make_actor(id: String) -> Dictionary:
 	var data: Dictionary = actors.get(id, {})
 	var record := actor_record(id)
@@ -160,6 +169,7 @@ func make_actor(id: String) -> Dictionary:
 		"skills": data.get("skills", []).duplicate(), "states": {}, "guarding": false, "data": data, "level": level}
 
 
+## Builds a fighter Dictionary for an enemy; [param label] is its display name.
 func make_enemy(id: String, label: String) -> Dictionary:
 	var data: Dictionary = enemies.get(id, {})
 	var stats := {}
@@ -171,22 +181,27 @@ func make_enemy(id: String, label: String) -> Dictionary:
 		"guarding": false, "data": data, "level": 1}
 
 
+## True while the fighter has hp.
 func is_alive(b: Dictionary) -> bool:
 	return int(b["hp"]) > 0
 
 
+## Filters a list of fighters to the ones still standing.
 func alive(side: Array) -> Array:
 	return side.filter(func(b: Dictionary) -> bool: return is_alive(b))
 
 
+## The data of a status effect.
 func state_info(id: String) -> Dictionary:
 	return states.get(id, {})
 
 
+## True when the fighter has the status effect [param id].
 func has_state(b: Dictionary, id: String) -> bool:
 	return b["states"].has(id)
 
 
+## A fighter's stat after status effect multipliers.
 func stat(b: Dictionary, key: String) -> float:
 	var value := float(b["stats"].get(key, 0))
 	for id in b["states"]:
@@ -194,6 +209,7 @@ func stat(b: Dictionary, key: String) -> float:
 	return value
 
 
+## A skill's data. [code]attack[/code] always exists.
 func skill_info(id: String) -> Dictionary:
 	if skills.has(id):
 		return skills[id]
@@ -202,6 +218,7 @@ func skill_info(id: String) -> Dictionary:
 	return {}
 
 
+## Adds a line to the battle log and the window.
 func message(text: String) -> void:
 	log_lines.append(text)
 	message_added.emit(text)
@@ -209,6 +226,7 @@ func message(text: String) -> void:
 
 
 # ---- starting and finishing -----------------------------------------------------------
+## Sets up fighters for a troop without running the battle (for custom battle loops and tests).
 func begin(troop: String, party_override: Array = []) -> void:
 	troop_id = troop
 	var ids: Array = party_override if not party_override.is_empty() else party_ids()
@@ -234,6 +252,7 @@ func begin(troop: String, party_override: Array = []) -> void:
 	last_rewards = {}
 
 
+## Writes each actor's hp and mp back to the save.
 func store_party() -> void:
 	var s := _save()
 	if s == null:
@@ -245,6 +264,7 @@ func store_party() -> void:
 		s.set_flag("actor:" + str(b["id"]), record)
 
 
+## Restores the saved hp and mp of the listed actors (the whole party by default).
 func heal_party(ids: Array = []) -> void:
 	var s := _save()
 	if s == null:
@@ -256,6 +276,7 @@ func heal_party(ids: Array = []) -> void:
 		s.set_flag("actor:" + str(id), record)
 
 
+## "win", "lose" or an empty string while the fight goes on.
 func result() -> String:
 	if alive(foes).is_empty():
 		return "win"
@@ -265,6 +286,7 @@ func result() -> String:
 
 
 # ---- hits, damage and states ----------------------------------------------------------
+## Who a skill may hit for [param user].
 func targets_for(user: Dictionary, skill: Dictionary) -> Array:
 	var mine: Array = party if user["side"] == "party" else foes
 	var theirs: Array = foes if user["side"] == "party" else party
@@ -285,6 +307,7 @@ func _element_factor(target: Dictionary, element: String) -> float:
 	return float(data.get("weak", {}).get(element, 1.0)) * float(data.get("resist", {}).get(element, 1.0))
 
 
+## Puts a status effect on a fighter. Returns false for immune fighters.
 func add_state(target: Dictionary, id: String, turns: int = -1) -> bool:
 	if not is_alive(target) or not states.has(id) or target["data"].get("immune", []).has(id):
 		return false
@@ -293,10 +316,12 @@ func add_state(target: Dictionary, id: String, turns: int = -1) -> bool:
 	return true
 
 
+## Takes a status effect off.
 func remove_state(target: Dictionary, id: String) -> void:
 	target["states"].erase(id)
 
 
+## Deals [param amount] damage directly; wakes sleepers and logs a fall at zero hp.
 func hurt(target: Dictionary, amount: int) -> void:
 	target["hp"] = maxi(int(target["hp"]) - amount, 0)
 	if target["hp"] == 0:
@@ -308,10 +333,12 @@ func hurt(target: Dictionary, amount: int) -> void:
 				remove_state(target, id)
 
 
+## Restores hp up to the maximum.
 func heal(target: Dictionary, amount: int) -> void:
 	target["hp"] = mini(int(target["hp"]) + amount, int(target["max_hp"]))
 
 
+## Applies one skill from [param user] to one [param target] and returns [code]{hit, damage, healed, crit}[/code].
 func resolve(user: Dictionary, skill_id: String, target: Dictionary) -> Dictionary:
 	var skill := skill_info(skill_id)
 	var kind := str(skill.get("type", "damage"))
@@ -355,6 +382,7 @@ func resolve(user: Dictionary, skill_id: String, target: Dictionary) -> Dictiona
 	return out
 
 
+## True when the fighter has the mp and is not sealed.
 func can_use(user: Dictionary, skill_id: String) -> bool:
 	var skill := skill_info(skill_id)
 	if skill.is_empty() or int(user["mp"]) < int(skill.get("mp", 0)):
@@ -366,6 +394,7 @@ func can_use(user: Dictionary, skill_id: String) -> bool:
 	return true
 
 
+## Spends mp and applies a skill to its targets. Returns the results.
 func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 	var skill := skill_info(skill_id)
 	user["mp"] = int(user["mp"]) - int(skill.get("mp", 0))
@@ -387,11 +416,13 @@ func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 	return results
 
 
+## Halves damage taken until the fighter's next turn.
 func guard(user: Dictionary) -> void:
 	user["guarding"] = true
 	message("%s guards." % user["name"])
 
 
+## Uses a bag item that has a [code]skill[/code] on a target and consumes it.
 func use_item(user: Dictionary, item_id: String, target: Dictionary) -> bool:
 	var items := _items()
 	if items == null or items.count(item_id) < 1:
@@ -409,6 +440,7 @@ func use_item(user: Dictionary, item_id: String, target: Dictionary) -> bool:
 	return true
 
 
+## The chance that the party escapes, from the speed of both sides.
 func flee_chance() -> float:
 	var mine := 0.0
 	for b in alive(party):
@@ -422,6 +454,7 @@ func flee_chance() -> float:
 
 
 # ---- turns ----------------------------------------------------------------------------
+## The turn order of everyone alive, by speed with a little luck.
 func order() -> Array:
 	var all: Array = alive(party) + alive(foes)
 	var keyed: Array = []
@@ -431,6 +464,7 @@ func order() -> Array:
 	return keyed.map(func(e: Dictionary) -> Dictionary: return e["b"])
 
 
+## Applies damage over time at the start of a turn. Returns false when the fighter cannot act.
 func begin_turn_of(b: Dictionary) -> bool:
 	b["guarding"] = false
 	var skip := false
@@ -452,6 +486,7 @@ func begin_turn_of(b: Dictionary) -> bool:
 	return not skip
 
 
+## Counts status effects down.
 func end_turn_of(b: Dictionary) -> void:
 	for id in b["states"].keys():
 		var left := int(b["states"][id]) - 1
@@ -462,6 +497,7 @@ func end_turn_of(b: Dictionary) -> void:
 			b["states"][id] = left
 
 
+## True when the fighter attacks anyone.
 func confused(b: Dictionary) -> bool:
 	for id in b["states"]:
 		if bool(state_info(id).get("confuse", false)):
@@ -469,6 +505,7 @@ func confused(b: Dictionary) -> bool:
 	return false
 
 
+## Chooses an enemy's action from its weighted [code]actions[/code].
 func enemy_action(b: Dictionary) -> Dictionary:
 	var pool: Array = []
 	var total := 0.0
@@ -493,6 +530,7 @@ func enemy_action(b: Dictionary) -> Dictionary:
 	return {"kind": "skill", "skill": str(pool[-1].get("skill", "attack"))}
 
 
+## Chooses a target the way the computer would.
 func pick_target(user: Dictionary, skill: Dictionary) -> Dictionary:
 	var pool := targets_for(user, skill)
 	if confused(user):
@@ -509,6 +547,7 @@ func pick_target(user: Dictionary, skill: Dictionary) -> Dictionary:
 	return pool[rng.randi() % pool.size()]
 
 
+## Carries out one action Dictionary ([code]kind[/code] skill, item, guard or escape). Returns the battle result.
 func perform(user: Dictionary, action: Dictionary) -> String:
 	match str(action.get("kind", "skill")):
 		"guard":
@@ -530,6 +569,7 @@ func perform(user: Dictionary, action: Dictionary) -> String:
 	return result()
 
 
+## The strongest damaging skill the fighter can afford.
 func auto_action(user: Dictionary) -> Dictionary:
 	var skill_id := "attack"
 	var best := 0
@@ -541,6 +581,7 @@ func auto_action(user: Dictionary) -> Dictionary:
 	return {"kind": "skill", "skill": skill_id}
 
 
+## Runs a whole battle against a troop and returns "win", "lose" or "escape". Await it.
 func run(troop: String, party_override: Array = []) -> String:
 	begin(troop, party_override)
 	if foes.is_empty() or party.is_empty():
@@ -629,6 +670,7 @@ func _give_rewards() -> void:
 
 
 # ---- events ---------------------------------------------------------------------------
+## Runs the [code]battle[/code] event command.
 func run_command(c: Dictionary) -> void:
 	var s := _save()
 	var troop := str(c.get("troop", ""))

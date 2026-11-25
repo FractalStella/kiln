@@ -8,6 +8,7 @@ extends Node
 # In the visual novel kit, a character's portraits named "<face>_half" and "<face>_open" are used while that character speaks.
 # Static helpers: level_from_db, quantize, text_timeline, envelope_from_wav.
 
+## Emitted when the mouth moves to another step.
 signal level_changed(level: float, step: int)
 
 @export var target: Node
@@ -28,10 +29,12 @@ var _timeline_time := 0.0
 var _timeline_on := false
 
 
+## Maps loudness in decibels to 0..1.
 static func level_from_db(db: float, floor_value: float = -48.0, ceiling_value: float = -10.0) -> float:
 	return clampf((db - floor_value) / (ceiling_value - floor_value), 0.0, 1.0)
 
 
+## Turns 0..1 into a mouth step (0 closed ... count-1 wide open).
 static func quantize(value: float, count: int = 3) -> int:
 	if count <= 1:
 		return 0
@@ -41,6 +44,7 @@ static func quantize(value: float, count: int = 3) -> int:
 
 
 # Mouth levels over time for a written line: vowels open, consonants half, spaces and punctuation close.
+## A mouth timeline made from written text.
 static func text_timeline(text: String, chars_per_second: float = 14.0) -> Array:
 	var out: Array = []
 	var t := 0.0
@@ -63,6 +67,7 @@ static func text_timeline(text: String, chars_per_second: float = 14.0) -> Array
 
 
 # Loudness per frame of a WAV (8 or 16 bit, mono or stereo), 0 to 1, for lining mouths up without playing the sound.
+## Loudness per frame of a WAV.
 static func envelope_from_wav(stream: AudioStreamWAV, fps: float = 30.0) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	if stream == null or stream.data.is_empty():
@@ -98,12 +103,14 @@ static func envelope_from_wav(stream: AudioStreamWAV, fps: float = 30.0) -> Pack
 	return out
 
 
+## Drives the mouth from text when there is no voice.
 func start_text(text: String, chars_per_second: float = 14.0) -> void:
 	_timeline = text_timeline(text, chars_per_second)
 	_timeline_time = 0.0
 	_timeline_on = true
 
 
+## Stops text-driven movement.
 func stop_text() -> void:
 	_timeline_on = false
 	_timeline = []
@@ -137,6 +144,7 @@ func _process(delta: float) -> void:
 
 
 # Moves the mouth toward `wanted` (0 to 1) and applies it. Public so a scene player can drive it from an envelope.
+## Moves the mouth toward a level (0..1) and applies it.
 func feed(wanted: float, delta: float = 0.016) -> void:
 	var rate := attack if wanted > level else release
 	level = move_toward(level, wanted, rate * delta)
