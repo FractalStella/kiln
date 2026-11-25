@@ -40,3 +40,6 @@ Shell
 
 ## Engine host exit crash (2026-11-25)
 Every host and game process dumped core (about 20 MB in /var/lib/systemd/coredump, 41 files / 1.2 GB by now) because the async frame readback callback writes into the shm map after `munmap` at shutdown. The map is no longer unmapped (the OS does it). Also: stdin hang-up (POLLHUP) now quits the host, so a dead Kiln no longer leaves engine processes running. Delete old dumps with `sudo rm /var/lib/systemd/coredump/core.kiln-godot.*`.
+
+## The debugger costs about 12% on script-heavy games (2026-11-25)
+The game always attaches the debugger (live inspector, breakpoints, profiler numbers). Measured on a 400k-iteration GDScript loop per frame: 10.17 ms with it, 9.09 ms without; plain headless Godot 9.63 ms. Same as running from the Godot editor. Debug menu > "Run without the debugger" (or env KILN_NO_DEBUGGER=1) turns it off for the next Play.

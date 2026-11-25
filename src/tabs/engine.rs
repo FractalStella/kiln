@@ -252,7 +252,7 @@ impl Engine {
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let native: (u32, u32) = game_view::native_game_size(&project); let want: (u32, u32) = if self.xf.x.game.want.0 > 0 { self.xf.x.game.want } else { native };
         let wants_debugger: bool = self.breakpoints.values().any(|set| !set.is_empty()) || run_debug::opts().break_on_errors;
-        let _ = wants_debugger; let port: Option<u16> = self.dbg.as_ref().map(|d| d.port);
+        let _ = wants_debugger; let port: Option<u16> = if std::env::var("KILN_NO_DEBUGGER").is_ok() || run_debug::opts().no_debugger { None } else { self.dbg.as_ref().map(|d| d.port) };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
             Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }

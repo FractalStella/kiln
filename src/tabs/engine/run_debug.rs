@@ -10,6 +10,7 @@ pub(super) struct RunOpts {
     pub sync_scene: bool,
     pub keep_server: bool,
     pub break_on_errors: bool,
+    pub no_debugger: bool,
     pub on_top: bool,
     pub instances: u8,
     pub args: String,
@@ -63,7 +64,7 @@ impl Engine {
 
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         let mut o = opts();
-        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top);
+        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger);
         ui.separator();
         ui.checkbox(&mut o.collisions, "Visible collision shapes").on_hover_text("Draw collision shapes in the running game (applies on the next Play)");
         ui.checkbox(&mut o.paths, "Visible paths").on_hover_text("Draw Path and Curve nodes in the running game (applies on the next Play)");
@@ -71,6 +72,7 @@ impl Engine {
         ui.checkbox(&mut o.sync_scene, "Synchronize scene changes").on_hover_text("Saving the open scene while the game runs restarts the game on it");
         ui.checkbox(&mut o.keep_server, "Keep debug server open").on_hover_text("Extra instances connect to Kiln's debugger");
         ui.checkbox(&mut o.break_on_errors, "Break on errors").on_hover_text("Stop at script errors; off keeps the game running past them");
+        ui.checkbox(&mut o.no_debugger, "Run without the debugger").on_hover_text("Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)");
         ui.checkbox(&mut o.on_top, "Keep Kiln on top");
         ui.separator();
         ui.menu_button("Run multiple instances", |ui| {
