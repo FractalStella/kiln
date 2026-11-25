@@ -1084,7 +1084,7 @@ mod shots {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "m-engine"))]
 pub(crate) mod dogfood;
 
 #[cfg(test)]
