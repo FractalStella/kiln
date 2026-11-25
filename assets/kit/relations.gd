@@ -21,9 +21,12 @@ func _ready() -> void:
 
 func reload() -> void:
 	people.clear()
-	if not FileAccess.file_exists(DATA_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var parsed: Variant = null
+	if FileAccess.file_exists(DATA_PATH):
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var mods := get_node_or_null("/root/KilnMods")
+	if mods != null:
+		parsed = mods.merged("relations", parsed)
 	if parsed is Dictionary:
 		for key in parsed:
 			people[str(key)] = parsed[key]
@@ -55,6 +58,17 @@ func level_index(id: String, at_points: int = -1) -> int:
 func level(id: String) -> String:
 	var levels: Array = people.get(id, {}).get("levels", [])
 	return str(levels[level_index(id)]["name"]) if not levels.is_empty() else ""
+
+
+func level_label(id: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(level(id)) if i18n != null else level(id)
+
+
+func person_name(id: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	var raw := str(people.get(id, {}).get("name", id))
+	return i18n.t(raw) if i18n != null else raw
 
 
 func next_level_at(id: String) -> int:

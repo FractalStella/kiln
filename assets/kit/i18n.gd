@@ -28,13 +28,19 @@ func key_of(text: String) -> String:
 func load_all() -> void:
 	tables.clear()
 	var d := DirAccess.open(DIR)
-	if d == null:
-		return
-	for f in d.get_files():
-		if f.ends_with(".json"):
-			var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + "/" + f))
-			if parsed is Dictionary:
-				tables[f.get_basename()] = parsed
+	if d != null:
+		for f in d.get_files():
+			if f.ends_with(".json"):
+				var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + "/" + f))
+				if parsed is Dictionary:
+					tables[f.get_basename()] = parsed
+	var mods := get_node_or_null("/root/KilnMods")
+	if mods != null:
+		var extra: Dictionary = mods.i18n_tables()
+		for lang in extra:
+			if not tables.has(lang):
+				tables[lang] = {}
+			tables[lang].merge(extra[lang], true)
 
 
 ## Turn on to list a "pseudo" language that stretches and accents every line, to spot clipped or untranslated text.

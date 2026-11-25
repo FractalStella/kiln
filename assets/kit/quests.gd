@@ -31,9 +31,12 @@ func _ready() -> void:
 
 func reload() -> void:
 	quests.clear()
-	if not FileAccess.file_exists(DATA_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var parsed: Variant = null
+	if FileAccess.file_exists(DATA_PATH):
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var mods := get_node_or_null("/root/KilnMods")
+	if mods != null:
+		parsed = mods.merged("quests", parsed)
 	if parsed is Dictionary:
 		for key in parsed:
 			quests[str(key)] = parsed[key]
@@ -41,6 +44,11 @@ func reload() -> void:
 
 func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
+
+
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
 
 
 func _all() -> Dictionary:
@@ -301,18 +309,18 @@ func _refresh() -> void:
 		var card := VBoxContainer.new()
 		card.name = "Quest_" + id
 		var title := Label.new()
-		title.text = str(quests[id].get("title", id))
+		title.text = _t(str(quests[id].get("title", id)))
 		title.add_theme_font_size_override("font_size", 18)
 		card.add_child(title)
 		var desc := Label.new()
-		desc.text = str(quests[id].get("desc", ""))
+		desc.text = _t(str(quests[id].get("desc", "")))
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.add_child(desc)
 		var done := finished_steps(id)
 		for step in steps_of(id):
 			var line := Label.new()
 			var finished := done.has(str(step["id"]))
-			line.text = ("[x] " if finished else "[ ] ") + str(step.get("text", step["id"]))
+			line.text = ("[x] " if finished else "[ ] ") + _t(str(step.get("text", step["id"])))
 			line.modulate = Color(1, 1, 1, 0.5) if finished else Color.WHITE
 			card.add_child(line)
 		_list.add_child(card)

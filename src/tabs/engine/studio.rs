@@ -39,6 +39,8 @@ pub(super) fn simulate(b: &Value, n: u64, seed: u64) -> Sim {
 
 pub(super) fn text_key(text: &str) -> String { format!("t_{}", &format!("{:x}", md5::compute(text.as_bytes()))[..12]) }
 
+pub(super) fn collect_texts_pub(v: &Value, out: &mut BTreeMap<String, String>) { collect_texts(v, out) }
+
 fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
     match v {
         Value::Object(o) => {
@@ -61,6 +63,8 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
     if let Some(Value::Array(a)) = read("moments.json") { for m in &a { add(m["title"].as_str()); } }
     if let Some(Value::Array(a)) = read("achievements.json") { for g in &a { add(g["name"].as_str()); add(g["desc"].as_str()); } add(Some("Achievement")); }
     if let Some(g) = read("gacha.json") { for (_, it) in g["items"].as_object().into_iter().flatten() { add(it["name"].as_str()); } for b in g["banners"].as_array().into_iter().flatten() { add(b["name"].as_str()); } for (_, c) in g["currencies"].as_object().into_iter().flatten() { add(c["name"].as_str()); } }
+    super::po::extract_kit_texts(project, &mut out);
+    super::po::extract_story_texts(project, &mut out);
     out
 }
 
@@ -95,13 +99,13 @@ pub(super) fn import_csv(text: &str, table: &mut BTreeMap<String, String>) -> us
 
 #[derive(Default)]
 pub(super) struct Studio { pub loaded: bool, pub gacha: Value, pub gsel: usize, pub sim: Option<Sim>, pub sim_n: u64, pub online: Value, pub server: Option<crate::server::Handle>, pub health: Option<mpsc::Receiver<String>>, pub msg: String,
-    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool }
+    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool, pub cover: Vec<(String, usize)> }
 
 impl Studio {
     pub fn load(&mut self, p: &Path) {
         let kd = p.join("kiln"); self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
         self.online = std::fs::read_to_string(kd.join("online.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"server": "http://127.0.0.1:8787", "poll_ms": 400}));
-        self.goals = std::fs::read_to_string(kd.join("achievements.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default(); self.source = extract_texts(p); self.langs = languages(p); if self.sim_n == 0 { self.sim_n = 100_000; }
+        self.goals = std::fs::read_to_string(kd.join("achievements.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default(); self.source = extract_texts(p); self.langs = languages(p); self.cover = super::po::coverage(p, &self.source, &self.langs); if self.sim_n == 0 { self.sim_n = 100_000; }
         if self.lang.is_empty() || !self.langs.contains(&self.lang) { self.lang = self.langs.first().cloned().unwrap_or_default(); } self.table = if self.lang.is_empty() { BTreeMap::new() } else { read_table(p, &self.lang) }; self.loaded = true;
     }
 }
@@ -194,11 +198,15 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     theme::row(ui, |ui| { ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())));
         if ui.button("Export CSV").clicked() { let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::write(&out, to_csv(&st.source, &st.table)) { Ok(_) => format!("Wrote {}", out.display()), Err(e) => e.to_string() }; }
         if ui.button("Import CSV").clicked() { let f = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang)); st.msg = match std::fs::read_to_string(&f) { Ok(t) => { let n = import_csv(&t, &mut st.table); st.tdirty = true; format!("Imported {n} translation(s) from {}", f.display()) } Err(_) => format!("Put the CSV at {}", f.display()) }; }
+        if ui.button("Export PO").on_hover_text("Standard gettext file for translators: kiln/i18n/<language>.po").clicked() { let out = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang)); st.msg = match std::fs::write(&out, super::po::to_po(&st.lang, &st.source, &st.table, false)) { Ok(_) => format!("Wrote {}", out.display()), Err(e) => e.to_string() }; }
+        if ui.button("Export POT").on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot").clicked() { let out = proj.join("kiln").join("i18n").join("template.pot"); st.msg = match std::fs::write(&out, super::po::to_po(&st.lang, &st.source, &st.table, true)) { Ok(_) => format!("Wrote {}", out.display()), Err(e) => e.to_string() }; }
+        if ui.button("Import PO").clicked() { let f = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang)); st.msg = match std::fs::read_to_string(&f) { Ok(t) => { let n = super::po::import_po(&t, &st.source, &mut st.table); st.tdirty = true; format!("Imported {n} translation(s) from {}", f.display()) } Err(_) => format!("Put the PO file at {}", f.display()) }; }
         if ui.button("Fill blanks with source").on_hover_text("Copies the original line into every empty slot so the game never shows a gap").clicked() { for (k, s) in &st.source { if st.table.get(k).is_none_or(|t| t.is_empty()) { st.table.insert(k.clone(), s.clone()); } } st.tdirty = true; }
         if ui.button("Drop stale").on_hover_text("Remove translations whose original line no longer exists").clicked() { let src = &st.source; st.table.retain(|k, _| src.contains_key(k)); st.tdirty = true; }
-        if theme::primary_button(ui, "", "Save", "Write kiln/i18n").clicked() || st.tdirty && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) { let _ = write_table(proj, &st.lang, &st.table); st.tdirty = false; }
+        if theme::primary_button(ui, "", "Save", "Write kiln/i18n").clicked() || st.tdirty && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) { let _ = write_table(proj, &st.lang, &st.table); st.tdirty = false; st.cover = super::po::coverage(proj, &st.source, &st.langs); }
     });
     if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::BONE3)); }
+    if st.cover.len() > 1 { ui.horizontal_wrapped(|ui| { for (l, n) in &st.cover { let pct = (*n as f32 / total as f32 * 100.0).round(); ui.label(RichText::new(format!("{l} {pct}%")).size(11.5).color(if *n == st.source.len() { theme::BONE } else { theme::BONE3 })); } }); }
     ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
     egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
         let keys: Vec<String> = st.source.keys().filter(|k| st.filter.is_empty() || st.source[*k].to_lowercase().contains(&st.filter.to_lowercase())).take(400).cloned().collect();

@@ -694,4 +694,56 @@ func _ready() -> void:
 	ok("music room shows open tracks and ??? for locked ones", room.find_child("Track_title", true, false).text.begins_with("Opening") and room.find_child("Track_bonus", true, false).disabled)
 	ok("a track without its file does not play", not room.play("title") and room.current == "")
 	room.queue_free()
+	# --- mods
+	var MD = get_node("/root/KilnMods")
+	S.set_setting("mods_disabled", [])
+	S.reset_data()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mods"))
+	var make_zip := func(file_name: String, files: Dictionary) -> void:
+		var zp := ZIPPacker.new()
+		zp.open(ProjectSettings.globalize_path("user://mods/" + file_name))
+		for entry in files:
+			zp.start_file(entry)
+			zp.write_file(str(files[entry]).to_utf8_buffer())
+			zp.close_file()
+		zp.close()
+	make_zip.call("winter.zip", {
+		"kiln_mods/winter/mod.json": JSON.stringify({"id": "winter", "name": "Winter pack", "version": "1.2", "author": "Ana", "order": 20, "script": "res://kiln_mods/winter/mod.gd"}),
+		"kiln_mods/winter/items.json": JSON.stringify([{"id": "ice", "name": "Ice charm", "price": 9}, {"id": "potion", "name": "Frost potion", "price": 10}]),
+		"kiln_mods/winter/quests.json": JSON.stringify({"snow": {"title": "Snow day", "steps": [{"id": "a", "text": "Go out"}]}}),
+		"kiln_mods/winter/i18n/es.json": JSON.stringify({"t_xxxxxxxxxxxx": "nieve"}),
+		"kiln_mods/winter/music.json": JSON.stringify([{"id": "snow_song", "title": "Snow", "unlock": "always"}]),
+		"kiln_mods/winter/mod.gd": "extends Node\nfunc mod_ready(m: Node) -> void:\n\tm.set_meta(\"winter_ready\", true)\n",
+	})
+	make_zip.call("base_needs.zip", {"kiln_mods/needy/mod.json": JSON.stringify({"id": "needy", "requires": ["nothing"], "order": 5})})
+	make_zip.call("broken.zip", {"readme.txt": "no manifest"})
+	MD.set_enabled("needy", true)
+	MD.load_all()
+	ok("mods are found by their manifest", MD.found.has("winter") and MD.found["winter"]["name"] == "Winter pack" and MD.found["winter"]["version"] == "1.2")
+	ok("a zip with no manifest is reported", MD.errors.any(func(e: String) -> bool: return e.contains("broken.zip")))
+	ok("a missing requirement keeps a mod out", not MD.active.has("needy") and MD.errors.any(func(e: String) -> bool: return e.contains("nothing")))
+	ok("good mods load in order", MD.active == ["winter"])
+	ok("mod scripts get mod_ready", MD.has_meta("winter_ready") and MD.get_node("Script_winter") != null)
+	var items2 = get_node("/root/KilnItems")
+	ok("mod items merge into the kit", items2.items.has("ice") and items2.item_name("potion") == "Frost potion" and items2.items.has("sword"))
+	var quests2 = get_node("/root/KilnQuests")
+	ok("mod quests merge too", quests2.quests.has("snow") and quests2.quests.has("cat"))
+	ok("mod music joins the music room list", H.tracks.has("snow_song") and H.is_track_unlocked("snow_song"))
+	ok("mod language tables add lines", get_node("/root/KilnI18n").tables["es"].get("t_xxxxxxxxxxxx", "") == "nieve" and get_node("/root/KilnI18n").tables["es"].has("t_e8ea7a8d1e93"))
+	MD.set_enabled("winter", false)
+	MD.load_all()
+	ok("disabled mods do not load", MD.active.is_empty() and not get_node("/root/KilnItems").items.has("ice") and get_node("/root/KilnItems").item_name("potion") == "Potion")
+	ok("merge replaces by id and appends new ones", MD.merge_entries([{"id": "a", "v": 1}], [{"id": "a", "v": 2}, {"id": "b"}]).size() == 2 and MD.merge_entries([{"id": "a", "v": 1}], [{"id": "a", "v": 2}])[0]["v"] == 2)
+	ok("dictionaries merge deeply", MD.merge_entries({"x": {"a": 1}}, {"x": {"b": 2}})["x"].size() == 2)
+	(func() -> void: MD.open_manager()).call()
+	await get_tree().process_frame
+	ok("manager lists mods with their state", MD.window_open and MD.find_child("Mod_winter", true, false) != null and not MD.find_child("Mod_winter", true, false).button_pressed)
+	MD.find_child("Mod_winter", true, false).button_pressed = true
+	ok("the toggle enables a mod", MD.is_enabled("winter"))
+	MD.find_child("Close", true, false).pressed.emit()
+	await get_tree().process_frame
+	ok("manager closes", not MD.window_open)
+	for f in ["winter.zip", "base_needs.zip", "broken.zip"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods/" + f))
+	S.set_setting("mods_disabled", [])
 	print("KITTEST DONE fails=", fails)

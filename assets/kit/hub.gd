@@ -27,11 +27,16 @@ func load_all() -> void:
 	cast = {}
 	moments = {}
 	tracks = {}
+	var mods := get_node_or_null("/root/KilnMods")
 	var c = _read(DIR + "/cast.json")
+	if mods != null:
+		c = mods.merged("cast", c)
 	if c is Array:
 		for e in c:
 			cast[str(e.get("id", ""))] = e
 	var m = _read(DIR + "/moments.json")
+	if mods != null:
+		m = mods.merged("moments", m)
 	if m is Array:
 		var order := 0
 		for e in m:
@@ -39,6 +44,8 @@ func load_all() -> void:
 			order += 1
 			moments[str(e.get("id", ""))] = e
 	var t = _read(DIR + "/music.json")
+	if mods != null:
+		t = mods.merged("music", t)
 	if t is Array:
 		var track_order := 0
 		for e in t:

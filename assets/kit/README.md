@@ -65,3 +65,13 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - A moment with `"options": [{"label": "Swimsuit", "vars": {"outfit": "swim"}, "switches": {}}]` asks which version to replay and sets those variables first (`play_moment(id, option)`).
 - A moment of `"kind": "image"` opens a full-screen viewer; `"pages": [paths]` makes it a set (click or arrow keys step, right click goes back, Escape closes).
 - `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` (add it to any scene) lists open tracks, `???` for locked ones, with Stop, Loop and auto-next. Unlock one with `KilnHub.unlock_track(id)` or `{"c": "unlock", "track": "id"}`.
+
+## KilnMods (mod loading)
+Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside it) in a `mods` folder next to the game or in the user folder. Inside a pack, everything lives under `res://kiln_mods/<id>/`: `mod.json` (`id`, `name`, `version`, `author`, `requires`, `order`, `script`), and optional `items.json`, `battle.json`, `quests.json`, `relations.json`, `music.json`, `moments.json`, `cast.json`, `i18n/<lang>.json`.
+- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnItems`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnHub` and `KilnI18n` pick it up by themselves.
+- Load order is `order` then id; `requires` waits for the listed mods and a missing one keeps the mod out (reported in `KilnMods.errors`). A `script` is instanced and gets `mod_ready(mods)`.
+- New mods start enabled; `set_enabled(id, false)` keeps a mod out from the next start (setting `mods_disabled`). `await`-free `open_manager()` shows a window with a checkbox per mod. Mods can run code: only install packs you trust.
+- Your own tools: `KilnMods.merged("items", base)` and `extra(kind)` give a kit of your own the same merge.
+
+## Story variables are shared
+A Story (.kdlg) dialogue played by the `dialogue` event command reads the KilnSave variables that have the same name as its own variables at the start, and writes every change back, so the same `gold` or `mood` works in events, conditions and Story. Add `"share_vars": false` to the command to keep a dialogue's variables to itself.

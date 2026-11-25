@@ -62,9 +62,12 @@ func reload() -> void:
 	skills.clear()
 	states.clear()
 	troops.clear()
-	if not FileAccess.file_exists(DATA_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var parsed: Variant = null
+	if FileAccess.file_exists(DATA_PATH):
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var mods := get_node_or_null("/root/KilnMods")
+	if mods != null:
+		parsed = mods.merged("battle", parsed)
 	if not (parsed is Dictionary):
 		return
 	for key in parsed.get("actors", {}):
@@ -81,6 +84,11 @@ func reload() -> void:
 
 func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
+
+
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
 
 
 func _items() -> Node:
@@ -139,7 +147,7 @@ func make_actor(id: String) -> Dictionary:
 		for slot in worn:
 			for key in stats:
 				stats[key] += float(items.info(str(worn[slot])).get("stats", {}).get(key, 0))
-	return {"id": id, "name": str(data.get("name", id)), "side": "party", "max_hp": max_hp, "max_mp": max_mp,
+	return {"id": id, "name": _t(str(data.get("name", id))), "side": "party", "max_hp": max_hp, "max_mp": max_mp,
 		"hp": int(record.get("hp", max_hp)), "mp": int(record.get("mp", max_mp)), "stats": stats,
 		"skills": data.get("skills", []).duplicate(), "states": {}, "guarding": false, "data": data, "level": level}
 
@@ -208,7 +216,7 @@ func begin(troop: String, party_override: Array = []) -> void:
 		totals[id] = int(totals.get(id, 0)) + 1
 	for id in list:
 		counts[id] = int(counts.get(id, 0)) + 1
-		var label := str(enemies.get(id, {}).get("name", id))
+		var label := _t(str(enemies.get(id, {}).get("name", id)))
 		if int(totals[id]) > 1:
 			label += " " + char(64 + int(counts[id]))
 		foes.append(make_enemy(str(id), label))
@@ -273,7 +281,7 @@ func add_state(target: Dictionary, id: String, turns: int = -1) -> bool:
 	if not is_alive(target) or not states.has(id) or target["data"].get("immune", []).has(id):
 		return false
 	target["states"][id] = turns if turns >= 0 else int(state_info(id).get("turns", 3))
-	message("%s is %s." % [target["name"], str(state_info(id).get("name", id)).to_lower()])
+	message("%s is %s." % [target["name"], _t(str(state_info(id).get("name", id))).to_lower()])
 	return true
 
 
@@ -353,7 +361,7 @@ func can_use(user: Dictionary, skill_id: String) -> bool:
 func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 	var skill := skill_info(skill_id)
 	user["mp"] = int(user["mp"]) - int(skill.get("mp", 0))
-	var label := str(skill.get("name", skill_id))
+	var label := _t(str(skill.get("name", skill_id)))
 	if skill_id != "attack":
 		message("%s uses %s." % [user["name"], label])
 	var chosen: Array = []
@@ -441,7 +449,7 @@ func end_turn_of(b: Dictionary) -> void:
 		var left := int(b["states"][id]) - 1
 		if left <= 0:
 			remove_state(b, id)
-			message("%s is no longer %s." % [b["name"], str(state_info(id).get("name", id)).to_lower()])
+			message("%s is no longer %s." % [b["name"], _t(str(state_info(id).get("name", id))).to_lower()])
 		else:
 			b["states"][id] = left
 
@@ -711,7 +719,7 @@ func _bar_row(b: Dictionary, with_mp: bool) -> HBoxContainer:
 	name_label.custom_minimum_size = Vector2(130, 0)
 	var tags := ""
 	for id in b["states"]:
-		tags += " [%s]" % str(state_info(id).get("name", id))
+		tags += " [%s]" % _t(str(state_info(id).get("name", id)))
 	name_label.text = str(b["name"]) + tags
 	row.add_child(name_label)
 	var bar := ProgressBar.new()
@@ -806,7 +814,7 @@ func _choose_action(b: Dictionary) -> Dictionary:
 			var options: Array = [{"text": "Back", "key": "Back", "value": null}]
 			for id in b["skills"]:
 				var skill := skill_info(str(id))
-				options.append({"text": "%s  (%d MP)" % [skill.get("name", id), int(skill.get("mp", 0))], "key": "Skill_" + str(id), "value": str(id), "enabled": can_use(b, str(id))})
+				options.append({"text": "%s  (%d MP)" % [_t(str(skill.get("name", id))), int(skill.get("mp", 0))], "key": "Skill_" + str(id), "value": str(id), "enabled": can_use(b, str(id))})
 			var chosen: Variant = await _menu("Skills", options)
 			if chosen != null:
 				var target: Variant = await _choose_target(b, skill_info(str(chosen)))

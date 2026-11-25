@@ -35,9 +35,12 @@ func _ready() -> void:
 
 func reload() -> void:
 	items.clear()
-	if not FileAccess.file_exists(ITEMS_PATH):
-		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))
+	var parsed: Variant = null
+	if FileAccess.file_exists(ITEMS_PATH):
+		parsed = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))
+	var mods := get_node_or_null("/root/KilnMods")
+	if mods != null:
+		parsed = mods.merged("items", parsed)
 	if parsed is Array:
 		for entry in parsed:
 			if entry is Dictionary and entry.has("id"):
@@ -58,8 +61,17 @@ func info(id: String) -> Dictionary:
 	return items.get(id, {})
 
 
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
 func item_name(id: String) -> String:
-	return str(info(id).get("name", id))
+	return _t(str(info(id).get("name", id)))
+
+
+func item_desc(id: String) -> String:
+	return _t(str(info(id).get("desc", "")))
 
 
 func count(id: String) -> int:

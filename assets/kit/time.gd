@@ -165,6 +165,23 @@ func holiday(at_day: int = -1) -> String:
 	return ""
 
 
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
+func weekday_label(at_day: int = -1) -> String:
+	return _t(weekday(at_day))
+
+
+func month_label(at_day: int = -1) -> String:
+	return _t(month_name(at_day))
+
+
+func phase_label(at_minute: int = -1) -> String:
+	return _t(phase(at_minute))
+
+
 func is_between(from_text: String, to_text: String) -> bool:
 	var from := parse_time(from_text)
 	var to := parse_time(to_text)

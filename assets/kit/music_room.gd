@@ -16,6 +16,11 @@ var _now: Label
 var _loop: CheckButton
 
 
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
 func _hub() -> Node:
 	return get_node_or_null("/root/KilnHub")
 
@@ -81,7 +86,7 @@ func refresh() -> void:
 		var row := Button.new()
 		row.name = "Track_" + id
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.text = ("%s   %s" % [track.get("title", id), track.get("artist", "")]).strip_edges() if open else "???"
+		row.text = ("%s   %s" % [_t(str(track.get("title", id))), _t(str(track.get("artist", "")))]).strip_edges() if open else "???"
 		row.disabled = not open
 		row.pressed.connect(func() -> void: play(id))
 		_list.add_child(row)
@@ -97,7 +102,7 @@ func play(id: String) -> bool:
 	_player.stream = load(path)
 	_player.play()
 	current = id
-	_now.text = "Now playing: %s" % str(hub.tracks[id].get("title", id))
+	_now.text = "Now playing: %s" % _t(str(hub.tracks[id].get("title", id)))
 	track_started.emit(id)
 	return true
 

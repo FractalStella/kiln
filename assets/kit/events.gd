@@ -392,6 +392,17 @@ func _play(path: String, bus: String, loop: bool = false) -> void:
 	p.play()
 
 
+func _has_var(name: String) -> bool:
+	return _save().data["vars"].has(name)
+
+
+func _shown(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	var out: String = i18n.t(text) if i18n != null else text
+	var templates := get_node_or_null("/root/KilnText")
+	return templates.render(out) if templates != null else out
+
+
 func _dialogue(c: Dictionary) -> void:
 	var path := "res://addons/kiln_dialogue/kiln_dialogue_runner.gd"
 	if not ResourceLoader.exists(path):
@@ -404,16 +415,22 @@ func _dialogue(c: Dictionary) -> void:
 	var done := [false]
 	runner.line_shown.connect(func(speaker: Dictionary, text: String, _expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
 		if ui != null:
-			await ui.say(str(speaker.get("name", "")), text, {"portrait": portrait} if portrait != null else {})
+			await ui.say(_shown(str(speaker.get("name", ""))), _shown(text), {"portrait": portrait} if portrait != null else {})
 		runner.advance())
 	runner.choices_shown.connect(func(options: Array) -> void:
 		var names := []
 		for o in options:
-			names.append(str(o.get("text", o.get("label", ""))))
+			names.append(_shown(str(o.get("text", o.get("label", "")))))
 		var idx := 0
 		if ui != null:
 			idx = await ui.choose(names)
 		runner.choose(idx))
+	var shared: bool = bool(c.get("share_vars", true))
+	if shared:
+		for key in runner.variables.keys():
+			if _has_var(str(key)):
+				runner.set_variable(str(key), _save().get_var(str(key)))
+		runner.variable_changed.connect(func(var_name: String, value: Variant) -> void: _save().set_var(var_name, value))
 	runner.dialogue_finished.connect(func() -> void: done[0] = true)
 	runner.start(str(c.get("graph", "")))
 	var guard := 0
