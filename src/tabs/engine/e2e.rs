@@ -1138,3 +1138,22 @@ fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
     let after = std::fs::read_to_string(proj.join("scenes/lab.tscn")).unwrap();
     for needle in ["items = [NodePath(\"A\"), NodePath(\"B\")]", "viewer = NodePath(\"B\")", "speed = 9.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
 }
+
+#[test] #[ignore]
+fn e2e_dump_saved_copies_of_every_scene_for_roundtrip_comparison() {
+    if !need_engine() { return; }
+    let (Ok(existing), Ok(out)) = (std::env::var("KILN_PIXEL_PROJECT"), std::env::var("KILN_ROUNDTRIP_OUT")) else { return };
+    let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let root = PathBuf::from(&existing); let mut scenes: Vec<String> = vec![];
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if p.is_dir() { walk(&p, root, out); } else if p.extension().is_some_and(|x| x == "tscn") { out.push(p.strip_prefix(root).unwrap().to_string_lossy().into_owned()); } } }
+    walk(&root, &root, &mut scenes); scenes.sort();
+    for rel in scenes.iter().take(60) {
+        let res = format!("res://{rel}");
+        h.state_mut().eng.open_scene(res.clone()); if !wait_for(&mut h, 20, |h| h.state().eng.scene.as_ref().is_some_and(|sc| sc.path == res)) { continue; }
+        wait_frames(&mut h, 1);
+        let dest = PathBuf::from(&out).join(rel); let _ = std::fs::create_dir_all(dest.parent().unwrap());
+        h.state_mut().eng.call("save", json!([dest.to_string_lossy()]), Rk::Quiet); wait_frames(&mut h, 1);
+    }
+}

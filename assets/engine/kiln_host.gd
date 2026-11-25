@@ -166,7 +166,7 @@ func _api_open(a):
 	if inherited:
 		scene = _edit_instantiate(ps, PackedScene.GEN_EDIT_STATE_MAIN_INHERITED)
 	else:
-		scene = _edit_instantiate(ps)
+		scene = _edit_instantiate(ps, PackedScene.GEN_EDIT_STATE_MAIN)
 	scene_path = a[0]
 	scene_packed = ps
 	view.add_child(scene)
