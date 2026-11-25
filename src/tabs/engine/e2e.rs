@@ -42,11 +42,12 @@ fn e2e_dump_labels() { if std::env::var("KILN_E2E_DUMP").is_err() { return; } le
 fn e2e_new_2d_project_then_play_shows_a_frame() {
     if !need_engine() { return; }
     let dir = tmp("p2d"); let mut h = app();
+    if !has(&h, "2D project") { click(&mut h, "+ New project"); h.run_steps(3); }
     click(&mut h, "2D project");
-    assert!(has(&h, "Create the project"), "new-project dialog did not open; visible: {:?}", labels(&h));
+    assert!(has(&h, "Create and open"), "new-project dialog did not open; visible: {:?}", labels(&h));
     { let w = &mut h.state_mut().eng.xf.x.wizard; w.name = "E2EGame".into(); w.folder = dir.display().to_string(); w.git = false; }
     h.run_steps(2);
-    click(&mut h, "Create the project");
+    click(&mut h, "Create and open");
     until(&mut h, 20, "project.godot written", |_| dir.join("E2EGame").join("project.godot").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     click(&mut h, "Scene");
@@ -61,9 +62,10 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
 
 fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
     let dir = tmp(name);
+    if !has(h, template) { click(h, "+ New project"); h.run_steps(3); }
     click(h, template);
     { let w = &mut h.state_mut().eng.xf.x.wizard; w.name = name.into(); w.folder = dir.display().to_string(); w.git = false; }
-    h.run_steps(2); click(h, "Create the project");
+    h.run_steps(2); click(h, "Create and open");
     until(h, 20, "project.godot written", |_| dir.join(name).join("project.godot").is_file());
     until(h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     dir.join(name)

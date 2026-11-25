@@ -463,6 +463,7 @@ impl Engine {
     fn send_cams(&mut self) { self.xf.x.cam_sent = Some(Instant::now()); let (c2, c3) = (self.cam2, self.cam3); self.call("cam2", json!([c2[0], c2[1], c2[2]]), Rk::Quiet); if self.scene.as_ref().is_some_and(|s| s.is3d) { self.call("cam3", json!([c3[0], c3[1], c3[2], c3[3], c3[4], c3[5]]), Rk::Quiet); } }
 
     fn housekeeping(&mut self, ctx: &egui::Context) {
+        if self.xf.x.autoplay && !self.xf.x.start_open && self.proj.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() && !self.playing { self.xf.x.autoplay = false; self.xf.station = forge::Station::Anvil; self.play(None); }
         let need: Vec<String> = self.db.needed.borrow_mut().drain(..).collect(); for c in need { if self.host.is_some() && !self.db.info.contains_key(&c) && self.requested.insert(c.clone()) { self.call("class_info", json!([c.clone()]), Rk::ClassInfo(c)); } }
         if self.host.as_ref().is_some_and(|h| h.is_ready()) && self.db.user_classes.is_empty() && self.project_classes.is_empty() && self.files_at.elapsed() < Duration::from_secs(1) { self.scan_project_classes(); }
         if self.bottom == Bottom::Git && self.git_at.elapsed() > Duration::from_secs(2) { self.git_at = Instant::now(); if let Some(p) = self.project() { self.git_changes = super::projects::core::changes(&p); self.git_rows = super::projects::core::graph(&p, 12); } }

@@ -74,6 +74,11 @@ pub struct Extras {
     pub import_dirty: bool,
     pub prof: profiler::Prof,
     pub wizard: start::Wizard,
+    pub start_sel: Option<PathBuf>,
+    pub start_q: String,
+    pub start_hidden: Option<Vec<PathBuf>>,
+    pub start_kinds: std::collections::HashMap<PathBuf, &'static str>,
+    pub autoplay: bool,
     pub ep: editor_prefs::Ep,
 }
 
@@ -152,6 +157,11 @@ impl Default for Extras {
             import_dirty: false,
             prof: profiler::Prof::default(),
             wizard: start::Wizard::default(),
+            start_sel: None,
+            start_q: String::new(),
+            start_hidden: None,
+            start_kinds: std::collections::HashMap::new(),
+            autoplay: false,
             ep: editor_prefs::Ep::default(),
         }
     }
