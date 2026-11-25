@@ -1179,6 +1179,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
     until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     station(&mut h, STAGE); wait_frames(&mut h, 6);
     if std::env::var("KILN_LIB_DIR").is_ok() { h.state_mut().eng.xf.x.lib_dir = std::env::var("KILN_LIB_DIR").unwrap(); h.state_mut().eng.run(Act::RefreshFiles); wait_frames(&mut h, 3); if std::env::var("KILN_LIB_LIST").is_ok() { h.state_mut().eng.xf.lib_view = 1; } h.run_steps(4); }
+    if std::env::var("KILN_ALL_STATIONS").is_ok() { for st in ["Home", "Scene", "Code", "Game", "Ship", "Settings"] { station(&mut h, st); wait_frames(&mut h, 2); let t = Instant::now(); for _ in 0..40 { h.run_steps(1); } println!("STATION {st}: {:.1} ms/frame", t.elapsed().as_secs_f32() * 1000.0 / 40.0); } }
     let t = Instant::now(); let n = 60; for _ in 0..n { h.run_steps(1); }
     println!("UI FRAME {:.1} ms with {} nodes", t.elapsed().as_secs_f32() * 1000.0 / n as f32, h.state().eng.scene.as_ref().map(|s| { fn c(v: &Value) -> usize { 1 + v["k"].as_array().map_or(0, |a| a.iter().map(c).sum()) } c(&s.tree) }).unwrap_or(0));
 }
