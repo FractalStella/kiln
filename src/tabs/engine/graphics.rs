@@ -89,32 +89,57 @@ pub(super) fn write_json(project: &Path) -> Result<(), String> {
 #[derive(Clone, Debug, Default)]
 pub(super) struct GfxUi { pub pick: Option<usize>, pub msg: String, pub plugin: bool, pub inited: bool }
 
+const LOOK: [(&str, Color32, usize); 7] = [("chip", theme::TEAL, 2), ("bolt", theme::MOSS, 4), ("flame", theme::EMBER, 6), ("crown", theme::GOLD, 8), ("phone", theme::TEAL, 3), ("globe", theme::TEAL, 2), ("pixels", theme::EMBER_DIM, 1)];
+
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
+    use crate::forge_ui::{self as f, Brick, Tone};
     if !st.inited { st.inited = true; st.plugin = true; }
     let cur = read_current(proj); let detected = detect(proj);
-    ui.label(RichText::new("One choice for how good the game looks and how hard it works the graphics card. Pick a preset to see what it changes, then apply it. Every value stays editable in General > Rendering.").size(12.0).color(theme::BONE3));
-    ui.label(RichText::new(match detected { Some((i, s)) => format!("This project looks like: {} ({:.0}% of its settings match)", PRESETS[i].0, s * 100.0), None => "This project uses its own mix of settings (custom).".to_string() }).size(12.0).color(theme::BONE));
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| { for (i, (name, who, _)) in PRESETS.iter().enumerate() { let on = st.pick == Some(i); if ui.add(egui::Button::new(RichText::new(*name).size(13.0).strong()).selected(on).min_size(egui::vec2(0.0, 30.0))).on_hover_text(*who).clicked() { st.pick = Some(i); } } });
-    let Some(p) = st.pick else { ui.add_space(6.0); ui.label(RichText::new("Pick a preset above.").size(11.5).color(theme::BONE3)); if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); } return };
-    ui.add_space(4.0); ui.label(RichText::new(format!("{}: {}", PRESETS[p].1, PRESETS[p].2)).size(12.0).color(theme::BONE2));
-    let changing = ROWS.iter().filter(|(full, _, _, v)| !v[p].is_empty() && !cur.get(*full).is_some_and(|c| same(c, v[p]))).count();
-    ui.label(RichText::new(if changing == 0 { "Nothing would change: the project already uses this preset.".to_string() } else { format!("{changing} setting{} would change", if changing == 1 { "" } else { "s" }) }).size(11.5).color(if changing == 0 { theme::BONE3 } else { Color32::from_rgb(240, 170, 90) }));
-    egui::ScrollArea::vertical().id_salt("gfx_rows").max_height((ui.available_height() - 150.0).clamp(200.0, 520.0)).show(ui, |ui| {
-        theme::grid("gfx_grid").show(ui, |ui| {
-            for h in ["Setting", "Now", "This preset"] { ui.label(RichText::new(h).size(10.5).color(theme::BONE3)); } ui.end_row();
-            for (full, label, tip, values) in ROWS { if values[p].is_empty() { continue; } let now = cur.get(*full).cloned().unwrap_or_else(|| "default".into()); let diff = !cur.get(*full).is_some_and(|c| same(c, values[p]));
-                ui.label(RichText::new(*label).size(12.0).color(theme::BONE)).on_hover_text(*tip); ui.label(RichText::new(now.trim_matches('"')).monospace().size(11.5).color(theme::BONE3)); ui.label(RichText::new(values[p].trim_matches('"')).monospace().size(11.5).color(if diff { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 })); ui.end_row(); }
+    f::slab(ui, "Graphics", "How good the game looks, and how hard it works the graphics card", "gauge", |ui| {
+        ui.horizontal(|ui| {
+            match detected { Some((i, s)) => { f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss); f::tip(ui.label(RichText::new(format!("{:.0}% of its settings match", s * 100.0)).size(11.5).color(theme::BONE3)), "Current preset", "Kiln compares your project.godot with every preset and names the closest one when at least 85% of that preset's settings match."); }
+                None => { f::chip(ui, "Custom mix", Tone::Plain); ui.label(RichText::new("This project uses its own combination of settings").size(11.5).color(theme::BONE3)); } }
         });
+        ui.add_space(6.0);
+        let items: Vec<Brick> = PRESETS.iter().enumerate().map(|(i, (name, who, desc))| Brick { title: name, tagline: who, icon: LOOK[i].0, glaze: LOOK[i].1, tip_title: name, tip_body: desc }).collect();
+        if let Some(i) = f::bricks(ui, 230.0, &items, st.pick) { st.pick = Some(i); }
     });
-    ui.checkbox(&mut st.plugin, "Also let players choose a quality in the game (adds the Graphics plugin, with every preset)");
-    if PRESETS[p].0 == "Low" || PRESETS[p].0 == "Web" || PRESETS[p].0 == "Pixel art" { ui.label(RichText::new("The compatibility renderer has no SDFGI, volumetric fog, SSAO or SSR: those settings are ignored there.").size(11.0).color(theme::BONE3)); }
-    theme::row(ui, |ui| {
-        if ui.add(egui::Button::new(RichText::new(format!("Apply {}", PRESETS[p].0)).strong()).min_size(egui::vec2(0.0, 30.0))).clicked() {
-            st.msg = match apply(proj, p) { Ok(n) => { if st.plugin { let mut sel = std::collections::HashSet::new(); sel.insert("graphics"); let _ = super::hub::install_kits(proj, &sel); } format!("{n} setting(s) written to project.godot. Restart the engine for the renderer to change.") } Err(e) => e };
-        }
+    let Some(p) = st.pick else { f::callout(ui, Tone::Plain, "Pick a preset to see exactly what it changes before anything is written."); if !st.msg.is_empty() { f::callout(ui, Tone::Moss, &st.msg); } return };
+    let changing = ROWS.iter().filter(|(full, _, _, v)| !v[p].is_empty() && !cur.get(*full).is_some_and(|c| same(c, v[p]))).count();
+    f::slab(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
+        ui.horizontal(|ui| {
+            f::heat_meter(ui, LOOK[p].2, 8, "Cost to the graphics card", "How hard this preset works the machine, from 1 (light) to 8 (everything on). Pick a lower one if the game stutters on weaker computers.");
+            ui.label(RichText::new("GPU cost").size(11.5).color(theme::BONE3));
+            ui.add_space(8.0);
+            if changing == 0 { f::chip(ui, "Already in use", Tone::Moss); } else { f::chip(ui, &format!("{changing} setting{} change", if changing == 1 { "" } else { "s" }), Tone::Gold); }
+        });
+        ui.add_space(6.0);
+        egui::Frame::NONE.fill(theme::INK0).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical().id_salt("gfx_rows").max_height((ui.available_height() - 170.0).clamp(180.0, 480.0)).show(ui, |ui| {
+                for (full, label, tip, values) in ROWS { if values[p].is_empty() { continue; } let now = cur.get(*full).cloned(); let diff = !now.as_deref().is_some_and(|c| same(c, values[p]));
+                    ui.horizontal(|ui| {
+                        let l = f::left_label(ui, label, 230.0, 24.0, theme::BONE); if !tip.is_empty() { f::tip(l, label, tip); }
+                        f::value(ui, now.as_deref().map(|n| n.trim_matches('"')).unwrap_or("default"), false);
+                        theme::glyph(ui.painter(), "right", ui.cursor().left_center() + egui::vec2(6.0, 0.0), if diff { theme::EMBER_HI } else { theme::BONE3 }); ui.add_space(14.0);
+                        f::value(ui, values[p].trim_matches('"'), diff);
+                    });
+                }
+            });
+        });
+        ui.add_space(8.0);
+        if matches!(PRESETS[p].0, "Low" | "Web" | "Pixel art") { f::callout(ui, Tone::Gold, "The compatibility renderer has no SDFGI, volumetric fog, ambient occlusion or screen-space reflections, so those settings are ignored there."); }
+        if ROWS.iter().any(|r| r.0 == "rendering/renderer/rendering_method" && !r.3[p].is_empty() && !cur.get(r.0).is_some_and(|c| same(c, r.3[p]))) { f::callout(ui, Tone::Teal, "The renderer changes on the next start of the engine: use Shut down, then Start."); }
+        f::toggle(ui, &mut st.plugin, "Let players choose a quality in the game", "Adds the Graphics plugin with every preset, so the game can offer Low, Medium, High or Ultra in its own settings screen and remember the choice.");
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.godot").clicked() {
+                st.msg = match apply(proj, p) { Ok(n) => { if st.plugin { let mut sel = std::collections::HashSet::new(); sel.insert("graphics"); let _ = super::hub::install_kits(proj, &sel); } format!("{n} setting(s) written to project.godot.") } Err(e) => e };
+            }
+            if theme::quiet_button(ui, "Choose another", "Go back to the presets").clicked() { st.pick = None; }
+        });
+        if !st.msg.is_empty() { ui.add_space(6.0); f::callout(ui, Tone::Moss, &st.msg); }
     });
-    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); }
 }
 
 #[cfg(test)]

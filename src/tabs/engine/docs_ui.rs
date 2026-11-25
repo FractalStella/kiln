@@ -12,7 +12,7 @@ impl DocsUi {
     fn step(&mut self, dir: i32) { if dir < 0 { if let Some(p) = self.back.pop() { if let Some(c) = self.cur.take() { self.fwd.push(c); } self.cur = Some(p); self.top = true; } } else if let Some(n) = self.fwd.pop() { if let Some(c) = self.cur.take() { self.back.push(c); } self.cur = Some(n); self.top = true; } }
 }
 
-fn accent() -> Color32 { Color32::from_rgb(130, 190, 255) }
+fn accent() -> Color32 { theme::TEAL }
 
 fn is_rich(s: &str) -> bool { s.contains("```") }
 
@@ -30,7 +30,7 @@ fn spans_inner(ui: &mut egui::Ui, spans: &[Span], nav: &mut Option<Target>, size
                 Span::Bold(t) => { ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).strong().color(theme::BONE)); }
                 Span::Italic(t) => { ui.label(RichText::new(t).size(size).line_height(Some(size * 1.5)).italics().color(theme::BONE)); }
                 Span::Code(t) => { ui.label(RichText::new(t).monospace().size(size).line_height(Some(size * 1.5)).color(theme::EMBER_HI)); }
-                Span::Link(t, target) => { let r = ui.add(egui::Label::new(RichText::new(t).size(size).line_height(Some(size * 1.5)).color(accent()).underline()).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if r.clicked() { *nav = Some(target.clone()); } }
+                Span::Link(t, target) => { let r = ui.add(egui::Label::new(RichText::new(t).size(size).line_height(Some(size * 1.5)).color(accent())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if r.hovered() { let y = r.rect.center().y + size * 0.62; ui.painter().line_segment([egui::pos2(r.rect.left(), y), egui::pos2(r.rect.right(), y)], egui::Stroke::new(1.0, accent())); } if r.clicked() { *nav = Some(target.clone()); } }
             }
         }
     });
@@ -48,19 +48,22 @@ fn render(ui: &mut egui::Ui, blocks: &[Block], nav: &mut Option<Target>) {
 }
 
 fn code_box(ui: &mut egui::Ui, code: &str) {
-    egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+    let r = egui::Frame::NONE.fill(theme::INK0).corner_radius(8).stroke(egui::Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        if ui.small_button("Copy").clicked() { ui.ctx().copy_text(code.to_string()); } egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(code).monospace().size(12.0).color(theme::BONE)).extend().selectable(true)); });
+        if crate::forge_ui::tip(ui.small_button("Copy"), "Copy this code", "Puts the whole example on the clipboard.").clicked() { ui.ctx().copy_text(code.to_string()); }
+        egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(code).monospace().size(12.0).color(theme::BONE)).extend().selectable(true)); });
     });
+    let rect = r.response.rect; ui.painter().line_segment([rect.left_bottom() + egui::vec2(8.0, -0.5), rect.right_bottom() + egui::vec2(-8.0, -0.5)], egui::Stroke::new(1.0, Color32::from_white_alpha(14)));
     ui.add_space(6.0);
 }
 
-fn heading(ui: &mut egui::Ui, text: &str) { ui.add_space(10.0); ui.label(RichText::new(text.to_uppercase()).size(11.0).extra_letter_spacing(1.2).color(theme::BONE3)); ui.add_space(2.0); }
+fn heading(ui: &mut egui::Ui, text: &str) { ui.add_space(12.0); ui.label(RichText::new(text.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI)); let y = ui.cursor().top(); ui.painter().line_segment([egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)], egui::Stroke::new(1.0, Color32::from_black_alpha(120))); ui.add_space(4.0); }
 
 fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: &mut Option<Target>) {
     let brief = docs::tooltip(&m.doc, &class.name, false);
     ui.horizontal_wrapped(|ui| {
         let r = ui.add(egui::Label::new(RichText::new(m.signature()).monospace().size(12.0).color(accent())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = crate::forge_ui::tip(r, &m.name, if brief.is_empty() { "No description yet. Click to open it." } else { &brief });
         if r.clicked() { *nav = Some(Target::Member(class.name.clone(), m.name.clone())); }
         if !m.q.is_empty() { ui.label(RichText::new(&m.q).size(10.5).color(theme::BONE3)); }
         if !brief.is_empty() { let first: String = brief.split('\n').next().unwrap_or("").chars().take(110).collect(); ui.label(RichText::new(format!("  {first}")).size(11.5).color(theme::BONE3)); }
@@ -68,7 +71,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
 }
 
 fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<&str>, filter: &mut String, nav: &mut Option<Target>) {
-    ui.horizontal(|ui| { ui.label(RichText::new(&c.name).size(20.0).strong().color(theme::BONE)); ui.label(RichText::new(match c.origin { Origin::Godot => "Godot class", Origin::Kiln => "Kiln plugin", Origin::Project => "Your script" }).size(11.0).color(theme::BONE3)); });
+    ui.horizontal(|ui| { ui.label(RichText::new(&c.name).font(egui::FontId::new(22.0, theme::display())).color(theme::BONE)); crate::forge_ui::tip(crate::forge_ui::chip(ui, match c.origin { Origin::Godot => "Godot class", Origin::Kiln => "Kiln plugin", Origin::Project => "Your script" }, if c.origin == Origin::Kiln { crate::forge_ui::Tone::Ember } else { crate::forge_ui::Tone::Teal }), "Where this comes from", match c.origin { Origin::Godot => "Part of the engine. Everything here works from Ember and GDScript.", Origin::Kiln => "A Kiln plugin: switch it on in Engine > Plugins, then call it by this name from any script.", Origin::Project => "Documented by the ## comments in your own script." }); });
     if c.origin == Origin::Kiln && !c.file.is_empty() { ui.label(RichText::new(format!("Script: addons/kiln_kit/{}  ·  switch the plugin on in Engine > Plugins", c.file)).size(11.5).color(theme::BONE3)); }
     let chain: Vec<&docs::ClassDoc> = d.chain(&c.name); if chain.len() > 1 || !c.inherits.is_empty() { ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Inherits:").size(12.0).color(theme::BONE3)); for (i, p) in chain.iter().skip(1).enumerate() { if i > 0 { ui.label(RichText::new("<").size(12.0).color(theme::BONE3)); } if ui.link(RichText::new(&p.name).size(12.0)).clicked() { *nav = Some(Target::Class(p.name.clone())); } } if chain.len() <= 1 { ui.label(RichText::new(&c.inherits).size(12.0).color(theme::BONE2)); } }); }
     let kids = d.derived(&c.name); if !kids.is_empty() && c.origin == Origin::Godot { ui.horizontal_wrapped(|ui| { ui.label(RichText::new("Inherited by:").size(12.0).color(theme::BONE3)); for k in kids.iter().take(12) { if ui.link(RichText::new(*k).size(12.0)).clicked() { *nav = Some(Target::Class(k.to_string())); } } if kids.len() > 12 { ui.label(RichText::new(format!("and {} more", kids.len() - 12)).size(12.0).color(theme::BONE3)); } }); }
@@ -85,33 +88,44 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
 }
 
 fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, nav: &mut Option<Target>) {
+    use crate::forge_ui::{self as f, Tone};
     ui.add_space(8.0);
-    egui::Frame::NONE.fill(theme::INK2).corner_radius(8).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+    egui::Frame::NONE.fill(theme::INK2).corner_radius(10).stroke(egui::Stroke::new(1.0, theme::a_ember(70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(format!("{} · {}", owner.name, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" })).size(11.0).color(theme::BONE3));
+        ui.horizontal(|ui| {
+            f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
+            if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
+            f::tip(ui.label(RichText::new(&owner.name).size(11.5).color(theme::BONE3)), "Defined in", "The class this member comes from. Inherited members show their parent class.");
+        });
+        ui.add_space(4.0);
         ui.label(RichText::new(m.signature()).monospace().size(14.0).strong().color(theme::BONE));
         if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(11.5).color(theme::BONE3)); }
+        ui.add_space(4.0);
         if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(12.0).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
         if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(11.0).color(theme::BONE3)); }
     });
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(&e.group).size(11.0).color(theme::BONE3)); ui.label(RichText::new(&e.title).size(20.0).strong().color(theme::BONE));
+    ui.label(RichText::new(e.group.to_uppercase()).size(10.5).extra_letter_spacing(1.4).color(theme::EMBER_HI)); ui.label(RichText::new(&e.title).font(egui::FontId::new(24.0, theme::display())).color(theme::BONE));
     if !e.sig.is_empty() { ui.add_space(4.0); code_box(ui, &e.sig); }
     if !e.aliases.is_empty() { ui.label(RichText::new(format!("Also: {}", e.aliases.join(", "))).size(11.5).color(theme::BONE3)); }
     ui.add_space(4.0); render(ui, &docs::blocks_md(&e.body), nav);
 }
 
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
-    ui.label(RichText::new("Reference").size(20.0).strong().color(theme::BONE));
-    ui.label(RichText::new("Everything a Kiln program can use: the Ember language, the Kiln plugins' functions, the event commands and the full Godot class reference. Press F1 on a word in the code editor, or Ctrl+click a function, to land here.").size(12.5).color(theme::BONE2));
-    ui.add_space(8.0);
-    for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } heading(ui, g); ui.horizontal_wrapped(|ui| { for e in list.iter().take(60) { if ui.link(RichText::new(&e.title).size(12.5)).on_hover_text(&e.summary).clicked() { *nav = Some(Target::Entry(e.id.clone())); } } }); }
+    use crate::forge_ui::{self as f, Tone};
+    ui.label(RichText::new("Reference").font(egui::FontId::new(26.0, theme::display())).color(theme::BONE));
+    ui.label(RichText::new("Everything a Kiln program can use: the Ember language, the plugins' functions, the event commands and the Godot class reference. Press F1 on a word in the code editor, or Ctrl+click a function, to land here.").size(12.5).color(theme::BONE2));
+    ui.add_space(10.0);
+    let icons: [(&str, &str); 6] = [("Guide", "book"), ("Language", "text"), ("Annotations", "plug"), ("Types", "cube"), ("C# style", "frame"), ("Event commands", "play")];
+    for (g, ic) in icons { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == g).collect(); if list.is_empty() { continue; }
+        f::slab(ui, g, &format!("{} page{}", list.len(), if list.len() == 1 { "" } else { "s" }), ic, |ui| { ui.horizontal_wrapped(|ui| { for e in list.iter().take(70) { let r = ui.add(egui::Label::new(RichText::new(&e.title).size(12.5).color(accent())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if f::tip(r, &e.title, &e.summary).clicked() { *nav = Some(Target::Entry(e.id.clone())); } ui.add_space(6.0); } }); }); }
     let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect(); kiln.sort_by(|a, b| a.name.cmp(&b.name));
-    heading(ui, &format!("Kiln plugins ({})", kiln.len())); ui.horizontal_wrapped(|ui| { for c in kiln { if ui.link(RichText::new(&c.name).size(12.5)).on_hover_text(&c.brief).clicked() { *nav = Some(Target::Class(c.name.clone())); } } });
-    let godot = d.classes.values().filter(|c| c.origin == Origin::Godot).count(); heading(ui, &format!("Godot classes ({godot})")); ui.label(RichText::new("Type a class name in the search box. Common starting points:").size(12.0).color(theme::BONE3));
-    ui.horizontal_wrapped(|ui| { for n in ["Node", "Node2D", "Node3D", "Control", "CharacterBody2D", "CharacterBody3D", "Sprite2D", "AnimationPlayer", "Input", "Vector2", "Vector3", "Color", "Array", "Dictionary", "String", "Tween", "Timer", "AudioStreamPlayer", "Camera2D", "Camera3D", "@GlobalScope", "@GDScript"] { if d.class(n).is_some() && ui.link(RichText::new(n).size(12.5)).clicked() { *nav = Some(Target::Class(n.to_string())); } } });
+    f::slab(ui, "Kiln plugins", &format!("{} plugins you can switch on", kiln.len()), "plug", |ui| { ui.horizontal_wrapped(|ui| { for c in kiln { let r = ui.add(egui::Label::new(RichText::new(&c.name).size(12.5).color(theme::EMBER_HI)).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if f::tip(r, &c.name, &c.brief).clicked() { *nav = Some(Target::Class(c.name.clone())); } ui.add_space(6.0); } }); });
+    let godot = d.classes.values().filter(|c| c.origin == Origin::Godot).count();
+    f::slab(ui, "Godot classes", &format!("{godot} classes: search by name, or start here"), "chip", |ui| { ui.horizontal_wrapped(|ui| { for n in ["Node", "Node2D", "Node3D", "Control", "CharacterBody2D", "CharacterBody3D", "Sprite2D", "AnimationPlayer", "Input", "Vector2", "Vector3", "Color", "Array", "Dictionary", "String", "Tween", "Timer", "AudioStreamPlayer", "Camera2D", "Camera3D", "@GlobalScope", "@GDScript"] { if let Some(c) = d.class(n) { let r = ui.add(egui::Label::new(RichText::new(n).size(12.5).color(accent())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand); if f::tip(r, n, &docs::tooltip(&c.brief, n, false)).clicked() { *nav = Some(Target::Class(n.to_string())); } ui.add_space(6.0); } } }); });
+    let _ = Tone::Plain;
 }
 
 impl Engine {
@@ -127,10 +141,10 @@ impl Engine {
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::BONE3)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut self.xf.docs;
             ui.horizontal(|ui| {
-                if ui.add_enabled(!st.back.is_empty(), egui::Button::new("Back")).clicked() { step = -1; }
-                if ui.add_enabled(!st.fwd.is_empty(), egui::Button::new("Forward")).clicked() { step = 1; }
-                if ui.button("Home").clicked() { st.cur = None; st.top = true; }
-                let r = ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
+                if crate::forge_ui::tip(ui.add_enabled(!st.back.is_empty(), egui::Button::new("Back")), "Back", "Return to the page you were reading.").clicked() { step = -1; }
+                if crate::forge_ui::tip(ui.add_enabled(!st.fwd.is_empty(), egui::Button::new("Forward")), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
+                if crate::forge_ui::tip(ui.button("Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
+                let r = crate::forge_ui::tip(ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();
             let full = ui.available_size(); let list_w = 300.0; let h = full.y.max(300.0);

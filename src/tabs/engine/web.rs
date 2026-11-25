@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::RichText;
+use eframe::egui::{Color32, RichText};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::sync::Arc;
@@ -235,79 +235,91 @@ pub(super) fn serve(dir: PathBuf, isolate: bool) -> Result<Preview, String> {
 }
 
 #[derive(Default)]
-pub(super) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub new_feature: String, pub new_shot: String }
+pub(super) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub new_feature: String, pub new_shot: String, pub folds: Option<[bool; 4]> }
 
-fn pick(ui: &mut egui::Ui, current: &mut String, items: &[(&str, &str, &str)]) -> bool {
-    let mut changed = false;
-    for (id, label, hint) in items { let on = current == id; ui.horizontal_wrapped(|ui| { if ui.radio(on, *label).clicked() && !on { *current = (*id).to_string(); changed = true; } ui.label(RichText::new(*hint).size(11.0).color(theme::BONE3)); }); }
-    changed
-}
-fn text_row(ui: &mut egui::Ui, label: &str, value: &mut String, width: f32, hint: &str) -> bool { let mut c = false; theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); c = ui.add(egui::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed(); }); c }
-fn color_row(ui: &mut egui::Ui, label: &str, value: &mut String) -> bool { let mut c = false; theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); let mut rgb = { let h = color(value, "#808080"); let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128); [n(1), n(3), n(5)] }; if ui.color_edit_button_srgb(&mut rgb).changed() { *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]); c = true; } if ui.add(egui::TextEdit::singleline(value).desired_width(80.0)).changed() { c = true; } }); c }
+fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool { crate::forge_ui::field(ui, label, tip, |ui| ui.add(egui::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed()) }
+fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool { crate::forge_ui::field(ui, label, tip, |ui| { let mut c = false; let mut rgb = { let h = color(value, "#808080"); let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128); [n(1), n(3), n(5)] }; if ui.color_edit_button_srgb(&mut rgb).changed() { *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]); c = true; } if ui.add(egui::TextEdit::singleline(value).desired_width(84.0)).changed() { c = true; } c }) }
+fn choice(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, items: &[(&str, &str, &str)]) { crate::forge_ui::field(ui, label, tip, |ui| { crate::forge_ui::pick(ui, value, items); }); }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Context) {
+    use crate::forge_ui::{self as f, Brick, Tone};
     if st.opts.is_none() || st.root != proj { st.opts = Some(load(proj)); st.root = proj.to_path_buf(); }
-    let mut o = st.opts.clone().unwrap(); let before = o.clone(); let site = site_template(&o);
-    ui.label(RichText::new("Make a web version that behaves: it scales to any window, loads with a proper screen, goes fullscreen, and can be a whole website you upload as a folder.").color(theme::BONE3).size(12.0));
-    theme::section(ui, "1. What do you want to put online?");
-    ui.horizontal_wrapped(|ui| { for (id, label, hint) in INTENTS { let on = match *id { "itch" => o.zip && o.template == "game", "game" => o.template == "game" && !o.zip, other => o.template == other }; if ui.add(egui::Button::new(RichText::new(*label).size(12.5)).selected(on).min_size(egui::vec2(0.0, 30.0))).on_hover_text(*hint).clicked() { apply_intent(&mut o, id); } } });
-    if let Some((_, _, hint)) = INTENTS.iter().find(|i| match i.0 { "itch" => o.zip && o.template == "game", "game" => o.template == "game" && !o.zip, other => o.template == other }) { ui.label(RichText::new(*hint).size(11.5).color(theme::BONE2)); }
-    theme::section(ui, "2. Size and scaling");
-    if site { ui.label(RichText::new("On a website the game fills its box and the box scales with the page.").size(11.5).color(theme::BONE3)); }
-    else { pick(ui, &mut o.fit, &[("contain", "Fit the window", "Keeps the game's shape; the page background shows at the sides"), ("fill", "Fill the window", "Stretches to every pixel; your game's stretch settings decide what is shown"), ("integer", "Pixel perfect", "Whole-number zoom for pixel art, never blurry"), ("fixed", "Fixed size", "Never bigger than the game size, centred; shrinks on small screens"), ("responsive", "Width of the page", "For embedding in a scrolling page: height follows the width")]); }
-    theme::row(ui, |ui| { ui.label(RichText::new("Game size").size(11.5).color(theme::BONE2)); let mut w = o.width as i32; let mut h = o.height as i32; ui.add(egui::DragValue::new(&mut w).range(160..=7680).suffix(" px")); ui.label("x"); ui.add(egui::DragValue::new(&mut h).range(120..=4320).suffix(" px")); o.width = w as u32; o.height = h as u32; if ui.button("From project").clicked() { let i = project_info(proj); o.width = i.width; o.height = i.height; } ui.label(RichText::new("Sharpness").size(11.5).color(theme::BONE2)); egui::ComboBox::from_id_salt("web_sharp").selected_text(match o.sharpness.as_str() { "low" => "Light (1x)", "native" => "Full (device)", _ => "Balanced" }).show_ui(ui, |ui| { for (k, l) in [("auto", "Balanced (up to 2x)"), ("low", "Light (1x, fastest)"), ("native", "Full (device pixels)")] { ui.selectable_value(&mut o.sharpness, k.to_string(), l); } }); });
-    egui::CollapsingHeader::new("3. Look").default_open(true).show(ui, |ui| {
-        text_row(ui, "Title", &mut o.title, 260.0, "Name of the page"); if site { text_row(ui, "Tagline", &mut o.tagline, 340.0, "One line under the title"); }
-        theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new("Background").color(theme::BONE2).size(11.5))); for (k, l) in [("color", "Colour"), ("gradient", "Gradient"), ("image", "Picture")] { ui.selectable_value(&mut o.bg_mode, k.to_string(), l); } });
-        color_row(ui, "Colour", &mut o.bg); if o.bg_mode == "gradient" { color_row(ui, "Second colour", &mut o.bg2); } if o.bg_mode == "image" { text_row(ui, "Picture file", &mut o.bg_image, 260.0, "res://art/background.png"); }
-        color_row(ui, "Accent colour", &mut o.accent);
-        theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new("Text").color(theme::BONE2).size(11.5))); ui.selectable_value(&mut o.theme, "dark".into(), "Light on dark"); ui.selectable_value(&mut o.theme, "light".into(), "Dark on light"); });
-        theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new("Loading screen").color(theme::BONE2).size(11.5))); for (k, l) in [("bar", "Bar"), ("ring", "Spinner"), ("none", "Nothing")] { ui.selectable_value(&mut o.loader, k.to_string(), l); } ui.checkbox(&mut o.show_percent, "Show percent and size"); });
-        theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new("Logo").color(theme::BONE2).size(11.5))); for (k, l) in [("icon", "Project icon"), ("splash", "Boot splash"), ("none", "None")] { ui.selectable_value(&mut o.logo, k.to_string(), l); } });
-        text_row(ui, "Loading text", &mut o.loading_text, 200.0, "Loading");
-        if !site { theme::row(ui, |ui| { ui.checkbox(&mut o.gate, "Ask the player to press Play first").on_hover_text("Needed for sound on some browsers and saves data until the player is ready"); if o.gate { ui.add(egui::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
-        else { text_row(ui, "Play button text", &mut o.gate_text, 160.0, "Play"); }
+    let mut o = st.opts.clone().unwrap(); let before = o.clone(); let site = site_template(&o); let mut folds = st.folds.unwrap_or([true, false, false, false]);
+    let intent_of = |o: &WebOpts| -> usize { match (o.template.as_str(), o.zip) { ("game", true) => 3, ("game", false) => 0, ("framed", _) => 1, ("landing", _) => 2, _ => 4 } };
+    f::slab(ui, "Web export", "Put the game online: a page, a whole website, or an upload for itch.io", "globe", |ui| {
+        let looks: [(&str, Color32, &str); 5] = [("play", theme::EMBER, "Game fills the window"), ("frame", theme::TEAL, "Framed on a background"), ("globe", theme::GOLD, "Title, play button, screenshots"), ("export", theme::MOSS, "A zip ready to upload"), ("link", theme::TEAL, "Paste into your own page")];
+        let items: Vec<Brick> = INTENTS.iter().enumerate().map(|(i, (_, label, hint))| Brick { title: label, tagline: looks[i].2, icon: looks[i].0, glaze: looks[i].1, tip_title: label, tip_body: hint }).collect();
+        if let Some(i) = f::bricks(ui, 250.0, &items, Some(intent_of(&o))) { apply_intent(&mut o, INTENTS[i].0); }
     });
-    if o.template == "landing" { egui::CollapsingHeader::new("4. Website content").default_open(true).show(ui, |ui| {
+    f::slab(ui, "Size and scaling", "How the game fits whatever window it is opened in", "fit", |ui| {
+        if site { f::callout(ui, Tone::Teal, "On a website the game fills its box and the box scales with the page."); }
+        else {
+            let fits: [(&str, &str, &str, &str, &str); 5] = [("contain", "Fit the window", "Keeps the game's shape", "fit", "The whole game is always visible and keeps its shape. The page background shows at the sides."), ("fill", "Fill the window", "Every pixel is used", "scale", "Stretches to every pixel. Your game's stretch settings decide how much of the world is shown on wide screens."), ("integer", "Pixel perfect", "Whole-number zoom", "pixels", "Zooms in whole steps so pixel art is never blurry. Falls back to fitting when the window is smaller than the game."), ("fixed", "Fixed size", "Centred, never bigger", "frame", "Never bigger than the game size, centred. Shrinks on small screens."), ("responsive", "Width of the page", "For scrolling pages", "layers2", "Height follows the width. Use it when the game sits inside a page that scrolls.")];
+            let items: Vec<Brick> = fits.iter().map(|x| Brick { title: x.1, tagline: x.2, icon: x.3, glaze: theme::TEAL, tip_title: x.1, tip_body: x.4 }).collect();
+            if let Some(i) = f::bricks(ui, 230.0, &items, fits.iter().position(|x| x.0 == o.fit)) { o.fit = fits[i].0.to_string(); }
+            ui.add_space(4.0);
+        }
+        f::field(ui, "Game size", "The size your game is designed for. The page keeps this shape.", |ui| { let mut w = o.width as i32; let mut h = o.height as i32; ui.add(egui::DragValue::new(&mut w).range(160..=7680).suffix(" px")); ui.label("x"); ui.add(egui::DragValue::new(&mut h).range(120..=4320).suffix(" px")); o.width = w as u32; o.height = h as u32; if f::tip(ui.button("From project"), "Read the size from the project", "Uses the window size in Project > General.").clicked() { let i = project_info(proj); o.width = i.width; o.height = i.height; } });
+        choice(ui, "Sharpness", "How many device pixels the game is drawn with. Balanced draws up to twice the page size; Light is fastest on phones; Full uses every device pixel.", &mut o.sharpness, &[("auto", "Balanced", "Up to 2x the page size"), ("low", "Light", "1x, fastest"), ("native", "Full", "Every device pixel")]);
+    });
+    if f::slab_fold(ui, &mut folds[0], "Look", "Colours, loading screen and logo", "paint3d", |ui| {
+        text_row(ui, "Title", "The name on the page and in the browser tab.", &mut o.title, 260.0, "Name of the page"); if site { text_row(ui, "Tagline", "One line under the title.", &mut o.tagline, 340.0, "One line under the title"); }
+        choice(ui, "Background", "What shows around the game and behind the loading screen.", &mut o.bg_mode, &[("color", "Colour", "One colour"), ("gradient", "Gradient", "Two colours"), ("image", "Picture", "A picture from your project")]);
+        color_row(ui, "Colour", "The background colour.", &mut o.bg); if o.bg_mode == "gradient" { color_row(ui, "Second colour", "The colour the gradient fades to.", &mut o.bg2); } if o.bg_mode == "image" { text_row(ui, "Picture file", "A picture inside your project, such as res://art/background.png.", &mut o.bg_image, 260.0, "res://art/background.png"); }
+        color_row(ui, "Accent colour", "Buttons and the loading bar.", &mut o.accent);
+        choice(ui, "Text", "Light text on a dark page, or dark text on a light one.", &mut o.theme, &[("dark", "Light on dark", ""), ("light", "Dark on light", "")]);
+        choice(ui, "Loading screen", "What the player sees while the game downloads.", &mut o.loader, &[("bar", "Bar", "A progress bar"), ("ring", "Spinner", "A spinning ring"), ("none", "Nothing", "Just the logo")]);
+        f::field(ui, "Progress text", "Show the percentage and the megabytes loaded under the bar.", |ui| { f::toggle(ui, &mut o.show_percent, "Show percent and size", "Shows how much has downloaded, so a slow connection does not look frozen."); });
+        choice(ui, "Logo", "The picture on the loading and play screens. Needs a project icon.", &mut o.logo, &[("icon", "Project icon", ""), ("splash", "Boot splash", ""), ("none", "None", "")]);
+        text_row(ui, "Loading text", "The line shown while loading.", &mut o.loading_text, 200.0, "Loading");
+        if !site { f::field(ui, "Play button", "Ask the player to press Play before anything downloads. Needed for sound on some browsers and saves data until the player is ready.", |ui| { f::toggle(ui, &mut o.gate, "Ask the player to press Play first", "Saves data and makes sure sound can start."); if o.gate { ui.add(egui::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
+        else { text_row(ui, "Play button text", "The words on the Play button.", &mut o.gate_text, 160.0, "Play"); }
+    }).is_some() {}
+    if o.template == "landing" { f::slab(ui, "Website content", "What the landing page says", "text", |ui| {
         ui.label(RichText::new("About").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
         ui.label(RichText::new("Features (one per line)").size(11.5).color(theme::BONE2)); let mut feats = o.features.join("\n"); if ui.add(egui::TextEdit::multiline(&mut feats).desired_rows(3).desired_width(f32::INFINITY)).changed() { o.features = feats.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(); }
         ui.label(RichText::new("Screenshots (project picture paths, one per line)").size(11.5).color(theme::BONE2)); let mut shots = o.screenshots.join("\n"); if ui.add(egui::TextEdit::multiline(&mut shots).desired_rows(2).desired_width(f32::INFINITY).hint_text("res://art/shot1.png")).changed() { o.screenshots = shots.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(); }
     }); }
-    if site { egui::CollapsingHeader::new("Links").default_open(true).show(ui, |ui| {
-        let mut del: Option<usize> = None; for (i, l) in o.links.iter_mut().enumerate() { theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut l.label).desired_width(110.0)); ui.add(egui::TextEdit::singleline(&mut l.url).desired_width(260.0)); if theme::sbtn(ui, "Remove").clicked() { del = Some(i); } }); } if let Some(i) = del { o.links.remove(i); }
-        theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0)); ui.add(egui::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0)); if ui.button("+ Link").clicked() && !st.new_link.0.trim().is_empty() { o.links.push(Link { label: st.new_link.0.trim().into(), url: st.new_link.1.trim().into() }); st.new_link = Default::default(); } });
+    if site { f::slab(ui, "Links", "Shown in the page header and footer", "link", |ui| {
+        let mut del: Option<usize> = None; for (i, l) in o.links.iter_mut().enumerate() { ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut l.label).desired_width(110.0)); ui.add(egui::TextEdit::singleline(&mut l.url).desired_width(260.0)); if f::tip(theme::sbtn(ui, "Remove"), "Remove this link", "").clicked() { del = Some(i); } }); } if let Some(i) = del { o.links.remove(i); }
+        ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0)); ui.add(egui::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0)); if f::tip(ui.button("+ Link"), "Add a link", "Itch page, Discord, press kit, anything with an address.").clicked() && !st.new_link.0.trim().is_empty() { o.links.push(Link { label: st.new_link.0.trim().into(), url: st.new_link.1.trim().into() }); st.new_link = Default::default(); } });
     }); }
-    egui::CollapsingHeader::new("5. Behaviour").default_open(false).show(ui, |ui| {
-        if !site { ui.checkbox(&mut o.fullscreen_button, "Fullscreen button"); }
-        theme::row(ui, |ui| { ui.label(RichText::new("Phones").size(11.5).color(theme::BONE2)); for (k, l) in [("any", "Any way up"), ("landscape", "Landscape"), ("portrait", "Portrait")] { ui.selectable_value(&mut o.orientation, k.to_string(), l); } if o.orientation != "any" { ui.checkbox(&mut o.orientation_hint, "Ask to turn the device"); } });
-        ui.checkbox(&mut o.threads, "Use threads (faster for heavy games, needs special page headers)"); if o.threads { ui.label(RichText::new("Most hosts cannot send the headers threads need. Keep this off unless you know yours can; the hosting files below add them where possible.").size(11.0).color(theme::EMBER_HI)); }
-        if !site { ui.checkbox(&mut o.pwa, "Installable app (adds to the home screen, works offline)"); }
+    f::slab_fold(ui, &mut folds[1], "Behaviour", "Fullscreen, phones, threads, installable app", "setup", |ui| {
+        if !site { f::toggle(ui, &mut o.fullscreen_button, "Fullscreen button", "A small button in the corner that makes the game fill the screen."); }
+        choice(ui, "Phones", "Which way up the game is meant to be played. A hint asks the player to turn the device.", &mut o.orientation, &[("any", "Any way up", ""), ("landscape", "Landscape", ""), ("portrait", "Portrait", "")]);
+        if o.orientation != "any" { f::toggle(ui, &mut o.orientation_hint, "Ask to turn the device", "Shows a message on phones held the wrong way."); }
+        f::toggle(ui, &mut o.threads, "Use threads", "Faster for heavy games, but the page must be served with special headers that most free hosts cannot send. Leave off unless you know yours can.");
+        if o.threads { f::callout(ui, Tone::Gold, "Most hosts cannot send the headers threads need. The hosting files below add them where possible."); }
+        if !site { f::toggle(ui, &mut o.pwa, "Installable app", "Lets players add the game to their home screen; it also works offline."); }
         ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
-    egui::CollapsingHeader::new("6. Hosting files").default_open(false).show(ui, |ui| {
-        ui.label(RichText::new("Adds the small config file each host needs (file types, compression, headers) and a README-deploy.txt.").size(11.5).color(theme::BONE3));
-        ui.horizontal_wrapped(|ui| { for (id, label) in [("itch", "itch.io"), ("netlify", "Netlify"), ("cloudflare", "Cloudflare Pages"), ("github", "GitHub Pages"), ("vercel", "Vercel"), ("apache", "Apache"), ("nginx", "nginx")] { let mut on = o.hosts.iter().any(|h| h == id); if ui.checkbox(&mut on, label).changed() { if on { o.hosts.push(id.to_string()); } else { o.hosts.retain(|h| h != id); } } } });
-        ui.checkbox(&mut o.zip, "Also make a .zip of the whole export");
+    f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
+        ui.label(RichText::new("Adds file types, compression and headers for the hosts you pick, and a README-deploy.txt.").size(11.5).color(theme::BONE3));
+        ui.horizontal_wrapped(|ui| { for (id, label, tip) in [("itch", "itch.io", "Upload the zip as an HTML5 game."), ("netlify", "Netlify", "Drag the folder onto app.netlify.com/drop."), ("cloudflare", "Cloudflare Pages", "Direct upload of the folder."), ("github", "GitHub Pages", "Adds .nojekyll. Keep threads off: GitHub cannot send custom headers."), ("vercel", "Vercel", "Adds vercel.json."), ("apache", "Apache", "Adds .htaccess."), ("nginx", "nginx", "Adds an example config block.")] { let mut on = o.hosts.iter().any(|h| h == id); if f::toggle(ui, &mut on, label, tip) { if on { o.hosts.push(id.to_string()); } else { o.hosts.retain(|h| h != id); } } ui.add_space(8.0); } });
+        f::toggle(ui, &mut o.zip, "Also make a .zip of the whole export", "One file to upload anywhere.");
     });
-    theme::section(ui, "Build");
-    let building = st.job.is_some();
-    theme::row(ui, |ui| {
-        if ui.add_enabled(!building, egui::Button::new(RichText::new("Build the web export").strong()).min_size(egui::vec2(0.0, 32.0))).on_hover_text("Exports the game for the web and writes the page, site and hosting files").clicked() {
-            let _ = save(proj, &o); st.log.clear(); let (tx, rx) = std::sync::mpsc::channel(); st.job = Some(rx); let p = proj.to_path_buf(); let c = ctx.clone();
-            std::thread::spawn(move || { let log = |l: String| { let _ = tx.send(l); c.request_repaint(); }; match build_web(&p, &log) { Ok(out) => log(format!("DONE {}", out.display())), Err(e) => log(format!("FAILED {e}")) } });
-        }
-        if let Some(out) = st.out.clone() {
-            if ui.button("Open the folder").clicked() { let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&out).spawn(); }
-            if st.preview.is_none() { if ui.button("Test in the browser").on_hover_text("Starts a small local web server for the export and opens it").clicked() { match serve(out.clone(), o.threads) { Ok(p) => { let url = format!("http://127.0.0.1:{}/", p.port); let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&url).spawn(); st.msg = format!("Serving {} at {url}", out.display()); st.preview = Some(p); } Err(e) => st.msg = e } } }
-            else if ui.button("Stop the test server").clicked() { if let Some(p) = st.preview.take() { p.stop(); } st.msg = "Stopped".into(); }
-        }
+    folds[3] = true;
+    f::slab(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
+        let building = st.job.is_some();
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!building, |ui| { if theme::primary_button(ui, "export", "Build the web export", "Exports the game for the web and writes the page, site and hosting files").clicked() {
+                let _ = save(proj, &o); st.log.clear(); let (tx, rx) = std::sync::mpsc::channel(); st.job = Some(rx); let p = proj.to_path_buf(); let c = ctx.clone();
+                std::thread::spawn(move || { let log = |l: String| { let _ = tx.send(l); c.request_repaint(); }; match build_web(&p, &log) { Ok(out) => log(format!("DONE {}", out.display())), Err(e) => log(format!("FAILED {e}")) } });
+            } });
+            if building { f::chip(ui, "Building...", Tone::Gold); }
+            if let Some(out) = st.out.clone() {
+                if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() { let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&out).spawn(); }
+                if st.preview.is_none() { if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it").clicked() { match serve(out.clone(), o.threads) { Ok(p) => { let url = format!("http://127.0.0.1:{}/", p.port); let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&url).spawn(); st.msg = format!("Serving {} at {url}", out.display()); st.preview = Some(p); } Err(e) => st.msg = e } } }
+                else if theme::quiet_button(ui, "Stop the test server", "Closes the local test server").clicked() { if let Some(p) = st.preview.take() { p.stop(); } st.msg = "Stopped".into(); }
+            }
+        });
+        if let Some(rx) = &st.job { while let Ok(l) = rx.try_recv() { if let Some(p) = l.strip_prefix("DONE ") { st.out = Some(PathBuf::from(p)); } st.log.push(l); } }
+        if st.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) { st.job = None; }
+        if !st.msg.is_empty() { f::callout(ui, Tone::Teal, &st.msg); }
+        if !st.log.is_empty() { egui::Frame::NONE.fill(theme::INK0).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); egui::ScrollArea::vertical().id_salt("web_log").max_height(130.0).stick_to_bottom(true).show(ui, |ui| { for l in &st.log { ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") { theme::DANGER } else { theme::BONE2 })); } }); }); }
     });
-    if let Some(rx) = &st.job { while let Ok(l) = rx.try_recv() { if let Some(p) = l.strip_prefix("DONE ") { st.out = Some(PathBuf::from(p)); } st.log.push(l); } }
-    if st.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) { st.job = None; }
-    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::BONE2)); }
-    egui::ScrollArea::vertical().id_salt("web_log").max_height(120.0).stick_to_bottom(true).show(ui, |ui| { for l in &st.log { ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") { egui::Color32::from_rgb(230, 100, 90) } else { theme::BONE2 })); } });
     if o != before { let _ = save(proj, &o); }
-    st.opts = Some(o);
+    st.folds = Some(folds); st.opts = Some(o);
 }
 
 pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {

@@ -15,7 +15,7 @@ pub const TEAL: Color32 = Color32::from_rgb(63, 196, 178);
 pub const MOSS: Color32 = Color32::from_rgb(150, 214, 110);
 pub const RUST: Color32 = Color32::from_rgb(226, 84, 60);
 
-fn a(c: Color32, alpha: u8) -> Color32 { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha) }
+pub fn a(c: Color32, alpha: u8) -> Color32 { Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha) }
 static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn dev() -> bool { DEV.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn toggle_dev() -> bool { !DEV.fetch_xor(true, std::sync::atomic::Ordering::Relaxed) }
@@ -382,6 +382,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         if resp.clicked() && !on { *value = *v; changed = true; }
     }
     changed
+}
+/// Like `segmented`, for settings stored as text.
+pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)], changed: &mut bool) {
+    let mut idx = items.iter().position(|i| i.0 == value.as_str()).unwrap_or(0); let list: Vec<(usize, &str, &str)> = items.iter().enumerate().map(|(i, it)| (i, it.1, it.2)).collect();
+    if segmented(ui, &mut idx, &list) { *value = items[idx].0.to_string(); *changed = true; }
 }
 pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");

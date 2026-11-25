@@ -128,7 +128,7 @@ fn web_panel_screenshot() {
         st.opts = Some(o);
         st.root = a.clone();
         let c2 = ctx.clone();
-        png(&rs, &ctx, (900, 1500), &Path::new(&dir).join(format!("{name}.png")), |ui| {
+        png(&rs, &ctx, (900, 1700), &Path::new(&dir).join(format!("{name}.png")), |ui| {
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| { super::web::ui(ui, &mut st, &a, &c2); });
             });

@@ -716,6 +716,24 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
 }
 
 #[test] #[ignore]
+fn e2e_the_restyled_panels_never_overlap_text_at_any_width() {
+    let dir = tmp("overlaps"); std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
+    struct G { gfx: super::graphics::GfxUi, web: super::web::WebUi, dir: PathBuf }
+    for width in [420.0f32, 640.0, 900.0, 1400.0] {
+        for preset in 0..7usize {
+            let mut h = Harness::builder().with_size(egui::vec2(width, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, g: &mut G| { egui::ScrollArea::vertical().show(ui, |ui| { super::graphics::ui(ui, &mut g.gfx, &g.dir.clone()); }); }, G { gfx: super::graphics::GfxUi { pick: Some(preset), ..Default::default() }, web: Default::default(), dir: dir.clone() });
+            h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Graphics, preset {preset}, width {width}: {bad:?}");
+        }
+        for intent in ["game", "framed", "landing", "itch", "embed"] {
+            let mut o = super::web::load(&dir); super::web::apply_intent(&mut o, intent); o.title = "A long title for the game page".into(); o.hosts = vec!["netlify".into(), "github".into()];
+            let mut st = super::web::WebUi::default(); st.opts = Some(o); st.root = dir.clone(); st.folds = Some([true, true, true, true]);
+            let mut h = Harness::builder().with_size(egui::vec2(width, 1400.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, g: &mut G| { let c = ui.ctx().clone(); egui::ScrollArea::vertical().show(ui, |ui| { super::web::ui(ui, &mut g.web, &g.dir.clone(), &c); }); }, G { gfx: Default::default(), web: st, dir: dir.clone() });
+            h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Web export, {intent}, width {width}: {bad:?}");
+        }
+    }
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }

@@ -214,9 +214,9 @@ impl Engine {
             chart(ui, "New shader pipelines", "", &pipes, Color32::from_rgb(240, 120, 150), size);
             ui.vertical(|ui| {
                 ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 }));
-                if late == 0 { ui.label(RichText::new("Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal.").size(11.0).color(theme::BONE3)); }
+                if late == 0 { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Moss, "Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal."); }
                 else {
-                    ui.label(RichText::new("A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).").size(11.0).color(theme::BONE3));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).");
                     for stall in prof.stalls.iter().rev().take(5) { ui.label(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)); }
                 }
             });
