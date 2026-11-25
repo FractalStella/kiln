@@ -23,26 +23,27 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
     let mut st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
     if !st.success() { std::thread::sleep(std::time::Duration::from_millis(600)); st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?; }
-    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { Ok(()) } else { Err("The first import of the project failed".into()) }
+    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b""); Ok(()) } else { Err("The first import of the project failed".into()) }
 }
 
 pub fn needs_import(project: &Path) -> bool {
+    let stamp: Option<std::time::SystemTime> = std::fs::metadata(project.join(".godot").join("kiln_import_stamp")).and_then(|m| m.modified()).ok();
     const EXT: [&str; 14] = ["png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf", "hdr", "exr"];
-    fn walk(dir: &Path) -> bool {
+    fn walk(dir: &Path, stamp: Option<std::time::SystemTime>) -> bool {
         let Ok(rd) = std::fs::read_dir(dir) else { return false };
         for e in rd.flatten() {
             let p = e.path(); let name = e.file_name().to_string_lossy().to_string();
             if name.starts_with('.') { continue; }
-            if p.is_dir() { if walk(&p) { return true; } continue; }
+            if p.is_dir() { if walk(&p, stamp) { return true; } continue; }
             let Some(ext) = p.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase()) else { continue };
             if !EXT.contains(&ext.as_str()) { continue; }
             let side = PathBuf::from(format!("{}.import", p.display()));
-            let stale = match (std::fs::metadata(&p).and_then(|m| m.modified()), std::fs::metadata(&side).and_then(|m| m.modified())) { (Ok(a), Ok(b)) => a > b, (_, Err(_)) => true, _ => false };
+            let stale = match (std::fs::metadata(&p).and_then(|m| m.modified()), std::fs::metadata(&side).and_then(|m| m.modified())) { (Ok(a), Ok(b)) => a > b && stamp.map_or(true, |t| a > t), (_, Err(_)) => true, _ => false };
             if stale { return true; }
         }
         false
     }
-    walk(project)
+    walk(project, stamp)
 }
 
 impl Host {

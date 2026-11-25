@@ -806,10 +806,10 @@ fn e2e_game_pixels_dump_for_comparison() {
     if !need_engine() { return; }
     let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
     let mut h = app(); h.set_size(egui::vec2(1280.0, 800.0));
-    h.state_mut().eng.open_game(PathBuf::from(existing)); h.run_steps(3);
-    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    let t0 = Instant::now(); h.state_mut().eng.open_game(PathBuf::from(existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); println!("HOST READY in {:.1}s", t0.elapsed().as_secs_f32());
     station(&mut h, PLAY); wait_frames(&mut h, 2);
-    click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing);
+    let t1 = Instant::now(); click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing); println!("PLAYING FLAG in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some()); println!("GAME HOST in {:.2}s", t1.elapsed().as_secs_f32()); until(&mut h, 40, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some()); println!("FIRST GAME FRAME in {:.1}s", t1.elapsed().as_secs_f32());
     let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); }
     let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}"); if let Ok(o) = std::process::Command::new("ps").args(["-C", "kiln-godot", "-o", "pid,rss,pcpu,args"]).output() { println!("PROCS\n{}", String::from_utf8_lossy(&o.stdout).lines().map(|l| l.chars().take(150).collect::<String>()).collect::<Vec<_>>().join("\n")); }
 }

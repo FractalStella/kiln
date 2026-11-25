@@ -81,12 +81,15 @@ impl Engine {
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
         files.truncate(12);
         let mut lines: Vec<String> = vec![];
-        for file in &files {
-            let text = self.open_files.iter().find(|f| &f.path == file).map(|f| f.text.clone());
-            if let Some(t) = text { let _ = std::fs::write(file, t); }
-            let rel = format!("res://{}", file.strip_prefix(&root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
-            let Ok(out) = std::process::Command::new(&bin).args(["--headless", "--path"]).arg(&root).args(["--check-only", "--script", &rel]).output() else { continue };
-            let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+        for file in &files { let text = self.open_files.iter().find(|f| &f.path == file).map(|f| f.text.clone()); if let Some(t) = text { let _ = std::fs::write(file, t); } }
+        let outputs: Vec<String> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = files.iter().map(|file| { let (bin, root) = (&bin, &root); scope.spawn(move || {
+                let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
+                std::process::Command::new(bin).args(["--headless", "--path"]).arg(root).args(["--check-only", "--script", &rel]).output().map(|out| String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)).unwrap_or_default()
+            }) }).collect();
+            jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
+        });
+        for text in outputs {
             let mut keep = false;
             for l in text.lines() { if (l.starts_with("SCRIPT ERROR") && ["Expected", "Unexpected", "Unterminated", "Mixed use of tabs", "ndent", "Missing", "Unknown character", "Invalid"].iter().any(|k| l.contains(k)) && !l.contains("not declared")) { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
         }

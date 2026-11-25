@@ -247,18 +247,23 @@ impl Engine {
     }
 
     fn play(&mut self, path: Option<String>) {
+        let t_play = Instant::now(); let trace = std::env::var("KILN_TRACE_PLAY").is_ok();
         if !self.compile_all() { return; }
+        if trace { eprintln!("PLAYTRACE compile {:?}", t_play.elapsed()); }
         if !self.check_scripts() { return; }
+        if trace { eprintln!("PLAYTRACE check {:?}", t_play.elapsed()); }
         if inproc() && self.xf.x.game.host_used && self.host.is_some() { self.pending_play = Some(path); self.xf.x.game.host_used = false; notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…"); self.crash = Crash::default(); self.stop(); return; }
         self.xf.x.game.host_used = true;
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { self.xf.x.main_prompt = true; return };
         if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
+        if trace { eprintln!("PLAYTRACE import {:?}", t_play.elapsed()); }
         self.show_output_on_play();
         self.xf.station = forge::Station::Anvil;
         self.apply_run_opts();
         let spawn_scene = p.clone();
         if inproc() { self.call("play", json!([p]), Rk::Play); } else { self.start_game_process(&p); }
+        if trace { eprintln!("PLAYTRACE spawned {:?}", t_play.elapsed()); }
         self.spawn_instances(&spawn_scene);
     }
 
