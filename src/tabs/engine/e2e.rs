@@ -928,7 +928,9 @@ fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     std::fs::write(dir.join("art/sprites/hero.png"), crate::project::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
     std::fs::write(dir.join("scenes/user.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://art/sprites/hero.png\" id=\"1\"]\n\n[node name=\"U\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n").unwrap();
     station(&mut h, STAGE); wait_frames(&mut h, 2); h.state_mut().eng.run(Act::RefreshFiles);
+    { let eng = &mut h.state_mut().eng; eng.fcol.ensure(&dir); eng.fcol.set(&dir.join("art/sprites"), Some("red")); }
     h.state_mut().eng.run(Act::MoveFile("res://art/sprites".into(), "misc".into())); wait_frames(&mut h, 1);
+    assert!(h.state().eng.fcol.has_color_override(&dir.join("misc/sprites")) && !h.state().eng.fcol.has_color_override(&dir.join("art/sprites")), "the folder colour did not follow the folder");
     assert!(dir.join("misc/sprites/hero.png").is_file() && !dir.join("art/sprites").exists(), "the folder was not moved");
     let user = std::fs::read_to_string(dir.join("scenes/user.tscn")).unwrap(); assert!(user.contains("res://misc/sprites/hero.png"), "references were not updated: {user}");
     h.state_mut().eng.run(Act::MoveFile("res://misc".into(), "misc/sprites".into())); assert!(dir.join("misc/sprites/hero.png").is_file(), "a folder must not move into itself");

@@ -339,6 +339,7 @@ impl Engine {
             notify(Level::Error, "Could not move the folder");
             return;
         }
+        self.fcol.moved(from, &to);
         let mut moved: usize = 0;
         for old in &inside {
             let Ok(relative) = old.strip_prefix(from) else { continue };

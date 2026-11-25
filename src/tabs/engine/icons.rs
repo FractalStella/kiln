@@ -105,6 +105,11 @@ impl FolderColors {
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         let mut cur = Some(dir); while let Some(d) = cur { if d == proj { break; } let key = format!("res://{}/", d.strip_prefix(proj).unwrap_or(d).to_string_lossy().replace('\\', "/")); if let Some(c) = self.map.get(&key).and_then(|n| palette_color(n)) { return c; } cur = d.parent(); } FOLDER_DEFAULT
     }
+    pub fn moved(&mut self, from: &Path, to: &Path) {
+        let (old, new): (String, String) = (self.key_of(from), self.key_of(to));
+        let rekey = |map: &mut BTreeMap<String, String>| { let hits: Vec<String> = map.keys().filter(|k| k.starts_with(&old)).cloned().collect(); for key in hits { if let Some(value) = map.remove(&key) { map.insert(format!("{new}{}", &key[old.len()..]), value); } } };
+        rekey(&mut self.map); rekey(&mut self.icons); self.save();
+    }
     pub fn set(&mut self, dir: &Path, color: Option<&str>) {
         let key = self.key_of(dir);
         match color { Some(c) => { self.map.insert(key, c.to_string()); } None => { self.map.remove(&key); } }
