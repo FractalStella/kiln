@@ -88,7 +88,8 @@ pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
     wild(&pattern_lower.chars().collect::<Vec<char>>(), &subject.chars().collect::<Vec<char>>())
 }
 
-struct Entry {
+#[derive(Clone)]
+pub(super) struct Entry {
     payload: String,
     title: String,
     sub: String,
@@ -357,6 +358,14 @@ impl Engine {
     }
 
     fn library_entries(&mut self, project: &Path) -> Vec<Entry> {
+        let key: String = format!("{}|{}|{}|{}", self.xf.lib_tab, self.xf.lib_q, self.xf.x.lib_dir, project.display());
+        if let Some((at, stamp, k, cached)) = &self.xf.x.lib_cache { if *k == key && *stamp == self.files_at && at.elapsed() < Duration::from_millis(900) { return cached.clone(); } }
+        let fresh: Vec<Entry> = self.library_entries_fresh(project);
+        self.xf.x.lib_cache = Some((Instant::now(), self.files_at, key, fresh.clone()));
+        fresh
+    }
+
+    fn library_entries_fresh(&mut self, project: &Path) -> Vec<Entry> {
         let chip: usize = self.xf.lib_tab as usize;
         let query: String = self.xf.lib_q.clone();
         let mut entries: Vec<Entry> = Vec::new();

@@ -150,7 +150,9 @@ impl Engine {
         let path = n["p"].as_str().unwrap_or(".").to_string(); let name = n["n"].as_str().unwrap_or("").to_string(); let class = n["c"].as_str().unwrap_or("").to_string();
         if !self.xf.filter.is_empty() && !subtree_matches(n, &self.xf.filter.to_lowercase()) { return; }
         let kids: Vec<&Value> = n["k"].as_array().map(|a| a.iter().collect()).unwrap_or_default(); let filtering = !self.xf.filter.is_empty(); let open = self.expanded.contains(&path) || filtering; let sel = self.sel == path || self.xf.multi.contains(&path);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), egui::Sense::click_and_drag()); let pa = ui.painter();
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), egui::Sense::click_and_drag());
+        if !ui.is_rect_visible(rect) && !sel { if open { let c = kids.len(); for (i, k) in kids.iter().enumerate() { self.tree_row(ui, k, depth + 1, i, c, acts); } } return; }
+        let pa = ui.painter();
         let drop_hover = resp.dnd_hover_payload::<String>().is_some();
         if sel || resp.hovered() || drop_hover { pa.rect_filled(rect, 3.0, if drop_hover { theme::EMBER_DIM } else if sel { theme::INK3 } else { theme::INK2 }); }
         let x = rect.left() + 4.0 + depth as f32 * 14.0;
