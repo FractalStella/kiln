@@ -1090,3 +1090,32 @@ fn e2e_changing_a_picture_updates_the_running_game_without_restarting() {
     assert!(ok, "picture did not update");
     assert!(h.state().eng.playing);
 }
+
+#[test] #[ignore]
+fn e2e_a_real_project_survives_random_keys_and_mouse() {
+    if !need_engine() { return; }
+    let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
+    let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); until(&mut h, 60, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 60, "first frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
+    let keys: [i64; 12] = [87, 65, 83, 68, 32, 4194320, 4194321, 4194322, 4194319, 4194309, 69, 81];
+    let mut seed: u64 = 12345; let mut rnd = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+    let end = Instant::now() + Duration::from_secs(std::env::var("KILN_RANDOM_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(12));
+    while Instant::now() < end {
+        let r = rnd();
+        if let Some(g) = h.state_mut().eng.game_host.as_mut() {
+            match r % 5 { 0 | 1 => { let k = keys[(r >> 8) as usize % keys.len()]; g.key_full(k, k, 0, true, 0); g.key_full(k, k, 0, false, 0); }
+                2 => { g.mouse(((r >> 8) % 600) as f32, ((r >> 20) % 400) as f32, 0, 0, false, 0.0); }
+                3 => { let (x, y) = (((r >> 8) % 600) as f32, ((r >> 20) % 400) as f32); g.mouse(x, y, 1, 1, true, 0.0); g.mouse(x, y, 0, 1, false, 0.0); }
+                _ => { g.mouse(300.0, 200.0, 0, 4, true, 1.0); } }
+        }
+        h.run_steps(1); std::thread::sleep(Duration::from_millis(15));
+    }
+    let alive = h.state_mut().eng.game_host.as_mut().map_or(false, |g| g.alive());
+    let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    println!("RANDOMINPUT alive={alive} errors={} {:?}", errs.len(), errs.iter().take(3).collect::<Vec<_>>());
+    assert!(alive || !h.state().eng.playing, "game died");
+}
