@@ -205,7 +205,16 @@ impl Engine {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| {
             if !ready { ui.centered_and_justified(|ui| { ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3)); }); }
             else if self.playing { self.game_pane_ui(ui, acts); }
-            else { ui.centered_and_justified(|ui| { ui.label(RichText::new("The game shows here while it runs. Press Play (F5).").size(14.0).color(theme::BONE3)); }); }
+            else {
+                let mut start: bool = false;
+                ui.vertical_centered(|ui| {
+                    ui.add_space((ui.available_height() * 0.42).max(40.0));
+                    ui.label(RichText::new("The game shows here while it runs.").size(14.0).color(theme::BONE3));
+                    ui.add_space(10.0);
+                    if ui.add(egui::Button::new(RichText::new("Play the game  F5").size(14.0).color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(170.0, 34.0))).clicked() { start = true; }
+                });
+                if start { self.play(None); }
+            }
         });
     }
 

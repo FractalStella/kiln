@@ -868,3 +868,13 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
     }
     times.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap()); println!("SLOWEST {:?}", times.iter().take(4).collect::<Vec<_>>()); println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
 }
+
+#[test] #[ignore]
+fn e2e_code_station_script_list_never_overlaps_with_long_paths() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "LongNames");
+    let deep = proj.join("scripts/controllers/very_long_folder_name_for_testing"); std::fs::create_dir_all(&deep).unwrap();
+    for n in ["a_really_long_script_name_that_goes_on_and_on.gd", "short.gd", "memory_girl_controller_with_extra_words.gd"] { std::fs::write(deep.join(n), "extends Node\n").unwrap(); }
+    station(&mut h, CODE); wait_frames(&mut h, 3); h.state_mut().eng.run(Act::RefreshFiles); wait_frames(&mut h, 2);
+    for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the script list overlaps at {w}px: {bad:?}"); }
+}

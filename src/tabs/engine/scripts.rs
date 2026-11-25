@@ -326,8 +326,13 @@ impl Engine {
                             painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
                         }
                         kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, if entry.ember { theme::EMBER_HI } else { theme::BONE2 });
-                        painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, &relative, FontId::proportional(12.0), theme::BONE);
-                        painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, language_label(&entry.path), FontId::proportional(9.5), theme::BONE3);
+                        let badge: String = language_label(&entry.path).to_string();
+                        let badge_font: FontId = FontId::proportional(9.5);
+                        let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
+                        let name_font: FontId = FontId::proportional(12.0);
+                        let name: String = theme::elide(&painter, &relative, &name_font, (rect.width() - 36.0 - badge_w - 20.0).max(40.0), true);
+                        painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                        painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
                         if response.clicked() {
                             acts.push(Act::OpenFile(entry.path.clone()));
                         }
