@@ -232,7 +232,8 @@ impl Engine {
                 (Station::Flow, format!("{ev_n} event{}", if ev_n == 1 { "" } else { "s" }), "The story map".into()),
                 (Station::Ledger, format!("{lit} of {mom_n} lit"), if problems > 0 { format!("{problems} problem(s) to fix") } else { "everything is reachable".into() }),
             ]); }
-            let cw = ((ui.available_width() - 2.0 * 12.0) / 3.0).max(200.0);
+            let per_row: usize = [4usize, 3, 2].into_iter().find(|c| cards.len() % c == 0 && (ui.available_width() - (*c as f32 - 1.0) * 12.0) / *c as f32 >= 230.0).unwrap_or(2);
+            let cw = ((ui.available_width() - (per_row as f32 - 1.0) * 12.0) / per_row as f32 - 1.0).max(200.0);
             ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(12.0, 12.0); for (s, big, small) in &cards { let (rect, resp) = ui.allocate_exact_size(vec2(cw, 92.0), egui::Sense::click()); let pa = ui.painter(); let hot = heat.count(*s);
                 pa.rect_filled(rect, 10.0, if resp.hovered() { theme::INK3 } else { theme::INK2 }); pa.rect_stroke(rect, 10.0, Stroke::new(1.0, if hot > 0 { theme::EMBER_DIM } else { theme::INK3 }), egui::StrokeKind::Inside); if hot > 0 { pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 14.0), vec2(3.0, rect.height() - 28.0)), 1.5, theme::EMBER); }
                 glyph(pa, rect.left_top() + vec2(26.0, 28.0), *s, if hot > 0 { theme::EMBER_HI } else { theme::BONE2 }); let nm = STATIONS.iter().find(|x| x.0 == *s).map(|x| x.1).unwrap_or(""); pa.text(rect.left_top() + vec2(46.0, 24.0), egui::Align2::LEFT_CENTER, nm, egui::FontId::proportional(13.0), theme::BONE2);
