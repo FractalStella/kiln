@@ -78,7 +78,7 @@ fn save(proj: &Path, ed: &mut Ed) -> bool {
 
 pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
     let id = ui.id().with(("presets_ed", proj.to_path_buf())); let mut ed: Ed = ui.data_mut(|d| d.get_temp::<Ed>(id)).unwrap_or_default(); let mut renamed: Option<(String, String)> = None; let mut changed = false;
-    { let rid = ui.id().with("lean_report"); let now = ui.input(|i| i.time); let cached: Option<(f64, super::lean::Report)> = ui.data(|d| d.get_temp(rid)); let rep = match cached { Some((t, r)) if now - t < 8.0 => r, _ => { let r = super::lean::report(proj); ui.data_mut(|d| d.insert_temp(rid, (now, r.clone()))); r } }; super::lean::ui(ui, &rep); ui.add_space(6.0); }
+    { let p2 = proj.to_path_buf(); let slice = (ui.input(|i| i.time) / 8.0) as u64; match super::bg::cached(&format!("lean:{}", proj.display()), slice, std::time::Duration::ZERO, ui.ctx(), move || super::lean::report(&p2)) { Some(rep) => { super::lean::ui(ui, &rep); } None => { ui.label(RichText::new("Counting what goes into the export…").size(11.5).color(theme::BONE3)); } } ui.add_space(6.0); }
     if !ed.loaded { ed.list = read(&std::fs::read_to_string(proj.join("export_presets.cfg")).unwrap_or_default()); ed.loaded = true; ed.sel = ed.sel.min(ed.list.len().saturating_sub(1)); ed.name_buf = ed.list.get(ed.sel).map(|p| p.name.clone()).unwrap_or_default(); }
     if ed.templates.as_ref().is_none_or(|t| t.2.elapsed().as_secs() > 60) { let (v, _) = (export::tool_version(), ()); let ok = v.as_ref().is_some_and(|v| export::templates_dir(v).is_some_and(|d| d.is_dir())); ed.templates = Some((v, ok, std::time::Instant::now())); }
     let tdir: Option<PathBuf> = ed.templates.as_ref().and_then(|t| t.0.as_ref()).and_then(|v| export::templates_dir(v));

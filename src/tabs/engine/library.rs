@@ -105,24 +105,36 @@ fn first_text(value: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().find_map(|key| value[*key].as_str().filter(|text| !text.is_empty()).map(|text| text.to_string()))
 }
 
+#[derive(Clone)]
+pub(super) enum ThumbState { Pending(std::sync::Arc<std::sync::Mutex<Option<Option<egui::ColorImage>>>>), Ready(Option<egui::TextureHandle>) }
+
+fn thumb_pool() -> &'static rayon::ThreadPool { static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new(); POOL.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(2).thread_name(|i| format!("kiln-thumbs-{i}")).build().expect("thumbnail pool")) }
+
 fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) -> Option<TextureId> {
     let id: egui::Id = egui::Id::new(("lib_thumb", relative));
-    if let Some(cached) = ctx.data(|data| data.get_temp::<Option<egui::TextureHandle>>(id)) {
-        return cached.map(|handle| handle.id());
+    match ctx.data(|data| data.get_temp::<ThumbState>(id)) {
+        Some(ThumbState::Ready(handle)) => return handle.map(|loaded| loaded.id()),
+        Some(ThumbState::Pending(slot)) => {
+            if slot.lock().map(|s| s.is_none()).unwrap_or(true) { return None; }
+            if *budget == 0 { ctx.request_repaint(); return None; }
+            *budget -= 1;
+            let decoded: Option<egui::ColorImage> = slot.lock().ok().and_then(|mut s| s.take()).flatten();
+            let handle: Option<egui::TextureHandle> = decoded.map(|picture| ctx.load_texture(format!("lib:{relative}"), picture, egui::TextureOptions::LINEAR));
+            let texture: Option<TextureId> = handle.as_ref().map(|loaded| loaded.id());
+            ctx.data_mut(|data| data.insert_temp(id, ThumbState::Ready(handle)));
+            return texture;
+        }
+        None => {}
     }
-    if *budget == 0 {
-        ctx.request_repaint();
-        return None;
-    }
-    *budget -= 1;
-    let path: PathBuf = project.join(relative.trim_start_matches("res://"));
-    let handle: Option<egui::TextureHandle> = image::open(&path).ok().map(|picture| {
-        let small = picture.thumbnail(256, 256).to_rgba8();
-        ctx.load_texture(format!("lib:{relative}"), egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw()), egui::TextureOptions::LINEAR)
+    let slot: std::sync::Arc<std::sync::Mutex<Option<Option<egui::ColorImage>>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let (job, context, path): (_, egui::Context, PathBuf) = (slot.clone(), ctx.clone(), project.join(relative.trim_start_matches("res://")));
+    thumb_pool().spawn(move || {
+        let image: Option<egui::ColorImage> = image::open(&path).ok().map(|picture| { let small = picture.thumbnail(256, 256).to_rgba8(); egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw()) });
+        if let Ok(mut guard) = job.lock() { *guard = Some(image); }
+        context.request_repaint();
     });
-    let texture: Option<TextureId> = handle.as_ref().map(|loaded| loaded.id());
-    ctx.data_mut(|data| data.insert_temp(id, handle));
-    texture
+    ctx.data_mut(|data| data.insert_temp(id, ThumbState::Pending(slot)));
+    None
 }
 
 pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
@@ -365,6 +377,8 @@ impl Engine {
         self.xf.x.lib_cache = Some((Instant::now(), self.files_at, key, fresh.clone()));
         fresh
     }
+
+    #[cfg(test)] pub(super) fn library_entries_fresh_for_test(&mut self, project: &Path) -> usize { self.library_entries_fresh(project).len() }
 
     fn library_entries_fresh(&mut self, project: &Path) -> Vec<Entry> {
         let chip: usize = self.xf.lib_tab as usize;

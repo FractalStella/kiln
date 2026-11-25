@@ -95,7 +95,7 @@ pub(super) fn descendants(n: &Value) -> usize { n["k"].as_array().map_or(0, |k| 
 
 fn recent_file(proj: &Path) -> PathBuf { proj.join(".godot").join("kiln_recent_scenes.json") }
 
-fn disk_path(proj: &Path, res: &str) -> PathBuf { proj.join(res.trim_start_matches("res://")) }
+pub(super) fn disk_path(proj: &Path, res: &str) -> PathBuf { proj.join(res.trim_start_matches("res://")) }
 
 fn scene_ext(text: &str) -> String { let t = text.trim(); let t = if t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }; if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") } }
 
@@ -141,7 +141,7 @@ impl Engine {
         self.scene = None; self.sel = ".".into(); self.sub.clear(); self.props.clear();
     }
 
-    fn reload_scene(&mut self) {
+    pub(super) fn reload_scene(&mut self) {
         if let Some(p) = self.scene.as_ref().map(|s| s.path.clone()) { self.call("open", json!([p.clone()]), Rk::Open(p)); }
     }
 

@@ -15,7 +15,10 @@ mod pcfg;
 mod psettings;
 mod flags;
 mod lean;
+mod bg;
 mod merge;
+mod watch;
+#[cfg(test)] mod perf;
 mod parts;
 mod parts_ui;
 mod pictures;
@@ -169,12 +172,7 @@ pub(super) fn res_path(project: &Path, p: &Path) -> String { format!("res://{}",
 impl Engine {
     pub(super) fn scan_files(&mut self) {
         self.files_at = Instant::now(); self.files.clear(); let Some(root) = self.host.as_ref().map(|h| h.project.clone()).or_else(|| self.proj.clone()) else { return };
-        fn walk(d: &Path, depth: usize, out: &mut Vec<(PathBuf, usize, bool)>, collapsed: &HashSet<PathBuf>) {
-            let mut v: Vec<PathBuf> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).collect();
-            v.sort_by_key(|p| (!p.is_dir(), p.file_name().map(|n| n.to_string_lossy().to_lowercase())));
-            for p in v { if out.len() > 4000 { return; } let dir = p.is_dir(); out.push((p.clone(), depth, dir)); if dir && !collapsed.contains(&p) { walk(&p, depth + 1, out, collapsed); } }
-        }
-        walk(&root, 0, &mut self.files, &self.collapsed);
+        self.files = watch::scan_rows(&root, &self.collapsed);
     }
     fn remote_props_of(props: &[dbg::Var]) -> Vec<(String, String)> {
         props.iter().filter_map(|p| { let dbg::Var::Arr(f) = p else { return None }; let name = f.first()?.text(); let usage = f.get(4).map_or(0, |x| x.int()); if name.is_empty() || usage & (64 | 128 | 256) != 0 || usage & (4 | 4096) == 0 { return None; } let value = f.get(5).map(|x| match x { dbg::Var::Str(s) | dbg::Var::Path(s) => s.clone(), o => o.show() }).unwrap_or_default(); Some((name, value)) }).collect()
@@ -214,7 +212,7 @@ impl Engine {
             _ => false,
         }
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if m == "save" { self.xf.x.self_write_at = Instant::now(); } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn warn_missing_files(&mut self, scene: &str) {
         let lines: Vec<String> = self.host.as_ref().map(|h| h.log.lock().map(|l| l.iter().rev().take(40).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         let mut missing: Vec<String> = vec![];
@@ -326,20 +324,19 @@ impl Engine {
         self.show_bottom = true;
     }
 
+    fn heat_tick(&mut self, ctx: &egui::Context) {
+        let Some(pr) = self.project() else { return };
+        let min_age = Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 3 }); let p2 = pr.clone();
+        if let Some(h) = bg::cached(&format!("heat:{}", pr.display()), self.xf.x.watch_rev, min_age, ctx, move || forge::compute_heat(&p2)) { if self.xf.heat.at != h.at { self.xf.heat = h; } }
+    }
+
     fn live_assets(&mut self) {
-        if self.game_host.is_none() { self.xf.x.asset_mtimes.clear(); self.xf.x.asset_jobs.clear(); return; }
+        if self.game_host.is_none() { self.xf.x.play_changed.clear(); self.xf.x.asset_jobs.clear(); return; }
         let mut done: Vec<String> = vec![];
         self.xf.x.asset_jobs.retain(|(rx, res)| match rx.try_recv() { Ok(ok) => { if ok { done.push(res.clone()); } false } Err(std::sync::mpsc::TryRecvError::Empty) => true, Err(_) => false });
         if let Some(g) = &mut self.game_host { for res in done { g.greload(&res); } }
-        if self.xf.x.asset_scan_at.elapsed() < Duration::from_millis(1500) { return; }
-        self.xf.x.asset_scan_at = Instant::now();
         let (Some(root), Some(bin)) = (self.project(), self.bin.clone()) else { return };
-        fn walk(d: &Path, out: &mut Vec<(PathBuf, std::time::SystemTime)>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if out.len() > 8000 { return; } if p.is_dir() { walk(&p, out); } else if matches!(p.extension().and_then(|x| x.to_str()), Some("png" | "jpg" | "jpeg" | "webp")) { if let Ok(t) = e.metadata().and_then(|m| m.modified()) { out.push((p, t)); } } } }
-        let mut found: Vec<(PathBuf, std::time::SystemTime)> = vec![]; walk(&root, &mut found);
-        let first: bool = self.xf.x.asset_mtimes.is_empty();
-        let mut changed: Vec<PathBuf> = vec![];
-        for (p, t) in found { if let Some(old) = self.xf.x.asset_mtimes.insert(p.clone(), t) { if old != t { changed.push(p); } } }
-        if first { return; }
+        let changed: Vec<PathBuf> = std::mem::take(&mut self.xf.x.play_changed);
         for p in changed.into_iter().take(4) {
             let res: String = res_path(&root, &p); let (tx, rx) = std::sync::mpsc::channel(); let (b, r2) = (bin.clone(), root.clone());
             std::thread::spawn(move || { let _ = tx.send(host::import_project(&b, &r2, true).is_ok()); });
@@ -459,7 +456,7 @@ impl Engine {
             Rk::Anims => self.anims = v["anims"].clone(),
             Rk::Groups => { let methods = self.groups["methods"].clone(); self.groups = v; self.groups["methods"] = methods; }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
-            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { notify(Level::Success, "Scene saved"); if then_play || (self.playing && run_debug::opts().sync_scene) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
+            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { self.xf.x.self_write_at = Instant::now(); notify(Level::Success, "Scene saved"); if then_play || (self.playing && run_debug::opts().sync_scene) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
             Rk::Play => if v["ok"] == Value::Bool(true) { if let Some(project) = self.project() { let marker = home::started_marker(&project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } } self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }
@@ -486,7 +483,7 @@ impl Engine {
         if matches!(self.bottom, Bottom::Tiles | Bottom::Frames | Bottom::Audio) && self.scene.is_some() && !self.playing && self.xf.poll_at.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) { self.xf.poll_at = Some(Instant::now()); let s = self.sel.clone(); if self.bottom == Bottom::Tiles { self.call("tile_info", json!([s]), Rk::TileInfo); } else if self.bottom == Bottom::Audio { self.call("bus_list", Value::Null, Rk::BusInfo); } else { self.call("frames_info", json!([s]), Rk::FramesInfo); } }
         if !self.playing && !self.info_inflight && !self.sel.is_empty() && self.scene.is_some() && self.center == 0 && (self.xf.nav.is_busy() || self.xf.info_at.elapsed() > Duration::from_millis(700)) { self.xf.info_at = Instant::now(); self.info_inflight = true; let s = self.sel.clone(); self.call("info", json!([s]), Rk::Info); }
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) { self.remote_at = Instant::now(); self.call("play_tree", Value::Null, Rk::RTree); if self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty()) { let s = self.remote_sel.clone(); self.call("play_props", json!([s]), Rk::RProps); } }
-        if self.files_at.elapsed() > Duration::from_secs(4) { self.scan_files(); }
+        self.watch_tick(ctx);
         if self.anim_play { let dt = ctx.input(|i| i.stable_dt); self.anim_time += dt; let len = self.anims.as_array().and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&self.anim_cur))).and_then(|x| x["len"].as_f64()).unwrap_or(1.0) as f32; if self.anim_time > len { self.anim_time = 0.0; } if self.anim_sent.elapsed() > Duration::from_millis(30) { self.anim_sent = Instant::now(); let (s, c, t) = (self.sel.clone(), self.anim_cur.clone(), self.anim_time); self.call("anim_seek", json!([s, c, t]), Rk::Quiet); } ctx.request_repaint(); }
     }
 
@@ -606,13 +603,13 @@ impl Engine {
         if !has_bin { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed on this computer yet.", egui::FontId::proportional(14.0), theme::BONE3); return; }
         if !(running && ready) {
             if self.xf.station == forge::Station::Forge {
-                if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(6)) { self.xf.heat = forge::compute_heat(&pr); } }
+                self.heat_tick(&ctx);
                 self.project_home(ui, &ctx); ctx.request_repaint_after(Duration::from_millis(100)); return;
             }
             if !running { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, if starting { "Warming up the kiln…" } else { "Pick a project to begin." }, egui::FontId::proportional(14.0), theme::BONE3); return; }
             ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "Warming up the kiln…", egui::FontId::proportional(14.0), theme::BONE3); ctx.request_repaint_after(Duration::from_millis(100)); return;
         }
-        if let Some(pr) = self.project() { if self.xf.heat.at.is_none_or(|t| t.elapsed() > Duration::from_secs(if self.xf.nav.is_busy() || self.playing { 20 } else { 6 })) { self.xf.heat = forge::compute_heat(&pr); } }
+        self.heat_tick(&ctx);
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
         if forge::is_content(self.xf.station) { let mut st = self.xf.station; egui::Panel::top("eng_story_tabs").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| { theme::segmented(ui, &mut st, &[(forge::Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (forge::Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (forge::Station::Flow, "Flow", "The story map"), (forge::Station::Ledger, "Ledger", "What the player can unlock")]); }); }); self.xf.station = st; }
         self.run_commands();

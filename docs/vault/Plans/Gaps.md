@@ -193,3 +193,5 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 
 - [ ] Test note 2026-11-25: e2e_games_can_save_and_load_user_data_and_use_threads_timers_and_tweens timed out once in the full e2e run and passed alone (same kind of timing flake as the three listed above)
+- [~] 2026-11-25 Performance pass ([[Perf]]): project walks moved off the UI thread (watch.rs watcher, bg.rs cache), file list no longer cut at 4,000 rows, thumbnails decoded in the background and refreshed on change, outside changes to assets/scenes/scripts picked up by themselves (the "reload the project" problem), new class_name scripts seen without a restart. Left: script checks before Play still block, engine start serialises import and host, 74 MB binary, slim export templates. Tests: watch.rs (3), bg.rs, e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch
+

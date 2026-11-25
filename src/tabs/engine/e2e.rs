@@ -586,6 +586,41 @@ fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_anothe
 }
 
 #[test] #[ignore]
+fn e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch() {
+    let dir = tmp("outside"); std::fs::create_dir_all(dir.join("art")).unwrap(); std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    for i in 0..5200 { std::fs::write(dir.join("art").join(format!("p{i:04}.png")), "x").unwrap(); }
+    struct Lib { eng: Engine }
+    let mut eng = make(); eng.proj = Some(dir.clone());
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 420.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Lib| { let mut acts = vec![]; let c = ui.ctx().clone(); st.eng.watch_tick(&c); st.eng.library_tab(ui, &mut acts); for a in acts { st.eng.run(a); } }, Lib { eng });
+    let t = Instant::now(); while h.state().eng.files.len() < 5200 && t.elapsed() < Duration::from_secs(10) { h.run_steps(2); std::thread::sleep(Duration::from_millis(30)); }
+    assert!(h.state().eng.files.len() > 5200, "only {} rows: the file list is cut short", h.state().eng.files.len());
+    std::fs::write(dir.join("brand_new.gd"), "extends Node\n").unwrap();
+    let t = Instant::now(); let mut worst = Duration::ZERO; while !h.state().eng.files.iter().any(|f| f.0.ends_with("brand_new.gd")) && t.elapsed() < Duration::from_secs(8) { let s = Instant::now(); h.run_steps(1); worst = worst.max(s.elapsed()); std::thread::sleep(Duration::from_millis(30)); }
+    assert!(h.state().eng.files.iter().any(|f| f.0.ends_with("brand_new.gd")), "a file added outside Kiln never showed up");
+    assert!(worst < Duration::from_millis(60), "a frame took {worst:?} while the project was rescanned: the scan is blocking the UI");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test] #[ignore]
+fn e2e_timings_report_for_open_play_and_stop() {
+    if !need_engine() { return; }
+    let dir = tmp("timings"); let mut h = app();
+    if !has(&h, "2D project") { click(&mut h, "+ New project"); h.run_steps(3); }
+    click(&mut h, "2D project");
+    { let w = &mut h.state_mut().eng.xf.x.wizard; w.name = "Timed".into(); w.folder = dir.display().to_string(); w.git = false; }
+    h.run_steps(2);
+    let t0 = Instant::now(); click(&mut h, "Create and open");
+    until(&mut h, 20, "project.godot written", |_| dir.join("Timed").join("project.godot").is_file()); let t_files = t0.elapsed();
+    until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); let t_ready = t0.elapsed();
+    click(&mut h, "Scene"); until(&mut h, 20, "Play button", |h| has(h, "Play")); let t_scene = t0.elapsed();
+    let mut worst = Duration::ZERO; let mut frames = 0u32; let mut total = Duration::ZERO; let idle_until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < idle_until { let s = Instant::now(); h.run_steps(1); let d = s.elapsed(); worst = worst.max(d); total += d; frames += 1; std::thread::sleep(Duration::from_millis(16)); }
+    let t_play = Instant::now(); click(&mut h, "Play"); until(&mut h, 30, "playing", |h| h.state().eng.playing); until(&mut h, 30, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some()); let play_ms = t_play.elapsed();
+    let t_stop = Instant::now(); click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing); let stop_ms = t_stop.elapsed();
+    println!("TIMINGS project files written {:?} | host ready {:?} | Scene tab usable {:?} | idle editor frame avg {:?} worst {:?} over {} frames | Play to first frame {:?} | Stop {:?}", t_files, t_ready, t_scene, total / frames.max(1), worst, frames, play_ms, stop_ms);
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
