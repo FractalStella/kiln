@@ -276,6 +276,10 @@ func _exec(cmds: Array) -> int:
 				var bag_node := get_node_or_null("/root/KilnItems")
 				if bag_node != null:
 					await bag_node.open_inventory(str(c.get("owner", "player")))
+			"battle":
+				var battle_node := get_node_or_null("/root/KilnBattle")
+				if battle_node != null:
+					await battle_node.run_command(c)
 			"set_property":
 				var node := _find(str(c.get("node", "")))
 				if node != null:

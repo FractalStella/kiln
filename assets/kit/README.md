@@ -31,3 +31,13 @@ Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price"
 - `use(id)` runs the item's `use` event commands and consumes it unless `"consume": false`.
 - Windows: `open_shop({"title", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy", "sell": true})` and `open_inventory(owner)`. Give a shop an `id` to keep limited stock across saves. Esc or the Close button leaves.
 - Event commands: `{"c": "shop", ...the same fields...}` and `{"c": "inventory"}`.
+
+## KilnBattle (turn-based battles)
+Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `states` and `troops` (the header of `battle.gd` shows every field).
+- Actors have `hp`, `mp`, `stats` (attack, defense, magic, speed, luck), `skills`, `growth` per level and `exp_base`. Their level, exp, hp and mp are kept in the save (`actor:<id>` flag), so health carries from fight to fight; `heal_party()` resets it. Equipment from KilnItems adds its `stats` when that kit is installed.
+- Enemies have `hp`, `stats`, `exp`, `gold`, `drops` (`{"item", "chance"}`), weighted `actions` (`hp_below`, `turn_min`, `state_missing` conditions), `weak` / `resist` element factors, `immune` states and `resist_states`.
+- Skills: `type` damage, heal, revive or states; `target` one_foe, all_foes, one_ally, all_allies, self; `mp`, `stat`, `base`, `scale`, `element`, `hit`, `states` to inflict (`state`, `chance`, `turns`), `cures`. Attack and Guard exist without being declared.
+- States: `turns`, `dot` (fraction of max hp per turn, negative heals), `mods` (stat multipliers), `skip`, `no_skills`, `wake_on_hit`, `confuse`.
+- Troops: `enemies`, `can_escape`, `win` / `lose` / `escape` event lists. Items with a `skill` field are usable in battle.
+- Event command `{"c": "battle", "troop": "slimes", "party": ["hero"], "can_lose": false, "on_win": [], "on_lose": [], "on_escape": []}`: runs the fight, stores `win`, `lose` or `escape` in the variable `battle_result`, runs the matching list (the command's, else the troop's). A loss with no list and no `can_lose` sets the switch `game_over`. Defeat scenes are just event lists.
+- From code: `await KilnBattle.run("slimes", ["hero"])`. Set `auto = true` for a battle that plays itself, `show_ui = false` for no window, `step_delay` for the pace.

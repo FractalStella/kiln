@@ -1,0 +1,28 @@
+{
+ "actors": {
+  "hero": {"name": "Hero", "hp": 60, "mp": 12, "stats": {"attack": 14, "defense": 4, "magic": 8, "speed": 9, "luck": 0}, "skills": ["fire", "mend"], "growth": {"hp": 10, "attack": 2}, "exp_base": 10},
+  "mira": {"name": "Mira", "hp": 40, "mp": 20, "stats": {"attack": 6, "defense": 2, "magic": 12, "speed": 7, "luck": 0}, "skills": ["mend"], "growth": {"hp": 6}, "exp_base": 10}
+ },
+ "enemies": {
+  "slime": {"name": "Slime", "hp": 20, "stats": {"attack": 6, "defense": 1, "speed": 3}, "exp": 6, "gold": 4, "weak": {"fire": 2.0}, "actions": [{"skill": "attack", "weight": 3}, {"skill": "goo", "weight": 2, "hp_below": 0.9}]},
+  "bat": {"name": "Bat", "hp": 12, "stats": {"attack": 5, "defense": 0, "speed": 12}, "exp": 4, "gold": 2, "drops": [{"item": "potion", "chance": 1.0}], "immune": ["poison"]},
+  "brute": {"name": "Brute", "hp": 400, "stats": {"attack": 60, "defense": 10, "speed": 1}, "exp": 1, "gold": 1}
+ },
+ "skills": {
+  "fire": {"name": "Fire", "mp": 3, "target": "one_foe", "type": "damage", "stat": "magic", "base": 4, "scale": 1.5, "element": "fire", "hit": 1.0},
+  "goo": {"name": "Goo", "target": "one_foe", "type": "states", "states": [{"state": "sleep", "chance": 1.0, "turns": 2}]},
+  "venom": {"name": "Venom", "mp": 2, "target": "all_foes", "type": "states", "states": [{"state": "poison", "chance": 1.0, "turns": 3}]},
+  "mend": {"name": "Mend", "mp": 2, "target": "one_ally", "type": "heal", "stat": "magic", "base": 10, "scale": 1.0},
+  "raise": {"name": "Raise", "mp": 5, "target": "one_ally", "type": "revive", "fraction": 0.5}
+ },
+ "states": {
+  "poison": {"name": "Poison", "turns": 3, "dot": 0.1},
+  "sleep": {"name": "Asleep", "turns": 2, "skip": true, "wake_on_hit": true},
+  "weak": {"name": "Weakened", "turns": 3, "mods": {"attack": 0.5}}
+ },
+ "troops": {
+  "slimes": {"enemies": ["slime", "slime"], "can_escape": true},
+  "bat": {"enemies": ["bat"], "can_escape": false, "win": [{"c": "set_var", "name": "won_bat", "value": 1}], "lose": [{"c": "set_var", "name": "lost_bat", "value": 1}]},
+  "wall": {"enemies": ["brute"], "can_escape": false}
+ }
+}

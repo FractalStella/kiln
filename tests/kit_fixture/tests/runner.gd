@@ -406,4 +406,140 @@ func _ready() -> void:
 	ok("bag equips", I2.equipped().get("hand", "") == "sword")
 	I2.close_window()
 	await get_tree().process_frame
+	# --- battle
+	var B = get_node("/root/KilnBattle")
+	S.reset_data()
+	B.rng.seed = 7
+	B.step_delay = 0.0
+	ok("battle data loads", B.actors.size() == 2 and B.enemies.size() == 3 and B.skills.has("fire") and B.troops.has("slimes"))
+	B.begin("slimes", ["hero"])
+	ok("begin builds both sides", B.party.size() == 1 and B.foes.size() == 2 and B.foes[0]["name"] == "Slime A" and B.foes[1]["name"] == "Slime B")
+	ok("stats grow with level", B.make_actor("hero")["max_hp"] == 60)
+	S.set_flag("actor:hero", {"level": 3})
+	ok("level raises max hp and stats", B.make_actor("hero")["max_hp"] == 80 and B.make_actor("hero")["stats"]["attack"] == 18.0)
+	S.reset_data()
+	var hero: Dictionary = B.make_actor("hero")
+	var slime: Dictionary = B.make_enemy("slime", "Slime")
+	var fire_hit: Dictionary = B.resolve(hero, "fire", slime)
+	ok("weakness doubles element damage", fire_hit["hit"] and fire_hit["damage"] >= 20 and slime["hp"] == 0)
+	slime = B.make_enemy("slime", "Slime")
+	var plain: Dictionary = B.resolve(hero, "attack", slime)
+	ok("attack hurts by attack minus defense", plain["damage"] >= 9 and plain["damage"] <= 17 or not plain["hit"])
+	slime = B.make_enemy("slime", "Slime")
+	slime["guarding"] = true
+	var guarded_total := 0
+	for i in 20:
+		slime["hp"] = 20
+		var r: Dictionary = B.resolve(hero, "attack", slime)
+		guarded_total += int(r["damage"])
+	ok("guarding halves damage", guarded_total < 20 * 9)
+	hero["hp"] = 10
+	B.use_skill(hero, "mend", hero)
+	ok("heal skill restores and spends mp", hero["hp"] > 10 and hero["mp"] == 10)
+	ok("not enough mp blocks a skill", (func() -> bool:
+		hero["mp"] = 1
+		return not B.can_use(hero, "fire")).call())
+	var bat: Dictionary = B.make_enemy("bat", "Bat")
+	ok("immune enemies refuse a state", not B.add_state(bat, "poison") and B.add_state(bat, "sleep"))
+	bat["hp"] = 12
+	B.hurt(bat, 1)
+	ok("damage wakes a sleeper", not B.has_state(bat, "sleep"))
+	var target: Dictionary = B.make_enemy("slime", "Slime")
+	B.add_state(target, "poison")
+	var before: int = target["hp"]
+	B.begin_turn_of(target)
+	ok("poison drains a tenth each turn", target["hp"] == before - 2)
+	B.end_turn_of(target)
+	B.end_turn_of(target)
+	B.end_turn_of(target)
+	ok("states wear off", not B.has_state(target, "poison"))
+	var sleeper: Dictionary = B.make_enemy("slime", "Slime")
+	B.add_state(sleeper, "sleep")
+	ok("asleep means no move", not B.begin_turn_of(sleeper))
+	var weak: Dictionary = B.make_actor("hero")
+	B.add_state(weak, "weak")
+	ok("state mods change stats", B.stat(weak, "attack") == 7.0)
+	var downed: Dictionary = B.make_actor("mira")
+	downed["hp"] = 0
+	hero = B.make_actor("hero")
+	hero["skills"].append("raise")
+	hero["mp"] = 12
+	B.party = [hero, downed]
+	B.use_skill(hero, "raise", downed)
+	ok("revive brings an ally back at half", downed["hp"] == 20)
+	B.foes = [B.make_enemy("bat", "Bat")]
+	var weak_enemy: Dictionary = B.foes[0]
+	B.turn = 1
+	ok("enemy picks from its actions", B.enemy_action(weak_enemy)["skill"] == "attack")
+	var goo_seen := false
+	var slime2: Dictionary = B.make_enemy("slime", "Slime")
+	slime2["hp"] = 5
+	for i in 40:
+		if B.enemy_action(slime2)["skill"] == "goo":
+			goo_seen = true
+	ok("conditional actions unlock when hurt", goo_seen)
+	S.reset_data()
+	S.set_var("gold", 0)
+	B.auto = true
+	B.show_ui = false
+	B.rng.seed = 3
+	var won: String = await B.run("slimes", ["hero", "mira"])
+	ok("auto battle is won", won == "win" and B.last_rewards["exp"] == 12 and B.last_rewards["gold"] == 8)
+	ok("rewards reach the save", S.get_var("gold") == 8 and B.actor_record("hero").get("exp", 0) == 2)
+	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= 60)
+	B.heal_party(["hero", "mira"])
+	ok("heal_party resets stored hp", not B.actor_record("hero").has("hp"))
+	var gained: String = await B.run("slimes", ["hero"])
+	var level_before: int = B.level_of("hero")
+	ok("exp curve levels the hero", gained == "win" and level_before >= 2 or B.actor_record("hero")["exp"] >= 4)
+	S.reset_data()
+	B.rng.seed = 5
+	var lost: String = await B.run("wall", ["hero"])
+	ok("a stronger enemy wins", lost == "lose" and B.actor_record("hero")["hp"] == 0)
+	S.reset_data()
+	await E.run([{"c": "battle", "troop": "bat", "party": ["hero", "mira"]}], "bt")
+	ok("battle command sets the result and runs the win list", S.get_var("battle_result") == "win" and S.get_var("won_bat") == 1 and S.item_count("potion") == 1)
+	S.reset_data()
+	B.rng.seed = 5
+	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"]}], "bt2")
+	ok("losing without a handler raises game_over", S.get_var("battle_result") == "lose" and S.get_switch("game_over"))
+	S.reset_data()
+	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"], "can_lose": true}], "bt3")
+	ok("can_lose avoids game_over", not S.get_switch("game_over"))
+	S.reset_data()
+	B.heal_party(["hero", "mira"])
+	var finished_flag: Array = [""]
+	B.finished.connect(func(r: String) -> void: finished_flag[0] = r)
+	B.auto = false
+	B.show_ui = true
+	(func() -> void: await B.run("slimes", ["hero"])).call()
+	await get_tree().process_frame
+	ok("battle window opens with a menu", B.find_child("Pick_Attack", true, false) != null and B.find_child("Foes", true, false).get_child_count() == 2)
+	B.find_child("Pick_Skills", true, false).pressed.emit()
+	await get_tree().process_frame
+	ok("skills menu lists skills with costs", B.find_child("Pick_Skill_fire", true, false) != null)
+	B.find_child("Pick_Skill_fire", true, false).pressed.emit()
+	await get_tree().process_frame
+	ok("then asks for a target", B.find_child("Pick_Target_Slime A", true, false) != null)
+	B.find_child("Pick_Target_Slime A", true, false).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok("the chosen skill lands", B.foes[0]["hp"] == 0 and B.log_lines.any(func(l: String) -> bool: return l.contains("Fire")))
+	B.find_child("Pick_Skills", true, false).pressed.emit()
+	await get_tree().process_frame
+	B.find_child("Pick_Skill_fire", true, false).pressed.emit()
+	await get_tree().process_frame
+	B.find_child("Pick_Target_Slime B", true, false).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok("killing the last foe ends the battle", finished_flag[0] == "win" and B.find_child("KilnBattleWindow", true, false) == null)
+	B.auto = true
+	S.reset_data()
+	# battle with an item that casts a skill
+	var I3 = get_node("/root/KilnItems")
+	I3.items["tonic"] = {"id": "tonic", "name": "Tonic", "skill": "mend", "price": 5}
+	S.add_item("tonic")
+	var user: Dictionary = B.make_actor("hero")
+	user["hp"] = 5
+	ok("battle items cast their skill and are used up", B.use_item(user, "tonic", user) and user["hp"] > 5 and S.item_count("tonic") == 0)
 	print("KITTEST DONE fails=", fails)
