@@ -57,8 +57,23 @@ pub fn encode(v: &Var, out: &mut Vec<u8>) {
         Var::Float(f) => { out.extend_from_slice(&(3u32 | 1 << 16).to_le_bytes()); out.extend_from_slice(&f.to_le_bytes()); }
         Var::Str(s) => { out.extend_from_slice(&4u32.to_le_bytes()); out.extend_from_slice(&(s.len() as u32).to_le_bytes()); out.extend_from_slice(s.as_bytes()); pad(out); }
         Var::Arr(a) => { out.extend_from_slice(&28u32.to_le_bytes()); out.extend_from_slice(&(a.len() as u32).to_le_bytes()); for x in a { encode(x, out); } }
+        Var::Nums(t, v) if matches!(*t, 5 | 9 | 20) => { out.extend_from_slice(&t.to_le_bytes()); for x in v { out.extend_from_slice(&(*x as f32).to_le_bytes()); } }
         _ => out.extend_from_slice(&0u32.to_le_bytes()),
     }
+}
+
+pub fn parse_value(text: &str) -> Var {
+    let t: &str = text.trim();
+    if t == "true" { return Var::Bool(true); }
+    if t == "false" { return Var::Bool(false); }
+    if t == "null" { return Var::Nil; }
+    if let Ok(i) = t.parse::<i64>() { return Var::Int(i); }
+    if let Ok(f) = t.parse::<f64>() { return Var::Float(f); }
+    if let (Some(open), true) = (t.find('('), t.ends_with(')')) {
+        let nums: Vec<f64> = t[open + 1..t.len() - 1].split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        match (&t[..open], nums.len()) { ("Vector2", 2) => return Var::Nums(5, nums), ("Vector3", 3) => return Var::Nums(9, nums), ("Color", 4) => return Var::Nums(20, nums), ("Color", 3) => return Var::Nums(20, vec![nums[0], nums[1], nums[2], 1.0]), _ => {} }
+    }
+    Var::Str(t.trim_matches('"').to_string())
 }
 
 pub struct Msg { pub name: String, pub data: Vec<Var> }

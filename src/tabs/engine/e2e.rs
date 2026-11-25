@@ -948,3 +948,19 @@ fn e2e_a_game_that_crashes_ends_play_cleanly_and_the_editor_survives() {
     assert!(h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()), "the editor engine went away with the game");
     click(&mut h, "Play"); until(&mut h, 40, "second run starts", |h| h.state().eng.game_host.is_some());
 }
+
+#[test] #[ignore]
+fn e2e_running_game_tree_and_properties_can_be_inspected_and_edited() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "RemoteLive");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar f := 0\nfunc _process(_d):\n\tf += 1\n\tif f % 10 == 0:\n\t\tprint(\"POS \", position.x)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nposition = Vector2(7, 9)\nscript = ExtResource(\"1\")\n\n[node name=\"Kid\" type=\"Sprite2D\" parent=\".\"]\n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    h.state_mut().eng.bottom = Bottom::Debug; h.state_mut().eng.show_bottom = true;
+    click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
+    h.state_mut().eng.remote_sel = "Main".into(); h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
+    until(&mut h, 30, "remote properties", |h| h.state().eng.remote_props.iter().any(|(n, v)| n == "position" && v.contains('7')));
+    h.state_mut().eng.call("play_set", json!(["Main", "position", "Vector2(50, 60)"]), Rk::Quiet);
+    until(&mut h, 30, "the game moved", |h| log_count(h, "POS 50") > 0);
+}

@@ -99,7 +99,7 @@ pub struct Engine {
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
     open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, game_host: Option<Host>,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
-    emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
+    emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, remote_ids: std::collections::HashMap<String, u64>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
 
 fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
@@ -135,7 +135,7 @@ fn make() -> Engine {
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
         files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(), emb: vec![], emb_host: None, save_embedded_next: None,
-        hub: None, pending_locate: None, requested: HashSet::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
+        hub: None, pending_locate: None, requested: HashSet::new(), remote_ids: std::collections::HashMap::new(), db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
 
 fn parse_props(v: &Value) -> Vec<PropItem> {
@@ -161,7 +161,17 @@ impl Engine {
         }
         walk(&root, 0, &mut self.files, &self.collapsed);
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn remote_call(&mut self, m: &str, args: &Value) -> bool {
+        if self.game_host.is_none() { return false; }
+        let Some(d) = &self.dbg else { return true };
+        match m {
+            "play_tree" => { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE tree request connected={}", d.is_connected()); } if self.show_bottom && self.bottom == Bottom::Debug { d.send("scene:request_scene_tree", vec![]); } true }
+            "play_props" => { if let Some(id) = args[0].as_str().and_then(|p| self.remote_ids.get(p)) { d.send("scene:inspect_objects", vec![dbg::Var::Arr(vec![dbg::Var::Int(*id as i64)]), dbg::Var::Bool(false)]); } true }
+            "play_set" => { if let (Some(id), Some(name), Some(text)) = (args[0].as_str().and_then(|p| self.remote_ids.get(p)), args[1].as_str(), args[2].as_str()) { d.send("scene:set_object_property", vec![dbg::Var::Int(*id as i64), dbg::Var::Str(name.to_string()), dbg::parse_value(text)]); self.remote_at = Instant::now() - Duration::from_secs(5); } true }
+            _ => false,
+        }
+    }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn warn_missing_files(&mut self, scene: &str) {
         let lines: Vec<String> = self.host.as_ref().map(|h| h.log.lock().map(|l| l.iter().rev().take(40).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         let mut missing: Vec<String> = vec![];
@@ -177,7 +187,7 @@ impl Engine {
         let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
         let _ = std::fs::create_dir_all(&dir); let script = dir.join("kiln_host.gd"); let _ = std::fs::write(&script, HOST_SCRIPT);
         crate::tabs::fd::set_game_project(Some(p.clone())); let dbgs = dbg::Dbg::listen(Some(ctx.clone())); let dbg_port = dbgs.as_ref().map(|d| d.port); self.dbg = dbgs; self.paused = None; let (tx, rx) = mpsc::channel(); let c = ctx.clone(); self.starting = Some(rx); self.status = "Importing the project and warming up the kiln…".into(); self.sent_size = (0, 0);
-        std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), dbg_port)); let _ = tx.send(r); c.request_repaint(); });
+        std::thread::spawn(move || { let r = host::import_project(&bin, &p, false).and_then(|_| Host::start(&bin, &p, &script, Some(c.clone()), if inproc() { dbg_port } else { None })); let _ = tx.send(r); c.request_repaint(); });
     }
     fn stop(&mut self) { self.game_host = None; self.xf.nav.sent = None; self.xf.sel_sent.clear(); self.xf.x.guides_sent.clear(); self.xf.x.vertex_sent = false; self.xf.x.pseudoloc_sent = false; self.xf.x.game.dual_sent = false; self.xf.x.game.focused_once = false; self.xf.x.proto_warned = false; self.xf.x.quit_seen = 0; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; crate::tabs::fd::set_game_project(None); self.paused = None; self.exec = None; self.dbg = None; self.dbg_connected = false; self.requested.clear(); self.host = None; self.starting = None; self.tex = None; self.playing = false; self.scene = None; self.pending.clear(); self.status.clear(); self.frame_size = (0, 0); self.sel.clear(); self.props.clear(); self.info = Value::Null; self.info_inflight = false; }
     fn select(&mut self, p: String) { let cls = self.scene.as_ref().and_then(|s| find(&s.tree, &p)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string(); if cls != "AnimationPlayer" && !p.is_empty() { self.anim_target = p.clone(); } self.sel = p; self.sub.clear(); self.need_refresh = true; self.info = Value::Null; self.anim_for.clear(); }
@@ -238,7 +248,7 @@ impl Engine {
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let native: (u32, u32) = game_view::native_game_size(&project); let want: (u32, u32) = if self.xf.x.game.want.0 > 0 { self.xf.x.game.want } else { native };
         let wants_debugger: bool = self.breakpoints.values().any(|set| !set.is_empty()) || run_debug::opts().break_on_errors;
-        let port: Option<u16> = if wants_debugger { self.dbg.as_ref().map(|d| d.port) } else { None };
+        let _ = wants_debugger; let port: Option<u16> = self.dbg.as_ref().map(|d| d.port);
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
             Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
@@ -295,7 +305,7 @@ impl Engine {
         if let Some(d) = &self.dbg { while let Ok(m) = d.rx.try_recv() { msgs.push(m); } connected = d.is_connected(); }
         if connected && !self.dbg_connected { self.dbg_connected = true; self.sync_breakpoints(); }
         if !connected { self.dbg_connected = false; }
-        for m in msgs { match m.name.as_str() {
+        for m in msgs { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("DBGMSG {} {}", m.name, m.data.len()); } match m.name.as_str() {
             "error" if self.game_host.is_some() => { let d = &m.data; let t = |i: usize| d.get(i).map(|x| x.text()).unwrap_or_default(); let warn = d.get(9).is_some_and(|x| x.int() != 0); let msg = if t(8).is_empty() { t(7) } else { t(8) }; let line = d.get(6).map(|x| x.int()).unwrap_or(0);
                 if let Some(h) = &self.host { if let Ok(mut l) = h.log.lock() { l.push(format!("{}: {}", if warn { "WARNING" } else { "SCRIPT ERROR" }, msg)); l.push(format!("          at: {} ({}:{})", t(5), t(4), line)); } } }
             "debug_enter" => { if !run_debug::opts().break_on_errors && run_debug::is_error_stop(&m.data.get(1).map(|x| x.text()).unwrap_or_default()) { if let Some(d) = &self.dbg { d.send("continue", vec![]); } continue; } self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), can_continue: m.data.first().map(|x| x.int() != 0).unwrap_or(true), ..Default::default() }); if let Some(d) = &self.dbg { d.send("get_stack_dump", vec![]); } }
@@ -304,6 +314,23 @@ impl Engine {
                 let top = frames[0].clone(); if let Some(p) = &mut self.paused { p.frames = frames; p.frame_sel = 0; } self.locate_and_open(&top.0, top.1); if let Some(d) = &self.dbg { d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]); } }
             "stack_frame_vars" => { if let Some(p) = &mut self.paused { p.vars.clear(); p.want_vars = m.data.first().map(|x| x.int()).unwrap_or(0) as usize; } }
             "stack_frame_var" => { if let Some(p) = &mut self.paused { if m.data.len() >= 4 { p.vars.push((m.data[0].text(), m.data[1].int(), m.data[3].show())); } } }
+            "scene:scene_tree" => {
+                fn build(d: &[dbg::Var], at: &mut usize, parent: &str, ids: &mut std::collections::HashMap<String, u64>) -> Value {
+                    let i: usize = *at * 6; *at += 1;
+                    let (count, name, class, id): (usize, String, String, i64) = (d.get(i).map_or(0, |x| x.int()) as usize, d.get(i + 1).map(|x| x.text()).unwrap_or_default(), d.get(i + 2).map(|x| x.text()).unwrap_or_default(), d.get(i + 3).map_or(0, |x| x.int()));
+                    let path: String = if parent.is_empty() { ".".into() } else if parent == "." { name.clone() } else { format!("{parent}/{name}") };
+                    ids.insert(path.clone(), id as u64);
+                    let mut kids: Vec<Value> = vec![]; for _ in 0..count { if *at * 6 >= d.len() { break; } kids.push(build(d, at, &path, ids)); }
+                    json!({"n": name, "c": class, "p": path, "k": kids})
+                }
+                let mut ids: std::collections::HashMap<String, u64> = std::collections::HashMap::new(); let mut at: usize = 0;
+                if !m.data.is_empty() { self.remote = build(&m.data, &mut at, "", &mut ids); self.remote_ids = ids; if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("REMOTE TREE {}", self.remote); } }
+            }
+            "scene:inspect_objects" => {
+                if let Some(dbg::Var::Arr(obj)) = m.data.first() { if let Some(dbg::Var::Arr(props)) = obj.get(2) {
+                    self.remote_props = props.iter().filter_map(|p| { let dbg::Var::Arr(f) = p else { return None }; let name = f.first()?.text(); let usage = f.get(4).map_or(0, |x| x.int()); if name.is_empty() || usage & (64 | 128 | 256) != 0 || usage & (4 | 4096) == 0 { return None; } let value = f.get(5).map(|x| match x { dbg::Var::Str(s) | dbg::Var::Path(s) => s.clone(), o => o.show() }).unwrap_or_default(); Some((name, value)) }).collect();
+                } }
+            }
             "debug_exit" => { self.paused = None; self.exec = None; }
             _ => {}
         } }
