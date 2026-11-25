@@ -621,6 +621,73 @@ fn e2e_timings_report_for_open_play_and_stop() {
 }
 
 #[test] #[ignore]
+fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
+    if !need_engine() { return; }
+    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").unwrap_or_else(|_| format!("{}/Projects/OOTDream", std::env::var("HOME").unwrap_or_default())));
+    if !src.join("project.godot").is_file() { eprintln!("skipped: no {}", src.display()); return; }
+    let root = tmp("realgame"); let dir = root.join("Game");
+    let ok = std::process::Command::new("sh").args(["-c", &format!("mkdir -p '{d}' && cd '{s}' && tar cf - --exclude=.godot --exclude=.git --exclude=builds . | (cd '{d}' && tar xf -)", d = dir.display(), s = src.display())]).status().unwrap().success(); assert!(ok, "could not copy the game");
+    std::fs::write(dir.join("kiln_probe.gd"), "extends Node\nvar t := 0.0\nfunc _process(d):\n\tt += d\n\tif t < 0.5: return\n\tt = 0.0\n\tvar bodies := []\n\tfor p in get_tree().root.find_children(\"*\", \"CharacterBody3D\", true, false):\n\t\tbodies.append([str(p.name), snapped(p.global_position.x, 0.01), snapped(p.global_position.y, 0.01), snapped(p.global_position.z, 0.01)])\n\tvar a := 0\n\tfor n in get_tree().root.find_children(\"*\", \"AudioStreamPlayer\", true, false):\n\t\tif n.playing: a += 1\n\tvar a3 := 0\n\tfor n in get_tree().root.find_children(\"*\", \"AudioStreamPlayer3D\", true, false):\n\t\tif n.playing: a3 += 1\n\tvar bus := []\n\tfor i in AudioServer.bus_count:\n\t\tbus.append([AudioServer.get_bus_name(i), snapped(AudioServer.get_bus_peak_volume_left_db(i, 0), 0.1)])\n\tvar cam := get_viewport().get_camera_3d()\n\tprint(\"KPROBE \", JSON.stringify({\"bodies\": bodies, \"audio\": a, \"audio3d\": a3, \"bus\": bus, \"fps\": Engine.get_frames_per_second(), \"cam\": [cam.global_position.x, cam.global_position.y, cam.global_position.z] if cam else [], \"fwd\": Input.is_action_pressed(\"Forward\"), \"axis\": Input.get_vector(\"Left\", \"Right\", \"Forward\", \"Backward\").y, \"size\": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]}))\n").unwrap();
+    let pg = std::fs::read_to_string(dir.join("project.godot")).unwrap(); std::fs::write(dir.join("project.godot"), pg.replace("[autoload]\n", "[autoload]\n\nKilnProbe=\"*res://kiln_probe.gd\"\n")).unwrap();
+    let mut h = app(); let t0 = Instant::now(); h.state_mut().eng.open_game(dir.clone()); h.run_steps(3);
+    until(&mut h, 300, "engine host ready (first import of the game)", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); let t_ready = t0.elapsed();
+    station(&mut h, STAGE); let t1 = Instant::now(); click(&mut h, "Play");
+    until(&mut h, 60, "playing", |h| h.state().eng.playing); until(&mut h, 60, "first frame", |h| h.state().eng.xf.x.game.tex.is_some()); let t_frame = t1.elapsed();
+    let probe = |h: &H| -> Vec<serde_json::Value> { h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter_map(|s| s.split("KPROBE ").nth(1).and_then(|j| serde_json::from_str(j.trim()).ok())).collect()).unwrap_or_default()).unwrap_or_default() };
+    let t2 = Instant::now(); while probe(&h).len() < 4 && t2.elapsed() < Duration::from_secs(25) { h.run_steps(2); std::thread::sleep(Duration::from_millis(40)); }
+    let before = probe(&h); let last = before.last().cloned().unwrap_or_default();
+    { let pos = egui::pos2(900.0, 500.0); h.hover_at(pos); h.run_steps(2); for pressed in [true, false] { h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE }); h.run_steps(2); } }
+    let n_before = before.len(); h.key_down(egui::Key::W); let t3 = Instant::now(); while probe(&h).len() < n_before + 5 && t3.elapsed() < Duration::from_secs(15) { h.run_steps(2); std::thread::sleep(Duration::from_millis(40)); } h.key_up(egui::Key::W); h.run_steps(3);
+    let after = probe(&h); let moved = after.last().cloned().unwrap_or_default();
+    let log: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    let mut problems: Vec<String> = log.iter().filter(|s| s.contains("ERROR") || s.contains("WARNING") || s.contains("Parse Error") || s.contains("Failed")).cloned().collect(); problems.sort(); problems.dedup();
+    println!("REAL GAME REPORT");
+    println!("  open to engine ready: {:?}   Play to first frame: {:?}", t_ready, t_frame);
+    println!("  probe before W: {}", last); println!("  probe after W held: {}", moved);
+    println!("  engine messages ({}):", problems.len()); for p in problems.iter().take(40) { println!("    {}", p.chars().take(220).collect::<String>()); }
+    let pos = |v: &serde_json::Value| v["bodies"].as_array().and_then(|b| b.first()).and_then(|b| b.as_array()).map(|a| a.iter().skip(1).filter_map(|x| x.as_f64()).collect::<Vec<f64>>()).unwrap_or_default();
+    let (a, b) = (pos(&last), pos(&moved)); let dist = if a.len() == 3 && b.len() == 3 { ((a[0]-b[0]).powi(2) + (a[2]-b[2]).powi(2)).sqrt() } else { -1.0 };
+    println!("  distance walked with W held: {dist:.2}   W reached the game: {}   audio players playing: {} (+{} in 3D)   fps: {}", moved["fwd"], moved["audio"], moved["audio3d"], moved["fps"]);
+    click(&mut h, "Stop"); until(&mut h, 15, "stopped", |h| !h.state().eng.playing);
+    assert!(!before.is_empty(), "the game never printed its probe: it did not start running");
+}
+
+fn last_pixel(x: f32, y: f32) -> [u8; 4] { super::game_view::LAST_FRAME.with(|l| { let l = l.borrow(); if l.0 == 0 { return [0; 4]; } let (px, py) = (((l.0 as f32 - 1.0) * x) as usize, ((l.1 as f32 - 1.0) * y) as usize); let i = (py * l.0 + px) * 4; [l.2[i], l.2[i + 1], l.2[i + 2], l.2[i + 3]] }) }
+
+#[test] #[ignore]
+fn e2e_game_colours_reach_the_screen_unchanged_and_3d_renders() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ColourCheck");
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Fill\" type=\"ColorRect\" parent=\".\"]\noffset_right = 4000.0\noffset_bottom = 4000.0\ncolor = Color(0.2, 0.4, 0.8, 1)\n").unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 30, "first frame", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 6);
+    let p = last_pixel(0.5, 0.5); let want = [(0.2f32 * 255.0).round() as i32, (0.4f32 * 255.0).round() as i32, (0.8f32 * 255.0).round() as i32];
+    println!("2D colour check: got {:?}, the game draws sRGB {:?}", p, want);
+    assert!((p[0] as i32 - want[0]).abs() <= 3 && (p[1] as i32 - want[1]).abs() <= 3 && (p[2] as i32 - want[2]).abs() <= 3, "the colour on screen {p:?} differs from the colour the game draws {want:?}: textures and colours are being shaded wrongly between the engine and Kiln");
+    click(&mut h, "Stop"); until(&mut h, 10, "stopped", |h| !h.state().eng.playing);
+    drop(h); let mut h = app(); let _proj3 = new_game(&mut h, "3D project", "Render3d");
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 30, "first 3D frame", |h| h.state().eng.xf.x.game.tex.is_some()); wait_frames(&mut h, 20);
+    let (mut lit, mut total) = (0, 0); for yi in 1..8 { for xi in 1..8 { let p = last_pixel(xi as f32 / 8.0, yi as f32 / 8.0); total += 1; if p[0] as u32 + p[1] as u32 + p[2] as u32 > 30 { lit += 1; } } }
+    println!("3D template: {lit} of {total} sample points are lit"); assert!(lit > 0, "the 3D template renders pure black");
+    click(&mut h, "Stop");
+}
+
+#[test] #[ignore]
+fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MouseLook");
+    std::fs::write(proj.join("look.gd"), "extends Node2D\nvar sum := 0.0\nfunc _ready():\n\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED\nfunc _input(e):\n\tif e is InputEventMouseMotion:\n\t\tsum += e.relative.x\n\t\tprint(\"KILN_LOOK \", sum)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("look.gd")).unwrap();
+    station(&mut h, STAGE); click(&mut h, "Play"); until(&mut h, 30, "first frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    until(&mut h, 20, "the game to capture the mouse", |h| { h.run_steps(2); h.state().eng.game_host.as_ref().or(h.state().eng.host.as_ref()).is_some_and(|x| x.mouse_mode() == 2) });
+    let pos = egui::pos2(900.0, 500.0); h.hover_at(pos); h.run_steps(3);
+    for _ in 0..20 { h.event(egui::Event::MouseMoved(egui::vec2(10.0, 0.0))); h.run_steps(1); }
+    wait_frames(&mut h, 3);
+    let best = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter_map(|s| s.split("KILN_LOOK ").nth(1).and_then(|v| v.trim().parse::<f64>().ok())).fold(0.0f64, f64::max)).unwrap_or(0.0)).unwrap_or(0.0);
+    println!("mouse look: sent 200 px of relative motion, the game summed {best}");
+    assert!(best >= 150.0, "a captured mouse delivered only {best} of 200 px of relative motion: mouse look would not work");
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }

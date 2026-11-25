@@ -37,6 +37,8 @@ pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
     (width.clamp(64.0, 4096.0) as u32, height.clamp(64.0, 2304.0) as u32)
 }
 
+#[cfg(test)] thread_local! { pub static LAST_FRAME: std::cell::RefCell<(usize, usize, Vec<u8>)> = const { std::cell::RefCell::new((0, 0, Vec::new())) }; }
+
 pub struct Game {
     pub dock: bool,
     pub popped: bool,
@@ -181,6 +183,7 @@ impl Engine {
             if let Some(frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") { if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) { let _ = std::fs::write(path, bytes); } }
+                #[cfg(test)] LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {

@@ -10,7 +10,7 @@ const MAX_SLOTS: i64 = 64;
 const TOKEN_DAYS: i64 = 30;
 
 struct Room { name: String, max: usize, members: Vec<String>, msgs: Vec<(u64, String, Value)>, next: u64, last: Instant }
-struct State { db: Mutex<Connection>, rooms: Mutex<HashMap<String, Room>> }
+struct State { db: Mutex<Connection>, rooms: Mutex<HashMap<String, Room>>, reports: std::path::PathBuf }
 
 pub struct Handle { pub port: u16, server: Arc<Server>, thread: Option<JoinHandle<()>> }
 impl Handle { pub fn stop(mut self) { self.server.unblock(); if let Some(t) = self.thread.take() { let _ = t.join(); } } }
@@ -25,7 +25,7 @@ pub fn spawn(addr: &str, data_dir: &Path) -> Result<Handle, String> {
     let db = Connection::open(data_dir.join("kiln-server.db")).map_err(|e| e.to_string())?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, salt BLOB, hash BLOB, created INTEGER); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, expires INTEGER); CREATE TABLE IF NOT EXISTS saves(user TEXT, slot INTEGER, data BLOB, updated INTEGER, PRIMARY KEY(user, slot)); CREATE TABLE IF NOT EXISTS scores(board TEXT, user TEXT, score REAL, updated INTEGER, PRIMARY KEY(board, user)); CREATE TABLE IF NOT EXISTS friends(user TEXT, friend TEXT, PRIMARY KEY(user, friend));").map_err(|e| e.to_string())?;
     let server = Arc::new(Server::http(addr).map_err(|e| e.to_string())?); let port = server.server_addr().to_ip().map_or(0, |a| a.port());
-    let st = Arc::new(State { db: Mutex::new(db), rooms: Mutex::new(HashMap::new()) }); let srv = server.clone();
+    let st = Arc::new(State { db: Mutex::new(db), rooms: Mutex::new(HashMap::new()), reports: data_dir.join("reports") }); let srv = server.clone();
     let thread = std::thread::spawn(move || { for req in srv.incoming_requests() { let st = st.clone(); std::thread::spawn(move || handle(&st, req)); } });
     Ok(Handle { port, server, thread: Some(thread) })
 }
@@ -56,6 +56,11 @@ fn handle(st: &State, mut req: Request) {
     let mut body = vec![]; if matches!(method, Method::Post | Method::Put) { if req.as_reader().take(MAX_BODY as u64 + 1).read_to_end(&mut body).is_err() { return err(req, 400, "could not read the body"); } if body.len() > MAX_BODY { return err(req, 413, "body too large (4 MB at most)"); } }
     let js = || serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
     match (&method, segs.as_slice()) {
+        (Method::Post, ["report"]) | (Method::Post, ["api", "report"]) => {
+            let v = js(); if !v.is_object() || body.len() > 65536 { return err(req, 400, "send one JSON object under 64 KB"); }
+            let _ = std::fs::create_dir_all(&st.reports); let count = std::fs::read_dir(&st.reports).map(|d| d.count()).unwrap_or(0); if count >= 20000 { return err(req, 507, "the report folder is full"); }
+            let name = format!("report_{}_{}.json", now(), rand_hex(4)); if std::fs::write(st.reports.join(&name), &body).is_err() { return err(req, 500, "could not store the report"); }
+            jr(req, 200, json!({"ok": true, "id": name})) }
         (Method::Get, ["api", "health"]) => jr(req, 200, json!({"ok": true, "time": now()})),
         (Method::Post, ["api", "register"]) => { let v = js(); let (u, p) = (v["user"].as_str().unwrap_or(""), v["pass"].as_str().unwrap_or(""));
             if !valid_user(u) || p.len() < 6 || p.len() > 128 { return err(req, 400, "user: 3-24 letters, digits, _ or -; password: 6-128 characters"); }
@@ -124,6 +129,11 @@ fn handle(st: &State, mut req: Request) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn crash_reports_from_games_are_stored() {
+        let d = std::env::temp_dir().join(format!("kiln-report-srv-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); let h = spawn("127.0.0.1:0", &d).unwrap(); let a = agent(); let url = format!("http://127.0.0.1:{}/report", h.port);
+        let (code, body) = req(&a, "POST", &url, None, Some(br#"{"message":"boom","game":"X"}"#.to_vec()), true); assert_eq!(code, 200, "{}", String::from_utf8_lossy(&body)); assert_eq!(std::fs::read_dir(d.join("reports")).unwrap().count(), 1);
+        let (bad, _) = req(&a, "POST", &url, None, Some(b"not json".to_vec()), false); assert_eq!(bad, 400); let (big, _) = req(&a, "POST", &url, None, Some(vec![b'a'; 70000]), true); assert_eq!(big, 400); h.stop(); let _ = std::fs::remove_dir_all(&d);
+    }
     fn agent() -> ureq::Agent { ureq::Agent::config_builder().http_status_as_error(false).build().into() }
     fn req(a: &ureq::Agent, method: &str, url: &str, token: Option<&str>, body: Option<Vec<u8>>, json_body: bool) -> (u16, Vec<u8>) {
         let tok = token.map(|t| format!("Bearer {t}"));

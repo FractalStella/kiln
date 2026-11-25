@@ -901,4 +901,29 @@ func _ready() -> void:
 	E.unregister_command("hello_plugin")
 	ok("and take it away again", not E.commands.has("hello_plugin"))
 	ok("kits register their own commands", E.commands.has("shop") and E.commands.has("battle") and E.commands.has("quest") and E.commands.has("relation") and E.commands.has("advance_time") and E.commands.has("cutscene"))
+	# --- crash reports
+	var RP = get_node("/root/KilnReport")
+	RP.clear()
+	var wrote: Array = []
+	RP.reported.connect(func(path: String) -> void: wrote.append(path))
+	var manual: String = RP.report("Boom from the game", {"level": 3})
+	ok("a manual report writes a file", manual != "" and FileAccess.file_exists(manual))
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(manual))
+	ok("it carries the game, system and data", data is Dictionary and data["message"] == "Boom from the game" and data["data"]["level"] == 3 and data["os"] != "" and data.has("log") and data["engine"] != "")
+	ok("the same message is not written twice", RP.report("Boom from the game", {}) == "")
+	push_error("KILN_REPORT_TEST engine error")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var found := false
+	for path in RP.pending():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if d is Dictionary and str(d["message"]).contains("KILN_REPORT_TEST"):
+			found = true
+	ok("script and engine errors are caught by the logger", found)
+	ok("pending lists the files and clear removes them", RP.pending().size() >= 2)
+	RP.clear()
+	ok("clear empties the folder", RP.pending().is_empty())
+	RP.enabled = false
+	ok("turning it off stops reports", RP.report("off") == "")
+	RP.enabled = true
 	print("KITTEST DONE fails=", fails)
