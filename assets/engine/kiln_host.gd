@@ -2028,6 +2028,23 @@ class Gizmo2D extends Node2D:
 				var arm: float = 12.0 / maxf(zoom, 0.02)
 				draw_line(Vector2(-arm, 0.0), Vector2(arm, 0.0), Color(0.9, 0.3, 0.25, 1.0), lw)
 				draw_line(Vector2(0.0, -arm), Vector2(0.0, arm), Color(0.35, 0.85, 0.35, 1.0), lw)
+			elif n is PointLight2D and n.texture != null:
+				draw_set_transform_matrix(n.get_global_transform())
+				var rr: float = maxf(n.texture.get_width(), n.texture.get_height()) * 0.5 * n.texture_scale
+				draw_arc(n.offset, rr, 0.0, TAU, 48, Color(1.0, 0.85, 0.35, 0.8), lw)
+				draw_circle(n.offset, 4.0 / maxf(zoom, 0.02), Color(1.0, 0.85, 0.35, 0.9))
+			elif n is RayCast2D:
+				draw_set_transform_matrix(n.get_global_transform())
+				draw_line(Vector2.ZERO, n.target_position, Color(0.95, 0.5, 0.2, 0.95), lw)
+				draw_circle(n.target_position, 3.5 / maxf(zoom, 0.02), Color(0.95, 0.5, 0.2, 0.95))
+			elif n is Path2D and n.curve != null and n.curve.point_count > 1:
+				draw_set_transform_matrix(n.get_global_transform())
+				draw_polyline(n.curve.tessellate(), Color(0.45, 0.7, 1.0, 0.95), lw)
+				for i in n.curve.point_count:
+					draw_circle(n.curve.get_point_position(i), 4.0 / maxf(zoom, 0.02), Color(0.45, 0.7, 1.0, 1.0))
+			elif n is VisibleOnScreenNotifier2D:
+				draw_set_transform_matrix(n.get_global_transform())
+				draw_rect(n.rect, Color(0.8, 0.8, 0.3, 0.9), false, lw)
 			elif n is Camera2D:
 				draw_set_transform_matrix(Transform2D.IDENTITY)
 				var vw: float = float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))

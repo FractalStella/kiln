@@ -55,7 +55,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Editor settings, themes, shortcut editor, layouts, command palette inside the engine
 - [~] 2026-11-23 Version control: Source control tab + Projects > Git tools (full git). Left: undo for file operations
 - [~] 2026-11-23 Audio panel (buses, volume, mute/solo, effects, save layout; tested in engine). Translation editing = Hub > Text. Left: sound preview, bus routing UI, per-effect parameters
-- [ ] 2D/3D editors do not draw Godot's own gizmos (lights, cameras, colliders, paths)
+- [~] 2026-11-25 Editor gizmos: 3D lights, cameras, colliders, audio, markers, paths and rays and 2D colliders, markers, cameras, point lights, ray casts, paths and visibility notifiers are drawn. Left: particles/emission shapes, navigation, 2D joints, skeleton bones in the view, gizmo handles to edit them (only through Traits)
 - [ ] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet
 
 - [~] Identity (user 2026-11-23): Kiln keeps its own forge look; Godot is hidden. Done: engine starts by itself (no Start button), Engine-tab wording has no Godot, familiar icons + folder colours kept. Still to do (R10): Kiln-styled toolbar polish, fire gauge/heat states, rename remaining engine-log Godot banner in Output, project picker without project.godot wording, Play/Pause/Stop icons

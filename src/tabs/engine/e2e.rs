@@ -905,3 +905,17 @@ fn e2e_game_cursor_shape_and_custom_image_reach_kiln() {
     let g = h.state().eng.game_host.as_ref().unwrap(); let (w, hh, hx, hy, _) = g.cursor_image().unwrap();
     assert_eq!((w, hh, hx as i32, hy as i32), (8, 6, 2, 3)); assert_eq!(g.cursor_pixels().unwrap().len(), 8 * 6 * 4);
 }
+
+#[test] #[ignore]
+fn e2e_2d_gizmos_for_lights_rays_paths_and_notifiers_draw_without_errors() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "Gizmos2D");
+    std::fs::write(proj.join("scenes/gizmos.tscn"), "[gd_scene format=3]\n\n[sub_resource type=\"Curve2D\" id=\"1\"]\n_data = {\n\"points\": PackedVector2Array(0, 0, 0, 0, 0, 0, 100, 50, 0, 0, 0, 0, 200, 0, 0, 0, 0, 0)\n}\npoint_count = 3\n\n[sub_resource type=\"GradientTexture2D\" id=\"2\"]\nwidth = 64\nheight = 64\n\n[node name=\"Root\" type=\"Node2D\"]\n\n[node name=\"Light\" type=\"PointLight2D\" parent=\".\"]\ntexture = SubResource(\"2\")\n\n[node name=\"Ray\" type=\"RayCast2D\" parent=\".\"]\ntarget_position = Vector2(0, 80)\n\n[node name=\"Path\" type=\"Path2D\" parent=\".\"]\ncurve = SubResource(\"1\")\n\n[node name=\"Notifier\" type=\"VisibleOnScreenNotifier2D\" parent=\".\"]\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
+    h.state_mut().eng.open_scene("res://scenes/gizmos.tscn".into()); until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("gizmos.tscn")));
+    wait_frames(&mut h, 3);
+    let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+    assert!(errs.is_empty(), "{errs:?}");
+    assert!(h.state().eng.tex.is_some(), "no scene picture");
+}
