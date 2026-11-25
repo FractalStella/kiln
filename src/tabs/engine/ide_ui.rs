@@ -292,5 +292,23 @@ impl Engine {
         if kc(ctx, Modifiers::SHIFT, Key::Tab) { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if x.starts_with('\t') { x.remove(0); } else { let n = x.chars().take(4).take_while(|c| *c == ' ').count(); x.drain(..n); } } } f.text = lines.join("\n"); return; }
         if kc(ctx, Modifiers::NONE, Key::Tab) { if la != lb { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if !x.is_empty() { x.insert_str(0, unit); } } } f.text = lines.join("\n"); } else { splice(&mut f.text, a, b, unit); let n = a + unit.chars().count(); set_cursor(ctx, &mut st, n, n); } return; }
         if kc(ctx, Modifiers::NONE, Key::Enter) { let (l, c) = line_col(&f.text, a); let line = f.text.split('\n').nth(l).unwrap_or("").to_string(); let before: String = line.chars().take(c).collect(); let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect(); let trimmed = before.trim_end(); let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') }; let after: String = line.chars().skip(c).collect(); let mut ins = format!("\n{indent}{}", if opens { unit } else { "" }); let n_cursor = ins.chars().count(); if style == Style::Cs && opens && after.trim_start().starts_with('}') { ins.push_str(&format!("\n{indent}")); } splice(&mut f.text, a, b, &ins); let pos = a + n_cursor; set_cursor(ctx, &mut st, pos, pos); }
+        if code && a == b {
+            let typed: Option<String> = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Text(t) = e { Some(t.clone()) } else { None }));
+            if let Some(t) = typed.filter(|t| t.chars().count() == 1) {
+                let ch: char = t.chars().next().unwrap_or(' ');
+                let next: Option<char> = f.text.chars().nth(b); let prev: Option<char> = if a > 0 { f.text.chars().nth(a - 1) } else { None };
+                let closer: bool = matches!(ch, ')' | ']' | '}' | '"' | '\'');
+                let close: Option<char> = match ch { '(' => Some(')'), '[' => Some(']'), '{' => Some('}'), '"' => Some('"'), '\'' => Some('\''), _ => None };
+                let quote: bool = ch == '"' || ch == '\'';
+                let swallow = |ctx: &egui::Context| ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if *x == t)));
+                if closer && next == Some(ch) {
+                    swallow(ctx); set_cursor(ctx, &mut st, a + 1, a + 1); f.cursor = a + 1;
+                } else if let Some(close) = close {
+                    let room: bool = next.map_or(true, |n| n.is_whitespace() || matches!(n, ')' | ']' | '}' | ',' | ':' | ';'));
+                    let word_before: bool = quote && prev.is_some_and(|p| p.is_alphanumeric() || p == '\\');
+                    if room && !word_before { swallow(ctx); splice(&mut f.text, a, a, &format!("{ch}{close}")); set_cursor(ctx, &mut st, a + 1, a + 1); f.cursor = a + 1; }
+                }
+            }
+        }
     }
 }

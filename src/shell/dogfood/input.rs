@@ -255,3 +255,15 @@ fn ctrl_shift_z_is_redo_only_and_a_shortcut_is_taken_once() {
     let _ = ctx.run_ui(raw, |ui| { let c = ui.ctx().clone(); seen.0 = take_key(&c, Modifiers::COMMAND, Key::Z); seen.1 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); seen.2 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); });
     assert_eq!(seen, (false, true, false), "Ctrl+Shift+Z must be redo only, and a shortcut is taken once");
 }
+
+#[test] #[ignore]
+fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
+    let Some(mut p) = boot_with("autoclose", false, Some("k.gd")) else { return };
+    p.settle(3000);
+    let file = p.proj.join("k.gd");
+    p.h.query_by_role(egui::Role::MultilineTextInput).expect("the code editor is not showing").focus(); p.settle(300);
+    for t in ["print", "(", "\"", "hi", "\"", ")", "\n", "var a = [", "1", "]", "\n", "var s = \"x\"", "\n"] { if t == "\n" { p.tap(Key::Enter, Modifiers::NONE, None); } else { p.frame(vec![Event::Text(t.into())]); } p.settle(120); }
+    p.tap(Key::S, CTRL, None); p.settle(800);
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.contains("print(\"hi\")\n") && after.contains("var a = [1]\n") && after.contains("var s = \"x\"\n"), "brackets and quotes were not closed and typed over cleanly:\n{after}");
+}
