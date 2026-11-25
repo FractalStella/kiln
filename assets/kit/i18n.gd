@@ -21,10 +21,12 @@ func _ready() -> void:
 		language = str(b.build["languages"][0])
 
 
+## The key a line is stored under: its own text hashed, so editing other lines never shifts the translations.
 func key_of(text: String) -> String:
 	return "t_" + text.md5_text().substr(0, 12)
 
 
+## Reads every language file in res://kiln/i18n (plus mod tables).
 func load_all() -> void:
 	tables.clear()
 	var d := DirAccess.open(DIR)
@@ -48,6 +50,7 @@ var enable_pseudo := false
 const RTL_LANGS := ["ar", "he", "fa", "ur", "yi"]
 
 
+## The languages that can be chosen, starting with the default.
 func available() -> Array:
 	var out := [default_language]
 	for k in tables:
@@ -58,6 +61,7 @@ func available() -> Array:
 	return out
 
 
+## Makes a stretched, accented copy of a line, used to spot clipped or untranslated text.
 static func pseudo(text: String) -> String:
 	var map := {"a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú", "A": "Á", "E": "É", "I": "Í", "O": "Ó", "U": "Ú", "c": "ç", "n": "ñ", "y": "ý"}
 	var out := ""
@@ -75,6 +79,7 @@ static func pseudo(text: String) -> String:
 	return "[" + out + " " + "~".repeat(pad) + "]"
 
 
+## True when a language is written right to left.
 func is_rtl(lang: String = "") -> bool:
 	return RTL_LANGS.has((lang if lang != "" else language).split("-")[0])
 
@@ -170,6 +175,7 @@ func t(text: String) -> String:
 	return str(tables[language].get(key_of(text), text))
 
 
+## Switches language (saved in the player's settings), mirrors the layout for right-to-left languages and emits language_changed.
 func set_language(lang: String) -> void:
 	language = lang
 	var s := get_node_or_null("/root/KilnSave")

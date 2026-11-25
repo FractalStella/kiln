@@ -3,15 +3,23 @@ class_name KilnTouch
 ## Kiln Kit: on-screen controls for phones and tablets. Add a KilnTouch node to your UI layer; it presses input actions,
 ## so the same game code works with keyboard, pad and touch. It only shows on touch screens unless `always_show` is on.
 
+## Show the controls even without a touch screen.
 @export var always_show := false
+## Size of the movement stick, in pixels.
 @export var stick_radius := 70.0
+## Input action pressed when the stick goes left.
 @export var action_left := "ui_left"
+## Input action pressed when the stick goes right.
 @export var action_right := "ui_right"
+## Input action pressed when the stick goes up.
 @export var action_up := "ui_up"
+## Input action pressed when the stick goes down.
 @export var action_down := "ui_down"
+## How far the stick must move before it counts (0 to 1).
 @export var deadzone := 0.2
 ## Buttons on the right side: {"action": label}, drawn bottom-up from the corner.
 @export var buttons := {"ui_accept": "A", "ui_cancel": "B"}
+## Size of the round buttons, in pixels.
 @export var button_radius := 36.0
 
 var _stick_id := -1

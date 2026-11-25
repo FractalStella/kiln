@@ -152,6 +152,30 @@ pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
     ui.add_space(4.0);
 }
 
+/// A row card: a recessed icon well on the left and free content beside it. `lit` puts an ember edge on it.
+pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let frame = egui::Frame::NONE.fill(INK1).corner_radius(10).stroke(Stroke::new(1.0, if lit { a(EMBER, 110) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) })).inner_margin(egui::Margin { left: 10, right: 12, top: 9, bottom: 10 }).outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 6 });
+    let r = frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_top(|ui| {
+            let (w, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover()); well(ui.painter(), w, icon_id, icon_col);
+            ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 3.0; ui.set_width((ui.available_width() - 2.0).max(60.0)); add(ui) }).inner
+        }).inner
+    });
+    let rect = r.response.rect; ui.painter().line_segment([rect.left_top() + vec2(10.0, 0.5), rect.right_top() + vec2(-10.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(14)));
+    r.inner
+}
+
+/// A recessed box for code and commands, the same one the Reference uses.
+pub fn code_box(ui: &mut egui::Ui, text: &str) {
+    let r = egui::Frame::NONE.fill(INK0).corner_radius(8).stroke(Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add(egui::Label::new(RichText::new(text).monospace().size(11.5).color(BONE)).wrap());
+    });
+    let rect = r.response.rect; ui.painter().line_segment([rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)], Stroke::new(1.0, Color32::from_white_alpha(14)));
+    ui.add_space(4.0);
+}
+
 /// A switch in place of a checkbox. Returns true when it changed.
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> bool {
     let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(12.5, theme::medium()), BONE); let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());

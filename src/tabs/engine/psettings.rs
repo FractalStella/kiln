@@ -177,7 +177,7 @@ enum Ev { Val(String, bool), Reset, Browse }
 fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> {
     let mut ev = None;
     match &r.kind {
-        Kind::Bool => { let mut b = r.val == "true"; if ui.checkbox(&mut b, "").changed() { ev = Some(Ev::Val(b.to_string(), true)); } }
+        Kind::Bool => { let mut b = r.val == "true"; let word = if b { "On" } else { "Off" }; if crate::forge_ui::toggle(ui, &mut b, word, &r.desc) { ev = Some(Ev::Val(b.to_string(), true)); } }
         Kind::Int(range) => { let mut x = r.val.parse::<f64>().unwrap_or(0.0) as i64; let mut d = egui::DragValue::new(&mut x); if let Some((a, b)) = range { d = d.range(*a as i64..=*b as i64); } if ui.add(d).changed() { ev = Some(Ev::Val(x.to_string(), false)); } }
         Kind::Float(range) => { let mut x = r.val.parse::<f64>().unwrap_or(0.0); let mut d = egui::DragValue::new(&mut x).max_decimals(4).speed(range.map(|(a, b)| ((b - a) / 400.0).clamp(0.001, 1.0)).unwrap_or(0.1)); if let Some((a, b)) = range { d = d.range(*a..=*b); } if ui.add(d).changed() { ev = Some(Ev::Val(pcfg::fnum(x), false)); } }
         Kind::Enum(opts) => { let cur: i64 = r.val.parse().unwrap_or(0); let label = opts.iter().find(|o| o.0 == cur).map(|o| o.1.clone()).unwrap_or_else(|| r.val.clone()); egui::ComboBox::from_id_salt(("psen", &r.name)).selected_text(label).show_ui(ui, |ui| { for (v, l) in opts { if ui.selectable_label(*v == cur, l).clicked() { ev = Some(Ev::Val(v.to_string(), true)); } } }); }

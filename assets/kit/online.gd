@@ -25,6 +25,7 @@ func _ready() -> void:
 		server = env
 
 
+## True when there is a session token.
 func is_logged_in() -> bool:
 	return token != ""
 
@@ -56,11 +57,13 @@ func _request(method: int, path: String, body: Variant = null, raw: PackedByteAr
 	return {"code": int(res[1]), "json": JSON.parse_string(bytes.get_string_from_utf8()) if bytes.size() > 0 and (bytes[0] == 123 or bytes[0] == 91) else null, "body": bytes, "headers": res[2]}
 
 
+## Creates an account and logs in. Returns true on success.
 func register(name: String, password: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/register", {"user": name, "pass": password})
 	return _took_token(r, name)
 
 
+## Logs in with a name and password. Returns true on success and emits logged_in.
 func login(name: String, password: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/login", {"user": name, "pass": password})
 	return _took_token(r, name)
@@ -75,12 +78,14 @@ func _took_token(r: Dictionary, name: String) -> bool:
 	return false
 
 
+## Forgets the session on this device.
 func logout() -> void:
 	token = ""
 	user = ""
 
 
 # ---- account, leaderboards, friends -------------------------------------------------
+## Changes the account's password.
 func change_password(old_password: String, new_password: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/password", {"old": old_password, "new": new_password})
 	return r["code"] == 200
@@ -92,11 +97,13 @@ func submit_score(board: String, score: float, mode: String = "high") -> Diction
 	return r["json"] if r["code"] == 200 and r["json"] is Dictionary else {}
 
 
+## The best scores of a board, as a list with the name and score of each.
 func top_scores(board: String, limit: int = 10, mode: String = "high") -> Array:
 	var r := await _request(HTTPClient.METHOD_GET, "/api/scores/%s?limit=%d&mode=%s" % [board, limit, mode])
 	return r["json"]["top"] if r["code"] == 200 and r["json"] is Dictionary else []
 
 
+## Sends a friend request by name.
 func add_friend(name: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/friends", {"name": name})
 	return r["code"] == 200
@@ -108,6 +115,7 @@ func friends() -> Array:
 	return r["json"] if r["code"] == 200 and r["json"] is Array else []
 
 
+## Removes a friend.
 func remove_friend(name: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_DELETE, "/api/friends/" + name)
 	return r["code"] == 200
@@ -119,6 +127,7 @@ func export_my_data() -> Dictionary:
 	return r["json"] if r["code"] == 200 and r["json"] is Dictionary else {}
 
 
+## Deletes the account and everything stored for it (needs the password).
 func delete_account(password: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/delete-account", {"pass": password})
 	if r["code"] == 200:
@@ -128,11 +137,13 @@ func delete_account(password: String) -> bool:
 
 
 # ---- cloud saves -----------------------------------------------------------------
+## Lists the cloud save slots with their times.
 func list_saves() -> Array:
 	var r := await _request(HTTPClient.METHOD_GET, "/api/saves")
 	return r["json"] if r["code"] == 200 and r["json"] is Array else []
 
 
+## Uploads a local save slot to the cloud.
 func upload_slot(slot: int) -> bool:
 	var s := get_node_or_null("/root/KilnSave")
 	if s == null or not s.has_slot(slot):
@@ -142,6 +153,7 @@ func upload_slot(slot: int) -> bool:
 	return r["code"] == 200
 
 
+## Downloads a cloud save slot over the local one.
 func download_slot(slot: int) -> bool:
 	var s := get_node_or_null("/root/KilnSave")
 	var r := await _request(HTTPClient.METHOD_GET, "/api/saves/%d" % slot)
@@ -155,6 +167,7 @@ func download_slot(slot: int) -> bool:
 	return true
 
 
+## Deletes a cloud save slot.
 func delete_remote(slot: int) -> bool:
 	var r := await _request(HTTPClient.METHOD_DELETE, "/api/saves/%d" % slot)
 	return r["code"] == 200
@@ -180,26 +193,31 @@ func sync_slot(slot: int) -> String:
 
 
 # ---- rooms -----------------------------------------------------------------------
+## Opens a room others can join. Returns its id, or "" on failure.
 func create_room(room_name: String, max_players: int = 4) -> String:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms", {"name": room_name, "max": max_players})
 	return str(r["json"].get("id", "")) if r["code"] == 200 and r["json"] is Dictionary else ""
 
 
+## The rooms that are open.
 func list_rooms() -> Array:
 	var r := await _request(HTTPClient.METHOD_GET, "/api/rooms")
 	return r["json"] if r["code"] == 200 and r["json"] is Array else []
 
 
+## Joins a room by id.
 func join_room(id: String) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/join" % id, {})
 	return r["code"] == 200
 
 
+## Leaves a room and stops watching it.
 func leave_room(id: String) -> void:
 	_poll_rooms.erase(id)
 	await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/leave" % id, {})
 
 
+## Sends a value to everyone in the room.
 func send(id: String, data: Variant) -> bool:
 	var r := await _request(HTTPClient.METHOD_POST, "/api/rooms/%s/send" % id, {"data": data})
 	return r["code"] == 200

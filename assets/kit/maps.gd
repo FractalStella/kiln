@@ -8,6 +8,7 @@ var current_spawn := ""
 var busy := false
 
 
+## Changes to another scene with a fade, then puts the player at the named spawn point. Ignored while a change is running.
 func go(scene_path: String, spawn: String = "start", fade_time: float = 0.3) -> void:
 	if busy:
 		return
@@ -33,6 +34,7 @@ func go(scene_path: String, spawn: String = "start", fade_time: float = 0.3) -> 
 	map_changed.emit(scene_path, spawn)
 
 
+## Moves the node in group "kiln_player" to the spawn point (group "kiln_spawn", matched by spawn_name or node name; the first one when none match).
 func place_player(spawn: String) -> void:
 	var tree := get_tree()
 	var player := tree.get_first_node_in_group("kiln_player") as Node2D

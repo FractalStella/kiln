@@ -99,7 +99,7 @@ pub(super) fn import_csv(text: &str, table: &mut BTreeMap<String, String>) -> us
 
 #[derive(Default)]
 pub(super) struct Studio { pub loaded: bool, pub gacha: Value, pub gsel: usize, pub sim: Option<Sim>, pub sim_n: u64, pub online: Value, pub server: Option<crate::server::Handle>, pub health: Option<mpsc::Receiver<String>>, pub msg: String,
-    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool, pub cover: Vec<(String, usize)> }
+    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool, pub cover: Vec<(String, usize)>, pub gadd: bool }
 
 impl Studio {
     pub fn load(&mut self, p: &Path) {
@@ -110,64 +110,70 @@ impl Studio {
     }
 }
 
-fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { theme::row(ui, |ui| { ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(11.5))); add(ui); }); }
+fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { theme::row(ui, |ui| { crate::forge_ui::left_label(ui, label, 150.0, theme::ROW_H, theme::BONE2); add(ui); }); }
 
 pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false;
-    ui.label(RichText::new("Banners with soft and hard pity, 50/50 featured items, a spark counter, daily login rewards and stamina. The same numbers drive the KilnGacha autoload at run time.").color(theme::BONE3).size(11.5));
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Banners with soft and hard pity, 50/50 featured items, a spark counter, daily login rewards and stamina. The same numbers drive the KilnGacha autoload at run time.");
     theme::row(ui, |ui| {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
             for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if ui.selectable_label(st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
-            if ui.button("+ Banner").clicked() { let id = format!("banner{}", n + 1); if let Some(a) = st.gacha["banners"].as_array_mut() { a.push(json!({"id": id, "name": "New banner", "cost": {"currency": "gems", "amount": 160}, "top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": [], "4": [], "3": []}, "featured": {}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}, "spark": 300})); } st.gsel = n; save = true; }
+            if ui.button("+ Banner").clicked() { st.gadd = true; }
+            if std::mem::take(&mut st.gadd) { let id = format!("banner{}", n + 1); if let Some(a) = st.gacha["banners"].as_array_mut() { a.push(json!({"id": id, "name": "New banner", "cost": {"currency": "gems", "amount": 160}, "top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": [], "4": [], "3": []}, "featured": {}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}, "spark": 300})); } st.gsel = n; save = true; }
         });
         ui.separator();
         let sel = st.gsel; let has = st.gacha["banners"].get(sel).is_some();
         if has { ui.vertical(|ui| { let mut ch = false; let mut del = false;
             { let b = &mut st.gacha["banners"][sel];
-              for (k, l) in [("id", "Id"), ("name", "Name")] { row(ui, l, |ui| { let mut s = b[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(200.0)).changed() { b[k] = json!(s); ch = true; } }); }
-              row(ui, "Cost per pull", |ui| { let mut a = b["cost"]["amount"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut a).range(0..=1_000_000)).changed() { b["cost"]["amount"] = json!(a); ch = true; } let mut c = b["cost"]["currency"].as_str().unwrap_or("gems").to_string(); if ui.add(egui::TextEdit::singleline(&mut c).desired_width(90.0)).changed() { b["cost"]["currency"] = json!(c); ch = true; } });
+              theme::section(ui, "Banner"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see.
+");               for (k, l) in [("id", "Id"), ("name", "Name")] { row(ui, l, |ui| { let mut s = b[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(200.0)).changed() { b[k] = json!(s); ch = true; } }); }
+              theme::section(ui, "Price");               row(ui, "Cost per pull", |ui| { let mut a = b["cost"]["amount"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut a).range(0..=1_000_000)).changed() { b["cost"]["amount"] = json!(a); ch = true; } let mut c = b["cost"]["currency"].as_str().unwrap_or("gems").to_string(); if ui.add(egui::TextEdit::singleline(&mut c).desired_width(90.0)).changed() { b["cost"]["currency"] = json!(c); ch = true; } });
+              theme::section(ui, "Odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Chance of each rarity on a normal pull, in percent. They should add up to 100."); 
               let keys: Vec<String> = b["rates"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
               for k in keys { row(ui, &format!("Rate of {k}-star (%)"), |ui| { let mut v = b["rates"][&k].as_f64().unwrap_or(0.0) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.05).fixed_decimals(2)).changed() { b["rates"][&k] = json!(v / 100.0); ch = true; } }); }
+              theme::section(ui, "Pity (guarantees)"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pity makes sure a player gets a top item after enough pulls without one. Soft pity raises the chance a little each pull before that."); 
               for (k, l, hi) in [("hard", "Hard pity (pulls)", 1000), ("soft_start", "Soft pity starts at", 1000), ("guarantee_mid_in", "Guaranteed 4-star every", 100)] { row(ui, l, |ui| { let mut v = b["pity"][k].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=hi)).changed() { b["pity"][k] = json!(v); ch = true; } }); }
               row(ui, "Soft pity step (%)", |ui| { let mut v = b["pity"]["soft_step"].as_f64().unwrap_or(0.06) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.1).fixed_decimals(1)).changed() { b["pity"]["soft_step"] = json!(v / 100.0); ch = true; } });
               row(ui, "Featured win chance (%)", |ui| { let mut v = b["featured_rate"].as_f64().unwrap_or(0.5) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0)).changed() { b["featured_rate"] = json!(v / 100.0); ch = true; } });
               row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
+              theme::section(ui, "Items in the pool"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Type the ids of items separated by commas."); 
               let top = b["top"].as_str().unwrap_or("5").to_string();
               for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
             }
+            theme::section(ui, "Test the odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pulls this banner many times on your computer and shows what players will really get.");
             theme::row(ui, |ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if ui.button("Delete banner").clicked() { del = true; } });
             if let Some(s) = &st.sim { let n = s.pulls.max(1) as f64;
                 ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(12.0).color(theme::BONE));
                 ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(11.5).color(theme::BONE3)); }
             if del { if let Some(a) = st.gacha["banners"].as_array_mut() { a.remove(sel); } st.gsel = 0; st.sim = None; ch = true; }
-            if ch { save = true; } }); }
+            if ch { save = true; } }); } else { ui.vertical(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No banners yet. A banner is one pool players can pull from. It starts with common odds that you can change."); if theme::primary_button(ui, "plus", "Make my first banner", "Adds a banner with common odds").clicked() { st.gadd = true; } }); }
     });
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("gacha.json"), serde_json::to_string_pretty(&st.gacha).unwrap_or_default() + "\n"); }
 }
 
 pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &egui::Context) {
     let mut save = false;
-    ui.label(RichText::new("Accounts, cloud saves and rooms for multiplayer, through the KilnOnline autoload. The server is part of Kiln: run it here to test, or on a machine you own with  kiln-rs --serve --host 0.0.0.0 --port 8787 --data /srv/kiln.").color(theme::BONE3).size(11.5));
-    row(ui, "Server address", |ui| { let mut s = st.online["server"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() { st.online["server"] = json!(s); save = true; } });
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Accounts, cloud saves and rooms for multiplayer, through the KilnOnline autoload. The server is part of Kiln: run it here to test, or on a machine you own with  kiln-rs --serve --host 0.0.0.0 --port 8787 --data /srv/kiln.");
+    row(ui, "Server address", |ui| { let mut s = st.online["server"].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0).hint_text("http://127.0.0.1:8787")).changed() { st.online["server"] = json!(s); save = true; } });
     row(ui, "Room poll (ms)", |ui| { let mut v = st.online["poll_ms"].as_i64().unwrap_or(400); if ui.add(egui::DragValue::new(&mut v).range(100..=5000)).changed() { st.online["poll_ms"] = json!(v); save = true; } });
     theme::row(ui, |ui| {
-        if ui.button("Test connection").clicked() { let url = format!("{}/api/health", st.online["server"].as_str().unwrap_or("").trim_end_matches('/')); let (tx, rx) = mpsc::channel(); st.health = Some(rx); let c = ctx.clone(); std::thread::spawn(move || { let r = match ureq::get(&url).config().timeout_global(Some(Duration::from_secs(4))).build().call() { Ok(_) => "Server answered".to_string(), Err(e) => format!("No answer: {e}") }; let _ = tx.send(r); c.request_repaint(); }); }
-        if st.server.is_none() { if ui.button("Run a local server").clicked() { let dd = crate::shell::data_dir(false).map(|d| d.join("engine").join("server")).unwrap_or_else(|| proj.join(".kiln-server")); let port = st.online["server"].as_str().and_then(|s| s.rsplit(':').next()).and_then(|p| p.trim_end_matches('/').parse::<u16>().ok()).unwrap_or(8787); match crate::server::spawn(&format!("127.0.0.1:{port}"), &dd) { Ok(h) => { st.msg = format!("Local server on port {} (data in {})", h.port, dd.display()); st.server = Some(h); } Err(e) => st.msg = format!("Could not start: {e}") } } }
-        else if ui.button("Stop local server").clicked() { if let Some(h) = st.server.take() { h.stop(); } st.msg = "Local server stopped".into(); }
+        if crate::forge_ui::tip(ui.button("Test connection"), "Test connection", "Asks the server at this address if it is running and answers.").clicked() { let url = format!("{}/api/health", st.online["server"].as_str().unwrap_or("").trim_end_matches('/')); let (tx, rx) = mpsc::channel(); st.health = Some(rx); let c = ctx.clone(); std::thread::spawn(move || { let r = match ureq::get(&url).config().timeout_global(Some(Duration::from_secs(4))).build().call() { Ok(_) => "Server answered".to_string(), Err(e) => format!("No answer: {e}") }; let _ = tx.send(r); c.request_repaint(); }); }
+        if st.server.is_none() { if crate::forge_ui::tip(ui.button("Run a local server"), "Run a local server", "Starts a test server on this computer so you can try accounts, saves and rooms without hosting anything.").clicked() { let dd = crate::shell::data_dir(false).map(|d| d.join("engine").join("server")).unwrap_or_else(|| proj.join(".kiln-server")); let port = st.online["server"].as_str().and_then(|s| s.rsplit(':').next()).and_then(|p| p.trim_end_matches('/').parse::<u16>().ok()).unwrap_or(8787); match crate::server::spawn(&format!("127.0.0.1:{port}"), &dd) { Ok(h) => { st.msg = format!("Local server on port {} (data in {})", h.port, dd.display()); st.server = Some(h); } Err(e) => st.msg = format!("Could not start: {e}") } } }
+        else if crate::forge_ui::tip(ui.button("Stop local server"), "Stop local server", "Shuts the test server down.").clicked() { if let Some(h) = st.server.take() { h.stop(); } st.msg = "Local server stopped".into(); }
     });
     if let Some(rx) = &st.health { if let Ok(m) = rx.try_recv() { st.msg = m; st.health = None; } }
-    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(12.0).color(if st.msg.starts_with("No answer") || st.msg.starts_with("Could not") { Color32::from_rgb(230, 100, 90) } else { theme::BONE })); }
+    if !st.msg.is_empty() { crate::forge_ui::callout(ui, if st.msg.starts_with("No answer") || st.msg.starts_with("Could not") { crate::forge_ui::Tone::Rust } else { crate::forge_ui::Tone::Moss }, &st.msg.clone()); }
     theme::section(ui, "In the game");
-    ui.label(RichText::new("KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal").monospace().size(11.0).color(theme::BONE2));
+    crate::forge_ui::code_box(ui, "KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal");
     theme::section(ui, "Putting it online");
-    ui.label(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before building.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE3));
+    ui.add(egui::Label::new(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before building.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE2)).wrap());
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("online.json"), serde_json::to_string_pretty(&st.online).unwrap_or_default() + "\n"); }
 }
 
 pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false; let mut del: Option<usize> = None;
-    ui.label(RichText::new("Goals unlock by themselves while the game runs (KilnAchievements checks every second) and show a toast. Progress is kept in the save file.").color(theme::BONE3).size(11.5));
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Goals unlock by themselves while the game runs (KilnAchievements checks every second) and show a toast. Progress is kept in the save file.");
     egui::ScrollArea::vertical().id_salt("goals_rows").max_height(340.0).show(ui, |ui| { for i in 0..st.goals.len() { ui.group(|ui| {
         let g = &mut st.goals[i];
         for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0)] { row(ui, l, |ui| { let mut s = g[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() { g[k] = json!(s); save = true; } }); }
@@ -182,7 +188,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
-    ui.label(RichText::new("Every line of dialogue and every choice in the project's events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.").color(theme::BONE3).size(11.5));
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every line of dialogue and every choice in the project's events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.");
     theme::row(ui, |ui| {
         if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() { st.source = extract_texts(proj); }
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));

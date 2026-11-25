@@ -119,3 +119,9 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] Play OOTDream (or another real 3D game) by hand: walk, mouse look, focus lock, ladders, audio through speakers, a gamepad, pause menu, quitting; compare the feel with the exported build
 - [ ] Reference window: F1, hover docs, Ctrl+click on a Godot function and on a Kiln plugin function, search, Back/Forward, copy buttons
 
+
+## Clarity pass 2026-11-25
+- Engine > Pictures tools: do the four numbered tools make sense without reading anything else?
+- Hub: Cast, Moments, Fire, Events, Gacha and Online each open with a plain intro; empty states tell you what to press.
+- Stage settings (nav bricks, switches), Stage help, Profiler tiles and watches, Project settings plugin cards.
+- Reference: links underline only on hover.

@@ -20,15 +20,11 @@ impl Engine {
         }
         let mut open: bool = true;
         egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.xf.x.help_tab, 0, "Controls");
-                ui.selectable_value(&mut self.xf.x.help_tab, 1, "Parts");
-                ui.selectable_value(&mut self.xf.x.help_tab, 2, "Guide");
-            });
-            ui.separator();
+            theme::segmented(ui, &mut self.xf.x.help_tab, &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Parts", "Every part you can add, with a line about each"), (2, "Guide", "A short guide to the Stage")]);
+            ui.add_space(6.0);
             match self.xf.x.help_tab {
                 0 => {
-                    ui.label(RichText::new(format!("Mouse ({})", self.xf.x.settings.style.name())).strong().color(theme::EMBER_HI));
+                    theme::section(ui, &format!("Mouse ({})", self.xf.x.settings.style.name()));
                     egui::Grid::new("help_mouse").num_columns(2).spacing([16.0, 5.0]).show(ui, |ui| {
                         for (what, how) in mouse_lines(self.xf.x.settings.style) {
                             ui.label(what);
@@ -37,21 +33,21 @@ impl Engine {
                         }
                     });
                     ui.add_space(8.0);
-                    ui.label(RichText::new("Keys").strong().color(theme::EMBER_HI));
+                    theme::section(ui, "Keys");
                     egui::Grid::new("help_keys").num_columns(2).spacing([16.0, 5.0]).show(ui, |ui| {
                         for (action, label, _) in ACTIONS {
                             ui.label(label);
-                            ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::BONE2));
+                            crate::forge_ui::value(ui, &self.xf.x.settings.key_name(action), false);
                             ui.end_row();
                         }
                         for (label, keys) in [("New scene", "Ctrl+N"), ("Content drawer (Library over the view)", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, Esc")] {
                             ui.label(label);
-                            ui.label(RichText::new(keys).monospace().color(theme::BONE2));
+                            crate::forge_ui::value(ui, keys, false);
                             ui.end_row();
                         }
                     });
                     ui.add_space(6.0);
-                    if ui.button("Change these in the settings").clicked() {
+                    if theme::primary_button(ui, "", "Change these in the settings", "Opens Stage settings, Keys").clicked() {
                         self.xf.x.settings_open = true;
                     }
                 }
@@ -60,8 +56,8 @@ impl Engine {
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(known.name).strong().color(theme::BONE));
-                                ui.label(RichText::new(known.blurb).color(theme::BONE3));
+                                crate::forge_ui::chip(ui, known.name, crate::forge_ui::Tone::Ember);
+                                ui.add(egui::Label::new(RichText::new(known.blurb).color(theme::BONE2).size(12.0)).truncate());
                             });
                         }
                     });
@@ -71,9 +67,9 @@ impl Engine {
                         for line in GUIDE.lines() {
                             if let Some(title) = line.strip_prefix("# ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("### ")) {
                                 ui.add_space(6.0);
-                                ui.label(RichText::new(title).strong().size(14.0).color(theme::EMBER_HI));
+                                theme::section(ui, title);
                             } else if !line.trim().is_empty() {
-                                ui.label(RichText::new(line).color(theme::BONE2).size(12.0));
+                                ui.add(egui::Label::new(RichText::new(line).color(theme::BONE2).size(12.0)).wrap());
                             }
                         }
                     });

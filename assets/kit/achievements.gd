@@ -16,6 +16,7 @@ func _ready() -> void:
 	load_data()
 
 
+## Reads the achievements file again.
 func load_data() -> void:
 	list = []
 	if FileAccess.file_exists(FILE):
@@ -35,11 +36,13 @@ func _process(delta: float) -> void:
 		check_all()
 
 
+## True when an achievement is already earned.
 func is_done(id: String) -> bool:
 	var s := _save()
 	return s != null and bool(s.get_flag("ach_" + id, false))
 
 
+## Ids of every earned achievement.
 func done_ids() -> Array:
 	var out := []
 	for a in list:
@@ -48,6 +51,7 @@ func done_ids() -> Array:
 	return out
 
 
+## Share of achievements earned, from 0.0 to 1.0.
 func percent() -> float:
 	return float(done_ids().size()) / float(list.size()) if list.size() > 0 else 0.0
 
@@ -57,6 +61,7 @@ func _tr(text: String) -> String:
 	return i18n.t(text) if i18n != null else text
 
 
+## Earns an achievement by hand (for example from an event), shows a toast and emits achieved. False when it was already earned.
 func grant(id: String) -> bool:
 	var s := _save()
 	if s == null or is_done(id):
@@ -71,6 +76,7 @@ func grant(id: String) -> bool:
 	return true
 
 
+## Checks every unearned achievement's condition and grants the ones that hold. Runs on its own every few seconds. Returns the ids granted.
 func check_all() -> Array:
 	var got := []
 	for a in list:

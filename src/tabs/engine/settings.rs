@@ -179,24 +179,22 @@ impl Engine {
             }
         }
         egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| {
-            theme::row(ui, |ui| {
-                ui.selectable_value(&mut self.xf.x.settings_tab, 0, "Navigation");
-                ui.selectable_value(&mut self.xf.x.settings_tab, 1, "Keys");
-                ui.selectable_value(&mut self.xf.x.settings_tab, 2, "Engine features");
-                ui.selectable_value(&mut self.xf.x.settings_tab, 3, "Import defaults");
-            });
-            ui.separator();
+            theme::segmented(ui, &mut self.xf.x.settings_tab, &[(0u8, "Navigation", "How the camera moves in the Stage"), (1, "Keys", "Rebind the tool keys"), (2, "Engine features", "Switch engine features on or off"), (3, "Import defaults", "What new pictures and models start with")]);
+            ui.add_space(6.0);
             match self.xf.x.settings_tab {
                 0 => {
-                    for style in [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender] {
-                        ui.radio_value(&mut self.xf.x.settings.style, style, style.name()).on_hover_text(style.blurb());
-                    }
-                    ui.label(egui::RichText::new(self.xf.x.settings.style.blurb()).color(theme::BONE3).size(11.5));
-                    ui.add_space(6.0);
-                    ui.add(egui::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed"));
-                    ui.checkbox(&mut self.xf.x.settings.inertia, "Smooth flying (inertia)");
-                    ui.checkbox(&mut self.xf.x.settings.grid, "Show the grid in new scenes");
-                    ui.checkbox(&mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts");
+                    use crate::forge_ui::{self as f, Brick};
+                    let styles: [NavStyle; 3] = [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender];
+                    let items: Vec<Brick> = styles.iter().map(|st| Brick { title: match st { NavStyle::Unity => "Unity", NavStyle::Godot => "Godot", NavStyle::Blender => "Blender" }, tagline: match st { NavStyle::Unity => "right mouse flies", NavStyle::Godot => "middle mouse orbits", NavStyle::Blender => "middle orbit, ctrl zoom" }, icon: match st { NavStyle::Unity => "camview", NavStyle::Godot => "camera", NavStyle::Blender => "rotate" }, glaze: match st { NavStyle::Unity => theme::TEAL, NavStyle::Godot => theme::MOSS, NavStyle::Blender => theme::GOLD }, tip_title: st.name(), tip_body: st.blurb() }).collect();
+                    let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
+                    if let Some(i) = f::bricks(ui, 130.0, &items, current) { self.xf.x.settings.style = styles[i]; }
+                    ui.add_space(4.0);
+                    f::callout(ui, f::Tone::Teal, self.xf.x.settings.style.blurb());
+                    f::field(ui, "Fly speed", "How fast the camera moves while you hold the right mouse button.", |ui| { ui.add(theme::slider(&mut self.xf.x.settings.fly_speed, 0.1..=10.0)); });
+                    ui.add_space(4.0);
+                    f::toggle(ui, &mut self.xf.x.settings.inertia, "Smooth flying (inertia)", "The camera eases in and out instead of starting and stopping at once.");
+                    f::toggle(ui, &mut self.xf.x.settings.grid, "Show the grid in new scenes", "New scenes start with the floor grid visible.");
+                    f::toggle(ui, &mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts", "Press Play and the game view fills the editor. Press Stop to get the layout back.");
                 }
                 1 => {
                     theme::grid("keys_grid").num_columns(3).show(ui, |ui| {
@@ -216,15 +214,15 @@ impl Engine {
                 }
                 3 => self.import_defaults_page(ui),
                 _ => {
-                    ui.label(egui::RichText::new("These are saved in the project and apply the next time the engine starts.").color(theme::BONE3).size(11.5));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "These are saved in the project and apply the next time the engine starts.");
                     for (section, key, label, tip, default) in FEATURES {
                         let mut on: bool = self.feature_value(section, key, default);
-                        if ui.checkbox(&mut on, label).on_hover_text(tip).changed() {
+                        if crate::forge_ui::toggle(ui, &mut on, label, tip) {
                             feature_change.push((format!("{section}|{key}"), on));
                         }
                     }
                     ui.add_space(theme::GAP);
-                    if ui.button("Restart the engine now").clicked() {
+                    if theme::primary_button(ui, "", "Restart the engine now", "Applies the changes by restarting the engine").clicked() {
                         restart = true;
                     }
                 }

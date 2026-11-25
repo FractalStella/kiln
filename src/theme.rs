@@ -411,7 +411,21 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
         let hot = a0.hovered() || b.hovered(); glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 }); a0.union(b) }).inner
 }
 pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
-pub fn section(ui: &mut egui::Ui, title: &str) { ui.add_space(8.0); ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE3)); ui.add_space(2.0); }
+pub fn section(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
+        ui.painter().rect_filled(notch, 1.5, EMBER);
+        let label = ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
+        let (x0, x1, y) = (label.rect.right() + 8.0, ui.max_rect().right(), label.rect.center().y);
+        if x1 > x0 + 6.0 {
+            ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(1.0, Color32::from_black_alpha(120)));
+            ui.painter().line_segment([pos2(x0, y + 1.0), pos2(x1, y + 1.0)], Stroke::new(1.0, Color32::from_white_alpha(10)));
+        }
+    });
+    ui.add_space(4.0);
+}
 pub fn bar_row(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     let key = ui.id().with(("kiln_bar_row_widths", id));
     let avail: f32 = ui.available_width(); let (nat_l, nat_r): (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((0.0, 0.0));

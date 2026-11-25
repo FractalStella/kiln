@@ -10,10 +10,12 @@ signal custom(signal_name: String, args: Array)
 var commands := {}
 
 
+## Adds an event command that plugins and games can provide. The handler gets the command's Dictionary and may be a coroutine.
 func register_command(command_name: String, handler: Callable) -> void:
 	commands[command_name] = handler
 
 
+## Removes a command added with register_command.
 func unregister_command(command_name: String) -> void:
 	commands.erase(command_name)
 
@@ -48,6 +50,7 @@ func _fast() -> bool:
 
 
 # ---- values and conditions ---------------------------------------------------
+## Resolves a value that may point at the game state: {"var": name}, {"switch": name}, {"item": id} or {"rand": [min, max]}. Plain values come back unchanged.
 func value_of(v: Variant) -> Variant:
 	if v is Dictionary:
 		if v.has("var"):
@@ -81,6 +84,7 @@ func _compare(a: Variant, op: String, b: Variant) -> bool:
 	return false
 
 
+## Evaluates an event condition: all / any / not, switch, var [name, op, value], item, moment and flag. An empty condition is true.
 func check(cond: Variant) -> bool:
 	if cond == null:
 		return true
@@ -123,6 +127,7 @@ func check(cond: Variant) -> bool:
 
 
 # ---- running -----------------------------------------------------------------
+## Runs an event JSON file: a list of commands, or pages where the last page whose conditions hold is used.
 func run_file(path: String) -> void:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary:
@@ -140,6 +145,7 @@ func run_file(path: String) -> void:
 		push_warning("KilnEvents: cannot read " + path)
 
 
+## Runs a list of commands one after the other and waits for them. Emits event_started and event_finished.
 func run(commands: Array, event_name: String = "event") -> void:
 	_depth += 1
 	running = true

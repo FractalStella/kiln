@@ -23,6 +23,7 @@ func _read(path: String) -> Variant:
 	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
+## Reads cast.json, moments.json, music.json and build.json again (mods merged in). Called on start; call it after changing the files.
 func load_all() -> void:
 	cast = {}
 	moments = {}
@@ -62,19 +63,23 @@ func _save() -> Node:
 
 
 # ---- cast --------------------------------------------------------------------
+## The cast entry for a character id, or an empty Dictionary.
 func character(id: String) -> Dictionary:
 	return cast.get(id, {})
 
 
+## Translates a line through KilnI18n when it is installed, otherwise returns it unchanged.
 func tr_text(text: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
 	return i18n.t(text) if i18n != null else text
 
 
+## The translated display name of a character.
 func character_name(id: String) -> String:
 	return tr_text(str(character(id).get("name", id)))
 
 
+## The portrait texture of a character for an expression ("default" when the expression is missing), or null.
 func portrait(id: String, expression: String = "default") -> Texture2D:
 	var ports: Dictionary = character(id).get("portraits", {})
 	var path := str(ports.get(expression, ports.get("default", "")))
@@ -84,6 +89,7 @@ func portrait(id: String, expression: String = "default") -> Texture2D:
 
 
 # ---- visibility (build profile + the player's own content filters) --------------
+## Tags that are hidden right now: the build profile's exclude_tags plus the player's own content filters.
 func hidden_tags() -> Array:
 	var tags: Array = (build.get("exclude_tags", []) as Array).duplicate()
 	var s := _save()
@@ -94,11 +100,13 @@ func hidden_tags() -> Array:
 	return tags
 
 
+## Position of a tier on the build's tier ladder (0 for none).
 func tier_rank(t: String) -> int:
 	var ladder: Array = build.get("tiers", [])
 	return maxi(0, ladder.find(t)) if t != "" else 0
 
 
+## True when a moment exists and its tier and tags pass the build profile and the player's filters.
 func is_visible(id: String) -> bool:
 	if not moments.has(id):
 		return false
@@ -112,6 +120,7 @@ func is_visible(id: String) -> bool:
 	return true
 
 
+## Ids of every visible moment, in the order of moments.json.
 func visible_ids() -> Array:
 	var ids := []
 	for id in moments:
@@ -122,6 +131,7 @@ func visible_ids() -> Array:
 
 
 # ---- ledger ------------------------------------------------------------------
+## Marks a moment as unlocked (with the time) and emits [signal unlocked] the first time.
 func unlock(id: String) -> void:
 	if not moments.has(id):
 		push_warning("KilnHub: unknown moment '%s'" % id)
@@ -133,17 +143,20 @@ func unlock(id: String) -> void:
 	unlocked.emit(id)
 
 
+## True when the player switched on "unlock everything" in the gallery settings.
 func unlock_all_enabled() -> bool:
 	var s := _save()
 	return s != null and bool(s.get_setting("gallery_unlock_all", false))
 
 
+## Turns the player's "unlock everything" setting on or off.
 func set_unlock_all(on: bool) -> void:
 	var s := _save()
 	if s != null:
 		s.set_setting("gallery_unlock_all", on)
 
 
+## True when a moment or track is unlocked, or when "unlock everything" is on.
 func is_unlocked(id: String) -> bool:
 	if unlock_all_enabled() and (moments.has(id) or tracks.has(id)):
 		return true
@@ -151,12 +164,14 @@ func is_unlocked(id: String) -> bool:
 	return s != null and s.data["unlocked"].has(id)
 
 
+## Forgets every unlock.
 func lock_all() -> void:
 	var s := _save()
 	if s != null:
 		s.data["unlocked"].clear()
 
 
+## Unlocks every moment and every track.
 func unlock_everything() -> void:
 	for id in moments:
 		unlock(id)
@@ -164,6 +179,7 @@ func unlock_everything() -> void:
 		unlock_track(id)
 
 
+## Unlocks a music track and emits [signal track_unlocked] the first time.
 func unlock_track(id: String) -> void:
 	if not tracks.has(id):
 		push_warning("KilnHub: unknown track '%s'" % id)
@@ -175,6 +191,7 @@ func unlock_track(id: String) -> void:
 	track_unlocked.emit(id)
 
 
+## True when a track is unlocked: its rule is "always", the moment it names is unlocked, or it was unlocked directly.
 func is_track_unlocked(id: String) -> bool:
 	if unlock_all_enabled():
 		return tracks.has(id)
@@ -190,12 +207,14 @@ func is_track_unlocked(id: String) -> bool:
 	return s != null and s.data["unlocked"].has("track:" + id)
 
 
+## Ids of every music track in the order of music.json.
 func track_ids() -> Array:
 	var ids: Array = tracks.keys()
 	ids.sort_custom(func(a: String, b: String) -> bool: return tracks[a]["order"] < tracks[b]["order"])
 	return ids
 
 
+## Ids of the visible moments that are unlocked.
 func unlocked_ids() -> Array:
 	var out := []
 	for id in visible_ids():
@@ -204,12 +223,14 @@ func unlocked_ids() -> Array:
 	return out
 
 
+## Share of visible moments that are unlocked, from 0.0 to 1.0.
 func completion() -> float:
 	var total := visible_ids().size()
 	return float(unlocked_ids().size()) / float(total) if total > 0 else 0.0
 
 
 # ---- moments -----------------------------------------------------------------
+## The file a moment plays: the censored variant when the build's censor mode has one, otherwise its normal path.
 func variant_path(id: String) -> String:
 	var m: Dictionary = moments.get(id, {})
 	var censor := str(build.get("censor", "none"))
@@ -219,6 +240,7 @@ func variant_path(id: String) -> String:
 	return str(m.get("path", ""))
 
 
+## Applies the variables and switches of one of a moment's replay options to the save.
 func apply_option(id: String, option: int) -> void:
 	var options: Array = moments.get(id, {}).get("options", [])
 	var s := _save()
@@ -231,6 +253,7 @@ func apply_option(id: String, option: int) -> void:
 		s.set_switch(str(key), bool(chosen["switches"][key]))
 
 
+## Plays a moment (scene, event file or dialogue) if it is visible, after applying the chosen replay option.
 func play_moment(id: String, option: int = -1) -> void:
 	var m: Dictionary = moments.get(id, {})
 	if m.is_empty() or not is_visible(id):

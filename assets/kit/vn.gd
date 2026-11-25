@@ -101,10 +101,12 @@ func _fast() -> bool:
 
 
 # ---- stage state -----------------------------------------------------------
+## A copy of the stage: the background path and every character with its face and position.
 func state() -> Dictionary:
 	return {"bg": bg_path, "chars": chars.duplicate(true)}
 
 
+## Rebuilds the stage from a state() copy, with no fades.
 func restore_state(st: Dictionary) -> void:
 	clear_stage()
 	bg_path = ""
@@ -114,6 +116,7 @@ func restore_state(st: Dictionary) -> void:
 		show_character(str(id), str(c.get("face", "default")), str(c.get("pos", "center")), 0.0)
 
 
+## Removes every character from the stage.
 func clear_stage() -> void:
 	for id in _nodes.keys():
 		if is_instance_valid(_nodes[id]):
@@ -123,6 +126,7 @@ func clear_stage() -> void:
 	stage_changed.emit()
 
 
+## Changes the background picture (or an .ogv / .webm video) with a fade.
 func set_background(path: String, fade_time: float = 0.4) -> void:
 	bg_path = path
 	if _bg == null:
@@ -171,6 +175,7 @@ func _slot_x(pos: String) -> float:
 	return float(POS.get(pos, 0.5))
 
 
+## Puts a character from the cast on the stage with a face and a position (left, center, right...), fading in.
 func show_character(id: String, face: String = "default", pos: String = "center", fade_time: float = 0.25) -> void:
 	chars[id] = {"face": face, "pos": pos}
 	if _stage == null:
@@ -201,6 +206,7 @@ func show_character(id: String, face: String = "default", pos: String = "center"
 	stage_changed.emit()
 
 
+## Fades a character off the stage.
 func hide_character(id: String, fade_time: float = 0.25) -> void:
 	chars.erase(id)
 	var n: TextureRect = _nodes.get(id)
@@ -215,6 +221,7 @@ func hide_character(id: String, fade_time: float = 0.25) -> void:
 	stage_changed.emit()
 
 
+## Slides a character to another position.
 func move_character(id: String, pos: String, time: float = 0.3) -> void:
 	if not chars.has(id):
 		return
@@ -231,6 +238,7 @@ func move_character(id: String, pos: String, time: float = 0.3) -> void:
 
 
 # ---- voice ---------------------------------------------------------------------
+## Plays a voice file and keeps it for the next line, which saves it in the backlog.
 func set_voice(path: String) -> void:
 	_pending_voice = path
 	voice_path = path
@@ -241,12 +249,14 @@ func set_voice(path: String) -> void:
 			_voice.play()
 
 
+## Returns the voice file waiting for the next line and forgets it.
 func consume_voice() -> String:
 	var v := _pending_voice
 	_pending_voice = ""
 	return v
 
 
+## Plays a voice file once, for example when replaying from the backlog.
 func play_voice(path: String) -> void:
 	if path != "" and ResourceLoader.exists(path) and _voice != null:
 		_voice.stream = load(path)
@@ -254,6 +264,7 @@ func play_voice(path: String) -> void:
 
 
 # ---- command hook for KilnEvents ------------------------------------------------
+## Handles the stage commands of an event script (bg, show, hide, move, expression, voice, clear_stage, nvl). Returns false for any other command.
 func run_command(c: Dictionary) -> bool:
 	match str(c.get("c", "")):
 		"bg":
@@ -286,6 +297,7 @@ func run_command(c: Dictionary) -> bool:
 
 
 # ---- rollback runner -------------------------------------------------------------
+## Steps back to the previous line of the running script, restoring variables, switches and the stage.
 func rollback() -> void:
 	if running:
 		_rollback_req = true
@@ -302,6 +314,7 @@ func rollback_once() -> void:
 		_rollback_req = true
 
 
+## Runs an event command list with rollback: every line keeps a snapshot so the player can go back.
 func play(commands: Array) -> void:
 	var ev := _events()
 	var s := _save()

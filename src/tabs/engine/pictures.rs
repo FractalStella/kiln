@@ -127,25 +127,43 @@ pub(super) struct PicState { pub folder: String, pub max_edge: String, pub quali
 impl Default for PicState { fn default() -> Self { PicState { folder: "cg".into(), max_edge: "2048".into(), quality: "88".into(), to_jpeg: false, atlas: "sprites".into(), msg: String::new(), key: "compress/mode".into(), value: "2".into() } } }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
-    ui.label(RichText::new("Tools for projects with hundreds of pictures. Nothing here overwrites your originals: optimising writes a copy next to the folder.").color(theme::BONE3).size(11.5));
-    theme::row(ui, |ui| { ui.label(RichText::new("Folder").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut st.folder).desired_width(160.0).hint_text("cg")); ui.label(RichText::new("Longest side").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut st.max_edge).desired_width(60.0)); ui.label(RichText::new("JPEG quality").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut st.quality).desired_width(40.0)); ui.checkbox(&mut st.to_jpeg, "Opaque PNG to JPEG"); });
+    use crate::forge_ui::{self as f, Tone};
+    f::callout(ui, Tone::Teal, "Batch tools for games with hundreds of pictures. Your original pictures are never changed: each tool writes new files or edits import settings.");
+    f::slab(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
+        f::field(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg")); });
+        let exists = proj.join(st.folder.trim()).is_dir();
+        f::chip(ui, if exists { "Folder found" } else { "No such folder in this project" }, if exists { Tone::Moss } else { Tone::Rust });
+    });
     let folder = proj.join(st.folder.trim());
-    theme::row(ui, |ui| {
-        if ui.button("Optimise a copy").on_hover_text("Shrinks pictures and recompresses JPEGs into <folder>_optimised").clicked() {
-            let opts = Opts { max_edge: st.max_edge.trim().parse().unwrap_or(2048), jpeg_quality: st.quality.trim().parse().unwrap_or(88), opaque_to_jpeg: st.to_jpeg };
-            let out = proj.join(format!("{}_optimised", st.folder.trim())); let r = optimise(proj, &folder, &out, opts);
-            st.msg = format!("{} picture(s): {:.1} MB to {:.1} MB in {}{}", r.files, r.before as f64 / 1e6, r.after as f64 / 1e6, out.display(), if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) });
-        }
-        if ui.button("Make gallery thumbnails").on_hover_text("For image moments without a thumb: writes kiln/thumbs/<id>.png and sets it").clicked() { let (n, notes) = thumbnails(proj, 320, 200, false); st.msg = format!("{n} thumbnail(s) made{}", notes.first().map(|x| format!(" ({x})")).unwrap_or_default()); }
-        ui.add(egui::TextEdit::singleline(&mut st.atlas).desired_width(90.0));
-        if ui.button("Pack into an atlas").on_hover_text("Packs the folder into atlas/<name>_0.png with an AtlasTexture .tres per picture").clicked() { st.msg = match pack_atlas(proj, &folder, st.atlas.trim(), 2048) { Ok((n, p)) => format!("Packed {n} picture(s) into {p} page(s) in atlas/"), Err(e) => e }; }
+    f::slab(ui, "1. Make smaller copies", "Shrinks every picture in the folder into a new folder next to it", "export", |ui| {
+        f::field(ui, "Biggest side (pixels)", "Pictures larger than this are scaled down so their longest side is this long. Smaller ones are left alone.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.max_edge).desired_width(70.0).hint_text("2048")); });
+        f::field(ui, "JPEG quality (1-100)", "Higher looks better and makes bigger files. 85 to 90 is a good balance.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.quality).desired_width(70.0).hint_text("88")); });
+        f::toggle(ui, &mut st.to_jpeg, "Turn pictures without transparency into JPEG", "Smaller files. Pictures with see-through parts stay PNG.");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if theme::primary_button(ui, "", "Make smaller copies", "Writes the copies, leaves the originals where they are").clicked() {
+                let opts = Opts { max_edge: st.max_edge.trim().parse().unwrap_or(2048), jpeg_quality: st.quality.trim().parse().unwrap_or(88), opaque_to_jpeg: st.to_jpeg };
+                let out = proj.join(format!("{}_optimised", st.folder.trim())); let r = optimise(proj, &folder, &out, opts);
+                st.msg = format!("{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}", r.files, r.before as f64 / 1e6, r.after as f64 / 1e6, out.display(), if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) });
+            }
+            ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(11.5).color(theme::BONE3));
+        });
     });
-    theme::row(ui, |ui| {
-        ui.label(RichText::new("Import setting").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut st.key).desired_width(160.0)); ui.label("=");
-        ui.add(egui::TextEdit::singleline(&mut st.value).desired_width(60.0));
-        if ui.button("Set on every picture in the folder").on_hover_text("Edits the .import file of each picture the engine has already imported (compress/mode 0 lossless, 1 lossy, 2 VRAM)").clicked() { let n = batch_import_value(proj, &folder, st.key.trim(), st.value.trim()); st.msg = format!("Changed {n} import file(s); the engine reimports them"); }
+    f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
+        ui.add(egui::Label::new(RichText::new("Looks at your gallery moments (Moments tab), makes a 320 by 200 picture for each one without a thumbnail and sets it on the moment. Does not use the folder above.").size(11.5).color(theme::BONE2)).wrap());
+        if theme::primary_button(ui, "", "Make thumbnails", "Writes kiln/thumbs/<id>.png and sets it on each moment").clicked() { let (n, notes) = thumbnails(proj, 320, 200, false); st.msg = format!("{n} thumbnail(s) made{}", notes.first().map(|x| format!(" ({x})")).unwrap_or_default()); }
     });
-    if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::BONE2)); }
+    f::slab(ui, "3. Pack into one atlas", "Joins the folder's small pictures into a few big sheets so the game draws them faster", "box", |ui| {
+        f::field(ui, "Atlas name", "The sheets are called <name>_0.png, <name>_1.png and so on, inside the atlas folder.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites")); });
+        if theme::primary_button(ui, "", "Pack the folder", "Writes atlas/<name>_0.png and a ready-to-use AtlasTexture for every picture").clicked() { st.msg = match pack_atlas(proj, &folder, st.atlas.trim(), 2048) { Ok((n, p)) => format!("Packed {n} picture(s) into {p} sheet(s) in the atlas folder"), Err(e) => e }; }
+    });
+    f::slab(ui, "4. Change an import setting on all of them", "For pictures Kiln has already imported. Advanced", "setup", |ui| {
+        f::field(ui, "Setting", "The name of the import option. compress/mode is the usual one.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode")); });
+        f::field(ui, "New value", "For compress/mode: 0 is lossless, 1 is lossy, 2 is VRAM compressed (fast on the graphics card).", |ui| { ui.add(egui::TextEdit::singleline(&mut st.value).desired_width(70.0).hint_text("2")); });
+        ui.add(egui::Label::new(RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.").size(11.0).color(theme::BONE3)).wrap());
+        if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() { let n = batch_import_value(proj, &folder, st.key.trim(), st.value.trim()); st.msg = format!("Changed {n} import file(s). The engine imports them again."); }
+    });
+    if !st.msg.is_empty() { f::callout(ui, Tone::Moss, &st.msg.clone()); }
 }
 
 #[cfg(test)]

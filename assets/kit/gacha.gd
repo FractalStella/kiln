@@ -26,6 +26,7 @@ func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
 
+## The banner Dictionary with this id, or empty.
 func banner(id: String) -> Dictionary:
 	for b in data["banners"]:
 		if str(b.get("id", "")) == id:
@@ -34,14 +35,17 @@ func banner(id: String) -> Dictionary:
 
 
 # ---- wallet ---------------------------------------------------------------------
+## How much of a currency the player has.
 func balance(currency: String) -> int:
 	return _save().item_count("cur:" + currency)
 
 
+## Gives (or with a negative amount takes) some of a currency.
 func add_currency(currency: String, amount: int) -> void:
 	_save().add_item("cur:" + currency, amount)
 
 
+## Gives each currency its starting amount on a new game, once.
 func new_game_wallet() -> void:
 	for c in data["currencies"]:
 		var start := int(data["currencies"][c].get("start", 0))
@@ -49,6 +53,7 @@ func new_game_wallet() -> void:
 			add_currency(c, start)
 
 
+## How many copies of an item the player owns.
 func owned(item_id: String) -> int:
 	return _save().item_count("own:" + item_id)
 
@@ -67,6 +72,7 @@ func _store() -> Dictionary:
 	return f["gacha"]
 
 
+## The pity counters of a banner: pulls since the last top and mid rarity, a lost 50/50, total pulls and spark.
 func pity_state(banner_id: String) -> Dictionary:
 	return _state_of(_store(), banner_id)
 
@@ -163,11 +169,13 @@ func pull(banner_id: String, count: int = 1) -> Array:
 	return out
 
 
+## True when the player has enough pulls on a banner to claim a chosen item.
 func spark_ready(banner_id: String) -> bool:
 	var b := banner(banner_id)
 	return int(b.get("spark", 0)) > 0 and int(pity_state(banner_id)["spark"]) >= int(b.get("spark", 0))
 
 
+## Spends the spark of a banner to get the chosen item. Returns false when it is not ready.
 func claim_spark(banner_id: String, item_id: String) -> bool:
 	if not spark_ready(banner_id):
 		return false
@@ -231,10 +239,12 @@ func simulate(banner_id: String, n: int, seed_value: int = 1) -> Dictionary:
 
 
 # ---- daily login and stamina ---------------------------------------------------
+## The current day number (days since 1970), used by the daily login.
 func today() -> int:
 	return int(Time.get_unix_time_from_system() / 86400.0)
 
 
+## Counts today's login: raises the streak (or restarts it after a missed day) and pays the day's reward. Returns {} if already claimed today, else {streak, reward}.
 func daily_login(day_override: int = -1) -> Dictionary:
 	var s := _save()
 	var day := day_override if day_override >= 0 else today()
@@ -256,6 +266,7 @@ func daily_login(day_override: int = -1) -> Dictionary:
 	return {"streak": streak, "reward": reward}
 
 
+## Stamina right now, counting what has regenerated since it was last spent.
 func stamina_now(now_override: float = -1.0) -> int:
 	var s := _save()
 	var cfg: Dictionary = data["stamina"]
@@ -268,6 +279,7 @@ func stamina_now(now_override: float = -1.0) -> int:
 	return mini(mx, base + int((now - at) / float(cfg.get("regen_seconds", 360))))
 
 
+## Spends stamina if there is enough. Returns false when there is not.
 func spend_stamina(amount: int, now_override: float = -1.0) -> bool:
 	var s := _save()
 	var cur := stamina_now(now_override)

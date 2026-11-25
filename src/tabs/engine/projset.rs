@@ -83,7 +83,7 @@ pub(super) fn write_layers(text: &str, kind: &str, names: &[String]) -> String {
     lines.join("\n") + "\n"
 }
 
-#[derive(Clone, Copy, PartialEq, Default)]
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
 pub(super) enum Sub { #[default] General, Graphics, Input, Autoloads, Layers, Groups, Locale, Plugins }
 #[derive(Clone, Copy, PartialEq)]
 enum PickFor { AutoNew, AutoRow(usize), Trans }
@@ -131,7 +131,7 @@ impl ProjSet {
     }
 }
 
-fn info(ui: &mut egui::Ui, s: &str) { ui.label(RichText::new(s).color(theme::BONE3).size(11.5)); }
+fn info(ui: &mut egui::Ui, s: &str) { crate::forge_ui::callout(ui, if s.starts_with("No ") { crate::forge_ui::Tone::Gold } else { crate::forge_ui::Tone::Teal }, s); }
 fn pick_res(proj: &Path, p: &Path) -> String { if p.starts_with(proj) { super::res_path(proj, p) } else { p.display().to_string() } }
 fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> rfd::FileDialog + Send + 'static { let p = proj.to_path_buf(); move || rfd::FileDialog::new().set_directory(&p).add_filter("Files", exts) }
 
@@ -167,7 +167,7 @@ fn add_new_action(st: &mut ProjSet) -> bool {
 }
 
 fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    info(ui, "Actions are stored in project.godot. Restart the engine after changing them.");
+    info(ui, "An action is a name your game listens for, like jump. Give it keys, mouse buttons or pad buttons, then use it in scripts with Input.is_action_pressed(\"jump\"). Restart the engine after changing them.");
     if let Some(i) = st.listen { if let Some(k) = ui.input(|inp| inp.events.iter().find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })) { if let Some(a) = st.actions.get_mut(i) { if !a.keys.contains(&k) { a.keys.push(k); } } let acts = st.actions.clone(); st.listen = None; st.edit(proj, |t| write_actions(t, &acts)); } }
     theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); ui.checkbox(&mut st.builtin, "Show built-in ui_* actions"); });
     let f = st.afilter.trim().to_lowercase(); let mut del: Option<usize> = None; let mut changed = false;
@@ -198,6 +198,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         });
     });
     if let Some(i) = del { st.actions.remove(i); changed = true; }
+    if st.actions.is_empty() && !st.builtin { info(ui, "No actions yet. Type a name below, press Tab, press the key, then Enter."); }
     ui.separator();
     let name_id = egui::Id::new("ps_new_action"); let cap_id = egui::Id::new("ps_new_key");
     theme::row(ui, |ui| {
@@ -253,6 +254,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
+    info(ui, "Names for the 32 layers of each kind, so the collision settings say Walls and Enemies instead of Layer 1 and Layer 2. Pick the kind, type names, press Save names.");
     theme::row(ui, |ui| { let cur = st.kind; egui::ComboBox::from_id_salt("ps_layers").selected_text(LAYER_KINDS[cur].1).show_ui(ui, |ui| { for (i, k) in LAYER_KINDS.iter().enumerate() { if ui.selectable_label(cur == i, k.1).clicked() { st.kind = i; st.layers = read_layers(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), k.0); } } }); if theme::quiet_button(ui, "Save names", "Write layer names to project.godot (Enter in a name does this too)").clicked() { let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone()); st.edit(proj, |t| write_layers(t, k, &n)); } });
     let mut save = false;
     egui::ScrollArea::vertical().id_salt("ps_layer_rows").auto_shrink([false, false]).show(ui, |ui| { theme::grid("ps_layer_grid").show(ui, |ui| { for i in 0..32 { ui.add_sized([28.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0))); let r = ui.add(egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::new(("ps_layer", i))).desired_width(260.0)); if theme::submitted(ui, &r) { save = true; if i < 31 { theme::focus(ui.ctx(), egui::Id::new(("ps_layer", i + 1))); } } ui.end_row(); } }); });
@@ -300,7 +302,18 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Plugins found in res://addons. Enabled plugins are saved to project.godot.");
     if st.plugins.is_empty() { info(ui, "No plugins in this project"); }
     let mut flip: Option<usize> = None;
-    theme::grid("ps_plugin_grid").show(ui, |ui| { for (i, p) in st.plugins.iter().enumerate() { let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { flip = Some(i); } ui.add_sized([200.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{} {}", p.name, p.version)).color(theme::BONE)).truncate()); let d = [p.desc.clone(), if p.author.is_empty() { String::new() } else { format!("by {}", p.author) }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("  "); ui.label(RichText::new(d).size(11.5).color(theme::BONE3)); ui.end_row(); } });
+    for (i, p) in st.plugins.iter().enumerate() {
+        crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
+            theme::row(ui, |ui| {
+                let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { flip = Some(i); }
+                ui.label(RichText::new(&p.name).font(egui::FontId::new(13.5, theme::semibold())).color(theme::BONE));
+                if !p.version.is_empty() { crate::forge_ui::chip(ui, &p.version, crate::forge_ui::Tone::Plain); }
+                crate::forge_ui::tip(crate::forge_ui::chip(ui, if p.enabled { "On" } else { "Off" }, if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain }), if p.enabled { "Switched on" } else { "Switched off" }, "Tick the box to change it. It is saved to project.godot.");
+            });
+            if !p.desc.is_empty() { ui.add(egui::Label::new(RichText::new(&p.desc).size(11.5).color(theme::BONE2)).wrap()); }
+            if !p.author.is_empty() { ui.label(RichText::new(format!("by {}", p.author)).size(10.5).color(theme::BONE3)); }
+        });
+    }
     if let Some(i) = flip { let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir); let mut on = read_list(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), PLUGIN_KEY); if st.plugins[i].enabled { on.retain(|x| *x != path); } else { on.push(path); } st.edit(proj, |t| write_list(t, PLUGIN_KEY, &on)); }
 }
 

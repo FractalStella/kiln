@@ -734,6 +734,91 @@ fn e2e_the_restyled_panels_never_overlap_text_at_any_width() {
 }
 
 #[test] #[ignore]
+fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
+    let root = tmp("overlaps2"); let a = root.join("GameA"); let b = root.join("GameB"); let data = root.join("data");
+    unsafe { std::env::set_var("KILN_DATA_DIR", &data); }
+    for d in [&a, &b] { std::fs::create_dir_all(d.join("scenes")).unwrap(); std::fs::create_dir_all(d.join("player")).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap(); }
+    std::fs::write(a.join("scenes/player.tscn"), "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision_with_a_very_long_node_name_for_testing\" type=\"CollisionShape3D\" parent=\".\"]\n").unwrap();
+    std::fs::write(a.join("player/controller.gd"), "extends CharacterBody3D\n").unwrap();
+    for (id, name, desc) in [("long_plugin_id_for_the_test", "A plugin with a rather long display name", "Does many things, and the description is long enough to need wrapping in a narrow panel so that we can see it."), ("tiny", "Tiny", "")] {
+        let dir = a.join("addons").join(id); std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kiln_plugin.json"), format!("{{\"id\": \"{id}\", \"name\": \"{name}\", \"description\": \"{desc}\", \"version\": \"1\", \"requires\": [], \"autoload\": {{}}}}")).unwrap();
+    }
+    struct W { eng: Engine, plug: super::plugins::PluginUi, dir: PathBuf }
+    for width in [420.0f32, 700.0, 1200.0] {
+        let mut eng = make(); eng.proj = Some(a.clone()); eng.scan_files();
+        let mut h = Harness::builder().with_size(egui::vec2(width, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let d = w.dir.clone(); egui::ScrollArea::vertical().show(ui, |ui| { super::plugins::ui(ui, &mut w.plug, &d); }); }, W { eng, plug: Default::default(), dir: a.clone() });
+        h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Your plugins, width {width}: {bad:?}");
+        h.state_mut().plug.msg = "Switched on: restart the engine so the autoload loads and every plugin runs again".into(); h.run_steps(2);
+        let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Your plugins with a message, width {width}: {bad:?}");
+    }
+    for width in [420.0f32, 700.0, 1200.0] {
+        for tab in [super::hub::HTab::Kits, super::hub::HTab::Project, super::hub::HTab::Cast, super::hub::HTab::Moments, super::hub::HTab::Fire, super::hub::HTab::Ledger] {
+            let mut eng = make(); eng.proj = Some(a.clone()); eng.scan_files(); eng.open_hub(); if let Some(hs) = eng.hub.as_mut() { hs.tab = tab; }
+            let mut h = Harness::builder().with_size(egui::vec2(width.max(900.0), 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let c = ui.ctx().clone(); w.eng.hub_ui(&c, None); }, W { eng, plug: Default::default(), dir: a.clone() });
+            h.run_steps(5); assert!(h.query_all_by_label_contains("Kits & Hub").next().is_some(), "the Hub window did not open for {tab:?}"); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Hub tab {tab:?}, width {width}: {bad:?}");
+        }
+    }
+    for width in [420.0f32, 700.0, 1400.0] {
+        let mut eng = make(); eng.playing = true; eng.bottom = Bottom::Profiler; eng.show_bottom = true;
+        for i in 0..90 { let t = i as f32 * 0.1; eng.xf.x.prof.push(super::profiler::Sample { fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0, objects: 4000.0, nodes: 900.0, memory_mb: 310.0, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
+        eng.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
+        eng.xf.x.prof.watches = vec!["get_node(\"/root/Main\").some_really_long_expression_name".into(), "Engine.get_frames_per_second()".into()];
+        let mut h = Harness::builder().with_size(egui::vec2(width, 520.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { egui::ScrollArea::vertical().show(ui, |ui| { w.eng.profiler_panel(ui); }); }, W { eng, plug: Default::default(), dir: a.clone() });
+        h.run_steps(5); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Profiler, width {width}: {bad:?}");
+    }
+    let mut eng = make(); eng.proj = Some(a.clone()); eng.scan_files();
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let c = ui.ctx().clone(); w.eng.parts_windows(&c); }, W { eng, plug: Default::default(), dir: a.clone() });
+    h.state_mut().eng.run(Act::Part(super::parts_ui::PartCmd::SaveScene("res://scenes/player.tscn".into()))); h.run_steps(4);
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Save asset window: {bad:?}");
+    h.query_all_by_label("Save asset").next().expect("Save asset button").click(); h.run_steps(4);
+    let saved = super::parts::list(&data.join("engine").join("parts")); assert_eq!(saved.len(), 1, "nothing was saved");
+    let mut eng_b = make(); eng_b.proj = Some(b.clone()); eng_b.scan_files(); let scene = eng_b.part_ready(&saved[0].id).expect("adding the asset to the second game failed");
+    let slug = super::parts::registry(&b).keys().next().cloned().expect("the second game has no registered asset");
+    std::fs::write(b.join(scene.trim_start_matches("res://")).with_file_name("controller.gd"), "extends CharacterBody3D\nvar changed_in_game_b := true\n").ok();
+    for (name, cmd) in [("Pull", super::parts_ui::PartCmd::Pull(slug.clone())), ("Push", super::parts_ui::PartCmd::Push(slug.clone()))] {
+        for width in [420.0f32, 900.0] {
+            let mut eng = make(); eng.proj = Some(b.clone()); eng.scan_files(); eng.run(Act::Part(match &cmd { super::parts_ui::PartCmd::Pull(s) => super::parts_ui::PartCmd::Pull(s.clone()), _ => super::parts_ui::PartCmd::Push(slug.clone()) }));
+            let mut hh = Harness::builder().with_size(egui::vec2(width, 700.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let c = ui.ctx().clone(); w.eng.parts_windows(&c); }, W { eng, plug: Default::default(), dir: b.clone() });
+            hh.run_steps(4); let title = if name == "Pull" { "Update this game's copy" } else { "Update the saved asset" }; assert!(hh.query_all_by_label_contains(title).next().is_some(), "the {name} window did not open"); let bad = theme::text_overlaps(hh.output()); assert!(bad.is_empty(), "{name} window, width {width}: {bad:?}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test] #[ignore]
+fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
+    let dir = tmp("overlaps3"); std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n").unwrap(); std::fs::create_dir_all(dir.join("cg")).unwrap();
+    struct W { eng: Engine, pics: super::pictures::PicState, studio: super::studio::Studio, proj: super::projset::ProjSet, dir: PathBuf }
+    let mk = |eng: Engine| W { eng, pics: Default::default(), studio: Default::default(), proj: Default::default(), dir: dir.clone() };
+    for width in [420.0f32, 700.0, 1100.0] {
+        let eng = { let mut e = make(); e.proj = Some(dir.clone()); e.scan_files(); e };
+        let mut h = Harness::builder().with_size(egui::vec2(width, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let d = w.dir.clone(); egui::ScrollArea::vertical().show(ui, |ui| { super::pictures::ui(ui, &mut w.pics, &d); }); }, mk(eng));
+        h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Pictures tools, width {width}: {bad:?}");
+        let eng = { let mut e = make(); e.proj = Some(dir.clone()); e.scan_files(); e };
+        let mut h = Harness::builder().with_size(egui::vec2(width, 1000.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let d = w.dir.clone(); let c = ui.ctx().clone(); egui::ScrollArea::vertical().show(ui, |ui| { super::studio::gacha_ui(ui, &mut w.studio, &d); super::studio::online_ui(ui, &mut w.studio, &d, &c); }); }, mk(eng));
+        h.run_steps(3); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Gacha and Online with no banner, width {width}: {bad:?}");
+        h.state_mut().studio.gadd = true; h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Gacha with a banner, width {width}: {bad:?}");
+        for sub in [super::projset::Sub::General, super::projset::Sub::Input, super::projset::Sub::Autoloads, super::projset::Sub::Layers, super::projset::Sub::Groups, super::projset::Sub::Locale, super::projset::Sub::Plugins] {
+            let eng = { let mut e = make(); e.proj = Some(dir.clone()); e.scan_files(); e };
+            let mut w = mk(eng); w.proj.sub = sub;
+            let mut h = Harness::builder().with_size(egui::vec2(width.max(560.0), 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let d = w.dir.clone(); egui::ScrollArea::vertical().show(ui, |ui| { super::projset::ui(ui, &mut w.proj, &d); }); }, w);
+            h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Project settings {sub:?}, width {width}: {bad:?}");
+        }
+        for tab in 0..4u8 {
+            let mut eng = make(); eng.proj = Some(dir.clone()); eng.xf.x.settings_open = true; eng.xf.x.settings_tab = tab;
+            let mut h = Harness::builder().with_size(egui::vec2(width.max(560.0), 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let c = ui.ctx().clone(); w.eng.settings_window(&c); }, mk(eng));
+            h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Stage settings tab {tab}, width {width}: {bad:?}");
+        }
+        for tab in 0..3u8 {
+            let mut eng = make(); eng.proj = Some(dir.clone()); eng.xf.x.help_open = true; eng.xf.x.help_tab = tab;
+            let mut h = Harness::builder().with_size(egui::vec2(width.max(560.0), 800.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { let c = ui.ctx().clone(); w.eng.help_window(&c); }, mk(eng));
+            h.run_steps(4); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "Stage help tab {tab}, width {width}: {bad:?}");
+        }
+    }
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }
@@ -825,16 +910,16 @@ fn e2e_editor_prefs_class_reference_search() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "RefGame");
     station(&mut h, STAGE);
-    click(&mut h, "Help"); click(&mut h, "Class reference... F1");
-    until(&mut h, 30, "class list from the engine", |h| h.state().eng.xf.x.ep.classes.len() > 100);
-    h.state_mut().eng.xf.x.ep.doc_query = "node2d".into();
-    until(&mut h, 30, "Node2D documentation", |h| h.state().eng.xf.x.ep.docs.contains_key("Node2D"));
-    let doc = h.state().eng.xf.x.ep.docs["Node2D"].clone();
-    let chain: Vec<&str> = doc["chain"].as_array().unwrap().iter().filter_map(|x| x.as_str()).collect();
+    click(&mut h, "Help"); click(&mut h, "Reference: Ember, Kiln and Godot... F1");
+    until(&mut h, 30, "the Reference window", |h| h.state().eng.xf.x.ep.doc_open && h.query_all_by_label_contains("Reference").next().is_some());
+    let docs = crate::ember::docs::blocking();
+    assert!(docs.classes.len() > 100, "the built-in reference has only {} classes", docs.classes.len());
+    h.state_mut().eng.xf.docs.query = "node2d".into(); h.run_steps(4);
+    let hits = docs.search("node2d", 20); assert!(hits.iter().any(|x| x.label == "Node2D"), "searching node2d did not find Node2D: {:?}", hits.iter().map(|x| x.label.clone()).collect::<Vec<_>>());
+    let chain: Vec<&str> = docs.chain("Node2D").iter().map(|c| c.name.as_str()).collect();
     assert!(chain.contains(&"CanvasItem") && chain.contains(&"Node"), "{chain:?}");
-    assert!(doc["props"].as_array().unwrap().iter().any(|p| p["n"] == "position"));
-    assert!(doc["methods"].as_array().unwrap().iter().any(|m| m["n"] == "rotate"));
-    assert!(doc["signals"].as_array().is_some() && !doc["children"].as_array().unwrap().is_empty());
+    assert!(docs.member("Node2D", "position").is_some() && docs.member("Node2D", "rotate").is_some());
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "the Reference window overlaps text: {bad:?}");
 }
 
 #[test] #[ignore]

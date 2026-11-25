@@ -199,3 +199,68 @@ fn graphics_page_screenshot() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn other_panels_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-other-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "MothGarden", false);
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    for (name, sub) in [("proj_general", super::projset::Sub::General), ("proj_input", super::projset::Sub::Input), ("proj_autoloads", super::projset::Sub::Autoloads), ("proj_layers", super::projset::Sub::Layers), ("proj_plugins", super::projset::Sub::Plugins)] {
+        let mut st = super::projset::ProjSet::default(); st.sub = sub;
+        let aa = a.clone();
+        png(&rs, &ctx, (1000, 760), &out.join(format!("{name}.png")), |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| { super::projset::ui(ui, &mut st, &aa); }); });
+        });
+    }
+    for (name, tab) in [("hub_plugins", super::hub::HTab::Kits), ("hub_cast", super::hub::HTab::Cast), ("hub_fire", super::hub::HTab::Fire)] {
+        let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+        engine.open_hub(); if let Some(hs) = engine.hub.as_mut() { hs.tab = tab; }
+        png(&rs, &ctx, (1100, 760), &out.join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.hub_ui(&c, None); });
+    }
+    let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+    engine.playing = true; engine.bottom = Bottom::Profiler; engine.show_bottom = true;
+    for i in 0..90 { let t = i as f32 * 0.1; engine.xf.x.prof.push(super::profiler::Sample { fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0 + i as f32, objects: 4000.0, nodes: 900.0, memory_mb: 310.0 + i as f32 * 0.4, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
+    engine.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
+    engine.xf.x.prof.watches = vec!["position.x".into(), "velocity.length()".into()];
+    png(&rs, &ctx, (1100, 560), &out.join("profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| { engine.profiler_panel(ui); ui.separator(); let mut acts = vec![]; engine.watches_panel(ui, &mut acts); }); }); });
+    for (name, tab) in [("settings", 0u8), ("settings_features", 2u8), ("settings_keys", 1u8)] {
+        let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+        engine.xf.x.settings_open = true; engine.xf.x.settings_tab = tab;
+        png(&rs, &ctx, (700, 700), &out.join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.settings_window(&c); });
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+#[ignore]
+fn more_panels_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-more-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "MothGarden", false);
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(12))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| f(ui)); }); };
+    let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+    png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| { frame(ui, &mut |ui| { let mut acts = vec![]; engine.output_panel(ui, &mut acts); }); });
+    png(&rs, &ctx, (900, 520), &out.join("states.png"), |ui| { frame(ui, &mut |ui| { let mut acts = vec![]; engine.states_panel(ui, &mut acts); }); });
+    let mut st = super::studio::Studio::default();
+    png(&rs, &ctx, (900, 640), &out.join("gacha.png"), |ui| { frame(ui, &mut |ui| { super::studio::gacha_ui(ui, &mut st, &a); }); });
+    let c2 = ctx.clone();
+    png(&rs, &ctx, (900, 640), &out.join("online.png"), |ui| { frame(ui, &mut |ui| { super::studio::online_ui(ui, &mut st, &a, &c2); }); });
+    let mut pics = super::pictures::PicState::default();
+    png(&rs, &ctx, (900, 520), &out.join("pictures.png"), |ui| { frame(ui, &mut |ui| { super::pictures::ui(ui, &mut pics, &a); }); });
+    engine.xf.x.help_open = true;
+    png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| { let c = ui.ctx().clone(); engine.help_window(&c); });
+    let _ = std::fs::remove_dir_all(&root);
+}

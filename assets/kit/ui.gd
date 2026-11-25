@@ -186,12 +186,14 @@ var _nvl_panel: PanelContainer = null
 var _nvl_label: RichTextLabel = null
 
 
+## Switches between the normal text box and full-screen novel (NVL) mode.
 func set_nvl(on: bool) -> void:
 	nvl = on
 	if not on and _nvl_panel != null:
 		_nvl_panel.visible = false
 
 
+## Empties the NVL page.
 func nvl_clear() -> void:
 	if _nvl_label != null:
 		_nvl_label.text = ""
@@ -211,6 +213,7 @@ func _nvl_add(who: String, text: String) -> void:
 	_nvl_label.text += ("[b]%s[/b]  " % who if who != "" else "") + text + "\n\n"
 
 
+## Shows a line with the typewriter and waits until the player advances. opts can hold color, portrait and voice. Lines are added to the backlog.
 func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
@@ -313,6 +316,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_advance()
 
 
+## Shows a menu and returns the chosen index. A timeout above 0 picks default_index when time runs out.
 func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0) -> int:
 	if test_mode:
 		return clampi(test_choice, 0, maxi(0, options.size() - 1))
@@ -358,11 +362,13 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 	return index
 
 
+## Shows a portrait picture next to the text box (null hides it).
 func set_portrait(tex: Texture2D) -> void:
 	_portrait.texture = tex
 	_portrait.visible = tex != null
 
 
+## Hides the text box, its menu buttons and any choices.
 func hide_box() -> void:
 	_box.visible = false
 	_menu.visible = false
@@ -370,6 +376,7 @@ func hide_box() -> void:
 
 
 # ---- effects -----------------------------------------------------------------
+## Fades the screen to a colour and waits until done.
 func fade(color: Color = Color.BLACK, time: float = 0.5) -> void:
 	if test_mode or time <= 0.0:
 		_fade.color = Color(color.r, color.g, color.b, 1.0)
@@ -380,6 +387,7 @@ func fade(color: Color = Color.BLACK, time: float = 0.5) -> void:
 	await tw.finished
 
 
+## Fades the colour overlay away and waits until done.
 func fade_in(time: float = 0.5) -> void:
 	if test_mode or time <= 0.0:
 		_fade.color.a = 0.0
@@ -389,11 +397,13 @@ func fade_in(time: float = 0.5) -> void:
 	await tw.finished
 
 
+## Shakes the screen: strength in pixels for time seconds.
 func shake(strength: float = 8.0, time: float = 0.4) -> void:
 	_shake = strength
 	_shake_left = time
 
 
+## Shows a small message for a few seconds.
 func toast(text: String, seconds: float = 2.0) -> void:
 	if test_mode:
 		return
@@ -403,6 +413,7 @@ func toast(text: String, seconds: float = 2.0) -> void:
 	_toast.visible = false
 
 
+## Opens the list of lines shown so far.
 func open_backlog() -> void:
 	for c in _log_list.get_children():
 		c.queue_free()
@@ -433,6 +444,7 @@ func open_backlog() -> void:
 var _settings_panel: PanelContainer = null
 
 
+## Opens the player's settings panel (text speed, auto and skip, volume, language).
 func open_settings() -> void:
 	if _settings_panel != null and is_instance_valid(_settings_panel):
 		_settings_panel.queue_free()

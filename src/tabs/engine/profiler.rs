@@ -111,33 +111,40 @@ impl Prof {
     }
 }
 
-fn chart(ui: &mut egui::Ui, title: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
+fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
     painter.rect_filled(rect, 8.0, theme::INK1);
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)), egui::StrokeKind::Inside);
+    painter.line_segment([rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(20)));
+    painter.line_segment([rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)], Stroke::new(1.0, Color32::from_black_alpha(140)));
     let top: f32 = nice_top(values);
-    let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 24.0), rect.max - vec2(8.0, 8.0));
-    for fraction in [0.0_f32, 0.5, 1.0] {
+    let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 26.0), rect.max - vec2(8.0, 22.0));
+    painter.rect_filled(plot, 4.0, theme::INK0);
+    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, Color32::from_black_alpha(150)), egui::StrokeKind::Inside);
+    for fraction in [0.25_f32, 0.5, 0.75] {
         let y: f32 = plot.bottom() - plot.height() * fraction;
-        painter.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], Stroke::new(1.0, Color32::from_white_alpha(10)));
+        painter.line_segment([pos2(plot.left() + 1.0, y), pos2(plot.right() - 1.0, y)], Stroke::new(1.0, Color32::from_white_alpha(if fraction == 0.5 { 14 } else { 7 })));
     }
     if values.len() > 1 {
-        let points: Vec<egui::Pos2> = values.iter().enumerate().map(|(index, value)| pos2(plot.left() + plot.width() * index as f32 / (HISTORY - 1) as f32, plot.bottom() - plot.height() * (value / top).clamp(0.0, 1.0))).collect();
+        let points: Vec<egui::Pos2> = values.iter().enumerate().map(|(index, value)| pos2(plot.left() + plot.width() * index as f32 / (HISTORY - 1) as f32, (plot.bottom() - 2.0) - (plot.height() - 4.0) * (value / top).clamp(0.0, 1.0))).collect();
+        painter.add(egui::Shape::line(points.clone(), Stroke::new(4.0, theme::a(color, 28))));
         painter.add(egui::Shape::line(points, Stroke::new(1.6, color)));
     }
     let latest: f32 = values.last().copied().unwrap_or(0.0);
-    painter.text(rect.left_top() + vec2(10.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(11.5), theme::BONE2);
-    painter.text(rect.right_top() + vec2(-10.0, 6.0), Align2::RIGHT_TOP, format!("{latest:.1} {unit}"), FontId::monospace(11.0), color);
-    painter.text(plot.left_top() + vec2(2.0, 2.0), Align2::LEFT_TOP, format!("{top}"), FontId::monospace(8.5), theme::BONE3);
+    painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(11.5, theme::medium()), theme::BONE);
+    painter.text(rect.right_top() + vec2(-10.0, 7.0), Align2::RIGHT_TOP, format!("{latest:.1} {unit}").trim_end().to_string(), FontId::monospace(11.0), color);
+    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(8.5), theme::BONE3);
     let (low, mean, high): (f32, f32, f32) = stats(values);
-    painter.text(plot.right_top() + vec2(-2.0, 2.0), Align2::RIGHT_TOP, format!("min {low:.1}  avg {mean:.1}  max {high:.1}"), FontId::monospace(8.5), theme::BONE3);
+    painter.text(pos2(rect.left() + 10.0, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("min {low:.1}   avg {mean:.1}   max {high:.1}"), FontId::monospace(8.5), theme::BONE3);
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
         let fraction: f32 = (pointer.x - plot.left()) / plot.width();
         if let Some(value) = value_at(values, fraction) {
             painter.line_segment([pos2(pointer.x, plot.top()), pos2(pointer.x, plot.bottom())], Stroke::new(1.0, Color32::from_white_alpha(60)));
             painter.text(pos2(pointer.x, plot.bottom() - 2.0), Align2::CENTER_BOTTOM, format!("{value:.1} {unit}"), FontId::monospace(10.0), Color32::WHITE);
         }
+    } else {
+        crate::forge_ui::tip(response, title, about);
     }
 }
 
@@ -168,70 +175,75 @@ impl Engine {
     }
 
     pub(super) fn profiler_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if !self.playing {
-                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3));
-            } else {
-                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(11.5));
-            }
-            if ui.selectable_label(self.xf.x.prof.paused, if self.xf.x.prof.paused { "Paused" } else { "Pause recording" }).clicked() {
+        ui.horizontal_wrapped(|ui| {
+            use crate::forge_ui::{chip, tip, Tone};
+            let paused: bool = self.xf.x.prof.paused;
+            let (word, tone, why): (&str, Tone, &str) = if !self.playing { ("Idle", Tone::Plain, "Play the game to record. The charts fill while it runs.") } else if paused { ("Paused", Tone::Gold, "Recording is paused, so the charts hold still.") } else { ("Recording", Tone::Moss, "Sampling the running game once a second.") };
+            tip(chip(ui, word, tone), word, why);
+            if self.playing { ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(11.5)); } else { ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(11.5)); }
+            if tip(theme::quiet_button(ui, if paused { "Resume" } else { "Pause recording" }, ""), if paused { "Resume recording" } else { "Pause recording" }, "Stops adding samples so you can look at a spike.").clicked() {
                 self.xf.x.prof.paused = !self.xf.x.prof.paused;
             }
             if theme::quiet_button(ui, "Clear", "Start the charts again").clicked() {
                 self.xf.x.prof.samples.clear(); self.xf.x.prof.stalls.clear(); self.xf.x.prof.started = None;
             }
         });
-        let width: f32 = ((ui.available_width() - 18.0) / 4.0 - 8.0).max(150.0);
-        let size: egui::Vec2 = vec2(width, 92.0);
+        let avail: f32 = ui.available_width();
+        let cols: usize = ((avail + 8.0) / (230.0 + 8.0)).floor().clamp(1.0, 4.0) as usize;
+        let width: f32 = ((avail - 8.0 * (cols as f32 - 1.0)) / cols as f32 - 1.0).max(160.0);
+        let size: egui::Vec2 = vec2(width, 108.0);
         let prof: &Prof = &self.xf.x.prof;
-        let frame: Vec<f32> = prof.series(|s| s.process_ms + s.physics_ms);
-        let draws: Vec<f32> = prof.series(|s| s.draws);
-        let nodes: Vec<f32> = prof.series(|s| s.nodes);
-        let memory: Vec<f32> = prof.series(|s| s.memory_mb);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            chart(ui, "Frame time", "ms", &frame, Color32::from_rgb(232, 150, 80), size);
-            chart(ui, "Draw calls", "", &draws, Color32::from_rgb(110, 196, 196), size);
-            chart(ui, "Parts running", "", &nodes, Color32::from_rgb(160, 196, 116), size);
-            chart(ui, "Memory", "MB", &memory, Color32::from_rgb(200, 150, 220), size);
-        });
-        let fps: Vec<f32> = prof.series(|s| s.fps);
-        let objects: Vec<f32> = prof.series(|s| s.objects);
-        let video: Vec<f32> = prof.series(|s| s.video_mb);
-        let orphans: Vec<f32> = prof.series(|s| s.orphans);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            chart(ui, "FPS", "", &fps, Color32::from_rgb(120, 200, 120), size);
-            chart(ui, "Objects drawn", "", &objects, Color32::from_rgb(230, 190, 90), size);
-            chart(ui, "Video memory", "MB", &video, Color32::from_rgb(130, 160, 230), size);
-            chart(ui, "Orphan parts", "", &orphans, Color32::from_rgb(220, 110, 110), size);
-        });
+        let series: [(&str, &str, &str, Vec<f32>, Color32); 8] = [
+            ("Frame time", "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.", "ms", prof.series(|s| s.process_ms + s.physics_ms), Color32::from_rgb(232, 150, 80)),
+            ("Draw calls", "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.", "", prof.series(|s| s.draws), Color32::from_rgb(110, 196, 196)),
+            ("Parts running", "How many parts (nodes) exist in the running game.", "", prof.series(|s| s.nodes), Color32::from_rgb(160, 196, 116)),
+            ("Memory", "Memory the game uses, in megabytes. A line that keeps climbing is a leak.", "MB", prof.series(|s| s.memory_mb), Color32::from_rgb(200, 150, 220)),
+            ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), Color32::from_rgb(120, 200, 120)),
+            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), Color32::from_rgb(230, 190, 90)),
+            ("Video memory", "Memory used on the graphics card by pictures, models and shaders.", "MB", prof.series(|s| s.video_mb), Color32::from_rgb(130, 160, 230)),
+            ("Orphan parts", "Parts that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().", "", prof.series(|s| s.orphans), Color32::from_rgb(220, 110, 110)),
+        ];
+        for row in series.chunks(cols) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                for (title, about, unit, values, color) in row { chart(ui, title, about, unit, values, *color, size); }
+            });
+        }
         let pipes: Vec<f32> = prof.series(|s| s.pipes_new);
         let total: f32 = prof.samples.back().map_or(0.0, |s| s.pipes.iter().sum());
         let late: usize = prof.stalls.len();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            chart(ui, "New shader pipelines", "", &pipes, Color32::from_rgb(240, 120, 150), size);
-            ui.vertical(|ui| {
-                ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 }));
-                if late == 0 { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Moss, "Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal."); }
-                else {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).");
-                    for stall in prof.stalls.iter().rev().take(5) { ui.label(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)); }
-                }
+        let side_by_side: bool = avail > width * 2.0 + 16.0;
+        let notes = |ui: &mut egui::Ui| {
+            ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 }));
+            if late == 0 { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Moss, "Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal."); }
+            else {
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).");
+                for stall in prof.stalls.iter().rev().take(5) { ui.add(egui::Label::new(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)).wrap()); }
+            }
+        };
+        if side_by_side {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                chart(ui, "New shader pipelines", "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.", "", &pipes, Color32::from_rgb(240, 120, 150), size);
+                ui.vertical(|ui| { ui.set_width((avail - width - 12.0).max(120.0)); notes(ui); });
             });
-        });
+        } else {
+            chart(ui, "New shader pipelines", "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.", "", &pipes, Color32::from_rgb(240, 120, 150), size);
+            notes(ui);
+        }
         if let Some(last) = prof.samples.back() {
-            ui.label(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2));
+            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
         }
     }
 
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
-        ui.label(RichText::new(if self.remote_sel.is_empty() { "Pick a running part in the Debugger or the Game view, then watch expressions on it, like position or velocity.length()".to_string() } else { format!("Watching on {}", self.remote_sel) }).color(theme::BONE3).size(11.5));
+        ui.add_space(4.0);
+        ui.label(RichText::new("WATCHES").size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+        ui.add(egui::Label::new(RichText::new(if self.remote_sel.is_empty() { "Pick a running part in the Debugger or the Game view, then watch expressions on it, like position or velocity.length()".to_string() } else { format!("Watching on {}", self.remote_sel) }).color(theme::BONE3).size(11.5)).wrap());
         ui.horizontal(|ui| {
             let response: egui::Response = ui.add(egui::TextEdit::singleline(&mut self.xf.x.prof.input).hint_text("expression, for example position.x * 2").desired_width(280.0));
-            let add: bool = ui.button("Add").clicked() || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            let add: bool = theme::primary_button(ui, "", "Add", "Shows its value on the selected running part, refreshed about twice a second.").clicked() || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
             if add && !self.xf.x.prof.input.trim().is_empty() {
                 let expression: String = std::mem::take(&mut self.xf.x.prof.input).trim().to_string();
                 if !self.xf.x.prof.watches.contains(&expression) {
@@ -242,13 +254,13 @@ impl Engine {
         let mut remove: Option<usize> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
-                ui.add_sized([240.0, theme::ROW_H], egui::Label::new(RichText::new(expression).monospace().size(11.5).color(theme::BONE2)).truncate());
+                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::BONE2);
                 match self.xf.x.prof.results.get(expression) {
-                    Some((true, value)) => ui.label(RichText::new(value).monospace().size(11.5).color(theme::BONE)),
-                    Some((false, error)) => ui.label(RichText::new(error).size(11.0).color(Color32::from_rgb(230, 110, 90))),
-                    None => ui.label(RichText::new("...").color(theme::BONE3)),
+                    Some((true, value)) => { crate::forge_ui::value(ui, value, false); }
+                    Some((false, error)) => { ui.add(egui::Label::new(RichText::new(error).size(11.0).color(Color32::from_rgb(230, 110, 90))).wrap()); }
+                    None => { ui.label(RichText::new("...").color(theme::BONE3)); }
                 };
-                if theme::sbtn(ui, "x").on_hover_text("Stop watching").clicked() {
+                if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
                     remove = Some(index);
                 }
             });

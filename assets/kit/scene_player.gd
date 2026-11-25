@@ -35,6 +35,7 @@ func _ready() -> void:
 		load_def(JSON.parse_string(FileAccess.get_file_as_string(definition_file)))
 
 
+## Loads a scene definition (Dictionary or parsed JSON): finds the AnimationPlayer and connects the clickable zones.
 func load_def(d: Variant) -> void:
 	def = d if d is Dictionary else {}
 	player = get_node_or_null(str(def.get("player", "AnimationPlayer"))) as AnimationPlayer
@@ -50,10 +51,12 @@ func load_def(d: Variant) -> void:
 					zone_action(str(z.get("action", ""))))
 
 
+## How many stages the scene has.
 func stage_count() -> int:
 	return (def.get("stages", []) as Array).size()
 
 
+## The Dictionary of the stage that is playing, or empty.
 func current() -> Dictionary:
 	var s: Array = def.get("stages", [])
 	return s[stage] if stage >= 0 and stage < s.size() else {}
@@ -66,6 +69,7 @@ func _anim_name(st: Dictionary) -> String:
 	return str(st.get("animation", ""))
 
 
+## Starts a stage: its animation (looping unless the stage says otherwise), speed and camera. Emits stage_started, or finished when the index is past the end.
 func play_stage(i: int) -> void:
 	var stages: Array = def.get("stages", [])
 	if i < 0 or i >= stages.size():
@@ -97,14 +101,17 @@ func _apply_camera(st: Dictionary) -> void:
 			cam.make_current()
 
 
+## Plays the next stage.
 func next_stage() -> void:
 	play_stage(stage + 1)
 
 
+## Plays the previous stage.
 func prev_stage() -> void:
 	play_stage(maxi(stage - 1, 0))
 
 
+## Sets how intense the scene is from 0.0 to 1.0. Animation speed moves between the stage's two speeds and voice lines follow the tier.
 func set_intensity(x: float) -> void:
 	intensity = clampf(x, 0.0, 1.0)
 	_apply_speed()
@@ -116,6 +123,7 @@ func _apply_speed() -> void:
 		player.speed_scale = lerpf(float(sp[0]), float(sp[1]), intensity)
 
 
+## Switches the stage to a variant (another animation and camera) and keeps the playing position.
 func set_variant(v: String) -> void:
 	variant = v
 	if stage >= 0:
@@ -125,6 +133,7 @@ func set_variant(v: String) -> void:
 			player.seek(pos, true)
 
 
+## Shows or hides one of the named overlay nodes.
 func set_overlay(name: String, on: bool) -> void:
 	var path := str((def.get("overlays", {}) as Dictionary).get(name, ""))
 	var n := get_node_or_null(path)
@@ -152,12 +161,14 @@ func pick_voice(bank: String = "") -> String:
 	return str(lines[pick])
 
 
+## Picks a voice line and emits voice_requested with its path.
 func say_voice() -> void:
 	var p := pick_voice()
 	if p != "":
 		voice_requested.emit(p)
 
 
+## Runs a zone action: intensity+0.15, stage:2, next, voice, or overlay:name,on / off.
 func zone_action(action: String) -> void:
 	if action.begins_with("intensity"):
 		var d := float(action.substr(9))
