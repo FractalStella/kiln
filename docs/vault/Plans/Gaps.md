@@ -166,3 +166,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Scene view lag on real low-end hardware only simulated (adaptive resolution while flying, view quality setting); needs a hand test.
 
 - [ ] 2026-11-25 Profiler watch expressions on a running part (play_eval) only work in the in-process fallback; in process mode the profiler graphs now show the game's own numbers (debugger performance frames) but watches need a paused breakpoint.
+- [ ] texgen caustic seam test fails on the cloud container GPU (edge 33.1 vs inner 9.5, same with constants cells=6/sharp=0.16 and with only the first Voronoi layer; 625/626 unit tests pass there). Voronoi wrap code looks correct and the 13 other tile checks pass; likely GPU/driver specific, unconfirmed. Re-run `cargo test --release --lib noise_and_patterns_tile_seamlessly` on the home GPU.
