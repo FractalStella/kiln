@@ -46,6 +46,11 @@ impl Engine {
                 acts.push(Act::Call("redo", Value::Null, Rk::Quiet));
                 ui.close();
             }
+            let can_undo_move: bool = self.xf.x.last_move.is_some();
+            if ui.add_enabled(can_undo_move, egui::Button::new("Undo last file move")).on_hover_text("Put the file or folder you last dragged in the Library back where it was").clicked() {
+                if let Some((now_at, back_to)) = self.xf.x.last_move.take() { self.move_file(&now_at, &back_to); self.xf.x.last_move = None; }
+                ui.close();
+            }
             ui.menu_button("History", |ui| {
                 if history.is_empty() {
                     ui.label("Nothing to undo yet");

@@ -306,6 +306,7 @@ impl Engine {
             }
         }
         let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to));
+        self.xf.x.last_move = Some((res_path(&project, &to), from.parent().and_then(|p| p.strip_prefix(&project).ok()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()));
         let shown: String = name.to_string_lossy().into_owned();
         notify(Level::Success, if moved > 0 { format!("Moved {shown} and updated {moved} file(s) that pointed at it") } else { format!("Moved {shown}") });
         self.scan_files();
@@ -340,6 +341,7 @@ impl Engine {
             return;
         }
         self.fcol.moved(from, &to);
+        self.xf.x.last_move = Some((res_path(project, &to), from.parent().and_then(|p| p.strip_prefix(project).ok()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()));
         let mut moved: usize = 0;
         for old in &inside {
             let Ok(relative) = old.strip_prefix(from) else { continue };

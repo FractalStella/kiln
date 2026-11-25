@@ -939,6 +939,9 @@ fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     assert!(dir.join("misc/sprites/hero.png").is_file() && !dir.join("art/sprites").exists(), "the folder was not moved");
     let user = std::fs::read_to_string(dir.join("scenes/user.tscn")).unwrap(); assert!(user.contains("res://misc/sprites/hero.png"), "references were not updated: {user}");
     h.state_mut().eng.run(Act::MoveFile("res://misc".into(), "misc/sprites".into())); assert!(dir.join("misc/sprites/hero.png").is_file(), "a folder must not move into itself");
+    let (now_at, back_to) = h.state().eng.xf.x.last_move.clone().expect("the move was not remembered"); h.state_mut().eng.run(Act::MoveFile(now_at, back_to)); wait_frames(&mut h, 1);
+    assert!(dir.join("art/sprites/hero.png").is_file() && !dir.join("misc/sprites").exists(), "undo did not put the folder back");
+    let user2 = std::fs::read_to_string(dir.join("scenes/user.tscn")).unwrap(); assert!(user2.contains("res://art/sprites/hero.png"), "undo did not restore references: {user2}");
 }
 
 #[test] #[ignore]
