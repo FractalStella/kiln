@@ -157,9 +157,9 @@ impl Engine {
                     ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(left_w);
                         ui.horizontal(|ui| {
-                            ui.set_min_height(24.0);
+                            ui.set_min_height(28.0);
                             heading(ui, "Scenes");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("+ New scene  Ctrl N").clicked() { new_scene = true; } });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() { new_scene = true; } });
                         });
                         ui.add_space(4.0);
                         if recent_scenes.is_empty() { ui.label(RichText::new("No scenes yet.").color(theme::BONE3)); }
@@ -177,9 +177,9 @@ impl Engine {
                         }
                         ui.add_space(16.0);
                         ui.horizontal(|ui| {
-                            ui.set_min_height(24.0);
+                            ui.set_min_height(28.0);
                             heading(ui, "Scripts");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("+ New script").clicked() { new_script = true; } });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() { new_script = true; } });
                         });
                         ui.add_space(4.0);
                         if scripts.is_empty() { ui.label(RichText::new("No scripts yet.").color(theme::BONE3)); }
@@ -199,7 +199,7 @@ impl Engine {
                     if !stacked { ui.add_space(22.0); } else { ui.add_space(18.0); }
                     ui.allocate_ui_with_layout(vec2(right_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(right_w);
-                        ui.horizontal(|ui| { ui.set_min_height(24.0); heading(ui, "Project"); });
+                        ui.horizontal(|ui| { ui.set_min_height(28.0); heading(ui, "Project"); });
                         ui.add_space(4.0);
                         card(ui, "Unbuilt changes", &format!("{} file{}", heat.hot.len(), if heat.hot.len() == 1 { "" } else { "s" }), |ui| {
                             forge::gauge(ui, heat.level(), ui.available_width().clamp(120.0, 600.0));
@@ -248,7 +248,7 @@ impl Engine {
                                 ui.set_width(ui.available_width());
                                 ui.horizontal(|ui| {
                                     heading(ui, "Getting started");
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("Hide").clicked() { hide_steps = true; } });
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked() { hide_steps = true; } });
                                 });
                                 let next: Option<usize> = steps.iter().position(|step| !step.1);
                                 for (index, (label, done)) in steps.iter().enumerate() {

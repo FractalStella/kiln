@@ -187,3 +187,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] G13 Platform: Steamworks, Patreon posting, store packaging beyond a zip, code signing
 - [ ] G17 Localisation at scale: translator export/import, UI and .kdlg strings
 - [ ] G18 Asset pipeline for hundreds of CGs: batch import presets, atlas packing, streaming
+- [ ] Test notes 2026-11-25: in the full single-threaded ignored run, e2e_running_game_tree_and_properties_can_be_inspected_and_edited, e2e_saving_a_scene_keeps_script_exports_including_node_paths and e2e_library_send_to_game_button_writes_every_module_asset_into_the_game failed once and passed alone (order or load dependent, cause not found). panel_overflow still reports the Customize left panel 12 px too wide; monkey still has its harness-only popped-window crash; dump_presets and dump_sample_project are generators that need an environment variable, not tests.
